@@ -5,14 +5,17 @@ import { TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { memberColorName } from "../../components/Swatches.tsx";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
-import { useScoped } from "../../state/scope.ts";
+import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, PopoverSwatches, ValueChip } from "../measure/controls.tsx";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { boardPickOf, pressAt, viewGround } from "../../canvas/boardPick.ts";
-import { viewToScreen } from "../../lib/camera.ts";
+import { viewToScreen, type Point } from "../../lib/camera.ts";
+import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
+import { placersSlot, type Placed, type Placer } from "../placing/placers.ts";
+import { stopPlacing } from "../tokens/placement.ts";
 import { pinAt, pinTip, pinToolTap } from "./rules.ts";
-import { pinSlot } from "./store.ts";
+import { pinSlot, type PinToolState } from "./store.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
 /**
@@ -29,34 +32,50 @@ function scenePins(ctx: ToolContext): Pin[] {
   return Object.values(pins).filter((p) => p.sceneId === ctx.scene.id);
 }
 
+/** The limit's error and a refused op's have shown already, so there is no more to say. */
+const NOT_PLACED: Placed = { placed: null, why: null };
+
 function memberColor(ctx: ToolContext): string {
   const s = ctx.getState();
   return (s.you && s.view?.members[s.you.memberId]?.color) || theme.color.crest;
 }
 
-function place(ctx: ToolContext, p: ToolPointer, pageId: string | null): void {
+/** Places a pin at `world` and opens its pane. A tap and the placement marker's Enter both end here. */
+function place(ctx: ToolContext, world: Point, pageId: string | null): Placed {
   const tool = ctx.scope.get(pinSlot).store;
   const st = tool.getState();
   if (scenePins(ctx).length >= LIMITS.pinsPerScene) {
     ctx.ui.notify(`A scene holds at most ${LIMITS.pinsPerScene} pins. Delete one to place another.`, "error");
-    return;
+    return NOT_PLACED;
   }
   const id = ctx.actions.newId();
   const pin = {
     id,
     sceneId: ctx.scene.id,
-    x: round(p.world.x),
-    y: round(p.world.y),
+    x: round(world.x),
+    y: round(world.y),
     color: st.color ?? memberColor(ctx),
     // A linked pin starts visible, and its page decides who sees it.
     visibility: pageId !== null || !st.dmOnly ? ("all" as const) : ("dm" as const),
     ...(pageId !== null ? { pageId } : {}),
   };
-  if (ctx.actions.dispatch({ t: "pin.put", pin }) === null) return;
+  if (ctx.actions.dispatch({ t: "pin.put", pin }) === null) return NOT_PLACED;
   // One thing floats over the map at a time: the pane, or a token's bar.
   ctx.ui.select(null);
   tool.setState({ paneId: id, placing: null });
+  return { placed: id };
 }
+
+/** What waits for its spot, in the words of the options row and of the marker's name. */
+const placedWhat = (placing: PinToolState["placing"]) => (placing ? `the pin for ${placing.title}` : "a pin");
+
+/** What the placement marker draws and places for this tool. */
+const pinPlacer: Placer = {
+  tool: "pin",
+  ghosts: (world) => [{ kind: "point", at: { x: round(world.x), y: round(world.y) } }],
+  commit: (world, ctx) => place(ctx, world, ctx.scope.get(pinSlot).store.getState().placing?.pageId ?? null),
+  what: (ctx) => placedWhat(ctx.scope.get(pinSlot).store.getState().placing),
+};
 
 function onDown(p: ToolPointer, ctx: ToolContext): void {
   const slot = ctx.scope.get(pinSlot);
@@ -97,10 +116,10 @@ function onUp(p: ToolPointer, ctx: ToolContext): void {
   const tap = pinToolTap({ placing: st.placing, hit: g.hit, paneOpen: st.paneId !== null });
   switch (tap.kind) {
     case "placeLinked":
-      place(ctx, p, tap.pageId);
+      place(ctx, p.world, tap.pageId);
       return;
     case "place":
-      place(ctx, p, null);
+      place(ctx, p.world, null);
       return;
     case "open":
       ctx.ui.select(null);
@@ -119,12 +138,15 @@ function withoutRev(pin: Pin) {
 
 /**
  * The pin tool's options (docs/design/design-v1-tool-options.md 9.8): a new pin's
- * color and DM only, nothing while a pin's pane is open, or Cancel while a
- * journal page waits for its spot.
+ * color, DM only and Place in the middle, nothing while a pin's pane is
+ * open, or Place in the middle and Cancel while a journal page waits for its
+ * spot.
  */
 function PinOptions() {
-  const store = useScoped(pinSlot).store;
+  const scope = useRoomScope();
+  const store = scope.get(pinSlot).store;
   const ui = useRoomUi();
+  const marked = useMarkerShown();
   const placing = useStore(store, (s) => s.placing);
   const color = useStore(store, (s) => s.color);
   const dmOnly = useStore(store, (s) => s.dmOnly);
@@ -136,19 +158,14 @@ function PinOptions() {
       <OptionsStrip
         tool="Pin"
         task
-        line={{ tone: "reading", content: pointerWords("Tap the map to place the pin for {title}.", { title: placing.title }), worded: true }}
+        line={placeLine(marked, placedWhat(placing), { tone: "reading", content: pointerWords("Tap the map to place the pin for {title}.", { title: placing.title }), worded: true })}
         slots={[
+          placeHere(2),
           {
             id: "cancel",
             priority: 1,
             control: (
-              <OptButton
-                ends
-                onClick={() => {
-                  store.setState({ placing: null });
-                  ui.setTool("select");
-                }}
-              >
+              <OptButton ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
                 Cancel
               </OptButton>
             ),
@@ -163,7 +180,7 @@ function PinOptions() {
   return (
     <OptionsStrip
       tool="Pin"
-      line={{ tone: "hint", content: "Tap the map to place a pin. Tap a pin to edit it, or drag it to move it." }}
+      line={placeLine(marked, placedWhat(null), { tone: "hint", content: "Tap the map to place a pin. Tap a pin to edit it, or drag it to move it." })}
       slots={[
         {
           id: "color",
@@ -183,6 +200,7 @@ function PinOptions() {
             </OptButton>
           ),
         },
+        placeHere(2),
       ]}
     />
   );
@@ -204,6 +222,9 @@ export const pinTool: ToolDef = {
       slot.gesture = null;
       if (slot.store.getState().drag) slot.store.setState({ drag: null });
     },
+  },
+  activate(ctx) {
+    ctx.scope.get(placersSlot).set("pin", pinPlacer);
   },
   deactivate(ctx) {
     const slot = ctx.scope.get(pinSlot);

@@ -21,6 +21,7 @@ import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
+import { placementSlot } from "../tokens/placement.ts";
 import { CONFIRM_MS, paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX, tapDelete } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
@@ -154,7 +155,11 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   const audience = pinAudience({ visibility: draft.dmOnly ? "dm" : "all", pageId: draft.pageId }, pages, members);
 
   useEffect(() => {
-    if (isCoarsePointer()) return;
+    // Placed at the marker by keys, the pin has its label typed next on a tablet too. Heard once, so a later tap on the pin raises no on-screen keyboard.
+    const placement = scope.get(placementSlot);
+    const byMarker = placement.keyed === pin.id;
+    if (byMarker) placement.keyed = null;
+    if (isCoarsePointer() && !byMarker) return;
     const input = fieldRef.current?.querySelector("input");
     input?.focus();
     input?.select();
@@ -239,7 +244,8 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
                 setDraft((d) => ({ ...d, label }));
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") done();
+                // A held Enter is still the press that placed the pin, not Done.
+                if (e.key === "Enter" && !e.repeat) done();
               }}
               style={{ width: "100%" }}
             />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { JournalBlock, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -16,7 +16,9 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { pinSlot } from "../pins/store.ts";
+import { howStarted } from "../placing/start.ts";
 import { recordPage } from "../search/route.ts";
+import { beginPlacing } from "../tokens/placement.ts";
 import { ConfirmButton } from "../tokens/ui.tsx";
 import { accessText, groupPages } from "./draft.ts";
 import { JournalEditor } from "./JournalEditor.tsx";
@@ -214,10 +216,11 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
     if (actions.dispatch({ t: "journal.delete", pageId: page.id }) !== null) props.onBack();
   };
   // The phone's sheet closes first, so the map is free for the tap that places the pin (section 3.7).
-  const pinToMap = () => {
+  const pinToMap = (e: MouseEvent) => {
+    const how = howStarted(e);
     props.close({ placing: true });
     scope.get(pinSlot).store.setState({ placing: { pageId: page.id, title: page.title }, paneId: null });
-    ui.setTool("pin");
+    beginPlacing(scope, ui, "pin", how);
   };
 
   return (

@@ -120,10 +120,11 @@ describe("the parts gate's source scans", () => {
     const constants: Readonly<Record<string, string>> = { SOUND_PANEL: "sound", TIME_PANEL: "time" };
     const found = new Set<string>();
     for (const f of FILES) {
-      for (const m of f.text.matchAll(/\b(setTool|openPanel)\(\s*(?:"([a-z-]+)"|([A-Z_]+))/g)) {
+      // beginPlacing picks its tool too (tokens/placement.ts).
+      for (const m of f.text.matchAll(/\b(?:(setTool|openPanel)\(|beginPlacing\(\s*\w+,\s*\w+,)\s*(?:"([a-z-]+)"|([A-Z_]+))/g)) {
         const id = m[2] ?? constants[m[3] ?? ""];
         if (id === undefined) continue;
-        const key = `${m[1] === "setTool" ? "tool" : "panel"}:${id}`;
+        const key = `${m[1] === "openPanel" ? "panel" : "tool"}:${id}`;
         const own = OWN.find((o) => o.ids.includes(key));
         if (!own || own.folders.some((dir) => f.file.startsWith(dir))) continue;
         found.add(`${f.file} ${key}`);
