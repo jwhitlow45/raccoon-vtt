@@ -1179,6 +1179,8 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 
 If you leave the editor with changes you haven't saved, it asks "Discard changes?" first.
 
+If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save changes** if you want to keep them, because your list replaces theirs.
+
 **Placing an encounter.** Open the encounter, then use **Placement**:
 
 - Tick **Hidden from players** to place the monsters unseen.

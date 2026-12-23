@@ -1467,7 +1467,13 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Place where I tap waits for a tap on the map, or takes the placement marker by keyboard (see Tokens).
   - Place in the middle of the view places at once and ends a placement that still waits, so a later tap on the map does not place the encounter again.
   - An encounter whose monsters were all deleted from the room places nothing and says so, such as "Goblin ambush has no monsters left, so nothing was placed."
-- **Save encounter** saves a new encounter. A saved one reads "Saved", and "Save changes" once it has changes to save.
+- **Save encounter** saves a new encounter. A saved one reads "Saved", and "Save changes" once the DM changes something in its editor.
+- An encounter can be saved from another device while its editor is open, by another DM or by the same one.
+  - Its name, its monsters and its party each show the newly saved ones, unless this DM has changed that part and not saved it.
+  - A save sends only the parts changed in that editor, so renaming an encounter keeps the monsters another DM added meanwhile.
+  - Where both changed the monsters, the editor keeps this DM's list and names what saving would take out: "Saved there but not in your list: Ogre ×1. Saving replaces that with yours."
+  - After that save, or when a save elsewhere takes monsters out of the list on screen, it names them: "This encounter was changed elsewhere. No longer in it: Ogre ×1."
+  - An encounter deleted elsewhere stays in the editor, and saving makes it again.
 - With unsaved changes, the editor's back button asks "Discard changes?" first, and a second tap leaves.
 
 ### Companions
