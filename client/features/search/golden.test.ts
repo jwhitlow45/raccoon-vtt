@@ -33,6 +33,13 @@ describe("golden queries, the DM", () => {
     assert.ok(rows.slice(2).some((e) => e.where.includes("Combat")), rows.map(row).join("\n"));
   });
 
+  test("map and its longer forms: New map image first, over Floors' Map and the scene in view's own map", () => {
+    for (const text of ["map", "add a map", "add map", "Add map image", "map image", "new map", "upload a map"]) {
+      assert.deepEqual(first(rowsOf(dm, text), 1), ["action:New map image · Scenes · New scene"], text);
+    }
+    assert.ok(rowsOf(dm, "map").some((e) => e.id === "setting:scenes.floors.map"), "Floors' Map is still found");
+  });
+
   test("long rest and rest: Long Rest for the party first, then each character's Long Rest", () => {
     for (const text of ["long rest", "rest", "lr"]) {
       assert.deepEqual(first(rowsOf(dm, text), 3), ["action:Long Rest for the party · Characters", "field:Long Rest · Bree", "field:Long Rest · Kel"], text);

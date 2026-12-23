@@ -1,3 +1,4 @@
+import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { action, inside, section, setting, type Place } from "../search/catalog/write.ts";
 import type { CatalogEntry, SearchContext } from "../search/catalog/types.ts";
@@ -38,8 +39,13 @@ const shown = (ctx: SearchContext) => viewing(ctx) !== null;
 /** The controls on a floor's page, which only a scene with floors has (FloorPage.tsx). */
 const onFloor = (ctx: SearchContext) => viewing(ctx)?.floor !== undefined;
 
+/** Whether the room takes another scene. The server counts every floor. */
+const hasRoom = (ctx: SearchContext) => Object.keys(ctx.state.view?.scenes ?? {}).length < LIMITS.scenesPerRoom;
+
 export const SCENES_ENTRIES: readonly CatalogEntry[] = [
   action(at(NEW), "scenes.new", "New scene", { names: ["add a scene", "add a map", "upload a map"], press: false }),
+  // Best bets, or Floors' "Map" and the scene in view's own map come first. Pressing Map image is safe while it uploads: it is the kind picked already. A full room draws no kinds, and New scene says why.
+  action(NEW, "scenes.new.map", "New map image", { bets: ["map", "add a map", "add map", "add map image", "map image", "new map", "upload a map"], when: hasRoom }),
   setting(SCENES, "scenes.name", "Scene name", { names: ["rename the scene"], when: shown }),
   section(at(FLOORS), "scenes.floors", SCENE_GROUP_LABELS.floors, { names: ["levels", "storeys", "stories", "upstairs", "downstairs", "cellar", "basement", "tower", "roof"], when: shown }),
   setting(FLOORS, "scenes.floors.map", "Map", { names: ["floor from a file", "import a floor", "generate a floor", "dungeon floor"], when: shown }),

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { LIMITS } from "#shared/limits.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, entry, P1, scene } from "#shared/testutil.ts";
 import { setRoomSoundChoice } from "../device/settings.ts";
@@ -531,6 +532,19 @@ describe("what the rest of the panels offer and say now (design-v1-qol.md 5, The
     const empty = offered(DM_CATALOG, ctxOf(none));
     assert.ok(empty.has("action:scenes.new"), "New scene, with no scene in view too");
     assert.ok(!empty.has("setting:scenes.light.level") && !empty.has("section:scenes.map"));
+  });
+
+  test("New map image presses New scene's Map image, and a full room, whose floors count, leaves New scene alone", () => {
+    const entry = DM_CATALOG.entries.find((e) => e.id === "action:scenes.new.map")!;
+    assert.deepEqual([entry.title, entry.where, entry.act], ["New map image", "Scenes · New scene", { t: "open", route: { panel: "scenes", section: "new", anchor: "scenes.new.map", press: true } }]);
+    const room = seededRoom();
+    const floors = LIMITS.scenesPerRoom - Object.keys(room.scenes).length;
+    for (let i = 0; i < floors; i++) {
+      assert.ok(offered(DM_CATALOG, ctxOf(viewOf(room, DM))).has(entry.id), `${i} floors`);
+      room.scenes[`f${i}`] = { ...room.scenes.s1!, id: `f${i}`, floor: { of: "f0", level: i, name: `Floor ${i}`, height: 10 } };
+    }
+    const full = offered(DM_CATALOG, ctxOf(viewOf(room, DM)));
+    assert.deepEqual([full.has(entry.id), full.has("action:scenes.new")], [false, true]);
   });
 
   test("Sound offers Now playing always, and what waits on sound files only once the server says it has them", () => {
