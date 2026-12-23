@@ -293,13 +293,19 @@ export async function pick(page: Page, tool: string, group: string, option: stri
   await page.waitForTimeout(150);
 }
 
-/** Closes whatever popover is open, by Escape with focus off any field. */
+/**
+ * Closes whatever popover is open, by Escape with focus off any field. Its
+ * chip gets focus back, and the row keeps a chip with focus where it is, at
+ * the next size too, until a press ends that and moves the row under it. So
+ * focus leaves the chip as well.
+ */
 export async function closePopover(page: Page): Promise<void> {
   const open = page.locator('[aria-expanded="true"][aria-haspopup]');
   if ((await open.count()) === 0) return;
   await blur(page);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
+  await blur(page);
 }
 
 // ------------------------------------------------ the states of section 9
@@ -792,7 +798,26 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
   return seen;
 }
 
-/** Each control of a slot in a popover whole in reach once the popover scrolls to it: a slot taller than the popover is reached a control at a time, and What these do, which holds none, a line at a time. */
+/** For a text taller than the popover it scrolls in: whether its first line and its last each show once scrolled to, so what stands between them scrolls by. Null for one that fits. */
+function endsInReach(text: Locator): Promise<boolean | null> {
+  return text.evaluate((e) => {
+    type Rect = { left: number; top: number; bottom: number; height: number };
+    type El = { parentElement: El | null; contains(other: El | null): boolean; getBoundingClientRect(): Rect; scrollIntoView(o: { block: string }): void };
+    const el = e as unknown as El;
+    const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null }; getComputedStyle(n: El): { overflowY: string } };
+    let box = el.parentElement;
+    while (box && !/auto|scroll/.test(g.getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box || el.getBoundingClientRect().height <= box.getBoundingClientRect().height) return null;
+    return ["start", "end"].every((block) => {
+      el.scrollIntoView({ block });
+      const [r, seen] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+      const y = block === "start" ? r.top + 4 : r.bottom - 4;
+      return y > seen.top && y < seen.bottom && el.contains(g.document.elementFromPoint(r.left + 4, y));
+    });
+  });
+}
+
+/** Each control of a slot in a popover whole in reach once the popover scrolls to it: a slot taller than the popover is reached a control at a time, and What these do, which holds none, a name and a meaning at a time. */
 export async function controlsInReach(frame: Locator): Promise<boolean> {
   const controls = frame.locator('button, input:not([type="radio"]), label.rvtt-choice, [data-meaning] > *');
   const count = await controls.count();
@@ -802,6 +827,9 @@ export async function controlsInReach(frame: Locator): Promise<boolean> {
   }
   for (let i = 0; i < count; i++) {
     const control = controls.nth(i);
+    const ends = await control.evaluate((e) => (e as unknown as { matches(s: string): boolean }).matches("dt, dd")) ? await endsInReach(control) : null;
+    if (ends === false) return false;
+    if (ends) continue;
     await control.evaluate((e) => e.scrollIntoView({ block: "nearest" }));
     if (!(await wholeInReach(control))) return false;
   }
