@@ -1094,7 +1094,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   },
   { id: "buttonPan", input: "Drag with the right or middle button", does: "Move the map", roles: EVERYONE, when: "with any tool", device: "mouse" },
   // pages/mapFocus.ts spaceMovesMap.
-  { id: "spacePan", input: "Space+drag", does: "Move the map", roles: EVERYONE, when: "with any tool, while nothing has focus or the map does", device: "mouse" },
+  { id: "spacePan", input: "Space+drag", does: "Move the map", roles: EVERYONE, when: "with any tool, while nothing has focus, or the map, the room's name or an alert card does", device: "mouse" },
   // lib/camera.ts wheelZoomFactor: a trackpad's pinch arrives as the wheel with Ctrl.
   {
     id: "ctrlWheel",

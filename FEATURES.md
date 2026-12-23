@@ -2222,7 +2222,7 @@ On any device with a keyboard. They do nothing while you type in a field or a di
 | Right-click a token | Select it alone, whatever the tool. With the Select tool its action bar opens too | everyone, with Multi-select off |
 | Alt+drag a token (Option on a Mac) | Place it between squares, where you drop it | everyone, on a square scene, on a token you may move |
 | Drag with the right or middle button | Move the map | everyone, with any tool |
-| Space+drag | Move the map | everyone, with any tool, while nothing has focus or the map does |
+| Space+drag | Move the map | everyone, with any tool, while nothing has focus, or the map, the room's name or an alert card does |
 | Ctrl+wheel, or a pinch on a trackpad | Zoom in or out at the pointer, faster than the wheel alone | everyone, with any tool |
 | Ctrl+wheel, or a pinch on a trackpad | Zoom the picture or the pages in or out at the pointer, down to a whole page | everyone, in the handout viewer |
 | Right-click a roll button | Open its one-roll options, such as Advantage or Secret, without rolling. Right-click it again to close them | everyone |

@@ -25,14 +25,21 @@ export const mapFocusSlot = scopeSlot(() => ({ el: null as HTMLElement | null })
  */
 export const panelFocusSlot = scopeSlot(() => ({ focus: null as ((panelId: string | null) => void) | null }));
 
+/** The room's name and an alert card's frame. */
+const TAKES_NO_KEY = "h1, [data-alert]";
+
 /**
  * Whether Space may hold the map for a drag (canvas/Stage.tsx): while
  * nothing has focus, or the map itself does. The map's focus target takes
  * no key press of its own, and focus lands there once the last roll card
- * closes, where Space stopped panning the map that had focus.
+ * closes, where Space stopped panning the map that had focus. The room's
+ * name, which takes focus as the room opens, and an alert card's frame,
+ * which takes it as the card before it goes, do nothing with a key either.
+ * A control inside a card keeps its Space, since only the frame itself
+ * counts.
  */
 export function spaceMovesMap(active: Element | null, body: Element | null, map: Element | null): boolean {
-  return active === null || active === body || (map !== null && active === map);
+  return active === null || active === body || (map !== null && active === map) || active.matches(TAKES_NO_KEY);
 }
 
 /** Focuses the map. Returns whether focus landed there. */

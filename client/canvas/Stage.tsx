@@ -1021,8 +1021,8 @@ export function MapStage(props: {
   const [spaceHeld, setSpaceHeld] = useState(false);
 
   // Space works as a pan modifier only while nothing has focus, or the map
-  // does (pages/mapFocus.ts spaceMovesMap), so it never takes a key press
-  // from a field or a button.
+  // or something that takes no key does (pages/mapFocus.ts spaceMovesMap),
+  // so it never takes a key press from a field or a button.
   useEffect(() => {
     const free = () => spaceMovesMap(document.activeElement, document.body, scope.get(mapFocusSlot).el);
     const hold = (held: boolean) => {
