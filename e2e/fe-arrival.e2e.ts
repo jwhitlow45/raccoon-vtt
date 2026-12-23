@@ -1,0 +1,550 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
+import sharp from "sharp";
+import { uuidv7 } from "#shared/ids.ts";
+import type { RoomState, Token } from "#shared/model.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+
+/**
+ * From a scene just made to the party standing on it (D-261222-380 to 388),
+ * for a DM on a phone with Ana's two characters, Thistle and Bree, on
+ * another scene:
+ *
+ * - fe10arrival-1: a duplicate says only the DM sees it, Ana's page hears
+ *   nothing of it, and Not now ends that for good.
+ * - fe10arrival-2: Move players here waits busy with focus kept until its
+ *   answer, then names who has no token and the companion left behind.
+ * - fe10arrival-3: Place their tokens puts both down with one tap, and one
+ *   Undo takes both back.
+ * - fe10arrival-4: Place here on a Party row places one.
+ * - fe10arrival-5: a scene that warns asks in place, and a blackout stays.
+ * - fe10arrival-6: a refused move says so in place, and as a toast once the
+ *   notice is gone.
+ * - fe10arrival-7: on a computer, a move from the Scenes list, then the
+ *   placement by keys.
+ * - fe10arrival-8: a Universal VTT import.
+ * - fe10arrival-9: a Battle mat from New scene.
+ * - fe10arrival-10: the notice and the Party row line up at every size.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 94. The other environment
+ * variables are the smoke run's (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 94;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-fe-arrival-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const SIDEWAYS = { width: 844, height: 390 };
+const SMALL = { width: 320, height: 568 };
+const BOUNDS = { w: 20, h: 14 };
+const MAT = "Battle mat";
+
+type Json = Record<string, unknown>;
+
+/** A page's room socket through a route: while `held` is a list, what the server says waits in it, and `spoil` rewrites what the page sends. */
+type Wire = { page: WebSocketRoute | null; held: string[] | null; spoil: ((frame: Json) => Json) | null };
+
+let server: Server;
+let browser: Browser;
+let deskContext: BrowserContext;
+let phoneContext: BrowserContext;
+let anaContext: BrowserContext;
+let desk: Page;
+let phone: Page;
+let ana: Page;
+let ops: OpSocket;
+const deskSocket = new SocketWatch("desk");
+const phoneSocket = new SocketWatch("phone");
+const anaSocket = new SocketWatch("ana");
+const consoles = { desk: new ConsoleWatch("desk"), phone: new ConsoleWatch("phone"), ana: new ConsoleWatch("ana") };
+const wire: Wire = { page: null, held: null, spoil: null };
+
+const run = {
+  roomId: "",
+  roomName: `E2E arrival ${new Date().toISOString().slice(0, 19)}`,
+  password: "",
+  mat: "",
+  thistle: uuidv7(),
+  bree: uuidv7(),
+};
+
+type El = { getAttribute(n: string): string | null; textContent: string | null };
+type Doc = { activeElement: El | null; body: unknown };
+
+function state(): RoomState {
+  return deskSocket.state as RoomState;
+}
+
+function actor(hp: number) {
+  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+}
+
+const notice = (page: Page) => page.locator("[data-rvtt-arrival]").filter({ visible: true });
+const act = (page: Page, name: string) => notice(page).getByRole("button", { name, exact: true });
+
+/** The notice's words without its buttons. */
+async function noticeSays(page: Page, want: string | RegExp): Promise<void> {
+  let last = "";
+  await waitFor(`the notice to say ${want}`, async () => {
+    last = (await notice(page).count()) === 0 ? "" : ((await notice(page).locator("span[id]").first().textContent()) ?? "").replace(/\s+/g, " ").trim();
+    return (typeof want === "string" ? last === want : want.test(last)) || null;
+  }).catch(() => assert.fail(`the notice says ${JSON.stringify(last)}, not ${want}`));
+}
+
+async function noNotice(page: Page, when: string): Promise<void> {
+  await waitFor(`no notice ${when}`, async () => (await notice(page).count()) === 0 || null);
+}
+
+/** Keeps what the room's voice says on a page from now on, for `heard`. */
+async function listen(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    type Node = { textContent: string | null };
+    const g = globalThis as unknown as { heard?: string[]; document: { body: Node; querySelectorAll(s: string): Iterable<Node> }; MutationObserver: new (run: () => void) => { observe(n: Node, o: object): void } };
+    g.heard = [];
+    new g.MutationObserver(() => {
+      for (const el of g.document.querySelectorAll("[data-rvtt-voice]")) {
+        const text = el.textContent?.trim() ?? "";
+        if (text !== "" && g.heard!.at(-1) !== text) g.heard!.push(text);
+      }
+    }).observe(g.document.body, { childList: true, subtree: true, characterData: true });
+  });
+}
+
+async function heard(page: Page, want: RegExp): Promise<void> {
+  let all: string[] = [];
+  await waitFor(`the voice to say ${want}`, async () => {
+    all = await page.evaluate(() => (globalThis as unknown as { heard?: string[] }).heard ?? []);
+    return all.some((text) => want.test(text)) || null;
+  }, 5_000).catch(() => assert.fail(`the voice said ${JSON.stringify(all)}, not ${want}`));
+}
+
+/** Waits for focus on `want`, by its label, else its words. */
+async function focusIs(page: Page, want: string, what: string): Promise<void> {
+  let last = "";
+  await waitFor(what, async () => {
+    last = await page.evaluate(() => {
+      const d = (globalThis as unknown as { document: Doc }).document;
+      const a = d.activeElement;
+      return !a || a === d.body ? "page" : (a.getAttribute("aria-label") ?? a.textContent?.trim() ?? "");
+    });
+    return last === want || null;
+  }, 5_000).catch(() => assert.fail(`${what}: focus is on ${JSON.stringify(last)}`));
+}
+
+/** A phone's panel, opened from the list of panels in place of whatever sheet shows. */
+async function openSheet(title: string): Promise<Locator> {
+  const sheet = phone.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
+  if (await sheet.isVisible()) return sheet;
+  await closeSheet();
+  await phone.locator('button[title="Panels"]').click();
+  await phone.getByRole("list", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}( ?\\d+ unread)?$`) }).click();
+  await sheet.waitFor();
+  return sheet;
+}
+
+async function closeSheet(): Promise<void> {
+  const close = phone.locator("dialog[data-rvtt-sheet]").getByRole("button", { name: /^Close / }).filter({ visible: true });
+  if ((await close.count()) > 0) await close.first().click();
+  await phone.locator("dialog[data-rvtt-sheet]").filter({ visible: true }).waitFor({ state: "detached" });
+}
+
+/** The Scenes panel of a page, as a phone's sheet or a computer's tab. */
+async function scenesOf(page: Page): Promise<Locator> {
+  if (page === phone) return openSheet("Scenes");
+  await openSideTab(page, "Scenes");
+  return page.getByRole("tabpanel", { name: /^Scenes/ });
+}
+
+/** Shows a DM's page a scene from its Scenes list. */
+async function showScene(page: Page, name: string): Promise<void> {
+  const panel = await scenesOf(page);
+  await panel.getByRole("button", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}(?! \\()`) }).first().click();
+  const id = sceneNamed(name)!;
+  await waitFor(`${name} on the ${page === phone ? "phone" : "computer"}`, () => (page === phone ? phoneSocket : deskSocket).you?.sceneId === id || null);
+}
+
+const sceneNamed = (name: string) => Object.values(state().scenes).find((s) => s?.name === name)?.id;
+
+/** A scene to copy, named `name`, which a move leaves without a question unless it has no fog. */
+async function source(name: string, fogEnabled = true): Promise<void> {
+  await ops.send({ t: "scene.create", scene: { id: uuidv7(), name, bounds: BOUNDS, fogEnabled } });
+  await waitFor(name, () => sceneNamed(name) ?? null);
+}
+
+/** Duplicates a scene through its menu, and waits until the copy shows on that page. */
+async function duplicate(page: Page, name: string): Promise<string> {
+  const panel = await scenesOf(page);
+  await panel.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  await page.getByRole("button", { name: /^Duplicate…/ }).click();
+  await page.getByRole("dialog", { name: `Duplicate ${name}` }).getByRole("button", { name: "Duplicate", exact: true }).click();
+  const id = await waitFor(`the copy of ${name}`, () => sceneNamed(`${name} (copy)`) ?? null, 30_000);
+  await waitFor("the copy on screen", () => (page === phone ? phoneSocket : deskSocket).you?.sceneId === id || null, 30_000);
+  return id;
+}
+
+/** Waits until the players are on a scene, and Ana's page holds it. */
+const playersOn = (id: string) => waitFor("the players on the scene", () => (state().meta.playerSceneId === id && anaSocket.state?.scenes[id] ? true : null));
+
+/** Brings the players and a DM's page back to the Battle mat, so each step starts alike. */
+async function home(page: Page): Promise<void> {
+  await ops.send({ t: "room.setPlayerScene", sceneId: run.mat });
+  await playersOn(run.mat);
+  await showScene(page, MAT);
+  if (page === phone) await closeSheet();
+}
+
+/** The party's tokens on a scene, as the page showing it holds them: a DM's page holds no other scene's. */
+const standing = (socket: SocketWatch, sceneId: string): Token[] => Object.values(socket.state?.tokens ?? {}).filter((t) => t.sceneId === sceneId && "ref" in t.actor);
+
+/** The moves of the players a page has sent. */
+const moves = (socket: SocketWatch) => socket.sent.filter((text) => text.includes('"t":"room.setPlayerScene"')).length;
+
+async function join(context: BrowserContext, name: string): Promise<void> {
+  const headers = { Origin: server.origin, "content-type": "application/json" };
+  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+  const { ticket } = (await joined.json()) as { ticket: string };
+  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
+  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+}
+
+/** Lets what the server said meanwhile through to the phone, in order. */
+function release(): void {
+  const frames = wire.held ?? [];
+  wire.held = null;
+  for (const text of frames) wire.page!.send(text);
+}
+
+/** A small Universal VTT file: an image and its grid, nothing more. */
+async function writeUvtt(file: string): Promise<void> {
+  const image = await sharp({ create: { width: 300, height: 200, channels: 3, background: { r: 120, g: 110, b: 90 } } }).png().toBuffer();
+  writeFileSync(
+    file,
+    JSON.stringify({
+      format: 0.3,
+      resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 6, y: 4 }, pixels_per_grid: 50 },
+      line_of_sight: [],
+      objects_line_of_sight: [],
+      portals: [],
+      environment: { baked_lighting: true, ambient_light: "ffffffff" },
+      lights: [],
+      image: image.toString("base64"),
+    }),
+  );
+}
+
+describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    deskContext = await browser.newContext({ viewport: WIDE });
+    anaContext = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    desk = await deskContext.newPage();
+    ana = await anaContext.newPage();
+    consoles.desk.attach(desk);
+    consoles.ana.attach(ana);
+    await deskSocket.attach(deskContext, desk);
+    await anaSocket.attach(anaContext, ana);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      for (const c of Object.values(consoles)) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    ops?.close();
+    if (run.roomId && deskContext) {
+      try {
+        const res = await deskContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("fe10arrival-0. a DM on a computer and a phone, and Ana, whose Thistle and Bree stand on the Battle mat with Thistle's Wolf", async () => {
+    await desk.goto(`${server.origin}/`);
+    await desk.getByLabel("Room name").fill(run.roomName);
+    await desk.getByLabel("Your name").fill("Dana the DM");
+    run.password = await desk.getByLabel("Player password").inputValue();
+    await desk.getByRole("button", { name: "Create room" }).click();
+    await desk.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const link = (await desk.locator("code").first().textContent()) ?? "";
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+    assert.ok(match, "the DM link names the room");
+    run.roomId = match[1]!.replace("-", "");
+    await desk.getByLabel("I saved my DM link").check();
+    await desk.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => deskSocket.state);
+    run.mat = state().meta.playerSceneId!;
+    const cookie = (await deskContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    await ops.send({ t: "scene.update", sceneId: run.mat, patch: { name: MAT, bounds: BOUNDS, fogEnabled: true } });
+
+    await join(anaContext, "Ana");
+    await ana.goto(`${server.origin}/r/${run.roomId}`);
+    await waitFor("Ana's snapshot", () => anaSocket.state);
+    const owner = Object.values(state().members).find((m) => m?.name === "Ana")!.id;
+    for (const [id, name, x] of [[run.thistle, "Thistle", 4], [run.bree, "Bree", 6]] as const) {
+      await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [owner], actor: actor(20) } });
+      await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.mat, kind: "pc", name, size: "medium", visibility: "all", disposition: "ally", actor: { ref: id }, x, y: 4 } });
+    }
+    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.mat, kind: "npc", name: "Wolf", size: "medium", visibility: "all", disposition: "ally", companion: { of: run.thistle, turn: "shared" }, actor: { inline: actor(11) }, x: 4, y: 6 } });
+
+    phoneContext = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await deskContext.storageState() });
+    phone = await phoneContext.newPage();
+    consoles.phone.attach(phone);
+    await phoneSocket.attach(phoneContext, phone);
+    await phone.routeWebSocket(/\/ws\?room=/, (ws) => {
+      const upstream = ws.connectToServer();
+      wire.page = ws;
+      ws.onMessage((m) => {
+        const frame = JSON.parse(String(m)) as Json;
+        upstream.send(JSON.stringify(wire.spoil && frame.t === "op" ? wire.spoil(frame) : frame));
+      });
+      upstream.onMessage((m) => {
+        if (wire.held) wire.held.push(String(m));
+        else ws.send(m);
+      });
+    });
+    await phone.goto(`${server.origin}/r/${run.roomId}`);
+    await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+    await phone.locator(".konvajs-content").first().waitFor();
+    await listen(phone);
+  });
+
+  test("fe10arrival-1. a duplicate says that only the DM sees it, Ana's page hears nothing of it, and Not now ends that for good", async () => {
+    await source("Crypt");
+    const sent = moves(phoneSocket);
+    const copy = await duplicate(phone, "Crypt");
+    await noticeSays(phone, "Only you see Crypt (copy). Players are on Battle mat.");
+    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["Move players here", "Not now"]);
+    await heard(phone, /Only you see Crypt \(copy\)\. Players are on Battle mat\./);
+    await shots.take(phone, "fe-arrival-made");
+    await noNotice(desk, "on the DM's other device, which made nothing");
+    assert.equal(await notice(ana).count(), 0);
+    assert.equal(anaSocket.everSaw(copy), false, "a frame to Ana named the new scene");
+    assert.equal(anaSocket.everSaw("Crypt"), false);
+
+    await act(phone, "Not now").click();
+    await noNotice(phone, "after Not now");
+    await showScene(phone, MAT);
+    await showScene(phone, "Crypt (copy)");
+    await phone.waitForTimeout(500);
+    assert.equal(await notice(phone).count(), 0, "the notice came back with the scene");
+    assert.equal(moves(phoneSocket), sent, "Not now moved the players");
+    await home(phone);
+  });
+
+  test("fe10arrival-2. Move players here waits busy with focus kept, then names who has no token and the Wolf left behind", async () => {
+    await source("Cave");
+    const sent = moves(phoneSocket);
+    const copy = await duplicate(phone, "Cave");
+    await noticeSays(phone, "Only you see Cave (copy). Players are on Battle mat.");
+    wire.held = [];
+    await act(phone, "Move players here").focus();
+    await phone.keyboard.press("Enter");
+    await waitFor("Moving players…", async () => (await act(phone, "Moving players…").count()) === 1 || null);
+    assert.equal(await act(phone, "Moving players…").getAttribute("aria-busy"), "true");
+    await phone.keyboard.press("Enter");
+    await focusIs(phone, "Moving players…", "focus while the move is out");
+    await noticeSays(phone, "Only you see Cave (copy). Players are on Battle mat.");
+    await playersOn(copy);
+    release();
+    await noticeSays(phone, /^Players are on Cave \(copy\)\. (Thistle and Bree|Bree and Thistle) have no token here\. Thistle's companion Wolf stays on Battle mat\.$/);
+    await focusIs(phone, "Place their tokens", "focus once the players are there");
+    await heard(phone, /have no token here\. Thistle's companion Wolf stays on Battle mat\./);
+    assert.equal(moves(phoneSocket), sent + 1, "one move, however often it was pressed");
+    await shots.take(phone, "fe-arrival-moved");
+  });
+
+  test("fe10arrival-3. Place their tokens puts both on the map with one tap, and one Undo takes both back", async () => {
+    const copy = sceneNamed("Cave (copy)")!;
+    await act(phone, "Place their tokens").click();
+    await noNotice(phone, "once the placing starts");
+    assert.equal(await phone.locator("dialog[data-rvtt-sheet]").filter({ visible: true }).count(), 0, "a sheet covers the map");
+    await phone.getByText(/^Tap the map to place (Thistle and Bree|Bree and Thistle)\.$/).first().waitFor();
+    await shots.take(phone, "fe-arrival-placing");
+    await tapCell(phone, BOUNDS, { x: 8, y: 7 });
+    const placed = await waitFor("both on the map", () => {
+      const both = standing(phoneSocket, copy);
+      return both.length === 2 ? both : null;
+    });
+    assert.equal(new Set(placed.map((t) => `${t.x},${t.y}`)).size, 2, "each has a space of its own");
+    assert.deepEqual(new Set(placed.map((t) => ("ref" in t.actor ? t.actor.ref : ""))), new Set([run.thistle, run.bree]));
+    await phone.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await waitFor("neither on the map", () => standing(phoneSocket, copy).length === 0 || null);
+  });
+
+  test("fe10arrival-4. Place here under a Party row closes the sheet and places that character", async () => {
+    const copy = sceneNamed("Cave (copy)")!;
+    const party = await openSheet("Party");
+    const place = party.getByRole("button", { name: "Place Thistle here", exact: true });
+    await place.waitFor();
+    assert.equal(await party.getByText("Not on this scene", { exact: true }).count(), 2);
+    assert.equal(await party.getByRole("button", { name: /^Thistle: .*, not on this scene$/ }).isDisabled(), true, "the row itself stays off");
+    await shots.take(phone, "fe-arrival-party-row");
+    await place.click();
+    await party.waitFor({ state: "detached" });
+    await phone.getByText("Tap the map to place Thistle.").first().waitFor();
+    await tapCell(phone, BOUNDS, { x: 8, y: 7 });
+    await waitFor("Thistle on the map", () => (standing(phoneSocket, copy).length === 1 ? true : null));
+    await openSheet("Party");
+    await party.getByRole("button", { name: "Place Bree here", exact: true }).waitFor();
+    assert.equal(await place.count(), 0, "Thistle stands there now");
+    await home(phone);
+  });
+
+  test("fe10arrival-5. a scene with no fog asks in place, Cancel sends nothing, and a blackout stays on through the move", async () => {
+    await source("Vault", false);
+    await ops.send({ t: "view.blackout", blackout: true });
+    const sent = moves(phoneSocket);
+    const copy = await duplicate(phone, "Vault");
+    const made = "Only you see Vault (copy). Players are on Battle mat. Players see black until you end the blackout.";
+    await noticeSays(phone, made);
+    await act(phone, "Move players here").click();
+    await noticeSays(phone, "Fog is off here, so players will see the whole scene.");
+    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["Cancel", "Move players anyway"]);
+    await shots.take(phone, "fe-arrival-asks");
+    await act(phone, "Cancel").click();
+    await noticeSays(phone, made);
+    assert.equal(moves(phoneSocket), sent, "the question sent nothing");
+    await act(phone, "Move players here").click();
+    await act(phone, "Move players anyway").click();
+    await noticeSays(phone, /^Players are on Vault \(copy\)\. .* have no token here\. .* Players see black until you end the blackout\.$/);
+    assert.equal(state().meta.playerSceneId, copy);
+    assert.equal(state().meta.view?.blackout, true, "the move ended the blackout");
+    await act(phone, "Not now").click();
+    await noNotice(phone, "after Not now");
+    await ops.send({ t: "view.blackout", blackout: false });
+    await home(phone);
+  });
+
+  test("fe10arrival-6. a refused move says so in place with its buttons back, and as a toast once the notice is gone", async () => {
+    await source("Hall");
+    await duplicate(phone, "Hall");
+    await noticeSays(phone, "Only you see Hall (copy). Players are on Battle mat.");
+    // A scene nobody has, so the server refuses the move.
+    wire.spoil = (frame) => ((frame.op as Json).t === "room.setPlayerScene" ? { ...frame, op: { ...(frame.op as Json), sceneId: uuidv7() } } : frame);
+    await act(phone, "Move players here").click();
+    await noticeSays(phone, /^Players not moved\. .+ Only you see Hall \(copy\)\. Players are on Battle mat\.$/);
+    await act(phone, "Move players here").waitFor();
+    await heard(phone, /Players not moved\./);
+    await shots.take(phone, "fe-arrival-refused");
+
+    wire.held = [];
+    await act(phone, "Move players here").click();
+    await act(phone, "Not now").click();
+    await noNotice(phone, "after Not now, with the move still out");
+    await phone.waitForTimeout(500);
+    release();
+    await phone.locator("[data-toast], [data-toast-form]").filter({ hasText: /Players not moved\./ }).first().waitFor();
+    assert.equal(await notice(phone).count(), 0);
+    wire.spoil = null;
+    assert.equal(state().meta.playerSceneId, run.mat);
+    await home(phone);
+  });
+
+  test("fe10arrival-7. on a computer, a move from the Scenes list brings the same notice, and Enter places the party at the marker", async () => {
+    await showScene(desk, "Hall (copy)");
+    await noNotice(desk, "on a scene another device made");
+    const copy = sceneNamed("Hall (copy)")!;
+    const panel = await scenesOf(desk);
+    await panel.getByRole("button", { name: "Move players to Hall (copy)", exact: true }).click();
+    await noticeSays(desk, /^Players are on Hall \(copy\)\. (Thistle and Bree|Bree and Thistle) have no token here\./);
+    await noNotice(phone, "on the device that moved nobody");
+    await act(desk, "Place their tokens").focus();
+    await desk.keyboard.press("Enter");
+    const marker = desk.getByRole("application", { name: /^Placement marker for (Thistle and Bree|Bree and Thistle)$/ });
+    await marker.waitFor();
+    assert.equal(await desk.locator("[data-place-ghost]").count(), 2, "a ghost for each");
+    await waitFor("focus on the marker", () => marker.evaluate((el) => ((globalThis as unknown as { document: Doc }).document.activeElement as unknown) === (el as unknown)));
+    await shots.take(desk, "fe-arrival-marker");
+    await desk.keyboard.press("Enter");
+    await waitFor("both on the map", () => (standing(deskSocket, copy).length === 2 ? true : null));
+    await waitFor("the words", async () => /^Placed (Thistle and Bree|Bree and Thistle)\.$/.test(((await desk.locator("[data-rvtt-tool-status]").textContent()) ?? "").trim()) || null);
+    await home(desk);
+  });
+
+  test("fe10arrival-8. a Universal VTT import ends with the notice", async () => {
+    const file = path.join(work, "Small_hall.dd2vtt");
+    await writeUvtt(file);
+    await openSceneGroup(await scenesOf(desk), "New scene");
+    await desk.getByLabel("From a Universal VTT file").setInputFiles(file);
+    const dialog = desk.getByRole("dialog", { name: "Import a Universal VTT map" });
+    await dialog.getByRole("button", { name: "Create scene", exact: true }).click();
+    await dialog.waitFor({ state: "detached", timeout: 60_000 });
+    await noticeSays(desk, /^Only you see Small hall\. Players are on Battle mat\.$/);
+    await act(desk, "Not now").click();
+    await home(desk);
+  });
+
+  test("fe10arrival-9. a Battle mat from New scene ends with the notice", async () => {
+    const form = await openSceneGroup(await openSheet("Scenes"), "New scene");
+    await form.getByRole("radio", { name: "Battle mat", exact: true }).click();
+    await form.getByRole("textbox", { name: "Scene name" }).fill("Clearing");
+    await form.getByRole("button", { name: "Create", exact: true }).click();
+    await noticeSays(phone, "Only you see Clearing. Players are on Battle mat.");
+    await act(phone, "Not now").click();
+    await home(phone);
+  });
+
+  test("fe10arrival-10. the notice and the Party row line up upright, sideways and small, at 100% and 200%, with nothing past their sides", async () => {
+    const lines: string[] = [];
+    const measure = async (root: Locator, screen: string) => {
+      lines.push(...alignmentLines(await measureAlignment(root), screen));
+      const past = await root.evaluate((el) => {
+        const e = el as unknown as { scrollWidth: number; clientWidth: number };
+        return e.scrollWidth - e.clientWidth;
+      });
+      if (past > 1) lines.push(`${screen}: ${past} px past its side`);
+    };
+    await source("Long gallery under the old north tower");
+    for (const scale of [1, 2]) {
+      await phone.setViewportSize(PHONE);
+      await phone.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await openPage(phone, `${server.origin}/r/${run.roomId}`);
+      await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+      await phone.locator(".konvajs-content").first().waitFor();
+      await showScene(phone, "Crypt");
+      const party = await openSheet("Party");
+      await party.getByRole("button", { name: "Place Thistle here", exact: true }).scrollIntoViewIfNeeded();
+      await measure(party.getByRole("listitem").filter({ hasText: "Not on this scene" }).first(), `a Party row at ${scale * 100}%`);
+      await shots.take(phone, `fe-arrival-party-row-${scale * 100}`);
+      await home(phone);
+      const copy = await duplicate(phone, "Long gallery under the old north tower");
+      await closeSheet();
+      for (const size of [PHONE, SIDEWAYS, SMALL]) {
+        await phone.setViewportSize(size);
+        await notice(phone).waitFor();
+        await phone.waitForTimeout(300);
+        await measure(notice(phone), `the notice, ${size.width}x${size.height} at ${scale * 100}%`);
+        await shots.take(phone, `fe-arrival-notice-${size.width}-${scale * 100}`);
+      }
+      await phone.setViewportSize(PHONE);
+      await act(phone, "Not now").click();
+      await home(phone);
+      await ops.send({ t: "scene.delete", sceneId: copy });
+    }
+    assert.deepEqual(lines, []);
+  });
+
+  test("fe10arrival-11. no console errors", () => {
+    for (const c of Object.values(consoles)) assert.deepEqual(c.errors, [], c.label);
+  });
+});
