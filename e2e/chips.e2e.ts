@@ -138,6 +138,20 @@ function clearWire(): void {
 }
 
 /**
+ * The server's answer to an op spoiled into one for a scene that is not
+ * there, reworded as a full room's. A scene that is gone is a race, which
+ * the page passes over in silence, and a full room is said.
+ */
+function asFullRoom(message: string): (frame: string) => string {
+  return (frame) => {
+    if (!frame.includes('"rejects"')) return frame;
+    const msg = JSON.parse(frame) as { rejects?: { code: string; message: string }[] };
+    for (const r of msg.rejects ?? []) if (r.code === "gone") Object.assign(r, { code: "quota", message });
+    return JSON.stringify(msg);
+  };
+}
+
+/**
  * The ops of type `t` the DM page tried to send since `from`, each once by
  * its number. A held frame lets the page's later ops reach the server
  * first, which a socket never does on its own: the server answers the
@@ -570,10 +584,11 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await dmViews(run.citadel);
     const from = wire.out.length;
     try {
-      // The server refuses what the frame became on its way out: a move to a scene that is not there.
+      // The server refuses what the frame became on its way out, a move to a scene that is not there, and its answer reads as a full room's.
       wire.spoil = (frame) => (frame.includes('"view.follow"') ? JSON.stringify({ ...(JSON.parse(frame) as object), op: { t: "room.setPlayerScene", sceneId: uuidv7() } }) : frame);
+      wire.answer = asFullRoom("The room is full.");
       await item(await openMenu(dm, "dm"), "follow").click();
-      await toast(dm, "Not saved.").waitFor();
+      await toast(dm, "Not saved. The room is full.").waitFor();
       await dm.waitForTimeout(300);
       assert.equal(await followToasts(dm).count(), 0, "a refused press says only why");
       clearWire();
@@ -764,12 +779,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
       await closeMenu(dm, menu);
 
       // The size guard's refusal reads as its own sentence: the server's answer to the spoiled move is reworded as a full room's.
-      wire.answer = (frame) => {
-        if (!frame.includes('"rejects"')) return frame;
-        const msg = JSON.parse(frame) as { rejects?: { code: string; message: string }[] };
-        for (const r of msg.rejects ?? []) if (r.code === "gone") Object.assign(r, { code: "quota", message: NO_ROOM_TO_EXPLORE });
-        return JSON.stringify(msg);
-      };
+      wire.answer = asFullRoom(NO_ROOM_TO_EXPLORE);
       menu = await openMenu(dm, "blackout");
       show = item(menu, "showPlayers");
       await show.click();
