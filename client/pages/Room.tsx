@@ -232,7 +232,7 @@ type OptionsBox = {
   least: number;
   /** The line's height and its gap as it stands now, which a pane at the map's foot stands on. Never more than the reserve. */
   line: number;
-  /** Up to the row's highest control, or the line's top where it holds a reading, a warning or a status. */
+  /** Up to the row's highest control, or the line's top where it holds a reading, a warning, a status or what a tool asks for on the map. */
   controls: number;
 };
 
