@@ -17,7 +17,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(600);
   await panelScroll(dm, null);
   await dm.mouse.move(5, 790);
-  // guidepass6: the "Saved. Undo in Setup history." toast from the stat block save must be gone, so the picture shows only the sheet.
+  // guidepass6: the "Saved. To undo it, open Setup history in the Menu." toast from the stat block save must be gone, so the picture shows only the sheet.
   await dm.waitForTimeout(9000);
   await c.shot(dm, "final-pc-stats");
   const t = await panel.innerText();

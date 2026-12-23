@@ -39,7 +39,7 @@ function actor(hp: number) {
 
 /** The page as the guide shows it, at the quality its other pictures use. */
 async function picture(page: Page, name: string): Promise<void> {
-  // A notice such as "Saved. Undo in Setup history." is gone before the picture, which shows the page.
+  // A notice such as "Saved. To undo it, open Setup history in the Menu." is gone before the picture, which shows the page.
   await page.locator("[data-toast]").first().waitFor({ state: "hidden", timeout: 20_000 }).catch(() => undefined);
   await page.waitForTimeout(1000);
   const png = await page.screenshot();

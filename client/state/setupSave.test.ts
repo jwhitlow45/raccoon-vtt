@@ -8,7 +8,7 @@ import { DM, P1, room as roomState } from "#shared/testutil.ts";
 import { createRoomStore } from "./store.ts";
 import { FakeClock, FakeOutbox } from "./testing.ts";
 
-const SAVED = "Saved. Undo in Setup history.";
+const SAVED = "Saved. To undo it, open Setup history in the Menu.";
 const TOO_LARGE = "This change is too large to undo.";
 const rename: ClientOp = { t: "scene.update", sceneId: "s1", patch: { name: "The crypt" } };
 type StateEvent = Extract<ServerMessage, { t: "ev" }>;

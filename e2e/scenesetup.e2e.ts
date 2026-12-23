@@ -520,7 +520,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await copy.click();
     await sheet.getByRole("status").filter({ hasText: "Copied to 3 scenes." }).waitFor();
     // Copying scene configuration is Setup (docs/design/design-v1-undo-scope.md 2), so the save says where its Undo is.
-    await dm.getByText("Saved. Undo in Setup history.", { exact: true }).first().waitFor();
+    await dm.getByText("Saved. To undo it, open Setup history in the Menu.", { exact: true }).first().waitFor();
     const cave = { fog: true, vision: false, light: "bright", perPlayer: false };
     await waitFor("all 3 copied", () => ([run.arenaId, run.cryptId, run.matId].every((id) => JSON.stringify(seeOf(id)) === JSON.stringify(cave)) ? true : null));
     assert.equal(sceneOf(run.cryptId)?.blockMovement, false, "movement stays as it was");
@@ -771,7 +771,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
       // The guide's picture of the weather (docs/dm-guide/weather-settings.webp): its group at the top of the panel.
       // Earlier steps' toasts and the scene's loading notice are gone by then.
       await dm.getByText(/^Loading Arena/).waitFor({ state: "detached", timeout: 30_000 });
-      await dm.getByText(/^(Sewer was deleted|Saved\. Undo in Setup history)/).first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+      await dm.getByText(/^(Sewer was deleted|Saved\. To undo it)/).first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
       await fold.evaluate((el) => el.scrollIntoView({ block: "start" }));
       await shots.take(dm, "wx-ui-1-fold-open");
 

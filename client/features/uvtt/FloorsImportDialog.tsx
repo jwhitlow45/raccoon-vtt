@@ -152,7 +152,7 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       return;
     }
     // Done, or hidden: the toast says how it ended, beside the new scene as the dialog closes on it.
-    // The ops' own "Saved. Undo in Setup history." toast would stand beside this one, which says it too.
+    // The ops' own "Saved. To undo it, open Setup history in the Menu." toast would stand beside this one, which says it too.
     if (outcome.k === "complete" && !outcome.checked) for (const t of store.getState().toasts) if (t.text === SETUP_SAVED) ui.dismissToast(t.id);
     ui.notify(text, tone);
     if (mounted.current) props.onClose();

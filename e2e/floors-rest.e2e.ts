@@ -439,7 +439,7 @@ describe("raccoon-vtt several floors, phase 4: export every floor, a fight on ev
     await dialog.getByRole("button", { name: "Make the scene", exact: true }).click();
     await dialog.getByText(/^(Reading|Uploading) /).first().waitFor();
     await dialog.waitFor({ state: "detached", timeout: 120_000 });
-    await dm.locator("[data-toast]").filter({ hasText: "Crypt is made with 3 floors, with every wall, door and light. Undo in Setup history." }).first().waitFor();
+    await dm.locator("[data-toast]").filter({ hasText: "Crypt is made with 3 floors, with every wall, door and light. To undo it, open Setup history in the Menu." }).first().waitFor();
     assert.equal(await dm.locator("[data-toast]").count(), 1, "one toast says it, not it and the setup one beside it");
     const floors = await waitFor("Crypt's three floors", () => (floorsNamed("Crypt").length === 3 ? floorsNamed("Crypt") : null), 30_000);
     assert.deepEqual(

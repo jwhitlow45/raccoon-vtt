@@ -138,8 +138,8 @@ describe("a new scene from several files: the words", () => {
     assert.equal(addingText(3, 12, "Level 2"), "Adding walls 3 of 12 on Level 2");
     assert.equal(fileError("Level 2.dd2vtt", "This file has no map image."), "Level 2.dd2vtt: This file has no map image.");
     assert.equal(uploadFailed("Level 2"), "Level 2 could not be uploaded, so no scene was made.");
-    assert.deepEqual(severalOutcomeText({ k: "complete", checked: false }, "Tower", 3, true), { text: "Tower is made with 3 floors, with every wall, door and light. Undo in Setup history.", tone: "info" });
-    assert.equal(severalOutcomeText({ k: "complete", checked: false }, "Tower", 3, false).text, "Tower is made with 3 floors, with every wall, door and light. Open it from the Scenes panel. Undo in Setup history.");
+    assert.deepEqual(severalOutcomeText({ k: "complete", checked: false }, "Tower", 3, true), { text: "Tower is made with 3 floors, with every wall, door and light. To undo it, open Setup history in the Menu.", tone: "info" });
+    assert.equal(severalOutcomeText({ k: "complete", checked: false }, "Tower", 3, false).text, "Tower is made with 3 floors, with every wall, door and light. Open it from the Scenes panel. To undo it, open Setup history in the Menu.");
     assert.match(severalOutcomeText({ k: "partial" }, "Tower", 3, true).text, /^The server refused part of the import/);
     assert.match(severalOutcomeText({ k: "none", lost: false }, "Tower", 3, true).text, /no scene was made/);
   });

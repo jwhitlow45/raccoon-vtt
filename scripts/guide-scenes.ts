@@ -156,7 +156,7 @@ const ctx = {
       await card.first().click({ timeout: 2000 }).catch(() => {});
       await page.waitForTimeout(300);
     }
-    // A notice such as "Saved. Undo in Setup history." goes after a few seconds, and a picture waits for it.
+    // A notice such as "Saved. To undo it, open Setup history in the Menu." goes after a few seconds, and a picture waits for it.
     await page.locator("[data-toast]").first().waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
     const file = path.join(RAW, `${name}.png`);
     await page.screenshot({ path: file, ...opts });

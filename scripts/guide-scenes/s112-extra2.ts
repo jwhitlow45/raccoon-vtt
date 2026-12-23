@@ -17,7 +17,7 @@ export default async (c: any) => {
     out.pane = await pane.innerText();
   }
   await dm.mouse.move(5, 790);
-  // guidepass6: wait out the "Saved. Undo in Setup history." toast, so the picture shows only the pin pane.
+  // guidepass6: wait out the "Saved. To undo it, open Setup history in the Menu." toast, so the picture shows only the pin pane.
   await dm.waitForTimeout(9000);
   await c.shot(dm, "final-pin");
   const done = pane.getByRole("button", { name: "Done" });

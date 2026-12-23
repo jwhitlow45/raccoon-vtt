@@ -183,7 +183,7 @@ export function dialogTitle(files: number): string {
 }
 
 /** The setup toast's words, which this scene's own toast replaces so the DM sees one notice (SETUP_SAVED in state/store.ts). */
-const UNDO_HINT = "Undo in Setup history.";
+const UNDO_HINT = "To undo it, open Setup history in the Menu.";
 
 /**
  * How the import ended, in one sentence: a complete one names the floors

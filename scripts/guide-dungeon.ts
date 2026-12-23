@@ -128,7 +128,7 @@ try {
 
   await dialog.getByRole("button", { name: "Make the scene", exact: true }).click();
   await dialog.waitFor({ state: "detached", timeout: 60_000 });
-  // The "Saved. Undo in Setup history." toast leaves by itself and no picture shows it.
+  // The "Saved. To undo it, open Setup history in the Menu." toast leaves by itself and no picture shows it.
   await dm.locator("button[data-toast]").waitFor({ state: "detached", timeout: 30_000 });
   // The notice that only the DM sees the scene stays until it is answered, over the map these pictures show.
   const notice = dm.locator("[data-rvtt-arrival]");
