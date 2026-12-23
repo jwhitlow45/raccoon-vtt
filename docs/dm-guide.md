@@ -661,6 +661,8 @@ A scene can hold up to 100 lights, 500 stamps and 500 labels, and it can be at m
 
 **During play**, you open and lock doors with the **Select** tool (`V`). Tap a door, and a small pill names it ("Locked door", "Closed secret door, hidden") and offers **Open** or **Close**, **Lock** or **Unlock**, and on a secret door, **Mark found** or **Hide**.
 
+Escape puts the pill away, and so does Android's Back button or a tap elsewhere on the map. Without a mouse, choose the door's row in the [Outliner](#outliner). The pill opens with its first button ready, and the token you had selected is the one that opens the door.
+
 ![A tap on a secret door with the Select tool: "Closed secret door, hidden" with Open, Lock and Mark found.](dm-guide/doors.webp)
 
 Players can open and close unlocked doors themselves, as long as their token can reach the door: within 5 ft, with a clear line to it. They tap the door, or press **Open door** in their token's action bar. A locked door answers "It's locked."
@@ -2118,7 +2120,7 @@ The **Outliner** lists everything on the scene you are viewing, along with what 
 - Everything is sorted into groups that fold: **Creatures and objects**, **Map** (stamps, labels, pins and lights), **Areas**, **Drawings**, **Doors** (windows too) and **Traps**. On a scene with floors, **Other floors** comes last. The chips at the top show one group at a time.
 - Each row says what the players get of it: **Hidden**, **Under fog**, **Out of the party's sight**, **DM only**, **Only Pat** (only that one player gets it, such as a pin linked to a page only Pat can read), **Secret door, hidden** or **Secret door, found**. A trap's row reads **Hidden** until the players have found it and **Found** after, with **Armed**, **Sprung** or **Disarmed** under its name. On a scene you are preparing, the rows read as they will once the players move there, so you can check a scene before anyone arrives.
 - **Search the scene** filters the list as you type. Every word must match a row's name or the line under it, so `companion` finds every companion and `secret` finds secret doors. The marks themselves aren't searched, so use the chips and scan the marks to find, say, everything under fog.
-- Tap a row to find it on the map. A token is selected, with its action bar open. A label, pin, stamp, light or trap opens in its tool. A drawing, door or window flashes so you can spot it.
+- Tap a row to find it on the map. A token is selected, with its action bar open. A label, pin, stamp, light or trap opens in its tool. A drawing, door or window flashes so you can spot it, and a door's row also opens the door's pill.
 - A creature's row names where it stands by column letter and row number, the way a spreadsheet does: **Monster, D5**. A creature that fills several squares reads its first and last cell, such as **D5 through E6**, and one off the ground adds **10 ft up**. A door's row says which cells it lies between, such as **Closed, between D7 and D8**. Searching `D5` finds whatever stands there, and the same letters and numbers are what a screen reader says for a creature's place.
 - The list works from the keyboard as a tree. Tab goes into it, Up and Down move along the lines, Home and End jump to the first and last, Right and Left open and fold a group, and Enter picks the line. The arrow keys move along the list and never move a selected token.
 
