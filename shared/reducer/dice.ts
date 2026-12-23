@@ -3,9 +3,10 @@ import { startsSecret } from "../dice/secret.ts";
 import { dmCharacters, healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
-import { coveredToken, playersToken } from "../players.ts";
-import { characterOnLine, initiativeHidden, perPlayerScene, seenMark, stableStringify } from "../project.ts";
+import { coveredToken, partysCharacter, playersToken } from "../players.ts";
+import { characterOnLine, initiativeHidden, ownsCharacter, perPlayerScene, seenMark, stableStringify } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
+import { findEntryFor } from "../rules/durations.ts";
 import { applyDeathSaves, applyHeal, type ActorEvent } from "../rules/hp.ts";
 import { resultOf } from "../rules/rolls.ts";
 import { hpRevertOf } from "./hpUndo.ts";
@@ -75,6 +76,32 @@ function rollCreature(tx: Tx, creature: ActorTarget): Pick<DiceRoll, "tokenId" |
 }
 
 /**
+ * The creature an initiative roll names: its character as the row that
+ * takes the total reads, so the two never name one creature in two ways. A
+ * row by a covered token (players.ts coveredToken) goes by that token. One
+ * by the page or an open token of one of the party's goes by the character.
+ * A token with a row of its own, a creature with none, and one whose player
+ * plays that token alone, so no other row is theirs to fill, stay as rolled,
+ * as does every roll stored before version 74.
+ */
+function asItsRow(tx: Tx, creature: ActorTarget): ActorTarget {
+  const { state, env } = tx;
+  if (!dmCharacters(env.opVersion)) return creature;
+  const played = (tokenId: string | undefined) => {
+    const token = tokenId === undefined ? undefined : ownEntry(state.tokens, tokenId);
+    return token && "ref" in token.actor ? { token, characterId: token.actor.ref } : undefined;
+  };
+  const by = "tokenId" in creature ? played(creature.tokenId) : undefined;
+  const character = ownEntry(state.characters, "characterId" in creature ? creature.characterId : (by?.characterId ?? ""));
+  if (!character || (tx.actor.role !== "dm" && !ownsCharacter(tx.actor, character)) || (by && state.encounter?.entries.some((e) => e.tokenId === by.token.id))) return creature;
+  const row = findEntryFor(state, creature);
+  if (!row) return creature;
+  const on = played(row.tokenId);
+  if (on && coveredToken(state, on.token)) return { tokenId: on.token.id };
+  return by && coveredToken(state, by.token) && partysCharacter(state, character) ? { characterId: character.id } : creature;
+}
+
+/**
  * An open roll no player could read, when no player plays its creature either (players.ts playersToken, so a DM's or a
  * co-DM's creature counts), is marked `unseen` when it is written. A player's own creature keeps its roll unmarked: the
  * mark is bytes in the line that its player's copy lacks, which the player's op may not add (server/rooms/sizeGuard.ts).
@@ -97,11 +124,12 @@ function diceLine(tx: Tx, op: Sys, asked: Asked<"dice.roll">): void {
   const rolls = asked.rolls.map((roll, i): DiceRoll => {
     const out: DiceRoll = { ...op.results[i]! };
     if (roll.label !== undefined) out.label = roll.label;
-    if (roll.creature) Object.assign(out, rollCreature(tx, roll.creature));
+    const creature = roll.creature && roll.initiative ? asItsRow(tx, roll.creature) : roll.creature;
+    if (creature) Object.assign(out, rollCreature(tx, creature));
     if (roll.critOn !== undefined) out.critOn = roll.critOn;
-    if (roll.initiative && roll.creature) {
+    if (roll.initiative && creature) {
       out.initiative = true;
-      if (initiativeHidden(tx.state, out.tokenId !== undefined ? { tokenId: out.tokenId } : roll.creature, tx.env)) out.hidden = true;
+      if (initiativeHidden(tx.state, out.tokenId !== undefined ? { tokenId: out.tokenId } : creature, tx.env)) out.hidden = true;
     }
     if (out.hidden === undefined && asked.to === "all" && out.tokenId !== undefined && keptRollsMarked(tx.env.opVersion) && reachedNoPlayer(tx, out)) out.unseen = true;
     if (roll.save !== undefined && roll.creature) out.save = roll.save;
