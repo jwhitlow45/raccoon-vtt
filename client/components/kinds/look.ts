@@ -44,8 +44,11 @@ function under(name: "hover" | "press", look: StateLook): Record<string, string>
  * globals.css that `data-taps` turns on. The ring is the page's own
  * (globals.css), so a container that needs another color still gives it,
  * and only its color on the accent and its place in a frame come from here.
+ * `data-chosen`, `data-off` and `data-flat`, words or an icon without a box,
+ * are for forced colors, which take fills and shadows away and draw every
+ * edge.
  */
-export function wear(name: KindName, state: KindState = "rest", look: KindLook = LOOKS[name]): { "data-kind": KindName; "data-taps"?: ""; style: CSSProperties } {
+export function wear(name: KindName, state: KindState = "rest", look: KindLook = LOOKS[name]): { "data-kind": KindName; "data-taps"?: ""; "data-chosen"?: ""; "data-off"?: ""; "data-flat"?: ""; style: CSSProperties } {
   const { backgroundColor, borderColor, color, boxShadow, outlineColor } = look[state];
   const inside = look.focus.outlineOffset !== undefined && look.focus.outlineOffset < 0;
   // A ring's halo on the board takes the place of an element's shadow, and repeats this one line from --rvtt-edge (looks.ts EDGE_SHADOW).
@@ -58,8 +61,16 @@ export function wear(name: KindName, state: KindState = "rest", look: KindLook =
   return {
     "data-kind": name,
     ...(state === "rest" ? { "data-taps": "" } : null),
+    ...(state === "chosen" || state === "offChosen" ? { "data-chosen": "" } : null),
+    ...(state === "off" || state === "offChosen" ? { "data-off": "" } : null),
+    ...(borderColor === "transparent" && isFlat(look) ? { "data-flat": "" } : null),
     style: { ...look.box, backgroundColor, borderColor, color, ...line, fontFamily: theme.font.body, cursor: TAPS.includes(state) ? "pointer" : "default", ...vars },
   };
+}
+
+/** Fill in has no edge either, but its patch is a box. */
+function isFlat({ rest }: KindLook): boolean {
+  return rest.borderColor === "transparent" && rest.backgroundColor === "transparent";
 }
 
 /**

@@ -110,9 +110,10 @@ export function Swatches(props: {
                 background: chosen ? theme.color.bg : "transparent",
               }}
             >
-              <span style={{ display: "block", width: 28, height: 28, borderRadius: theme.radius.round, background: option.color, boxShadow: MARK_RING }} />
+              <span data-swatch="" style={{ display: "block", width: 28, height: 28, borderRadius: theme.radius.round, background: option.color, boxShadow: MARK_RING }} />
               {option.badge ? (
                 <span
+                  data-swatch=""
                   style={{
                     position: "absolute",
                     right: -theme.space(0.5),

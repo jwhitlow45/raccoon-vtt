@@ -800,6 +800,72 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(wrong, []);
   });
 
+  test("11b. forced colors keep the line of the shown tab, the frame around parts, the edge of what is chosen, the solid Main and a switch's knob, and draw no box where there is none, on the same boxes", async () => {
+    type Look = { color: string; backgroundColor: string; borderTopColor: string; boxShadow: string; outlineStyle: string; outlineOffset: string };
+    const looks = (l: Locator) =>
+      l.evaluateAll((els) =>
+        els.map((el) => {
+          const { color, backgroundColor, borderTopColor, boxShadow, outlineStyle, outlineOffset } = (globalThis as unknown as { getComputedStyle(el: unknown): Look }).getComputedStyle(el);
+          return { color, backgroundColor, borderTopColor, boxShadow, outlineStyle, outlineOffset };
+        }),
+      );
+    const boxes = async () => (await page.evaluate(readKinds)).map((s) => [at(s), s.box]);
+    try {
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ forcedColors: "none", colorScheme });
+        // The theme of the page is the other one, as the system's colors know nothing of it.
+        await open(1280, 1, `&theme=${colorScheme === "dark" ? "light" : "dark"}`);
+        const before = await boxes();
+        await page.emulateMedia({ forcedColors: "active", colorScheme });
+        assert.deepEqual(await boxes(), before, "nothing changes its box");
+
+        const tabs = await looks(figure("Switch view", "Live").getByRole("tab"));
+        assert.deepEqual(tabs.map((t) => t.boxShadow.includes("0px -3px")), [true, false, false], "the shown tab's line");
+        for (const [sample, state] of [["Choose one", "Live"], ["Step", "Live"]] as const) {
+          const [frame] = await looks(figure(sample, state).locator("[data-frame]"));
+          assert.deepEqual([frame!.outlineStyle, frame!.outlineOffset], ["solid", "-1px"], `${sample}'s frame`);
+        }
+        const choices = await looks(figure("Choose one", "Live").locator(".rvtt-choice"));
+        assert.deepEqual(choices.map((c) => c.boxShadow !== "none"), [true, false, false], "the picked one's edge");
+        for (const [sample, on, off] of [["Go", "You are here", "Live"], ["Go, a row", "You are here", "Live"], ["Turn on, in a bar", "On", "Live"], ["Turn on, in a bar", "In a text's bar, on", "In a text's bar"]] as const) {
+          const [[a], [b]] = [await looks(figure(sample, on).locator("[data-kind]")), await looks(figure(sample, off).locator("[data-kind]"))];
+          assert.ok(a!.boxShadow !== "none" && b!.boxShadow === "none", `${sample}, ${on}`);
+        }
+        const [[main], [act], [off], [offMain]] = [await looks(figure("Main", "Live").getByRole("button")), await looks(figure("Main", "Its turn not yet").getByRole("button")), await looks(figure("Main", "Off").getByRole("button")), await looks(figure("Main", "Off, and keeps the focus").getByRole("button"))];
+        assert.deepEqual([main!.backgroundColor, main!.color], [act!.color, act!.backgroundColor], "Main is the solid one");
+        assert.equal(offMain!.color, off!.color, "what keeps the focus while it is off is as dim as what doesn't");
+        assert.notEqual(off!.color, act!.color);
+        // A box around words that stand past their line would cross what is beside them.
+        const [ground] = await looks(page.locator("body"));
+        for (const [sample, state] of [["Leave", "Live"], ["Leave", "Off"], ["Add", "Live"], ["Go", "Live"], ["Open", "Dots of a row"], ["Remove", "Alone in a row"], ["Remove, a line of a menu", "Live"]] as const) assert.equal((await looks(figure(sample, state).locator("[data-kind]")))[0]!.borderTopColor, ground!.backgroundColor, `${sample}, ${state} draws no box`);
+        for (const [sample, state] of [["Fill in", "Live"], ["Act", "Live"], ["Go, a row", "Off"], ["Open", "Dots, open"]] as const) assert.notEqual((await looks(figure(sample, state).locator("[data-kind]")))[0]!.borderTopColor, ground!.backgroundColor, `${sample}, ${state} keeps its box`);
+        const [arrow] = await looks(figure("Go, a row", "Live").locator("svg"));
+        assert.equal(arrow!.color, act!.color, "an arrow is as bright as the words, whatever ground its own gray was made for");
+        for (const sample of ["Turn on", "Turn on, in a bar"]) {
+          const [knob] = await looks(figure(sample, "Live").locator("[data-knob]"));
+          assert.equal(knob!.backgroundColor, act!.color, `${sample}'s knob`);
+        }
+
+        // The ring is a line of its own beside or inside all of these.
+        await page.keyboard.press("Tab");
+        for (const l of [figure("Switch view", "Live").getByRole("tab", { name: "Party" }), figure("Main", "Live").getByRole("button")]) {
+          await l.focus();
+          assert.equal((await looks(l))[0]!.outlineStyle, "solid");
+        }
+        await shots.take(page, `kinds-forced-${colorScheme}`);
+
+        // The line Enter would pick in a menu has the focus, so its ring tells it.
+        await figure("Open", "Dots over a menu").getByRole("button").focus();
+        await page.keyboard.press("Enter");
+        const lines = await looks(page.getByRole("menu", { name: "The Goblin ambush" }).getByRole("menuitem"));
+        assert.deepEqual(lines.map((l) => l.outlineStyle), ["solid", "none", "none", "none"]);
+        await page.keyboard.press("Escape");
+      }
+    } finally {
+      await page.emulateMedia({ forcedColors: "none", colorScheme: null });
+    }
+  });
+
   test("12. nothing moves by itself, and with reduced motion three still dots stand in the spinner's box", async () => {
     await open(1280);
     const moving = () =>

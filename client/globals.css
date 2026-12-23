@@ -825,3 +825,71 @@ select:disabled {
     color: Highlight !important;
   }
 }
+
+/* Forced colors drop every shadow and every fill, and with them what tells
+   the controls apart: the line under the shown tab, the frame around a
+   Choose one and a Step, the edge of what is chosen, the solid Main and the
+   knob of a switch. Each comes back in the system's own colors, on the same
+   box. What is chosen is known by what it tells a screen reader, or by the
+   marks of the controls by kind (components/kinds/look.ts). It stands in
+   `:where`, so every rule after it may say otherwise. */
+@media (forced-colors: active) {
+  [data-frame] {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  /* An icon would keep a color of its own, such as an arrow's quiet gray, on a ground it was not made for. */
+  svg {
+    color: inherit !important;
+  }
+  :where([data-chosen], [aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"], [role^="menuitem"][aria-checked="true"], .rvtt-choice:has(> input:checked)):where(:not([data-kind^="open"], [data-kind="turnOn"])) {
+    forced-color-adjust: none;
+    --rvtt-focus: ButtonText !important;
+    border-color: Highlight !important;
+    background-color: ButtonFace !important;
+    color: ButtonText !important;
+    box-shadow: inset 0 0 0 2px Highlight !important;
+  }
+  /* What it holds keeps the forced colors. */
+  :where([data-chosen], [aria-pressed="true"], [aria-current], [aria-selected="true"], [role^="menuitem"], .rvtt-choice) > * {
+    forced-color-adjust: auto;
+  }
+  /* A swatch's color is what it says. */
+  [data-swatch] {
+    forced-color-adjust: none;
+  }
+  /* A clear edge would be drawn. A control without a box stands past its line by its sides (data-hang), so that box would cross what is beside it. The parts of a Choose one lie over its frame and keep theirs. */
+  [data-flat]:not([data-kind="choose"]) {
+    border-color: Canvas !important;
+  }
+  [data-kind="view"][data-chosen] {
+    box-shadow: inset 0 -3px 0 Highlight !important;
+  }
+  [data-kind="main"]:not([data-off]) {
+    forced-color-adjust: none;
+    --rvtt-focus: ButtonText !important;
+    border-color: ButtonText !important;
+    background-color: ButtonText !important;
+    color: ButtonFace !important;
+    box-shadow: none !important;
+  }
+  /* The system dims a button that is disabled, and not a chosen one, one that keeps its focus while it is off, the label of a radio, or a field. */
+  :is([data-off], .rvtt-choice:has(> input:disabled), input:disabled, textarea:disabled, select:disabled),
+  :is([aria-pressed="true"], [aria-current], [aria-selected="true"], [role^="menuitem"]):is(:disabled, [aria-disabled="true"]) {
+    border-color: GrayText !important;
+    color: GrayText !important;
+  }
+  [data-flat][data-off]:not([data-kind="choose"]) {
+    border-color: Canvas !important;
+  }
+  :is([data-chosen][data-off]:not([data-kind="turnOn"]), .rvtt-choice:has(> input:checked:disabled)),
+  :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"], [role^="menuitem"][aria-checked="true"]):is(:disabled, [aria-disabled="true"]) {
+    box-shadow: inset 0 0 0 2px GrayText !important;
+  }
+  [data-knob] {
+    background-color: ButtonText !important;
+  }
+  :is([data-off], :disabled) [data-knob] {
+    background-color: GrayText !important;
+  }
+}

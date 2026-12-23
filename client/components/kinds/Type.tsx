@@ -11,7 +11,7 @@ import { lookless, wear } from "./look.ts";
  * its red edge there.
  */
 function marks(off: boolean, wrong: boolean) {
-  const { style, ...rest } = wear("type", off || wrong ? "off" : "rest");
+  const { style, "data-off": _off, ...rest } = wear("type", off || wrong ? "off" : "rest");
   const vars = Object.fromEntries(Object.entries(style).filter(([name]) => name.startsWith("--")));
   return { ...rest, style: vars as CSSProperties };
 }

@@ -28,7 +28,7 @@ import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
  */
 
 const HELD = ["hover", "press"]
-  .map((name) => `[data-show="${name}"] [data-taps] { background-color: var(--kind-${name}-fill) !important; border-color: var(--kind-${name}-edge) !important; color: var(--kind-${name}-words) !important; box-shadow: var(--kind-${name}-line) !important; }`)
+  .map((name) => `:where([data-show="${name}"]) [data-taps] { background-color: var(--kind-${name}-fill) !important; border-color: var(--kind-${name}-edge) !important; color: var(--kind-${name}-words) !important; box-shadow: var(--kind-${name}-line) !important; }`)
   .join("\n");
 const SHEET = `${HELD}
 [data-show="focus"] :is([data-kind]:not(.rvtt-choice, [aria-selected="false"]), .rvtt-choice:first-child) { outline: 2px solid var(--rvtt-focus, var(--rvtt-accent, var(--rvtt-base-accent, #f7df00))); outline-offset: var(--rvtt-ring-offset, 2px); }

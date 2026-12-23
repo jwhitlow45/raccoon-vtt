@@ -154,6 +154,9 @@ export function Press(
     ...rest,
     // Last, since globals.css draws by them.
     "data-taps": undefined,
+    "data-chosen": undefined,
+    "data-off": undefined,
+    "data-flat": undefined,
     ...marks,
     "data-hang": LOOKS[kind].hang > 0 ? "" : undefined,
     "aria-label": name,

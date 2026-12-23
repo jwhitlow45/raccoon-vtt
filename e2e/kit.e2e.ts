@@ -520,4 +520,48 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     assert.equal(await stored(), before, "the kit's switch holds the page alone and leaves the device's Theme as it was");
     assert.deepEqual(consoleWatch.errors, []);
   });
+
+  test("23. forced colors, on a dark and a light ground, tell what is chosen by an edge and keep a swatch's color, on the same boxes", async () => {
+    type Look = { boxShadow: string; backgroundColor: string };
+    /** What is drawn with an inner edge among `l`, by its words or its radio's name. */
+    const edged = (l: Locator) =>
+      l.evaluateAll((els) =>
+        els
+          .filter((el) => (globalThis as unknown as { getComputedStyle(el: unknown): Look }).getComputedStyle(el).boxShadow.includes("inset"))
+          .map((el) => {
+            const it = el as unknown as { textContent: string | null; querySelector(s: string): { getAttribute(n: string): string | null } | null };
+            return it.querySelector("input")?.getAttribute("aria-label") ?? it.textContent;
+          }),
+      );
+    const boxes = () =>
+      page.locator("section button, section label").evaluateAll((els) =>
+        els.map((el) => {
+          const { x, y, width, height } = (el as unknown as { getBoundingClientRect(): { x: number; y: number; width: number; height: number } }).getBoundingClientRect();
+          return [x, y, width, height];
+        }),
+      );
+    const group = (name: string) => page.getByRole("radiogroup", { name, exact: true }).locator("label");
+    try {
+      const before = await boxes();
+      const picked = await group("Your color").locator("input:checked").getAttribute("aria-label");
+      const ability = await group("Ability").filter({ has: page.locator("input:checked") }).textContent();
+      const swatch = page.locator('[data-swatch=""]').first();
+      const paint = () => swatch.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): Look }).getComputedStyle(el).backgroundColor);
+      const color = await paint();
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ forcedColors: "active", colorScheme });
+        assert.deepEqual(await boxes(), before, "nothing changes its box");
+        assert.deepEqual(await edged(group("Ability")), [ability]);
+        assert.deepEqual(await edged(group("Who can read it")), ["DM only"], "off too");
+        assert.deepEqual(await edged(group("Your color")), [picked]);
+        assert.equal(await paint(), color);
+        assert.deepEqual(await edged(page.locator('section[aria-label="Buttons"] button')), ["DM only", "Snap"]);
+        assert.deepEqual((await edged(page.locator('section[aria-label="Rows"] button'))).map((t) => t?.slice(0, 8)), ["The cave"]);
+        await shots.take(page, `kit-forced-${colorScheme}`);
+      }
+      assert.deepEqual(consoleWatch.errors, []);
+    } finally {
+      await page.emulateMedia({ forcedColors: "none", colorScheme: null });
+    }
+  });
 });

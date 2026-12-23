@@ -39,13 +39,13 @@ describe("the member mark ring", () => {
 
   test("a swatch's disk and its badge keep their color and wear the ring, the disk with no border", () => {
     const markup = renderToStaticMarkup(createElement(Swatches, { label: "Color", value: "#ffffff", options: [{ color: "#ffffff", badge: "DM" }, "#f7df00"], onChange() {} }));
-    const disks = [...markup.matchAll(/<span style="display:block;width:28px;height:28px[^"]*"/g)].map((m) => m[0]);
+    const disks = [...markup.matchAll(/<span data-swatch="" style="display:block;width:28px;height:28px[^"]*"/g)].map((m) => m[0]);
     assert.equal(disks.length, 2);
     for (const disk of disks) {
       assert.match(disk, new RegExp(ring));
       assert.doesNotMatch(disk, /;border:/);
     }
-    const badge = /<span style="position:absolute;right[^"]*"/.exec(markup)?.[0] ?? "";
+    const badge = /<span data-swatch="" style="position:absolute;right[^"]*"/.exec(markup)?.[0] ?? "";
     assert.match(badge, /background:#ffffff/);
     assert.match(badge, new RegExp(ring));
   });
