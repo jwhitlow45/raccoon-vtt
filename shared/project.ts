@@ -4286,10 +4286,16 @@ function sourceCandidates(source: HpSource, views: Record<string, number[]>, mem
  * in the lines' order and then the rolls', and the roller when those lines
  * hold an open roll that names no creature. A DM reads the stored lines:
  * the cited line and every line of its batch, copies left out. A player
- * reads only the lines they hold, each as they hold it under the op's
- * version (projectLogEntryAt), and records only creatures they may name
- * (sourceInSight). A gone line, or one the citer cannot read, records
- * nothing, and someone else's secret roll reads as the bare line.
+ * reads only the lines they hold, each as they hold it, and records only
+ * creatures they may name (sourceInSight). A gone line, or one the citer
+ * cannot read, records nothing, and someone else's secret roll reads as the
+ * bare line.
+ *
+ * A player's lines are read by the walls and companion rules of the op's
+ * version (ctxForOp), as lineReader reads, so a later projection rule never
+ * changes what a stored op recorded (D-261222-263). That holds only while
+ * every later rule that changes how a player sees a dice line is gated on
+ * the op's version, as lineReader already requires.
  */
 export function citedSource(state: RoomState, viewer: Viewer, rollId: string, opVersion: number | undefined): { creatures: SourceRef[]; roller?: string } {
   const ctx = viewer.role === "dm" ? null : ctxForOp(state, viewer, { sceneId: null }, { opVersion });
@@ -4819,19 +4825,6 @@ export function projectArchivedLog(state: RoomState, lines: readonly LogEntry[],
  */
 export function projectLogEntry(state: RoomState, line: LogEntry, viewer: Viewer, opts: ProjectOpts): LogEntry | null {
   return projectLogEntryCtx(ctxOf(state, viewer, opts), line);
-}
-
-/**
- * One log line as `viewer` held it under the op `opVersion` names
- * (D-261222-263): by that version's walls and companion rules, as
- * lineReader reads, so a later projection rule never changes what a stored
- * op recorded. That holds only while every later rule that changes how a
- * player sees a dice line is gated on the op's version, as lineReader
- * already requires. An HP change's citation reads a player's roll lines so
- * (citedSource).
- */
-export function projectLogEntryAt(state: RoomState, line: LogEntry, viewer: Viewer, opVersion: number | undefined): LogEntry | null {
-  return projectLogEntryCtx(ctxForOp(state, viewer, { sceneId: null }, { opVersion }), line);
 }
 
 /**
