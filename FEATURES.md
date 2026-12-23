@@ -59,8 +59,9 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
 
 - Opening the DM link on a device makes it a DM device. A new device asks who it is: "This is me" carries on as the same DM, with the same whispers and undo, and a new name joins as a co-DM. A player can never be picked there.
 - A DM device can show a one-time QR code, good for 10 minutes, to add another device.
+- The copy and share buttons of a link name their link: "Copy DM link", "Share player link", "Copy invite link" and "Copy display link". After a copy the button reads "DM link copied", or the same for its own link.
 - A DM link or co-DM invite opened at a full room, to join as a new DM member, is refused without spending the invite, also when the room fills while the claim runs. The claim page says the room is full, keeps the link in the address bar and offers Try again, so the same link works once a seat frees, until an invite expires. Try again sends the name the co-DM typed, or the member they picked, again, so they do not type it twice. While it runs the button reads "Checking…", held for at least half a second when the room is still full, which then reads "This room is still full. Checked again just now. Ask the DM to remove a player who left, then try again."
-- The DM devices list under Members shows every DM device and table display, which are online, and Sign out for each. The DM can also take DM away from a co-DM.
+- The DM devices list under Members shows every DM device and table display, which are online, and Sign out for each. The DM can also take DM away from a co-DM. A screen reader hears each Sign out with its device and owner, such as "Sign out Chrome on Mac, Pat's", with a number where two would read alike.
 - Replacing the DM link signs out every other DM device.
 - "Enter a DM link or invite" on Home works in the installed iPhone app, which cannot open links itself.
 - If every DM device and the DM link are lost, the server owner can make a new DM link from the command line.
@@ -1368,7 +1369,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - The DM sees every row, and View as a player shows what players see. The DM's row says "Secret until its turn", after the eye struck through that means hidden from players, while players do not see it.
   - The DM's log and Recent rolls mark an Initiative roll kept from players as hidden from players, or hidden from other players for a monster or NPC lent to a player, who still gets the roll.
 - A strip across the top of a phone shows whose turn it is. On a phone held sideways it sits in the top bar when the bar has room for it, once the DM chip has shrunk to its dot and Search has moved to the Panels list. On a computer it is a chip in the top bar. Only the DM's strip shows who comes next. On their own turn a player gets "Your turn" in the strip, a vibration on Android or a chime, and an "End turn" button.
-- **Next** (DM): the turn chip, and the end of a phone's band, carries an outlined **Next** pill, named "Next turn" with the tooltip "Next turn (N)", or **Start** before the first turn. One press sends one Next and shows busy until the server answers. It is disabled with an empty fight, and it shares its wait with End turn.
+- **Next** (DM): the turn chip, and the end of a phone's band, carries an outlined **Next** pill, named "Next turn" with the tooltip "Next turn (N)", or **Start** before the first turn. One press sends one Next and shows busy until the server answers. It is disabled with an empty fight, and it shares its wait with End turn. The tracker's Next is named "Next turn" too. Before the first turn the chip's name says "Not started", and "Press Start for the first turn." is its description.
   - The band keeps its height and its next faces where they fit.
 - **End turn on a phone's own bar**: on your turn, End turn also stands at the right end of your own token's action bar, resting or expanded, where the thumb just acted. The strip's End turn stays. It shows only on your turn, and goes once the turn moves on.
   - Where the quick row has no room past the HP entry, as at 320 x 568 at 130% or on a 390 px phone at 150%, End turn is in the expanded bar's play row.
@@ -1505,7 +1506,7 @@ Every roll happens on the server, with a secure random source, so everyone sees 
   - On a narrow screen it keeps the total, a Critical Hit's sum and Again whole, shows the dice that fit whole with "+2" for the rest, and ends a long name in "…".
   - A tap on it opens the roll in Recent rolls.
   - It is the one place a roll's result shows in the panel: no row repeats it, so the panel never grows under a button as rolls land.
-- Recent rolls lists every roll in the log, newest first, a roll of several dice groups as one row, with Again on your own.
+- Recent rolls lists every roll in the log, newest first, a roll of several dice groups as one row, with Again on your own. Each Again is named by every roll it repeats, with its Advantage or Disadvantage and "in secret" where they apply, and by more where two would read alike.
   - The DM's Recent rolls mark an open roll that no player could read, such as one for a hidden creature that no player plays (a DM's or co-DM's creature counts as none), with "Hidden from players" after the roll, and the DM's Log says "(hidden from players)" on it. The mark is written when the roll is made, so lending the creature, changing the scene or deleting the creature afterward leaves it and its words as they were, and rolls from before the mark existed show none.
   - Again rolls it as it went, so a creature's save rolled again is that save again and a condition that fails it, such as Stunned on a Dexterity save, still records the fail.
   - A row of one line is one touch target tall, its words level with Again.
@@ -1608,7 +1609,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A bonus the player typed reads after the die, "(1d20+1: 19, with your bonus)" to the player and "(1d20+1: 19, with their bonus)" to the DM, in the card, the chip, the toast and the screen reader's text.
   - A rolled answer is final. The player can ask the DM, from the card or its chip, to reroll one die (Heroic Inspiration, the d20 or any other die such as Bless's d4, or Halfling Luck on a 1), to add Advantage (Lucky) or to add a Bardic Inspiration die, and can withdraw the ask.
   - A typed total that is final, with the DC hidden, can be fixed the same way with "Fix my total", whose Allow lets the player type it again but not roll.
-- Or the player types the total and taps Send, and once a total is sent, Roll is gone.
+- Or the player types the total and taps Send, and once a total is sent, Roll is gone. A screen reader hears Send with the roll and the creature, such as "Send Dexterity saving throw for Bree".
   - A save also offers "Fail without rolling".
   - With "Players may type their roll totals" off in Room settings, under Players (on by default, rooms from before it included), every card a player answers offers Roll alone, with "Fail without rolling" on a save, no Total and no "Fix my total", and the server refuses a typed answer. Their Initiative is rolled too, never typed. A typed answer already in stands, and the DM's own rolls and totals are unaffected.
   - A refusal, such as rolling too fast, shows under the card's rows in the server's words.
