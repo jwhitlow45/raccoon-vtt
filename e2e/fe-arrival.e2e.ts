@@ -548,6 +548,24 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
       });
       if (past > 1) lines.push(`${screen}: ${past} px past its side`);
     };
+    /** The notice's words keep a readable part of their line, and each button is whole inside the notice. */
+    const readable = async (screen: string) => {
+      const got = await notice(phone).evaluate((el) => {
+        type Rect = { left: number; right: number; top: number; bottom: number };
+        type Part = { textContent: string | null; parentElement: Part; clientWidth: number; getBoundingClientRect(): Rect; querySelector(s: string): Part; querySelectorAll(s: string): Iterable<Part> };
+        const box = el as unknown as Part;
+        const g = globalThis as unknown as { getComputedStyle(n: Part): { fontSize: string } };
+        const words = box.querySelector("span[id]").parentElement;
+        const outer = box.getBoundingClientRect();
+        const cut = [...box.querySelectorAll("button")].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.left < outer.left || r.right > outer.right || r.top < outer.top || r.bottom > outer.bottom;
+        });
+        return { em: words.clientWidth / Number.parseFloat(g.getComputedStyle(words).fontSize), cut: cut.map((b) => b.textContent) };
+      });
+      if (got.em < 7.9) lines.push(`${screen}: ${got.em.toFixed(1)} em for its words`);
+      if (got.cut.length > 0) lines.push(`${screen}: ${got.cut.join(", ")} out of the notice`);
+    };
     await source("Long gallery under the old north tower");
     for (const scale of [1, 2]) {
       await roomFor(7);
@@ -569,6 +587,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
         await notice(phone).waitFor();
         await phone.waitForTimeout(300);
         await measure(notice(phone), `the notice, ${size.width}x${size.height} at ${scale * 100}%`);
+        await readable(`the notice, ${size.width}x${size.height} at ${scale * 100}%`);
         await shots.take(phone, `fe-arrival-notice-${size.width}-${scale * 100}`);
       }
       await phone.setViewportSize(PHONE);

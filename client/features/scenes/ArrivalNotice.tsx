@@ -236,7 +236,7 @@ export function ArrivalBox(props: {
   );
   return (
     <div ref={root} data-rvtt-arrival={question === null ? shown.t : "asks"} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
-      <Notice float compact={compact} action={compact ? buttons : undefined}>
+      <Notice float wraps compact={compact} action={compact ? buttons : undefined}>
         {compact ? (
           words
         ) : (
