@@ -22,6 +22,7 @@ const step = fc.oneof(
   { weight: 1, arbitrary: leaving },
   { weight: 4, arbitrary: fc.record({ do: fc.constant("answer" as const), name: fc.constantFrom("Fill" as const, "Keep" as const, "Cancel" as const), by: fc.constantFrom("click", "tap without focus", "Enter") }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("Escape" as const), on: fc.constantFrom("field", "row", "another panel", "nothing") }) },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant("zero before" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("focus" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("deliver" as const) }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant("remote max" as const), max: fc.constantFrom(0, 5, 12, 24, 40) }) },
@@ -31,10 +32,10 @@ const step = fc.oneof(
   { weight: 1, arbitrary: fc.record({ do: fc.constant("away and back" as const) }) },
 );
 /** A number typed is mostly entered next, so the runs meet the row often. HP given in between is what redraws the field under the typist. */
-const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, given, leaving) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
+const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, given, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, leaving, fc.constant({ do: "zero before" as const }), step) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
 
 test("no order of typing, answering, leaving and changes from elsewhere changes HP unasked or loses a typed number", async () => {
-  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0, givenWhileTyping: 0, escapes: 0 };
+  const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0, givenWhileTyping: 0, escapes: 0, sameNumberKept: 0 };
   const run = fc.asyncProperty(fc.constantFrom([10, 10], [7, 10], [0, 0]), steps, async ([cur, max], order) => {
     const m = await ogre({ cur: cur!, max: max! });
     /** What the person typed and has not entered, or null. */
@@ -62,6 +63,17 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             typed = s.text;
             for (const digit of s.text) await press(digit);
             break;
+          case "zero before": {
+            // The same number typed another way, which leaves the row standing.
+            const was = m.field().value;
+            m.field().focus();
+            await settled();
+            m.field().setSelectionRange(0, 0);
+            await press("0");
+            assert.equal(m.field().value, `0${was}`);
+            typed = `0${was}`;
+            break;
+          }
           case "focus":
             m.field().focus();
             await settled();
@@ -81,7 +93,8 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             break;
           case "answer": {
             const button = m.button(s.name);
-            if (!button) break;
+            // A press with the number typed anew leaves the field first, which asks anew.
+            if (!button || typed !== null) break;
             may = s.name === "Cancel" ? 0 : 1;
             fill = s.name === "Fill";
             if (s.by === "Enter") {
@@ -146,9 +159,11 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
         const sent = m.sent.slice(before.sent);
         if (s.do.startsWith("remote") && askedOf !== null && m.row() === null) {
           const newer: boolean = theirMax !== null && theirMax !== before.now.max && !onItsWay;
-          may = newer ? 0 : 1;
+          may = newer || typed !== null ? 0 : 1;
           assert.deepEqual(sent, may === 0 ? [] : [{ kind: "set", max: askedOf }], `a question closed from elsewhere: ${why()}`);
-          if (newer) seen.closedByNewer++;
+          // What is typed since stays in the field, checked below.
+          if (typed !== null) seen.sameNumberKept++;
+          else if (newer) seen.closedByNewer++;
           else seen.unanswered++;
           assert.ok(newer || now.life !== "alive" || now.cur === 0, why());
         }
@@ -166,11 +181,12 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
         const row = m.row();
         if (row) {
           seen.rows++;
-          assert.equal(row.getAttribute("aria-label"), `Max HP ${m.field().value}`, `the row asks about the number in the field: ${why()}`);
+          assert.equal(row.getAttribute("aria-label"), `Max HP ${Number(m.field().value)}`, `the row asks about the number in the field: ${why()}`);
           assert.ok(Number(m.field().value) > now.max && now.life === "alive", why());
-          assert.equal(typed, null, why());
-          assert.equal(m.button("Fill")!.textContent, `Fill: ${m.field().value} / ${m.field().value}`);
-          if (now.max > 0) assert.equal(m.button("Keep")!.textContent, `Keep: ${now.cur} / ${m.field().value}`, why());
+          const to = Number(m.field().value);
+          assert.ok(typed === null || Number(typed) === to, why());
+          assert.equal(m.button("Fill")!.textContent, `Fill: ${to} / ${to}`);
+          if (now.max > 0) assert.equal(m.button("Keep")!.textContent, `Keep: ${now.cur} / ${to}`, why());
           else assert.ok(m.button("Keep") === null, why());
         } else {
           assert.equal(m.field().value, typed ?? String(now.max), `the field with no row: ${why()}`);

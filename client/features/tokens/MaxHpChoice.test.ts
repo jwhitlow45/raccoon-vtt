@@ -566,3 +566,18 @@ describe("Escape while the question stands", () => {
     assert.deepEqual(m.sent, []);
   });
 });
+
+test("the number asked about typed again another way is the field's to send, also once the creature goes down", async () => {
+  await open(10, 10);
+  await ask(m, 24);
+  m.field().focus();
+  await settled();
+  m.field().setSelectionRange(0, 0);
+  await press("0");
+  assert.equal(m.field().value, "024");
+  await m.remoteLife("dying");
+  assert.deepEqual([m.row() === null, m.field().value, m.sent], [true, "024", []]);
+  const { cur } = m.now();
+  await press("Tab");
+  assert.deepEqual([m.sent, m.now().cur], [[{ kind: "set", max: 24 }], cur]);
+});

@@ -86,6 +86,8 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
   // Closed by a change elsewhere or by a keystroke in the field, both seen only as they are drawn. The field shows its stored number by the time focus comes to it.
   useLayoutEffect(() => {
     if (!asked || raise) return;
+    // What is typed since is the field's own to send, the same number typed another way included.
+    if (typing) return setAsked(null);
     leaveUnanswered();
     close();
   });
