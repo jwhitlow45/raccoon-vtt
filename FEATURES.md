@@ -148,7 +148,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - A player's own character ends the summary line with a small "Sheet" link, named "Open the sheet", as the token panel's numbers do.
   - Where the summary does not fit on one line, Speed, PP, the "Sheet" link and the elevation, which a narrow window shows at the line's end, go together onto a line of their own, and where the saves do not, they wrap three and three, so nothing stands alone on a line. A Speed with several modes that do not fit on one line keeps its last mode beside PP, and what follows PP, such as Init or the "Sheet" link, stays on PP's line where it fits.
 - Words with a dotted line under them say what they mean: "PP" and "Init" among a creature's numbers, "Elevation" in the action bar, and "Range rings" in the panel. A press opens the full name with its number, such as "Passive Perception 11", and a sentence or two on it.
-  - "What these do", at the foot of the action bar, lists what Elevation, Multi-select, Attach and Place freely do, for those the bar shows. A phone's resting bar has it behind Expand.
+  - "What these do", at the foot of the action bar, lists what Elevation, Multi-select, Attach and Place freely do, for those the bar shows. A phone's resting bar has it behind Expand. On a token the viewer can't edit it leaves out Multi-select, and with nothing left to explain it doesn't show.
 - The action bar's buttons come in rows.
   - On a phone held upright the resting bar shows what fits of these, Undo move as its arrow in Roll's place, and Expand shows them all.
   - Go up or Go down (see Several floors), Undo move (for players), Doesn't count and the door lead on a line of their own when they apply.
@@ -1057,7 +1057,7 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
   - A player's kept ruler on a creature they can no longer see is removed, as their areas on creatures are (see Areas of effect).
   - A point on raised or lowered ground stands on it, so the distance counts the height. A player's ruler counts only ground they can see, and everyone reads the same numbers.
   - Its readings keep one size at every zoom, grow with the interface size, and stay clear of the top bar and the toolbar at the screen's edge.
-  - "What these do", last in the Ruler's options, says what Straight, Walking and Keep do. Where the row is short it waits behind ⋯, or in "Kept rulers".
+  - "What these do", last in the Ruler's options, says what Straight, Walking and Keep do. Where the row is short it waits behind ⋯, in "Kept rulers" or, with no ruler kept, in Measure.
 - The ruler's Measure chip chooses Straight or Walking, shown as Line or Walk where the row is short of room, and the device remembers it.
   - Walking measures how far the creature the ruler starts on (or a Medium creature, from empty ground) would walk to each point, with difficult terrain and a dragged creature counted. While "Walls and ledges block players' moves" is on, it goes around walls, through doors and up stairs: "Walking 40 ft", with "+10 ft for difficult terrain" under it.
   - Each leg reads what dragging the creature there would, from where the legs before it left it. From a rider of a controlled mount it walks the mount, as a drag from her does, aimed so she stands on each stop, its legs drawn from her seat.
@@ -1720,7 +1720,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - A character with a stat block shows it in its token's panel and on its page, right under the name and quick numbers, its six abilities three across with their saves, each proficient save's ability box outlined, its saves in the action bar, and "Stat block" in its tracker row's options.
   - Its Initiative and Passive Perception come from the stat block.
   - Folded, its row says what it holds: "Level 5, PB +3" (or "Level not set"), or the shape it is in, such as "Wild Shape: Brown Bear", and never a count of known forms.
-  - Open, it says what Take a shape is for, while its row offers it.
+  - Open, it says what a shape gives the character, while its row offers Take a shape.
   - A character with none has the same fold, reading "None yet", and, opened, offering "Add a stat block" and "Take a shape".
   - Once the character has known forms, Take a shape reads "4 shapes" ("1 shape") on the fold's row and inside it, named "4 shapes, take a shape" to a screen reader.
 - **Roll from a stat block**: where you may roll for its creature, tap one of a stat block's six ability boxes for its rolls: the check, the save, each of its skills, and Initiative under Dexterity, each with the bonus it rolls, a proficient one bordered as in the Dice panel.
