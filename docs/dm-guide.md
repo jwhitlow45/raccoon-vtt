@@ -1839,7 +1839,7 @@ The label tells you a few more things:
 - If the walk crosses a trap, the label warns of it: a player's for a found trap that is not disarmed, and yours for every armed trap (see [Found traps, searching and disarming](#found-traps-searching-and-disarming)).
 - On a big map, a long walk can take a moment to work out, and the label reads "Finding the way…" meanwhile. A drop made while it searches waits for it and then lands, so a token never jumps somewhere you didn't expect.
 
-**Notes after a move.** The app never stops a move because of whose turn it is or who stands on the square. When a player's move ends in another creature's space, or is made off the creature's turn, their screen shows a short note that says so and leaves the ruling to you. Some creatures may share a space, such as a swarm, so you decide whether the move stands. The note names only creatures the player can see, so it never gives away a hidden one.
+**Notes after a move.** The app never stops a move because of whose turn it is or who stands on the square. When a player's move ends in another creature's space, or is made off the creature's turn, their screen shows a short note that says so and leaves the ruling to you. The note about the turn comes once a fight, and dragging several tokens at once shows none. Some creatures may share a space, such as a swarm, so you decide whether the move stands. The note names only creatures the player can see, so it never gives away a hidden one.
 
 **A drop says where, not how.** The app always takes the cheapest way. If a player wants their character to wade through the rubble rather than go around it, they drop it in the rubble first and then go on from there. Each drop is its own leg, so splitting a move this way costs nothing extra.
 
