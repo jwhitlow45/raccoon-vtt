@@ -930,7 +930,7 @@ describe("auto initiative against the reducer", () => {
 const SOURCE_SETS: AdvantageSource[][] = [[], [], [INVISIBLE], [POISONED], [{ kind: "adv", from: "tracker" }], [INVISIBLE, POISONED]];
 const EXTRAS: string[][] = [[], [], ["-2"], ["-4"]];
 
-/** The key By creature must share by, written out again so the test checks the rule rather than restating the code. */
+/** The key One per kind must share by, written out again so the test checks the rule rather than restating the code. */
 const sameRoll = (a: RollRow, b: RollRow) =>
   a.groupKey === b.groupKey && a.modifier === b.modifier && JSON.stringify(advantageFields(a.sources)) === JSON.stringify(advantageFields(b.sources)) && a.extra.join() === b.extra.join();
 

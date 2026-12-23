@@ -24,7 +24,7 @@ import { MAX_VALUE, MIN_VALUE, entryActor } from "./logic.ts";
  * It follows D&D Beyond's map combat tracker, which many DMs already know:
  * identical monsters are grouped and share one roll, one added mid-fight
  * takes its group's value, each other monster rolls its own, and a group
- * can be ungrouped. "One each" and "All at once" are quick variants on top
+ * can be ungrouped. "One each" and "One for all" are quick variants on top
  * of that.
  *
  * Everything here is plain data in and out, so the tests can play the
@@ -210,7 +210,7 @@ function advantageKey(sources: readonly AdvantageSource[]): string {
 }
 
 /**
- * What By creature shares a roll by: one group key, modifier, resolved
+ * What One per kind shares a roll by: one group key, modifier, resolved
  * advantage and extra. Absent for a row that stands alone.
  */
 function shareKey(row: RollRow): string | undefined {
@@ -268,10 +268,10 @@ export function rowsToRoll(rows: readonly RollRow[], reroll: boolean): RollRow[]
 export type JoinedGroup = { rows: RollRow[]; total: number };
 
 /**
- * By creature, a monster still waiting for a value whose identical group
+ * One per kind: a monster still waiting for a value whose identical group
  * already has one takes that value instead of rolling alone, as D&D
- * Beyond adds a monster to its group mid-fight. Identical means what By
- * creature would share a roll with. A group whose members hold different
+ * Beyond adds a monster to its group mid-fight. Identical means what One
+ * per kind would share a roll with. A group whose members hold different
  * values was split by the DM, so it has no one value to give and the
  * monster rolls. `kept` are the monsters that keep their values this time.
  */

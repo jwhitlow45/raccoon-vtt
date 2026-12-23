@@ -736,8 +736,9 @@ describe("the DM's tag on a row players do not see yet (docs/design/design-v1-co
     assert.deepEqual(tagged(state), [], "a room from before the setting shows players every row");
     const dmView = projectState({ ...fight(), encounter: { ...fight().encounter!, entries: [entry("r-away", { tokenId: "away" })] } }, DM, { sceneId: "s1" }) as unknown as RoomState;
     assert.equal(secretUntilItsTurn(dmView, dmView.encounter!.entries[0]!), false);
-    assert.equal(SECRET_ROW.label, "Secret until its turn");
-    assert.match(SECRET_ROW.help, /first turn comes/);
+    // Never that its turn shows it: a creature under fog stays unseen through its turn. The tag stands alone on a phone, which shows no tooltip.
+    assert.equal(SECRET_ROW.label, "Turn not shown");
+    assert.match(SECRET_ROW.help, /yet, .*first turn comes, if they can see the creature then/);
     assert.doesNotMatch(`${SECRET_ROW.label} ${SECRET_ROW.help}`, /[—;]/);
   });
 });

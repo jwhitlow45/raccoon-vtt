@@ -176,11 +176,11 @@ function InitiativeButton(props: Omit<ButtonProps, "onClick"> & { source: string
 const MODES: { mode: RollMode; label: string; hint: string }[] = [
   {
     mode: "creature",
-    label: "By creature",
+    label: "One per kind",
     hint: "Identical monsters share one roll, and one added later takes their value. Every other monster rolls its own. Ungroup them in a row's options.",
   },
   { mode: "each", label: "One each", hint: "Every monster rolls its own." },
-  { mode: "all", label: "All at once", hint: "One roll for every monster, so they all act together." },
+  { mode: "all", label: "One for all", hint: "One roll for every monster, so they all act together." },
 ];
 
 /** The controls in the tracker's "Auto initiative" section. */
@@ -248,7 +248,7 @@ export function AutoInitiativeControls() {
   );
 }
 
-const MODE_LABEL: Record<RollMode, string> = { creature: "by creature", each: "one each", all: "all at once" };
+const MODE_LABEL: Record<RollMode, string> = { creature: "one per kind", each: "one each", all: "one for all" };
 
 /**
  * What the last roll rolled, for the DM only: each shared roll's dice,

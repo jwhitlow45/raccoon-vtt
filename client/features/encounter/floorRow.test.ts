@@ -79,7 +79,7 @@ describe("a tracker row's secret tag", () => {
     const state = fight();
     state.meta.settings.playersSeeOrder = "party";
     const html = rowOf(state, "e-gob", UPPER);
-    const tag = html.match(/<span[^>]*title="Players do not see this row yet[^>]*>(?:(?!<\/span><\/span>)[\s\S])*?Secret until its turn<\/span><\/span>/);
+    const tag = html.match(/<span[^>]*title="Players do not see this row yet[^>]*>(?:(?!<\/span><\/span>)[\s\S])*?Turn not shown<\/span><\/span>/);
     assert.ok(tag, "the tag is on the row, its words whole in the page");
     assert.match(tag[0], /max-width:100%/, "its width is the line's, so the text is cut with an ellipsis");
     assert.match(tag[0], /text-overflow:ellipsis/);
