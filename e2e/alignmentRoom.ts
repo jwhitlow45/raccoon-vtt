@@ -3515,8 +3515,8 @@ async function nextStepScreen(sweep: Sweep, page: Page): Promise<void> {
   await ops.send({ t: "encounter.next" });
   const notice = page.locator('[data-rvtt-next-step="join"]');
   if (await shows(notice)) {
-    // The one row's Dismiss is an X, with no words of its own.
-    const row = (await notice.getByText("Dismiss", { exact: true }).count()) === 0;
+    // The one row's Dismiss is an X, with no words of its own. Its tooltip, hidden beside it, has the word too.
+    const row = (await notice.getByRole("button", { name: "Dismiss", exact: true }).textContent()) === "";
     await sweep.measure(page, row ? "fe-next-step-row" : "fe-next-step", notice);
   } else await sweep.missing(page, "fe-next-step", "a fight without Thorn asked Pat nothing");
   await restartFight();
@@ -6598,8 +6598,9 @@ export function sweepTest(id: string, size: Size, scale: number): void {
       await openAt(pat, size, scale);
       await patScreens(sweep, pat, size);
       if (DICE_AT.has(size.name)) await patDiceScreens(sweep, pat);
-      if (SOUND_AT.has(size.name)) await patSoundScreens(sweep, pat);
+      // Before the sounds, which leave Sound's ask standing, and the next step gives way to it.
       await nextStepScreen(sweep, pat);
+      if (SOUND_AT.has(size.name)) await patSoundScreens(sweep, pat);
       await pat.goto("about:blank");
       const page = await dmPageFor(size);
       page.setDefaultTimeout(10_000);
