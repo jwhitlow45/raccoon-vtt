@@ -58,6 +58,8 @@ export const JOIN_WORDS = {
   floorRaised: "The floor at that wall is raised or sunk, and stairs make no walls on this scene. Tap another wall.",
 } as const;
 
+/** The line in place of either while a dungeon made from the row is still on its way behind its hidden dialog, and Generate a dungeon waits. */
+export const WING_MAKING = "Your dungeon is still being made. You can generate another once it is done.";
 /** The note of a tap near no wall: where one that a wing can join stands. */
 export function missedWall(g: Grid): string {
   return `No wall there. ${isHex(g) ? JOIN_WORDS.hexBeyond : JOIN_WORDS.squaresNone}`;

@@ -15,7 +15,7 @@ import { BRUSH_MAX, BRUSH_MIN } from "./cells.ts";
 import { LABEL_SIZES } from "./labelEdit.ts";
 import { lightModeHint, sceneHasLights } from "./lightTap.ts";
 import { BUILD_MODES, builderSlot, NO_WING, pickBuildMode, TERRAINS, useBuilderStore, type BuildMode, type EdgeKind, type WingPicks } from "./store.ts";
-import { dragHint, readyHint, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_TAP, wingNoWall, wingOff, wingWarnings } from "./wingPick.ts";
+import { dragHint, readyHint, WING_MAKING, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_TAP, wingNoWall, wingOff, wingWarnings } from "./wingPick.ts";
 import { TERRAIN_SWATCHES } from "./textures.ts";
 import { closePolygon } from "./tool.tsx";
 import { finishWallLine } from "./hexPointer.ts";
@@ -159,6 +159,8 @@ export default function BuilderOptions() {
       linkTo: b.linkTo,
       wing: b.wing,
       wingOpen: b.wingOpen,
+      wingMaking: b.wingMaking,
+      wingGenerate: b.wingGenerate,
     })),
   );
   // A gesture waiting on its asks says so once the wait shows (Loading.tsx), so a quick answer never flashes it.
@@ -205,8 +207,8 @@ export default function BuilderOptions() {
   const dungeonButton = useRef<HTMLButtonElement>(null);
   const { wingOpener } = useScoped(builderSlot);
   useEffect(() => {
-    // The button where it is drawn, else ⋯, whose popover held it or whose row it left as a wall came.
-    const find = () => (dungeonButton.current?.isConnected ? dungeonButton.current : more());
+    // The button where it is drawn and takes a press, else ⋯, whose popover held it or whose row it left as a wall came.
+    const find = () => (dungeonButton.current?.isConnected && !dungeonButton.current.disabled ? dungeonButton.current : more());
     wingOpener.find = find;
     return () => {
       if (wingOpener.find === find) wingOpener.find = null;
@@ -260,7 +262,9 @@ export default function BuilderOptions() {
   const wingBlocked = wingOffLine ?? (noWall ? (linking ? WING_NO_WALL_FLOOR : WING_NO_WALL) : null);
   // Every record counts, floors too, as the server counts them.
   const scenesFull = Object.keys(scenes ?? {}).length >= LIMITS.scenesPerRoom;
-  const blockedLine: StripLine | null = wingBlocked === null ? null : { tone: wingOffLine !== null ? "warning" : "hint", content: scenesFull ? `${wingBlocked} ${SCENES_FULL}` : wingBlocked };
+  // Off from Make on, so focus never goes back to it as the dialog hides. The words wait until it has, since nothing under an open dialog is read out.
+  const makingLine: StripLine | null = s.wingMaking && !s.wingGenerate ? { tone: "hint", content: WING_MAKING } : null;
+  const blockedLine: StripLine | null = wingBlocked === null ? null : makingLine ?? { tone: wingOffLine !== null ? "warning" : "hint", content: scenesFull ? `${wingBlocked} ${SCENES_FULL}` : wingBlocked };
   const mode = BUILD_MODES.find((m) => m.value === s.mode);
   const modeName = mode?.spoken ?? mode?.label ?? s.mode;
 
@@ -462,7 +466,7 @@ export default function BuilderOptions() {
             priority: 1,
             control: (
               <Module id="dungeon">
-                <OptButton ref={dungeonButton} tone="primary" ends disabled={scenesFull || s.asking} onClick={() => set({ wingGenerate: true })}>
+                <OptButton ref={dungeonButton} tone="primary" ends disabled={scenesFull || s.asking || s.wingMaking} onClick={() => set({ wingGenerate: true })}>
                   Generate a dungeon
                 </OptButton>
               </Module>

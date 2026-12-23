@@ -37,7 +37,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { EMPTY_HISTORY } = await import("../../state/history.ts");
 const { default: BuilderOptions } = await import("./Options.tsx");
 const { builderSlot, NO_WING } = await import("./store.ts");
-const { WING_NO_WALL, WING_NO_WALL_FLOOR, WING_OFF } = await import("./wingPick.ts");
+const { WING_MAKING, WING_NO_WALL, WING_NO_WALL_FLOOR, WING_OFF } = await import("./wingPick.ts");
 const { SCENES_FULL } = await import("../scenes/floorSource.ts");
 
 const ROOM_CHUNK: BuildChunk = { sceneId: "s1", cx: 0, cy: 0, rev: 1, cells: { "4,4": "stone" }, edges: {} };
@@ -114,6 +114,36 @@ describe("Add a wing where no wing can start", () => {
     assert.deepEqual(draw(table({ ...full, scenes: rest })).dungeon, "on");
     const walls = draw(table({ ...full, scenes: { ...full.scenes, s1: { ...full.scenes.s1!, autoWalls: "off" } } }));
     assert.deepEqual([walls.line, walls.dungeon], [`${WING_OFF} ${SCENES_FULL}`, "off"]);
+  });
+
+  test("while a dungeon made here is on its way the button waits, and the row says so once the dialog is hidden", () => {
+    assert.equal(WING_MAKING, "Your dungeon is still being made. You can generate another once it is done.");
+    const full = Object.fromEntries(Array.from({ length: LIMITS.scenesPerRoom - 1 }, (_, i) => [`x${i}`, scene(`x${i}`)]));
+    for (const [over, others, line] of [
+      [{}, {}, WING_NO_WALL],
+      [{ autoWalls: "off" }, {}, WING_OFF],
+      [{}, full, `${WING_NO_WALL} ${SCENES_FULL}`],
+    ] as const) {
+      const t = table(room({ scenes: { ...scenes(over), ...others } }));
+      const { store } = t.scope.get(builderSlot);
+      store.setState({ wingGenerate: true, wingMaking: true });
+      const under = draw(t);
+      assert.deepEqual([under.line, under.dungeon], [line, "off"], "with the dialog open the line stays");
+      store.setState({ wingGenerate: false });
+      const waits = draw(t);
+      assert.deepEqual([waits.line, waits.dungeon], [WING_MAKING, "off"]);
+      store.setState({ wingMaking: false });
+      const back = draw(t);
+      assert.deepEqual([back.line, back.dungeon], [line, others === full ? "off" : "on"]);
+    }
+  });
+
+  test("a dungeon on its way holds nothing on a scene with a room", () => {
+    const t = table(built(room({ scenes: scenes() })));
+    t.scope.get(builderSlot).store.setState({ wingMaking: true, wing: { sceneId: "s1", area: AREA, tap: null, join: { ok: true } as never } });
+    const drawn = draw(t);
+    assert.notEqual(drawn.line, WING_MAKING);
+    assert.equal(drawn.wing, "on");
   });
 
   test("the last wall gone clears an area and a note left from before, and one dragged as it went", () => {

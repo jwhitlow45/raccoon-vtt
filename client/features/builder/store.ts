@@ -73,6 +73,8 @@ export type BuilderState = {
   wingRoom: number | null;
   /** Add a wing's Generate a dungeon is open (dungeon/WingDungeonDialog.tsx). Apart from the picks, which another scene clears while the dialog stays. */
   wingGenerate: boolean;
+  /** A dungeon made there still has answers to come, so its row makes no second one. */
+  wingMaking: boolean;
 };
 
 /** An end a Between floors press took hold of: moved by its body, resized by its corner handle. `far` is a resize's far square's center when the press began. */
@@ -191,6 +193,7 @@ export const builderSlot = scopeSlot(
       linkDraft: null,
       ...NO_WING,
       wingGenerate: false,
+      wingMaking: false,
     })),
     /** Where focus goes back as Add a wing's Generate a dungeon closes, set by the options while they are drawn. */
     wingOpener: { find: null as (() => HTMLElement | null) | null },

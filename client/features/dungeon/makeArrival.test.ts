@@ -12,6 +12,8 @@ import { scratchRoom } from "./scratch.ts";
 import { sendDungeon, type SendRoom } from "./send.ts";
 
 const { arrivalOf } = await import("./GenerateDialog.tsx");
+const { makingUntil } = await import("./WingDungeonDialog.tsx");
+const { builderSlot } = await import("../builder/store.ts");
 
 /*
  * A Make from its press to the arrival notice, on the page of a DM who
@@ -76,7 +78,7 @@ function dmPage() {
 }
 
 /** Makes an empty dungeon, answered as `answer` says, as the dialog sends it: hidden before the answers, or on screen to the end. */
-async function make(page: ReturnType<typeof dmPage>, answer: OpAnswer, shown: boolean, o: { onMadeHidden?: () => void; before?: () => void; after?: () => void } = {}) {
+async function make(page: ReturnType<typeof dmPage>, answer: OpAnswer, shown: boolean, o: { onMadeHidden?: () => void; slow?: Promise<void>; before?: () => void; after?: () => void } = {}) {
   const arrival = arrivalOf(page.scope, o.onMadeHidden);
   const sent = sendDungeon(
     { ops: [{ t: "scene.create", scene: builderScene({ id: MADE, name: "Dungeon", w: 40, h: 30 }) }], sceneId: MADE, room: scratchRoom() },
@@ -84,6 +86,8 @@ async function make(page: ReturnType<typeof dmPage>, answer: OpAnswer, shown: bo
     () => {},
     { store: page.store, shown: () => shown, checkMs: 1000, ...arrival.room },
   );
+  makingUntil(page.scope.get(builderSlot).store, sent);
+  await o.slow;
   o.before?.();
   page.answer(answer);
   o.after?.();
@@ -149,5 +153,50 @@ describe("where a dungeon finished behind a hidden dialog leaves the DM", () => 
     const { calls, onMadeHidden } = heard(page);
     assert.equal((await make(page, "refused", false, { onMadeHidden })).k, "none");
     assert.deepEqual([calls, page.store.getState().sceneId], [[], "mat"]);
+  });
+});
+
+describe("Add a wing's Generate a dungeon waits for the one it made", () => {
+  const waits = (page: ReturnType<typeof dmPage>) => page.scope.get(builderSlot).store.getState().wingMaking;
+  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  test("through a slow answer, until it is in", async () => {
+    const page = dmPage();
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const made = make(page, "taken", false, { slow });
+    for (let i = 0; i < 3; i++) await tick();
+    assert.equal(waits(page), true);
+    release();
+    await made;
+    assert.equal(waits(page), false);
+  });
+
+  test("through a lost answer and its check, until the stored scene is compared", async () => {
+    const page = dmPage();
+    const seen: boolean[] = [];
+    const stop = page.store.subscribe((s) => {
+      if (s.sceneLoad?.requested === MADE) seen.push(waits(page));
+    });
+    assert.deepEqual(await make(page, "unknown", false), { k: "complete", checked: true });
+    stop();
+    assert.deepEqual([seen, waits(page)], [[true], false], "held as the check opens the scene");
+  });
+
+  test("and comes back after a lost answer whose scene never was, one whose DM went elsewhere, and a refused one", async () => {
+    for (const [answer, before, k] of [
+      ["unknown", (page) => page.set({ view: { ...page.store.getState().view!, scenes: {} } as RoomState }), "none"],
+      ["unknown", (page) => page.actions.switchScene("camp"), "unconfirmed"],
+      ["refused", () => {}, "none"],
+    ] as [OpAnswer, (page: ReturnType<typeof dmPage>) => void, string][]) {
+      const page = dmPage();
+      const outcome = await make(page, answer, false, {
+        before: () => {
+          assert.equal(waits(page), true);
+          before(page);
+        },
+      });
+      assert.deepEqual([outcome.k, waits(page)], [k, false]);
+    }
   });
 });

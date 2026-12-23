@@ -136,6 +136,8 @@ export function GenerateDialog(props: {
   onClose(made: boolean): void;
   /** Make ended complete with the dialog open: whoever opened it opens the scene. `left` is the companions the old scene keeps, read before a check of lost answers could open the new one. */
   onMade(sceneId: string, left: Left | null): void;
+  /** Make's ops are out. The promise ends once every answer is in and lost ones are checked, however it went and whether the dialog still stands. */
+  onSent?(ended: Promise<unknown>): void;
   /** Make ended complete behind the hidden dialog and its scene opened, which it does only for a DM who did not go elsewhere. */
   onMadeHidden?(): void;
   /** Make a floor here in place of a scene. `form` is then the floor beside's size, and `name` its scene's. */
@@ -418,7 +420,7 @@ export function GenerateDialog(props: {
     if (floor) setHolding(true);
     const arrival = arrivalOf(scope, props.onMadeHidden);
     // The send opens the scene once complete, or to compare it when answers were lost, unless a hidden dialog's DM went elsewhere.
-    const outcome = await sendDungeon(
+    const sent = sendDungeon(
       { ops, sceneId: made.sceneId, room: current.room, ids: made.ids },
       actions,
       (answered, total) => {
@@ -436,6 +438,8 @@ export function GenerateDialog(props: {
           }
         : undefined,
     );
+    props.onSent?.(sent);
+    const outcome = await sent;
     // The floor's words read the name the server stored once it shows, else the one sent.
     const named = store.getState().view?.scenes[made.sceneId]?.floor?.name ?? floorName;
     const words = (opened: boolean) => (floor ? floorOutcomeText(outcome, named, sceneName, opened) : outcomeText(outcome, sceneName, opened));

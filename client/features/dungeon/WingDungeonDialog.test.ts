@@ -33,7 +33,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { RoomProvider } = await import("../../state/view.ts");
-const { builderSlot } = await import("../builder/store.ts");
+const { builderSlot, NO_WING } = await import("../builder/store.ts");
 const { resetAllFeatures, setModuleShown } = await import("../modules/store.ts");
 const { arrivalRoomSlot, arrivalSlot } = await import("../scenes/arrival.ts");
 const { WingDungeonDialog, wingDungeonStart } = await import("./WingDungeonDialog.tsx");
@@ -151,6 +151,26 @@ describe("Add a wing's Generate a dungeon", () => {
     t.store.setState({ mode: "wing" });
     onMadeHidden();
     assert.deepEqual([t.calls, t.store.getState().mode], [["setTool build"], "paint"], "the send opens the scene itself");
+  });
+
+  test("a send holds the row until it ends, well or not, past the dialog, the page and another scene", async () => {
+    for (const fails of [false, true]) {
+      const t = table(two());
+      let end = () => {};
+      const ended = new Promise<void>((resolve, reject) => (end = fails ? () => reject(new Error("stopped")) : resolve));
+      const drawn = t.draw();
+      const { onSent, onClose } = drawn.dialog!.props as { onSent(ended: Promise<unknown>): void; onClose(made: boolean): void };
+      onSent(ended);
+      onClose(true);
+      drawn.unmount();
+      t.store.setState(NO_WING);
+      t.draw();
+      await Promise.resolve();
+      assert.deepEqual([t.store.getState().wingMaking, t.store.getState().wingGenerate], [true, false]);
+      end();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(t.store.getState().wingMaking, false);
+    }
   });
 
   test("focus goes back where the options say, and to no control of theirs once they are gone", () => {

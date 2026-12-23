@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useState, type RefObject } from "react";
-import { useStore } from "zustand";
+import { useStore, type StoreApi } from "zustand";
 import { Dialog } from "../../components/Dialog.tsx";
 import { LoadBoundary } from "../../components/LoadBoundary.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -8,7 +8,7 @@ import { RoomLoadNotice } from "../../panels/Panels.tsx";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { builderSlot, pickBuildMode } from "../builder/store.ts";
+import { builderSlot, pickBuildMode, type BuilderState } from "../builder/store.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { openMadeScene } from "../scenes/arrival.ts";
 import { newSceneIntent, newScenePreset } from "../scenes/create.ts";
@@ -51,9 +51,16 @@ export function WingDungeonDialog() {
   return open ? <Opened onClose={() => store.setState({ wingGenerate: false })} /> : null;
 }
 
+/** Holds the row's Generate a dungeon until a send has ended, however it went. Only the send clears it: the dialog may be hidden, and its page gone. */
+export function makingUntil(builder: Pick<StoreApi<BuilderState>, "setState">, ended: Promise<unknown>): void {
+  builder.setState({ wingMaking: true });
+  const over = () => builder.setState({ wingMaking: false });
+  void ended.then(over, over);
+}
+
 function Opened(props: { onClose(): void }) {
   const scope = useRoomScope();
-  const { wingOpener } = useScoped(builderSlot);
+  const { store: builder, wingOpener } = useScoped(builderSlot);
   const actions = useRoomActions();
   const ui = useRoomUi();
   const store = useRoomStore();
@@ -102,6 +109,7 @@ function Opened(props: { onClose(): void }) {
             toBrush();
           }}
           onMadeHidden={toBrush}
+          onSent={(ended) => makingUntil(builder, ended)}
         />
       </Suspense>
     </LoadBoundary>

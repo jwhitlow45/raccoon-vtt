@@ -99,6 +99,10 @@ test("a dungeon in place of an Isometric scene suggests Isometric from its first
   assert.match(source, /const ops = suggesting\(created, made\.sceneId, props\.view\)/);
 });
 
+test("Make hands its host the whole send, before it waits for it", () => {
+  assert.match(source, /const sent = sendDungeon\([\s\S]*?\);\s*props\.onSent\?\.\(sent\);\s*const outcome = await sent;/);
+});
+
 test("Make behind a hidden dialog raises the arrival notice for a scene, and none for a floor", () => {
   assert.match(source, /const arrival = arrivalOf\(scope, props\.onMadeHidden\);/);
   assert.match(source, /\.\.\.\(floor \? null : arrival\.room\)/);

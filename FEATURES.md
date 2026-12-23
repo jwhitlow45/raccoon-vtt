@@ -697,6 +697,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
     - On a scene whose Automatic walls are Off it says "Automatic walls are off on this scene, so a wing would stand without walls. Turn them on in Walls and movement to add one."
     - Generate a dungeon opens the dialog on this scene's grid with the choices last used on this device. Make the scene adds a new scene named Dungeon, which keeps this scene's Isometric suggestion, and opens it in the Map builder on Brush, also after Hide, unless the DM went to another scene meanwhile. This scene stays as it was.
     - The button is off in a room that holds all its 50 scenes, floors counted, and the row says so.
+    - After Hide it waits while that dungeon is on its way, and the row says "Your dungeon is still being made. You can generate another once it is done." It comes back once the last answer is in, also when the dungeon failed.
   - On squares the wing joins a wall or door on the grid lines between floor and empty ground, an automatic wall included, and the area may lie over build, which the wing keeps clear of. A door keeps its state, and a wall becomes a closed door.
   - On hexes it joins a wall or door exactly one hex side long on a closed room, and the area may not cover walls or other build ("On hexes the wing's area must not cover walls or other build.").
   - The wing keeps to its area. Its rooms and corridors stay inside it, and its way to the joined wall runs only over the ground between the area and that wall, never round the joined room.
