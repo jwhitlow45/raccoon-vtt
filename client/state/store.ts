@@ -563,6 +563,7 @@ function keptIdsOf(op: ClientOp | HistoryCommand): Set<string> {
     if (op.page) kept.add(op.page.id);
   }
   if (op.t === "fog.draft") for (const f of op.add ?? []) kept.add(f.id);
+  if (op.t === "fog.live") for (const f of op.ops) kept.add(f.id);
   return kept;
 }
 

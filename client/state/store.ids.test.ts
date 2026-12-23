@@ -726,6 +726,15 @@ describe("the store's test hook on ids newId made", () => {
     assert.match(problems[0]!, /^token\.move first brings/);
   });
 
+  test("a fog op's id is a field it allows, in a draft and in a live edit", () => {
+    const problems: string[] = [];
+    const s = hooked(problems);
+    const fog = () => ({ id: s.actions.newId(), mode: "reveal", shape: { kind: "rect", x: 1, y: 1, w: 2, h: 2 } });
+    s.room.dispatch({ t: "fog.draft", sceneId: "s1", add: [fog()] } as ClientOp);
+    s.room.dispatch({ t: "fog.live", sceneId: "s1", ops: [fog()] } as ClientOp);
+    assert.deepEqual(problems, []);
+  });
+
   test("a roll tag and a group save's plan made by newId are fields it allows", () => {
     const problems: string[] = [];
     const s = hooked(problems, room({ tokens: { g1: token("g1", { actor: { inline: actor() } }) } }));
