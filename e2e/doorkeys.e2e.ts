@@ -13,7 +13,8 @@ import { ConsoleWatch, OpSocket, openSideTab, pagePoint, SocketWatch, startServe
  * - A door's pop-up is a map pane: Escape and Back close it.
  * - An outliner door row opens the pop-up with focus in it. Enter on Open
  *   keeps the same button, now Close, the token that was selected is who
- *   opens the door, and closing gives focus back to the row.
+ *   opens the door, and closing gives focus back to the row. A held Enter on
+ *   the row opens the pop-up alone.
  * - A door that goes on another device gives its focus back too.
  * - Escape stops placing, after a sheet that is not over the whole screen.
  *
@@ -174,6 +175,22 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await dm.keyboard.press("Escape");
     await dm.getByRole("group", { name: "Open door" }).waitFor({ state: "hidden" });
     await focusIs(dm, "Show Door on the map", "focus after the pop-up closes");
+  });
+
+  test("fe3d-3b. a held Enter on the row opens the pop-up and leaves the door as it is", async () => {
+    await openSideTab(dm, "Outliner");
+    const was = doorState();
+    const since = dmSocket.sent.length;
+    await doorRow().focus();
+    await dm.keyboard.down("Enter");
+    await focusIs(dm, "Close", "focus as the pop-up opens");
+    for (let i = 0; i < 3; i++) await dm.keyboard.down("Enter");
+    await dm.keyboard.up("Enter");
+    await dm.waitForTimeout(400);
+    assert.deepEqual(dmSocket.sent.slice(since).filter((f) => f.includes('"door.set"')), [], "the held key presses nothing in the pop-up");
+    assert.equal(doorState(), was);
+    await dm.keyboard.press("Escape");
+    await dm.getByRole("group", { name: "Open door" }).waitFor({ state: "hidden" });
   });
 
   test("fe3d-4. a door that goes on another device gives the pop-up's focus back to the page", async () => {
