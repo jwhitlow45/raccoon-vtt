@@ -17,7 +17,6 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { Badge } from "../../pages/RoomChrome.tsx";
 import { useScoped } from "../../state/scope.ts";
-import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { FileButton } from "../dm/controls.tsx";
 import { dmBadgeLabel } from "../dm/joinRequests.ts";
@@ -31,6 +30,7 @@ import { EMPTY_DRAFT, handoutDraftSlot, withPick, withTypedTitle, type HandoutDr
 import { HANDOUT_MAX_BYTES, HANDOUT_MAX_SIDE } from "./downscale.ts";
 import { audienceText, handoutUploadError, pageCountText, showHandoutOp, showingKey, TITLE_FIELD_MAX, titleFromFileName, viewerPagesOf } from "./handouts.ts";
 import { HandoutViewer, type ViewerPage } from "./HandoutViewer.tsx";
+import { handoutUploadSlot, useHandoutHold } from "./hold.ts";
 import { loadRecent, offerable, recentHandoutsSlot, rememberedTitle, rememberShow, reshowInput, type RecentHandout, type RecentPick } from "./recent.ts";
 import { entryKey, heldShowing, recentRoomOf, recentRowWords, reshowProblem, shownOf, shownWords, type HeldShow } from "./recentList.ts";
 import { JobBlock } from "./pdf/JobBlock.tsx";
@@ -463,6 +463,7 @@ export function ShowHandoutForm(props: {
 }) {
   const roomId = useRoomView((s) => s.roomId);
   const actions = useRoomActions();
+  const ui = useRoomUi();
   const assets = useAssets();
   const draftStore = useScoped(handoutDraftSlot);
   const draft = useStore(draftStore);
@@ -473,9 +474,11 @@ export function ShowHandoutForm(props: {
   const open = dialog !== undefined || draft.open;
   const pdf = usePdfJob();
   const [library, setLibrary] = useState<AssetRow[] | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  useReloadHold(open && (sending || pick !== null || title.trim() !== ""), sending ? "upload" : "typed");
+  const [loading, setLoading] = useState<string | null>(null);
+  const uploads = useScoped(handoutUploadSlot);
+  const status = useStore(uploads, (s) => s.status) ?? loading;
+  // The panel's form has its hold beside the page (HandoutHold), for when its panel is shut.
+  useHandoutHold(dialog !== undefined);
   const [error, setError] = useState<string | null>(null);
   const [starter, setStarter] = useState(false);
   // The dialog lists the library at once, so a failure there offers Try again in place of From the library.
@@ -546,7 +549,7 @@ export function ShowHandoutForm(props: {
     </button>
   );
 
-  // The dialog closes while the library loads: its answer has nowhere to go.
+  // The dialog closes while the library loads: its answer has nowhere to go. An upload goes on, and its picture goes to the draft.
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -557,7 +560,7 @@ export function ShowHandoutForm(props: {
   const loadLibrary = async () => {
     setError(null);
     setLibraryFailed(false);
-    setStatus("Loading the library…");
+    setLoading("Loading the library…");
     try {
       const res = await api.listAssets(roomId);
       // Recent and the DM menu read the page's own list, which must hold every image this form can show.
@@ -569,7 +572,7 @@ export function ShowHandoutForm(props: {
       setError(err instanceof ApiError ? err.message : "The library could not be loaded.");
       setLibraryFailed(true);
     } finally {
-      if (live.current) setStatus(null);
+      if (live.current) setLoading(null);
     }
   };
   const latestLoad = useRef(loadLibrary);
@@ -588,7 +591,7 @@ export function ShowHandoutForm(props: {
   }
 
   const uploadImage = async (file: File) => {
-    setSending(true);
+    const setStatus = (status: string | null) => uploads.setState({ status });
     setStatus("Preparing the image…");
     try {
       checkImageFile(file);
@@ -604,10 +607,12 @@ export function ShowHandoutForm(props: {
       const now = draftStore.getState();
       draftStore.setState(withPick(now, { kind: "image", asset: row }, titleFromFileName(file.name)));
     } catch (err) {
-      setError(handoutUploadError(err));
+      const problem = handoutUploadError(err);
+      if (live.current) setError(problem);
+      // The form that would show it is gone, and the DM may be waiting for the picture.
+      else ui.notify(problem, "error");
     } finally {
       setStatus(null);
-      setSending(false);
     }
   };
 

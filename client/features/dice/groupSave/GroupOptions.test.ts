@@ -34,7 +34,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
-const { attackPanelRolls, attackSummary, GroupOptions, keepShared, NO_ATTACK, patchShared, sharedAttackNote, sharedAttacksOf, sharedAttacksSlot, unsentAc, watchSelection } = await import("./GroupOptions.tsx");
+const { attackPanelRolls, attackSummary, GroupOptions, keepShared, NO_ATTACK, patchShared, sharedAttackNote, sharedAttacksOf, sharedAttacksSlot, unsentAc, watchSelection, watchShared } = await import("./GroupOptions.tsx");
 
 const STATS: PcStats = {
   abilities: { str: 10, dex: 18, con: 12, int: 10, wis: 12, cha: 10 },
@@ -339,6 +339,31 @@ describe("a shared attack's slot, by the attack's name (5.3)", () => {
     assert.deepEqual(Object.keys(rapierOnly.attacks.getState().byName), ["Rapier"], "Gil has no dagger, so it goes while the rapier waits on the goblin");
     both.stop();
     rapierOnly.stop();
+  });
+
+  test("an AC typed for a shared attack holds the page's own reload with the Dice sheet closed, until an attack takes it, it is cleared, or its attacks go", () => {
+    const attacks = createStore(() => ({ byName: {} }));
+    const room = createStore(() => ({ view: null, you: DM as { memberId: string; role: "dm" | "player" }, local: { selectedIds: ["ta", "tb"] } }));
+    const holds: unknown[] = [];
+    const stop = watchShared(attacks, room as never, { holdReload: (_key, what) => void holds.push(what) }, () => ({ monsters: null, rolls: null }));
+    const typed = () => attacks.setState((s) => patchShared(s, "Rapier", { ac: 15 }));
+    const words = { until: "use or clear the AC you typed" };
+    typed();
+    attacks.setState((s) => patchShared(s, "Rapier", { acSent: 15 }));
+    assert.deepEqual(holds.splice(0), [words, null], "an attack took it");
+    attacks.setState((s) => patchShared(s, "Rapier", { ac: 16 }));
+    attacks.setState((s) => patchShared(s, "Rapier", { ac: 15 }));
+    assert.deepEqual(holds.splice(0), [words, null], "put back");
+    attacks.setState((s) => patchShared(s, "Rapier", { ac: 17 }));
+    room.setState({ local: { selectedIds: ["ta"] } });
+    assert.deepEqual(holds.splice(0), [words, null], "the view of several went");
+    room.setState({ local: { selectedIds: ["ta", "tb"] } });
+    typed();
+    room.setState({ you: { ...DM, role: "player" } });
+    assert.deepEqual(holds.splice(0), [words, null], "a DM made a player has no such view");
+    typed();
+    stop();
+    assert.deepEqual(holds.splice(0), [words, null], "and it goes with the room");
   });
 
   test("the slot's watch ends with its Room, and a Room used again after that watches anew", () => {

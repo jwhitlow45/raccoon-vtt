@@ -14,7 +14,8 @@ import type { MakerDraft } from "./open.ts";
  */
 
 const { libraryPlaylists, libraryTracks, matches, playlistChoices, queueNote, rowPlay } = await import("./Library.tsx");
-const { changedFields, draftDirty, makerStatus, savedName, savedPlaylist, savedTracks, useMakerControl } = await import("./Maker.tsx");
+const { makerStatus, savedPlaylist, useMakerControl } = await import("./Maker.tsx");
+const { changedFields, draftDirty, savedName, savedTracks } = await import("./makerDraft.ts");
 const { draftOf, newDraft } = await import("./open.ts");
 const { drawn } = await import("../../../components/testing/drawn.ts");
 const { seekGesture, seekHolds } = await import("./NowFull.tsx");

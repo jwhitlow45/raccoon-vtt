@@ -39,6 +39,12 @@ const { pdfJobSlot } = await import("../features/handouts/pdf/job.ts");
 const { usePdfJobRoom } = await import("../features/handouts/pdf/live.ts");
 const { stepRuns } = await import("../features/sound/upload/words.ts");
 const { EncounterHold, keptEncounterSlot } = await import("../features/encounters/kept.ts");
+const { EMPTY_DRAFT, handoutDraftSlot } = await import("../features/handouts/draft.ts");
+const { HandoutHold, handoutUploadSlot } = await import("../features/handouts/hold.ts");
+const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
+const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
+const { PlaylistHold } = await import("../features/sound/music/makerDraft.ts");
+const { makerSlot, newDraft } = await import("../features/sound/music/open.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
 const { RoomProvider } = await import("./view.ts");
@@ -52,8 +58,10 @@ function newRoom() {
 }
 
 /** Mounts what `Form` draws in a room, and gives what holds that room's reload now and the unmount. */
-function mount(Form: () => ReactNode, scope = new RoomScope()) {
+function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player"; characters?: Record<string, object> } = {}) {
   const room = newRoom();
+  room.store.setState({ you: { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {} } } as never);
+  room.store.getInitialState = room.store.getState;
   effects = [];
   renderToStaticMarkup(createElement(RoomProvider, { store: room.store, actions: {} as never, ui: room.ui, children: createElement(RoomScopeProvider, { scope, children: createElement(Form) }) }));
   const releases = effects.map((effect) => effect.run()).filter((r): r is () => void => typeof r === "function");
@@ -92,6 +100,20 @@ function unsavedEncounter() {
   return scope;
 }
 
+type Store = { setState(state: never): void; getState(): unknown; getInitialState(): unknown };
+
+/** A room that keeps this in one of its slots, whose panel is shut. */
+function keeping<S extends Store>(slot: { create(): S }, state: object) {
+  const scope = new RoomScope();
+  const store = scope.get(slot as never) as Store;
+  store.setState(state as never);
+  store.getInitialState = store.getState;
+  return scope;
+}
+
+const kept = { typed: { name: "Thorn" }, start: '{"name":""}' };
+const untouched = { typed: { name: "" }, start: '{"name":""}' };
+
 describe("what holds the page's own reload goes with the form that reported it (D-261223-150)", () => {
   const kinds: { kind: string; what: ReloadHeld; Form(): ReactNode; scope?: InstanceType<typeof RoomScope> }[] = [
     { kind: "an editor or a dialog (useReloadHold)", what: "typed", Form: () => (useReloadHold(true), null) },
@@ -101,6 +123,10 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "an upload in a panel (useReloadHold)", what: "upload", Form: () => (useReloadHold(true, "upload"), null) },
     { kind: "a PDF upload (usePdfJobRoom)", what: "upload", Form: () => (usePdfJobRoom(), null), scope: uploading() },
     { kind: "an encounter left unsaved, which names itself (EncounterHold)", what: { until: "save or discard your encounter" }, Form: () => createElement(EncounterHold), scope: unsavedEncounter() },
+    { kind: "a handout picked or titled with its panel shut (HandoutHold)", what: { until: "show or cancel your handout" }, Form: () => createElement(HandoutHold), scope: keeping(handoutDraftSlot, { open: true, title: "The old map" }) },
+    { kind: "a picture on its way into a handout, its form closed or not (HandoutHold)", what: "upload", Form: () => createElement(HandoutHold), scope: keeping(handoutUploadSlot, { status: "Uploading…" }) },
+    { kind: "New character with its panel shut (CharacterFormHold)", what: { until: "create or cancel your new character" }, Form: () => createElement(CharacterFormHold), scope: keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept } }) },
+    { kind: "a playlist's draft with the Sound panel shut (PlaylistHold)", what: { until: "create or cancel your playlist" }, Form: () => createElement(PlaylistHold), scope: keeping(makerSlot, { draft: newDraft("", "a"), opener: null }) },
   ];
   for (const { kind, what, Form, scope } of kinds) {
     test(`${kind}: held while it is on the page, and let go as it closes`, () => {
@@ -110,6 +136,22 @@ describe("what holds the page's own reload goes with the form that reported it (
       assert.equal(form.held(), null);
     });
   }
+
+  test("a draft kept for its panel holds nothing once it is canceled, sent or as it opened, or while nobody here can reach it", () => {
+    const held = (Form: () => null, scope: InstanceType<typeof RoomScope>, as?: Parameters<typeof mount>[2]) => mount(() => createElement(Form), scope, as).held() ?? null;
+    const companion = (more: object = {}) => keeping(characterPageSlot, { form: { kind: "companion", characterId: "c1", id: "f1", opened: 0, kept, ...more } });
+    const inView = { characters: { c1: {} } };
+    assert.deepEqual(held(CharacterFormHold, companion(), inView), { until: "add or cancel your companion" });
+    assert.equal(held(CharacterFormHold, companion({ sending: true }), inView), null, "sent");
+    assert.equal(held(CharacterFormHold, companion(), {}), null, "its character left the view, and its form with it");
+    assert.equal(held(CharacterFormHold, keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept: untouched } })), null);
+    assert.equal(held(CharacterFormHold, keeping(characterPageSlot, { form: null })), null);
+    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { open: false, title: "The old map" })), null, "Cancel keeps the draft and lets the page go");
+    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { ...EMPTY_DRAFT, open: true, title: "  " })), null);
+    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { open: true, title: "The old map" }), { role: "player" }), null, "a DM made a player has no such form");
+    assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft(""), opener: null })), null);
+    assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft("", "a"), opener: null }), { role: "player" }), null);
+  });
 
   test("of several, the one that names itself is told, then something typed, then an upload", () => {
     const { ui, store } = newRoom();

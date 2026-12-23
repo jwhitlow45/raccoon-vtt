@@ -15,7 +15,9 @@ import { useUnsavedInput } from "../../../lib/sheetSwipe.ts";
 import { theme } from "../../../lib/theme.ts";
 import { scopeSlot, useScoped } from "../../../state/scope.ts";
 import type { RoomView } from "../../../state/types.ts";
-import { useRoomStore, useRoomView, type RoomViewStore } from "../../../state/view.ts";
+import { useRoomStore, useRoomUi, useRoomView, type RoomViewStore } from "../../../state/view.ts";
+import { followReloadHold } from "../../../state/reloadHold.ts";
+import type { RoomUi } from "../../../state/store.ts";
 import { FieldRow, Note, NumberField } from "../../tokens/ui.tsx";
 import { CARD_PICTURES, CreatureCard } from "../CreatureCard.tsx";
 import { creatureLook } from "../creatureLook.ts";
@@ -71,13 +73,14 @@ export function GroupOptions(props: { tokenIds: readonly string[] }) {
   const attacks = slot.store;
   const attackState = useStore(attacks, (s) => s.byName);
   const room = useRoomStore();
+  const ui = useRoomUi();
   // Only a tap below sends the DC or an attack's AC, so a sheet's swipe springs back once one is typed (docs/design/design-v1-sheet-swipe.md 4.6). The page it starts takes the DC with it.
   // An attack's AC is read here rather than in its row, so folding Shared attacks keeps the sheet from a swipe that would lose it.
   useUnsavedInput(dc !== null || shared.some((s) => unsentAc(attackState[s.name])));
   // The attacks' state belongs to the view of several, which goes once fewer than two are selected. A phone's Dice sheet closed to pick on the map is not that, so the watch outlives this view.
   useEffect(() => {
-    slot.stop ??= watchSelection(attacks, room, () => ({ monsters: loadedMonsters(), rolls: loadedSrdRolls() }));
-  }, [slot, attacks, room]);
+    slot.stop ??= watchShared(attacks, room, ui, () => ({ monsters: loadedMonsters(), rolls: loadedSrdRolls() }));
+  }, [slot, attacks, room, ui]);
   const sharedNames = shared.map((s) => s.name).join("\n");
   useEffect(() => {
     // While a block loads, no attack is shared yet, which is not the attack stopping being shared.
@@ -321,7 +324,7 @@ export const NO_ATTACK: SharedAttackState = { ac: null, acSent: null, sent: null
  * Keyed by the attack's name within the view of several, never by the
  * selection, so an attack that stays shared as the selection changes keeps
  * what it sent. Per Room page, as every option the panel keeps. `stop`
- * ends the watch on the selection (watchSelection), once one is running.
+ * ends the watch on it (watchShared), once one is running.
  */
 export const sharedAttacksSlot = scopeSlot(
   (): { store: StoreApi<SharedAttacks>; stop: (() => void) | null } => ({ store: createStore<SharedAttacks>(() => ({ byName: {} })), stop: null }),
@@ -345,12 +348,13 @@ function useSharedAttacksStore() {
  * selects others never brings back hits a selection in between lost.
  * A selected creature whose block has yet to load drops nothing, since it
  * may share what it holds, and the view's own check settles it once drawn.
+ * A DM made a player has no such view, so their attacks go too.
  * `srd` is the SRD as loaded so far. Hands back the end of the watch.
  */
 export function watchSelection(attacks: StoreApi<SharedAttacks>, room: Pick<RoomViewStore, "subscribe">, srd: () => DiceView["srd"]): () => void {
   let seen: readonly string[] | null = null;
   return room.subscribe((s) => {
-    const ids = s.local.selectedIds;
+    const ids = s.you?.role === "dm" ? s.local.selectedIds : NONE;
     if (ids === seen) return;
     seen = ids;
     if (Object.keys(attacks.getState().byName).length === 0) return;
@@ -361,6 +365,18 @@ export function watchSelection(attacks: StoreApi<SharedAttacks>, room: Pick<Room
     const gone = unshared(s, ids, Object.keys(attacks.getState().byName), srd());
     if (gone.length > 0) attacks.setState((a) => keepShared(a, Object.keys(a.byName).filter((name) => !gone.includes(name))));
   });
+}
+
+const NONE: readonly string[] = [];
+
+/** The watch on the selection, and the page's own reload held while an AC typed here is still to be used: the Dice sheet closed to pick on the map keeps it (state/reloadHold.ts). */
+export function watchShared(attacks: StoreApi<SharedAttacks>, room: Pick<RoomViewStore, "subscribe">, ui: Pick<RoomUi, "holdReload">, srd: () => DiceView["srd"]): () => void {
+  const unwatch = watchSelection(attacks, room, srd);
+  const release = followReloadHold(ui, attacks, (s) => Object.values(s.byName).some(unsentAc), { until: "use or clear the AC you typed" });
+  return () => {
+    unwatch();
+    release();
+  };
 }
 
 /** Of these kept attacks, the ones some selected creature whose block has loaded lacks by name, so they are no longer shared whatever the rest hold. */
