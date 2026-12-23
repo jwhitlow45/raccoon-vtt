@@ -324,6 +324,55 @@ describe("the life notice", () => {
     assert.deepEqual(owner.toasts, ["Thistle is back on their feet."]);
   });
 
+  test("healed and down again inside one batch is a new fall: its notice speaks, no toast says she is up, and the HP lines keep both", () => {
+    for (const acked of [false, true]) {
+      const owner = new Device(P1);
+      let s = apply(thistle(), { t: "actor.hp", target: { characterId: "c1" }, change: { kind: "damage", amount: 5 } }, DM, 2);
+      owner.snapshot(s);
+      assert.equal(owner.alert.length, 1);
+      if (acked) owner.ok(lifeCardId("c1", "dying"), lifeMark(s.log.findLast((l) => l.data?.type === "life")!.id));
+      s = apply(s, { t: "actor.hp", target: { characterId: "c1" }, change: { kind: "heal", amount: 5 } }, DM, 3);
+      s = apply(s, { t: "actor.hp", target: { characterId: "c1" }, change: { kind: "damage", amount: 5 } }, DM, 4);
+      assert.equal(s.characters.c1!.actor.life, "dying");
+      owner.ev(s);
+      owner.moment();
+      assert.equal(owner.alert.length, 2, "the new fall was silent");
+      assert.deepEqual(owner.toasts, []);
+      assert.match(owner.room.join(" "), /regains 5 HP.*takes 5 damage/);
+      owner.ev(s);
+      owner.snapshot(s);
+      owner.snapshot({ ...s, log: [] });
+      owner.moment();
+      assert.equal(owner.alert.length, 2, "one fall spoke twice");
+    }
+  });
+
+  test("down and up again inside one batch is one toast and no notice", () => {
+    const owner = new Device(P1);
+    let s = setLife(thistle(), "dying", 2);
+    owner.snapshot(s);
+    for (const [life, seq] of [["alive", 3], ["dying", 4], ["alive", 5]] as const) s = setLife(s, life, seq);
+    owner.ev(s);
+    owner.moment();
+    assert.equal(owner.alert.length, 1);
+    assert.deepEqual(owner.toasts, ["Thistle is back on their feet."]);
+  });
+
+  test("a new fall in the commit that lifts a blackout speaks, and so does one a reconnect brings", () => {
+    for (const how of ["blackout", "snapshot"] as const) {
+      const owner = new Device(P1);
+      let s = setLife(thistle(), "dying", 2);
+      owner.snapshot(s);
+      const dark = (on: boolean) => ({ ...s, meta: { ...s.meta, view: { ...s.meta.view, blackout: on } } });
+      if (how === "blackout") owner.ev(dark(true));
+      s = setLife(setLife(s, "alive", 3), "dying", 4);
+      if (how === "blackout") owner.ev(dark(false));
+      else owner.snapshot(s);
+      assert.equal(owner.alert.filter((t) => t !== "").length, 2, how);
+      assert.deepEqual(owner.toasts, [], how);
+    }
+  });
+
   test("a notice the device acknowledged stays quiet, through a resync too, and an unacknowledged one speaks once on the first draw", () => {
     const owner = new Device(P1);
     let s = setLife(thistle(), "dying", 2);

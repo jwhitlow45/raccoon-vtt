@@ -1,6 +1,6 @@
 import { compareLogIds } from "#shared/keys.ts";
 import { describeEvent } from "#shared/logText.ts";
-import type { Token } from "#shared/model.ts";
+import type { LogEntry, Token } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { halvedAt, speedAreas } from "#shared/rules/walkWorld.ts";
 import { sceneGate } from "../../lib/scene.ts";
@@ -10,7 +10,7 @@ import { halvedSpeeds, leftText, speedsLeft, turnTrail } from "../measure/moveme
 import { speedsOf } from "../movement/preview.ts";
 import { ownsToken } from "../tokens/access.ts";
 import { acknowledged, lifeCardId, lifeMark, type LifeAcks } from "./lifeAcks.ts";
-import { comeAndGone, deathSaveMutes, lineItems, linesSince, moveItems, ownCreatures, ownLives, placesOf, type Place, type ShownCard, type View } from "./readers.ts";
+import { comeAndGone, deathSaveMutes, lineItems, linesSince, livesIn, moveItems, ownCreatures, ownLives, placesOf, type Place, type ShownCard, type View } from "./readers.ts";
 import type { Announcer, Gate, Item } from "./service.ts";
 import { announceNames, noticeWords } from "./words.ts";
 
@@ -68,7 +68,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     prev = view;
   };
 
-  const notices = (s: HostState, view: View, gate: Gate): Item[] => {
+  const notices = (s: HostState, view: View, gate: Gate, fresh: readonly LogEntry[]): Item[] => {
     const me = s.you?.role === "player" ? s.you.memberId : null;
     const lives = ownLives(view, me);
     const seen = new Set(lives.map((l) => l.characterId));
@@ -76,12 +76,12 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     if (me === null) return [];
     input.acks.load(s.roomId, me);
     const out: Item[] = [];
+    const went = livesIn(fresh, view);
     for (const life of lives) {
       let ep = episodes.get(life.characterId);
-      if (!ep || ep.life !== life.life) {
-        ep = { life: life.life, said: false, n: ++episodeN };
-        episodes.set(life.characterId, ep);
-      }
+      for (const next of [...(went.get(`c:${life.characterId}`) ?? []), life.life]) if (ep?.life !== next) ep = { life: next, said: false, n: ++episodeN };
+      if (!ep) continue;
+      episodes.set(life.characterId, ep);
       if (ep.said || gate === "none") continue;
       if (acknowledged(input.acks.keys(), lifeCardId(life.characterId, life.life), lifeMark(life.lineId))) {
         ep.said = true;
@@ -133,22 +133,22 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
       gateWas = gate;
       return;
     }
+    const read = linesSince(cursor, view.log);
     const fresh = (s.snapshots ?? 0) !== snapshots || here !== where || gate !== gateWas || prev === null;
     snapshots = s.snapshots ?? 0;
     where = here;
     gateWas = gate;
     if (fresh) {
       baseline(s, view);
-      input.announcer.say(notices(s, view, gate));
+      input.announcer.say(notices(s, view, gate, read.fresh));
       return;
     }
     if (view === prev) {
-      input.announcer.say(notices(s, view, gate));
+      input.announcer.say(notices(s, view, gate, []));
       return;
     }
     const was = prev!;
     prev = view;
-    const read = linesSince(cursor, view.log);
     cursor = read.cursor;
     const ev = s.lastEv;
     const ownSeqs = new Set(ev && ev.n !== evWas ? ev.ownCorrectionSeqs : []);
@@ -169,7 +169,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     input.announcer.stand(comeAndGone(places, nextPlaces));
     places = nextPlaces;
     if (gate !== "none") for (const back of lines.backOnFeet) input.notify(back.text);
-    input.announcer.say([...notices(s, view, gate), ...lines.items, ...moves]);
+    input.announcer.say([...notices(s, view, gate, read.fresh), ...lines.items, ...moves]);
   };
 }
 

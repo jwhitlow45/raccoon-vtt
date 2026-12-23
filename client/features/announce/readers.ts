@@ -50,7 +50,7 @@ export type LineContext = {
   names: LogNames;
   dm: boolean;
   /** The view the lines were written into, for which creature a line names. */
-  state: Pick<RoomState, "tokens">;
+  state: Pick<RoomState, "tokens" | "characters">;
   /** This player's own characters, as creature keys: their `life` lines belong to the notice (A7). */
   own: ReadonlySet<string>;
   /** Seqs of the lines an own Undo or Redo answered, which its toast says (A7). */
@@ -66,11 +66,14 @@ type LifeData = Extract<LogEvent, { type: "life" }>;
 
 /**
  * The HP and life lines to say, as the Log reads them, and the own
- * characters back on their feet, whose toast says it instead (A7).
+ * characters back on their feet, whose toast says it instead (A7). The
+ * toast speaks of now, so a character who fell again inside the same batch
+ * gets none, and one who got up twice gets one (D-261222-749). The HP lines
+ * keep every change, as the Log does.
  */
 export function lineItems(fresh: readonly LogEntry[], ctx: LineContext): { items: Item[]; backOnFeet: { key: string; text: string }[] } {
   const items: Item[] = [];
-  const backOnFeet: { key: string; text: string }[] = [];
+  const backOnFeet = new Map<string, { key: string; text: string }>();
   for (const line of fresh) {
     const data = line.data;
     if (data?.type !== "hp" && data?.type !== "life") continue;
@@ -79,13 +82,32 @@ export function lineItems(fresh: readonly LogEntry[], ctx: LineContext): { items
     if (data.type === "life") {
       if (endsWith(fresh, line, data, ctx)) continue;
       if (who !== null && ctx.own.has(who)) {
-        if (data.life === "alive") backOnFeet.push({ key: `back:${line.id}`, text: describeEvent(data, ctx.names, ctx.dm) });
+        if (data.life === "alive" && onFeet(ctx.state, who)) backOnFeet.set(who, { key: `back:${line.id}`, text: describeEvent(data, ctx.names, ctx.dm) });
         continue;
       }
     }
     items.push({ key: `line:${line.id}`, text: describeEvent(data, ctx.names, ctx.dm), channel: "room", kind: "line", read: () => ctx.now(line.id) });
   }
-  return { items, backOnFeet };
+  return { items, backOnFeet: [...backOnFeet.values()] };
+}
+
+function onFeet(state: Pick<RoomState, "characters">, who: string): boolean {
+  return state.characters[who.slice("c:".length)]?.actor.life === "alive";
+}
+
+/**
+ * The lives each creature went through in these lines, in order, by its key.
+ * A character who gets up and falls again inside one batch ends it as it
+ * began, so the states alone hide the new fall (D-261222-749).
+ */
+export function livesIn(fresh: readonly LogEntry[], state: Pick<RoomState, "tokens">): Map<string, LifeState[]> {
+  const out = new Map<string, LifeState[]>();
+  for (const { data } of fresh) {
+    if (data?.type !== "life") continue;
+    const who = creatureKey(state, data);
+    if (who !== null) out.set(who, [...(out.get(who) ?? []), data.life]);
+  }
+  return out;
 }
 
 /** A life line the same op's HP line for that creature already ends with, "(Dying)" or "(Dead)". */
