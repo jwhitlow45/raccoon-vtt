@@ -1,13 +1,16 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, SceneId } from "#shared/model.ts";
+import { perPlayerScene } from "#shared/project.ts";
 import { PREVIEW_IDS } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
+import { floorsOf } from "#shared/rules/floors.ts";
 import { realClock, type Clock } from "../../state/timing.ts";
 import { drawnToasts, heldToasts, rewordedToasts, type RoomStore, type RoomUi } from "../../state/store.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "../../state/selection.ts";
 import { crossWide, INITIAL_LOCAL, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type RoomActions, type RoomView } from "../../state/types.ts";
 import { canonicalPanelId, panelById } from "../panels.ts";
+import { visionOn } from "../vision/sightMode.ts";
 import type { PreviewOf } from "./previewContext.ts";
 import type { ViewAsTarget } from "./viewAs.tsx";
 
@@ -41,6 +44,12 @@ export function playersSceneName(view: Pick<RoomState, "meta" | "scenes"> | null
   return id ? (ownEntry(view.scenes, id)?.name ?? null) : null;
 }
 
+/** Whether each player sees through their own creatures on the players' scene (Sight, Per player), which the party's view, being no player's, leaves out. */
+export function playersSeeApart(view: Pick<RoomState, "meta" | "scenes"> | null): boolean {
+  const id = view?.meta.playerSceneId;
+  return id ? floorsOf(view, id).some((floor) => visionOn(floor) && perPlayerScene(floor)) : false;
+}
+
 /** What a preview says of itself: its dialog's name, its banner around `PREVIEW_SAVED`, its wait and its failure. */
 export type PreviewWords = {
   dialog: string;
@@ -62,15 +71,17 @@ export const PREVIEW_REFUSED = "Read-only: nothing you do here is saved.";
  * A preview's words. The party's and the TV's show the players' scene
  * whatever the DM looks at, so their banner names it (`playersScene`, null
  * while players have none, docs/design/design-v1-audience-previews.md 4). A
- * player's preview shows the scene the DM looks at, and needs no name for it.
+ * player's preview shows that scene too, in the words it had before these.
+ * `apart` is playersSeeApart's.
  */
-export function previewWords(of: Pick<PreviewOf, "kind" | "name">, playersScene: string | null): PreviewWords {
+export function previewWords(of: Pick<PreviewOf, "kind" | "name">, playersScene: string | null, apart = false): PreviewWords {
   const dialog = `Viewing as ${of.name}`;
   const waits = of.kind === "tv" ? "what the TV shows" : `what ${of.name} sees`;
   const wait = { loading: `Loading ${waits}…`, failed: `Could not load ${waits}.` };
   if (of.kind === "member") return { dialog, title: `${dialog}.`, about: null, after: "Whispers between players are not shown.", ...wait };
   if (playersScene === null) return { dialog, title: `${dialog}.`, about: "No scene is shown to players yet.", after: null, ...wait };
-  const about = of.kind === "party" ? "What every player sees without a character of their own." : "Framed for this screen, not the TV's.";
+  const party = apart ? "What every player sees. Here each also sees through their own creatures." : "What every player sees without a character of their own.";
+  const about = of.kind === "party" ? party : "Framed for this screen, not the TV's.";
   return { dialog, title: `${dialog} on ${playersScene}.`, about, after: null, ...wait };
 }
 

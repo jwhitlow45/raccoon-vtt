@@ -23,7 +23,7 @@ import { openDialogs } from "../display/previewKeys.ts";
 import { newDisplayUiScale } from "../display/remember.ts";
 import { SHORT_LANDSCAPE_MAX, useTopBars } from "../encounter/band.ts";
 import { chromeZoom, useLayoutSize } from "../device/layout.ts";
-import { createPreview, playersSceneName, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_SAVED, previewWords, watchPreviewLoad, type Preview, type PreviewLoad, type PreviewWords } from "./preview.ts";
+import { createPreview, playersSceneName, playersSeeApart, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_SAVED, previewWords, watchPreviewLoad, type Preview, type PreviewLoad, type PreviewWords } from "./preview.ts";
 import { PreviewContext, type PreviewNotice, type PreviewOf } from "./previewContext.ts";
 import { PreviewWait } from "./PreviewWait.tsx";
 import { viewAsSlot } from "./viewAs.tsx";
@@ -51,6 +51,7 @@ export function ViewAsHost() {
   const target = useStore(viewAs.store, (s) => s.target);
   const liveName = useRoomView((s) => (target?.kind === "member" ? s.view?.members[target.memberId]?.name : undefined));
   const playersScene = useRoomView((s) => playersSceneName(s.view));
+  const apart = useRoomView((s) => playersSeeApart(s.view));
   const returnFocus = useMemo(() => ({ current: target?.returnFocus ?? null }), [target]);
   const ui = useRoomUi();
   const open = target !== null;
@@ -62,7 +63,7 @@ export function ViewAsHost() {
   }, [open, ui]);
   if (!target) return null;
   const of = previewOfTarget(target, liveName);
-  const shared = { words: previewWords(of, playersScene), onExit: viewAs.exit, returnFocus };
+  const shared = { words: previewWords(of, playersScene, apart), onExit: viewAs.exit, returnFocus };
   return target.kind === "tv" ? <TvPreview {...shared} of={of} /> : <PlayerPreview {...shared} of={of} />;
 }
 

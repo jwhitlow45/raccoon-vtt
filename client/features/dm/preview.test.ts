@@ -14,7 +14,7 @@ import { createRoomStore } from "../../state/store.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Ended } from "../../state/types.ts";
 import { EMPTY_EPHEMERAL, INITIAL_LOCAL, type RoomView } from "../../state/types.ts";
-import { createPreview, playersSceneName, previewNotice, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_LOAD_MS, PREVIEW_SAVED, previewWords, watchPreviewLoad, type PreviewLoad } from "./preview.ts";
+import { createPreview, playersSceneName, playersSeeApart, previewNotice, previewOfTarget, PREVIEW_REFUSED, previewRoom, PREVIEW_LOAD_MS, PREVIEW_SAVED, previewWords, watchPreviewLoad, type PreviewLoad } from "./preview.ts";
 
 const { thorn, cave } = FIXTURE_IDS;
 
@@ -371,6 +371,26 @@ describe("whose view a preview is, and what it says (docs/design/design-v1-audie
     assert.equal(banner("member", "Crypt of Bones"), "Viewing as Ana. Nothing here is saved. Whispers between players are not shown.");
     assert.equal(banner("party", null), "Viewing as the party. No scene is shown to players yet. Nothing here is saved.");
     assert.equal(banner("tv", null), "Viewing as the TV. No scene is shown to players yet. Nothing here is saved.");
+  });
+
+  test("where each player sees through their own creatures, the party's banner says that they see more than this, and the others stay as they are", () => {
+    const words = (kind: "member" | "party" | "tv", at: string | null) => previewWords(previewOfTarget(kind === "member" ? { kind, memberId: "p1", name: "Ana", returnFocus: null } : { kind, returnFocus: null }), at, true).about;
+    assert.equal(words("party", "Crypt"), "What every player sees. Here each also sees through their own creatures.");
+    assert.equal(words("party", null), "No scene is shown to players yet.");
+    assert.deepEqual([words("tv", "Crypt"), words("member", "Crypt")], ["Framed for this screen, not the TV's.", null]);
+  });
+
+  test("players see apart where the scene they are on has Sight on Per player and party vision on, on any floor of it", () => {
+    const vision = (perPlayer: boolean, on = true) => ({ vision: { on, light: "dark" as const, ...(perPlayer ? { perPlayer: true as const } : {}) } });
+    const apart = (s1: Parameters<typeof scene>[1], s2: Parameters<typeof scene>[1] = {}, playerSceneId: string | null = "s1") => {
+      const state = room();
+      return playersSeeApart({ meta: { ...state.meta, playerSceneId }, scenes: { s1: scene("s1", s1), s2: scene("s2", s2) } });
+    };
+    assert.deepEqual([apart({}), apart(vision(false)), apart(vision(true, false)), apart(vision(true))], [false, false, false, true]);
+    assert.equal(apart(vision(false), vision(true)), false, "another scene's is its own");
+    const floor = (level: number) => ({ floor: { of: "s1", name: `Floor ${level}`, level } });
+    assert.equal(apart(floor(0), { ...vision(true), ...floor(1) }), true);
+    assert.deepEqual([apart(vision(true), {}, null), playersSeeApart(null)], [false, false]);
   });
 
   test("a refused tap says so in the place of the line about saving", () => {

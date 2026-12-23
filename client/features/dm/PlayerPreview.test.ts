@@ -177,6 +177,14 @@ describe("each preview over its own socket", () => {
     assert.deepEqual(p.socket().sent.filter((m) => m.t !== "hello"), [], "and sends nothing");
   });
 
+  test("the party's banner says so where each player sees through their own creatures", async () => {
+    const state = table();
+    state.scenes.s1 = scene("s1", { name: "Crypt of Bones", vision: { on: true, light: "dark", perPlayer: true } });
+    const p = await open(PARTY, state);
+    await p.answer();
+    assert.ok(p.text().includes("Viewing as the party on Crypt of Bones. What every player sees. Here each also sees through their own creatures. Nothing here is saved."), p.text());
+  });
+
   test("the TV's page gets the preview's rules, a new TV's size and the TV's own floor following", async () => {
     const p = await open(TV);
     await p.answer();
