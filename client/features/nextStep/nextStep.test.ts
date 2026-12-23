@@ -27,8 +27,16 @@ function table(change: (state: RoomState) => void = () => undefined): RoomState 
 }
 
 let ids = 0;
-/** The room with a fight on, `tokenIds` in it. */
-const fight = (state: RoomState, ...tokenIds: string[]): RoomState => apply(state, { t: "encounter.start", entries: tokenIds.map((tokenId) => ({ id: `e${++ids}`, tokenId })) }, DM);
+/** The room with a fight the DM still prepares, `tokenIds` in it. */
+const prepared = (state: RoomState, ...tokenIds: string[]): RoomState => apply(state, { t: "encounter.start", entries: tokenIds.map((tokenId) => ({ id: `e${++ids}`, tokenId })) }, DM);
+/** The same on its first turn. */
+const fight = (state: RoomState, ...tokenIds: string[]): RoomState => apply(prepared(state, ...tokenIds), { t: "encounter.next" }, DM);
+/** A ground floor, `s1`, and an open floor over it, `up`. */
+const twoFloors = (s: RoomState) => {
+  s.scenes.s1 = scene("s1", { floor: { of: "s1", name: "Ground floor", level: 0 } as never });
+  s.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
+  s.openFloors = { up: { sceneId: "up", rev: 0 } } as never;
+};
 
 const viewOf = (state: RoomState, sceneId: string | null = "s1"): StepView => projectState(state, P1, { sceneId: sceneId ?? "s1" }) as unknown as StepView;
 
@@ -87,8 +95,7 @@ describe("the kinds, the first that holds", () => {
     assert.equal(step(state), null);
     assert.equal(step(table((s) => (s.tokens.mule = mule()))), null, "a lent creature is a token of theirs, as Find my token says");
     const floors = table((s) => {
-      s.scenes.s1 = scene("s1", { floor: { of: "s1", name: "Ground floor", level: 0 } as never });
-      s.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
+      twoFloors(s);
       s.characters.thistle = thistle();
       s.tokens.thi = placed("thi", "thistle", { sceneId: "up" });
     });
@@ -140,9 +147,41 @@ describe("who is asked into the fight", () => {
     assert.equal(step(fight(inPlay(), "gob", "thi")), null);
   });
 
+  test("nobody before the DM starts the fight, whose turn band says it has not started", () => {
+    const state = prepared(inPlay(), "gob");
+    assert.equal(step(state), null);
+    assert.equal(step(apply(state, { t: "encounter.next" }, DM))?.kind, "join");
+  });
+
   test("a fight that shows none of its rows asks too", () => {
-    const state = inPlay((s) => (s.tokens.gob!.visibility = "dm"));
-    assert.equal(step(fight(state, "gob"))?.kind, "join");
+    const state = fight(inPlay((s) => (s.tokens.gob!.sceneId = "s2")), "gob");
+    assert.deepEqual(viewOf(state).encounter?.entries, []);
+    assert.equal(step(state)?.kind, "join");
+  });
+
+  test("their own character on another floor, never a lent creature on the floor they look at, also after a Dismiss", () => {
+    const state = inPlay((s) => {
+      twoFloors(s);
+      s.tokens.owl = mule({ id: "owl", name: "Owl", sceneId: "up" });
+    });
+    const on = fight(state, "gob");
+    for (const sceneId of ["s1", "up"]) {
+      assert.equal(step(on, { sceneId })?.subject, "character:thistle", `looking at ${sceneId}`);
+      const away: JoinsAway = new Map([["character:thistle", { rows: new Set<string>(), refused: false }]]);
+      assert.equal(step(on, { sceneId, kept: { away } }), null, `dismissed, looking at ${sceneId}`);
+      assert.equal(step(fight(state, "gob", "thi"), { sceneId }), null, `in the fight, looking at ${sceneId}`);
+    }
+    state.tokens.thi!.visibility = "dm";
+    assert.equal(step(fight(state, "gob"))?.subject, "token:owl", "a character the DM hid cannot be brought in, so the owl waits for nobody");
+  });
+
+  test("of two characters on two floors, the same one from either", () => {
+    const state = inPlay((s) => {
+      twoFloors(s);
+      s.characters.ash = character("ash", { name: "Ash", ownerIds: ["p1"] });
+      s.tokens.ash = placed("ash", "ash", { name: "Ash", sceneId: "up" });
+    });
+    for (const sceneId of ["s1", "up"]) assert.equal(step(fight(state, "gob"), { sceneId })?.subject, "character:thistle", sceneId);
   });
 
   test("their own before a lent creature or a companion that comes first by name, and never those once it is in", () => {
@@ -193,7 +232,8 @@ describe("who is asked into the fight", () => {
     assert.equal(step(fight(state, "gob"))?.subject, "character:bree");
     assert.equal(step(fight(state, "gob", "thi")), null);
     delete state.tokens.bree;
-    assert.equal(step(apply(state, { t: "encounter.start", entries: [{ id: "e0", characterId: "bree" }] }, DM)), null, "nor while it is in with no token of its own");
+    const inWithout = apply(state, { t: "encounter.start", entries: [{ id: "e0", characterId: "bree" }] }, DM);
+    assert.equal(step(apply(inWithout, { t: "encounter.next" }, DM)), null, "nor while it is in with no token of its own");
   });
 });
 
@@ -203,9 +243,7 @@ describe("Dismiss", () => {
     assert.equal(step(state)?.subject, "char");
     assert.equal(step(state, { kept: { dismissed: new Set(["char"]) } }), null);
     const floors = table((s) => {
-      s.scenes.s1 = scene("s1", { floor: { of: "s1", name: "Ground floor", level: 0 } as never });
-      s.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
-      s.openFloors = { up: { sceneId: "up", rev: 0 } } as never;
+      twoFloors(s);
       s.characters.thistle = thistle();
     });
     assert.equal(step(floors)?.subject, "token:s1");

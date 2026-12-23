@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { RoomState } from "#shared/model.ts";
+import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
+import { floorsOf } from "#shared/rules/floors.ts";
 import { actor, apply, chance, character, deepClone, DM, int, P1, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
-import { entryActor, isDefeated, ownCandidates } from "../encounter/logic.ts";
+import { entryActor, hasStarted, isDefeated, ownCandidates } from "../encounter/logic.ts";
 import { nextOwnToken } from "../find/findToken.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { nextStep, stepOf, type StepView } from "./nextStep.ts";
@@ -15,8 +16,11 @@ import { nextStep, stepOf, type StepView } from "./nextStep.ts";
  * projection. Named invariants:
  * - FIND: the token kinds hold exactly while Find my token finds none, and
  *   only for a living character of theirs, and none holds with one found.
- * - JOIN: a creature asked into the fight is one Initiative offers, is not
- *   hidden or dead, and no row of the order is a character of theirs.
+ * - JOIN: the fight has started. A creature asked into it is one Initiative
+ *   offers on its floor, is not hidden or dead, and no row of the order is a
+ *   character of theirs. A lent one is asked only while no living character
+ *   of theirs could join from any floor. The floor they look at changes
+ *   nothing.
  * - PRIVATE: the step is the same whatever the DM hid of other creatures,
  *   whatever rows they hid, and whatever another player keeps to themselves.
  *
@@ -54,7 +58,8 @@ function randomRoom(r: () => number): RoomState {
   }
   if (!chance(r, 0.7)) return state;
   const entries = Object.keys(state.tokens).filter(() => chance(r, 0.35)).map((tokenId) => ({ id: `e-${tokenId}`, tokenId }));
-  return apply(state, { t: "encounter.start", entries }, DM);
+  const prepared = apply(state, { t: "encounter.start", entries }, DM);
+  return entries.length > 0 && chance(r, 0.85) ? apply(prepared, { t: "encounter.next" }, DM) : prepared;
 }
 
 const look = (state: RoomState, sceneId: string | null) => projectState(state, P1, { sceneId: sceneId ?? "s1" }) as unknown as StepView;
@@ -62,6 +67,7 @@ const at = (state: RoomState) => state.meta.playerSceneId;
 
 test("FIND and JOIN hold over random rooms", () => {
   const seen = new Set<string>();
+  let lent = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const state = randomRoom(rng(seed));
     const sceneId = at(state);
@@ -80,16 +86,24 @@ test("FIND and JOIN hold over random rooms", () => {
     assert.equal(does.t, "join", why);
     const id = does.t === "join" ? does.tokenId : "";
     const labels = labelsOf({ view, you: P1 });
-    assert.ok(ownCandidates(view, "p1", sceneId, labels).some((t) => t.id === id), why);
+    assert.ok(hasStarted(view.encounter!), why);
+    const offered = floorsOf(view, sceneId!).flatMap((floor) => ownCandidates(view, "p1", floor.id, labels));
+    assert.ok(offered.some((t) => t.id === id), why);
+    const character = (t: Token) => ("ref" in t.actor ? ownsCharacter("p1", view.characters[t.actor.ref]!) : t.kind === "pc" && ownsToken(view, "p1", t));
+    if (!character(view.tokens[id]!)) {
+      lent++;
+      assert.ok(!offered.some((t) => character(t) && !isDefeated(entryActor(view, { tokenId: t.id }))), why);
+    }
+    for (const floor of floorsOf(view, sceneId!)) assert.deepEqual(stepOf({ view, you: P1, sceneId: floor.id }, false), step, `${why} from ${floor.id}`);
     assert.notEqual(state.tokens[id]!.visibility, "dm", why);
     assert.equal(isDefeated(entryActor(view, { tokenId: id })), false, why);
     for (const row of view.encounter!.entries) {
       const t = row.tokenId !== undefined ? view.tokens[row.tokenId] : undefined;
-      const theirs = t !== undefined && ("ref" in t.actor ? ownsCharacter("p1", view.characters[t.actor.ref]!) : t.kind === "pc" && ownsToken(view, "p1", t));
-      assert.equal(theirs, false, why);
+      assert.equal(t !== undefined && character(t), false, why);
     }
   }
   assert.deepEqual([...seen].sort(), ["ask", "dmPlaces", "join", "make", "none", "place"], "the rooms reach every kind");
+  assert.ok(lent > 0, "and a lent creature is asked in some");
 });
 
 test("PRIVATE: nothing the player does not hold changes their step", () => {

@@ -66,7 +66,7 @@ const inFight = () => {
   const state = withCharacters("Thistle");
   state.tokens.thi = token("thi", { name: "Thistle", kind: "pc", disposition: "ally", actor: { ref: "Thistle" } });
   state.tokens.gob = token("gob", { x: 9 });
-  return apply(state, { t: "encounter.start", entries: [{ id: "e1", tokenId: "gob" }] }, DM);
+  return apply(apply(state, { t: "encounter.start", entries: [{ id: "e1", tokenId: "gob" }] }, DM), { t: "encounter.next" }, DM);
 };
 const copy = (state: RoomState) => projectState(state, P1, { sceneId: "s1" });
 

@@ -1,4 +1,5 @@
 import type { Character, InitEntry, MemberId, RoomState, Scene, Token } from "#shared/model.ts";
+import { floorsOf } from "#shared/rules/floors.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { cutName } from "../../lib/boardText.ts";
 import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
@@ -7,7 +8,7 @@ import { labelsOf } from "../../state/labels.ts";
 import type { You } from "../../state/types.ts";
 import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { staysAway, type JoinsAway } from "../encounter/joinAway.ts";
-import { entryActor, isDefeated, ownCandidates, ownsEntry } from "../encounter/logic.ts";
+import { entryActor, hasStarted, isDefeated, ownCandidates, ownsEntry } from "../encounter/logic.ts";
 import { nextOwnToken } from "../find/findToken.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { newCharacterState, placementScene } from "../tokens/playerCharacters.ts";
@@ -124,13 +125,18 @@ function characterStep(view: StepView, memberId: MemberId, scene: Scene | null):
  * The one creature the player is asked to bring in (D-261222-756): their
  * own character before anything lent to them, and only until one of theirs
  * is in the order. One that stays away offers nobody else in its place,
- * since a Dismiss for Thistle is no question about the mule.
+ * since a Dismiss for Thistle is no question about the mule. Every floor
+ * of the scene counts, lowest first, so the one asked stays the same as the
+ * player looks at another floor. A fight the DM has not started asks nobody
+ * (D-261222-987).
  */
 function joinStep(input: StepInput, view: StepView, scene: Scene): NextStep | null {
   const { memberId, labels } = input;
-  const rows = view.encounter?.entries;
-  if (!rows) return null;
-  const candidates = ownCandidates(view, memberId, scene.id, labels).filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
+  if (!view.encounter || !hasStarted(view.encounter)) return null;
+  const rows = view.encounter.entries;
+  const candidates = floorsOf(view, scene.id)
+    .flatMap((floor) => ownCandidates(view, memberId, floor.id, labels))
+    .filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
   const own = candidates.find((t) => ownCharacter(view, memberId, t));
   const token = own ?? candidates[0];
   const inAlready = own ? rows.some((e) => ownCharacterRow(view, memberId, e)) : rows.some((e) => ownsEntry(view, memberId, e));
