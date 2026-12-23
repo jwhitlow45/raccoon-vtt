@@ -349,10 +349,11 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
       ac: TYPED_AC,
       rolls: [run.sk1.id, run.sk2].map((tokenId) => ({ formula: "1d20+5", label: "Shortsword", creature: { tokenId } })),
     });
-    const theirs = await waitFor("the attack on Riley's phone", () => diceLines(rileySocket).slice(seen).find((l) => l.data.tag === tag) ?? null);
-    assert.ok(!("ac" in theirs.data), "Riley's copy holds the AC");
     const whole = await waitFor("the attack in the DM's room", () => diceLines(dmSocket).find((l) => l.data.tag === tag) ?? null);
     assert.equal(whole.data.ac, TYPED_AC);
+    // Riley's copy of another member's roll has no tag, so it is found by the batch both copies hold.
+    const theirs = await waitFor("the attack on Riley's phone", () => diceLines(rileySocket).slice(seen).find((l) => l.data.batch === whole.data.batch) ?? null);
+    assert.ok(!("ac" in theirs.data), "Riley's copy holds the AC");
     assert.ok(!rileySocket.received.some((f) => f.includes(`"ac":${TYPED_AC}`)), "a frame to Riley's phone holds the AC");
     await openSideTab(dm, "Log");
     await dm.getByRole("tabpanel", { name: /^Log/ }).getByText(new RegExp(`against AC ${TYPED_AC}: `)).first().waitFor();
