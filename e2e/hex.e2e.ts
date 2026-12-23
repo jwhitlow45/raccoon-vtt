@@ -1961,7 +1961,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await waitFor("the whole draft taken back by the top bar's one undo", () => (dmSocket.state?.fogDrafts[run.moorland] === undefined ? true : null));
     await dm.mouse.click(p.x, p.y);
     await waitFor("the room drafted again", () => (draftCells(run.moorland).length === all ? true : null), 30_000);
-    await fogBar(dm).getByRole("button", { name: "Undo", exact: true }).click();
+    await fogBar(dm).getByRole("button", { name: "Undo draft edit", exact: true }).click();
     await waitFor("the whole draft taken back by the fog bar's one undo", () => (dmSocket.state?.fogDrafts[run.moorland] === undefined ? true : null));
     assert.equal(dmSocket.closes, closes);
     await pickTool(dm, "Select");
@@ -1990,9 +1990,9 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     assert.equal(new Set(draft.ops.map((o) => o.id)).size, draft.ops.length, "every op once");
     await fogBar(dm).getByRole("button", { name: "Reveal to players (2)" }).waitFor();
     // The outbox is not stuck: the next edits land at once, each taking a room back whole.
-    await fogBar(dm).getByRole("button", { name: "Undo", exact: true }).click();
+    await fogBar(dm).getByRole("button", { name: "Undo draft edit", exact: true }).click();
     await waitFor("the second room taken back", () => (draftCells(run.moorland).length === all ? true : null), 5_000);
-    await fogBar(dm).getByRole("button", { name: "Undo", exact: true }).click();
+    await fogBar(dm).getByRole("button", { name: "Undo draft edit", exact: true }).click();
     await waitFor("the first room taken back", () => (dmSocket.state?.fogDrafts[run.moorland] === undefined ? true : null), 5_000);
     console.error(`[hx9b-7] both rooms ${took} ms after the second tap`);
     await pickTool(dm, "Select");
@@ -2018,7 +2018,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     assert.equal(dmSocket.state!.fogDrafts[run.granary]?.ops.length, 3, "in three ops of 2,000 squares");
     await fogBar(dm).getByRole("button", { name: "Reveal to players (1)" }).waitFor();
     await shots.take(dm, "hx9b-granary-draft");
-    await fogBar(dm).getByRole("button", { name: "Undo", exact: true }).click();
+    await fogBar(dm).getByRole("button", { name: "Undo draft edit", exact: true }).click();
     await waitFor("the whole room taken back by one tap", () => (dmSocket.state?.fogDrafts[run.granary] === undefined ? true : null));
     await pickTool(dm, "Select");
   });

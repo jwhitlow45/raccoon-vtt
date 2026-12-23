@@ -306,8 +306,8 @@ export function UndoButtons(props: { tuck?: boolean }) {
   const redoKey = useKeyHint("redo");
   return (
     <span style={{ flex: "none", display: "flex", marginRight: props.tuck === false ? 0 : -theme.space(2) }}>
-      <IconButton label="Undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
-      <IconButton label="Redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
+      <IconButton label="Undo" data-rvtt-action="undo" title={description("undo")} keys={undoKey} draw="undo" disabled={preview || (!held && (disabled || (history.ready && !history.summary?.play.undo.head)))} onClick={(e) => actions.undo({ control: "toolbar-undo", detail: e.detail })} />
+      <IconButton label="Redo" data-rvtt-action="redo" title={description("redo")} keys={redoKey} draw="redo" disabled={disabled || held || (history.ready && !history.summary?.play.redo.head)} onClick={(e) => actions.redo({ control: "toolbar-redo", detail: e.detail })} />
       <HistoryDialogs />
     </span>
   );

@@ -478,7 +478,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           ),
         },
         { id: "undo", priority: 2 + drop, control: <OptButton icon="undo" label="Undo your last play or board change" rowWords="Undo" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e?.detail })} /> },
-        { id: "redo", priority: 3 + drop, control: <OptButton icon="redo" label="Redo" rowWords="Redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "draw-redo", detail: e?.detail })} /> },
+        { id: "redo", priority: 3 + drop, control: <OptButton icon="redo" label="Redo" rowWords="Redo" action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "draw-redo", detail: e?.detail })} /> },
         props.role === "dm" && {
           id: "dmOnly",
           priority: 5 + drop,

@@ -107,11 +107,16 @@ export function ViewAsButton(props: { token: Pick<Token, "ownerIds" | "actor" | 
   return wide ? <ViewAsMenu players={players} style={props.style} onOpen={props.onOpen} /> : <ViewAsSheet players={players} style={props.style} />;
 }
 
+/** The token bar's and panel's list buttons are one action where they offer the same players. */
+function viewAsListAction(players: readonly Member[]): string {
+  return `view-as:${players.map((p) => p.id).join("+")}`;
+}
+
 function ViewAsOne(props: { player: Member; style: CSSProperties | undefined }) {
   const viewAs = useScoped(viewAsSlot);
   const { player } = props;
   return (
-    <Button size="sm" icon="viewAs" onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })} style={{ ...NAME_FITS, ...props.style }}>
+    <Button size="sm" icon="viewAs" data-rvtt-action={`view-as:${player.id}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })} style={{ ...NAME_FITS, ...props.style }}>
       <span style={NAME_WORDS}>View as {player.name}</span>
     </Button>
   );
@@ -155,6 +160,7 @@ function ViewAsMenu(props: { players: readonly Member[]; style: CSSProperties | 
         }}
         size="sm"
         icon="viewAs"
+        data-rvtt-action={viewAsListAction(props.players)}
         style={props.style}
       >
         {VIEW_AS_A_PLAYER}
@@ -195,7 +201,7 @@ function ViewAsSheet(props: { players: readonly Member[]; style: CSSProperties |
   };
   return (
     <>
-      <Button ref={opener} size="sm" icon="viewAs" aria-haspopup="menu" expanded={open} onClick={() => setOpen(true)} style={props.style}>
+      <Button ref={opener} size="sm" icon="viewAs" data-rvtt-action={viewAsListAction(props.players)} aria-haspopup="menu" expanded={open} onClick={() => setOpen(true)} style={props.style}>
         {VIEW_AS_A_PLAYER}
       </Button>
       {open ? (
@@ -229,7 +235,7 @@ export function ViewAsEye(props: { player: Pick<Member, "id" | "name"> }) {
   const dm = useRoomView((s) => s.you?.role === "dm");
   const { player } = props;
   if (!dm) return null;
-  return <IconButton icon="viewAs" label={`View as ${player.name}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })} />;
+  return <IconButton icon="viewAs" data-rvtt-action={`view-as:${player.id}`} label={`View as ${player.name}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })} />;
 }
 
 function viewportBound(): Rect {

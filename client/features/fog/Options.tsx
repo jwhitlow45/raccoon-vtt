@@ -162,6 +162,8 @@ export default function FogOptions() {
           control: (
             <OptButton
               label="Take back the last draft edit"
+              // The top bar's Undo stands beside it and takes back something else.
+              name="Undo draft edit"
               onClick={() => {
                 const ids = lastEditIds(draft?.ops ?? []);
                 if (ids.length > 0) actions.dispatch({ t: "fog.draft", sceneId, remove: ids });

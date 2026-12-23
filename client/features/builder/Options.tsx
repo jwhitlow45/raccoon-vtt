@@ -268,7 +268,7 @@ export default function BuilderOptions() {
       ),
     },
     { id: "undo", priority: 2 + drop, control: <OptButton icon="undo" label="Undo your last play or board change" rowWords="Undo" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "builder-undo", detail: e?.detail })} /> },
-    { id: "redo", priority: 4 + drop, control: <OptButton icon="redo" label="Redo" rowWords="Redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "builder-redo", detail: e?.detail })} /> },
+    { id: "redo", priority: 4 + drop, control: <OptButton icon="redo" label="Redo" rowWords="Redo" action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "builder-redo", detail: e?.detail })} /> },
   ];
   if (s.mode === "paint") slots.push(terrain(1), brush(3));
   if (s.mode === "rect") slots.push(terrain(1));

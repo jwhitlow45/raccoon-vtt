@@ -85,7 +85,7 @@ export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryD
           return (
             <section key={direction} aria-label={`${label} step`} style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
               <p id={`history-${scope}-${direction}`} style={{ margin: 0, whiteSpace: "normal" }}>{head?.label ?? (history.ready ? `Nothing to ${direction}.` : "Waiting for history.")}</p>
-              <Button disabled={blocked || (history.ready && !head)} busy={busy} title={withKey(label, key)} aria-keyshortcuts={key?.aria} aria-describedby={`history-${scope}-${direction}`} onClick={(event) => actions[direction]({ scope, control: `history-${scope}-${direction}`, detail: event.detail })}>{label}</Button>
+              <Button disabled={blocked || (history.ready && !head)} busy={busy} data-rvtt-action={scope === "play" ? direction : undefined} title={withKey(label, key)} aria-keyshortcuts={key?.aria} aria-describedby={`history-${scope}-${direction}`} onClick={(event) => actions[direction]({ scope, control: `history-${scope}-${direction}`, detail: event.detail })}>{label}</Button>
               {head?.retained ? (
                 <div data-history-review style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
                   <p style={{ margin: 0 }}>{blockerText(head.retained)}</p>

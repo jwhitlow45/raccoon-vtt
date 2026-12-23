@@ -1445,6 +1445,10 @@ export function OptButton(props: {
   onClick(event?: { detail: number }): unknown;
   children?: ReactNode;
   label?: string;
+  /** The accessible name where the words would name another control on the screen too. It begins with the words. */
+  name?: string;
+  /** Marks one action that stands in several places (`data-rvtt-action`), so a check of control names counts them as one. */
+  action?: string;
   pressed?: boolean;
   disabled?: boolean;
   tone?: "primary" | "danger";
@@ -1522,7 +1526,8 @@ function LiveOptButton(props: Parameters<typeof OptButton>[0] & { place: SlotPla
       iconOnly={short || row ? undefined : iconAlone ? "always" : props.iconOnly}
       disabled={props.disabled && !atLimit}
       aria-disabled={atLimit || undefined}
-      aria-label={short ? (hasWords(props.short) ? undefined : props.label) : children === undefined ? props.label : accessibleName(children, props.label)}
+      aria-label={props.name ?? (short ? (hasWords(props.short) ? undefined : props.label) : children === undefined ? props.label : accessibleName(children, props.label))}
+      data-rvtt-action={props.action}
       aria-keyshortcuts={keys?.aria}
       title={tip === undefined ? undefined : withKey(tip, keys)}
       onClick={(e) => (props.repeat ? hold.click(e.detail === 0) : act(e))}
