@@ -64,6 +64,13 @@ export function atTheEnd(name: IconName): CSSProperties {
 export type OwnIcon = Exclude<IconName, SignName | "viewAs">;
 
 /**
+ * What stands before red words, since red alone is no sign for who can't
+ * tell it from white: `bin` for what is deleted, `door` where a person or a
+ * device leaves, `flag` for ending what is under way.
+ */
+export type RemoveSign = "bin" | "door" | "flag";
+
+/**
  * A control that shows something to players, or takes it back, wears the
  * eye or the crossed eye before its words. Nothing else does: seeing the
  * room as a player does shows a person.

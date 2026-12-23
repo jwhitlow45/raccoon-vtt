@@ -1,10 +1,15 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DOMAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { effectiveZoom } from "../features/device/layout.ts";
+import { ESCAPE_FIRST } from "../lib/escapeFirst.ts";
 import { theme } from "../lib/theme.ts";
 import { letterOf } from "../state/shortcuts.ts";
 import { useHeld } from "./Held.tsx";
 import { Icon } from "./Icon.tsx";
+import { asked, asQuestion } from "./kinds/asking.ts";
+import { menuLine, type MenuDeed } from "./kinds/menuLine.tsx";
+import { Said } from "./kinds/Said.tsx";
+import { useAsking } from "./kinds/useAsking.ts";
 import { buttonLook } from "./looks.ts";
 import { menuAction, openingIndex, typeahead, type Typed } from "./menuKeys.ts";
 import { laidGap, menuWidth, tileRows } from "./menuTiles.ts";
@@ -22,8 +27,10 @@ import { focusInView, usePopoverContext } from "./Popover.tsx";
  * `menuitemcheckbox` instead, a switch of its own beside that choice, such
  * as More's "Two panels" (docs/design/design-v1-split-panel.md 6), or a plain
  * `menuitem` in a menu of actions with no choice to hold, such as a roll
- * card's asks of the DM, and any item may be disabled: it takes focus, so its description is heard, and picks
- * nothing. A section's
+ * card's asks of the DM. An action may wear the look of its kind of control
+ * ("act", "remove"), and a remove asks in its own place first: the menu stays
+ * open until the second pick. Any item may be disabled: it takes focus, so its
+ * description is heard, and picks nothing. A section's
  * heading is hidden text that names its `role="group"`, and a section may
  * start after a `role="separator"` line. Keys (components/menuKeys.ts):
  * Down and Up, or in tiles also Right and Left, move and wrap, Home and
@@ -53,8 +60,15 @@ export type MenuItem = {
   /**
    * "radio" (the default): one of the menu's one choice. "checkbox": a switch of its own, checked in the pressed look with a check mark at its end.
    * "action": a plain menuitem that does something and holds no state, so it has no checked state to announce.
+   * "act" and "remove": an action in the look of its kind of control (kinds/menuLine.tsx), which the menu draws whole, so `glyph`, `content` and `style` are not for them. A remove asks first, by the menu too.
    */
-  kind?: "radio" | "checkbox" | "action";
+  kind?: "radio" | "checkbox" | "action" | "act" | "remove";
+  /** An "act" line's sign, or for one that shows something to players or takes it back, the eye. */
+  icon?: MenuDeed["icon"];
+  players?: MenuDeed["players"];
+  /** A "remove" line's sign, a bin unless given, and how it asks: "again", in place, unless given. */
+  sign?: MenuDeed["sign"];
+  asks?: MenuDeed["asks"];
   /** `aria-disabled`: it stays focusable and picks nothing. */
   disabled?: boolean;
   /** Muted words at a row's end, such as "on top". Hidden from screen readers, since its description says it. */
@@ -69,8 +83,10 @@ export type MenuItem = {
   data?: Readonly<Record<`data-${string}`, string>>;
   /** Its accessible name (`aria-label`) where its drawn words say less. */
   label?: string;
-  /** `aria-busy`: its action waits, and it picks nothing meanwhile. */
+  /** `aria-busy`: its action waits, and it picks nothing meanwhile. An "act" or a "remove" that may wait gives `false` from the start, and keeps the spinner's room. */
   busy?: boolean;
+  /** Said once to a screen reader while an "act" or a "remove" waits: "Deleting". */
+  busyWords?: string;
   /** A press binding's handlers (useRollPressBinding). Never an `onClick`: Menu's own click is the one pick (4.7). */
   events?: MenuItemEvents;
 };
@@ -157,6 +173,15 @@ export function Menu(props: {
   const typed = useRef<Typed | null>(null);
   const [openedAt] = useState(() => performance.now());
   const guarded = useRef(false);
+
+  const canPick = (it: MenuItem | undefined) => !held && it?.disabled !== true && it?.busy !== true;
+  const asking = useAsking<string>(
+    (id) => {
+      const it = items.find((item) => item.id === id);
+      return asksAgain(it) && canPick(it);
+    },
+    (id, target) => nodes.current.get(id)?.contains(target) === true,
+  );
 
   const focusItem = (index: number) => {
     const item = items[index];
@@ -247,22 +272,37 @@ export function Menu(props: {
    * pick that answers "stay" leaves the menu open, focus where its render
    * put it.
    */
-  const pick = (id: string, by: MenuPickBy) => {
+  const pick = (id: string, by: MenuPickBy, pressedAt: number) => {
     const it = items.find((item) => item.id === id);
-    if (held || it?.disabled === true || it?.busy === true) return;
+    if (!canPick(it)) return;
+    if (asksAgain(it)) {
+      // The question goes as the focus leaves its line, and iOS Safari may not have put it there. Focus first: what another line has asked goes with it.
+      const node = nodes.current.get(id);
+      if (node) focusInView(node);
+      if (asking.tap(id, pressedAt) !== "remove") return;
+    }
     const result = flushSync(() => props.onPick(id, by));
     if (result !== "stay") handle.close("pick");
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented) return;
+    if (e.key === "Escape" && asking.asks !== null) {
+      // The popover leaves this one to the line that has asked (lib/escapeFirst.ts), and the next closes it.
+      e.preventDefault();
+      e.stopPropagation();
+      asking.letGo();
+      return;
+    }
     const focused = items.findIndex((item) => nodes.current.get(item.id) === document.activeElement);
     const action = menuAction({ key: e.key, letter: letterOf(e), ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey }, focused, items.length, tiles, (i) => held || items[i]?.disabled === true);
     if (action.type === "none") return;
     e.preventDefault();
     if (action.type === "focus") focusItem(action.index);
-    else if (action.type === "pick") pick(items[action.index]!.id, "key");
-    else {
+    else if (action.type === "pick") {
+      // A key held down is one press, so a held Space never answers what it has asked.
+      if (!e.repeat) pick(items[action.index]!.id, "key", e.timeStamp);
+    } else {
       const next = typeahead(
         typed.current,
         action.letter,
@@ -296,6 +336,9 @@ export function Menu(props: {
     // AbilityMenu's rows roll from their press binding (a long press, ContextMenu, Shift+F10) without a pick, and their owner's own disabled never learned the held group.
     const events = held ? undefined : it.events;
     const described = it.description ? `${ids}-${it.id}` : undefined;
+    const armed = asking.asks === it.id;
+    const line = isDeed(it) ? menuLine(it, { off: disabled, armed }) : null;
+    const plain = it.kind === "action" || line !== null;
     const look = buttonLook("quiet", { pressed: checked, disabled });
     return (
       // A binding's handlers go first, so Menu's own click below stays the one pick (docs/design/design-v1-stat-block-rolls.md 4.7).
@@ -303,6 +346,11 @@ export function Menu(props: {
         key={it.id}
         {...it.data}
         {...events}
+        {...line?.marks}
+        {...{ [ESCAPE_FIRST]: armed ? "" : undefined }}
+        onBlur={() => {
+          if (armed) asking.letGo();
+        }}
         onPointerDown={(e) => {
           guarded.current = coverGuards();
           if (!guarded.current) events?.onPointerDown?.(e);
@@ -311,11 +359,11 @@ export function Menu(props: {
           if (node) nodes.current.set(it.id, node);
           else nodes.current.delete(it.id);
         }}
-        role={checkbox ? "menuitemcheckbox" : it.kind === "action" ? "menuitem" : "menuitemradio"}
-        aria-checked={it.kind === "action" ? undefined : checked}
+        role={checkbox ? "menuitemcheckbox" : plain ? "menuitem" : "menuitemradio"}
+        aria-checked={plain ? undefined : checked}
         aria-disabled={disabled || undefined}
         aria-busy={it.busy || undefined}
-        aria-label={it.label}
+        aria-label={it.label !== undefined && armed ? asQuestion(it.label) : it.label}
         aria-describedby={described}
         aria-keyshortcuts={it.keys?.aria}
         title={it.keys?.title}
@@ -324,20 +372,20 @@ export function Menu(props: {
           const by = e.detail === 0 ? "key" : "pointer";
           const ignored = guarded.current && by === "pointer";
           guarded.current = false;
-          if (!ignored) pick(it.id, by);
+          if (!ignored) pick(it.id, by, e.timeStamp);
         }}
-        style={tiles ? { ...TILE, ...look, ...it.style } : { ...ROW, ...look, ...(disabled || it.busy ? { cursor: "default" } : null), ...it.style }}
+        style={line ? line.style : tiles ? { ...TILE, ...look, ...it.style } : { ...ROW, ...look, ...(disabled || it.busy ? { cursor: "default" } : null), ...it.style }}
       >
-        {tiles ? (
+        {tiles && !line ? (
           <>
             {it.glyph ? <span aria-hidden style={{ display: "grid", placeItems: "center" }}>{it.glyph}</span> : null}
             {it.content ?? <span>{it.title}</span>}
           </>
         ) : (
           <>
-            {it.glyph ? <span aria-hidden style={{ display: "grid", placeItems: "center", flex: "none" }}>{it.glyph}</span> : null}
+            {it.glyph && !line ? <span aria-hidden style={{ display: "grid", placeItems: "center", flex: "none" }}>{it.glyph}</span> : null}
             {/* Unlike anywhere, break-word preserves the intrinsic word width while keeping a name longer than the cap inside the menu. */}
-            {it.content ?? <span style={{ flex: "1 1 auto", minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word", wordBreak: "normal" }}>{it.title}</span>}
+            {line?.words ?? it.content ?? <span style={{ flex: "1 1 auto", minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word", wordBreak: "normal" }}>{it.title}</span>}
             {it.note ? (
               // An item that is off draws every word dim, its note too, which says why it is off (docs/design/design-v1-look-pass-1.md 1).
               <span aria-hidden style={{ flex: "none", color: disabled ? theme.color.textDisabled : theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>
@@ -379,7 +427,7 @@ export function Menu(props: {
     );
   };
 
-  return (
+  const menu = (
     // The columns here and in each group must shrink below a word's intrinsic width so break-word can keep a long name within the cap.
     <div {...props.data} ref={root} role="menu" id={handle.contentId} aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "grid", gridTemplateColumns: tiles ? undefined : "minmax(0, 1fr)", gap: tiles ? theme.space(2) : 0, width: tiles ? undefined : `var(${ROWS_WIDTH}, auto)`, maxWidth: tiles ? undefined : "100%" }}>
       {props.sections.map((section) => (
@@ -390,6 +438,25 @@ export function Menu(props: {
       ))}
     </div>
   );
+  const speaks = items.some((it) => asksAgain(it) || (isDeed(it) && it.busyWords !== undefined));
+  const asks = items.find((it) => it.id === asking.asks);
+  const waits = items.find((it) => isDeed(it) && it.busy === true);
+  return (
+    <>
+      {menu}
+      {/* Beside the menu, whose own children may only be its items. */}
+      {speaks ? <Said asks={asks ? asked(asks.label ?? asks.title) : undefined} busy={waits !== undefined} busyWords={waits?.busyWords} /> : null}
+    </>
+  );
+}
+
+function isDeed(it: MenuItem): it is MenuItem & MenuDeed {
+  return it.kind === "act" || it.kind === "remove";
+}
+
+/** Whether a first pick turns the line into its question. */
+function asksAgain(it: MenuItem | undefined): boolean {
+  return it?.kind === "remove" && (it.asks ?? "again") === "again";
 }
 
 /** The custom property that caps a section's row of tiles where they wrap, set as the popover places its box. */

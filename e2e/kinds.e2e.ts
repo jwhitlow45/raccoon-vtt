@@ -42,6 +42,8 @@ const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Off, and keeps the focus", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
   Act: [["Live", "Hover", "Pressed", "Focus", "Off"], ["With an icon", "With an icon, busy"]],
   Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"], ["Alone in a row", "Alone, armed"]],
+  "Act, a line of a menu": [["Live", "Hover", "Pressed", "Focus", "Off", "Busy"]],
+  "Remove, a line of a menu": [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"]],
   Leave: [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Add: [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Open: [["Live", "Hover", "Pressed", "Focus", "Open", "Off"], ["Dots of a row", "Dots, open"]],
@@ -59,7 +61,7 @@ const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
 /** How far a sign beside words may set the paint off the middle: its picture is centered with them, and holds up to 6 px of air on one side. */
 const SIGN_AIR = 3;
 /** Kinds that fill their column: their width is the column's, so only their height is theirs. */
-const FILLS = new Set(["Open, a line", "Go, a row", "Turn on", "Type"]);
+const FILLS = new Set(["Open, a line", "Go, a row", "Turn on", "Type", "Act, a line of a menu", "Remove, a line of a menu"]);
 
 type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 type Seen = {
@@ -489,7 +491,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(await said(), "", "Escape takes the question back");
     assert.equal(await hasFocus(remove), true, "and the focus stays");
     await remove.click();
-    await page.getByRole("heading", { name: "Remove" }).click();
+    await page.getByRole("heading", { name: "Remove" }).first().click();
     assert.equal(await said(), "", "so does a tap elsewhere");
     await remove.click();
     await page.waitForTimeout(600);
@@ -528,6 +530,67 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     await page.keyboard.press("Escape");
     assert.equal(await popover.count(), 0);
     assert.equal(await hasFocus(anchor), true);
+  });
+
+  test("5c. a menu's Remove asks in its own line: the menu stays until the second tap, by finger and by key", async () => {
+    await open(390);
+    const live = figure("Open", "Dots over a menu");
+    const dots = live.getByRole("button", { name: "More of the Goblin ambush" });
+    const menu = page.getByRole("menu", { name: "The Goblin ambush" });
+    const line = menu.getByRole("menuitem", { name: /^Delete encounter\??$/ });
+    const gone = () => live.locator("[data-gone]").getAttribute("data-gone");
+    const said = () => live.getByRole("status").textContent();
+    const asks = async () => (await line.getAttribute("data-escape-first")) === "";
+
+    await dots.click();
+    assert.equal(await dots.getAttribute("aria-expanded"), "true");
+    const rest = [await box(menu), await box(line)];
+    const copy = await letters(menu.getByRole("menuitem", { name: "Duplicate" }));
+    const remove = await letters(line);
+    assert.ok(Math.abs(copy.left - remove.left) <= 0.5, "the words of an act and a remove start on one edge");
+    assert.ok(Math.abs((remove.top + remove.bottom) / 2 - rest[1]!.y - rest[1]!.height / 2) <= 1, "in the middle of their line");
+    await line.dblclick();
+    assert.equal(await gone(), "0", "the end of a double tap is no answer");
+    assert.equal(await asks(), true);
+    assert.match((await said()) ?? "", /^Delete encounter\? (Tap|Click) again to delete encounter\.$/);
+    assert.deepEqual([await box(menu), await box(line)], rest, "asking moves nothing");
+    await page.waitForTimeout(600);
+    await line.click();
+    assert.equal(await gone(), "1");
+    await comesTo(() => menu.count(), 0, "the second tap removes and closes");
+
+    await dots.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    assert.deepEqual([await asks(), await hasFocus(line)], [true, true]);
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await asks(), await hasFocus(line), await menu.count()], [false, true, 1], "the first Escape takes the question back");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await asks(), false, "so does the focus as it leaves");
+    await page.keyboard.press("End");
+    // Held down, a key repeats.
+    for (let i = 0; i < 9; i++) {
+      await page.keyboard.down("Space");
+      await page.waitForTimeout(100);
+    }
+    await page.keyboard.up("Space");
+    assert.deepEqual([await gone(), await asks()], ["1", true], "a held Space is one press");
+    await page.keyboard.press("Enter");
+    assert.equal(await gone(), "2");
+    await comesTo(() => menu.count(), 0, "closed");
+    assert.equal(await hasFocus(dots), true);
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    assert.equal(await menu.count(), 0, "the next Escape closes");
+    assert.equal(await gone(), "2");
+    assert.equal(await hasFocus(dots), true);
+    assert.deepEqual(consoleWatch.errors, []);
   });
 
   test("6. the words of an armed Remove fit where its own words stood, at 320 px and every interface size", async () => {

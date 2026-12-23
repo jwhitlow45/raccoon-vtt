@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
+import { menuLine, type MenuDeed } from "../components/kinds/menuLine.tsx";
 import { Press, Sign } from "../components/kinds/Press.tsx";
 import { SIGNS } from "../components/kinds/signs.ts";
 import { StandContext } from "../components/kinds/stand.ts";
+import { Menu } from "../components/Menu.tsx";
 import { Popover, usePopover } from "../components/Popover.tsx";
 import { paneBodyPadding } from "../components/Sheet.tsx";
 import { chromeZoom } from "../features/device/layout.ts";
@@ -153,6 +155,52 @@ function LivePopover(props: { children: string; row: ReactNode }) {
         </Parts>
       </Popover>
     </>
+  );
+}
+
+/** The dots of a header, over the app's own menu. It says how often it has deleted. */
+function LiveMenu(props: { busy?: boolean }) {
+  const menu = usePopover({ kind: "menu" });
+  const [gone, setGone] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  return (
+    <div data-gone={gone}>
+      <Open {...menu.anchorProps} open={menu.open} sign="dots">
+        More of the Goblin ambush
+      </Open>
+      <Popover handle={menu} side="below" flip bound={wholeScreen}>
+        <Menu
+          label="The Goblin ambush"
+          onPick={(id) => {
+            if (id === "eye") setHidden(!hidden);
+            if (id === "delete") setGone(gone + 1);
+          }}
+          sections={[
+            {
+              key: "acts",
+              items: [
+                { id: "copy", kind: "act", title: "Duplicate", icon: "copy" },
+                { id: "eye", kind: "act", title: hidden ? "Show to players" : "Hide from players", players: hidden ? "show" : "hide" },
+                { id: "split", kind: "act", title: "Split the fight\u2026", disabled: true, description: "No fight is under way." },
+              ],
+            },
+            { key: "remove", separator: true, items: [{ id: "delete", kind: "remove", title: "Delete encounter", ...(props.busy === undefined ? null : { busy: props.busy, busyWords: "Deleting" }) }] },
+          ]}
+        />
+      </Popover>
+    </div>
+  );
+}
+
+/** One line as the menu draws it, held in a state. It works in the menu under Open. */
+function MenuLine(props: MenuDeed & { off?: boolean; armed?: boolean }) {
+  const { marks, style, words } = menuLine(props, props);
+  return (
+    <div role="menu" aria-label="A menu" style={{ display: "grid" }}>
+      <div role="menuitem" tabIndex={-1} aria-disabled={props.off || undefined} aria-busy={props.busy || undefined} {...marks} style={style}>
+        {words}
+      </div>
+    </div>
   );
 }
 
@@ -418,6 +466,31 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ["Alone, armed", <Press kind="removeIcon" state="armed" face={{}} alone={{ icon: SIGNS.check, name: "Delete Goblin?" }} />],
     ],
   },
+  {
+    name: "Act, a line of a menu",
+    does: "as the app's menu draws it",
+    wide: true,
+    live: <MenuLine kind="act" title="Duplicate" icon="copy" />,
+    states: [
+      ["Off", <MenuLine kind="act" title="Duplicate" icon="copy" off />],
+      ["Busy", <MenuLine kind="act" title="Duplicate" icon="copy" busy />],
+      ["Without an icon", <MenuLine kind="act" title="Duplicate" />],
+      ["Shows players", <MenuLine kind="act" title="Show to players" players="show" />],
+    ],
+  },
+  {
+    name: "Remove, a line of a menu",
+    does: "asks in its own place too, and the menu stays",
+    wide: true,
+    live: <MenuLine kind="remove" title="Delete encounter" />,
+    states: [
+      ["Armed", <MenuLine kind="remove" title="Delete encounter" armed />],
+      ["Off", <MenuLine kind="remove" title="Delete encounter" off />],
+      ["Busy", <MenuLine kind="remove" title="Delete encounter" busy />],
+      ["Asks in a step", <MenuLine kind="remove" title="Delete encounter" asks="step" />],
+      ["A person leaves", <MenuLine kind="remove" title="Remove from the table" sign="door" />],
+    ],
+  },
   { name: "Leave", does: "backs out, and changes nothing", live: cancel, states: [["Off", <Leave disabled>Cancel</Leave>], ["Back", <Leave sign="back">Back</Leave>], ["Close", <Leave sign="close">Close</Leave>]] },
   { name: "Add", does: "puts in an empty place to fill", live: <Add onClick={nothing}>Add a name</Add>, states: [["Off", <Add disabled>Add a name</Add>]] },
   {
@@ -476,6 +549,10 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         >
           Scene
         </LivePopover>,
+      ],
+      [
+        "Dots over a menu",
+        <LiveMenu />,
       ],
       [
         "Who sees it",

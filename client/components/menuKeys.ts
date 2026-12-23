@@ -60,7 +60,7 @@ export function menuAction(e: MenuKey, index: number, count: number, tiles: bool
 }
 
 /** What the opening item is chosen by: whether an item is one of the menu's one choice ("radio", the default) and whether it is checked. */
-export type OpeningItem = { kind?: "radio" | "checkbox" | "action"; checked?: boolean; disabled?: boolean };
+export type OpeningItem = { kind?: "radio" | "checkbox" | "action" | "act" | "remove"; checked?: boolean; disabled?: boolean };
 
 /**
  * The item a key open focuses: the checked one, else the first, or with

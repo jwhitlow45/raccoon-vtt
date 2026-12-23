@@ -66,19 +66,29 @@ function Shown(props: { face: Face; hidden?: boolean }) {
 }
 
 /**
- * A face over unseen copies of the others this control can show, so it is
- * always as wide and as high as the largest: a tap never moves the control
- * beside it.
+ * What a control shows now over unseen copies of all else it can show, so it
+ * is always as wide and as high as the largest of them: a tap never moves
+ * the control beside it. `others` may name the present face too.
+ *
+ * While it is busy a spinner takes the sign's place, or stands before the
+ * words where there is none. One that may be busy keeps that room.
  */
-export function Kept(props: { face: Face; others: readonly Face[]; start?: boolean }) {
+export function Faces(props: { face: Face; others?: readonly Face[]; busy?: boolean; start?: boolean }) {
+  const { face, others = [], busy, start } = props;
+  const all = [face, ...others];
+  const kept = [...all.slice(busy ? 0 : 1), ...(busy === undefined ? [] : all.filter((f) => !f.before).map(working))];
   return (
-    <span style={{ display: "inline-grid", justifyItems: props.start ? "start" : "center", alignItems: "center", minWidth: LEAST_WORDS }}>
-      <Shown face={props.face} />
-      {props.others.map((face, i) => (
-        <Shown key={i} face={face} hidden />
+    <span style={{ display: "inline-grid", justifyItems: start ? "start" : "center", alignItems: "center", minWidth: LEAST_WORDS }}>
+      <Shown face={busy ? working(face) : face} />
+      {kept.map((f, i) => (
+        <Shown key={i} face={f} hidden />
       ))}
     </span>
   );
+}
+
+function working(face: Face): Face {
+  return { ...face, before: <Spinner size={theme.icon.sm} /> };
 }
 
 const ICON_ALONE: CSSProperties = { width: KIND_SIZES.height, flex: "none" };
@@ -103,10 +113,6 @@ export function Press(
     /** A link in place of a button, for what has an address. `out` opens it in a new tab. */
     href?: string;
     out?: boolean;
-    /** What this kind adds to the look: its place in a frame, a whole line. */
-    shape?: CSSProperties;
-    /** Its words start at the left, as in a menu's line. */
-    start?: boolean;
     submit?: boolean;
     /** The sign its words begin or end with, where it stands on an edge as the first or the last in a line. */
     edges?: { start?: IconName; end?: IconName };
@@ -115,7 +121,7 @@ export function Press(
     says?: string;
   },
 ) {
-  const { kind, state = "rest", face, others = [], alone, busy, busyWords, says, why, href, out, shape, start, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
+  const { kind, state = "rest", face, others, alone, busy, busyWords, says, why, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
   const measuring = useMeasuring();
   const inert = !disabled && why !== undefined;
@@ -130,7 +136,7 @@ export function Press(
   const look: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    justifyContent: start ? "flex-start" : "center",
+    justifyContent: "center",
     // A link's line under its words is a kind's to give.
     textDecorationLine: "none",
     ...style,
@@ -139,9 +145,7 @@ export function Press(
     ...(LOOKS[kind].hang > 0 ? null : { maxWidth: "100%" }),
     // Words beside a sign start next to it when they wrap.
     ...(face.before ? { textAlign: "start" } : null),
-    ...(start ? { width: "100%", textAlign: "start" } : null),
     ...hangs(kind, alone ? { start: alone.icon, end: alone.icon, size: theme.icon.md } : { ...edges, size: theme.icon.sm }),
-    ...shape,
   };
   const common = {
     "data-search": search,
@@ -158,13 +162,9 @@ export function Press(
     ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": describedBy }) : handlers),
     style: look,
   };
-  // What it can show, now first, and each once more with the spinner where that needs room of its own.
-  const faces = [face, ...others];
-  const drawn = busy ? working(face) : face;
-  const kept = [...faces.slice(busy ? 0 : 1), ...(busy === undefined ? [] : faces.filter((f) => !f.before).map(working))];
   const inside = (
     <>
-      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={drawn} others={kept} start={start} />}
+      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} />}
       {/* Hidden, so it is no part of the name, and still its description. */}
       {inert ? (
         <span id={whyId} hidden>
@@ -231,9 +231,4 @@ function hangs(kind: KindName, edges: { start?: IconName; end?: IconName; size: 
 /** A sign beside words, at their size. */
 export function Sign(props: { name: IconName }) {
   return <Icon name={props.name} size="sm" />;
-}
-
-/** A face while its work is under way. */
-function working(face: Face): Face {
-  return { ...face, before: <Spinner size={theme.icon.sm} /> };
 }

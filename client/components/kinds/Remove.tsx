@@ -1,19 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { Leave } from "./Actions.tsx";
-import { ASK_MS, asked, asQuestion, opensStep, READ_MS, removeTap } from "./asking.ts";
+import { asked, asQuestion, opensStep, READ_MS } from "./asking.ts";
 import { Press, Sign, type Busy, type Face, type OwnProps } from "./Press.tsx";
-import { SIGNS } from "./signs.ts";
-
-/**
- * What stands before red words, since red alone is no sign for who can't
- * tell it from white: `bin` for what is deleted, `door` where a person or a
- * device leaves, `flag` for ending what is under way.
- */
-export type RemoveSign = "bin" | "door" | "flag";
+import { SIGNS, type RemoveSign } from "./signs.ts";
+import { useAsking } from "./useAsking.ts";
 
 /**
  * Takes something away. It asks first or offers Undo, always:
@@ -26,61 +20,42 @@ export type RemoveSign = "bin" | "door" | "flag";
  *   which says what is lost.
  * - `undo`, where the app offers Undo the moment it is done.
  *
- * `menu` is the form of a menu's line, and `alone` a sign with no box, for a
- * list, a row or a header, with `children` as its name. In a list it stands
- * 16 px from a control that is tapped often.
+ * `alone` is a sign with no box, for a list, a row or a header, with
+ * `children` as its name. In a list it stands 16 px from a control that is
+ * tapped often. In a menu it is an item of kind "remove" (components/Menu.tsx).
  */
-export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; asks?: "again" | "step" | "undo"; menu?: boolean; alone?: boolean; onRemove(): void }) {
-  const { children, sign = "bin", asks = "again", menu, alone, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
+export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; asks?: "again" | "step" | "undo"; alone?: boolean; onRemove(): void }) {
+  const { children, sign = "bin", asks = "again", alone, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
   const again = asks === "again";
   const button = useRef<HTMLButtonElement>(null);
-  const askedAt = useRef<number | null>(null);
-  const [asking, setAsking] = useState(false);
   // Off or busy, a second tap could not act, so nothing is asked.
-  const armed = asking && busy !== true && rest.disabled !== true;
-  const calm = () => {
-    askedAt.current = null;
-    setAsking(false);
-  };
-  useEffect(() => {
-    if (!armed) {
-      askedAt.current = null;
-      setAsking(false);
-      return;
-    }
-    const timer = setTimeout(calm, ASK_MS);
-    // iOS Safari may leave the focus here as a finger taps elsewhere, so the tap itself takes the question back.
-    const elsewhere = (e: Event) => {
-      if (!(e.target instanceof Node) || !button.current?.contains(e.target)) calm();
-    };
-    document.addEventListener("pointerdown", elsewhere, true);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("pointerdown", elsewhere, true);
-    };
-  }, [armed]);
+  const asking = useAsking<"it">(
+    () => busy !== true && rest.disabled !== true,
+    (_, target) => button.current?.contains(target) === true,
+  );
+  const armed = asking.asks !== null;
 
   const words = asks === "step" ? opensStep(children) : children;
   const name = rest["aria-label"] ?? children;
-  const face: Face = { before: <Sign name={SIGNS[sign]} />, words };
-  const question: Face = { before: <Sign name={SIGNS[sign]} />, words: asQuestion(children) };
+  const before = <Sign name={SIGNS[sign]} />;
+  const own: Face = { before, words };
+  const question: Face = { before, words: asQuestion(children) };
   return (
     <Press
       {...rest}
       ref={button}
-      kind={menu ? "removeLine" : alone ? "removeIcon" : "remove"}
+      kind={alone ? "removeIcon" : "remove"}
       state={armed ? "armed" : "rest"}
-      face={armed ? question : face}
+      face={armed ? question : own}
       // The question's room is kept from the start, so the armed button is the same size.
-      others={again ? [armed ? face : question] : undefined}
+      others={again ? [own, question] : undefined}
       alone={alone ? { icon: armed ? SIGNS.check : SIGNS[sign], name: armed ? asQuestion(name) : asks === "step" ? opensStep(name) : name } : undefined}
       aria-label={rest["aria-label"] === undefined ? undefined : armed ? asQuestion(name) : name}
       busy={busy}
       busyWords={busyWords}
       {...{ [ESCAPE_FIRST]: armed ? "" : undefined }}
-      start={menu}
       onBlur={(e) => {
-        if (asking) calm();
+        if (armed) asking.letGo();
         onBlur?.(e);
       }}
       onKeyDown={(e) => {
@@ -88,7 +63,7 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
           // Escape takes the question back and nothing else: what is around it stays, a popover too, which would hear the key first (lib/escapeFirst.ts).
           e.preventDefault();
           e.stopPropagation();
-          calm();
+          asking.letGo();
           return;
         }
         onKeyDown?.(e);
@@ -98,17 +73,9 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
           onRemove();
           return;
         }
-        const tap = removeTap(armed ? askedAt.current : null, e.timeStamp);
-        if (tap === "wait") return;
-        if (tap === "remove") {
-          calm();
-          onRemove();
-          return;
-        }
         // iOS Safari gives a tapped button no focus, and the question goes as the focus leaves.
         e.currentTarget.focus({ preventScroll: true });
-        askedAt.current = performance.now();
-        setAsking(true);
+        if (asking.tap("it", e.timeStamp) === "remove") onRemove();
       }}
       says={again ? (armed ? asked(name) : "") : undefined}
     />

@@ -48,16 +48,16 @@ export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: s
  * Does something now, and is named by a verb. Three dots end its words
  * where it asks for more before it does anything ("Change image...").
  *
- * `menu` is the form of a menu's line, as wide as the menu. An icon stands
- * alone only for a meaning everyone knows, with `children` as its name:
- * `boxed` in a bar among other boxes, `bare` in a list, a row or a header,
- * where a box would crowd.
+ * An icon stands alone only for a meaning everyone knows, with `children` as
+ * its name: `boxed` in a bar among other boxes, `bare` in a list, a row or a
+ * header, where a box would crowd. In a menu it is an item of kind "act"
+ * (components/Menu.tsx).
  */
-export function Act(props: OwnProps & Lead & Busy & Faces & Why & { children: string; menu?: boolean; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
-  const { icon, players, faces, children, menu, alone, ...rest } = props;
+export function Act(props: OwnProps & Lead & Busy & Faces & Why & { children: string; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
+  const { icon, players, faces, children, alone, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} />;
-  return <Press {...rest} kind={menu ? "actLine" : "act"} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} start={menu} />;
+  return <Press {...rest} kind="act" face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
 }
 
 /**

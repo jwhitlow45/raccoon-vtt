@@ -18,6 +18,9 @@
  * - FillIn types a ready value into the field beside it.
  * - Step moves one number up or down.
  *
+ * In a menu an Act and a Remove are items of the app's own Menu, of kind "act"
+ * and "remove" (components/Menu.tsx), which has the keys and the question.
+ *
  * None takes a style. ActionRow, Acts, Line, Foot, Parts, Part and Together place
  * them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
  */
@@ -27,7 +30,8 @@ export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx
 export { Go, GoLink, GoRow } from "./Go.tsx";
 export { Open, OpenLine } from "./Open.tsx";
 export { Part, Parts, Together } from "./Parts.tsx";
-export { Remove, RemoveStep, type RemoveSign } from "./Remove.tsx";
+export { Remove, RemoveStep } from "./Remove.tsx";
+export type { RemoveSign } from "./signs.ts";
 export { Step } from "./Step.tsx";
 export { TurnOn, TurnOnInBar, TurnOnMark } from "./TurnOn.tsx";
 export { ChooseLong, Type, TypeAlone, TypeLong } from "./Type.tsx";

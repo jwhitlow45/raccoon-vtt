@@ -40,6 +40,8 @@ function draw(props: Props, closes: string[] = [], around: Around = {}): { html:
   const popover = createElement(Popover, { handle: handle(closes), side: "above", bound: { left: 0, top: 0, right: 400, bottom: 800 }, children: createElement(Probe) });
   const html = renderToStaticMarkup(around.held ? createElement(Held, { held: true, children: popover }) : popover);
   assert.ok(tree);
+  // Beside the menu stands what it says (kinds/Said.tsx).
+  const root = ((tree as Node).props.children as unknown[])[0] as Node;
   const items: Node[] = [];
   const walk = (node: unknown) => {
     if (Array.isArray(node)) return node.forEach(walk);
@@ -48,8 +50,8 @@ function draw(props: Props, closes: string[] = [], around: Around = {}): { html:
     if (typeof n.props.role === "string" && n.props.role.startsWith("menuitem")) items.push(n);
     walk(n.props.children);
   };
-  walk((tree as Node).props.children);
-  return { html, root: tree as Node, items };
+  walk(root.props.children);
+  return { html, root, items };
 }
 
 const plain: MenuItem[] = [
@@ -414,5 +416,47 @@ describe("a section's heading", () => {
     assert.match(row, new RegExp(`(^|;)padding:0 ${side}px(;|$)`));
     assert.match(row, new RegExp(`(^|;)border:${border}(;|$)`), "a quiet row draws a clear border");
     assert.match(heading, new RegExp(`(^|;)border-inline:${border}(;|$)`), "the heading's words stand a border's width short of its rows'");
+  });
+});
+
+describe("an act and a remove in a menu", () => {
+  const press = (item: Node, detail: number, timeStamp: number) => (item.props.onClick as (e: object) => void)({ detail, timeStamp });
+  const sections = (over: Partial<MenuItem> = {}) => [{ key: "s", items: [{ id: "copy", kind: "act", title: "Duplicate" }, { id: "gone", kind: "remove", title: "Delete encounter", ...over }] as MenuItem[] }];
+  const picked = (over: Partial<MenuItem>, id: number, held = false) => {
+    const picks: string[] = [];
+    const closes: string[] = [];
+    const { items, html } = draw({ label: "More", sections: sections(over), onPick: (it) => void picks.push(it) }, closes, { held });
+    press(items[id]!, 1, 0);
+    return { picks, closes, html };
+  };
+
+  test("both are plain menu items, and a remove's question has a place to be said, outside the menu", () => {
+    const { html } = picked({}, 0);
+    assert.equal(html.match(/role="menuitem"/g)?.length, 2);
+    assert.doesNotMatch(html, /aria-checked/);
+    assert.match(html, /<\/div><span role="status"[^>]*><\/span>/);
+    assert.doesNotMatch(picked({ asks: "step" }, 0).html, /role="status"/, "nothing to say");
+  });
+
+  test("an act picks and closes at once, as does a remove that asks in a step or offers Undo, and one that asks here waits for a second tap", () => {
+    assert.deepEqual([picked({}, 0).picks, picked({}, 0).closes], [["copy"], ["pick"]]);
+    for (const asks of ["step", "undo"] as const) assert.deepEqual([picked({ asks }, 1).picks, picked({ asks }, 1).closes], [["gone"], ["pick"]]);
+    assert.deepEqual([picked({}, 1).picks, picked({}, 1).closes], [[], []]);
+  });
+
+  test("their look is the kind's own, whatever an item asks for", () => {
+    const { html } = picked({ content: createElement("b", null, "Mine"), glyph: createElement("i"), style: { color: "blue" } }, 0);
+    assert.doesNotMatch(html, /Mine|<i>|blue/);
+    assert.match(html, /Delete encounter</);
+  });
+
+  test("off, busy or in a held group nothing is asked and nothing picked", () => {
+    // Undo picks at once, so nothing else could hold it back.
+    for (const [over, held, mark] of [[{ disabled: true }, false, "aria-disabled"], [{ busy: true, busyWords: "Deleting" }, false, "aria-busy"], [{}, true, "aria-disabled"]] as const) {
+      const { picks, html } = picked({ asks: "undo", ...over }, 1, held);
+      assert.deepEqual(picks, [], mark);
+      assert.match(html, new RegExp(`data-kind="removeLine"[^>]*${mark}="true"`));
+      assert.doesNotMatch(html, /data-kind="removeLine" data-taps/, "a mouse changes nothing on it");
+    }
   });
 });
