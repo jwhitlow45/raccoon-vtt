@@ -5,6 +5,8 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
 import { mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts";
 import { RoomScope } from "../../state/scope.ts";
+import { stageKeysSlot } from "../../state/shortcuts.ts";
+import { world } from "../movement/testing.ts";
 import { characterPageSlot, openForm, patchForm } from "../tokens/characterPage.ts";
 import { takeStep } from "./take.ts";
 
@@ -27,7 +29,11 @@ function page(state: RoomState, refuses = false) {
             return refuses ? null : pending.push({ op });
           },
         },
-        ui: { openPanel: (id: string) => void did.push(["open", id]), select: (id: string | null) => void did.push(["select", id]) } as never,
+        ui: {
+          openPanel: (id: string) => void did.push(["open", id]),
+          select: (id: string | null) => void did.push(["select", id]),
+          notify: (text: string) => void did.push(["says", text]),
+        } as never,
       },
       does,
     );
@@ -93,6 +99,19 @@ describe("a press of the step's button", () => {
     assert.equal(create.t, "token.create");
     assert.deepEqual([create.token.actor, create.token.sceneId, create.token.x], [{ ref: "thistle" }, "s1", 20]);
     assert.deepEqual(select, ["select", create.token.id]);
+  });
+
+  test("says so where the character has no room on that side of the walls, and places nothing", () => {
+    const state = table();
+    const s1 = state.scenes.s1!;
+    s1.bounds = { w: 30, h: 20 };
+    // A passage one square wide along the map's left edge, where nothing Huge fits.
+    state.buildChunks = world({ edges: Object.fromEntries(Array.from({ length: 20 }, (_, y) => [`1,${y},w`, { kind: "wall" as const }])) }).buildChunks;
+    state.characters.thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"], size: "huge" });
+    const p = page(state);
+    p.scope.get(stageKeysSlot).middle = () => ({ x: 0.5, y: 6.5 });
+    p.take({ t: "place", characterId: "thistle" });
+    assert.deepEqual(p.did, [["says", "No room here for Thistle."]]);
   });
 
   test("places nothing twice, nor a character that is gone, as from a toast pressed late", () => {
