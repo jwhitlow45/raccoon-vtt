@@ -428,9 +428,25 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await at(dm, TABLET);
     const panel = await panelOf(dm, run.lirael, "Lirael");
     const order = async (scope: Locator, between: readonly string[] = []) => {
-      const groups = [...between, "Stat block"].map((name) => scope.getByRole("button", { name, exact: true }));
-      const tops = await Promise.all([scope.locator("[data-creature-header]").first(), bandOf(scope), ...groups].map(async (l) => (await l.boundingBox())!.y));
-      assert.deepEqual([...tops].sort((a, b) => a - b), tops, `the name, the band, ${[...between, "stat block"].join(", ")}: ${tops.join(", ")}`);
+      const names = ["the name", "the band", ...between, "Stat block"];
+      const parts = [scope.locator("[data-creature-header]").first(), bandOf(scope), ...[...between, "Stat block"].map((name) => scope.getByRole("button", { name, exact: true }))];
+      const marks = await Promise.all(parts.map(async (part) => (await part.elementHandle())!));
+      // Each whole section: what holds its mark and none of the others'.
+      const sections = await dm.evaluate((nodes) => {
+        type Part = El & { parentElement: Part };
+        const all = nodes as unknown as Part[];
+        return all.map((mark) => {
+          let section = mark;
+          while (all.every((other) => other === mark || !section.parentElement.contains(other))) section = section.parentElement;
+          const { top, bottom } = section.getBoundingClientRect();
+          return { top, bottom };
+        });
+      }, marks);
+      sections.slice(1).forEach(({ top }, i) => {
+        // Two groups in a row share the 1 px border between them.
+        assert.ok(top >= sections[i]!.bottom - 1.5, `${names[i + 1]} starts at ${top}, over ${names[i]}, which ends at ${sections[i]!.bottom}`);
+        assert.ok(sections[i + 1]!.bottom > top, `${names[i + 1]} has no height`);
+      });
     };
     await order(panel);
     assert.match((await bandOf(panel).innerText()).replace(/\s+/g, " "), /^21 \/ 27/);
