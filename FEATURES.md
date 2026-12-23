@@ -2009,6 +2009,8 @@ Show the players' view of the map on a TV at the table, with nothing else on scr
 
 - The DM sets it up from the DM panel's Table display section:
   - "Add a TV" shows a code of 10 letters and numbers (such as `K7QH 2MXA 4F`), a link and a QR code, good once and for 10 minutes. On the TV's browser, "Set up a table display" on Home takes the code.
+    - Under the code the DM reads "0 is zero and 1 is one. A code has no letters O, I or L.", and the TV's code page says "A code has no letters O, I or L. Typed, they count as 0 and 1." under its field.
+    - The code's zero is slashed where the device's font offers a slashed zero.
   - "Open on this device" opens the display in a new window, for a laptop wired to the TV. The window draws only what players get, but the laptop is still signed in as the DM.
 - The display shows the players' scene as players see it: the map, the fog, party vision (on a scene where each player sees for themselves, only through creatures that share sight and characters in the party that nobody plays yet), tokens, shared areas, drawings, pins (except those linked to a page not every player can read), and pings and rulers. It shows no bars, panels, chat or log, roll requests or Initiative strip, and the room sends it no log lines at all.
 - It also shows the pause screen during a blackout, handouts shown to everyone, the X-card, and "Waiting for the DM to choose a scene" when there is none.
