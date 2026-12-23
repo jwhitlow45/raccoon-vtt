@@ -358,3 +358,19 @@ test("a creature with no room on its side of the walls is not put down, whicheve
   assert.equal(duplicateSpot(placed, scene, bree), undefined);
   assert.ok(duplicateSpot(placed, scene, { ...bree, kind: "npc", actor: { inline: actor() } }), "a monster lends no sight, so its copy goes past the wall");
 });
+
+test("on a scene with no walls a character larger than the scene is left out too, as the server would refuse it from its player", () => {
+  for (const shape of [undefined, "hexRows", "hexColumns"] as const) {
+    const state = built({}, shape);
+    state.scenes.s1 = { ...state.scenes.s1!, bounds: { w: 2, h: 2 } };
+    const scene = state.scenes.s1;
+    state.meta = { ...state.meta, playerSceneId: "s1", settings: { ...state.meta.settings, playersCreateCharacters: true } };
+    state.characters = { bree: character("bree", { name: "Bree", ownerIds: ["p1"], size: "gargantuan", party: true }), pip: character("pip", { name: "Pip", ownerIds: ["p1"], party: true }) };
+    const tap = { x: 1, y: 1 };
+    let n = 0;
+    assert.deepEqual(partyDrop(state, scene, tap, ["bree", "pip"], () => `n${n++}`).map((t) => "ref" in t.actor && t.actor.ref), ["pip"], shape);
+    assert.equal(playerToken({ view: state, scene, character: state.characters.bree!, memberId: "p1", center: tap, id: "own" }), NO_ROOM);
+    // Only the DM places these, and the server takes them anywhere.
+    assert.equal(spots(state, tap, 2, { footprint: { w: 4, h: 4 }, spill: true }).length, 2);
+  }
+});

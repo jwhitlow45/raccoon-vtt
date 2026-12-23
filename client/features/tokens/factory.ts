@@ -295,8 +295,11 @@ function inside(p: Placed, bounds: Bounds): boolean {
  * With `side`, every spot is one it accepts, and those with no free one
  * stack where stackSpot says, or are left out of the answer where nothing
  * on that side holds them. With `spill`, they go to free spots past the
- * walls instead. Callers with a scene go through spots.ts, which reads its
- * walls.
+ * walls instead. One larger than the scene is left out too, since the
+ * server refuses it from a player, but with `spill` it stands at the
+ * scene's corner: only the DM places those, who may want a drawing or a
+ * monster that covers the whole map. Callers with a scene go through
+ * spots.ts, which reads its walls.
  */
 export function spreadPositions(input: {
   grid: Grid;
@@ -321,7 +324,8 @@ export function spreadPositions(input: {
     return [...out, ...spreadPositions({ ...input, side: undefined, count: input.count - out.length, occupied })];
   }
   const out = freeSpots(input);
-  const start = input.grid.shape === "hex" ? hexFallback(input.grid, input) : clampCorner(cornerFor(input.center, input.footprint), input.footprint, input.bounds);
+  const start = input.grid.shape === "hex" ? hexFallback(input.grid, input) : clampCorner(cornerFor(input.center, fp), fp, input.bounds);
+  if (!input.spill && !standsInScene(input.grid, input.bounds, { size: "custom", ...fp, ...start })) return out;
   while (out.length < input.count) out.push(start);
   return out;
 }
