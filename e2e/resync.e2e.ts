@@ -11,6 +11,7 @@ import type { PcStats } from "../shared/model.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sleep, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pastVoice } from "./helpers/voice.ts";
 
 /**
  * Re-sync from D&D Beyond end to end (docs/design/design-v1-resync.md 5), on the
@@ -739,7 +740,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await shots.take(ana, "resync-sheet-link");
     await review.getByRole("button", { name: "Apply", exact: true }).click();
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("status").waitFor();
+    await pastVoice(done.getByRole("status")).waitFor();
     await waitFor("the sheet link back on Bree's number", () => (breeIn(anaSocket)?.actor.sheetUrl === SHEET ? true : null));
     await done.getByRole("button", { name: "Done", exact: true }).click();
     await done.waitFor({ state: "detached" });
@@ -925,7 +926,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await shots.take(ana, "ddbres-review-390");
     await review.getByRole("button", { name: "Apply", exact: true }).click();
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("status").waitFor();
+    await pastVoice(done.getByRole("status")).waitFor();
     const resources = await waitFor("the class resources in Ana's view", () => (breeIn(anaSocket)?.resources?.length === 3 ? breeIn(anaSocket)!.resources! : null));
     assert.deepEqual(
       resources.map((r) => [r.name, r.max, r.used, r.reset]),
@@ -980,7 +981,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await review.getByRole("checkbox", { name: "Wild Shape 1 of 3 left, now 0 of 3", exact: true }).check();
     await review.getByRole("button", { name: "Apply", exact: true }).click();
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("status").waitFor();
+    await pastVoice(done.getByRole("status")).waitFor();
     await waitFor("Wild Shape 1 of 3 again", () => (breeIn(anaSocket)?.resources?.[0]?.used === 2 ? true : null));
     await done.getByRole("button", { name: "Done", exact: true }).click();
     await done.waitFor({ state: "detached" });
@@ -1001,7 +1002,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await shots.take(ana, "ddbres-live-spend");
     await review.getByRole("button", { name: "Apply", exact: true }).click();
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("status").waitFor();
+    await pastVoice(done.getByRole("status")).waitFor();
     const after = await waitFor("Luck Points 4", () => (breeIn(anaSocket)?.resources?.find((r) => r.name === "Luck Points")?.max === 4 ? breeIn(anaSocket)!.resources! : null));
     assert.equal(after.find((r) => r.name === "Breath Weapon")!.used, 1, "the DM's spend kept");
     await done.getByRole("button", { name: "Done", exact: true }).click();
@@ -1022,7 +1023,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await review.getByRole("button", { name: "Overwrite all", exact: true }).click();
     await review.getByRole("button", { name: "Apply", exact: true }).click();
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("status").waitFor();
+    await pastVoice(done.getByRole("status")).waitFor();
     await waitFor("Wild Shape back at 3", () => (breeIn(anaSocket)?.resources?.[0]?.max === 3 ? true : null));
     await done.getByRole("button", { name: "Undo the re-sync", exact: true }).click();
     const undone = ana.getByRole("dialog", { name: "Re-sync undone" });
@@ -1072,7 +1073,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const review = await openResync(ana);
     await review.getByRole("button", { name: "Apply", exact: true }).click();
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("status").waitFor();
+    await pastVoice(done.getByRole("status")).waitFor();
     await waitFor("12 class resources", () => (breeIn(anaSocket)?.resources?.length === 12 ? true : null));
     await done.getByRole("button", { name: "Done", exact: true }).click();
     await done.waitFor({ state: "detached" });

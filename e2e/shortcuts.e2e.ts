@@ -217,7 +217,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     let menu = await openThisDevice();
     // Nothing stored: setup folds below 900 px (docs/design/design-v1-panel-groups.md 6.2).
     const start = await groupsOf(menu);
-    assert.deepEqual(start.map((g) => g.name), ["Interface size", "Theme", "Screen", "Battery", "Map detail", "Weather", "Sounds", "Rolls", "Shortcuts", "Sheet handle"]);
+    assert.deepEqual(start.map((g) => g.name), ["Interface size", "Theme", "Screen", "Battery", "Map detail", "Weather", "Sounds", "Rolls", "Shortcuts", "Screen reader", "Sheet handle"]);
     assert.deepEqual(start.map((g) => g.open), start.map(() => "false"), "every group folded");
     assert.deepEqual(start.map((g) => g.line), start.map((_, i) => i > 0), "no line under the sheet's header, one over every other group");
     for (const g of start) assert.ok(Math.abs(g.left - start[0]!.left) <= 1, `${g.name}'s name at ${g.left}, Interface size's at ${start[0]!.left}`);

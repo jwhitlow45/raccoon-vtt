@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, OpSocket, readCamera, ROOT, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { addSound } from "./soundRoom.ts";
+import { pastVoice } from "./helpers/voice.ts";
 
 /**
  * The room search (docs/design/design-v1-qol.md 5 to 8), on the real server
@@ -578,7 +579,7 @@ describe("the room search", { concurrency: false }, () => {
     assert.equal(await rows(dm).nth(1).getAttribute("aria-selected"), "true", "Down moves the highlight");
     assert.equal(await field(dm).getAttribute("aria-activedescendant"), await rows(dm).nth(1).getAttribute("id"), "the field names the highlighted row");
     assert.ok((await focused(dm))?.field, "the field keeps focus");
-    const status = sheet(dm).locator('[role="status"]');
+    const status = pastVoice(sheet(dm).locator('[role="status"]'));
     await waitFor("the count", async () => (/^\d+ results$/.test(((await status.textContent()) ?? "").trim()) ? true : null));
     await shots.take(dm, "se-1-goblin");
     await field(dm).fill("xyzzy");
@@ -750,7 +751,7 @@ describe("the room search", { concurrency: false }, () => {
       await r.getByText("Fog is off here, so players will see the whole scene.").waitFor();
       assert.equal(await sheet(page).count(), 1, "the search stays open with the warning");
       assert.equal(await r.getAttribute("aria-selected"), "true");
-      await waitFor("the warning said", async () => ((await sheet(page).locator('[role="status"]').textContent())?.includes("Fog is off here") ? true : null));
+      await waitFor("the warning said", async () => ((await pastVoice(sheet(page).locator('[role="status"]')).textContent())?.includes("Fog is off here") ? true : null));
       await shots.take(page, "se-5-move-warning");
       routed.holding = true;
       await page.keyboard.press("Enter");
@@ -835,7 +836,7 @@ describe("the room search", { concurrency: false }, () => {
       await said.waitFor();
       assert.equal(await sheet(page).count(), 1, "the search stays open with the refusal");
       assert.ok((await focused(page))?.field, "focus stays in the field");
-      await waitFor("the refusal said", async () => ((await sheet(page).locator('[role="status"]').textContent())?.includes("Players not moved") ? true : null));
+      await waitFor("the refusal said", async () => ((await pastVoice(sheet(page).locator('[role="status"]')).textContent())?.includes("Players not moved") ? true : null));
       assert.equal(blackout(), true, "the blackout stays on");
       assert.equal(dmSocket.state?.meta.playerSceneId, run.mat, "nobody moved");
       await shots.take(page, "se-6-refused-in-row");

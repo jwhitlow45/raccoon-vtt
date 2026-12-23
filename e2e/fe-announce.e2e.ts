@@ -24,6 +24,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fa-4d: a fall behind a blackout speaks and shows once it lifts.
  * - fa-4e: a heal from 0 HP says the HP line and the toast, each read a frame after it came.
  * - fa-4f: on the smallest phone the notice covers no title, Close or first control of an open sheet, and its Close takes a tap.
+ * - fa-4g: a toast already up, and the DM's roll request on the smallest phone, never cover the notice's OK or the Death save card it pushes down.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
  * - fa-6: a reload after moves and hits says nothing, and no page logged an error.
@@ -544,6 +545,91 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
         assert.equal(await notice().count(), 1, `${at}: the notice went with the sheet`);
         await standUp();
       }
+    }
+    await patAt(PHONE, 1);
+  });
+
+  test("fa-4g. a toast already up when the notice comes covers neither the Death save card it pushes down nor its OK, and on the smallest phone the DM's roll request leaves OK clear too", async () => {
+    /** What overlaps a notice, or the Death save card where it is a toast. */
+    const overlaps = () =>
+      pat.evaluate<string[]>(`(() => {
+        const boxes = (s) => [...document.querySelectorAll(s)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 2 && r.height > 2);
+        const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const lines = [];
+        const pairs = [["[data-toast]", "[data-rvtt-life-notice]"], ["[data-toast]", '[data-alert="deathSave"]'], ['[data-alert="deathSave"]', "[data-rvtt-life-notice]"], ['[aria-label="The DM asks for a roll"]', "[data-rvtt-life-notice]"]];
+        for (const [a, b] of pairs) for (const x of boxes(a)) for (const y of boxes(b)) if (meet(x, y)) lines.push(a + " over " + b + ": " + [x.top, x.bottom, y.top, y.bottom].map(Math.round).join(" "));
+        return lines;
+      })()`);
+    const toast = pat.locator("[data-toast]").filter({ hasText: "Behind you!" });
+    const whisper = async () => {
+      await ops.send({ t: "log.whisper", to: [run.patId], text: "Behind you!" } as never);
+      await toast.first().waitFor();
+      await sleep(300);
+    };
+    const okTakesTap = () => notice().getByRole("button", { name: "OK" }).click({ trial: true, timeout: 3_000 });
+
+    await patAt(PHONE, 1);
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin, value: 20 }, { id: uuidv7(), tokenId: run.tMoss, value: 10 }] } as never);
+    await ops.send({ t: "encounter.next" } as never);
+    await ops.send({ t: "actor.hp", target: { characterId: run.moss }, change: { kind: "damage", amount: 20 } } as never);
+    await notice().getByRole("button", { name: "OK" }).click();
+    await notice().waitFor({ state: "detached" });
+    // Loaded afresh, since the alerts keep the lower place a notice gave them.
+    await patAt(PHONE, 1);
+    await ops.send({ t: "encounter.next" } as never);
+    const card = pat.getByRole("group", { name: "Death save for Moss" });
+    await card.waitFor();
+    await whisper();
+    const before = (await card.boundingBox())!.y;
+    await fall();
+    await notice().waitFor();
+    await sleep(500);
+    await shots.take(pat, "fa-4g-death-save");
+    assert.equal(await toast.count(), 1, "the toast went before the notice came, so this case shows nothing");
+    assert.ok((await card.boundingBox())!.y > before + 8, "the notice pushed no card down, so this case shows nothing");
+    assert.deepEqual(await overlaps(), []);
+    await okTakesTap();
+    await ops.endFight();
+    await ops.send({ t: "actor.hp", target: { characterId: run.moss }, change: { kind: "heal", amount: 20 } } as never);
+    await standUp();
+
+    // A toast put away takes its words out of the hidden region at once, and no empty region reads as an alert.
+    await patAt(PHONE, 1);
+    await whisper();
+    const said = () => pat.locator("[data-rvtt-voice]").textContent();
+    await waitFor("the whisper said", async () => ((await said())?.includes("Behind you!") ? true : null));
+    await toast.first().click();
+    await toast.first().waitFor({ state: "detached" });
+    await waitFor("the whisper's words gone", async () => ((await said()) === "" ? true : null), 1_500);
+    assert.equal(await pat.getByRole("alert").count(), 0, "the empty voice reads as an alert");
+
+    for (const scale of [1, 1.3]) {
+      await patAt({ width: 320, height: 568 }, scale);
+      const id = uuidv7();
+      await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.moss }] } } as never);
+      const request = pat.getByRole("dialog", { name: "The DM asks for a roll" }).filter({ visible: true }).first();
+      const folded = pat.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
+      await request.or(folded).first().waitFor();
+      if (!(await request.isVisible())) await folded.click();
+      await request.waitFor();
+      await whisper();
+      await fall();
+      await notice().waitFor();
+      await sleep(500);
+      await shots.take(pat, `fa-4g-request-${scale * 100}`);
+      assert.deepEqual(await overlaps(), [], `the request at ${scale * 100}%`);
+      await okTakesTap();
+      if (!(await request.isVisible())) {
+        // The notice took the room it needs, so it folded. Asked for again, it opens under the notice.
+        await folded.click();
+        await request.waitFor();
+        await sleep(300);
+        await shots.take(pat, `fa-4g-request-asked-${scale * 100}`);
+        assert.deepEqual(await overlaps(), [], `the request asked for at ${scale * 100}%`);
+        await okTakesTap();
+      }
+      await ops.send({ t: "roll.close", rollIds: [id] } as never);
+      await standUp();
     }
     await patAt(PHONE, 1);
   });

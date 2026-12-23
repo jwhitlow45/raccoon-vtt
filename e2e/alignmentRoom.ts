@@ -3359,17 +3359,46 @@ async function askScreen(sweep: Sweep, page: Page): Promise<void> {
   await page.locator('[aria-label="The DM asks for a roll"]').first().waitFor({ state: "detached" });
 }
 
+/** A line for each side where a notice in an open sheet stands off the edge of the sheet's own content. One at its widest is centered in a wider sheet and has no edge to meet. */
+async function noticeEdgeLines(sheet: Locator, at: string): Promise<string[]> {
+  return sheet.evaluate((el, at) => {
+    type El = { offsetWidth: number; querySelector(s: string): El | null; getBoundingClientRect(): { left: number; right: number; width: number } };
+    const css = (e: El) => (globalThis as unknown as { getComputedStyle(e: El): { paddingLeft: string; paddingRight: string; maxWidth: string } }).getComputedStyle(e);
+    const root = el as unknown as El;
+    const body = root.querySelector("[data-pane-body]")!;
+    const notice = root.querySelector("[data-rvtt-modal-notices] [data-rvtt-life-notice]")!;
+    const b = body.getBoundingClientRect();
+    const n = notice.getBoundingClientRect();
+    // The interface size zooms the sheet, so its paddings are brought to the page's own px.
+    const zoom = n.width / notice.offsetWidth;
+    const left = b.left + parseFloat(css(body).paddingLeft) * zoom;
+    const right = b.right - parseFloat(css(body).paddingRight) * zoom;
+    if (right - left > parseFloat(css(notice).maxWidth) * zoom + 1) return [];
+    const sides = [["left", n.left, left], ["right", n.right, right]] as const;
+    return sides.flatMap(([side, is, want]) => (Math.abs(is - want) > 1 ? [`${at}: the notice's ${side} edge at ${is.toFixed(1)}, the sheet's content at ${want.toFixed(1)}`] : []));
+  }, at);
+}
+
 /**
  * FE-10's lasting notice (fresh-eyes announce section 9): Thorn at 0 HP, the
  * notice measured unanswered, then Thorn healed whole again, which takes it
  * away, so the next size's fall is a new one and shows again.
  */
-async function lifeNoticeScreen(sweep: Sweep, page: Page): Promise<void> {
+async function lifeNoticeScreen(sweep: Sweep, page: Page, size: Size): Promise<void> {
   const hp = (dmSocket.state?.characters[run.ids.thornChar]?.actor as { hp?: { cur: number } } | undefined)?.hp?.cur ?? 0;
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "damage", amount: hp } });
   const notice = page.locator("[data-rvtt-life-notices]");
   if (await showsWithin(notice, 10_000)) await sweep.measure(page, "fe-life-notice", notice);
   else await sweep.missing(page, "fe-life-notice", "Thorn at 0 HP showed no notice");
+  if (size.touch) {
+    const sheet = await openPanel(page, "Characters");
+    const inSheet = sheet.locator("[data-rvtt-modal-notices] [data-rvtt-life-notices]");
+    if (await showsWithin(inSheet, 3_000)) {
+      await sweep.measure(page, "fe-life-notice-sheet", inSheet);
+      await sweep.add(page, "fe-life-notice-sheet", await noticeEdgeLines(sheet, `${sweep.at} fe-life-notice-sheet`));
+    } else if (PHONE_ROOTS.has(size.name)) await sweep.missing(page, "fe-life-notice-sheet", "the open sheet held no notice");
+    await closeSheets(page);
+  }
   await ops.send({ t: "actor.hp", target: { characterId: run.ids.thornChar }, change: { kind: "heal", amount: hp } });
   await notice.waitFor({ state: "detached" }).catch(() => {});
   await dismissToasts(page);
@@ -3382,15 +3411,17 @@ async function lifeNoticeScreen(sweep: Sweep, page: Page): Promise<void> {
  */
 async function outlinerScreen(sweep: Sweep, page: Page, screen: string): Promise<void> {
   const panel = await openPanel(page, "Outliner");
-  if (await shows(panel.getByRole("treeitem", { name: /Thorn/ }).first())) await sweep.measure(page, screen, panel);
-  else await sweep.missing(page, screen, "the Outliner listed no Thorn");
+  // Only the lines near the view are drawn, and on a short sheet the chips fill the view alone.
+  await panel.getByRole("tree").evaluate((el) => (el as unknown as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: "start" })).catch(() => {});
+  if (await shows(panel.getByRole("treeitem", { level: 2 }).first())) await sweep.measure(page, screen, panel);
+  else await sweep.missing(page, screen, "the Outliner listed nothing on the scene");
   await closeSheets(page);
 }
 
 /** Pat's screens at one size: his ask card on a phone, his fall's notice, the Ruler, a drag's stop note, the toast of his own walk, and his Outliner. */
 async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   if (PHONE_ROOTS.has(size.name)) await askScreen(sweep, page);
-  await lifeNoticeScreen(sweep, page);
+  await lifeNoticeScreen(sweep, page, size);
   // A player's board at a small zoom may show no name, so only its stage is required.
   await sweep.pills(page, "pat-board", { points: await trapPoints(page, false) });
   await resetThorn();

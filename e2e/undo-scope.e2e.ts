@@ -13,6 +13,7 @@ import { actor, companionBlock } from "#shared/testutil.ts";
 import type { CorrectionLogEvent, HistoryMessage } from "#shared/undoContract.ts";
 import { ConsoleWatch, Shots, SocketWatch, openSideTab, pickTool, startServer, untilReady, waitFor, type Server } from "./harness.ts";
 import { UndoWire, historyOf, openMenu, playControl, setupHistory } from "./helpers/undoScope.ts";
+import { pastVoice } from "./helpers/voice.ts";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 4;
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -327,7 +328,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await dmWire.apply({ t: "room.update", settings: { playersApplyDamage: true } });
     const replacement = await settle();
     await confirm.getByRole("button", { name: "Discard this step", exact: true }).click();
-    await sheet.getByText("Setup history changed. Check the next change.", { exact: true }).waitFor();
+    await pastVoice(sheet.getByText("Setup history changed. Check the next change.", { exact: true })).waitFor();
     assert.equal(historyOf(dm().watch)?.setup?.undo.head?.id, replacement.setup?.undo.head?.id);
     await closeSheet();
     await dmWire.apply({ t: "character.update", characterId: ids.bree, patch: { actor: { ac: 21 } } });
@@ -349,7 +350,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     await sheet.getByRole("button", { name: "Review step", exact: true }).click();
     await sheet.getByRole("button", { name: "Discard this step", exact: true }).click();
     await dm().page.getByRole("dialog", { name: "Discard this step", exact: true }).getByRole("button", { name: "Discard this step", exact: true }).click();
-    await sheet.getByText("Discarded this step. The game stays as it is.", { exact: true }).waitFor();
+    await pastVoice(sheet.getByText("Discarded this step. The game stays as it is.", { exact: true })).waitFor();
     assert.equal(historyOf(dm().watch)!.setup!.undo.depth, count - 1);
     assert.deepEqual(dm().watch.state, state, "confirmed discard changes no game state or log");
     await closeSheet();
@@ -562,7 +563,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
         await dmWire.apply({ t: "room.update", settings: { playersApplyDamage: !dm().watch.state!.meta.settings.playersApplyDamage } });
         const replacement = await settle();
         await sheet.getByRole("button", { name: "Forget and undo", exact: true }).click();
-        await sheet.getByText("Setup history changed. Check the next change.", { exact: true }).waitFor();
+        await pastVoice(sheet.getByText("Setup history changed. Check the next change.", { exact: true })).waitFor();
         assert.equal(historyOf(dm().watch)!.setup!.undo.head!.id, replacement.setup!.undo.head!.id);
         assert.deepEqual({ chunks: dm().watch.state!.buildChunks, memory: dm().watch.state!.memory, explored: dm().watch.state!.exploredTiles }, before);
         await closeSheet();

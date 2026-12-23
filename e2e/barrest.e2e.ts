@@ -6,6 +6,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { actor, bar, BOUNDS, browser, checks, columnOver, coveredIn, dm, dmCdp, dmSocket, EDGE_TOKENS, firstEmpty, frame, frameSteps, freeTop, hitAt, homeTokens, middle, oneMoveUp, openClear, openOn, openPanel, ops, panTo, panTwo, pat, patCdp, patContext, patOps, patSocket, PHONE, PHONES, type Placed, rectOf, restFile, run, server, setUp, shots, startCams, startProbe, steady, stopCams, stopProbe, tokenRect, view } from "./barrestRoom.ts";
 import { barControl, expandBar, multiSelect, pickTool, readCamera, sleep, Touches, touchSwipe, waitFor, wholeInReach } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, previewNumbers } from "../shared/numbering.ts";
 
 /**
@@ -210,7 +211,7 @@ restFile(null, () => {
               await pickTool(dm, "Ruler");
               const sheet = await openPanel(dm, "Outliner");
               await sheet.getByLabel("Search the scene").fill("Goblin 1");
-              await sheet.getByRole("treeitem", { name: /^Goblin 1/ }).first().click();
+              await outlinerRow(sheet, /^Goblin 1/).click();
             },
           },
         ];

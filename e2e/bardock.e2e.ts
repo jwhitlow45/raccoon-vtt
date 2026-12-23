@@ -39,6 +39,7 @@ import {
   SPOT_KEY,
   work,
 } from "./bardockRoom.ts";
+import { outlinerRow } from "./helpers/outliner.ts";
 
 /**
  * The docked token action bar (docs/design/design-v1-bar-dock.md section 7) on the
@@ -483,7 +484,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
 
     // The outliner's row for the far goblin selects it, opens its bar and frames it clear of where the bar docks.
     await openSideTab(dm, "Outliner");
-    await dm.getByRole("tabpanel").getByRole("button", { name: /^Far goblin/ }).first().click();
+    await outlinerRow(dm.getByRole("tabpanel"), /^Far goblin/).click();
     await dm.getByRole("dialog", { name: "Far goblin actions" }).waitFor();
     await dm.waitForTimeout(300);
     const outlined = await barRect(dm);
@@ -734,7 +735,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dm.locator('[data-alert="rolls"] > *').first().waitFor();
     await openSideTab(dm, "Outliner");
     await dm.getByRole("tabpanel").getByLabel("Search the scene").fill("Goblin 2");
-    await dm.getByRole("tabpanel").getByRole("button", { name: /^Goblin 2/ }).first().click();
+    await outlinerRow(dm.getByRole("tabpanel"), /^Goblin 2/).click();
     await dm.getByRole("dialog", { name: "Goblin 2 actions" }).waitFor();
     await dm.waitForTimeout(300);
     const bar = await barRect(dm);
@@ -788,7 +789,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Outliner", exact: true }).click();
       const outliner = dm.locator('section[aria-label="Outliner"]');
       await outliner.getByLabel("Search the scene").fill("Thorn");
-      await outliner.getByRole("treeitem", { name: /^Thorn/ }).first().click();
+      await outlinerRow(outliner, /^Thorn/).click();
     }
     await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
@@ -833,7 +834,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Outliner", exact: true }).click();
     const outliner = dm.locator('section[aria-label="Outliner"]');
     await outliner.getByLabel("Search the scene").fill("Thorn");
-    await outliner.getByRole("treeitem", { name: /^Thorn/ }).first().click();
+    await outlinerRow(outliner, /^Thorn/).click();
     await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     const row = dm.getByRole("button", { name: /^Concentration save/ });
     await row.waitFor();

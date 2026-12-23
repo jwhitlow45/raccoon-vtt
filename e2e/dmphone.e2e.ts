@@ -9,6 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
 
 /**
@@ -457,7 +458,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       } else {
         const outliner = await openPanel(dm, "Outliner");
         await outliner.getByLabel("Search the scene").fill("Hag");
-        await outliner.getByRole("treeitem", { name: /^Hag/ }).first().tap();
+        await outlinerRow(outliner, /^Hag/).tap();
       }
       const bar = dm.getByRole("dialog", { name: "Hag actions" });
       await bar.waitFor();

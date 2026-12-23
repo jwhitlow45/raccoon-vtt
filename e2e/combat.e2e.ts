@@ -10,6 +10,7 @@ import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { outlinerRow } from "./helpers/outliner.ts";
 
 /**
  * The combat flow (docs/design/design-v1-combat-flow.md section 8) on the real
@@ -1226,7 +1227,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "alive" });
     // A chest: its HP shows, and no Revive, Stabilize or Mark dead.
     await openSideTab(dm, "Outliner");
-    await dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Chest/ }).click();
+    await outlinerRow(dm.getByRole("tabpanel", { name: "Outliner" }), /^Chest/).click();
     const chest = bar(dm, "Chest");
     await chest.waitFor();
     await chest.getByRole("button", { name: "Details" }).click();
@@ -1707,7 +1708,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
 
     // Make a companion on the chest: the first field, the opener again on Cancel, and done its section's label.
     await openSideTab(dm, "Outliner");
-    await dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Chest/ }).click();
+    await outlinerRow(dm.getByRole("tabpanel", { name: "Outliner" }), /^Chest/).click();
     await bar(dm, "Chest").getByRole("button", { name: "Details" }).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Chest" }).waitFor();

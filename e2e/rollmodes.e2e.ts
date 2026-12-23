@@ -1851,6 +1851,10 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
             for (let tries = 0; tries < 3; tries++) {
               await freshThorn();
               await setDying(true);
+              // The notice of his fall stands over the map until OK, and at 320 x 568 over his cell.
+              const notice = page.locator("[data-rvtt-life-notice]");
+              await notice.getByRole("button", { name: "OK" }).tap();
+              await notice.waitFor({ state: "detached" });
               await page.keyboard.press("Escape");
               await tapCell(page, BOUNDS, run.thorn);
               const bar = page.getByRole("dialog", { name: "Thorn actions" });
