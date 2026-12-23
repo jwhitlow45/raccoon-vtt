@@ -15,6 +15,7 @@ import { openGroup } from "./helpers/groups.ts";
  * owns Morgan, whose token stands on the map beside a goblin's.
  * - st-1: at the desk PP opens its full name, number and meaning beside it, on the screen, and a second press, Escape and a key work as on any popover.
  * - st-2: on the phone PP opens the same, and its press is as tall as a fingertip on a line no taller for it.
+ * - st-2b: at 130% on a small phone upright and sideways PP's popover stays on the screen, off PP and its number, and scrolls where it is short of room.
  * - st-3: the window's What these do lists the buttons that show, for Pat and for the DM, and the resting strip has none.
  * - st-4: the sheet's Init and Range rings say what they are.
  * - st-5: the Ruler's What these do tells only the DM about walls.
@@ -76,6 +77,32 @@ async function onScreen(page: Page, pop: Locator, what: string): Promise<Box> {
   const size = page.viewportSize()!;
   assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, `${what} leaves the ${size.width} x ${size.height} window: ${JSON.stringify(box)}`);
   return box;
+}
+
+/** Holds a term's popover above or below its word and number, never over them. */
+async function clearOfWords(term: Locator, box: Box, what: string): Promise<void> {
+  const words = await boxOf(term.locator("> span"), `${what}'s words`);
+  assert.ok(box.y >= words.y + words.height || box.y + box.height <= words.y, `${what}'s popover, ${box.y} to ${box.y + box.height}, covers its words, ${words.y} to ${words.y + words.height}`);
+}
+
+/** Pat's phone at a size and an interface size, loaded anew. */
+async function phoneAt(size: { width: number; height: number }, scale: number): Promise<void> {
+  await pat.setViewportSize(size);
+  await pat.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await pat.reload();
+  await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+  await pat.locator(".konvajs-content").first().waitFor();
+}
+
+/** Morgan's PP in the expanded window on Pat's phone, with More stats open where it holds the number. */
+async function morgansPp(): Promise<Locator> {
+  const bar = await windowOf(pat, "Morgan", run.morganToken);
+  await expandBar(bar);
+  const pp = bar.getByRole("button", { name: "PP 11, Passive Perception", exact: true });
+  const more = bar.getByRole("button", { name: "More stats", exact: true });
+  if (!(await pp.isVisible()) && (await more.isVisible())) await more.tap();
+  await pp.waitFor();
+  return pp;
 }
 
 /** A token's window from a press on it. */
@@ -179,6 +206,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     const word = await boxOf(pp, "PP");
     const box = await onScreen(dm, pop, "PP's popover");
     assert.ok(box.x < word.x + word.width && box.x + box.width > word.x, "the popover does not stand by its word");
+    await clearOfWords(pp, box, "PP");
     await shots.take(dm, "st-1-pp-desk");
     await pp.click();
     await gone(pop, "a second press");
@@ -193,11 +221,8 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
   });
 
   test("st-2. on the phone PP opens the same, and its press is as tall as a fingertip on a line no taller for it", async () => {
+    const pp = await morgansPp();
     const bar = await windowOf(pat, "Morgan", run.morganToken);
-    await expandBar(bar);
-    const pp = bar.getByRole("button", { name: "PP 11, Passive Perception", exact: true });
-    const more = bar.getByRole("button", { name: "More stats", exact: true });
-    if (!(await pp.isVisible()) && (await more.isVisible())) await more.tap();
     const press = await boxOf(pp, "PP");
     assert.ok(press.height >= 43.5, `PP's press is ${press.height} px tall`);
     const speed = await boxOf(bar.getByRole("img", { name: "Speed 30 ft", exact: true }), "the speed");
@@ -207,10 +232,29 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     const pop = pat.getByRole("dialog", { name: "Passive Perception 11", exact: true });
     await pop.waitFor();
     assert.ok((await pop.innerText()).includes(PP_MEANS));
-    await onScreen(pat, pop, "PP's popover on the phone");
+    await clearOfWords(pp, await onScreen(pat, pop, "PP's popover on the phone"), "PP");
     await shots.take(pat, "st-2-pp-phone");
     await pat.keyboard.press("Escape");
     await gone(pop, "Escape");
+  });
+
+  test("st-2b. at 130% on a small phone, upright and sideways, PP's popover stays on the screen and off PP and its number", async () => {
+    for (const size of [{ width: 320, height: 568 }, { width: 667, height: 375 }]) {
+      const at = `${size.width} x ${size.height} at 130%`;
+      await phoneAt(size, 1.3);
+      const pp = await morgansPp();
+      await pp.scrollIntoViewIfNeeded();
+      await pp.tap();
+      const pop = pat.getByRole("dialog", { name: "Passive Perception 11", exact: true });
+      await pop.waitFor();
+      const box = await onScreen(pat, pop, `PP's popover at ${at}`);
+      await clearOfWords(pp, box, `PP at ${at}`);
+      assert.ok(box.height >= 44, `at ${at} the popover is ${box.height} px tall`);
+      await shots.take(pat, `st-2b-pp-${size.width}x${size.height}-130`);
+      await pat.keyboard.press("Escape");
+      await gone(pop, "Escape");
+    }
+    await phoneAt(PHONE, 1);
   });
 
   test("st-3. What these do lists the buttons that show and no others, and the resting strip has none", async () => {
@@ -259,7 +303,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     const init = dm.getByRole("dialog", { name: "Initiative +2", exact: true });
     await init.waitFor();
     assert.ok((await init.innerText()).includes("Added to the d20 that sets the turn order when a fight starts."));
-    await onScreen(dm, init, "Init's popover");
+    await clearOfWords(panel.getByRole("button", { name: "Init +2, Initiative", exact: true }), await onScreen(dm, init, "Init's popover"), "Init");
     await dm.keyboard.press("Escape");
     await gone(init, "Escape");
 
@@ -277,7 +321,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     assert.ok((await pop.innerText()).includes("Circles around the token at the distances you pick, such as a spell's range."));
     // The heading's capitals are the heading's alone.
     assert.equal(await pop.locator("strong").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { textTransform: string } }).getComputedStyle(el).textTransform), "none");
-    await onScreen(dm, pop, "Range rings' popover");
+    await clearOfWords(rings, await onScreen(dm, pop, "Range rings' popover"), "Range rings");
     await shots.take(dm, "st-4-range-rings");
     await dm.keyboard.press("Escape");
     await gone(pop, "Escape");

@@ -35,6 +35,8 @@ export type PlaceInput = {
   minHeight: number;
   /** Opens on the other side where the content does not fit on `side` and the other side has more room: a roll's menu near the screen's top opens below it. */
   flip?: boolean;
+  /** Never slides over its anchor to stand whole, as one that may flip does: it scrolls on the side it has. For a popover that explains its anchor, which has to stay in sight. */
+  keepClear?: boolean;
 };
 
 export type Place = {
@@ -71,10 +73,10 @@ export function popoverPlace(input: PlaceInput): Place {
    * A menu that may flip and fits on neither side, though the bound holds it,
    * slides back over its anchor until it is whole, so its choices never
    * scroll in a box of their own. Its title names what was pressed, which the
-   * box then covers (FL17-AGAIN-320).
+   * box then covers (FL17-AGAIN-320). One that keeps clear scrolls instead.
    */
   const whole = bound.bottom - bound.top - 2 * margin;
-  if (input.flip && !rose && content.height > room && content.height <= whole) {
+  if (input.flip && !input.keepClear && !rose && content.height > room && content.height <= whole) {
     const top = side === "above" ? bound.top + margin : bound.bottom - margin - content.height;
     return { left, top, width, height: content.height, scrolls: false, rose: false, covers: true };
   }

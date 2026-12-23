@@ -13,6 +13,9 @@ const REACH = `calc((${theme.touch}px - 1lh) / 2)`;
  */
 const GAP = theme.layout.popover.gap - Math.round((theme.touch - theme.font.body14 * theme.leading.body) / 2);
 
+/** Where it opens: on either side of its word, and never over the number it explains. */
+export const TERM_PLACE = { side: "below", flip: true, keepClear: true, gap: GAP } as const;
+
 /** The widest a meaning's lines run, so it stands as a small card beside its word. */
 const MEANING_WIDTH = 240;
 
@@ -93,7 +96,7 @@ export function useTerm(props: TermProps): { button: ReactNode; popover: ReactNo
 export function TermPopover(props: { handle: PopoverHandle; term: TermId; full: string }) {
   const meaningId = useId();
   return (
-    <Popover handle={props.handle} side="below" flip bound={screenBound} gap={GAP} label={props.full} describedBy={meaningId}>
+    <Popover handle={props.handle} {...TERM_PLACE} bound={screenBound} label={props.full} describedBy={meaningId}>
       <div style={{ ...POPOVER_TEXT, display: "grid", gap: theme.space(1), maxWidth: MEANING_WIDTH }}>
         <strong style={{ fontSize: theme.font.input, lineHeight: theme.leading.tight }}>{props.full}</strong>
         <span id={meaningId}>{termMeaning(props.term, null)}</span>

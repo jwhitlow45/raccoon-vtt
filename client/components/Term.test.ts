@@ -1,14 +1,17 @@
 import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import fc from "fast-check";
+import { holds } from "#shared/propertyTestutil.ts";
 import type { PopoverHandle } from "./Popover.tsx";
+import { popoverPlace } from "./popoverPlace.ts";
 import { theme } from "../lib/theme.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { Section } = await import("./Panel.tsx");
-const { Term, TermPopover, useTerm } = await import("./Term.tsx");
+const { Term, TERM_PLACE, TermPopover, useTerm } = await import("./Term.tsx");
 
 type Element = ReturnType<typeof createElement>;
 const draw = (children: Element) => renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children }));
@@ -60,5 +63,47 @@ describe("a word that explains itself", () => {
     assert.ok(described !== undefined && markup.includes(`<span id="${described}">What the DM checks`), "the meaning is the description");
     // It stands inside a heading's or a number's line, whose look it must not take on.
     assert.match(markup, /letter-spacing:normal;text-transform:none;text-align:start;white-space:normal/);
+  });
+});
+
+describe("where a meaning opens", () => {
+  /** A line of body text and the press round it, as Term draws them, at `top` in a window `height` tall. */
+  const LINE = theme.font.body14 * theme.leading.body;
+  const REACH = (theme.touch - LINE) / 2;
+  const MARGIN = theme.layout.popover.margin;
+  const placed = (top: number, height: number, content: number) => {
+    const words = { left: 60, top, right: 100, bottom: top + LINE };
+    const anchor = { ...words, top: words.top - REACH, bottom: words.bottom + REACH };
+    const place = popoverPlace({ ...TERM_PLACE, anchor, bound: { left: 0, top: 0, right: 246, bottom: height }, margin: MARGIN, content: { width: 230, height: content }, minHeight: 0 });
+    return { words, place, foot: place.top + place.height };
+  };
+
+  test("it opens below its word, or above where only that side has the room", () => {
+    const low = placed(100, 437, 148);
+    assert.ok(low.place.top >= low.words.bottom && !low.place.scrolls);
+    const high = placed(380, 437, 148);
+    assert.ok(high.foot <= high.words.top && !high.place.scrolls);
+  });
+
+  test("on a screen with room for it on neither side it scrolls in the roomier one, and the number stays in sight", () => {
+    const { words, place } = placed(139, 300, 148);
+    assert.ok(place.top >= words.bottom, `the box starts at ${place.top}, over the words' foot at ${words.bottom}`);
+    assert.equal(place.scrolls, true);
+  });
+
+  test("it never covers its word and never leaves the window, at any height and place", () => {
+    let scrolled = 0;
+    holds(
+      fc.property(fc.integer({ min: 160, max: 900 }), fc.integer({ min: 0, max: 1000 }), fc.integer({ min: 60, max: 420 }), (height, at, content) => {
+        const top = Math.round((at / 1000) * (height - LINE));
+        const { words, place, foot } = placed(top, height, content);
+        if (place.scrolls) scrolled += 1;
+        assert.ok(place.top >= words.bottom || foot <= words.top, `${place.top} to ${foot} meets the words at ${words.top} to ${words.bottom}`);
+        assert.ok(place.top >= MARGIN && foot <= height - MARGIN + 0.001, `${place.top} to ${foot} leaves ${height}`);
+        assert.ok(place.height >= Math.min(content, (height - LINE) / 2 - MARGIN - theme.layout.popover.gap - 1), "it has the roomier side");
+      }),
+      2_000,
+    );
+    assert.ok(scrolled > 0, "the runs held one that scrolls");
   });
 });

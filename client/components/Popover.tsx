@@ -278,6 +278,8 @@ export type PopoverProps = {
   minHeight?: number;
   /** Opens on the other side of its anchor where its content does not fit on `side` and the other side has more room (popoverPlace.ts). */
   flip?: boolean;
+  /** Never stands over its anchor, though its content then scrolls (popoverPlace.ts). */
+  keepClear?: boolean;
   /** Drawn in the section label's look, and a dialog's name unless `label` gives another. */
   title?: string;
   /** A dialog's name where it draws no title, or where its name says more than its title: ⋯'s "More" is "More Area options". */
@@ -399,6 +401,7 @@ function OpenPopover(props: PopoverProps) {
         minHeight: p.minHeight ?? 0,
         content: { width: natural.width / scale, height: natural.height / scale },
         flip: p.flip,
+        keepClear: p.keepClear,
       });
       placed.current = at;
       Object.assign(box.style, { maxWidth: "", minWidth: "", left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` });
