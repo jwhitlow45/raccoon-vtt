@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, OpSocket, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where focus goes as layers open and close, pressed with real keys
@@ -24,6 +24,11 @@ import { ConsoleWatch, OpSocket, Shots, SocketWatch, startServer, tapCell, touch
  *   then its sheet's title.
  * - The token window closed by Enter on Close gives focus to the map, and a
  *   stale press on Fit map never becomes its opener.
+ * - A tap that selects another token leaves focus on the page, a label's
+ *   pane and a dialog that opened from the page give it to the map, and the
+ *   preview of a player gives it back to View.
+ * - More panels by Enter opens on its first panel, and by a click leaves
+ *   focus on More until Up goes to the last.
  * - Panels by Enter starts at the list's title, and Tab goes on into the
  *   sheet. Down on the pair's second tool opens Tools.
  *
@@ -51,7 +56,7 @@ let ops: OpSocket;
 const dmSocket = new SocketWatch("dm");
 const consoles = { dm: new ConsoleWatch("dm"), phone: new ConsoleWatch("phone") };
 
-const run = { roomId: "", roomName: `E2E focus ${new Date().toISOString().slice(0, 19)}`, dmLink: "", sceneId: "", bounds: { w: 0, h: 0 }, goblin: { id: uuidv7(), x: 0, y: 0 } };
+const run = { roomId: "", roomName: `E2E focus ${new Date().toISOString().slice(0, 19)}`, dmLink: "", sceneId: "", bounds: { w: 0, h: 0 }, goblin: { id: uuidv7(), x: 0, y: 0 }, password: "" };
 
 /** A 1440 x 900 laptop's maximized browser at 200%, where the toolbar shows Select and one tool as a pair. */
 const PAIR = { width: 720, height: 400 };
@@ -168,6 +173,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await dm.goto(`${server.origin}/`);
     await dm.getByLabel("Room name").fill(run.roomName);
     await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
     await dm.getByLabel("Your name").press("Enter");
     await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
     await focusIs(dm, "focus on the step's name", (f) => f.tag === "h1" && f.name === "Save your DM link");
@@ -190,6 +196,16 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     run.goblin = { ...run.goblin, x: Math.floor(run.bounds.w / 2), y: Math.floor(run.bounds.h / 2) };
     const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
     await ops.send({ t: "token.create", token: { id: run.goblin.id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Goblin", x: run.goblin.x, y: run.goblin.y, disposition: "hostile", actor: { inline: actor } } });
+    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Orc", x: run.goblin.x + 2, y: run.goblin.y, disposition: "hostile", actor: { inline: actor } } });
+    await ops.send({ t: "build.label", sceneId: run.sceneId, labelId: uuidv7(), label: { x: run.goblin.x - 2.5, y: run.goblin.y + 0.5, text: "Gate", size: 1 } });
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    phoneContext = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    const joined = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+    assert.ok(done.ok(), `Pat's join answered ${done.status()}`);
+    // The phone below signs in as the DM, so Pat's session goes with this context.
+    await phoneContext.close();
   });
 
   test("fe-b3 escape and close. where the pair shows, Panels by Enter starts at the list's title, and Log closed by Escape or by Enter on Close Log gives focus back to Panels", async () => {
@@ -294,6 +310,72 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await dm.keyboard.press("Escape");
     await win.waitFor({ state: "detached" });
     await focusIs(dm, "focus on the map", onMap);
+  });
+
+  test("fe-33 next token. a tap that selects another token leaves focus on the page, not in its window", async () => {
+    await openRoom(dm, DESK);
+    const win = await goblinWindow(dm);
+    await tapCell(dm, run.bounds, { x: run.goblin.x + 2, y: run.goblin.y });
+    await dm.getByRole("dialog", { name: /Orc/ }).first().waitFor();
+    await win.waitFor({ state: "detached" });
+    await dm.waitForTimeout(200);
+    assert.equal((await focused(dm)).tag, "body");
+  });
+
+  test("fe-33 pane and dialog. a label's pane closed from its field, and the shortcut sheet opened from the page, give focus to the map", async () => {
+    await openRoom(dm, DESK);
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Label");
+    await tapCell(dm, run.bounds, { x: run.goblin.x - 3, y: run.goblin.y });
+    const pane = dm.getByRole("dialog", { name: "Edit label" });
+    await pane.getByLabel("Label text").focus();
+    await dm.keyboard.press("Escape");
+    await pane.waitFor({ state: "detached" });
+    await focusIs(dm, "the pane: focus on the map", onMap);
+
+    await openRoom(dm, DESK);
+    assert.equal((await focused(dm)).tag, "body");
+    await dm.keyboard.press("?");
+    const open = dm.locator("dialog[open]");
+    await open.first().waitFor();
+    await dm.keyboard.press("Escape");
+    await waitFor("the shortcut sheet closed", async () => ((await open.count()) === 0 ? true : null));
+    await focusIs(dm, "the dialog: focus on the map", onMap);
+  });
+
+  test("fe-33 preview. Escape in a field of the view as a player closes the preview, with focus back on View", async () => {
+    await openRoom(dm, DESK);
+    await openSideTab(dm, "DM");
+    const panel = dm.getByRole("tabpanel", { name: "DM" });
+    const group = panel.getByRole("button", { name: "Preview", exact: true });
+    if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
+    await panel.getByRole("button", { name: "View", exact: true }).focus();
+    await dm.keyboard.press("Enter");
+    const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
+    await preview.locator(".konvajs-content").first().waitFor();
+    await openSideTab(preview, "Log");
+    await preview.getByRole("tabpanel", { name: "Log" }).getByRole("textbox").first().focus();
+    await dm.keyboard.press("Escape");
+    await preview.waitFor({ state: "detached" });
+    await focusIs(dm, "focus on View", (f) => f.tag === "button" && f.name === "View");
+  });
+
+  test("fe-39 more. More panels by Enter opens on its first panel, and by a click keeps focus until Up goes to the last", async () => {
+    await openRoom(dm, DESK);
+    const more = dm.getByRole("tab", { name: "More panels" });
+    const items = dm.getByRole("menu", { name: "More panels" }).locator('[role^="menuitem"]');
+    await more.focus();
+    await dm.keyboard.press("Enter");
+    // Two panels stands above the panels as a choice of its own, so the first panel is where the menu starts.
+    await focusIs(dm, "focus on the menu's first panel", (f) => f.menu === "More panels" && f.name === "Journal");
+    await dm.keyboard.press("Escape");
+    await focusIs(dm, "Escape: back on More", (f) => f.tab && f.menu === null);
+    await more.click();
+    await items.first().waitFor();
+    assert.equal((await focused(dm)).tab, true, "a click leaves focus on More");
+    await dm.keyboard.press("ArrowUp");
+    await focusIs(dm, "Up: focus in the menu", (f) => f.menu === "More panels");
+    assert.equal(await items.last().evaluate((el) => (el as unknown as DomEl).ownerDocument.activeElement === (el as unknown as DomEl)), true, "on its last item");
   });
 
   test("fe-b5. where the pair shows, Down on the second tool while not in use opens Tools, and Enter still picks it", async () => {
