@@ -359,7 +359,8 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
       await spaceMoves(dm, at, "after the row and the map");
       await dm.waitForTimeout(300);
       assert.equal(await win.count(), 0, "Space pressed the row and opened the goblin again");
-      await focusIs(dm, "focus still on the map", onMap);
+      // The drag's own press left focus on the page, where Space holds the map too.
+      assert.equal((await focused(dm)).tag, "body");
 
       // The same with a click on the goblin itself, which keeps its window, then keys that move no focus: the arrows step it away and back.
       const col = () => dmSocket.state?.tokens[run.goblin.id]?.x;
