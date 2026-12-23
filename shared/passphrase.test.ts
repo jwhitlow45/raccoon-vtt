@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { generatePassphrase, randomIndex, spokenPassphrase, type RandomSource } from "./passphrase.ts";
+import { cutPassphrase, generatePassphrase, randomIndex, spokenPassphrase, type RandomSource } from "./passphrase.ts";
 import { WORDS } from "./words.ts";
 
 /** A random source that returns the given values in order. */
@@ -73,5 +73,24 @@ describe("spokenPassphrase", () => {
 
   test("is null for anything that is not three listed words", () => {
     for (const typed of ["", "owlbear", "owlbear druid", "owlbear druid wand wand", "owlbear druid wandd", "owlbear_druid_wand", "owlbeardruidwand", "Our Tuesday Game", "owlbear druid w4nd"]) assert.equal(spokenPassphrase(typed), null, typed);
+  });
+});
+
+describe("cutPassphrase", () => {
+  test("knows every cut of a password the app made past its first word, but one that ends on a whole word", () => {
+    for (let i = 0; i < 200; i++) {
+      const made = generatePassphrase();
+      const [first, second] = made.split("-") as [string, string, string];
+      assert.equal(cutPassphrase(made), false, made);
+      for (let end = first.length + 1; end < made.length; end++) {
+        const cut = made.slice(0, end);
+        const whole = end > first.length + second.length + 2 && WORDS.includes(cut.split("-")[2]!);
+        assert.equal(cutPassphrase(cut), !whole, cut);
+      }
+    }
+  });
+
+  test("says nothing of a password a person wrote", () => {
+    for (const text of ["", "owlbear", "Our Tuesday Game", "our-tuesday-game", "owlbear-druid-w4", "owlbear-druid-wand-", "OWLBEAR-DRU"]) assert.equal(cutPassphrase(text), false, text);
   });
 });

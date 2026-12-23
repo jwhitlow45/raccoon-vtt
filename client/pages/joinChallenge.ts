@@ -1,3 +1,5 @@
+import { cutPassphrase } from "#shared/passphrase.ts";
+import { PASSWORD_MIN } from "../features/dm/invite.ts";
 import { ApiError } from "../lib/api.ts";
 import type { Turnstile } from "../components/Turnstile.tsx";
 
@@ -31,11 +33,21 @@ export type JoinRefusal = {
 
 /** A player link's password was refused: the DM changed it since, or the link was mangled on the way. */
 export const LINK_REFUSED = "This link no longer works. Ask your DM for a new one, or type the new password here.";
-/** A player link whose password could not be read at all. */
+/** A player link whose password could not be read at all, or was refused and looks cut. */
 export const LINK_CUT_OFF = "This link looks cut off. Ask your DM for a new one, or type the password here.";
 
-/** `fromLink`: the password came from a player link, not from the player's typing. */
-export function joinRefusal(err: unknown, fromLink = false): JoinRefusal {
+/**
+ * Whether a refused link's password looks cut: too short to be any room's,
+ * or a password the app made with its end missing. The page judges the
+ * link's own text, and the server answers a cut link as any wrong password,
+ * so a guesser learns nothing from it (D-261223-154).
+ */
+function looksCut(password: string): boolean {
+  return [...password].length < PASSWORD_MIN || cutPassphrase(password);
+}
+
+/** `link`: the password as a player link carried it, or null where the player typed it. */
+export function joinRefusal(err: unknown, link: string | null = null): JoinRefusal {
   const refused = (error: string): JoinRefusal => ({ error, challenged: false, resend: false, wrongPassword: false });
   if (!(err instanceof ApiError)) return refused("Something went wrong. Try again.");
   switch (err.code) {
@@ -53,7 +65,7 @@ export function joinRefusal(err: unknown, fromLink = false): JoinRefusal {
       return { ...refused(""), error: null, modeChanged: true };
   }
   if (err.status === 401 || err.status === 403) {
-    return { ...refused(fromLink ? LINK_REFUSED : "That password is not right."), wrongPassword: true };
+    return { ...refused(link === null ? "That password is not right." : looksCut(link) ? LINK_CUT_OFF : LINK_REFUSED), wrongPassword: true };
   }
   // The same code answers four limits: wrong passwords, 30 joins an hour
   // from one address, 60 joins an hour in the room from any address, and the

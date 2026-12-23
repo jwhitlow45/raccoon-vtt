@@ -260,7 +260,7 @@ function PasswordStep(props: {
     try {
       props.onOk(await api.join(props.roomId, password, turnstileToken), { password, fromLink });
     } catch (err) {
-      const refusal = joinRefusal(err, fromLink);
+      const refusal = joinRefusal(err, fromLink ? password : null);
       if (refusal.challenged) setChallenged(true);
       if (refusal.modeChanged) props.onModeChanged();
       setWaiting(refusal.resend);

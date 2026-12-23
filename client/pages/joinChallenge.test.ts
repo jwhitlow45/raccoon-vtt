@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import { ApiError, type ApiErrorCodeOrNetwork } from "../lib/api.ts";
-import { askRefusal, completeRefusal, joinRefusal, joinSend, checkShown, holdRetry, LINK_REFUSED, minutes, waitStep, ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
+import { askRefusal, completeRefusal, joinRefusal, joinSend, checkShown, holdRetry, LINK_CUT_OFF, LINK_REFUSED, minutes, waitStep, ROOM_FULL, ROOM_STILL_FULL } from "./joinChallenge.ts";
 
 describe("a refused password step", () => {
   test("turnstile_required shows the check and sends again once it is solved, with no error", () => {
@@ -28,7 +28,7 @@ describe("a refused password step", () => {
   });
 
   test("a player link's refused password says the link no longer works", () => {
-    assert.deepEqual(joinRefusal(new ApiError(403, "Refused.", "bad_password", null), true), {
+    assert.deepEqual(joinRefusal(new ApiError(403, "Refused.", "bad_password", null), "owlbear-druid-wand"), {
       error: LINK_REFUSED,
       challenged: false,
       resend: false,
@@ -37,15 +37,24 @@ describe("a refused password step", () => {
     assert.match(LINK_REFUSED, /no longer works.*Ask your DM for a new one/);
   });
 
+  test("a player link whose password lost its end says it looks cut off, as a cut DM link does, and one typed never does", () => {
+    const refused = new ApiError(403, "Refused.", "bad_password", null);
+    for (const cut of ["owlbear-druid-wan", "owlbear-druid-", "owlbear-druid", "owlbear-dru", "owlbear-", "owlbear", "o", ""]) {
+      assert.deepEqual(joinRefusal(refused, cut), { error: LINK_CUT_OFF, challenged: false, resend: false, wrongPassword: true }, cut);
+      assert.equal(joinRefusal(refused).error, "That password is not right.");
+    }
+    for (const whole of ["owlbear-druid-wand", "Our Tuesday Game", "treasure", "owlbear-druid-wand-x", "our-tuesday-ga"]) assert.equal(joinRefusal(refused, whole).error, LINK_REFUSED, whole);
+  });
+
   test("a player link that meets the check or a busy server is told the same as typing", () => {
-    assert.deepEqual(joinRefusal(new ApiError(403, "Refused.", "turnstile_required", null), true), {
+    assert.deepEqual(joinRefusal(new ApiError(403, "Refused.", "turnstile_required", null), "owlbear-dru"), {
       error: null,
       challenged: true,
       resend: true,
       wrongPassword: false,
     });
-    assert.equal(joinRefusal(new ApiError(429, "Busy.", "busy", 2_000), true).error, "The server is busy. Try again in a moment.");
-    assert.equal(joinRefusal(new ApiError(429, "Limited.", "rate_limited", 90_000), true).wrongPassword, false);
+    assert.equal(joinRefusal(new ApiError(429, "Busy.", "busy", 2_000), "owlbear-dru").error, "The server is busy. Try again in a moment.");
+    assert.equal(joinRefusal(new ApiError(429, "Limited.", "rate_limited", 90_000), "owlbear-dru").wrongPassword, false);
   });
 
   test("the per-IP backoff says how long to wait, and a full hash queue is not blamed on the password", () => {
@@ -118,7 +127,7 @@ describe("minutes", () => {
 
 describe("a password step in a room that switched to Only by asking", () => {
   test("asks_only is no wrong password: it reads the mode again and says nothing", () => {
-    const refusal = joinRefusal(new ApiError(403, "Refused.", "asks_only", null), true);
+    const refusal = joinRefusal(new ApiError(403, "Refused.", "asks_only", null), "owlbear-dru");
     assert.deepEqual(refusal, { error: null, challenged: false, resend: false, wrongPassword: false, modeChanged: true });
   });
 });

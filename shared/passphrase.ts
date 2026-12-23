@@ -58,3 +58,18 @@ export function spokenPassphrase(typed: string): string | null {
   const words = typed.toLowerCase().split(/[\s\p{Pd}]+/u).filter((w) => w !== "");
   return words.length === 3 && words.every(isListed) ? words.join("-") : null;
 }
+
+/**
+ * Whether a text reads as a password the app made with its end cut off:
+ * one or two of its words and part of the next, or the last of three
+ * broken off inside. A cut that leaves a whole other word, as "owl" of
+ * "owlbear", cannot be told. Read from the text alone, so it says nothing
+ * of any room's password.
+ */
+export function cutPassphrase(text: string): boolean {
+  const words = text.split("-");
+  const last = words.pop()!;
+  if (words.length < 1 || words.length > 2 || !words.every(isListed)) return false;
+  if (words.length === 2 && isListed(last)) return false;
+  return WORDS.some((w) => w.startsWith(last));
+}
