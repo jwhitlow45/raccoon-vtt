@@ -1,0 +1,73 @@
+import type { Character, RoomState, Scene } from "#shared/model.ts";
+import { ownEntry } from "#shared/records.ts";
+import { floorsOf, onPlayersScene, openFloor, startFloor } from "#shared/rules/floors.ts";
+import { describePending, type Pending } from "../tokens/placement.ts";
+
+/*
+ * What the DM is told before a character opens a floor to players
+ * (docs/design/design-v1-prepared-party.md 3 and 5), as plain functions for
+ * node --test. A floor opened to players stays open, and Undo does not close
+ * it, so every control that puts a character in the party, and Add token
+ * before it places one of the party, says so before the press.
+ */
+
+/** Whether a character counts for the party: the DM marked it, or anyone owns it, the two things of a character's that open a floor (shared/rules/floors.ts unhiddenPartyMember). */
+function counts(character: Pick<Character, "party" | "ownerIds">): boolean {
+  return character.party === true || (character.ownerIds?.length ?? 0) > 0;
+}
+
+/** A floor of the players' scene they have not reached, which a party member's arrival would open (shared/reducer/floors.ts markOpened). */
+function unreached(view: RoomState, sceneId: string): boolean {
+  return onPlayersScene(view, sceneId) && !openFloor(view, sceneId);
+}
+
+const nameOf = (floor: Scene) => floor.floor?.name ?? floor.name;
+
+/**
+ * What putting the character in the party would open, or null when it
+ * opens nothing: with every floor of the players' scene reached, and for a
+ * character that counts already, whose floors are open. `sceneId` is the
+ * floor on the DM's screen. A DM's device holds every scene and opened
+ * mark, and the tokens of the scene it shows alone. So on the players' scene it
+ * names every floor where an unhidden token of the character stands, top
+ * first, and on another scene it can only say what would happen if one does.
+ */
+export function markOpens(view: RoomState, character: Pick<Character, "id" | "name" | "party" | "ownerIds">, sceneId: string | null): string | null {
+  if (counts(character)) return null;
+  const start = startFloor(view);
+  if (start === null) return null;
+  const left = floorsOf(view, start).filter((f) => unreached(view, f.id));
+  if (left.length === 0) return null;
+  if (sceneId === null || !onPlayersScene(view, sceneId)) {
+    return `Players are on ${ownEntry(view.scenes, start)?.name ?? "another scene"}. If ${character.name} stands on a floor there they haven't reached, this opens it to them.`;
+  }
+  const stood = new Set(Object.values(view.tokens).flatMap((t) => (t !== undefined && t.visibility !== "dm" && "ref" in t.actor && t.actor.ref === character.id ? [t.sceneId] : [])));
+  const names = left.filter((f) => stood.has(f.id)).map(nameOf).reverse();
+  if (names.length === 0) return null;
+  if (names.length === 1) return `Players haven't reached ${names[0]}. ${character.name} stands there, so this opens it to them.`;
+  return `${character.name} stands on floors players haven't reached: ${names.join(", ")}. This opens them.`;
+}
+
+/** The characters the next tap of Add token would place. An encounter's batch names none, as its monsters open nothing. */
+function placedCharacters(view: RoomState, pending: Pending): readonly string[] {
+  if (pending.kind === "character") return [pending.characterId];
+  return pending.kind === "batch" ? (pending.party?.(view) ?? []) : [];
+}
+
+/**
+ * What placing what Add token holds would open, or null: it holds a
+ * character that counts for the party, played or marked, and the floor on
+ * screen is one of the players' scene they have not reached. Add token
+ * places a character unhidden, so it opens that floor. It is told in the
+ * words the options row has for what waits, so its two lines never
+ * disagree.
+ */
+export function placingOpens(view: RoomState, pending: Pending, sceneId: string | null): string | null {
+  const floor = sceneId === null ? undefined : ownEntry(view.scenes, sceneId);
+  if (floor === undefined || !unreached(view, floor.id)) return null;
+  const opens = placedCharacters(view, pending).some((id) => {
+    const character = ownEntry(view.characters, id);
+    return character !== undefined && counts(character);
+  });
+  return opens ? `Players haven't reached ${nameOf(floor)}. Placing ${describePending(pending)} here opens it to them.` : null;
+}

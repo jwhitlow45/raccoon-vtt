@@ -7,7 +7,7 @@ import { mapFocusSlot } from "../../pages/mapFocus.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import { sayTool } from "../../state/toolbar.ts";
-import type { TokenKind } from "#shared/model.ts";
+import type { RoomState, TokenKind } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
 import type { Marker } from "../placing/marker.ts";
@@ -36,8 +36,17 @@ export type Pending =
    * (client/features/encounters). `place` sends them and returns the token
    * to select, or why it placed none. `preview` gives the tokens the same
    * call would send, for the placement marker's ghosts, and sends nothing.
+   * `party` gives the ids of the characters the call would place now, which
+   * only the warning before a floor opens reads (features/party/markOpens.ts
+   * placingOpens). A batch that places no characters leaves it out.
    */
-  | { kind: "batch"; what: string; place(world: Point, ctx: ToolContext): Placed; preview(world: Point, ctx: ToolContext): readonly TokenInput[] };
+  | {
+      kind: "batch";
+      what: string;
+      place(world: Point, ctx: ToolContext): Placed;
+      preview(world: Point, ctx: ToolContext): readonly TokenInput[];
+      party?(view: RoomState): readonly string[];
+    };
 
 export const DEFAULT_PENDING: Pending = { kind: "blank", tokenKind: "monster" };
 
