@@ -1081,7 +1081,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     assert.deepEqual(await shape(youMenu), ["# Pat", "sheet:Thorn", "xcard"]);
     const xcard = item(youMenu, "xcard");
     assert.equal(await xcard.getAttribute("aria-disabled"), "true");
-    assert.equal(await describedBy(xcard), "Not available while viewing as a player.");
+    assert.equal(await describedBy(xcard), "Not available in a preview.");
     await shots.take(dm, "qc-13-preview-you-menu");
     await dm.keyboard.press("Escape");
     await youMenu.waitFor({ state: "detached" });

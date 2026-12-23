@@ -45,7 +45,7 @@ test("while the DM views as a player, all three of its controls are off, and the
   const section = createElement(PreviewContext.Provider, { value: { kind: "member", memberId: "m1", name: "Pat" } }, createElement(TableDisplaySection, { fold: { open: true, onToggle() {} } }));
   root.render(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, assets: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: section }) }));
   await settled();
-  const why = "Not available while viewing as a player.";
+  const why = "Not available in a preview.";
   const [follow, ...codes] = at.root.querySelectorAll("button").filter((b) => b.getAttribute("aria-expanded") === null);
   assert.equal(follow!.textContent, `Show my view on the table display${why}`);
   assert.equal(follow!.getAttribute("aria-disabled"), "true");

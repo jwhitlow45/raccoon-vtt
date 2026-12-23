@@ -13,7 +13,7 @@ import { useRoomView } from "../../state/view.ts";
 import { formatDisplayCode } from "../display/logic.ts";
 import { SecretLink } from "./controls.tsx";
 import { absoluteLink, inviteCountdown } from "./invite.ts";
-import { usePreview } from "./previewContext.ts";
+import { NOT_IN_PREVIEW, usePreview } from "./previewContext.ts";
 import { displaysSummary, displaysText, setShowView, useShowView } from "./tableDisplay.ts";
 
 /* The places in the room search of the two buttons, both of which give way to a code. */
@@ -40,7 +40,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
   const displays = useRoomView((s) => s.displays ?? 0);
   const showView = useShowView(roomId);
   const preview = usePreview() !== null;
-  const off = preview ? "Not available while viewing as a player." : undefined;
+  const off = preview ? NOT_IN_PREVIEW : undefined;
   const [code, setCode] = useState<DisplayCode | null>(null);
   const [busy, setBusy] = useState<"open" | "add" | null>(null);
   const busyRef = useRef(false);

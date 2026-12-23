@@ -8,7 +8,7 @@ import { ALWAYS_PRESSED } from "../../lib/doubleTap.ts";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
-import { usePreview } from "../dm/previewContext.ts";
+import { NOT_IN_PREVIEW, usePreview } from "../dm/previewContext.ts";
 import { sendXcard, type SendState } from "./send.ts";
 
 /** How high the closed card is at least, whose place the open one keeps in the Menu. */
@@ -84,7 +84,7 @@ export function XCardButton(props: { over?: boolean }) {
         <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong }}>X-card</span>
         <span style={{ fontSize: theme.font.small, color: quiet }}>
           {preview ? (
-            "Not available while viewing as a player."
+            NOT_IN_PREVIEW
           ) : (
             <>
               <span style={{ display: "block" }}>Edit out what just happened.</span>

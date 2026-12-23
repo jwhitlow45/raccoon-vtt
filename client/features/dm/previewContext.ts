@@ -30,6 +30,9 @@ export type PreviewNotice = {
  */
 export type PreviewOf = { kind: "member" | "party" | "tv"; memberId: string; name: string };
 
+/** Why a control of the page is off in every preview, whosever view it is of. */
+export const NOT_IN_PREVIEW = "Not available in a preview.";
+
 /**
  * Set while the Room page draws a "view as a player" preview, or the party's or the TV's. Room actions
  * are already refused inside it, but a few controls reach past the room,

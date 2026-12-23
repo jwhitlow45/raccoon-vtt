@@ -3,6 +3,7 @@ import type { OpRefusal, RoomActions, Toast } from "../state/types.ts";
 import { aboutOf } from "../components/kinds/asking.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
 import { sendFollow, type FollowAt } from "../features/dm/followReceipt.ts";
+import { NOT_IN_PREVIEW } from "../features/dm/previewContext.ts";
 import { showHandoutOp } from "../features/handouts/handouts.ts";
 import { offerable, reshowInput, type RecentHandout, type RecentRoom, type RecentShow } from "../features/handouts/recent.ts";
 import { entryKey, reshowProblem, shownOf } from "../features/handouts/recentList.ts";
@@ -482,7 +483,7 @@ export type YouMenuView = Partial<BarRows> & {
 };
 
 /** Said on the X-card item in a preview, as the Menu panel's X-card says it. */
-export const XCARD_PREVIEW = "Not available while viewing as a player.";
+export const XCARD_PREVIEW = NOT_IN_PREVIEW;
 
 /**
  * A player's You menu (design-v1-qol.md 4, C7), headed with their name: Make

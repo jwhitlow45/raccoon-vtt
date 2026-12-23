@@ -6,7 +6,7 @@ import { Icon, type IconName } from "../components/Icon.tsx";
 import { Act, GoRow, Line, Part, Parts, RemoveStep } from "../components/kinds/index.ts";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice from "../features/device/ThisDevice.tsx";
-import { usePreview } from "../features/dm/previewContext.ts";
+import { NOT_IN_PREVIEW, usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { keptEditsSlot, onDevice } from "../features/edits/kept.ts";
@@ -202,7 +202,7 @@ export default function MenuPanel(props: PanelProps) {
             index
             leading={<Icon name="leave" style={{ color: preview ? theme.color.textDisabled : theme.color.textMuted }} />}
             detail="This device stays signed in"
-            why={preview ? "Not available while viewing as a player." : undefined}
+            why={preview ? NOT_IN_PREVIEW : undefined}
             opener="menu-leave"
             // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
             onClick={() => {

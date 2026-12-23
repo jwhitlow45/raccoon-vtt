@@ -27,7 +27,7 @@ import { useChatInSight } from "../features/log/chatInSight.ts";
 import { ALL_SEEN, outOfView, waitingFor, waitingPlace, waitingText, waitingWhispersSlot, whispersSeen, type OutOfView } from "../features/log/waiting.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
-import { usePreview } from "../features/dm/previewContext.ts";
+import { NOT_IN_PREVIEW, usePreview } from "../features/dm/previewContext.ts";
 import { usePartyLog } from "../features/log/partyLog.ts";
 import { ExportLog } from "../features/log/ExportLog.tsx";
 import { useLogNames } from "../features/log/names.ts";
@@ -54,7 +54,6 @@ import type { ToastAction } from "../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
-const NO_EXPORT = "Not available while viewing as a player.";
 
 /** The least height the composer leaves the lines while it sticks to the pane's foot: a chat line under its name, and the gap to the composer. */
 const LINE_ROOM = 52;
@@ -577,7 +576,7 @@ function Log(props: PanelProps) {
         <div style={{ flex: 1 }} />
         {/* One part of the row, so on a phone it goes to the next line whole and leaves neither alone there. */}
         <Line>
-          <Act icon="download" why={preview ? NO_EXPORT : undefined} title={preview ? NO_EXPORT : "Save the log as a Markdown file."} onClick={() => setExporting(true)}>
+          <Act icon="download" why={preview ? NOT_IN_PREVIEW : undefined} title={preview ? NOT_IN_PREVIEW : "Save the log as a Markdown file."} onClick={() => setExporting(true)}>
             Export…
           </Act>
           <TurnOnInBar search="log.chat-only" on={chatOnly} onChange={setChatOnly}>
