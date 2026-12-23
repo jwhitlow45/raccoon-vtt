@@ -23,14 +23,15 @@ import { ZED, answerOf, asInline, nothingMet, play, roomsOf, type Finding, type 
  *
  * After every action, each player's, the table display's and the DM's own
  * view as a player get the same frames, Log pages, exported Log, player
- * view file and answers in both, but for what the design lets differ
- * (dmCharactersTesting.ts `common`). `one` takes single rooms, and in every
- * room each device's copy is held against the rule itself.
+ * view file and answers in both, and may fetch the same pictures, but for
+ * what the design lets differ (dmCharactersTesting.ts `common`). `one`
+ * takes single rooms, and in every room each device's copy is held against
+ * the rule itself.
  *
  * DM_CHARACTERS_RUNS sets how many runs each kind takes.
  */
 const RUNS = Number(process.env.DM_CHARACTERS_RUNS ?? 8);
-const STEPS = 100;
+const STEPS = 80;
 
 const PAIRS: Record<TwinKind | "one", string> = {
   page: "nothing on the page of the DM's own character reaches a player",

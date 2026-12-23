@@ -10,7 +10,7 @@ import { chance, env, pick } from "#shared/testutil.ts";
 import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
 import { RoomActor } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
-import { ACTIONS, heroesOf, meets, movesOf, nothingMet, parted, Reading, roomsOf, type Move, type TwinKind } from "./dmCharactersTesting.ts";
+import { ACTIONS, answerOf, hasWork, heroesOf, meets, movesOf, nothingMet, parted, Reading, roomsOf, type Move, type TwinKind } from "./dmCharactersTesting.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { scopeObserver, ScopeClient, StoredRoomDb } from "./undoScopeTesting.ts";
@@ -25,7 +25,7 @@ import { scopeObserver, ScopeClient, StoredRoomDb } from "./undoScopeTesting.ts"
  * DM_CHARACTERS_ROOMS sets how many runs each kind takes.
  */
 const RUNS = Number(process.env.DM_CHARACTERS_ROOMS ?? 3);
-const STEPS = 28;
+const STEPS = 36;
 const BATCH_MS = 2;
 const KINDS: readonly TwinKind[] = ["page", "absent", "inline", "which", "plain"];
 const SCOPES: readonly HistoryScope[] = ["play", "setup"];
@@ -35,12 +35,12 @@ const LEFT_OUT = new Set(["a player leaves", "a player joins", "a player made a 
 const DRAWN = Object.keys(ACTIONS).filter((name) => !LEFT_OUT.has(name));
 /** A character's token shows its name until the DM's next op hides it, and here each op reaches the sockets by itself. */
 const SHOWS_FIRST = "place a token";
-/** Only the room actor knows which ops are one gesture, so it comes more often here. */
+/** The room actor keeps which hits are one gesture, so it comes more often here. */
 const GESTURE = "HP on two of its tokens at once";
 
 /** The same with each picture under an id of the form the actor looks up. */
 function pictured<T>(value: T): T {
-  const text = JSON.stringify(value).replace(/"assetId":"((?:face|another)-[^"]+)"/g, (_, name: string) => {
+  const text = JSON.stringify(value).replace(/"assetId":"((?:true-)?(?:face|another)-[^"]+)"/g, (_, name: string) => {
     const hex = createHash("sha256").update(name).digest("hex");
     return `"assetId":"${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}"`;
   });
@@ -156,6 +156,7 @@ function gestureHp(state: RoomState, moves: readonly (Move | null)[]): { id: str
   const first = moves[0];
   if (!first || !("op" in first) || first.group === undefined || first.op.t !== "actor.hp" || !("tokenId" in first.op.target)) return null;
   const token = state.tokens[first.op.target.tokenId];
+  if (answerOf(state, first, 1).op === null) return null;
   const hit = applyOp(state, first.op, first.who, env(1));
   return hit.ok && token && "ref" in token.actor ? { id: token.actor.ref, hp: hit.state.characters[token.actor.ref]!.actor.hp } : null;
 }
@@ -204,9 +205,11 @@ describe("the DM's own characters and hidden names on the real room", () => {
               same(`step ${step} (${how})`);
               continue;
             }
-            const action = chance(r, 0.15) ? GESTURE : pick(r, DRAWN);
+            const c = { r, kind, s: pair[0]!.state, hero, apart, n: step };
+            const few = [chance(r, 0.15) ? GESTURE : pick(r, DRAWN), pick(r, DRAWN), pick(r, DRAWN)];
+            const action = few.find((name) => hasWork(name, c)) ?? few[0]!;
             if (action === SHOWS_FIRST && (kind === "which" || kind === "plain")) continue;
-            const lists = movesOf({ r, kind, s: pair[0]!.state, hero, apart, n: step }, action, pair.map((table) => table.state), step * 100);
+            const lists = movesOf(c, action, pair.map((table) => table.state), step * 100);
             if (!lists) continue;
             met.actions[action]!++;
             const before = pair.map((table) => table.heads());
