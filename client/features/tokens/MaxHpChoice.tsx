@@ -7,6 +7,7 @@ import { holdKey } from "../../lib/heldKey.ts";
 import { wentToMap } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import type { HpView } from "../../lib/tokenView.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { announcerSlot } from "../announce/service.ts";
@@ -62,6 +63,8 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
   const [pending, setPending] = useState<number | null | undefined>(undefined);
   const [typing, setTyping] = useState(false);
   const raise = asked && idOf(asked.target) === idOf(target) && pending === asked.to ? stillAsks(asked, actor) : null;
+  // The number is in the question alone until it is answered, wherever the focus is.
+  useReloadHold(raise !== null, "typed", "answer the Max HP question");
   const shown = useRef<{ n: number; words: string } | null>(null);
   shown.current = asked && raise ? { n: asked.n, words: raiseWords(raise) } : null;
 

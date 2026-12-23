@@ -45,6 +45,7 @@ const { CharacterFormHold } = await import("../features/tokens/characterFormHold
 const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
 const { PlaylistHold } = await import("../features/sound/music/makerDraft.ts");
 const { makerSlot, newDraft } = await import("../features/sound/music/open.ts");
+const { useMaxHpChoice } = await import("../features/tokens/MaxHpChoice.tsx");
 const { setModuleShown } = await import("../features/modules/store.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
@@ -99,6 +100,18 @@ function TypedOver(): null {
   return null;
 }
 
+/** A Max HP field where 30 has just been typed over 20 and Enter pressed, its question on screen, `then` once it is there. */
+function RaisedMaxHp(props: { then?(field: ReturnType<typeof useMaxHpChoice>): void }): ReactNode {
+  const [step, setStep] = useState(0);
+  const max = useMaxHpChoice({ characterId: "c1" }, { hp: { cur: 12, max: 20, temp: 0 } });
+  if (step === 0) {
+    max.field.onPending?.(30);
+    max.field.onCommit?.(30, "key");
+  } else if (step === 1) props.then?.(max);
+  if (step < 2) setStep(step + 1);
+  return null;
+}
+
 /** A PDF whose pages are in the library and whose range the DM has still to pick. */
 function uploading() {
   const scope = new RoomScope();
@@ -139,6 +152,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "a form changed since it opened (useUnsavedSince)", what: "typed", Form: TypedOver },
     { kind: "a dialog's report as an element (UnsavedInput)", what: "typed", Form: () => createElement(UnsavedInput, { unsaved: true }) },
     { kind: "an upload in a panel (useReloadHold)", what: "upload", Form: () => (useReloadHold(true, "upload"), null) },
+    { kind: "a raised Max HP's question (useMaxHpChoice)", what: { until: "answer the Max HP question" }, Form: () => createElement(RaisedMaxHp) },
     { kind: "a PDF upload (usePdfJobRoom)", what: "upload", Form: () => (usePdfJobRoom(), null), scope: uploading() },
     { kind: "an encounter left unsaved, which names itself (EncounterHold)", what: { until: "save or discard your encounter" }, Form: () => createElement(EncounterHold), scope: unsavedEncounter() },
     { kind: "a handout picked or titled with its panel shut (HandoutHold)", what: { until: "show or cancel your handout" }, Form: () => createElement(HandoutHold), scope: keeping(handoutDraftSlot, { open: true, title: "The old map" }) },
@@ -234,6 +248,11 @@ describe("what holds the page's own reload goes with the form that reported it (
     renderToStaticMarkup(createElement(RoomProvider, { store, actions: {} as never, ui, children: createElement(Form) }));
     commit(effects, draws.length);
     assert.deepEqual(reported, ["upload", "typed", { until: "show or cancel your handout" }, null]);
+  });
+
+  test("the Max HP question lets go once the field holds another number", () => {
+    assert.deepEqual(mount(() => createElement(RaisedMaxHp), undefined, { draws: 3 }).held(), { until: "answer the Max HP question" });
+    assert.equal(mount(() => createElement(RaisedMaxHp, { then: (max) => max.field.onPending?.(31) }), undefined, { draws: 3 }).held(), null);
   });
 
   test("a form with nothing in it holds nothing, in a room or outside one", () => {
