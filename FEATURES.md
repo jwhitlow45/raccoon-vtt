@@ -489,6 +489,7 @@ All of this is the DM's.
   - Once the players are there, it names the party's characters with no token on the scene, "Players are on Crypt level 1. Thistle and Bree have no token here.", with **Place their tokens** ("Place Thistle" for one). One tap on the map puts them all down side by side, each on a space of its own, and one Undo takes them back. Dead characters are left out. A move made from the Scenes list or the DM menu brings the same notice.
   - Tokens on the old scene stay there. The notice names companions left behind: "Thistle's companion Wolf stays on Battle mat."
   - During a blackout it adds "Players see black until you end the blackout.", and the move leaves the blackout on.
+  - On a short screen it shows two lines of its words with More beside them, and its buttons in the same row, or under it where that is full. Opened with More, or in too little room, the whole notice scrolls, so it never stands over the toolbar.
   - Not now, placing or leaving the scene ends the notice for good, and a reload does too. The table display and "view as a player" never show it.
 - Each scene can have a starting view ("Save current view").
 - Switching scenes shows "Loading <scene>…" over the old scene until the new one and its map are in. Players moved by the DM see the same.

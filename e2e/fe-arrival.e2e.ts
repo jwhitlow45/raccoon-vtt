@@ -30,7 +30,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   placement by keys.
  * - fe10arrival-8: a Universal VTT import.
  * - fe10arrival-9: a Battle mat from New scene.
- * - fe10arrival-10: the notice and the Party row line up at every size.
+ * - fe10arrival-10: the notice and the Party row line up at every size, and
+ *   on a small phone held sideways the notice ends over the toolbar beside
+ *   the Scenes sheet and without it, cut short and opened with More.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 94. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -538,7 +540,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await home(phone);
   });
 
-  test("fe10arrival-10. the notice and the Party row line up upright, sideways and small, at 100% and 200%, with nothing past their sides", async () => {
+  test("fe10arrival-10. the notice and the Party row line up upright, sideways and small, at 100% and 200%, with nothing past their sides, and beside a small phone's sideways sheet the notice ends over the toolbar", async () => {
     const lines: string[] = [];
     const measure = async (root: Locator, screen: string) => {
       lines.push(...alignmentLines(await measureAlignment(root), screen));
@@ -548,24 +550,41 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
       });
       if (past > 1) lines.push(`${screen}: ${past} px past its side`);
     };
-    /** The notice's words keep a readable part of their line, and each button is whole inside the notice. */
+    /** The notice's words keep room for a readable part of them, and each button is whole inside the notice. */
     const readable = async (screen: string) => {
       const got = await notice(phone).evaluate((el) => {
         type Rect = { left: number; right: number; top: number; bottom: number };
-        type Part = { textContent: string | null; parentElement: Part; clientWidth: number; getBoundingClientRect(): Rect; querySelector(s: string): Part; querySelectorAll(s: string): Iterable<Part> };
+        type Part = { textContent: string | null; parentElement: Part; clientWidth: number; clientHeight: number; getBoundingClientRect(): Rect; querySelector(s: string): Part; querySelectorAll(s: string): Iterable<Part> };
         const box = el as unknown as Part;
-        const g = globalThis as unknown as { getComputedStyle(n: Part): { fontSize: string } };
+        const g = globalThis as unknown as { getComputedStyle(n: Part): { fontSize: string; lineHeight: string } };
         const words = box.querySelector("span[id]").parentElement;
         const outer = box.getBoundingClientRect();
         const cut = [...box.querySelectorAll("button")].filter((b) => {
           const r = b.getBoundingClientRect();
           return r.left < outer.left || r.right > outer.right || r.top < outer.top || r.bottom > outer.bottom;
         });
-        return { em: words.clientWidth / Number.parseFloat(g.getComputedStyle(words).fontSize), cut: cut.map((b) => b.textContent) };
+        const type = g.getComputedStyle(words);
+        const px = Number.parseFloat;
+        return { em: words.clientWidth / px(type.fontSize), rows: Math.round(words.clientHeight / px(type.lineHeight)), cut: cut.map((b) => b.textContent) };
       });
-      if (got.em < 7.9) lines.push(`${screen}: ${got.em.toFixed(1)} em for its words`);
+      // "Only you see" on one line, and as much of the scene's name on the next.
+      if (got.em < 6.4 || got.em * got.rows < 12.8) lines.push(`${screen}: ${got.rows} lines of ${got.em.toFixed(1)} em for its words`);
       if (got.cut.length > 0) lines.push(`${screen}: ${got.cut.join(", ")} out of the notice`);
     };
+    /** The notice ends over the toolbar, and each of its buttons does once scrolled to, where a tap reaches it. */
+    const overToolbar = async (screen: string) => {
+      const foot = (await phone.getByRole("navigation", { name: "Tools" }).boundingBox())!.y;
+      const box = (await notice(phone).boundingBox())!;
+      if (box.y < 0 || box.y + box.height > foot + 1) lines.push(`${screen}: from ${Math.round(box.y)} to ${Math.round(box.y + box.height)}, the toolbar at ${Math.round(foot)}`);
+      for (const button of await notice(phone).getByRole("button").all()) {
+        await button.scrollIntoViewIfNeeded();
+        const b = (await button.boundingBox())!;
+        if (b.y < box.y || b.y + b.height > Math.min(foot, box.y + box.height) + 1) lines.push(`${screen}: ${await button.textContent()} from ${Math.round(b.y)} to ${Math.round(b.y + b.height)}, the toolbar at ${Math.round(foot)}`);
+        else await button.click({ trial: true, timeout: 3_000 });
+      }
+    };
+    /** How far the notice is scrolled. */
+    const scrolled = () => notice(phone).evaluate((el) => (el as unknown as { firstElementChild: { scrollTop: number } }).firstElementChild.scrollTop);
     await source("Long gallery under the old north tower");
     for (const scale of [1, 2]) {
       await roomFor(7);
@@ -592,6 +611,49 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
       }
       await phone.setViewportSize(PHONE);
       await act(phone, "Not now").click();
+      await home(phone);
+      await ops.send({ t: "scene.delete", sceneId: copy });
+    }
+    // Without fog the move asks first. A duplicate leaves the Scenes sheet open beside the map.
+    await source("Long gallery over the old south cellar", false);
+    for (const [size, scale] of [
+      [{ width: 667, height: 375 }, 1.3],
+      [{ width: 568, height: 320 }, 1],
+    ] as const) {
+      await roomFor(7);
+      await phone.setViewportSize(size);
+      await phone.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await openPage(phone, `${server.origin}/r/${run.roomId}`);
+      await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+      await phone.locator(".konvajs-content").first().waitFor();
+      const copy = await duplicate(phone, "Long gallery over the old south cellar");
+      await notice(phone).waitFor();
+      for (const sheet of ["beside the Scenes sheet", "without a sheet"]) {
+        if (sheet === "without a sheet") await closeSheet();
+        else assert.equal(await phone.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').isVisible(), true, "the duplicate left the Scenes sheet open");
+        const screen = `the notice, ${size.width}x${size.height} at ${scale * 100}% ${sheet}`;
+        const shot = `fe-arrival-short-${size.width}-${sheet === "without a sheet" ? "alone" : "sheet"}`;
+        await phone.waitForTimeout(300);
+        await measure(notice(phone), screen);
+        await readable(screen);
+        await overToolbar(screen);
+        await shots.take(phone, shot);
+        await act(phone, "More").click();
+        await shots.take(phone, `${shot}-more`);
+        await overToolbar(`${screen}, opened`);
+        await act(phone, "Move players here").click();
+        await act(phone, "Cancel").waitFor();
+        const from = await scrolled();
+        if (from !== 0) lines.push(`${screen}: its question starts ${from} px above its top`);
+        await shots.take(phone, `${shot}-asks`);
+        await overToolbar(`${screen}, asking`);
+        await act(phone, "Less").click();
+        await readable(`${screen}, asking`);
+        await overToolbar(`${screen}, asking, cut short`);
+        await act(phone, "Cancel").click();
+      }
+      await act(phone, "Not now").click();
+      await phone.setViewportSize(PHONE);
       await home(phone);
       await ops.send({ t: "scene.delete", sceneId: copy });
     }

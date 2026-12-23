@@ -222,6 +222,12 @@ export function ArrivalBox(props: {
     };
   }, []);
 
+  // On a short screen the whole notice scrolls (components/Notice.tsx). Scrolled down to Move players here, it would show a warning's buttons without the warning.
+  useLayoutEffect(() => {
+    const box = root.current?.firstElementChild;
+    if (box) box.scrollTop = 0;
+  }, [question, refused, shown.t]);
+
   const busy = shown.t === "made" && shown.busy;
   const press = (act: (e: MouseEvent) => void) => (e: MouseEvent) => {
     // The second click of a double click is no answer to what the first one brought up.
