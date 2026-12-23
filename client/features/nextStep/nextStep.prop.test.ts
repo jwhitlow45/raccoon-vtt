@@ -109,7 +109,8 @@ test("PRIVATE: nothing the player does not hold changes their step", () => {
       other.encounter.entries = other.encounter.entries.filter((e) => state.tokens[e.tokenId!]!.visibility !== "dm" || mine(e.tokenId!));
       other.encounter.entries.push({ ...deepClone(other.encounter.entries[0] ?? { value: 1, tieOrder: 0, reactionUsed: false, inLair: false }), id: "hid", tokenId: "h0", hidden: true } as never);
     }
-    if (other.characters.kim) other.characters.kim.actor = actor({ life: "alive", hp: { cur: 1, max: 99, temp: 3 }, notes: "I am the traitor", dmNotes: "they are" });
+    // Not kim's life, which every player reads.
+    if (other.characters.kim) other.characters.kim.actor = actor({ life: other.characters.kim.actor.life, hp: { cur: 1, max: 99, temp: 3 }, notes: "I am the traitor", dmNotes: "they are" });
     if (JSON.stringify(other) !== JSON.stringify(state)) changed++;
     const of = (s: RoomState) => {
       const view = look(s, at(s));
