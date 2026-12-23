@@ -772,7 +772,22 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Select");
   });
 
-  test("19. nothing went wrong in the browsers", async () => {
+  test("19. a turn card first drawn as an upright phone's row opens on that phone turned sideways, where it fits", async () => {
+    await setUp(dm, PHONE);
+    await fight([goblins[0]!.id, goblins[1]!.id]);
+    const card = dm.locator('[data-alert="turn"]').first();
+    await card.waitFor();
+    await dm.waitForTimeout(500);
+    const row = await rectOf(card);
+    assert.ok(row.bottom - row.top <= 60, `the row: ${JSON.stringify(row)}`);
+    await dm.setViewportSize({ width: 844, height: 390 });
+    await dm.waitForTimeout(900);
+    const open = await rectOf(card);
+    assert.ok(open.bottom - open.top > 100, `open: ${JSON.stringify(open)}`);
+    await shots.take(dm, "framing-turn-card-turned-844x390");
+  });
+
+  test("20. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });

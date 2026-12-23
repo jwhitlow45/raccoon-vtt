@@ -767,6 +767,9 @@ function FightAlerts() {
    * and holds for that turn: opening or closing a panel never folds a card
    * the viewer is reading. A card still loading is a line or two tall, so
    * the turn is settled once it has loaded, in the render that draws it.
+   * Only a card drawn open says how tall it is, so one that a narrow screen
+   * or the token window shows as its row is settled when that has passed,
+   * as when an upright phone is turned.
    */
   const [mapFold, setMapFold] = useState<{ id: string; folds: boolean } | null>(null);
   const foldedForMap = combat.turn !== null && mapFold?.id === combat.turn.id && mapFold.folds;
@@ -1078,9 +1081,8 @@ function FightAlerts() {
     const next = turnFitBy({ top, alone, open: turnOpenHeight.current, bar: across ? box : null });
     setTurnFit((prev) => (prev === next ? prev : next));
     const map = boxRef.current?.offsetParent?.getBoundingClientRect();
-    if (chrome && colTop !== null && map && !combat.turn.loading && mapFold?.id !== combat.turn.id) {
-      const room = Math.max(0, height - chrome.bottom - colTop);
-      const card = { left: all.left / zoom, top: colTop, width: all.width / zoom, height: turnOpenHeight.current || room };
+    if (at && !turnFolded && !narrow && chrome && colTop !== null && map && !combat.turn.loading && mapFold?.id !== combat.turn.id) {
+      const card = { left: all.left / zoom, top: colTop, width: all.width / zoom, height: at.height / zoom };
       setMapFold({ id: combat.turn.id, folds: openCardHidesMap({ map: { width: map.width / zoom, height }, chrome, window: bar, card }) });
     }
   });
