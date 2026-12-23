@@ -86,6 +86,7 @@ export const FAR_TREATMENT: { readonly [T in OpType]: FarTreatment } = {
   "roll.change": "bookkeeping",
   "log.chat": "bookkeeping",
   "log.whisper": "bookkeeping",
+  "log.revise": "bookkeeping",
   "door.set": "bookkeeping",
   "view.follow": "bookkeeping",
   "view.blackout": "bookkeeping",

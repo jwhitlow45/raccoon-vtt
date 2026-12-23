@@ -1,3 +1,4 @@
+import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ownLines } from "./logRings.ts";
@@ -800,6 +801,8 @@ function forDm(op: Op, c: Check): Decision {
       return c.asset(op.assetId, "sound") ? OK : GONE;
     case "member.update":
       return op.memberId === c.actor.memberId ? OK : refuse("forbidden", "members edit only themselves");
+    case "log.revise":
+      return reviseCheck(c, op);
     case "token.create":
       return tokenImagesUsable(c, op.token) ? OK : GONE;
     case "token.update":
@@ -1020,6 +1023,15 @@ function hideCheck(c: Check, sceneId: string): Decision {
 
 function partyOn(state: RoomState, sceneId: string): boolean {
   return Object.values(state.tokens).some((t) => t.sceneId === sceneId && unhiddenPartyMember(state, t));
+}
+
+/**
+ * Only the author edits a message, a DM included, and every other id reads
+ * the same (EDIT_GONE). Its time and how many edits it has are the
+ * reducer's to judge, since only it holds the op's time.
+ */
+function reviseCheck(c: Check, op: OpOf<"log.revise">): Decision {
+  return messageToEdit(c.state, c.actor, op) ? OK : refuse("gone", EDIT_GONE);
 }
 
 /** The uses that spend what the character holds beside its actor, which a player lent only its token never spends. */
@@ -1499,6 +1511,8 @@ function forPlayer(op: Op, c: Check): Decision {
       return OK;
     case "log.whisper":
       return op.to.every((id) => ownEntry(c.state.members, id) !== undefined) ? OK : GONE;
+    case "log.revise":
+      return reviseCheck(c, op);
 
     case "undo":
       // Taking back an HP change from the log is the DM's (features section 10). A player's own stack is theirs.

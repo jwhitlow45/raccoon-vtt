@@ -78,6 +78,22 @@ describe("ops", () => {
     bad(clientOpSchema, { t: "log.whisper", to: ["m"], text: "\u009b2J" });
   });
 
+  test("an edit names its message, its kind and a whisper's recipients, and holds what a message may", () => {
+    const chat = { t: "log.revise", id: "12:0", kind: "chat", text: "fixed" };
+    const whisper = { ...chat, kind: "whisper", to: ["p2"] };
+    ok(clientOpSchema, chat);
+    ok(clientOpSchema, whisper);
+    bad(clientOpSchema, { ...chat, to: ["p2"] });
+    bad(clientOpSchema, { ...chat, kind: "whisper" });
+    bad(clientOpSchema, { ...whisper, to: [] });
+    bad(clientOpSchema, { ...whisper, to: Array.from({ length: 17 }, (_, i) => `m${i}`) });
+    for (const kind of ["event", undefined]) bad(clientOpSchema, { ...chat, kind });
+    for (const id of ["", "12", "12:", "x:0", undefined]) bad(clientOpSchema, { ...chat, id });
+    for (const text of ["", "a".repeat(1001), "\u001b[31mred", undefined]) bad(clientOpSchema, { ...chat, text });
+    ok(clientOpSchema, { ...chat, text: "a".repeat(1000) });
+    bad(clientOpSchema, { ...chat, from: "p1" });
+  });
+
   test("actor bounds: effects per actor, sheet urls, areas and custom sizes", () => {
     const actor = {
       hp: { cur: 1, max: 1, temp: 0 },

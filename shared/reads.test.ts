@@ -174,6 +174,8 @@ describe("reads", () => {
     assert.ok(satisfies(reads({ t: "log.chat", text: "x" }, v.state), v.projected, P1, v.opts));
     assert.ok(satisfies(reads({ t: "log.whisper", to: ["p2"], text: "x" }, v.state), v.projected, P1, v.opts));
     assert.ok(!satisfies(reads({ t: "log.whisper", to: ["ghost"], text: "x" }, v.state), v.projected, P1, v.opts));
+    // Never predicted: a line the device predicted itself could be the one it names.
+    assert.deepEqual(reads({ t: "log.revise", id: "4:0", kind: "chat", text: "x" }, v.state), { never: true });
     const eff = reads({ t: "actor.effect.add", target: { characterId: "c1" }, effect: { id: "e", key: "blessed", duration: { mode: "turnEnd", of: { tokenId: "far" } } } }, v.state);
     assert.ok(!satisfies(eff, v.projected, P1, v.opts));
     assert.ok(satisfies(reads({ t: "drawing.clear", sceneId: "s1", scope: "own" }, v.state), v.projected, P1, v.opts));

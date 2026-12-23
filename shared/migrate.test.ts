@@ -15,6 +15,7 @@ import {
   MODELS_OP_VERSION,
   MODELS_SNAPSHOT_VERSION,
   OPPORTUNITY_OP_VERSION,
+  CHAT_EDIT_OP_VERSION,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
   DM_CHARACTERS_OP_VERSION,
@@ -2513,7 +2514,6 @@ describe("op version 74 and snapshot 55, characters that are the DM's own", () =
 
   test("are identity steps at 74 and 55: the room's own upgrade waits for its stored ops", () => {
     assert.equal(DM_CHARACTERS_OP_VERSION, 74);
-    assert.equal(OP_VERSION, DM_CHARACTERS_OP_VERSION);
     assert.equal(DM_CHARACTERS_SNAPSHOT_VERSION, 55);
     assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
     assert.equal(runMigrations(hit, 73, 74, opMigrations), hit);
@@ -2531,5 +2531,23 @@ describe("op version 74 and snapshot 55, characters that are the DM's own", () =
   test("a build at 73 refuses an op from this one by number, and a build at 54 a v55 snapshot", () => {
     assert.throws(() => runMigrations(hit, 74, 73, opMigrations), /cannot migrate from version 74 down to 73/);
     assert.throws(() => runMigrations(room(), 55, 54, snapshotMigrations), /down/);
+  });
+});
+
+describe("op version 75, an author fixes a chat message (CHAT_EDIT_OP_VERSION)", () => {
+  const edit = { t: "log.revise", id: "12:0", kind: "whisper", to: ["p2"], text: "fixed" };
+  const chat = { t: "log.chat", text: "hi" };
+
+  test("is an identity step at 75", () => {
+    assert.equal(CHAT_EDIT_OP_VERSION, 75);
+    assert.equal(OP_VERSION, CHAT_EDIT_OP_VERSION);
+    for (const op of [edit, chat]) {
+      assert.equal(runMigrations(op, 74, 75, opMigrations), op);
+      assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    }
+  });
+
+  test("a build at 74 refuses every op from this one by number, plain chat included", () => {
+    for (const op of [edit, chat]) assert.throws(() => runMigrations(op, 75, 74, opMigrations), /cannot migrate from version 75 down to 74/);
   });
 });

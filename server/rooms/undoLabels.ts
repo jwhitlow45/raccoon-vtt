@@ -411,6 +411,8 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
     case "log.chat":
     case "log.whisper":
       return "sending a message";
+    case "log.revise":
+      return "editing a message";
     case "handout.show":
       return `showing ${the("handout", op.handout.title)}`;
     case "handout.close":

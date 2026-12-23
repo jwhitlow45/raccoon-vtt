@@ -1,3 +1,4 @@
+import { EDIT_GONE, EDIT_TOO_MANY, EDIT_TOO_OLD, EDITS_MAX, editsOf, inEditWindow, messageToEdit, newestWords } from "../chatEdits.ts";
 import { keys, parseKey, readEntity, revOf, type EntityKey, type ParsedKey } from "../keys.ts";
 import { meetsNumbers, oldSrdIdGuards, playerLimitsOps, walksEndWithTurn, withOldSrdIds } from "../migrate.ts";
 import { CHANGED_SINCE, MOVE_PLAYERS_FIRST_BACK } from "../permissions.ts";
@@ -14,7 +15,7 @@ import { ON_ITS_TURN_NOW, actsOnCharacterTurn, rowsForSharedCompanions, syncOwne
 import { rowLeadsMounts } from "./encounter.ts";
 import { writeHpUndoLine } from "./hpUndo.ts";
 import { forgetExplored } from "./map.ts";
-import { gone, guardHash, invalid, type Tx } from "./tx.ts";
+import { gone, guardHash, invalid, Refuse, type Tx } from "./tx.ts";
 import { keepNumbering } from "./numbering.ts";
 import { prepareSaveOutcomeRestore, pruneSaveOutcomes, writeSaveOutcome } from "./saveOutcomes.ts";
 import { playingAsRefusal, playingOf } from "./sound.ts";
@@ -29,6 +30,26 @@ export function logChat(tx: Tx, op: OpOf<"log.chat">): void {
 export function logWhisper(tx: Tx, op: OpOf<"log.whisper">): void {
   for (const id of op.to) if (!ownEntry(tx.state.members, id)) throw gone("member");
   tx.addLog({ kind: "whisper", from: tx.actor.memberId, to: op.to, text: op.text });
+}
+
+/**
+ * New words for the actor's own message, as a line of their own
+ * (shared/chatEdits.ts). The newest words saved again write nothing and are
+ * taken before the limits are read, so a second device's same fix, or a
+ * Save sent again after a lost answer, never fails.
+ *
+ * The line's kind, sender and recipients are the stored message's, never
+ * the op's and never worked out again: a member who left is still named and
+ * reads nothing, and a DM who joined since is not added.
+ */
+export function logRevise(tx: Tx, op: OpOf<"log.revise">): void {
+  const { log } = tx.state;
+  const message = messageToEdit(tx.state, tx.actor, op);
+  if (!message) throw new Refuse("gone", EDIT_GONE);
+  if (op.text === newestWords(log, message)) return;
+  if (!inEditWindow(message.at, Date.parse(tx.env.at))) throw invalid(EDIT_TOO_OLD);
+  if (editsOf(log, message).length >= EDITS_MAX) throw invalid(EDIT_TOO_MANY);
+  tx.addLog({ kind: message.kind, from: message.from, ...(message.to ? { to: message.to } : {}), text: op.text, revises: message.id });
 }
 
 /**

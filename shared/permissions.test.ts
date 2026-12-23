@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uuidv7 } from "./ids.ts";
-import type { LogEntry, MoveAnyToken, RoomState } from "./model.ts";
+import type { LogEntry, MoveAnyToken, RoomState, Viewer } from "./model.ts";
 import { canApply, MOVE_PLAYERS_FIRST, movesAnyToken, NO_ROOM_TO_GROW_BACK, PLAYED_WITH_OTHERS, WALL_IN_THE_WAY, WALL_IN_THE_WAY_BACK, type AssetKind, type PermissionDeps } from "./permissions.ts";
 import { projectState } from "./project.ts";
 import { clientOpSchema, isPoseOp, isResizeOp, onPlayerUndoStack, type Op, type OpOf, type RestoreEntry } from "./protocol.ts";
 import { NO_ROOM_TO_GROW, OWNER_SIZES, RESIZE_KEEPS_PLACE, resizeSpot } from "./rules/resize.ts";
-import { DM, P1, P2, actor, apply, blockOf, character, customMonster, drawing, entry, imageRef, reveal, room, template, token } from "./testutil.ts";
+import { AT, DM, P1, P2, actor, apply, blockOf, character, customMonster, drawing, entry, imageRef, reveal, room, template, token } from "./testutil.ts";
 
 const undoCommand = { t: "undo" as const, head: uuidv7() };
 
@@ -164,6 +164,32 @@ describe("player role rules", () => {
     // Taking an HP change back from the log is the DM's.
     assert.equal(code({ t: "undo", log: "4:0" }), "forbidden");
     assert.equal(code({ t: "undo", log: "4:0" }, DM), "ok");
+  });
+
+  test("only its author edits a message, and every other id reads the same for a player and a DM", () => {
+    const state = setup();
+    const line = (id: string, kind: "chat" | "whisper", from: string, to?: string[]): LogEntry => ({ id, at: AT, kind, from, text: "hi", ...(to ? { to } : {}) });
+    state.log = [
+      line("1:0", "chat", "p1"),
+      line("2:0", "whisper", "p1", ["p2"]),
+      line("3:0", "whisper", "p2", ["p1"]),
+      line("4:0", "whisper", "p2", ["dm1"]),
+      line("5:0", "chat", "p2"),
+      { ...line("6:0", "chat", "p1"), revises: "1:0" },
+      line("7:0", "chat", "p1", ["p2"]),
+      line("8:900000", "chat", "p1"),
+      line("9:0", "chat", "dm1"),
+      line("10:0", "whisper", "dm1", ["p1"]),
+    ];
+    const ask = (who: Viewer, id: string, to?: string[]) => canApply({ t: "log.revise", id, text: "hello", ...(to ? { kind: "whisper", to } : { kind: "chat" }) }, who, state, deps);
+    const GONE = { ok: false, code: "gone", message: "message is not here" };
+    const own: [Viewer, string, string[]?][] = [[P1, "1:0"], [P1, "2:0", ["p2"]], [DM, "9:0"], [DM, "10:0", ["p1"]], [P2, "3:0", ["p1"]], [P2, "5:0"]];
+    for (const [who, id, to] of own) assert.deepEqual(ask(who, id, to), { ok: true }, `${who.memberId} on ${id}`);
+    const mine = new Set(own.map(([who, id, to]) => `${who.memberId} ${id} ${to ?? ""}`));
+    for (const who of [P1, P2, DM]) for (const id of [...state.log.map((e) => e.id), "99:0", "01:0"]) for (const to of [undefined, ["p1"], ["p2"], ["dm1"], ["p1", "p2"]]) {
+      if (mine.has(`${who.memberId} ${id} ${to ?? ""}`) || (who === P2 && id === "4:0" && to?.join() === "dm1")) continue;
+      assert.deepEqual(ask(who, id, to), GONE, `${who.memberId} on ${id} to ${to ?? "all"}`);
+    }
   });
 
   test("behind a blackout an op on the table answers as if nothing were there, a fight or the scene alike", () => {

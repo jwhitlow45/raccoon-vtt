@@ -533,6 +533,9 @@ export function opReads(op: Op, state: RoomState): Reads {
       return of([]);
     case "log.whisper":
       return of(op.to.map((id) => ({ key: keys.member(id) })));
+    // An edit waits for the server: a line this device predicted borrows an id the server may give another line (shared/chatEdits.ts).
+    case "log.revise":
+      return NEVER;
     case "handout.show":
       return of([]);
     case "handout.close":

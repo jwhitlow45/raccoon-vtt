@@ -2991,6 +2991,16 @@ const stateClientOps = [
   op("sound.stopAll", {}),
   op("log.chat", { text: longText.min(1) }),
   op("log.whisper", { to: z.array(id).min(1).max(MAX_OWNERS), text: longText.min(1) }),
+  /**
+   * New words for a message its author sent (shared/chatEdits.ts). `kind`
+   * and a whisper's `to` are the message's own as the author's page shows
+   * them. They are only compared with the stored message, never written, so
+   * a page that names the wrong line can make an edit fail and never send
+   * its words to anyone new (D-261222-037).
+   */
+  op("log.revise", { id: logId, kind: z.enum(["chat", "whisper"]), to: z.array(id).min(1).max(MAX_OWNERS).optional(), text: longText.min(1) }).refine((o) => (o.kind === "whisper") === (o.to !== undefined), {
+    message: "an edit names a whisper's recipients, and none for a chat",
+  }),
   op("handout.show", { handout: handoutInput }),
   op("handout.close", { handoutId: id }),
   /**
@@ -4420,6 +4430,7 @@ export const ID_RULES: { readonly [T in OpType]: IdRule<T> } = {
   "sound.stopAll": "none",
   "log.chat": "none",
   "log.whisper": "none",
+  "log.revise": "none",
   "handout.show": { minted: (op) => [op.handout.id] },
   "handout.close": "none",
   "handoutDoc.create": { minted: (op) => [op.doc.id] },
@@ -4644,6 +4655,7 @@ export const NEW_ID_PATHS: { readonly [T in OpType]: NewIdRule<T> } = {
   "sound.stopAll": "none",
   "log.chat": "none",
   "log.whisper": "none",
+  "log.revise": "none",
   "handout.show": "none",
   "handout.close": "none",
   "handoutDoc.create": "none",

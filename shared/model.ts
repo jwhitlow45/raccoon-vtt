@@ -3378,6 +3378,12 @@ export type LogEntry = {
   /** A whisper's recipients, or the one reader of a party line's copy (shared/logRings.ts). */
   to?: MemberId[];
   text?: string;
+  /**
+   * An edit's: the id of the message whose words this line replaces, by its
+   * author, for its first audience. The message's own line never changes
+   * (shared/chatEdits.ts).
+   */
+  revises?: string;
   data?: LogEvent;
   /** The readers of each part of a shared event line that not every player could read when it was written. The DM's alone. */
   parts?: LineParts;

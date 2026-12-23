@@ -30,6 +30,7 @@ describe("every op type and the far line", () => {
       { t: "actor.effect.add", target: { tokenId: "t" }, effect: { id: "e", key: "blessed" } },
       { t: "log.chat", text: "hi" },
       { t: "log.whisper", to: ["p1"], text: "hi" },
+      { t: "log.revise", id: "4:0", kind: "chat", text: "hello" },
       { t: "roll.answer", rollId: "r", target: { tokenId: "t" }, total: 12, tag: "x" },
       { t: "token.deleteMany", tokenIds: ["t"] },
       { t: "scene.delete", sceneId: "s1" },

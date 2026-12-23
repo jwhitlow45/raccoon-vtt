@@ -91,7 +91,7 @@ import { noticeStep } from "./reducer/trapNotice.ts";
 import { arrivalStep, planBefore, trapSpring, trapStep, type TrapWrites } from "./reducer/trapStep.ts";
 import { sysDice } from "./reducer/dice.ts";
 import { actorPrompt, actorUse } from "./reducer/uses.ts";
-import { handoutClose, handoutDocCreate, handoutDocDelete, handoutShow, logChat, logWhisper, restore } from "./reducer/misc.ts";
+import { handoutClose, handoutDocCreate, handoutDocDelete, handoutShow, logChat, logRevise, logWhisper, restore } from "./reducer/misc.ts";
 import { sysMeet } from "./reducer/numbering.ts";
 import { sceneSetPhase } from "./reducer/phases.ts";
 import { monsterCreate, monsterDelete, monsterSetSrdImage, monsterUpdate } from "./reducer/monsters.ts";
@@ -630,6 +630,8 @@ function dispatch(tx: Tx, op: Op): void {
       return logChat(tx, op);
     case "log.whisper":
       return logWhisper(tx, op);
+    case "log.revise":
+      return logRevise(tx, op);
     case "handout.show":
       return handoutShow(tx, op);
     case "handout.close":

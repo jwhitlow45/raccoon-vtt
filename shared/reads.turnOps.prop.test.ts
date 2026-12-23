@@ -84,6 +84,7 @@ const MADE: Partial<Record<Op["t"], (r: () => number, state: RoomState) => Op>> 
   "clock.set": (r) => ({ t: "clock.set", at: int(r, 0, 100_000) }),
   "clock.advance": (r) => ({ t: "clock.advance", by: int(r, 1, 3_600) }),
   "handout.close": (r, state) => ({ t: "handout.close", handoutId: pick(r, [...Object.keys(state.handouts), "missing"]) }),
+  "log.revise": (r, state) => ({ t: "log.revise", id: pick(r, [...state.log.map((entry) => entry.id), "1:0"]), kind: "chat", text: "Fixed." }),
 };
 
 /**

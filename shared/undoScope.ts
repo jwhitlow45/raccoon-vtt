@@ -140,6 +140,7 @@ export const UNDO_SCOPE_BY_OP = {
   "sound.stopAll": "none",
   "log.chat": "none",
   "log.whisper": "none",
+  "log.revise": "none",
   "handout.show": "play",
   "handout.close": "play",
   "handoutDoc.create": "setup",
