@@ -1,8 +1,9 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import type { RoomState } from "#shared/model.ts";
+import type { RoomState, Scene } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { character, room, scene, token } from "#shared/testutil.ts";
 import { FakeClock } from "../../state/testing.ts";
@@ -14,7 +15,22 @@ import { words, type Drawn } from "../party/table.testutil.ts";
 import { placementSlot } from "../tokens/placement.ts";
 import { arrivalRoomSlot, arrivalSlot, movePressed, sceneMade } from "./arrival.ts";
 
-const { createElement } = await import("react");
+// Server rendering runs no effects, so the notice's own are caught as they render and run by the test, as React runs them after a commit.
+const captureKey = Symbol.for("arrival-notice-effects");
+let effects: (() => void)[] = [];
+(globalThis as Record<symbol, unknown>)[captureKey] = (run: () => void) => void effects.push(run);
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context);
+    if (!url.endsWith("/scenes/ArrivalNotice.tsx")) return result;
+    const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
+    const replaced = source.replaceAll(/\buseEffect\(/g, 'globalThis[Symbol.for("arrival-notice-effects")](');
+    assert.ok(replaced !== source, "the notice has effects to catch");
+    return { ...result, source: replaced };
+  },
+});
+
+const { createElement, useState } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ArrivalBox, ArrivalNotice, keepArrival } = await import("./ArrivalNotice.tsx");
 
@@ -41,13 +57,28 @@ function table(over: (s: RoomState) => void = () => {}): RoomState {
   return state;
 }
 
-function draw(view: RoomState, scope = new RoomScope()) {
+/** The words the scope's announcer says, on a clock the test moves. */
+function hear(scope: RoomScope): () => string[] {
+  const clock = new FakeClock();
+  const announcer = new Announcer(clock);
+  const said: string[] = [];
+  announcer.listen("room", (s) => said.push(s.text));
+  const get = scope.get.bind(scope);
+  scope.get = ((slot: unknown) => (slot === announcerSlot ? announcer : get(slot as never))) as typeof scope.get;
+  return () => {
+    clock.advance(TOGETHER_MS);
+    return said;
+  };
+}
+
+function draw(first: RoomState, scope = new RoomScope(), sceneId: string | null = "crypt") {
   // A drawing on the server reads a store's first state, where the page reads its state now.
   const records = scope.get(arrivalSlot);
   records.getInitialState = records.getState;
   const calls: string[] = [];
   const sent: { op: ClientOp; quiet: boolean | undefined; onAnswer: OnAnswer | undefined }[] = [];
-  const store = createStore(() => ({ view, confirmed: view, sceneId: "crypt", you: { memberId: "dm1", role: "dm" }, roomId: "r1", pending: [], local: { selectedIds: [], tool: "select" } }));
+  const store = createStore(() => ({ view: first, confirmed: first, sceneId, you: { memberId: "dm1", role: "dm" }, roomId: "r1", pending: [], local: { selectedIds: [], tool: "select" } }));
+  store.getInitialState = store.getState;
   const note = (name: string) => (...args: unknown[]) => void calls.push([name, ...args].join(" "));
   const room_ = {
     store,
@@ -58,7 +89,7 @@ function draw(view: RoomState, scope = new RoomScope()) {
   const inRoom = (child: ReturnType<typeof createElement>) =>
     renderToStaticMarkup(createElement(RoomScopeProvider, { scope, children: createElement(RoomProvider, { ...(room_ as unknown as Parameters<typeof RoomProvider>[0]), children: child }) }));
   /** The buttons as drawn, pressed by their props as a tap would. */
-  const buttons = () => {
+  const found = (tree: unknown) => {
     const out: Drawn[] = [];
     const walk = (node: unknown): void => {
       if (Array.isArray(node)) return node.forEach(walk);
@@ -70,20 +101,47 @@ function draw(view: RoomState, scope = new RoomScope()) {
       walk(el.props.children);
       walk(el.props.action);
     };
-    inRoom(
-      createElement(function Probe() {
-        walk(ArrivalNotice());
-        return null;
-      }),
-    );
+    walk(tree);
     return out;
   };
-  const press = (label: string, detail = 1) => {
-    const button = buttons().find((b) => b.props.children === label);
+  const tap = (drawn: readonly Drawn[], label: string, detail = 1) => {
+    const button = drawn.find((b) => b.props.children === label);
     assert.ok(button, `${label} is drawn`);
     (button.props.onClick as (e: unknown) => void)({ detail });
   };
-  return { scope, calls, sent, press, buttons, html: () => inRoom(createElement(ArrivalNotice)) };
+  const buttons = () => {
+    let out: Drawn[] = [];
+    effects = [];
+    inRoom(
+      createElement(function Probe() {
+        out = found(ArrivalNotice());
+        return null;
+      }),
+    );
+    for (const run of effects) run();
+    return out;
+  };
+  const press = (label: string, detail = 1) => tap(buttons(), label, detail);
+  /** The notice after some steps, a button's words or a change of the room, each on what the one before it left. A state set while it draws draws it again, so what a press asked still stands. */
+  const after = (...steps: readonly (string | (() => void))[]) => {
+    const left = [...steps];
+    return words(
+      inRoom(
+        createElement(function Stepped() {
+          const [n, again] = useState(0);
+          const tree = ArrivalNotice();
+          const step = left.shift();
+          if (step !== undefined) {
+            if (typeof step === "string") tap(found(tree), step);
+            else step();
+            again(n + 1);
+          }
+          return tree;
+        }),
+      ),
+    );
+  };
+  return { scope, calls, sent, press, after, buttons, store, html: () => inRoom(createElement(ArrivalNotice)) };
 }
 
 describe("the notice after a scene is made", () => {
@@ -141,6 +199,54 @@ describe("the notice after a scene is made", () => {
     assert.ok(d.scope.get(arrivalSlot).getState().made, "the notice stands");
   });
 
+  describe("on an upper floor of the scene", () => {
+    /** Crypt with a loft above it, the DM on the loft. */
+    const lofty = (ground: Partial<Scene>, loft: Partial<Scene>) =>
+      table((s) => {
+        s.scenes.crypt = scene("crypt", { name: "Crypt level 1", floor: { of: "crypt", level: 0, name: "Ground floor" }, ...ground });
+        s.scenes.loft = scene("loft", { name: "Crypt level 1", floor: { of: "crypt", level: 1, name: "Loft", height: 10 }, ...loft });
+      });
+
+    test("Move sends the players to that floor", () => {
+      const d = draw(lofty({}, { fogEnabled: true }), undefined, "loft");
+      keepArrival(d.scope, d.store as never, { notify: () => {} });
+      sceneMade(d.scope, "crypt");
+      assert.match(words(d.html()), /^Only you see Crypt level 1\. /);
+      d.press("Move players here");
+      assert.deepEqual(d.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "loft" }], "at once, though the ground floor would ask");
+      assert.deepEqual(d.scope.get(arrivalSlot).getState().out.map((m) => m.sceneId), ["crypt"], "recorded by the scene");
+    });
+
+    test("it asks about that floor, as one on screen", () => {
+      const scope = new RoomScope();
+      const said = hear(scope);
+      const d = draw(lofty({ fogEnabled: true }, { fogEnabled: true, vision: { on: true, light: "dark" } }), scope, "loft");
+      keepArrival(scope, d.store as never, { notify: () => {} });
+      sceneMade(scope, "crypt");
+      d.press("Move players here");
+      assert.equal(d.sent.length, 0);
+      assert.match(said().join(), /No party creature on this scene can see\. Players will see only what they explored before\.$/);
+    });
+
+    test("another floor shown takes the question with it, and asks its own at its own press", () => {
+      const make = () => {
+        const d = draw(lofty({}, { fogEnabled: true, vision: { on: true, light: "dark" } }), undefined, "loft");
+        sceneMade(d.scope, "crypt");
+        return { ...d, look: (sceneId: string) => () => d.store.setState({ sceneId }) };
+      };
+      const ground = /^Fog is off here, so players will see the whole scene\.CancelMove players anyway$/;
+      const asks = make();
+      assert.match(asks.after("Move players here"), /^No party creature on this scene can see\. .*CancelMove players anyway$/);
+      const other = make();
+      assert.match(other.after("Move players here", other.look("crypt")), /^Only you see Crypt level 1\..*Move players hereNot now$/);
+      const own = make();
+      assert.match(own.after("Move players here", own.look("crypt"), "Move players here"), ground);
+      const sure = make();
+      sure.after("Move players here", "Move players anyway");
+      assert.deepEqual(sure.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "loft" }]);
+    });
+  });
+
   test("a refusal once the notice is over is a toast", async () => {
     const d = draw(table());
     sceneMade(d.scope, "crypt");
@@ -168,7 +274,7 @@ describe("the notice as its move goes", () => {
   const box = (over: Partial<Box> = {}, busy = false) =>
     renderToStaticMarkup(
       createElement(ArrivalBox, {
-        shown: { t: "made", scene: table().scenes.crypt!, playersOn: "Battle mat", blackout: false, busy },
+        shown: { t: "made", scene: table().scenes.crypt!, floor: table().scenes.crypt!, playersOn: "Battle mat", blackout: false, busy },
         question: null,
         refused: null,
         moving: false,
@@ -230,12 +336,7 @@ describe("the record kept in step with the DM's room", () => {
   type Held = { view: RoomState; confirmed: RoomState; sceneId: string | null; toasts?: number };
   const kept = (first: RoomState, sceneId = "crypt") => {
     const scope = new RoomScope();
-    const clock = new FakeClock();
-    const announcer = new Announcer(clock);
-    const said: string[] = [];
-    announcer.listen("room", (s) => said.push(s.text));
-    const get = scope.get.bind(scope);
-    scope.get = ((slot: unknown) => (slot === announcerSlot ? announcer : get(slot as never))) as typeof scope.get;
+    const said = hear(scope);
     const toasts: string[] = [];
     const store = createStore<Held>(() => ({ view: first, confirmed: first, sceneId }));
     let listening = 0;
@@ -255,10 +356,7 @@ describe("the record kept in step with the DM's room", () => {
       end,
       listening: () => listening,
       record: () => scope.get(arrivalSlot).getState(),
-      said: () => {
-        clock.advance(TOGETHER_MS);
-        return said;
-      },
+      said,
     };
   };
   const placed = (s: RoomState) => {
@@ -304,6 +402,23 @@ describe("the record kept in step with the DM's room", () => {
     assert.deepEqual(d.toasts, []);
   });
 
+  test("players who went on before it was said are not said to be there, and once where they came back", () => {
+    const run = (...moves: readonly string[]) => {
+      const d = kept(table(placed));
+      sceneMade(d.scope, "crypt");
+      for (const to of moves) {
+        const arrived = movePressed(d.scope, to);
+        const now = table((s) => (placed(s), void (s.meta = { ...s.meta, playerSceneId: to })));
+        d.store.setState({ view: now, confirmed: now });
+        arrived(true);
+      }
+      return d.said();
+    };
+    assert.deepEqual(run("crypt"), ["Players are on Crypt level 1."]);
+    assert.deepEqual(run("crypt", "mat"), []);
+    assert.deepEqual(run("crypt", "mat", "crypt"), ["Players are on Crypt level 1."]);
+  });
+
   test("companions left behind make it a toast", () => {
     const wolf = (s: RoomState) => {
       placed(s);
@@ -325,5 +440,89 @@ describe("the record kept in step with the DM's room", () => {
     assert.deepEqual([d.scope.get(arrivalRoomSlot).room, d.listening()], [null, 0]);
     d.store.setState({ sceneId: "mat" });
     assert.ok(d.record().made);
+  });
+});
+
+describe("what the notice says aloud, a moment after it shows", () => {
+  const warns = (s: RoomState) => void (s.scenes.crypt = scene("crypt", { name: "Crypt level 1" }));
+  const ASKS = "Fog is off here, so players will see the whole scene.";
+  const LINE = "Only you see Crypt level 1. Players are on Battle mat.";
+  const REFUSED = { code: "gone", message: "scene is not here", text: "Not saved. Scene is not here." } as const;
+
+  /** The notice drawn over a room that changes, its effects run. */
+  function live(over?: (s: RoomState) => void) {
+    const scope = new RoomScope();
+    const said = hear(scope);
+    const d = draw(table(over), scope);
+    keepArrival(scope, d.store as never, { notify: () => {} });
+    sceneMade(scope, "crypt");
+    d.buttons();
+    return { ...d, said, room: (next: (s: RoomState) => void) => d.store.setState({ view: table(next), confirmed: table(next) }) };
+  }
+  const settled = () => new Promise((r) => setTimeout(r, 0));
+
+  test("the line as it reads by then, and nothing once the notice is gone", () => {
+    assert.deepEqual(live().said(), [LINE]);
+
+    const renamed = live();
+    renamed.room((s) => (s.scenes.mat = scene("mat", { name: "Road" })));
+    assert.deepEqual(renamed.said(), ["Only you see Crypt level 1. Players are on Road."]);
+
+    const answered = live();
+    answered.press("Not now");
+    assert.deepEqual(answered.said(), []);
+
+    const left = live();
+    left.store.setState({ sceneId: "mat" });
+    assert.deepEqual(left.said(), []);
+  });
+
+  test("the question, while the notice asks it", () => {
+    const asks = live(warns);
+    asks.said();
+    asks.press("Move players here");
+    assert.deepEqual(asks.said(), [LINE, ASKS]);
+
+    const moot = live(warns);
+    moot.said();
+    moot.press("Move players here");
+    moot.room(() => {});
+    assert.deepEqual(moot.said(), [LINE], "the fog came on, so there is nothing to ask");
+
+    const gone = live(warns);
+    gone.said();
+    gone.press("Move players here");
+    gone.store.setState({ sceneId: "mat" });
+    assert.deepEqual(gone.said(), [LINE]);
+
+    const cancelled = live(warns);
+    cancelled.said();
+    cancelled.after("Move players here", "Cancel");
+    assert.deepEqual(cancelled.said(), [LINE]);
+
+    const floors = live((s) => {
+      s.scenes.crypt = scene("crypt", { name: "Crypt level 1", floor: { of: "crypt", level: 0, name: "Ground floor" } });
+      s.scenes.loft = scene("loft", { name: "Crypt level 1", floor: { of: "crypt", level: 1, name: "Loft", height: 10 } });
+    });
+    floors.said();
+    floors.press("Move players here");
+    floors.store.setState({ sceneId: "loft" });
+    assert.deepEqual(floors.said(), [LINE], "the loft would ask the same, and was not asked");
+  });
+
+  test("a refusal, while it stands in the notice", async () => {
+    const refuse = async (then?: (d: ReturnType<typeof live>) => void) => {
+      const d = live();
+      d.said();
+      d.press("Move players here");
+      d.sent[0]!.onAnswer!("refused", REFUSED);
+      await settled();
+      assert.deepEqual(d.calls, [], "in the notice, not a toast");
+      then?.(d);
+      return d.said().slice(1);
+    };
+    assert.match((await refuse()).join(), /^Players not moved\./);
+    assert.deepEqual(await refuse((d) => d.press("Not now")), []);
+    assert.deepEqual(await refuse((d) => d.press("Move players here")), [], "pressed again, it has left the notice");
   });
 });

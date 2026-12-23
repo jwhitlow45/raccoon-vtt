@@ -14,6 +14,7 @@ import { routeSlot, type RouteRequest } from "../search/route.ts";
 import type { ToolContext } from "../tools.ts";
 import {
   arrivalLine,
+  arrivalNow,
   arrivalRoomChanged,
   arrivalRoomSlot,
   arrivalShown,
@@ -65,7 +66,7 @@ function table(over: (s: RoomState) => void = () => {}): RoomState {
 function dm(view: RoomState, sceneId: string | null = "mat") {
   const scope = new RoomScope();
   const s = { view, sceneId, players: view.meta.playerSceneId };
-  const lines: { gen: number; text: string; toast: boolean }[] = [];
+  const lines: { gen: number; text: string; toast: boolean; read(): string | null }[] = [];
   scope.get(arrivalRoomSlot).room = {
     read: () => ({ view: s.view as never, sceneId: s.sceneId, confirmed: { ...s.view, meta: { ...s.view.meta, playerSceneId: s.players } } as never }),
     settled: (line) => lines.push(line),
@@ -102,6 +103,31 @@ describe("a scene this device made", () => {
     floors.change({ sceneId: "g" });
     floors.change({ sceneId: "a" });
     assert.equal(said(floors.shown()), "Only you see Tower. Players are on Camp.");
+  });
+
+  test("a move from it starts the players on the floor on screen, while the line names the scene", () => {
+    const d = dm(tower((s) => (s.meta = { ...s.meta, playerSceneId: "camp" })), "camp");
+    d.make("g");
+    for (const floor of ["g", "a", "g"]) {
+      d.change({ sceneId: floor });
+      const shown = d.shown();
+      assert.ok(shown?.t === "made");
+      assert.deepEqual([shown.scene.id, shown.floor.id], ["g", floor]);
+    }
+  });
+
+  test("the notice as the room stands now is read by its occurrence, and is gone with the Room", () => {
+    const d = dm(table());
+    assert.equal(arrivalNow(d.scope, 0), null);
+    d.make("crypt");
+    const { gen } = d.record().made!;
+    assert.equal(arrivalNow(d.scope, gen), null, "not on screen yet");
+    d.change({ sceneId: "crypt" });
+    d.s.view = table((s) => (s.scenes.mat = scene("mat", { name: "Road" })));
+    assert.equal(said(arrivalNow(d.scope, gen)), "Only you see Crypt level 1. Players are on Road.");
+    assert.equal(arrivalNow(d.scope, gen + 1), null);
+    d.scope.get(arrivalRoomSlot).room = null;
+    assert.equal(arrivalNow(d.scope, gen), null);
   });
 
   test("says so where the players have no map, and that a blackout stays", () => {
@@ -224,6 +250,16 @@ describe("a press that moves the players", () => {
     d.change();
     assert.equal(d.shown(), null);
     assert.deepEqual(d.lines.map((l) => [l.text, l.toast]), [["Players are on Crypt level 1.", false]]);
+
+    const [line] = d.lines;
+    assert.equal(line!.read(), "Players are on Crypt level 1.");
+    d.s.view = table((s) => (everyone(s), void (s.scenes.crypt = scene("crypt", { name: "Vault" }))));
+    assert.equal(line!.read(), "Players are on Vault.", "said by the name it has as it is said");
+    d.s.players = "mat";
+    assert.equal(line!.read(), null, "they have gone on");
+    d.s.players = "crypt";
+    d.s.view = table((s) => delete s.scenes.crypt);
+    assert.equal(line!.read(), null, "the scene is deleted");
   });
 
   test("placing the last of them says nothing more, since the notice was up", () => {
@@ -316,7 +352,7 @@ describe("companions left behind", () => {
     const view = table((s) => {
       s.tokens = { w: wolf("w", "mat"), h: wolf("h", "mat", { kind: "object", name: "Spiritual Weapon" }), g: token("g", { sceneId: "mat", companion: { of: "guard", turn: "own" } }), far: wolf("far", "camp") };
     });
-    assert.deepEqual(companionsHere(view, "mat", "mat"), { on: "Battle mat", names: [{ character: "Thistle", companion: "Wolf" }] });
+    assert.deepEqual(companionsHere(view, "mat", "mat"), { on: "mat", names: [{ character: "thistle", companion: "Wolf" }] });
     assert.equal(companionsHere(view, "camp", "mat"), null, "from a third scene this device cannot tell");
     assert.equal(companionsHere(view, "mat", null), null);
     assert.equal(companionsHere(table(), "mat", "mat"), null, "none, so no sentence");
@@ -324,7 +360,7 @@ describe("companions left behind", () => {
 
   test("are named from any floor of the players' scene", () => {
     const view = tower((s) => (s.tokens = { w: wolf("w", "a", { companion: { of: "bree", turn: "shared" } }) }));
-    assert.deepEqual(companionsHere(view, "g", "g"), { on: "Tower", names: [{ character: "Bree", companion: "Wolf" }] });
+    for (const start of ["g", "a"]) assert.deepEqual(companionsHere(view, "g", start), { on: "g", names: [{ character: "bree", companion: "Wolf" }] }, "by its main floor, wherever the players started");
   });
 
   test("follow the notice from the scene made, less one that came too", () => {
@@ -339,6 +375,24 @@ describe("companions left behind", () => {
     d.s.view = table((s) => (s.tokens = { o: wolf("o", "crypt", { name: "Owl", companion: { of: "bree", turn: "shared" } }) }));
     d.change();
     assert.equal(said(d.shown()), "Players are on Crypt level 1. Thistle, Bree and Pip have no token here. Thistle's companion Wolf stays on Battle mat.");
+  });
+
+  test("are read by the names they have now, and not at all once the scene or the character is gone", () => {
+    const d = dm(table((s) => (s.tokens = { w: wolf("w", "mat") })));
+    openMadeScene(d.scope, { switchScene: () => void (d.s.view = table()) }, "crypt");
+    d.change({ sceneId: "crypt" });
+    const answer = movePressed(d.scope, "crypt");
+    d.change({ players: "crypt" });
+    answer(true);
+    const rest = (over: (s: RoomState) => void) => {
+      d.change({ view: table(over) });
+      return said(d.shown())!.replace(/^.* no token here\./, "");
+    };
+    assert.equal(rest(() => {}), " Thistle's companion Wolf stays on Battle mat.");
+    assert.equal(rest((s) => (s.scenes.mat = scene("mat", { name: "Road" }))), " Thistle's companion Wolf stays on Road.");
+    assert.equal(rest((s) => (s.characters.thistle = character("thistle", { name: "Thorn", ownerIds: ["p1"] }))), " Thorn's companion Wolf stays on Battle mat.");
+    assert.equal(rest((s) => delete s.scenes.mat), "");
+    assert.equal(rest((s) => delete s.characters.thistle), "");
   });
 
   test("with nobody missing, are the toast", () => {
@@ -636,7 +690,7 @@ function session(seed: number, seen: Map<string, number>): void {
     noticeMove() {
       const shown = d.shown();
       if (shown?.t !== "made" || shown.busy) return;
-      press(shown.scene.id);
+      press(shown.floor.id);
       waiting = { gen: d.record().gen, sceneId: shown.scene.id };
       mark("pressed in the notice");
     },
@@ -716,6 +770,7 @@ function session(seed: number, seen: Map<string, number>): void {
       assert.equal(finished.has(shown.scene.id), false, "I9: over for good");
       const out = moves.some((m) => m.sceneId === shown.scene.id);
       if (shown.t === "made") {
+        assert.equal(shown.floor.id, d.s.sceneId, "a move starts the players on the floor on screen");
         assert.ok(main(d.s.players) !== shown.scene.id || out, "I2: the players are elsewhere, or a move to it is out");
         if (shown.busy) assert.ok(out, "I8: busy only with a move of this device out");
       } else {

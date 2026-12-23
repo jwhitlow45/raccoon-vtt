@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useStore, type StoreApi } from "zustand";
+import { sightOf } from "#shared/keys.ts";
 import type { Character, Scene } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { useDelayed } from "../../components/Loading.tsx";
@@ -19,13 +20,25 @@ import { usePreview } from "../dm/previewContext.ts";
 import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { howStarted } from "../placing/start.ts";
 import { focusOnceDrawn, startPlacing } from "../tokens/placement.ts";
-import { arrivalLine, arrivalRoomChanged, arrivalRoomSlot, arrivalShown, arrivalSlot, arrivalWords, dismissArrival, partyPending, placeLabel, type ArrivalShown } from "./arrival.ts";
-import { MOVING_PLAYERS } from "./movePlayers.ts";
+import { arrivalLine, arrivalNow, arrivalRoomChanged, arrivalRoomSlot, arrivalShown, arrivalSlot, arrivalWords, dismissArrival, partyPending, placeLabel, type ArrivalShown } from "./arrival.ts";
+import { moveQuestion, MOVING_PLAYERS } from "./movePlayers.ts";
 import { useMovePlayers } from "./useMovePlayers.ts";
 
-/** Says a line of the notice once, by what it is of: the count of its scene or press. */
-function sayOnce(scope: RoomScope, of: number, what: string, text: string): void {
-  scope.get(announcerSlot).say([{ key: `arrival:${of}:${what}`, text, channel: "room", kind: "notice" }]);
+/**
+ * Says a line of the notice once, by what it is of: the count of its scene
+ * or press. The announcer speaks a moment later, so `read` gives the line as
+ * it stands then, or null where the notice no longer says it.
+ */
+function sayOnce(scope: RoomScope, of: number, what: string, text: string, read: () => string | null): void {
+  scope.get(announcerSlot).say([{ key: `arrival:${of}:${what}`, text, channel: "room", kind: "notice", read }]);
+}
+
+/** What a move to the floor asks as the room stands now, or null once the notice of that occurrence no longer asks it. */
+function askedNow(scope: RoomScope, gen: number, floorId: string): string | null {
+  const s = scope.get(arrivalRoomSlot).room?.read();
+  const shown = arrivalNow(scope, gen);
+  if (!s?.view || shown?.t !== "made" || shown.busy || shown.floor.id !== floorId) return null;
+  return moveQuestion(shown.floor, { viewingId: s.sceneId, sight: sightOf(s.view) });
 }
 
 /**
@@ -37,9 +50,15 @@ function sayOnce(scope: RoomScope, of: number, what: string, text: string): void
  */
 export function keepArrival(scope: RoomScope, store: Pick<StoreApi<RoomView>, "getState" | "subscribe">, ui: Pick<RoomUi, "notify">): () => void {
   const slot = scope.get(arrivalRoomSlot);
+  /** The last arrival said, since players moved on and back within a moment are said to be there once. */
+  let last = 0;
   slot.room = {
     read: () => store.getState(),
-    settled: ({ gen, text, toast }) => (toast ? ui.notify(text) : sayOnce(scope, gen, "arrived", text)),
+    settled: ({ gen, text, toast, read }) => {
+      if (toast) return ui.notify(text);
+      last = gen;
+      sayOnce(scope, gen, "arrived", text, () => (last === gen ? read() : null));
+    },
   };
   arrivalRoomChanged(scope);
   const stop = store.subscribe((s, was) => {
@@ -84,10 +103,12 @@ export function ArrivalNotice() {
   const { width, height } = useLayoutSize();
   const slot = useModalSlot("quiet");
   const gen = current?.gen ?? 0;
-  /** The occurrence whose move asked its question, and the one whose move was refused, with the words. Neither outlives it. */
-  const [asked, setAsked] = useState<number | null>(null);
+  /** The occurrence whose move asked its question, with the floor it asked about, and the one whose move was refused, with the words. Neither outlives it. */
+  const [asked, setAsked] = useState<{ gen: number; floorId: string } | null>(null);
   const [refused, setRefused] = useState<{ gen: number; words: string } | null>(null);
   const questions = useRef(0);
+  /** Which question stands in the notice, set with the press and not as it draws, since the announcer may speak before it drew. */
+  const standing = useRef<string | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -100,16 +121,23 @@ export function ArrivalNotice() {
   const kind = shown?.t;
   const line = shown ? arrivalLine(shown) : "";
   useEffect(() => {
-    if (kind) sayOnce(scope, gen, kind, line);
+    if (!kind) return;
+    sayOnce(scope, gen, kind, line, () => {
+      const now = arrivalNow(scope, gen);
+      return now?.t === kind ? arrivalLine(now) : null;
+    });
   }, [scope, gen, kind, line]);
 
-  const move = (scene: Scene, sure: boolean) => {
+  const move = (floor: Scene, sure: boolean) => {
     setRefused(null);
-    const step = mover.move(scene, { quiet: true, confirmed: sure });
+    standing.current = null;
+    const step = mover.move(floor, { quiet: true, confirmed: sure });
     if (step.t === "ask") {
-      setAsked(gen);
+      setAsked({ gen, floorId: floor.id });
       questions.current += 1;
-      sayOnce(scope, gen, `asked:${questions.current}`, step.warning);
+      const what = `asked:${questions.current}`;
+      standing.current = what;
+      sayOnce(scope, gen, what, step.warning, () => (standing.current === what ? askedNow(scope, gen, floor.id) : null));
       return;
     }
     setAsked(null);
@@ -119,7 +147,11 @@ export function ArrivalNotice() {
       if (said.t !== "refused") return;
       if (!mounted.current || records.getState().made?.gen !== gen) return ui.notify(said.words, "error");
       setRefused({ gen, words: said.words });
-      sayOnce(scope, press, "refused", said.words);
+      sayOnce(scope, press, "refused", said.words, () => {
+        const now = arrivalNow(scope, gen);
+        // Pressed again, the notice waits for the new answer and the refusal has left it.
+        return now?.t === "made" && !now.busy ? said.words : null;
+      });
     });
   };
 
@@ -133,8 +165,8 @@ export function ArrivalNotice() {
   };
 
   if (!shown) return null;
-  // Asked anew at each render: a warning that no longer holds leaves nothing to confirm.
-  const question = shown.t === "made" && !shown.busy && asked === gen ? mover.question(shown.scene) : null;
+  // Asked anew at each render: a warning that no longer holds leaves nothing to confirm, and neither does another floor, whose own question was not asked yet.
+  const question = shown.t === "made" && !shown.busy && asked?.gen === gen && asked.floorId === shown.floor.id ? mover.question(shown.floor) : null;
   return inModal(
     <ArrivalBox
       shown={shown}
@@ -142,9 +174,13 @@ export function ArrivalNotice() {
       refused={refused?.gen === gen ? refused.words : null}
       moving={moving}
       compact={height < SHORT_LANDSCAPE_MAX}
-      onMove={(scene) => move(scene, question !== null)}
+      onMove={(floor) => move(floor, question !== null)}
       onPlace={place}
-      onLeave={() => (question === null ? dismissArrival(scope) : setAsked(null))}
+      onLeave={() => {
+        if (question === null) return dismissArrival(scope);
+        standing.current = null;
+        setAsked(null);
+      }}
     />,
     slot,
   );
@@ -167,7 +203,8 @@ export function ArrivalBox(props: {
   /** The move has been out past the shared indicator's delay. */
   moving: boolean;
   compact: boolean;
-  onMove(scene: Scene): void;
+  /** With the floor on screen, where the move starts the players. */
+  onMove(floor: Scene): void;
   onPlace(missing: readonly Character[], e: MouseEvent): void;
   /** Not now, or Cancel while it asks. */
   onLeave(): void;
@@ -205,7 +242,7 @@ export function ArrivalBox(props: {
       onClick={press((e) => {
         if (shown.t === "arrived") props.onPlace(shown.missing, e);
         // Refused from the press on, before the button shows that it waits.
-        else if (!busy) props.onMove(shown.scene);
+        else if (!busy) props.onMove(shown.floor);
       })}
       style={{ maxWidth: compact ? COMPACT_LABEL : "100%", overflowWrap: "anywhere" }}
     >

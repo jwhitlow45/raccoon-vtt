@@ -32,7 +32,13 @@ import type { ConfirmedRoom } from "./movePlayers.ts";
  * kept or undone.
  */
 
-/** The companions left on the scene the players came from, by the names the DM's board shows. */
+/**
+ * The companions left on the scene the players came from. `on` is that
+ * scene's main floor and `character` whose companion it is, both by id, so
+ * the notice reads their names as they are now and drops what has gone.
+ * `companion` is the name the DM's board showed, since the token leaves this
+ * device with its scene.
+ */
 export type Left = { on: string; names: readonly { character: string; companion: string }[] };
 
 /**
@@ -141,8 +147,13 @@ export const arrivalSlot: ScopeSlot<StoreApi<ArrivalRecord>> = scopeSlot(() => c
 /** What the DM's Room lends the record: the room as it stands, and the way to say a line that needs no notice. */
 export type ArrivalRoom = {
   read(): Pick<RoomView, "view" | "sceneId" | "confirmed">;
-  /** The players came to a scene where nobody is missing. `toast` where companions stayed behind, which the DM may want to do something about. */
-  settled(line: { gen: number; text: string; toast: boolean }): void;
+  /**
+   * The players came to a scene where nobody is missing. `toast` where
+   * companions stayed behind, which the DM may want to do something about.
+   * `read` is the line as the room stands when it is called, or null once
+   * the players are not there, since a line is said a moment after this.
+   */
+  settled(line: { gen: number; text: string; toast: boolean; read(): string | null }): void;
 };
 
 /**
@@ -190,8 +201,15 @@ export function arrivalRoomChanged(scope: RoomScope): void {
   if (!moved || e.shown !== moved.sceneId || e.players !== moved.sceneId) return;
   if (e.missing > 0) slot.noticed = moved.gen;
   else if (slot.noticed !== moved.gen) {
-    const left = leftNow(s.view, moved.sceneId, moved.left);
-    room.settled({ gen: moved.gen, text: settledLine(s.view, moved.sceneId, left), toast: left !== null });
+    room.settled({
+      gen: moved.gen,
+      text: settledLine(s.view, moved),
+      toast: leftSentence(s.view, moved) !== "",
+      read() {
+        const now = room.read();
+        return now.view && ownEntry(now.view.scenes, moved.sceneId) && playersScene(now.confirmed ?? null) === moved.sceneId ? settledLine(now.view, moved) : null;
+      },
+    });
   }
 }
 
@@ -223,6 +241,14 @@ export function movePressed(scope: RoomScope, sceneId: string): (there: boolean)
     // The store tells an answer after the change it brought, so the room is to be read again for the record it made.
     arrivalRoomChanged(scope);
   };
+}
+
+/** The notice of the occurrence `gen` as the room stands now, for a line that is said a moment after it was drawn. Null once that notice is gone or the Room has ended. */
+export function arrivalNow(scope: RoomScope, gen: number): ArrivalShown {
+  const s = scope.get(arrivalRoomSlot).room?.read();
+  const record = scope.get(arrivalSlot).getState();
+  if (!s?.view || (record.made ?? record.moved)?.gen !== gen) return null;
+  return arrivalShown(record, s.view, s.confirmed ?? null, s.sceneId);
 }
 
 /** Not now, or a Place press: the notice on screen is over for good. */
@@ -262,7 +288,7 @@ function companionsOn(view: RoomState, sceneId: string): Companion[] {
 
 function companionNames(view: RoomState, sceneId: string): Left["names"] {
   const labels = labelsFor(view, "dm");
-  return companionsOn(view, sceneId).map(({ token, character }) => ({ character: character.name, companion: labelText(labelOf(labels, token)) }));
+  return companionsOn(view, sceneId).map(({ token, character }) => ({ character: character.id, companion: labelText(labelOf(labels, token)) }));
 }
 
 /**
@@ -274,22 +300,37 @@ export function companionsHere(view: RoomState, shownId: string | null, playersI
   const scene = playersId === null ? undefined : ownEntry(view.scenes, playersId);
   if (scene === undefined || shownId === null || !sameScene(view, shownId, scene.id)) return null;
   const names = companionNames(view, scene.id);
-  return names.length === 0 ? null : { on: nameOf(scene), names };
+  return names.length === 0 ? null : { on: mainFloorId(view, scene.id), names };
 }
 
-/** The companions still left behind: those whose character has none of that name on the scene. */
-function leftNow(view: RoomState, sceneId: string, left: Left | null): Left | null {
-  if (left === null) return null;
+/**
+ * " Thistle's companion Wolf stays on Battle mat.", or nothing. It names the
+ * companions still left behind: those whose character has none of that name
+ * on the scene the players came to, while the old scene is in the room.
+ */
+function leftSentence(view: RoomState, { sceneId, left }: { sceneId: string; left: Left | null }): string {
+  const on = left === null ? undefined : ownEntry(view.scenes, left.on);
+  if (left === null || on === undefined) return "";
   const here = companionNames(view, sceneId);
-  const names = left.names.filter((n) => !here.some((h) => h.character === n.character && h.companion === n.companion));
-  return names.length === 0 ? null : { on: left.on, names };
+  const names = left.names.flatMap(({ character, companion }) => {
+    const owner = ownEntry(view.characters, character);
+    return owner === undefined || here.some((h) => h.character === character && h.companion === companion) ? [] : [{ owner: owner.name, companion }];
+  });
+  if (names.length === 0) return "";
+  if (names.length === 1) return ` ${names[0]!.owner}'s companion ${names[0]!.companion} stays on ${nameOf(on)}.`;
+  return ` The companions ${partyNames(names.map((n) => n.companion))} stay on ${nameOf(on)}.`;
 }
 
 // ---------------------------------------------------------------- what the notice shows
 
+/**
+ * `scene` is the main floor, whose name the line says, and `floor` the one
+ * on screen, where a move starts the players, as in the Scenes list.
+ * `left` is the sentence on the companions left behind, "" for none.
+ */
 export type ArrivalShown =
-  | { t: "made"; scene: Scene; playersOn: string | null; blackout: boolean; busy: boolean }
-  | { t: "arrived"; scene: Scene; missing: Character[]; left: Left | null; blackout: boolean }
+  | { t: "made"; scene: Scene; floor: Scene; playersOn: string | null; blackout: boolean; busy: boolean }
+  | { t: "arrived"; scene: Scene; missing: Character[]; left: string; blackout: boolean }
   | null;
 
 /**
@@ -298,8 +339,8 @@ export type ArrivalShown =
  * press on, before the server answers.
  */
 export function arrivalShown(record: ArrivalRecord, view: RoomState, confirmed: ConfirmedRoom | null, shownId: string | null): ArrivalShown {
-  const shown = shownScene(view, shownId);
-  const scene = shown === null ? undefined : ownEntry(view.scenes, shown);
+  const floor = shownId === null ? undefined : ownEntry(view.scenes, shownId);
+  const scene = floor && ownEntry(view.scenes, mainFloorId(view, floor.id));
   if (confirmed === null || scene === undefined) return null;
   const players = playersScene(confirmed);
   const blackout = view.meta.view?.blackout === true;
@@ -307,11 +348,11 @@ export function arrivalShown(record: ArrivalRecord, view: RoomState, confirmed: 
     const busy = movingTo(record, scene.id);
     if (players === scene.id && !busy) return null;
     const on = players === null || players === scene.id ? undefined : ownEntry(confirmed.scenes, players);
-    return { t: "made", scene, playersOn: on ? nameOf(on) : null, blackout, busy };
+    return { t: "made", scene, floor: floor!, playersOn: on ? nameOf(on) : null, blackout, busy };
   }
   if (record.moved?.sceneId !== scene.id || players !== scene.id) return null;
   const missing = missingParty(view, scene.id);
-  return missing.length === 0 ? null : { t: "arrived", scene, missing, left: leftNow(view, scene.id, record.moved.left), blackout };
+  return missing.length === 0 ? null : { t: "arrived", scene, missing, left: leftSentence(view, record.moved), blackout };
 }
 
 const nameOf = (scene: Pick<Scene, "name">) => scene.name || "Untitled";
@@ -324,21 +365,13 @@ export function partyNames(names: readonly string[]): string {
 
 const BLACKOUT = " Players see black until you end the blackout.";
 
-/** " Thistle's companion Wolf stays on Battle mat.", or nothing. */
-function leftSentence(left: Left | null): string {
-  if (left === null) return "";
-  const [first] = left.names;
-  if (left.names.length === 1) return ` ${first!.character}'s companion ${first!.companion} stays on ${left.on}.`;
-  return ` The companions ${partyNames(left.names.map((n) => n.companion))} stay on ${left.on}.`;
-}
-
 /** The notice's line in parts, since it shows the scene's name in bold. */
 export function arrivalWords(shown: NonNullable<ArrivalShown>): { lead: string; name: string; rest: string } {
   const name = nameOf(shown.scene);
   const end = shown.blackout ? BLACKOUT : "";
   if (shown.t === "made") return { lead: "Only you see ", name, rest: `. ${shown.playersOn === null ? "Players have no map now." : `Players are on ${shown.playersOn}.`}${end}` };
   const names = partyNames(shown.missing.map((c) => c.name));
-  return { lead: "Players are on ", name, rest: `. ${names} ${shown.missing.length === 1 ? "has" : "have"} no token here.${leftSentence(shown.left)}${end}` };
+  return { lead: "Players are on ", name, rest: `. ${names} ${shown.missing.length === 1 ? "has" : "have"} no token here.${shown.left}${end}` };
 }
 
 /** The same line as it is said. */
@@ -347,8 +380,8 @@ export function arrivalLine(shown: NonNullable<ArrivalShown>): string {
   return `${lead}${name}${rest}`;
 }
 
-function settledLine(view: RoomState, sceneId: string, left: Left | null): string {
-  return `Players are on ${nameOf(view.scenes[sceneId]!)}.${leftSentence(left)}${view.meta.view?.blackout === true ? BLACKOUT : ""}`;
+function settledLine(view: RoomState, moved: { sceneId: string; left: Left | null }): string {
+  return `Players are on ${nameOf(view.scenes[moved.sceneId]!)}.${leftSentence(view, moved)}${view.meta.view?.blackout === true ? BLACKOUT : ""}`;
 }
 
 /** The Place button's words: the one character's name, or all of them at once. */
