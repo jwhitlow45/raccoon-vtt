@@ -3,7 +3,12 @@
  * the canvas knows then, so a move reads the map as the press left it, and
  * checks that what it was for is still there.
  */
-export type Move<Now> = { sceneId: string; run(now: Now): void };
+export type Move<Now> = {
+  sceneId: string;
+  /** A press on the map ends it at once: a token window clearing its token, whose viewer already does something else. */
+  endsAtPress?: boolean;
+  run(now: Now): void;
+};
 
 /**
  * The one move a canvas still owes its viewer. A move runs after the commit
@@ -11,21 +16,42 @@ export type Move<Now> = { sceneId: string; run(now: Now): void };
  * so it can stand owed for a while. Another move takes its place, and the
  * viewer's own pan or zoom, or another scene or floor, ends it: a map that
  * jumped later, back to a creature the viewer had left, would be a bug.
+ *
+ * A hand on the map always wins (`press`, `lift`). A move asked for while a
+ * pointer is down waits for its lift, since a map that moved under it would
+ * throw off the pan, the drag or the tap it is about to become. Once that
+ * press has panned or zoomed, what was asked for during it is over too.
  */
 export class OwedMove<Now> {
   #move: Move<Now> | null = null;
+  #pressed = false;
+  #moved = false;
 
   get owed(): boolean {
     return this.#move !== null;
   }
 
   ask(move: Move<Now>): void {
-    this.#move = move;
+    if (!(this.#pressed && this.#moved)) this.#move = move;
   }
 
   /** The viewer moved the map themselves. */
   drop(): void {
     this.#move = null;
+    this.#moved = this.#pressed;
+  }
+
+  /** A pointer went down on the map, where none was. */
+  press(): void {
+    if (this.#pressed) return;
+    this.#pressed = true;
+    this.#moved = false;
+    if (this.#move?.endsAtPress) this.#move = null;
+  }
+
+  /** The last pointer on the map lifted. What waited for it is due, for the caller to run. */
+  lift(): void {
+    this.#pressed = false;
   }
 
   /** The canvas shows this scene or floor now. A move asked for with the switch to it stays. */
@@ -33,11 +59,11 @@ export class OwedMove<Now> {
     if (this.#move?.sceneId !== sceneId) this.#move = null;
   }
 
-  /** Runs the move on the scene shown, once. `now` gives null while the map cannot be framed, and the move stays owed. */
+  /** Runs the move on the scene shown, once. `now` gives null while the map cannot be framed, and the move stays owed, as it does under a press. */
   run(sceneId: string, now: () => Now | null): void {
     this.shows(sceneId);
     const move = this.#move;
-    if (!move) return;
+    if (!move || this.#pressed) return;
     const at = now();
     if (at === null) return;
     this.#move = null;

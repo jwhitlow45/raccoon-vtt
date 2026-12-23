@@ -526,6 +526,10 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     near(at.x, (o.map.left + window.left) / 2, 12, "across");
     near(at.y, (o.top + o.foot) / 2, 4, "down");
     await shots.take(dm, "framing-outliner-isometric-1440-200");
+    await bar.getByRole("button", { name: "Close", exact: true }).click();
+    await dm.getByRole("button", { name: "View: Isometric" }).click();
+    await dm.getByRole("radio", { name: "Top-down" }).first().check();
+    await dm.keyboard.press("Escape");
   });
 
   test("15. on a phone held sideways, a death save card and a toast that come together with no room for both come to rest, the card clear of the toast", async () => {
@@ -569,7 +573,42 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
-  test("16. nothing went wrong in the browsers", async () => {
+  test("16. Look here waits for a hand on the map: it runs as a press that moved nothing lifts, and a pan keeps the map where it went", async () => {
+    await setUp(dm, { width: 1280, height: 800, scale: 1 });
+    await setUp(player, { width: 1180, height: 820, scale: 1 });
+    await zoomTo(player, 40);
+    await pickTool(dm, "Ping");
+    await pressOption(dm, "Ping", "Look here");
+    const look = async (target: Cell) => {
+      const p = await pagePoint(dm, bounds(), target);
+      await dm.mouse.click(p.x, p.y);
+      await player.waitForTimeout(500);
+    };
+    // Empty map under the player's hand.
+    await player.mouse.move(420, 620);
+    await player.mouse.down();
+    const pressed = await readCamera(player);
+    await look({ x: 25, y: 3 });
+    assert.deepEqual(await readCamera(player), pressed, "nothing moves under a press");
+    await player.mouse.up();
+    await player.waitForTimeout(300);
+    const looked = (await readCamera(player))!;
+    assert.notDeepEqual(looked, pressed, "the DM's spot, as the press lifts");
+    await player.mouse.down();
+    await player.mouse.move(460, 600, { steps: 4 });
+    await player.waitForTimeout(100);
+    const panned = (await readCamera(player))!;
+    near(panned.x, looked.x + 40, 1, "the pan");
+    await pressOption(dm, "Ping", "Look here");
+    await look({ x: 3, y: 17 });
+    assert.deepEqual(await readCamera(player), panned, "a pan under way");
+    await player.mouse.up();
+    await player.waitForTimeout(300);
+    assert.deepEqual(await readCamera(player), panned, "and once it ends");
+    await pickTool(dm, "Select");
+  });
+
+  test("17. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });

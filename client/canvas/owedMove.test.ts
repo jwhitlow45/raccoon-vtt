@@ -64,13 +64,52 @@ test("a move that asks for another as it runs leaves that one owed", () => {
   assert.deepEqual(ran, ["second@now"]);
 });
 
-/** Any order of presses, pans, scene changes and sheets: what runs is the last move asked for, on its own scene, unframed by nothing, once, and never after the viewer moved the map since. */
-test("any order of asks, pans, scene changes and full screens runs only the last ask still wanted, once, on its scene", () => {
+test("a move asked for under a press runs as it lifts, and not at all once that press has moved the map", () => {
+  const { owed, ran, move } = setup();
+  owed.press();
+  move("s1", "look here");
+  owed.run("s1", () => "pressed");
+  assert.deepEqual(ran, []);
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  assert.deepEqual(ran, ["look here@lifted"]);
+  owed.press();
+  owed.drop();
+  move("s1", "look here again");
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  assert.deepEqual(ran, ["look here@lifted"]);
+  // The next press starts anew.
+  owed.press();
+  move("s1", "turn");
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  assert.deepEqual(ran, ["look here@lifted", "turn@lifted"]);
+});
+
+test("a press ends a window's own clearing move, and leaves the others to its lift", () => {
+  const { owed, ran, move } = setup();
+  owed.ask({ sceneId: "s1", endsAtPress: true, run: () => void ran.push("clear the window") });
+  owed.press();
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  move("s1", "turn");
+  owed.press();
+  owed.press();
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  assert.deepEqual(ran, ["turn@lifted"]);
+});
+
+/** Any order of presses, pans, scene changes and sheets: what runs is the last move asked for, on its own scene, unframed by nothing, once, never under a press, and never after the viewer moved the map since. */
+test("any order of asks, presses, pans, scene changes and full screens runs only the last ask still wanted, once, on its scene", () => {
   for (let seed = 1; seed <= 400; seed++) {
     const r = rng(seed);
     const owed = new OwedMove<{ scene: string }>();
     let scene = "s1";
     let filled = false;
+    let pressed = false;
+    let moved = false;
     let wanted: { id: number; sceneId: string } | null = null;
     const ran: number[] = [];
     const log: string[] = [];
@@ -78,13 +117,14 @@ test("any order of asks, pans, scene changes and full screens runs only the last
       const roll = r();
       if (roll < 0.35) {
         const sceneId = r() < 0.7 ? scene : r() < 0.5 ? "s1" : "s2";
-        wanted = { id: i, sceneId };
+        const heard = !(pressed && moved);
+        if (heard) wanted = { id: i, sceneId };
         owed.ask({
           sceneId,
           run: (now) => {
             assert.deepEqual(wanted, { id: i, sceneId }, `seed ${seed}: ${log.join(" ")}`);
             assert.equal(now.scene, sceneId, `seed ${seed}: ${log.join(" ")}`);
-            assert.equal(filled, false, `seed ${seed}: ${log.join(" ")}`);
+            assert.equal(filled || pressed, false, `seed ${seed}: ${log.join(" ")}`);
             wanted = null;
             ran.push(i);
           },
@@ -92,8 +132,16 @@ test("any order of asks, pans, scene changes and full screens runs only the last
         log.push(`ask:${sceneId}`);
       } else if (roll < 0.45) {
         owed.drop();
+        moved = pressed;
         wanted = null;
         log.push("pan");
+      } else if (roll < 0.52) {
+        pressed = !pressed;
+        if (pressed) {
+          owed.press();
+          moved = false;
+        } else owed.lift();
+        log.push(pressed ? "press" : "lift");
       } else if (roll < 0.6) {
         scene = r() < 0.5 ? "s1" : "s2";
         owed.shows(scene);
@@ -103,7 +151,7 @@ test("any order of asks, pans, scene changes and full screens runs only the last
         filled = !filled;
         log.push(filled ? "fill" : "clear");
       } else {
-        const due: number | null = wanted && wanted.sceneId === scene && !filled ? wanted.id : null;
+        const due: number | null = wanted && wanted.sceneId === scene && !filled && !pressed ? wanted.id : null;
         const before = ran.length;
         owed.run(scene, () => (filled ? null : { scene }));
         assert.deepEqual(ran.slice(before), due === null ? [] : [due], `seed ${seed}: ${log.join(" ")}`);

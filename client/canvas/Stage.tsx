@@ -638,8 +638,9 @@ export function MapStage(props: {
   const mapNowRef = useRef<() => MapNow | null>(() => null);
   mapNowRef.current = () => {
     const viewport = sizeRef.current;
-    const c = pendingCamRef.current ?? camRef.current;
-    if (!viewport || !c) return null;
+    const c = camRef.current;
+    // A pan or zoom of the viewer's own draws first, and then settles what is owed (scheduleCam).
+    if (!viewport || !c || pendingCamRef.current) return null;
     const clear = clearMap(viewport, insetsRef.current, coversRef.current(viewport, "opening"), uiScale());
     if (clear === "wait") return null;
     return { viewport, bars: insetsRef.current, clear, ui: uiScale(), pick: pickOfRef.current(c), token: (id) => tokensByIdRef.current.get(id) };
@@ -662,8 +663,8 @@ export function MapStage(props: {
     [],
   );
   const owe = useCallback(
-    (sceneId: string, run: (now: MapNow) => void) => {
-      owed.ask({ sceneId, run });
+    (sceneId: string, run: (now: MapNow) => void, endsAtPress = false) => {
+      owed.ask({ sceneId, run, endsAtPress });
       settleOwed();
     },
     [owed, settleOwed],
@@ -784,7 +785,7 @@ export function MapStage(props: {
         const { bounds } = sceneRef.current;
         const next = frameCamera(viewport, clear, tokenTarget(pick, t, bounds), pick.camera, "shift");
         if (next !== pick.camera) moveTo(keepInView(next, viewport, bounds, clear, 64, pick.camera, groundMapOf(shownRef.current)));
-      });
+      }, true);
     },
     [owed, owe, moveTo],
   );
@@ -1250,8 +1251,9 @@ export function MapStage(props: {
       const c = pendingCamRef.current;
       pendingCamRef.current = null;
       if (c) showCamRef.current(c);
+      if (owed.owed) settleOwed();
     });
-  }, []);
+  }, [owed, settleOwed]);
 
   // A gesture's camera on its frame: in Isometric a pan inside the board's cull step moves the stages and renders nothing (liveCamera.ts showGestureCamera).
   const showCamRef = useRef((c: Camera) => setCam(c));
@@ -1615,6 +1617,11 @@ export function MapStage(props: {
     const pointersDown = () => {
       viewGestureRef.current.pointers = gesture.pointers.size > 0;
       syncGesture();
+      if (gesture.pointers.size > 0) owed.press();
+      else {
+        owed.lift();
+        if (owed.owed) settleOwed();
+      }
       // The gesture's end sets state to its last camera once, for the controllers and the saved and followed views (docs/design/design-v1-relief-pan.md 6.3). A frame still waiting does it itself.
       const c = liveCam.camera;
       if (gesture.pointers.size === 0 && frameRef.current === 0 && c && renderedCamRef.current !== c) setCamState(c);
@@ -1647,7 +1654,7 @@ export function MapStage(props: {
     };
     // The listeners read the camera and the tool through refs, so they
     // attach once, when the stage first exists, and again to a remounted one.
-  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture]);
+  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed]);
 
   // Safari's own pinch-zoom of the page would fight the canvas pinch. The
   // Room page prevents it for the whole room (Room.tsx useNoPageZoom).
