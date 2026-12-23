@@ -28,7 +28,7 @@ function render(pat: Character, element: ReturnType<typeof createElement>): stri
 
 const rows = (resources: ClassResource[] | undefined, form: "card" | "list") => {
   const pat = character("pat", { name: "Pat", ...(resources ? { resources } : {}) });
-  return render(pat, createElement(ClassResourceRows, { characterId: "pat", form, label: "Pat's uses" }));
+  return render(pat, createElement(ClassResourceRows, { characterId: "pat", target: { characterId: "pat" }, form, label: "Pat's uses" }));
 };
 
 /** Each button's tag, from `<button` to its closing `>`, in order. */
@@ -108,7 +108,7 @@ describe("a character's class resource rows", () => {
  * layout, its buttons and its "comes back" line stay as they were.
  */
 describe("a class resource's count as pips", () => {
-  const withEdit = (resources: ClassResource[]) => render(character("pat", { name: "Pat", resources }), createElement(ClassResourceRows, { characterId: "pat", form: "list", label: "Pat's uses", edit() {} }));
+  const withEdit = (resources: ClassResource[]) => render(character("pat", { name: "Pat", resources }), createElement(ClassResourceRows, { characterId: "pat", target: { characterId: "pat" }, form: "list", label: "Pat's uses", edit() {} }));
   const pips = (html: string) => ({ left: [...html.matchAll(/data-pip="left"/g)].length, spent: [...html.matchAll(/data-pip="spent"/g)].length });
 
   test("only the count changes: each row keeps its name line over its rest, then Use, Restore and Edit on a line of their own (D-261026-2's fifth amendment)", () => {

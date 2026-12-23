@@ -1,10 +1,12 @@
 import type { DayUse, LegendaryUse, LimitedUse, RechargeUse, RegenerationUse, RestUse } from "#shared/dice/uses.ts";
 import type { Actor, ClassResource, Encounter, PromptKey, RoomState, Settled, TurnRecord, UseKey, UseMark } from "#shared/model.ts";
+import { actingToken, actsAs } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { damageTypeName, type DamageType } from "#shared/rules/damage.ts";
 import { marksTime } from "../attach/tags.ts";
+import { turnMoverId } from "../attach/turns.ts";
 import { entryName, ownsEntry, playerOwnedEntry, type AnswerView } from "../encounter/logic.ts";
 import { rechargeRange } from "../encounter/saveCards.ts";
 import type { ModuleId } from "../modules/registry.ts";
@@ -166,7 +168,7 @@ export type Participant = { target: ActorTarget; holder: string; name: string; r
  * holds whose record is current, a turn's companions and mounts. A player
  * holds records only for their own creatures, so they list no other.
  */
-export function turnParticipants(view: View, labels: Labels): Participant[] {
+export function turnParticipants(view: View & AnswerView, labels: Labels): Participant[] {
   const encounter = view.encounter;
   if (!encounter?.activeEntryId) return [];
   const entry = encounter.entries.find((e) => e.id === encounter.activeEntryId);
@@ -185,7 +187,11 @@ export function turnParticipants(view: View, labels: Labels): Participant[] {
   for (const character of Object.values(view.characters)) {
     const record = currentRecord(encounter, character.actor);
     const holder = `c:${character.id}`;
-    if (record && !seen.has(holder)) others.push({ target: { characterId: character.id }, holder, name: character.name, record, landing: false });
+    if (!record || seen.has(holder)) continue;
+    // A mount that plays a character acts as its token does (shared/players.ts actsAs).
+    const token = actingToken(view, Object.values(view.tokens).filter((t) => "ref" in t.actor && t.actor.ref === character.id), turnMoverId(view));
+    const target: ActorTarget = token ? actsAs(view, token) : { characterId: character.id };
+    others.push({ target, holder, name: "tokenId" in target ? entryName(view, target, labels) : character.name, record, landing: false });
   }
   for (const token of Object.values(view.tokens)) {
     if (!("inline" in token.actor)) continue;

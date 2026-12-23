@@ -173,6 +173,16 @@ describe("initiative", () => {
     assert.equal(scoreOf(state, row("breeTok"), "dm1"), null, "never a player's character's");
   });
 
+  test("of two rows of one character, each token finds its own", () => {
+    const state = table();
+    state.characters.korvath = character("korvath", { name: "Korvath", ownerIds: [] });
+    for (const id of ["a", "z"]) {
+      state.tokens[id] = token(id, { kind: "npc", actor: { ref: "korvath" } });
+      state.encounter!.entries.push(entry(`e-${id}`, { tokenId: id, characterId: "korvath" }));
+    }
+    assert.deepEqual(["a", "z"].map((tokenId) => initiativeRow(state, { tokenId })?.id), ["e-a", "e-z"]);
+  });
+
   test("a character that waits for no player's roll has its score, as the tracker fills it", () => {
     const state = table();
     state.meta.settings.monsterInitScore = true;
@@ -421,6 +431,11 @@ describe("recharge and X/Day as room state (docs/design/design-v1-combat-control
   test("a group save's recharge names its holder as the Dice panel keys it, a token or a character", () => {
     assert.deepEqual(holderTarget("t:drag"), { tokenId: "drag" });
     assert.deepEqual(holderTarget("c:bree"), { characterId: "bree" });
+    const view = table();
+    assert.deepEqual(holderTarget("c:bree", view, "breeTok"), { characterId: "bree" });
+    view.tokens.breeTok!.nameHidden = true;
+    assert.deepEqual(holderTarget("c:bree", view, "breeTok"), { tokenId: "breeTok" }, "the token it acted through, where that does not say whose it is");
+    assert.deepEqual(holderTarget("c:bree", view, "gob"), { characterId: "bree" }, "another creature's token says nothing of it");
     assert.equal(holderTarget("t:"), null);
     assert.equal(holderTarget("x:drag"), null);
     assert.equal(holderTarget(""), null);
@@ -533,6 +548,30 @@ describe("a player's creatures", () => {
     const picks = playerCreatures(view, "p1", view.tokens.breeTok!.sceneId, (t) => t.name);
     assert.deepEqual(picks.map((p) => [p.key, p.creature]), [["c:bree", { characterId: "bree" }], ["c:sage", { tokenId: "sageTok" }]]);
     assert.equal(picks[1]!.key, creatureKey(view, { tokenId: "sageTok" }), "the key a selection of it reads");
+  });
+
+  test("their character goes by its token here while that token hides its name, and by its page beside an open one until the hooded one is selected", () => {
+    const view = room({
+      characters: { thorn: character("thorn", { name: "Thorn", ownerIds: ["p1"] }) },
+      tokens: {
+        hood: token("hood", { kind: "pc", name: "Thorn", nameHidden: true, publicName: "Hooded figure", ownerIds: ["p1"], actor: { ref: "thorn" } }),
+      },
+    });
+    const picks = (selected: string[] = []) => playerCreatures(view, "p1", "s1", (t) => t.name, selected).map((p) => [p.key, p.creature, p.tokenId]);
+    assert.deepEqual(picks(), [["c:thorn", { tokenId: "hood" }, "hood"]]);
+    view.tokens.open = token("open", { kind: "pc", name: "Thorn", ownerIds: ["p1"], actor: { ref: "thorn" } });
+    assert.deepEqual(picks(), [["c:thorn", { characterId: "thorn" }, "open"]]);
+    assert.deepEqual(picks(["hood"]), [["c:thorn", { tokenId: "hood" }, "hood"]]);
+    assert.deepEqual(picks(["hood", "open"]), [["c:thorn", { characterId: "thorn" }, "open"]], "the last one selected");
+    assert.deepEqual(playerCreatures(view, "p1", "s2", (t) => t.name).map((p) => p.creature), [{ characterId: "thorn" }], "no token of it on the scene");
+  });
+
+  test("of two tokens lent to them of one character, the selected one rolls", () => {
+    const lent = (id: string, name: string) => token(id, { kind: "npc", name, ownerIds: ["p1"], actor: { ref: "korvath" } });
+    const view = room({ characters: { korvath: character("korvath", { name: "Korvath", ownerIds: [] }) }, tokens: { a: lent("a", "Dock guard"), z: lent("z", "Harbor master") } });
+    const picks = (selected: string[] = []) => playerCreatures(view, "p1", "s1", (t) => t.name, selected).map((p) => [p.key, p.creature, p.name]);
+    assert.deepEqual(picks(), [["c:korvath", { tokenId: "a" }, "Dock guard"]]);
+    assert.deepEqual(picks(["z"]), [["c:korvath", { tokenId: "z" }, "Harbor master"]]);
   });
 });
 

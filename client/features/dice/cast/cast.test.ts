@@ -103,6 +103,14 @@ describe("the block", () => {
     assert.equal(canApply(roll({ characterId: "bree-c" }), P1, view, { canUseAsset: () => true }).ok, false, "by the character it would be refused");
   });
 
+  test("an area cast through a token that hides its name rolls by that token", () => {
+    const view = castTable();
+    view.tokens.thorn!.nameHidden = true;
+    const spec = areaAskSpec({ creatures: [{ tokenId: "thorn", characterId: "thorn-c" }], view, me: "p1", template: view.templates.a1!, picked: null })!;
+    assert.deepEqual(spec.creature, { tokenId: "thorn" });
+    assert.equal(spec.key, "c:thorn-c");
+  });
+
   test("opening it pins the panel's pick to its creature, and takes back a send of its own that has not settled well", () => {
     const spec = { key: "c:thorn-c", creature: { characterId: "thorn-c" }, spell: "Hold Person", roll: "spells:hold-person" };
     assert.deepEqual(openedBlock({ openings: 0 }, spec), { cast: { ...spec, opened: 1 }, picked: "c:thorn-c", openings: 1 });

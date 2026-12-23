@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import type { CharacterId, ClassResource } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
+import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
 import { Input } from "../../components/Field.tsx";
@@ -12,7 +12,7 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
-import { amountOutcome, backLabel, emptyText, fullText, left, reasonText, RESET_WORDS, useLabel } from "./logic.ts";
+import { amountOutcome, backLabel, emptyText, fullText, left, reasonText, RESET_WORDS, resourceOp, useLabel } from "./logic.ts";
 
 /**
  * Where a character's class resource rows stand
@@ -31,25 +31,27 @@ export type ResourceRowsForm = "card" | "list";
  * viewer whose copy holds none, since they reach only the DM and the
  * character's players. Nothing either while Class resources hides on this
  * device, wherever the rows stand (docs/design/design-v1-features.md 3).
+ * A use names `target`, the creature the rows stand on, as the uses around
+ * them do: a token, or the character on its page.
  */
-export function ClassResourceRows(props: { characterId: CharacterId; form: ResourceRowsForm; label: string; edit?(r: ClassResource, opener: HTMLElement): void }) {
+export function ClassResourceRows(props: { characterId: CharacterId; target: ActorTarget; form: ResourceRowsForm; label: string; edit?(r: ClassResource, opener: HTMLElement): void }) {
   const resources = useRoomView((s) => s.view?.characters[props.characterId]?.resources);
   const shown = useModule("classResources");
   if (!shown || !resources || resources.length === 0) return null;
-  return <ResourceList characterId={props.characterId} resources={resources} back={props.form === "list"} label={props.label} edit={props.edit} />;
+  return <ResourceList target={props.target} resources={resources} back={props.form === "list"} label={props.label} edit={props.edit} />;
 }
 
 /**
  * The rows themselves, with one status line under them that says why a tap
  * was refused, such as the last use spent first on another device.
  */
-function ResourceList(props: { characterId: CharacterId; resources: readonly ClassResource[]; back: boolean; label: string; edit?(r: ClassResource, opener: HTMLElement): void }) {
+function ResourceList(props: { target: ActorTarget; resources: readonly ClassResource[]; back: boolean; label: string; edit?(r: ClassResource, opener: HTMLElement): void }) {
   const [status, setStatus] = useState<string | null>(null);
   return (
     <div data-resource-list {...partMark("classResources")} style={{ display: "grid", gap: theme.space(1) }}>
       <ul aria-label={props.label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(3) }}>
         {props.resources.map((r) => (
-          <ResourceRow key={r.id} characterId={props.characterId} resource={r} back={props.back} edit={props.edit} onStatus={setStatus} />
+          <ResourceRow key={r.id} target={props.target} resource={r} back={props.back} edit={props.edit} onStatus={setStatus} />
         ))}
       </ul>
       {status ? (
@@ -94,7 +96,7 @@ export function amountFor(opened: Amount | null, r: Pick<ClassResource, "name" |
  * answer, busy and deaf to a second tap, since the rules of a use are the
  * server's.
  */
-function ResourceRow(props: { characterId: CharacterId; resource: ClassResource; back: boolean; edit?(r: ClassResource, opener: HTMLElement): void; onStatus(text: string | null): void }) {
+function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back: boolean; edit?(r: ClassResource, opener: HTMLElement): void; onStatus(text: string | null): void }) {
   const r = props.resource;
   const actions = useRoomActions();
   const [sent, setSent] = useState<{ n: number; back: boolean } | null>(null);
@@ -139,7 +141,7 @@ function ResourceRow(props: { characterId: CharacterId; resource: ClassResource;
     else setSent({ n, back });
   };
   const use = (back: boolean, value?: number) =>
-    send({ t: "actor.use", target: { characterId: props.characterId }, use: { kind: "resource", id: r.id, ...(value !== undefined ? { amount: value } : {}) }, ...(back ? { back: true as const } : {}) }, back);
+    send(resourceOp(props.target, r.id, { back, ...(value !== undefined ? { amount: value } : {}) }), back);
   const submitAmount = () => {
     if (!amount) return;
     const outcome = amountOutcome(amount.text, amount.verb === "Spend" ? remaining : r.used, amount.verb);

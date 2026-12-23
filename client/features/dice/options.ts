@@ -6,6 +6,7 @@ import { nonnegativeDamageParts, type PartAmount } from "#shared/rules/typedDama
 import type { DayUse, LimitedUse, RechargeUse } from "#shared/dice/uses.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
 import { LIMITS } from "#shared/limits.ts";
+import { actingToken, actsAs } from "#shared/players.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { ABILITY_KEYS, SKILL_KEYS, type SkillKey, type CharacterId, type CritRule, type DiceRoll, type InitEntry, type LogEntry, type LogEvent, type RollRequest, type RollTarget, type RoomState, type TokenId, type UseMark } from "#shared/model.ts";
 import { findEntryFor } from "#shared/rules/durations.ts";
@@ -173,14 +174,20 @@ export type Pickable = { key: string; creature: ActorTarget; name: string; token
  * they own, such as a summon, a beast token not made a companion, or the
  * DM's NPC lent to them, since the server lets a player roll for any
  * creature they own (doc 1 4.3). Objects are never offered.
+ *
+ * Of several tokens of one character the last selected acts, else for their
+ * own character one that says whose it is. The character rolls as that
+ * token acts (shared/players.ts actsAs).
  */
-export function playerCreatures(view: Pick<RoomState, "characters" | "tokens">, me: string, sceneId: string | null, nameOf: (token: RoomState["tokens"][string]) => string): Pickable[] {
+export function playerCreatures(view: Pick<RoomState, "members" | "characters" | "tokens">, me: string, sceneId: string | null, nameOf: (token: RoomState["tokens"][string]) => string, selected: readonly string[] = []): Pickable[] {
   const out: Pickable[] = [];
+  const last = selected[selected.length - 1];
   const listed = new Set<string>();
   const mine = Object.values(view.characters).filter((c) => (c.ownerIds ?? []).includes(me));
   for (const character of mine.sort((a, b) => a.name.localeCompare(b.name))) {
-    const token = Object.values(view.tokens).find((t) => t.sceneId === sceneId && "ref" in t.actor && t.actor.ref === character.id);
-    out.push({ key: `c:${character.id}`, creature: { characterId: character.id }, name: character.name, ...(token ? { tokenId: token.id } : {}) });
+    const here = Object.values(view.tokens).filter((t) => t.sceneId === sceneId && "ref" in t.actor && t.actor.ref === character.id);
+    const token = actingToken(view, here, last);
+    out.push({ key: `c:${character.id}`, creature: token ? actsAs(view, token) : { characterId: character.id }, name: character.name, ...(token ? { tokenId: token.id } : {}) });
     for (const companion of Object.values(view.tokens)) {
       if (companion.companion?.of !== character.id || companion.sceneId !== sceneId || companion.kind === "object") continue;
       listed.add(companion.id);
@@ -194,8 +201,10 @@ export function playerCreatures(view: Pick<RoomState, "characters" | "tokens">, 
   for (const token of owned.sort((a, b) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true }))) {
     // Keyed as creatureKey keys its selection, so the token's bar Roll picks it: a token of a character by that character.
     const key = "ref" in token.actor ? `c:${token.actor.ref}` : `t:${token.id}`;
-    if (out.some((o) => o.key === key)) continue;
-    out.push({ key, creature: { tokenId: token.id }, name: nameOf(token), tokenId: token.id });
+    const pick: Pickable = { key, creature: { tokenId: token.id }, name: nameOf(token), tokenId: token.id };
+    const listedAt = out.findIndex((o) => o.key === key);
+    if (listedAt < 0) out.push(pick);
+    else if (token.id === last) out[listedAt] = pick;
   }
   return out;
 }
@@ -285,11 +294,12 @@ export function targetRef(target: RollTarget): ActorTarget {
 // ------------------------------------------------------------ initiative
 
 /**
- * The creature's own row in the fight: its token's, or its character's.
+ * The creature's own row in the fight: its token's, else its character's.
  * A companion acting on its character's turn has none of its own.
  */
 export function initiativeRow(state: RoomState, creature: ActorTarget): InitEntry | undefined {
-  const entry = findEntryFor(state, creature);
+  const own = "tokenId" in creature ? state.encounter?.entries.find((e) => e.tokenId === creature.tokenId) : undefined;
+  const entry = own ?? findEntryFor(state, creature);
   if (!entry) return undefined;
   if ("tokenId" in creature && entry.tokenId !== creature.tokenId) {
     const token = state.tokens[creature.tokenId];
@@ -544,8 +554,14 @@ export function dayCount(printed: string, use: DayUse, mark: UseMark | undefined
 /** The reason an X/Day ability's Use gives while none is left. */
 export const NO_USES_LEFT = "No uses left";
 
-/** A holder as the Dice panel keys it (creatureKey), back to the creature an op names: `t:` a token, `c:` a character. */
-export function holderTarget(holder: string): ActorTarget | null {
+/**
+ * A holder as the Dice panel keys it (creatureKey), back to the creature an
+ * op names: `t:` a token, `c:` a character, which acts through the token
+ * `by` where the view holds it as one of its own (shared/players.ts actsAs).
+ */
+export function holderTarget(holder: string, view?: Pick<RoomState, "members" | "characters" | "tokens">, by?: string): ActorTarget | null {
+  const token = by !== undefined ? view?.tokens[by] : undefined;
+  if (view && token && holder.startsWith("c:") && creatureKey(view, { tokenId: token.id }) === holder) return actsAs(view, token);
   if (holder.startsWith("t:") && holder.length > 2) return { tokenId: holder.slice(2) };
   if (holder.startsWith("c:") && holder.length > 2) return { characterId: holder.slice(2) };
   return null;

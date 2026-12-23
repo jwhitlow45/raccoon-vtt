@@ -751,6 +751,12 @@ describe("the cards of a turn, from what the reducer wrote at its start", () => 
       turnParticipants(ridden, new Map()).map((p) => p.holder),
       ["t:goblin", "c:thorn", "t:ant", "t:dragon", "t:troll"],
     );
+    // A character's own token that does not say whose it is stands for it, so its card acts as the creature the table sees.
+    const target = () => turnParticipants(ridden, new Map()).find((p) => p.holder === "c:thorn")?.target;
+    assert.deepEqual(target(), { characterId: "thorn" });
+    ridden.tokens.thorn!.nameHidden = true;
+    assert.deepEqual(target(), { tokenId: "thorn" });
+    ridden.tokens.thorn!.nameHidden = false;
     assert.equal(answersFor(ridden, patYou, { tokenId: "troll" }), false);
     assert.equal(answersFor(ridden, patYou, { tokenId: "thorn" }), true);
     assert.equal(answersFor(ridden, dmYou, { tokenId: "thorn" }), false);

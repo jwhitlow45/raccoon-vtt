@@ -1,6 +1,6 @@
 import { LIMITS } from "#shared/limits.ts";
 import type { ClassLevel, ClassResource, PcStats, Spent } from "#shared/model.ts";
-import { clientOpSchema, combatUseSchemas } from "#shared/protocol.ts";
+import { clientOpSchema, combatUseSchemas, type ActorTarget, type ClientOp } from "#shared/protocol.ts";
 import { abilityMod } from "#shared/statBlock.ts";
 import {
   asInputs,
@@ -31,6 +31,11 @@ import { wellFormed } from "#shared/storable.ts";
  */
 
 export type Reset = ClassResource["reset"];
+
+/** The op that spends one use of a resource, or `amount` of a pool, or gives it `back`, for the creature its row stands on. */
+export function resourceOp(target: ActorTarget, id: string, opts: { back: boolean; amount?: number }): Extract<ClientOp, { t: "actor.use" }> {
+  return { t: "actor.use", target, use: { kind: "resource", id, ...(opts.amount !== undefined ? { amount: opts.amount } : {}) }, ...(opts.back ? { back: true as const } : {}) };
+}
 
 /** A row's count: what is left of the most, "2 of 3". */
 export function countText(r: Pick<ClassResource, "max" | "used">): string {

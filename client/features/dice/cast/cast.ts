@@ -3,6 +3,7 @@ import { createStore } from "zustand/vanilla";
 import { LIMITS } from "#shared/limits.ts";
 import type { AreaTemplate, CastAsk, LogEntry, RoomState, Token, Viewer } from "#shared/model.ts";
 import { ASKS_WAITING } from "#shared/permissions.ts";
+import { actsAs } from "#shared/players.ts";
 import type { ActorTarget, CastInput, ClientOp } from "#shared/protocol.ts";
 import { labelDamageType } from "#shared/reducer/casts.ts";
 import type { NamedRoll } from "#shared/dice/bonus.ts";
@@ -59,7 +60,7 @@ export function areaSpellName(t: Pick<AreaTemplate, "spell" | "label" | "shape" 
  */
 export function areaAskSpec(input: {
   creatures: readonly Pick<AreaCreature, "tokenId" | "characterId">[];
-  view: Pick<RoomState, "tokens" | "characters">;
+  view: Pick<RoomState, "members" | "tokens" | "characters">;
   me: string;
   template: Pick<AreaTemplate, "id" | "casterId" | "spell" | "label" | "shape" | "size">;
   picked: string | null;
@@ -67,9 +68,10 @@ export function areaAskSpec(input: {
   const keyOf = (c: Pick<AreaCreature, "tokenId" | "characterId">) => (c.characterId !== undefined ? `c:${c.characterId}` : creatureKey(input.view, { tokenId: c.tokenId }));
   const pick = input.creatures.find((c) => c.tokenId === input.template.casterId) ?? input.creatures.find((c) => keyOf(c) === input.picked) ?? input.creatures[0];
   if (!pick) return null;
-  // As playerCreatures names it: by its character only where the player plays that character, else by the token the DM lent, which the server lets them roll for.
+  // As playerCreatures names it: as its token acts (shared/players.ts actsAs) where the player plays its character, else by the token the DM lent, which the server lets them roll for.
   const owns = pick.characterId !== undefined && (input.view.characters[pick.characterId]?.ownerIds ?? []).includes(input.me);
-  const creature: ActorTarget = owns ? { characterId: pick.characterId! } : { tokenId: pick.tokenId };
+  const token = input.view.tokens[pick.tokenId];
+  const creature: ActorTarget = owns && token ? actsAs(input.view, token) : { tokenId: pick.tokenId };
   return { key: keyOf(pick), creature, spell: areaSpellName(input.template), area: input.template.id };
 }
 

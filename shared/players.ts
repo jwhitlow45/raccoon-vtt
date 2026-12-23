@@ -1,4 +1,5 @@
 import type { Character, RoomState, Token } from "./model.ts";
+import type { ActorTarget } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 
 /*
@@ -78,6 +79,19 @@ function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token
 export function coveredToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): boolean {
   const character = playedCharacter(state, token);
   return character !== undefined && (token.nameHidden === true || !partysCharacter(state, character));
+}
+
+/**
+ * The creature an act through a token names: the character the token plays
+ * where it says whose it is, else the token itself, as the table reads it.
+ */
+export function actsAs(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "id" | "actor" | "nameHidden">): ActorTarget {
+  return "ref" in token.actor && !coveredToken(state, token) ? { characterId: token.actor.ref } : { tokenId: token.id };
+}
+
+/** Of a character's tokens, the one it acts through: the `chosen` one, else one that says whose it is, else the first. */
+export function actingToken<T extends Pick<Token, "id" | "actor" | "nameHidden">>(state: Pick<RoomState, "members" | "characters">, tokens: readonly T[], chosen: string | undefined): T | undefined {
+  return tokens.find((t) => t.id === chosen) ?? tokens.find((t) => !coveredToken(state, t)) ?? tokens[0];
 }
 
 /** Whether the token plays a character of the party's and hides its name. */

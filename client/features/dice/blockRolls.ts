@@ -2,6 +2,7 @@ import { bonusFor, type D20Test } from "#shared/dice/bonus.ts";
 import { startsSecret } from "#shared/dice/secret.ts";
 import type { AbilityKey, CharacterId, RoomState, SkillKey, TokenId } from "#shared/model.ts";
 import { playersTypeTotals } from "#shared/permissions.ts";
+import { actsAs } from "#shared/players.ts";
 import { playersToken } from "#shared/project.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
@@ -44,7 +45,8 @@ export function blockRoller(view: RoomState, you: You, sceneId: string | null, f
     // The token the Dice panel picks for it: its first on the viewer's scene (playerCreatures).
     const token = Object.values(view.tokens).find((t) => onScene(t) && "ref" in t.actor && t.actor.ref === character.id);
     if (dm ? token === undefined : !ownsCharacter(you.memberId, character)) return null;
-    return characterRoller(view, dm, character, token, labels);
+    // A roll from the page is the character's by name, and one from a token's panel is that token's (shared/players.ts actsAs).
+    return characterRoller(view, dm, character, token, { characterId: character.id });
   }
   const token = view.tokens[from.tokenId];
   if (!token || token.kind === "object") return null;
@@ -52,16 +54,16 @@ export function blockRoller(view: RoomState, you: You, sceneId: string | null, f
     const character = view.characters[token.actor.ref];
     // The DM rolls for a character through a token on the scene in view. A player rolls for their own character wherever its token stands, and never with numbers they do not hold.
     if (!character || (dm ? !onScene(token) : !ownsCharacter(you.memberId, character))) return null;
-    return characterRoller(view, dm, character, token, labels);
+    return characterRoller(view, dm, character, token, actsAs(view, token));
   }
   if (dm ? !onScene(token) : !playerCreatures(view, you.memberId, sceneId, (t) => displayName(t, labels)).some((o) => "tokenId" in o.creature && o.creature.tokenId === token.id)) return null;
   return { creature: { tokenId: token.id }, tokenId: token.id, name: displayName(token, labels), played: dm && playersToken(view, token) };
 }
 
 /** A character's roller, its token the one on the viewer's scene, played as the Dice panel's card reads it (RollOptions useCtx). */
-function characterRoller(view: RoomState, dm: boolean, character: RoomState["characters"][string], token: RoomState["tokens"][string] | undefined, labels: Labels): BlockRoller {
+function characterRoller(view: RoomState, dm: boolean, character: RoomState["characters"][string], token: RoomState["tokens"][string] | undefined, creature: ActorTarget): BlockRoller {
   const played = dm && (token ? playersToken(view, token) : character.ownerIds.some((id) => view.members[id]?.kind === "player"));
-  return { creature: { characterId: character.id }, ...(token ? { tokenId: token.id } : {}), name: character.name, played };
+  return { creature, ...(token ? { tokenId: token.id } : {}), name: character.name, played };
 }
 
 /** The tests in the Dice panel's exact shapes, so their row keys match its cells' (section 7). */

@@ -98,6 +98,19 @@ describe("whose block rolls (section 2)", () => {
     assert.equal(blockRoller(view, P1, "s1", { characterId: "gone" }, new Map()), null);
   });
 
+  test("the panel of a token that does not say whose it is rolls for that token, and the character's page for the character", () => {
+    const view = state();
+    view.tokens.thornTok!.nameHidden = true;
+    const creature = (you: DiceView["you"], from: Parameters<typeof blockRoller>[3]) => blockRoller(view, you, "s1", from, new Map())?.creature;
+    assert.deepEqual(creature(P1, { tokenId: "thornTok" }), { tokenId: "thornTok" });
+    assert.deepEqual(creature(DM, { tokenId: "thornTok" }), { tokenId: "thornTok" });
+    assert.deepEqual(creature(P1, { characterId: "thorn" }), { characterId: "thorn" });
+    view.characters.korvath = character("korvath", { name: "Korvath", ownerIds: [] });
+    for (const [id, name] of [["a", "Harbor master"], ["z", "Dock guard"]] as const) view.tokens[id] = token(id, { kind: "npc", name, actor: { ref: "korvath" } });
+    assert.deepEqual(creature(DM, { tokenId: "z" }), { tokenId: "z" }, "each token of the DM's own character for itself");
+    assert.deepEqual(creature(DM, { tokenId: "a" }), { tokenId: "a" });
+  });
+
   test("a token's own creature rolls for the DM on its scene, and for a player where the Dice panel offers it", () => {
     const view = state();
     assert.deepEqual(strip(blockRoller(view, DM, "s1", { tokenId: "gob" }, new Map())), { creature: { tokenId: "gob" }, tokenId: "gob", name: "Goblin", played: false });

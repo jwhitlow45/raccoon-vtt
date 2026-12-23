@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { LIMITS } from "#shared/limits.ts";
 import type { ClassResource } from "#shared/model.ts";
+import { projectState } from "#shared/project.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { asInputs, fromPreset, presetById } from "#shared/rules/classResources.ts";
+import { apply, character, P1, P2, room, token } from "#shared/testutil.ts";
 import {
   addOutcome,
   amountOutcome,
@@ -26,6 +28,7 @@ import {
   pickRows,
   reasonText,
   removeOutcome,
+  resourceOp,
   restBackText,
   startPick,
   startUpdate,
@@ -420,6 +423,18 @@ describe("one of the player's own, and an edit (7.1)", () => {
       ["focus"],
     );
     assert.deepEqual(removeOutcome([rage], "rage"), { ok: true, resources: [] }, "an empty list removes them all");
+  });
+
+  test("a use names the creature its row stands on, so a token that does not say whose it is stays that token on the line others read", () => {
+    assert.deepEqual(resourceOp({ characterId: "pat" }, "rage", { back: false }), { t: "actor.use", target: { characterId: "pat" }, use: { kind: "resource", id: "rage" } });
+    assert.deepEqual(resourceOp({ tokenId: "hood" }, "hands", { back: true, amount: 5 }), { t: "actor.use", target: { tokenId: "hood" }, use: { kind: "resource", id: "hands", amount: 5 }, back: true });
+    const state = room({
+      characters: { pat: character("pat", { name: "Pat", ownerIds: ["p1"], resources: [rage] }) },
+      tokens: { hood: token("hood", { kind: "pc", name: "Pat", nameHidden: true, publicName: "Hooded figure", ownerIds: ["p1"], actor: { ref: "pat" } }) },
+    });
+    const used = apply(state, resourceOp({ tokenId: "hood" }, "rage", { back: false }), P1);
+    const read = (who: typeof P1) => projectState(used, who, { sceneId: "s1" }).log.map((l) => l.data);
+    assert.deepEqual(read(P2).map((d) => d?.type === "use" && [d.tokenId, d.characterId]), [["hood", undefined]]);
   });
 
   test("every preset the data has is found by its id", () => {

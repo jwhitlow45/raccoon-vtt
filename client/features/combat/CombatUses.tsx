@@ -136,7 +136,7 @@ export function CombatUses(props: UsesSlots & { target: ActorTarget; form: UsesF
       ) : null}
       {waits ? props.failed ? <SrdLoadFailed what="The uses" inline /> : <Loading text="Loading the uses…" style={{ minHeight: theme.touch }} /> : null}
       {/* Named as the uses list where it is the only one (docs/design/design-v1-token-sections.md 7), and apart from it beside a block's uses. */}
-      {characterId !== undefined ? <ClassResourceRows characterId={characterId} form={form} label={rows.length > 0 || slotRows > 0 ? `${props.name}'s class resources` : `${props.name}'s uses`} edit={props.edit} /> : null}
+      {characterId !== undefined ? <ClassResourceRows characterId={characterId} target={target} form={form} label={rows.length > 0 || slotRows > 0 ? `${props.name}'s class resources` : `${props.name}'s uses`} edit={props.edit} /> : null}
       {/* After the class resources, wherever they show (docs/design/design-v1-slots.md 3.2): folded on the turn card and an upright phone's drawer. */}
       {characterId !== undefined && slotsShown ? <SlotRows characterId={characterId} form={form === "card" ? "folded" : props.folded ? "drawer" : "full"} label={slotsListLabel(props.name)} search={props.slotsSearch} /> : null}
       {shown ? (

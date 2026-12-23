@@ -494,7 +494,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (waits) return { ...now, op: null, says: waits };
     const plan = buildPlan(current, currentDice, currentAmounts, ids);
     if (!plan) return { ...now, op: null, says: null };
-    const spend = rechargeSpend(current.fill?.recharge);
+    const spend = rechargeSpend(current.fill);
     const recharge = spend ? saveRechargeSpendSchema.safeParse({ target: spend.target, use: { kind: "ability", key: spend.use.key, name: spend.use.name, limit: "recharge", max: 1, min: spend.use.min, ifReady: true }, ...(damageTo(current, confirmed) === "dm" ? { quiet: true } : {}) }) : null;
     if (recharge && !recharge.success) return { ...now, op: null, says: "This recharge ability could not be checked." };
     return { ...now, op: recharge?.success ? { ...plan, recharge: recharge.data } : plan, says: null };
@@ -543,11 +543,12 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   /**
    * The recharge a fill came from, as its holder's use where this device
    * shows it ready: its name and range from that creature's block, else its
-   * roll. None once the creature no longer has the roll.
+   * roll, spent by the token it was cast from. None once the creature no longer has the roll.
    */
-  const rechargeSpend = (from: { holder: string; key: string } | undefined) => {
-    const target = from ? holderTarget(from.holder) : null;
+  const rechargeSpend = (fill: Page["fill"]) => {
+    const from = fill?.recharge;
     const confirmed = confirmedRoom();
+    const target = from && confirmed ? holderTarget(from.holder, confirmed, fill?.caster) : null;
     if (!from || !target || !confirmed || !spendsFor(confirmed, dice.you, target)) return null;
     const confirmedDice = { ...dice, view: confirmed };
     const named = creatureRolls(confirmedDice, target)?.named.find((r) => r.key === from.key);

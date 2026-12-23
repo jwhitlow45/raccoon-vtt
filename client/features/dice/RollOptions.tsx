@@ -4,7 +4,7 @@ import { bonusFor, type D20Test, type NamedRoll } from "#shared/dice/bonus.ts";
 import { attackTest } from "#shared/dice/named.ts";
 import { critRuleOf } from "#shared/dice/crit.ts";
 import { limitedUses, type LimitedUse } from "#shared/dice/uses.ts";
-import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Actor, type RoomState, type SkillKey } from "#shared/model.ts";
+import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Actor, type Character, type RoomState, type SkillKey } from "#shared/model.ts";
 import { playersTypeTotals } from "#shared/permissions.ts";
 import { playersToken } from "#shared/project.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
@@ -36,7 +36,7 @@ import { ImagePreview } from "../images/IconDisk.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useOpenPcStats } from "../pcstats/open.ts";
 import { d20Text, parseBonus, requestRollSource } from "../rolls/card.ts";
-import { editsPcStats } from "../tokens/access.ts";
+import { editsPcStats, ownsCharacter } from "../tokens/access.ts";
 import { Note, SmallButton } from "../tokens/ui.tsx";
 import { creatureBlock, creatureLevelsKnown, creatureProficiency, creatureRolls, type CreatureRolls, type DiceView } from "./creature.ts";
 import { CreatureCard, DICE_CARD } from "./CreatureCard.tsx";
@@ -105,7 +105,7 @@ import { ReplaceConfirm } from "./groupSave/ReplaceConfirm.tsx";
 import { actionFill } from "./groupSave/fills.ts";
 import { AskForSavesButton, RowCast, useCloseSettledBlock, WaitingAsks } from "./cast/CastBlock.tsx";
 import { pactStart } from "../slots/logic.ts";
-import { SlotOffers } from "../slots/SlotOffer.tsx";
+import { characterIdOfCreature, SlotOffers } from "../slots/SlotOffer.tsx";
 import { useCastTracker } from "./cast/alerts.ts";
 import { phaseOf } from "./cast/cast.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeCapability, type RollModeOverride } from "./rollMode.ts";
@@ -220,9 +220,9 @@ export function PlayerOptions(props: { view: RoomState; selected: readonly strin
   const picked = useOption((s) => s.picked);
   const store = useOptionStore();
   const regionId = useId();
-  const { view } = props;
-  const options = useMemo(() => playerCreatures(view, me, sceneId, (t) => displayName(t, labels)), [view, me, sceneId, labels]);
-  const current = currentPick(view, options, picked, props.selected);
+  const { view, selected } = props;
+  const options = useMemo(() => playerCreatures(view, me, sceneId, (t) => displayName(t, labels), selected), [view, me, sceneId, labels, selected]);
+  const current = currentPick(view, options, picked, selected);
   const loaded = useCreatureRolls(current?.creature ?? null);
   const cast = useOption((s) => s.cast);
   const { folds } = useDiceFolds();
@@ -281,7 +281,7 @@ export function useOptionsEndOnGroup(): boolean {
   const sceneId = useRoomView((s) => s.sceneId);
   const picked = useOption((s) => s.picked);
   const player = view !== null && role !== null && role !== "dm";
-  const options = useMemo(() => (view && player ? playerCreatures(view, me, sceneId, (t) => displayName(t, labels)) : []), [view, player, me, sceneId, labels]);
+  const options = useMemo(() => (view && player ? playerCreatures(view, me, sceneId, (t) => displayName(t, labels), selected) : []), [view, player, me, sceneId, labels, selected]);
   const token = view && role === "dm" && selected.length === 1 ? view.tokens[selected[0]!] : undefined;
   const creature: ActorTarget | null = token ? { tokenId: token.id } : view && player ? (currentPick(view, options, picked, selected)?.creature ?? null) : null;
   const loaded = useCreatureRolls(creature);
@@ -434,6 +434,13 @@ type Ctx = {
   /** Drawn on a turn card, or null in the Dice panel (CardRolls). */
   card: CardRolls | null;
 };
+
+/** The character whose spells take a slot level here: the one the options are for, by its page or by a player's own token of it. */
+function slotCaster(ctx: Ctx): Character | undefined {
+  const { view, you } = ctx.dice;
+  const character = view.characters[characterIdOfCreature(view, ctx.creature) ?? ""];
+  return "characterId" in ctx.creature || (you.role === "player" && character !== undefined && ownsCharacter(you.memberId, character)) ? character : undefined;
+}
 
 /** What the card and the groups both read of a creature's options. */
 function useCtx(props: Shown) {
@@ -1111,7 +1118,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   const rowUse = useRowUse();
   const turnWait = useTurnWait();
   const noneId = useId();
-  const character = "characterId" in ctx.creature ? ctx.dice.view.characters[ctx.creature.characterId] : undefined;
+  const character = slotCaster(ctx);
   const slots = character && props.named.section === "spells" ? pcSlots(character, props.named.key) : null;
   // Where Pact Magic is the only pool that covers the spell, its level starts at the Pact level (docs/design/design-v1-slots.md 3.2, D-261127-401).
   const slot = slots ? Math.max(slots.from, Math.min(9, slotPicked ?? pactStart(character?.classes, slots.from) ?? slots.from)) : null;
