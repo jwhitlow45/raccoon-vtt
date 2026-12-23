@@ -384,6 +384,7 @@
     "button \"Change your color\" @menu.members.color": "core"
   },
   "Characters / Bree's page / dm": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Place a token\"": "core",
     "button \"Stat block\"": "core",
@@ -458,6 +459,7 @@
     "button \"Delete Bree\"": "core"
   },
   "Characters / Bree's page / player": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -516,6 +518,7 @@
     "button \"Delete Bree\"": "core"
   },
   "Characters / Bree's page, her stat block linked to D&D Beyond and never synced / dm": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Place a token\"": "core",
     "button \"Stat block\"": "core",
@@ -590,6 +593,7 @@
     "button \"Delete Bree\"": "core"
   },
   "Characters / Bree's page, her stat block linked to D&D Beyond and never synced / player": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",
@@ -654,6 +658,7 @@
     "button \"Long Rest for the party\" @characters.party-long-rest": "core"
   },
   "Characters / the Characters panel at a player's own page / player": {
+    "button \"Bree, rename\"": "core",
     "a \"Open the sheet\"": "core",
     "button \"Stat block\"": "core",
     "button \"Take a shape\"": "core",

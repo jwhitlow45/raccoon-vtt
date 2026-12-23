@@ -12,7 +12,7 @@ import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
 import { useRoomScope, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { UsesSection } from "../combat/UsesSection.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
@@ -26,6 +26,7 @@ import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
 import { characterAccess } from "./access.ts";
 import { deleteWarning, sharedNote } from "./characterDelete.ts";
+import { characterRename } from "./characterRename.ts";
 import { CharacterCompanions } from "./CompanionsSection.tsx";
 import { CreatureHeader } from "./CreatureHeader.tsx";
 import { characterKind, kindLine, sizeText } from "./creatureKind.ts";
@@ -78,6 +79,7 @@ export function characterPicture(character: Pick<Character, "name" | "defaultIma
 export function CharacterPage(props: { character: Character; close: PanelClose; onAddCompanion(): void; onBlocks(): void; onDelete(): number | null }) {
   const { character } = props;
   const actions = useRoomActions();
+  const store = useRoomStore();
   const you = useRoomView((s) => s.you);
   const tokens = useRoomView((s) => s.view?.tokens);
   const members = useRoomView((s) => s.view?.members);
@@ -165,6 +167,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             key={id}
             picture={characterPicture(character)}
             name={character.name}
+            rename={access.canEdit("name") ? { value: character.name, label: "Character name", onRename: (name) => characterRename(store, actions, character.id, name) } : null}
             line={kindLine(characterKind(character), sizeText(character.size, { w: cells, h: cells }, feetPerCell))}
             focusable
             tags={[]}
