@@ -47,7 +47,7 @@ describe("parts choices as stored", () => {
     assert.ok(Object.values(simple.dm).every((v) => v === false));
     assert.deepEqual(simple.player, { sound: false });
     assert.deepEqual(withPreset({ dm: { futurePart: false, sound: false }, player: {} }, "dm", "everything"), NO_CHOICES);
-    assert.deepEqual(Object.keys(withPreset(NO_CHOICES, "player", "simple").player).sort(), ["classResources", "companions", "ddb", "hitDice", "isometric", "spellSlots", "draw", "areas"].sort());
+    assert.deepEqual(Object.keys(withPreset(NO_CHOICES, "player", "simple").player).sort(), ["classResources", "companions", "ddb", "hitDice", "isometric", "outliner", "spellSlots", "draw", "areas"].sort());
   });
 
   test("Roll animation off with nothing stored hides Dice animation for both roles, once", () => {

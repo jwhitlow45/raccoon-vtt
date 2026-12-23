@@ -1,11 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
+import { gridOfScene } from "#shared/project.ts";
 import { Chip, ChipRow } from "../../components/Chip.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { frameWords } from "../../lib/cellWords.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { outlinerSearchSlot, useKeyHint, withKey } from "../../state/shortcuts.ts";
@@ -14,7 +16,8 @@ import { useLayoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
 import type { PanelProps } from "../panels.ts";
 import { focusOutlineRow } from "./focus.ts";
-import { filterRows, GROUPS, listItems, outlineRows, ROW_PX, windowRange, type ListItem, type OutlineGroup, type OutlineRow } from "./rows.ts";
+import { filterRows, GROUPS, listItems, outlineRows, playerRows, ROW_PX, windowRange, type ListItem, type OutlineGroup, type OutlineRow } from "./rows.ts";
+import { useRoomViewChoice } from "../view/ViewMenu.tsx";
 import { useLabels } from "../../state/labels.ts";
 import { OTHER_FLOOR_ROW_ATTR } from "../floors/ids.ts";
 import { hasOtherFloors } from "./otherFloors.ts";
@@ -22,7 +25,13 @@ import { hasOtherFloors } from "./otherFloors.ts";
 /**
  * The scene outliner (docs/design/design-v1-dm-tools.md 3.2): a searchable list of
  * everything on the scene in view, for the DM, with what players get of
- * each, and a tap that frames the item and picks it.
+ * each, and a tap that frames the item and picks it. A player's holds the
+ * creatures and objects their board shows, with their kind and cell, and no
+ * marks: the cells are how a screen reader user learns where anything is.
+ *
+ * The list is a tree, so a screen reader hears each line's level, place and
+ * group size, and the arrow keys are the tree's own and never move a token
+ * (state/shortcuts.ts NAVIGATES).
  *
  * A scene at its limits holds about 5,000 rows, so the list is windowed at
  * a fixed height a line (rows.ts ROW_PX, a Row's 56 px with its detail line)
@@ -32,9 +41,9 @@ import { hasOtherFloors } from "./otherFloors.ts";
 export default function OutlinerPanel(props: PanelProps) {
   const role = useRoomView((s) => s.you?.role);
   const sceneId = useRoomView((s) => s.sceneId);
-  if (role !== "dm") return <Empty>Only the DM has the outliner.</Empty>;
-  if (!sceneId) return <Empty>There is no scene to list yet. Make one in Scenes.</Empty>;
-  return <Outliner sceneId={sceneId} close={props.close} shown={props.shown} />;
+  if (role !== "dm" && role !== "player") return <Empty>Only the DM and players have the outliner.</Empty>;
+  if (!sceneId) return <Empty>{role === "dm" ? "There is no scene to list yet. Make one in Scenes." : "There is no scene to list yet."}</Empty>;
+  return <Outliner sceneId={sceneId} role={role} close={props.close} shown={props.shown} />;
 }
 
 /**
@@ -73,7 +82,8 @@ function useScenePieces(): { view: RoomState; whole: RoomState } | null {
   return useMemo(() => (view && whole ? { view, whole } : null), pieces);
 }
 
-function Outliner(props: { sceneId: string; close(): void; shown: boolean }) {
+function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void; shown: boolean }) {
+  const dm = props.role === "dm";
   const labels = useLabels();
   const pieces = useScenePieces();
   const scope = useRoomScope();
@@ -112,8 +122,12 @@ function Outliner(props: { sceneId: string; close(): void; shown: boolean }) {
     searchRef.current?.select();
   }, [scope, props.shown, asked]);
 
-  const rows = useMemo(() => (pieces ? outlineRows(pieces.view, props.sceneId, labels, pieces.whole) : []), [pieces, props.sceneId]);
-  const floors = pieces ? hasOtherFloors(pieces.whole, props.sceneId) : false;
+  const rows = useMemo(() => (pieces ? (dm ? outlineRows(pieces.view, props.sceneId, labels, pieces.whole) : playerRows(pieces.view, props.sceneId, labels)) : []), [pieces, props.sceneId, dm]);
+  const floors = pieces && dm ? hasOtherFloors(pieces.whole, props.sceneId) : false;
+  // The tree's description is the map's frame, so the cells in every row mean something: the keyboard route to what the map's focus target says.
+  const scene = pieces?.view.scenes[props.sceneId];
+  const iso = useRoomViewChoice().shown.kind === "isometric";
+  const frame = scene && pieces ? frameWords(gridOfScene(pieces.view, props.sceneId), scene.bounds, iso) : undefined;
   const shown = useMemo(() => filterRows(rows, query, group), [rows, query, group]);
   // A search shows every match, folded groups included.
   const items = useMemo(() => listItems(shown, query.trim() ? new Set() : folded), [shown, query, folded]);
@@ -152,6 +166,7 @@ function Outliner(props: { sceneId: string; close(): void; shown: boolean }) {
         spellCheck={false}
         style={{ width: "100%" }}
       />
+      {dm ? (
       <ChipRow label="Show one group">
         <Chip count={rows.length === 0 ? null : filterRows(rows, query, null).length} pressed={group === null} onClick={() => setGroup(null)}>
           All
@@ -162,12 +177,13 @@ function Outliner(props: { sceneId: string; close(): void; shown: boolean }) {
           </Chip>
         ))}
       </ChipRow>
+      ) : null}
       {rows.length === 0 ? (
-        <Empty>Nothing on this scene yet. Tokens, labels, pins, lights, doors and drawings list here as you add them.</Empty>
+        <Empty>{dm ? "Nothing on this scene yet. Tokens, labels, pins, lights, doors and drawings list here as you add them." : "Nothing in view yet. The creatures and objects you can see list here."}</Empty>
       ) : items.length === 0 ? (
         <Empty>Nothing matches “{query.trim()}”.</Empty>
       ) : (
-        <WindowedList items={items} onPick={pick} onToggle={toggle} />
+        <WindowedList items={items} onPick={pick} onToggle={toggle} label={dm ? "Everything on the scene" : "Creatures and objects on the scene"} {...(frame ? { description: frame } : {})} />
       )}
     </div>
   );
@@ -211,66 +227,191 @@ function useWindow(listRef: RefObject<HTMLElement | null>, count: number): { sta
   return range;
 }
 
+/** A line's place in the tree, as a screen reader says it: its level, its number in its group and the group's size. */
+export type TreePlace = { level: 1 | 2; pos: number; size: number };
+
+/** Each line's place: groups are level 1 among the groups, rows level 2 among their group's rows. */
+export function treePlaces(items: readonly ListItem[]): TreePlace[] {
+  const groups = items.filter((i) => i.kind === "header").length;
+  const out: TreePlace[] = [];
+  let group = 0;
+  let inGroup = 0;
+  let size = 0;
+  for (const item of items) {
+    if (item.kind === "header") {
+      group++;
+      inGroup = 0;
+      size = item.count;
+      out.push({ level: 1, pos: group, size: groups });
+    } else {
+      inGroup++;
+      out.push({ level: 2, pos: inGroup, size });
+    }
+  }
+  return out;
+}
+
+const itemKey = (item: ListItem) => (item.kind === "header" ? `h:${item.group}` : `r:${item.row.key}`);
+
 /**
- * The windowed lines, each in a `listitem` of its own that holds its
- * place, around a button that keeps its button role: a group's header,
- * which folds its group, or a row, which shows its item on the map. With
- * `role="listitem"` on the row's own button, a screen reader heard a list
- * item and never a button to press.
+ * Where a key moves the tree's focus, as an index into its lines, or null
+ * for a key the tree leaves alone. Right opens a folded group, or goes into
+ * an open one. Left goes from a row to its group, or folds an open group.
+ * Enter and Space are the line's own press, so they are not a move.
  */
-export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow): void; onToggle(group: OutlineGroup): void }) {
+export function treeTarget(items: readonly ListItem[], at: number, key: string): { go: number } | { toggle: number } | null {
+  const item = items[at];
+  if (!item || items.length === 0) return null;
+  switch (key) {
+    case "ArrowDown":
+      return { go: Math.min(items.length - 1, at + 1) };
+    case "ArrowUp":
+      return { go: Math.max(0, at - 1) };
+    case "Home":
+      return { go: 0 };
+    case "End":
+      return { go: items.length - 1 };
+    case "ArrowRight":
+      if (item.kind !== "header") return null;
+      return item.folded ? { toggle: at } : items[at + 1]?.kind === "row" ? { go: at + 1 } : null;
+    case "ArrowLeft": {
+      if (item.kind === "header") return item.folded ? null : { toggle: at };
+      for (let i = at - 1; i >= 0; i--) if (items[i]?.kind === "header") return { go: i };
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The windowed lines as a tree: a group's header, which folds its group,
+ * and rows, which show their item on the map. Each line is a `treeitem`
+ * with its level, place and group size, since the lines out of the window
+ * are not in the page. One line is a Tab stop, the one last focused, else
+ * the first. The arrow, Home and End keys move focus along the lines and
+ * keep the focused line drawn, scrolled out of the window and back.
+ */
+export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow): void; onToggle(group: OutlineGroup): void; label?: string; description?: string }) {
   const listRef = useRef<HTMLDivElement>(null);
   const { start, end } = useWindow(listRef, props.items.length);
+  const descriptionId = useId();
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const moveTo = useRef<string | null>(null);
+  const places = useMemo(() => treePlaces(props.items), [props.items]);
+  const found = focusKey === null ? -1 : props.items.findIndex((i) => itemKey(i) === focusKey);
+  // The Tab stop: the line last focused while it is still listed, else the first.
+  const stop = found >= 0 ? found : 0;
+
+  useLayoutEffect(() => {
+    const key = moveTo.current;
+    if (key === null) return;
+    moveTo.current = null;
+    const el = [...(listRef.current?.children ?? [])].find((c) => (c as HTMLElement).dataset.treeKey === key) as HTMLElement | undefined;
+    el?.focus();
+  });
+
+  const press = (item: ListItem) => (item.kind === "header" ? props.onToggle(item.group) : props.onPick(item.row));
+  const keyDown = (e: KeyboardEvent<HTMLElement>, at: number) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const item = props.items[at];
+    if (!item) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      press(item);
+      return;
+    }
+    const target = treeTarget(props.items, at, e.key);
+    if (!target) return;
+    e.preventDefault();
+    if ("toggle" in target) {
+      if (item.kind === "header") props.onToggle(item.group);
+      return;
+    }
+    const next = props.items[target.go];
+    if (!next || target.go === at) return;
+    const key = itemKey(next);
+    moveTo.current = key;
+    setFocusKey(key);
+  };
+
+  // The focused line stays drawn when the window has scrolled past it, in its own place among the others.
+  const drawn: number[] = [];
+  for (let i = start; i < end; i++) drawn.push(i);
+  if (props.items.length > 0 && (stop < start || stop >= end)) {
+    drawn.push(stop);
+    drawn.sort((a, b) => a - b);
+  }
+
   return (
-    <div ref={listRef} role="list" aria-label="Everything on the scene" style={{ position: "relative", height: props.items.length * ROW_PX }}>
-      {props.items.slice(start, end).map((item, i) => {
-        const top = (start + i) * ROW_PX;
-        return item.kind === "header" ? (
-          <div key={`h:${item.group}`} role="listitem" style={slot(top)}>
-            <button
-              type="button"
+    <>
+      {props.description ? (
+        <span id={descriptionId} style={HIDDEN}>
+          {props.description}
+        </span>
+      ) : null}
+      <div ref={listRef} role="tree" aria-label={props.label ?? "Everything on the scene"} {...(props.description ? { "aria-describedby": descriptionId } : {})} style={{ position: "relative", height: props.items.length * ROW_PX }}>
+        {drawn.map((i) => {
+          const item = props.items[i]!;
+          const place = places[i]!;
+          const key = itemKey(item);
+          const common = {
+            role: "treeitem" as const,
+            "data-tree-key": key,
+            "aria-level": place.level,
+            "aria-posinset": place.pos,
+            "aria-setsize": place.size,
+            tabIndex: i === stop ? 0 : -1,
+            onFocus: () => setFocusKey(key),
+            onKeyDown: (e: KeyboardEvent<HTMLElement>) => keyDown(e, i),
+            onClick: () => press(item),
+          };
+          return item.kind === "header" ? (
+            <div
+              key={key}
+              {...common}
               aria-expanded={!item.folded}
-              onClick={() => props.onToggle(item.group)}
-              style={{ ...LINE, justifyContent: "flex-start", gap: theme.space(2), background: "transparent", border: "none", borderBottom: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.text }}
+              style={{ ...slot(i * ROW_PX), ...LINE, justifyContent: "flex-start", gap: theme.space(2), borderBottom: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.text }}
             >
-              <span style={{ flex: "none", color: theme.color.textMuted }}>
+              <span aria-hidden style={{ flex: "none", color: theme.color.textMuted, display: "inline-flex" }}>
                 <Icon name={item.folded ? "chevronRight" : "chevronDown"} />
               </span>
               <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.bold }}>{item.title}</span>
               <span style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>{item.count}</span>
-            </button>
-          </div>
-        ) : (
-          <div key={item.row.key} role="listitem" style={slot(top)}>
-            <button
-              type="button"
-              onClick={() => props.onPick(item.row)}
+            </div>
+          ) : (
+            <div
+              key={key}
+              {...common}
               {...(item.row.floor !== undefined ? { [OTHER_FLOOR_ROW_ATTR]: item.row.id } : {})}
               title={`Show ${item.row.name} on the map`}
-              style={{ ...LINE, gap: theme.space(3), background: "transparent", border: "none", color: theme.color.text, paddingLeft: theme.space(8) }}
+              style={{ ...slot(i * ROW_PX), ...LINE, gap: theme.space(3), color: theme.color.text, paddingLeft: theme.space(8) }}
             >
               <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), textAlign: "left", lineHeight: theme.leading.tight }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.input, fontWeight: theme.weight.strong }}>{item.row.name}</span>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.small, color: theme.color.textMuted }}>{item.row.detail}</span>
               </span>
               {item.row.mark ? <Mark text={item.row.mark} /> : null}
-            </button>
-          </div>
-        );
-      })}
-    </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
+
+const HIDDEN: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 /** Where a line sits in the windowed list. */
 function slot(top: number) {
   return { position: "absolute" as const, top, left: 0, right: 0, height: ROW_PX };
 }
 
-/** A line's button, filling its slot. */
+/** A line, filling its slot. A line is not a button, whose role a tree item must not take, so it draws like one. */
 const LINE = {
   width: "100%",
   height: "100%",
+  boxSizing: "border-box" as const,
   display: "flex",
   alignItems: "center",
   padding: `0 ${theme.space(3)}px 0 ${theme.space(1)}px`,

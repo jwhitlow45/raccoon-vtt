@@ -119,8 +119,8 @@ export function hexNudge(g: HexGrid, token: PlacedToken, step: readonly [number,
   return placedOnHex(g, token, { col: ref.col + step[0], row: ref.row + step[1] });
 }
 
-/** The groups whose arrow and Page keys move their own choice, value, tab or item, and the split's bar, whose grip is a separator they move (docs/design/design-v1-split-panel.md 9.1). */
-const NAVIGATES = '[role="radiogroup"], [role="slider"], [role="tablist"], [role="listbox"], [role="menu"], [role="separator"]';
+/** The groups whose arrow and Page keys move their own choice, value, tab, item or tree line, and the split's bar, whose grip is a separator they move (docs/design/design-v1-split-panel.md 9.1). */
+const NAVIGATES = '[role="radiogroup"], [role="slider"], [role="tablist"], [role="listbox"], [role="menu"], [role="separator"], [role="tree"]';
 
 /**
  * Whether focus is on a control that answers the arrow and Page keys
@@ -739,7 +739,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     ...single("/"),
     name: "Search the scene",
     does: "Search the scene in the outliner",
-    roles: ["dm"],
+    roles: ["dm", "player"],
     run: (env) => {
       const search = env.scope.get(outlinerSearchSlot);
       search.focusNext = true;
@@ -987,6 +987,7 @@ export const SURFACES = [
   "Side panel tabs",
   "Side panel width",
   "Two panels",
+  "Outliner",
   "Handout viewer",
   "Token window",
   "Initiative",
@@ -1287,6 +1288,12 @@ export const BEHAVIORS: readonly Behavior[] = [
     surface: "Two panels",
   },
 
+  // The outliner's tree: features/outliner/OutlinerPanel.tsx WindowedList and treeTarget. The arrows are the tree's own, so no token moves (NAVIGATES).
+  { id: "outlinerMove", input: "Up, Down, Home, End", does: "Move to the line above or below, or to the first or last line", roles: EVERYONE, device: "keys", surface: "Outliner" },
+  { id: "outlinerRight", input: "Right", does: "Open a folded group, or from an open group go to its first line", roles: EVERYONE, device: "keys", surface: "Outliner" },
+  { id: "outlinerLeft", input: "Left", does: "Go from a line to its group, or fold an open group", roles: EVERYONE, device: "keys", surface: "Outliner" },
+  { id: "outlinerPick", input: "Enter, Space", does: "Fold or open a group, or show a line's item on the map and pick it", roles: EVERYONE, device: "keys", surface: "Outliner" },
+
   // The handout viewer: features/handouts/HandoutViewer.tsx, zoom.ts viewerKey.
   { id: "viewerZoom", input: "+, -", does: "Zoom in, zoom out", roles: EVERYONE, device: "keys", surface: "Handout viewer" },
   { id: "viewerReset", input: "0", does: "Reset the zoom", roles: EVERYONE, device: "keys", surface: "Handout viewer" },
@@ -1576,6 +1583,7 @@ const SURFACE_INTRO: Partial<Record<Surface, string>> = {
     "On a screen 900 px or wider, with a tab or More's list focused. There, and on a focused choice or slider, the arrow and Page keys never move a token, and in the list a letter goes to a panel instead of running a shortcut.",
   "Side panel width": "On a screen 900 px or wider. With the edge focused, the arrow keys resize the panel and never move a token.",
   "Two panels": "On a screen 900 px or wider, with two panels in the side panel. With the bar's grip focused, the arrow keys move the bar and never move a token.",
+  Outliner: "With focus on a line of the Outliner's tree. The arrow keys move along the lines and never move a token.",
   "Handout viewer": "A handout the DM shows, a picture or a PDF opened from the Library, or the dungeon Look closer shows.",
   "Token window": "Where the action bar opens as a window: on a screen 600 px or wider, or a phone on its side. With its grip or corner handle focused, the arrow keys move or resize it and never move a token.",
   "Images":

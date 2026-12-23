@@ -295,7 +295,7 @@ describe("the shortcut table", () => {
     // A German layout's ? is Shift and the ß key: the key decides, not its place.
     assert.equal(run(env().env, press({ key: "?", code: "Minus", shiftKey: true })), "sheet");
     assert.equal(run(e, press({ key: "/", code: "Slash" })), "outliner");
-    assert.equal(run(env({ role: "player" }).env, press({ key: "/", code: "Slash" })), null, "the outliner is the DM's");
+    assert.equal(run(env({ role: "player" }).env, press({ key: "/", code: "Slash" })), "outliner", "a player has the outliner too");
   });
 
   test("selection shortcuts need a selection, and the DM's need the DM", () => {
@@ -488,6 +488,8 @@ describe("the shortcut table", () => {
       inside("tablist"),
       inside("listbox"),
       inside("menu"),
+      // The outliner's tree: its arrows move focus along its lines, never a token (a screen reader's own arrows included).
+      inside("tree"),
     ];
     for (const target of targets) {
       for (const key of ["ArrowRight", "ArrowDown", "PageUp", "PageDown"]) assert.equal(run(e, press({ key, code: key, target })), null, `${key} on ${JSON.stringify(target)}`);
@@ -703,8 +705,8 @@ describe("the shortcut table", () => {
     const dm = shortcutsFor("dm").map((s) => s.keys);
     const player = shortcutsFor("player").map((s) => s.keys);
     for (const k of ["V", "T", "M", "F", "B", "G", "H", "L", "Delete, Backspace", "/", "?", "Ctrl+Z"]) assert.ok(dm.includes(k), k);
-    for (const k of ["T", "F", "H", "L", "/"]) assert.ok(!player.includes(k), k);
-    for (const k of ["V", "D", "Arrow keys", "N", "+", "?", "S", "O"]) assert.ok(player.includes(k), k);
+    for (const k of ["T", "F", "H", "L"]) assert.ok(!player.includes(k), k);
+    for (const k of ["V", "D", "Arrow keys", "N", "+", "?", "S", "O", "/"]) assert.ok(player.includes(k), k);
     assert.ok(dm.includes("S"));
     assert.ok(dm.includes("O"));
   });
@@ -1479,7 +1481,7 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
   });
 
   test("none for a role whose key does nothing, or a shortcut the table does not hold", () => {
-    for (const id of ["hide", "lock", "delete", "outliner", "tool:fog", "tool:build"]) {
+    for (const id of ["hide", "lock", "delete", "tool:fog", "tool:build"]) {
       assert.equal(keyHint(id, "player", DEFAULT_KEYS), null, `${id} is the DM's`);
       assert.notEqual(keyHint(id, "dm", DEFAULT_KEYS), null, `${id} for the DM`);
     }

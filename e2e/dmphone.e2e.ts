@@ -457,7 +457,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       } else {
         const outliner = await openPanel(dm, "Outliner");
         await outliner.getByLabel("Search the scene").fill("Hag");
-        await outliner.getByRole("button", { name: /^Hag/ }).first().tap();
+        await outliner.getByRole("treeitem", { name: /^Hag/ }).first().tap();
       }
       const bar = dm.getByRole("dialog", { name: "Hag actions" });
       await bar.waitFor();

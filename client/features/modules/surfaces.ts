@@ -257,7 +257,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/encounters/EncountersPanel.tsx", sites: 32, ...ENCOUNTERS },
   { file: "client/features/encounters/PartyEditor.tsx", sites: 7, ...ENCOUNTERS },
   // ft-2: the Outliner panel
-  { file: "client/features/outliner/OutlinerPanel.tsx", sites: 7, ...OUTLINER },
+  { file: "client/features/outliner/OutlinerPanel.tsx", sites: 4, ...OUTLINER },
   // models.e2e.ts: the 3D model sheet, a monster page's 3D model button and the Library's 3D models
   { file: "client/features/models/ModelPreview.tsx", sites: 3, ...MODEL_SHEET },
   { file: "client/features/models/ModelSheet.tsx", sites: 23, ...MODEL_SHEET },
@@ -973,7 +973,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/movement/StopNote.tsx#StopNoteHost",
   "client/features/outliner/OutlinerPanel.tsx#Outliner",
   "client/features/outliner/OutlinerPanel.tsx#OutlinerPanel",
-  "client/features/outliner/OutlinerPanel.tsx#WindowedList",
   "client/features/party/PartyBar.tsx#Entry",
   "client/features/party/PartyBar.tsx#FoldedParty",
   "client/features/party/PartyBar.tsx#PartyBar",

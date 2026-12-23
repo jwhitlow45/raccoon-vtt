@@ -2202,7 +2202,7 @@ On any device with a keyboard. They do nothing while you type in a field or a di
 | Q, E | Turn the isometric view left, right | everyone |
 | [, ] | Show the floor below, the floor above. At the bottom or the top floor, a note says there is none | everyone, on a scene of several floors |
 | }, { | Go up, go down the stairs or ladder the one selected creature stands on, or fly up, fly down through an opening it is under or over, as its Go up, Go down, Fly up or Fly down does. Elsewhere a note says why not | everyone, on creatures they may move |
-| / | Search the scene in the outliner | DM |
+| / | Search the scene in the outliner | everyone |
 | S | Hide or show the side panel, on a screen 900 px or wider | everyone |
 | O | Go to the other panel, with two in the side panel | everyone |
 | W | Enter or leave full screen, where the browser can | everyone |
@@ -2319,6 +2319,17 @@ On a screen 900 px or wider, with two panels in the side panel. With the bar's g
 | Up, Down | Move the bar 8 px, or 64 px with Shift | everyone, with its grip focused |
 | Escape | Put the bar back where it was | everyone, while you drag it |
 | Enter, Space, Down, Up on the bottom panel's name | Open its list of panels, at the one open or the first, or with Up the last. The list takes More's list keys | everyone |
+
+### Outliner
+
+With focus on a line of the Outliner's tree. The arrow keys move along the lines and never move a token.
+
+| Key | Does | Who |
+| --- | --- | --- |
+| Up, Down, Home, End | Move to the line above or below, or to the first or last line | everyone |
+| Right | Open a folded group, or from an open group go to its first line | everyone |
+| Left | Go from a line to its group, or fold an open group | everyone |
+| Enter, Space | Fold or open a group, or show a line's item on the map and pick it | everyone |
 
 ### Handout viewer
 

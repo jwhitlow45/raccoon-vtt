@@ -420,14 +420,15 @@ export const MODULES: readonly ModuleDef[] = [
   {
     id: "outliner",
     name: "Outliner",
-    help: "Everything on the scene in one list.",
+    help: { dm: "Everything on the scene in one list.", player: "The creatures and objects you can see, in one list with their cells." },
     group: "panels",
-    roles: DM_ONLY(["panels"]),
+    roles: BOTH(["panels"], NEITHER),
     display: "no",
     names: ["scene list", "search the scene"],
     claims: [
       { kind: "panel", id: "outliner" },
       { kind: "shortcut", id: "outliner" },
+      { kind: "surface", id: "Outliner" },
     ],
   },
   {

@@ -60,11 +60,11 @@ const run = {
 
 // A DM always has Sound and Time. A player gets them only once the room plays sound or keeps time, which this room never does.
 const DM_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
-const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Characters", "Library", "Menu"];
+const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Characters", "Outliner", "Library", "Menu"];
 // "Two panels" heads each menu, a checkbox this shape does not list, then the line under it (docs/design/design-v1-split-panel.md 6).
 // The Log is in the row since the tabs draw their icons alone (docs/design/design-v1-icons-2.md 6).
 const DM_MENU = ["---", "#In play", "Journal", "Areas", "#Run the table", "DM", "Scenes", "Sound", "Time", "#Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"];
-const PLAYER_MENU = ["---", "Journal", "Areas", "Characters", "Library", "Menu"];
+const PLAYER_MENU = ["---", "Journal", "Areas", "Characters", "Outliner", "Library", "Menu"];
 /** The row's tabs in today's side panel, its icons alone (docs/design/design-v1-icons-2.md 6). */
 const ROW = ["Token", "Initiative", "Dice", "Log"];
 
@@ -980,7 +980,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     // A player's Tab row ticks the panels a player may have, Sound and Time among them though this room has neither yet, and none of the DM's.
     const pats = await tabRowTicks(pat);
     const patNames = await pats.getByRole("checkbox").evaluateAll((els) => els.map((el) => ((el as unknown as { labels: ArrayLike<{ textContent: string | null }> }).labels[0]?.textContent ?? "").trim()));
-    assert.deepEqual(patNames, ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Sound", "Time", "Characters", "Library", "Menu"], "Pat's ticks are a player's panels");
+    assert.deepEqual(patNames, ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Sound", "Time", "Characters", "Outliner", "Library", "Menu"], "Pat's ticks are a player's panels");
     await openSideTab(dm, "Initiative");
     await openSideTab(pat, "Initiative");
   });

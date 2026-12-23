@@ -58,8 +58,8 @@ describe("the Features page's words", () => {
     const own = withChoice(simple, "player", "ping", false);
     // Simple keeps eight of a player's sixteen parts, so eight hide, and Ping makes nine.
     assert.equal(simpleFor("player").size, 8);
-    assert.equal(featuresValue("player", own), "9 hidden");
-    assert.equal(ownChoiceLine("player", own), "Your own choice: 9 parts hidden.");
+    assert.equal(featuresValue("player", own), "10 hidden");
+    assert.equal(ownChoiceLine("player", own), "Your own choice: 10 parts hidden.");
     assert.equal(ownChoiceLine("dm", withChoice(NO_CHOICES, "dm", "sound", false)), "Your own choice: 1 part hidden.");
     assert.equal(partsWord(1), "1 part");
     assert.equal(partsWord(4), "4 parts");
@@ -90,7 +90,7 @@ describe("the Features page's words", () => {
     assert.deepEqual(ids("player", "attacks of opportunity"), ["opportunity"]);
     assert.deepEqual(ids("dm", "disengage"), ["opportunity"]);
     assert.equal(partsMatching("dm", "").length, 24);
-    assert.equal(partsMatching("player", "  ").length, 16);
+    assert.equal(partsMatching("player", "  ").length, 17);
     assert.equal(coreMatching("x-card"), "The X-card always shows.");
     assert.equal(coreMatching("xcard"), null, "a core name is matched as written");
     assert.equal(coreMatching("fog"), "The Fog always shows.");
@@ -115,11 +115,11 @@ describe("the Features page as it draws", () => {
     assert.ok(html.includes(`data-search="${switchAnchor("tableDisplay")}"`));
   });
 
-  test("a player's: 16 switches, the player's line, no DM part", () => {
+  test("a player's: 17 switches, the player's line, no DM part", () => {
     resetAllFeatures();
     const html = draw("player");
     assert.ok(html.includes(FEATURES_WORDS.role.player));
-    assert.equal((html.match(/role="switch"/g) ?? []).length, 16);
+    assert.equal((html.match(/role="switch"/g) ?? []).length, 17);
     for (const name of ["Map pins", "Traps", "Map builder", "Encounters", "Table display"]) assert.ok(!html.includes(`>${name}<`), name);
   });
 

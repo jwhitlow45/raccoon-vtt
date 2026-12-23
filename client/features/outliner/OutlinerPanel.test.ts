@@ -4,43 +4,94 @@ import { describe, test } from "node:test";
 import type { ListItem, OutlineRow } from "./rows.ts";
 
 /*
- * The outliner's rows are buttons that show their item on the map. With
- * `role="listitem"` on each row's button, its list item role replaced its
- * button role, and a screen reader heard nothing to press, while a group's
- * header sat in the list as no item at all (LPD-REGRESS-4). Every line is
- * a list item holding its button.
+ * The outliner's list is a tree: each line a tree item with its level, its
+ * place and its group's size, so a screen reader says "Goblin Boss, Monster,
+ * D5, 3 of 12, level 2" where it lands. A group's header is a level 1 line
+ * that folds, a row a level 2 line that shows its item on the map. The
+ * lines are not buttons, whose role a tree item cannot take, and the arrow
+ * keys are the tree's own (state/shortcuts.ts NAVIGATES).
  */
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { WindowedList } = await import("./OutlinerPanel.tsx");
+const { WindowedList, treePlaces, treeTarget } = await import("./OutlinerPanel.tsx");
 
 function row(id: string, name: string): OutlineRow {
-  return { key: `token:${id}`, group: "tokens", kind: "token", id, name, detail: "Monster", mark: null, rect: { x: 0, y: 0, width: 1, height: 1 }, search: name.toLowerCase() };
+  return { key: `token:${id}`, group: "tokens", kind: "token", id, name, detail: "Monster, D5", mark: null, rect: { x: 0, y: 0, width: 1, height: 1 }, search: name.toLowerCase() };
 }
 
-describe("the outliner's list", () => {
-  test("every line is a list item holding a button that keeps its button role", () => {
-    const items: ListItem[] = [
-      { kind: "header", group: "tokens", title: "Creatures and objects", count: 2, folded: false },
-      { kind: "row", row: row("g1", "Goblin") },
-      { kind: "row", row: row("g2", "Goblin Boss") },
-    ];
-    const markup = renderToStaticMarkup(createElement(WindowedList, { items, onPick: () => {}, onToggle: () => {} }));
-    assert.match(markup, /^<div role="list" aria-label="Everything on the scene"/);
-    const lines = [...markup.matchAll(/<div role="listitem"[^>]*>(<[a-z]+)([^>]*)>/g)];
-    assert.equal(lines.length, 3);
-    for (const [, tag, attrs] of lines) {
-      assert.equal(tag, "<button", "a list item holds its line's button");
-      assert.doesNotMatch(attrs ?? "", /\brole=/, "the button keeps its own role");
-    }
+const header = (group: "tokens" | "doors", count: number, folded = false): ListItem => ({ kind: "header", group, title: group === "tokens" ? "Creatures and objects" : "Doors", count, folded });
+const line = (id: string, name: string): ListItem => ({ kind: "row", row: row(id, name) });
+
+const ITEMS: ListItem[] = [header("tokens", 2), line("g1", "Goblin"), line("g2", "Goblin Boss"), header("doors", 1), line("d1", "Door")];
+
+describe("the outliner's tree", () => {
+  test("every line is a tree item with its level, place and size, and no line is a button", () => {
+    const markup = renderToStaticMarkup(createElement(WindowedList, { items: ITEMS, onPick: () => {}, onToggle: () => {}, description: "24 by 16 squares." }));
+    assert.match(markup, /<div role="tree" aria-label="Everything on the scene" aria-describedby="[^"]+"/);
+    assert.match(markup, />24 by 16 squares\.</, "the frame sentence is the tree's description");
+    const lines = [...markup.matchAll(/<div role="treeitem"([^>]*)>/g)].map((m) => m[1] ?? "");
+    assert.equal(lines.length, 5);
+    const place = (attrs: string) => [/aria-level="(\d)"/.exec(attrs)?.[1], /aria-posinset="(\d+)"/.exec(attrs)?.[1], /aria-setsize="(\d+)"/.exec(attrs)?.[1]];
+    assert.deepEqual(lines.map(place), [["1", "1", "2"], ["2", "1", "2"], ["2", "2", "2"], ["1", "2", "2"], ["2", "1", "1"]]);
+    assert.deepEqual(lines.map((a) => /tabindex="(-?\d)"/.exec(a)?.[1]), ["0", "-1", "-1", "-1", "-1"], "one Tab stop, the first line until another is focused");
+    assert.deepEqual(lines.map((a) => /aria-expanded="(\w+)"/.exec(a)?.[1]), ["true", undefined, undefined, "true", undefined]);
+    assert.doesNotMatch(markup, /<button/);
     assert.match(markup, /title="Show Goblin Boss on the map"/);
   });
 
+  test("a player's tree has its own name", () => {
+    const markup = renderToStaticMarkup(createElement(WindowedList, { items: ITEMS, onPick: () => {}, onToggle: () => {}, label: "Creatures and objects on the scene" }));
+    assert.match(markup, /^<div role="tree" aria-label="Creatures and objects on the scene"/);
+  });
+
   test("an Other floors row carries its creature's id for the floors tests, and no other row does", () => {
-    const other: OutlineRow = { ...row("imp", "Imp"), group: "other", detail: "Upper floor", floor: "up", floorRank: 1 };
+    const other: OutlineRow = { ...row("imp", "Imp"), group: "other", detail: "E5 on Upper floor", floor: "up", floorRank: 1 };
     const items: ListItem[] = [{ kind: "row", row: row("g1", "Goblin") }, { kind: "row", row: other }];
     const markup = renderToStaticMarkup(createElement(WindowedList, { items, onPick: () => {}, onToggle: () => {} }));
     assert.deepEqual([...markup.matchAll(/data-other-floor="([^"]*)"/g)].map((m) => m[1]), ["imp"]);
+  });
+
+  test("places count groups among groups and rows within their group, folded groups with no rows", () => {
+    assert.deepEqual(
+      treePlaces([header("tokens", 40, true), header("doors", 1), line("d1", "Door")]),
+      [
+        { level: 1, pos: 1, size: 2 },
+        { level: 1, pos: 2, size: 2 },
+        { level: 2, pos: 1, size: 1 },
+      ],
+    );
+  });
+});
+
+describe("the tree's keys", () => {
+  const go = (at: number, key: string) => treeTarget(ITEMS, at, key);
+
+  test("Up and Down move one line, Home and End go to the first and last, and none goes past an end", () => {
+    assert.deepEqual(go(1, "ArrowDown"), { go: 2 });
+    assert.deepEqual(go(1, "ArrowUp"), { go: 0 });
+    assert.deepEqual(go(0, "ArrowUp"), { go: 0 });
+    assert.deepEqual(go(4, "ArrowDown"), { go: 4 });
+    assert.deepEqual(go(2, "Home"), { go: 0 });
+    assert.deepEqual(go(2, "End"), { go: 4 });
+  });
+
+  test("Right opens a folded group or goes into an open one, and does nothing on a row", () => {
+    assert.deepEqual(treeTarget([header("tokens", 2, true), header("doors", 1)], 0, "ArrowRight"), { toggle: 0 });
+    assert.deepEqual(go(0, "ArrowRight"), { go: 1 });
+    assert.equal(go(1, "ArrowRight"), null);
+  });
+
+  test("Left goes from a row to its group, folds an open group, and does nothing on a folded one", () => {
+    assert.deepEqual(go(2, "ArrowLeft"), { go: 0 });
+    assert.deepEqual(go(4, "ArrowLeft"), { go: 3 });
+    assert.deepEqual(go(0, "ArrowLeft"), { toggle: 0 });
+    assert.equal(treeTarget([header("tokens", 2, true)], 0, "ArrowLeft"), null);
+  });
+
+  test("other keys and an empty tree leave the keys alone", () => {
+    assert.equal(go(1, "a"), null);
+    assert.equal(go(1, "PageDown"), null);
+    assert.equal(treeTarget([], 0, "ArrowDown"), null);
   });
 });

@@ -4,7 +4,7 @@ import { CLAIM_CONDITIONS, CLAIM_KINDS, CORE_PARTS, HOMES, MODULE_GROUPS, MODULE
 
 /*
  * The registry's own rules (docs/design/design-v1-features.md 3 and 14):
- * 24 parts with unique ids, 16 of them a player's, help and homes for every
+ * 24 parts with unique ids, 17 of them a player's, help and homes for every
  * role a part has, needs that end and stay within a role, and Simple's
  * lists as its preset's words say them.
  */
@@ -12,11 +12,11 @@ import { CLAIM_CONDITIONS, CLAIM_KINDS, CORE_PARTS, HOMES, MODULE_GROUPS, MODULE
 const ROLES: readonly Role[] = ["dm", "player"];
 
 describe("the parts registry", () => {
-  test("24 parts with unique ids, 24 for a DM and 16 for a player, in five groups", () => {
+  test("24 parts with unique ids, 24 for a DM and 17 for a player, in five groups", () => {
     assert.equal(MODULES.length, 24);
     assert.equal(new Set(MODULE_IDS).size, 24);
     assert.equal(modulesFor("dm").length, 24);
-    assert.equal(modulesFor("player").length, 16);
+    assert.equal(modulesFor("player").length, 17);
     const groups = MODULE_GROUPS.map((g) => g.id);
     assert.deepEqual(MODULE_GROUPS.map((g) => g.name), ["Characters", "Tools", "Maps", "Panels", "Visuals"]);
     for (const m of MODULES) assert.ok(groups.includes(m.group), m.id);

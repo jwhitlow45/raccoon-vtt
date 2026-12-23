@@ -1226,7 +1226,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "alive" });
     // A chest: its HP shows, and no Revive, Stabilize or Mark dead.
     await openSideTab(dm, "Outliner");
-    await dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("button", { name: /^Chest/ }).click();
+    await dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Chest/ }).click();
     const chest = bar(dm, "Chest");
     await chest.waitFor();
     await chest.getByRole("button", { name: "Details" }).click();
@@ -1707,7 +1707,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
 
     // Make a companion on the chest: the first field, the opener again on Cancel, and done its section's label.
     await openSideTab(dm, "Outliner");
-    await dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("button", { name: /^Chest/ }).click();
+    await dm.getByRole("tabpanel", { name: "Outliner" }).getByRole("treeitem", { name: /^Chest/ }).click();
     await bar(dm, "Chest").getByRole("button", { name: "Details" }).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Chest" }).waitFor();

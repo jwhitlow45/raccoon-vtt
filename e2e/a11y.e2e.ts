@@ -469,7 +469,7 @@ async function turnCard(page: Page, name: string, phone: boolean): Promise<void>
 }
 
 const DM_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"];
-const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Characters", "Library", "Menu"];
+const PLAYER_PANELS = ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Characters", "Outliner", "Library", "Menu"];
 
 /** The Menu's own list, back from any of its pages, which the side panel keeps open across a switch. */
 async function menuList(page: Page, phone: boolean): Promise<Locator> {

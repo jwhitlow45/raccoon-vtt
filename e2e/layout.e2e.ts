@@ -1398,7 +1398,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     };
     // Dice comes before Log among the panels (docs/design/design-v1-dice.md 8.1).
     assert.deepEqual(await list(phone), ["# In play", "Token", "Initiative", "Party", "Dice", "Log", "Journal", "Areas", "# Run the table", "DM", "Scenes", "Sound", "Time", "# Prepare", "Monsters", "Encounters", "Characters", "Outliner", "Library", "---", "Menu"]);
-    assert.deepEqual(await list(player), ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Characters", "Library", "Menu"]);
+    assert.deepEqual(await list(player), ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "Characters", "Outliner", "Library", "Menu"]);
   });
 
   // ------------------------------------------------ the bar dock review's follow-ups in the notices and modal layers

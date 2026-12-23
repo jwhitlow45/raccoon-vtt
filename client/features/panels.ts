@@ -161,7 +161,7 @@ export const PANELS: readonly PanelDef[] = [
   // From 900 px up the party bar sits atop the side panel instead (features/party/PartyDock.tsx).
   panel({ id: "party", title: "Party", icon: "group", order: 14, group: "play", dmOnly: true, narrowOnly: true, load: () => import("./party/PartyPanel.tsx") }),
   panel({ id: "dm", title: "DM", icon: "dm", order: 30, group: "table", dmOnly: true, guide: "dm-panel", load: () => import("../panels/DmPanel.tsx") }),
-  panel({ id: "outliner", title: "Outliner", icon: "outliner", order: 46, group: "prepare", dmOnly: true, guide: "outliner", load: () => import("./outliner/OutlinerPanel.tsx") }),
+  panel({ id: "outliner", title: "Outliner", icon: "outliner", order: 46, group: "prepare", guide: "outliner", load: () => import("./outliner/OutlinerPanel.tsx") }),
   panel({ id: "menu", title: "Menu", icon: "more", order: 90, group: "room", load: () => import("../panels/MenuPanel.tsx") }),
 ];
 

@@ -1809,6 +1809,7 @@
     "input[checkbox] \"Sound\"": "sound",
     "input[checkbox] \"Time\"": "time",
     "input[checkbox] \"Characters\"": "core",
+    "input[checkbox] \"Outliner\"": "outliner",
     "input[checkbox] \"Library\"": "core",
     "input[checkbox] \"Menu\"": "core"
   }
