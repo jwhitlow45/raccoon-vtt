@@ -49,7 +49,7 @@ import { DDB_LINK_ERROR, ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd
 import { getDdbFill, importErrorText, readPastedJson } from "./ddb.ts";
 import { pcPasteWarnings, statsFromBlock } from "./fromBlock.ts";
 import { parseStatBlockText } from "../monsters/parse.ts";
-import { closePcStats, openPcStatsSlot, openResyncSlot, startDraft, type PcStatsStart } from "./open.ts";
+import { closePcStats, openingOn, openPcStatsSlot, openResyncSlot, startDraft, type PcStatsStart } from "./open.ts";
 import { ResyncDialog } from "./Resync.tsx";
 import { recordTooBigText, RESOURCES_STALE } from "./resync.ts";
 import { SyncReview } from "./SyncReview.tsx";
@@ -77,6 +77,26 @@ export function PcStatsHost() {
 }
 
 /**
+ * A character's stat block editor, open at once: its fields, or while a Save
+ * of that block from this page is still on its way (open.ts openingOn), that
+ * it is saving, then its fields on what the room then holds.
+ */
+export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart; onClose(): void }) {
+  const store = useRoomStore();
+  const waits = useRoomView((s) => openingOn(s, props.characterId) === null);
+  const name = useRoomView((s) => s.view?.characters[props.characterId]?.name) ?? "This character";
+  // Read once, so a later Save of this editor's own never takes its fields away.
+  const on = useRef<ReturnType<typeof openingOn>>(null);
+  if (!waits) on.current ??= openingOn(store.getState(), props.characterId);
+  if (on.current) return <BlockEditor {...props} on={on.current} />;
+  return (
+    <Dialog title={`${whose(name)} stat block`} onClose={props.onClose} backClose footer={<Button onClick={props.onClose}>Cancel</Button>} phone="fill" width="lg">
+      <Loading text="Saving…" delay={0} />
+    </Dialog>
+  );
+}
+
+/**
  * A player character's stat block editor (docs/design/design-v1-pc-stats.md 7.2),
  * for the DM and the character's players. The whole block and the level are
  * one draft and one `character.update` on Save, which waits for the
@@ -93,14 +113,14 @@ export function PcStatsHost() {
  * With `start` it opens on a new weapon, added as Add a weapon adds one, so
  * its Name takes focus and Cancel asks before it drops it.
  */
-export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart; onClose(): void }) {
+function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: NonNullable<ReturnType<typeof openingOn>>; onClose(): void }) {
   const actions = useRoomActions();
   const ui = useRoomUi();
   const store = useRoomStore();
   const character = useRoomView((s) => s.view?.characters[props.characterId]);
   const you = useRoomView((s) => s.you);
   // What the editor opened with, kept whatever the view says later: Save sends only what this draft changed from it.
-  const [opened] = useState(() => openDraft(character ?? {}));
+  const [opened] = useState(() => openDraft(props.on.character ?? {}));
   // Apart from `opened`, so the weapon it starts on is one of the changes Save sends and Cancel asks about.
   const [started] = useState(() => startDraft(opened, props.start, actions.newId));
   // For the first drawing alone: coming back from Fill from never opens the weapon again.
@@ -158,7 +178,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
     setFlow(state);
     for (const effect of effects) {
       if (effect.kind === "close") props.onClose();
-      else if (effect.kind === "send") sendSave(state);
+      else if (effect.kind === "send") sendSave(state, effect.again);
       else if (effect.kind === "fetch") startGet(effect.id);
       else {
         gets.current.get(effect.id)?.abort();
@@ -206,14 +226,19 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
     );
   };
 
+  /** The character as the room last sent it, whole for anyone who may edit it. The view may add Saves of this page still on their way. */
+  const roomsCopy = () => store.getState().confirmed?.characters[props.characterId] as Character | undefined;
   /** The Save's one op: the parts that differ from the block as it opened, its rolls over the ones there now, and what a fill set beside it, against the character as it is now. */
-  const sendSave = (state: FlowState) => {
-    const live = store.getState().view?.characters[props.characterId];
+  const sendSave = (state: FlowState, again?: true) => {
+    // One refused goes over the room's copy: the view may still hold another Save of the block that was made over the same old rolls.
+    const seen = store.getState().view?.characters[props.characterId];
+    const live = again ? roomsCopy() : seen;
     const held = state.resources;
     // A D&D Beyond fill's record goes with the block it describes (docs/design/design-v1-resync.md 1.1), and its class resources with both, expecting the list they were planned from (docs/design/design-v1-ddb-resources.md 6.2 d).
     const rest: CharacterPatch = {
       ...(savePatch(opened.draft, opened.had, state.draft, live, state.record) ?? {}),
-      ...(live ? alsoPatch(state.also, live) : {}),
+      // The new HP is worked out from the HP seen, with a change of this page still on its way.
+      ...(seen ? alsoPatch(state.also, seen) : {}),
     };
     const { expect: planned, ...resources } = resourcesSave(held, rest);
     const patch: CharacterPatch = { ...rest, ...resources };
@@ -224,8 +249,8 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
     const expect = saveExpect(patch, live, planned);
     const who = name.current;
     const onAnswer = (answer: OpAnswer, refused?: OpRefusal) => {
-      // The store tells an answer once the view holds what changed.
-      const changed = answer === "refused" && refused?.message.trim() === CHARACTER_CHANGED ? changedMeanwhile(expect, store.getState().view?.characters[props.characterId]) : null;
+      // The store tells an answer once its copy of the room holds what changed.
+      const changed = answer === "refused" && refused?.message.trim() === CHARACTER_CHANGED ? changedMeanwhile(expect, roomsCopy()) : null;
       // Closed or not: a Save on its way as the editor closed still lands.
       if (changed === "again") {
         send({ t: "again" });
@@ -483,6 +508,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
             This stat block was deleted or is no longer yours, so it cannot be saved.
           </Notice>
         ) : null}
+        {props.on.unsent ? <Notice tone="warning">This shows the stat block without your last Save, which goes in once the connection is back. That Save stays, except where you change the same part here.</Notice> : null}
         {refusal ? (
           <div ref={refused}>
             <Notice tone="danger" role="alert">

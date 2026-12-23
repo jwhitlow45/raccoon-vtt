@@ -1,8 +1,10 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { Character } from "#shared/model.ts";
 import { MAX_PC_ROLLS } from "#shared/protocol.ts";
 import type { HandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { scopeSlot, useRoomScope, type RoomScope } from "../../state/scope.ts";
+import type { RoomView } from "../../state/types.ts";
 import { newRoll, type PcDraft } from "./draft.ts";
 
 /**
@@ -32,6 +34,20 @@ export function openPcStats(scope: RoomScope, characterId: string, options: PcSt
   const { start, fallback } = options;
   const entry = { characterId, ...(start ? { start } : null), ...(fallback ? { back: { opener: openerNow()?.el ?? null, fallback } } : null) };
   store.setState((s) => ({ list: [...s.list, { ...entry, key: s.next }], next: s.next + 1 }));
+}
+
+/**
+ * The character an editor opens on. A Save of its block still on its way
+ * shows on this page already, and its new rolls can yet take other ids, as
+ * when someone else's equal ones land first (draft.ts mergeRolls). An editor
+ * opened on them could not remove one, so it waits for the answer: null.
+ * With no connection no answer comes, so it opens on the room's own copy,
+ * without that Save (`unsent`).
+ */
+export function openingOn(s: Pick<RoomView, "view" | "confirmed" | "pending" | "connection">, characterId: string): { character: Pick<Character, "stats" | "level"> | undefined; unsent: boolean } | null {
+  const waits = s.pending.some(({ op }) => op.t === "character.update" && op.characterId === characterId && op.patch.stats !== undefined);
+  if (!waits) return { character: s.view?.characters[characterId], unsent: false };
+  return s.connection === "open" ? null : { character: s.confirmed?.characters[characterId], unsent: true };
 }
 
 /**

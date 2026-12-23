@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
 import type { PcRoll, PcStats, RoomState, Viewer } from "#shared/model.ts";
+import type { ProjectedState } from "#shared/project.ts";
 import { readDdbCharacter } from "#shared/ddb/read.ts";
 import { canApply } from "#shared/permissions.ts";
 import { holds } from "#shared/propertyTestutil.ts";
@@ -11,9 +12,12 @@ import { defaultTicks, hash12, syncResult } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { DM, P1, P2, character, room } from "#shared/testutil.ts";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
+import { replayPending } from "../../state/store.ts";
+import type { RoomView } from "../../state/types.ts";
 import { ddbSheet } from "./ddbTesting.ts";
 import { newRoll, openDraft, savePatch, type PcDraft } from "./draft.ts";
 import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
+import { openingOn } from "./open.ts";
 
 /*
  * The DM and two players with Bree's stat block editor open at once: each
@@ -22,9 +26,14 @@ import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, 
  * sometimes add equal rolls, as two reads of one D&D Beyond character do,
  * with the sync record that names them, so a third editor opens between two
  * such Saves too. The DM undoes now and then. Each device sees the room as
- * its last message left it. The ops go through the room's own permissions,
- * reducer and undo. Invariants of every Save that lands:
+ * its last message left it, with its own unanswered Saves on top, as the
+ * store shows them (state/store.ts replayPending), and loses its connection
+ * now and then. An editor opened again meanwhile waits, or opens on the
+ * room's copy (open.ts openingOn). The ops go through the room's own
+ * permissions, reducer and undo. Invariants of every Save that lands:
  *
+ * - each roll its editor opened with was in the room under that id, so
+ *   removing or changing it reaches the room's,
  * - a roll goes only when the editor that saved took it away,
  * - what the editor changed is there as it had it, and so is what it added,
  *   under its own id or as an equal roll that was there already,
@@ -38,12 +47,13 @@ import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, 
 type Out = { op: Extract<Op, { t: "character.update" }>; from: Editor };
 /** `read`: the sync record's entries of the rolls read from D&D Beyond here. */
 type Editor = { opened: { draft: PcDraft; had: boolean }; flow: FlowState; closed: boolean; read: DdbSyncPatch["rolls"] };
-type Message = { room: RoomState; answer?: { to: Editor; taken: boolean; expect: Out["op"]["expect"] } };
-type Device = { viewer: Viewer; view: RoomState; inbox: Message[]; outbox: Out[]; editor: Editor | null };
+type Message = { room: RoomState; answer?: { out: Out; taken: boolean } };
+/** `room` is the room as last heard, and `pending` this device's Saves with no answer yet. */
+type Device = { viewer: Viewer; room: RoomState; pending: Out[]; online: boolean; inbox: Message[]; outbox: Out[]; editor: Editor | null };
 
 type Step =
   | { t: "edit"; who: number; at: number; how: "add" | "addEqual" | "change" | "remove" | "reorder" }
-  | { t: "save" | "close" | "arrive" | "hear"; who: number }
+  | { t: "save" | "close" | "arrive" | "hear" | "connection"; who: number }
   | { t: "undo" };
 
 const who = fc.nat(2);
@@ -51,6 +61,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 12, arbitrary: fc.record({ t: fc.constant("edit" as const), who, at: fc.nat(5), how: fc.constantFrom("add" as const, "addEqual" as const, "change" as const, "remove" as const, "reorder" as const) }) },
   { weight: 16, arbitrary: fc.record({ t: fc.constantFrom("save" as const, "arrive" as const, "arrive" as const, "hear" as const, "hear" as const), who }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("close" as const), who }) },
+  { weight: 1, arbitrary: fc.record({ t: fc.constant("connection" as const), who }) },
   { weight: 1, arbitrary: fc.constant({ t: "undo" as const }) },
 );
 
@@ -67,31 +78,46 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   const table = new UndoTable(room({ characters: { bree: character("bree", { name: "Bree", ownerIds: [P1.memberId, P2.memberId], ...(had ? { stats: START } : {}) }) } }));
   /** The DM's Saves an Undo can take back, the newest last, each with the room's op it was. */
   const saves: { before: PcRoll[]; after: PcRoll[]; seq: number }[] = [];
-  const devices: Device[] = [DM, P1, P2].map((viewer) => ({ viewer, view: table.state, inbox: [], outbox: [], editor: null }));
+  const devices: Device[] = [DM, P1, P2].map((viewer) => ({ viewer, room: table.state, pending: [], online: true, inbox: [], outbox: [], editor: null }));
+  /** Every roll id the room has held. */
+  const stored = new Set(rollsOf(table.state).map((r) => r.id));
+  const seen = (d: Device): Pick<RoomView, "view" | "confirmed" | "pending" | "connection"> => {
+    const confirmed = d.room as unknown as ProjectedState;
+    const pending = d.pending.map(({ op }, i) => ({ n: i + 1, op, at: 0 }));
+    return { view: replayPending({ confirmed, seq: 1, pending, viewer: d.viewer, sceneId: "s1" }).state, confirmed, pending, connection: d.online ? "open" : "reconnecting" };
+  };
 
   const tell = (d: Device, e: Editor, event: FlowEvent) => {
     const { state: flow, effects } = stepFlow(e.flow, event);
     e.flow = flow;
     for (const effect of effects) {
-      if (effect.kind === "send") send(d, e);
+      if (effect.kind === "send") send(d, e, effect.again);
       else if (effect.kind === "close") e.closed = true;
     }
     if (e.closed && d.editor === e) d.editor = null;
   };
   /** PcStatsEditor.tsx sendSave, for a Save of the block alone. */
-  const send = (d: Device, e: Editor) => {
-    const live = d.view.characters.bree;
+  const send = (d: Device, e: Editor, again?: true) => {
+    const live = (again ? d.room : seen(d).view!).characters.bree;
     const patch = savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, recordOf(e)) ?? {};
     if (Object.keys(patch).length === 0) {
       assert.deepEqual(e.flow.draft.stats.rolls, e.opened.draft.stats.rolls, "only a Save with no roll touched sends nothing");
       return tell(d, e, { t: "saved", answer: "taken" });
     }
     const expect = saveExpect(patch, live, undefined);
-    d.outbox.push({ from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } });
+    const out: Out = { from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } };
+    d.outbox.push(out);
+    d.pending.push(out);
   };
   const edit = (d: Device, s: Extract<Step, { t: "edit" }>) => {
     if (!d.editor) {
-      const opened = openDraft(d.view.characters.bree!);
+      const on = openingOn(seen(d), "bree");
+      if (!on) {
+        reached.waited!++;
+        return;
+      }
+      if (on.unsent) reached.unsent!++;
+      const opened = openDraft(on.character!);
       d.editor = { opened, flow: openFlow(opened.draft), closed: false, read: {} };
     }
     const { read } = d.editor;
@@ -115,7 +141,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   };
   /** The device's oldest op reaches the room, which tells everyone what it left. */
   const arrive = (d: Device) => {
-    const out = d.outbox.shift();
+    const out = d.online ? d.outbox.shift() : undefined;
     if (!out) return;
     assert.ok(opSchema.safeParse(out.op).success, JSON.stringify(out.op));
     const allowed = canApply(out.op, d.viewer, table.state, { canUseAsset: () => true });
@@ -124,6 +150,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       const steps = table.stacks.depth(DM.memberId, "setup").undo;
       assert.equal(table.play(d.viewer, out.op), "ok");
       const after = rollsOf(table.state);
+      for (const r of after) stored.add(r.id);
       // An empty block saved over someone else's changes nothing, and leaves no step to undo.
       if (table.stacks.depth(DM.memberId, "setup").undo > steps) saves.push({ before, after, seq: table.seq });
       landed(out.from, before, after);
@@ -131,7 +158,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       assert.equal(allowed.message, CHARACTER_CHANGED);
       reached.crossed!++;
     }
-    for (const to of devices) to.inbox.push({ room: table.state, ...(to === d ? { answer: { to: out.from, taken: allowed.ok, expect: out.op.expect } } : {}) });
+    for (const to of devices) to.inbox.push({ room: table.state, ...(to === d ? { answer: { out, taken: allowed.ok } } : {}) });
   };
   /** The DM's Undo of a stat block, which reaches the room at once. */
   const undo = () => {
@@ -153,6 +180,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   };
   const landed = (e: Editor, before: readonly PcRoll[], after: readonly PcRoll[]) => {
     const [was, mine, there, now] = [e.opened.draft.stats.rolls, e.flow.draft.stats.rolls, before, after].map((list) => new Map(list.map((r) => [r.id, r]))) as [Map<string, PcRoll>, Map<string, PcRoll>, Map<string, PcRoll>, Map<string, PcRoll>];
+    for (const r of was.values()) assert.ok(stored.has(r.id), `opened on ${r.name} under an id the room never held`);
     const changed = (id: string) => mine.has(id) && JSON.stringify(mine.get(id)) !== JSON.stringify(was.get(id));
     for (const r of before) {
       if (was.has(r.id) && !mine.has(r.id)) {
@@ -198,13 +226,15 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   };
   /** The device's oldest message: the view, then the answer, as the store tells it (state/store.ts tell). */
   const hear = (d: Device) => {
-    const message = d.inbox.shift();
+    const message = d.online ? d.inbox.shift() : undefined;
     if (!message) return;
-    d.view = message.room;
+    d.room = message.room;
     if (!message.answer) return;
-    const { to, taken, expect } = message.answer;
+    const { out, taken } = message.answer;
+    d.pending = d.pending.filter((p) => p !== out);
+    const to = out.from;
     if (taken) return tell(d, to, { t: "saved", answer: "taken" });
-    assert.equal(changedMeanwhile(expect, d.view.characters.bree), "again", "the view already holds what changed");
+    assert.equal(changedMeanwhile(out.op.expect, d.room.characters.bree), "again", "the room as heard already holds what changed");
     if (to.flow.closed) reached.againClosed!++;
     tell(d, to, { t: "again" });
   };
@@ -214,9 +244,11 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     if (s.t === "edit") edit(d, s);
     else if (s.t === "arrive") arrive(d);
     else if (s.t === "hear") hear(d);
+    else if (s.t === "connection") d.online = !d.online;
     else if (d.editor) tell(d, d.editor, { t: s.t });
   };
   for (const s of steps) act(s);
+  for (const d of devices) d.online = true;
   // Everything still on its way lands: a Save goes again only over a change, so this ends.
   for (let i = 0; devices.some((d) => d.outbox.length > 0 || d.inbox.length > 0); i++) {
     assert.ok(i < 1000, "the Saves settle");
@@ -229,7 +261,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
 
 describe("three editors on one stat block", () => {
   test("no roll goes that nobody took away, whatever order their Saves land in", () => {
-    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, equalJoined: 0, equalLeft: 0, renamed: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
+    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 40, maxLength: 120, size: "max" }), fc.boolean(), (steps, had) => run(steps, had, reached)),
       400,

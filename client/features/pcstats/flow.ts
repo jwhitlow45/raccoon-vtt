@@ -277,7 +277,8 @@ export type FlowEvent =
   /** The store sent the Save's new rolls or class resources under fresh ids (OnRemint): the draft, the record and the resources take them. */
   | { t: "remint"; ids: ReadonlyMap<string, string> };
 
-export type FlowEffect = { kind: "send" } | { kind: "close" } | { kind: "fetch"; id: number } | { kind: "abort"; id: number };
+/** `again`: a Save sent once more, over the room's own copy (PcStatsEditor.tsx sendSave). */
+export type FlowEffect = { kind: "send"; again?: true } | { kind: "close" } | { kind: "fetch"; id: number } | { kind: "abort"; id: number };
 
 export function openFlow(draft: PcDraft): FlowState {
   return { step: "block", draft, also: {}, record: null, resources: null, review: null, saving: false, closed: false, get: null, nextGet: 1, error: null };
@@ -291,7 +292,7 @@ function dropGet(state: FlowState): { state: FlowState; effects: FlowEffect[] } 
 const NONE: FlowEffect[] = [];
 
 export function stepFlow(state: FlowState, event: FlowEvent): { state: FlowState; effects: FlowEffect[] } {
-  if (event.t === "again") return { state, effects: state.saving ? [{ kind: "send" }] : NONE };
+  if (event.t === "again") return { state, effects: state.saving ? [{ kind: "send", again: true }] : NONE };
   if (state.closed) return { state, effects: NONE };
   switch (event.t) {
     case "edit":

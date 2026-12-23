@@ -220,7 +220,7 @@ describe("the fill flow under random taps and answers (docs/design/design-v1-pc-
         state = next;
         if (event.t === "again") {
           assert.equal(state, before, "the same Save, with nothing of it changed");
-          assert.deepEqual(effects, before.saving ? [{ kind: "send" }] : [], "only one whose answer was the refusal");
+          assert.deepEqual(effects, before.saving ? [{ kind: "send", again: true }] : [], "only one whose answer was the refusal");
           if (before.saving) reached[before.closed ? "againClosed" : "sentAgain"]++;
           continue;
         }

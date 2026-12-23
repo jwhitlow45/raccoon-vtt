@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { PcStats } from "#shared/model.ts";
-import { MAX_PC_ROLLS } from "#shared/protocol.ts";
+import { MAX_PC_ROLLS, type CharacterPatch } from "#shared/protocol.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { draftDirty, draftProblems, newRoll, openDraft, savePatch } from "./draft.ts";
-import { closePcStats, openPcStats, openPcStatsSlot, startDraft } from "./open.ts";
+import { closePcStats, openingOn, openPcStats, openPcStatsSlot, startDraft } from "./open.ts";
 
 const block = (rolls: PcStats["rolls"] = []): PcStats => ({ ...(structuredClone(EMPTY_PC_STATS) as PcStats), rolls });
 const id = () => "new-id";
@@ -37,6 +37,26 @@ describe("a stat block editor that starts on a new weapon (docs/design/design-v1
     assert.deepEqual([startDraft(full, "weapon", id).openRoll, startDraft(full, "weapon", id).draft.stats.rolls.length], [null, MAX_PC_ROLLS]);
     const opened = openDraft({ stats: block(), level: 3 });
     assert.equal(startDraft(opened, undefined, id).draft, opened.draft);
+  });
+});
+
+describe("what an editor opens on", () => {
+  const [before, after] = [{ stats: block(), level: 3 }, { stats: block([newRoll("weapon", "bow")]), level: 3 }];
+  const room = (connection: "open" | "offline", characterId?: string, patch: CharacterPatch = { stats: {} }) =>
+    ({
+      view: { characters: { bree: after } },
+      confirmed: { characters: { bree: before } },
+      connection,
+      pending: characterId === undefined ? [] : [{ n: 1, at: 0, op: { t: "character.update", characterId, patch } }],
+    }) as unknown as Parameters<typeof openingOn>[0];
+
+  test("the character this page shows, with no Save of its block on its way", () => {
+    for (const s of [room("open"), room("offline"), room("open", "cyra"), room("open", "bree", { level: 4 })]) assert.deepEqual(openingOn(s, "bree"), { character: after, unsent: false });
+  });
+
+  test("with one, nothing until the answer, and with no connection the room's copy, without that Save", () => {
+    assert.equal(openingOn(room("open", "bree"), "bree"), null);
+    assert.deepEqual(openingOn(room("offline", "bree"), "bree"), { character: before, unsent: true });
   });
 });
 
