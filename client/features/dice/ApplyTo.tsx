@@ -8,7 +8,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
 import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
-import { useChipsRoom } from "./chipsRoom.ts";
+import { useChipsRoom, type ShownRoll } from "./chipsRoom.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -82,7 +82,7 @@ function ChipPlace(props: { targets: readonly ApplyTarget[]; space: RefObject<HT
  * them take no height. In a shorter one the whole roll scrolls with the
  * panel.
  */
-export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperties }) {
+export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice panel last showed, where this is its newest roll (chipsRoom.ts). */ shown?: ShownRoll; style?: CSSProperties }) {
   const you = useRoomView((s) => s.you);
   const view = useRoomView((s) => s.view);
   const labels = useLabels();
@@ -129,7 +129,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; style?: CSSProperti
   }, [turned, standing]);
 
   const chips = useRef<HTMLDivElement>(null);
-  const room = useChipsRoom(chips, key, JSON.stringify(targets.map((t) => t.name)), state.order === undefined);
+  const room = useChipsRoom(chips, key, JSON.stringify(targets.map((t) => t.name)), props.shown);
   const beside = typeof room === "number" && more;
 
   if (!offered || !chip || !you || !view || key === null) return null;

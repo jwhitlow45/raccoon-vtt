@@ -438,6 +438,12 @@ function breeHp(): number {
   return dmSocket.state!.characters[run.bree.characterId]!.actor.hp.cur;
 }
 
+/** The warrior picked on the routed DM computer's map, so the Dice panel lists its rolls. Its window opens too. */
+async function selectWarrior(page: Page): Promise<void> {
+  await tapCell(page, run.bounds, { x: 6, y: 5 });
+  await page.getByRole("dialog", { name: "Goblin Warrior actions" }).waitFor();
+}
+
 /** The newest dice line in the DM's copy with a roll whose label matches, and its total. */
 function newestRoll(label: RegExp): { id: string; total: number } | null {
   const log = dmSocket.state?.log ?? [];
@@ -2640,6 +2646,60 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await shots.take(page, "qe-2c-new-roll-480x320");
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
+  test("qe-2d. in a side panel split in two, a damage roll from the small Dice pane's own button brings the pane back to its top as the thrown dice land, though the warrior's turn card drew the chips a second before", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
+    try {
+      await context.addCookies(await dmContext.cookies(server.origin));
+      // Dice below, with room for thrown dice and none for a pinned roll with its chips.
+      await context.addInitScript(() => localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "tracker", below: "dice", share: 760 } })));
+      const page = await context.newPage();
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await selectWarrior(page);
+      // The turn card folds to its row beside the warrior's window, and opens at a press.
+      const show = page.getByRole("button", { name: "Show Goblin Warrior's turn", exact: true });
+      const card = page.getByRole("group", { name: "Goblin Warrior's attacks" });
+      await show.or(card).first().waitFor();
+      if (await show.isVisible()) await show.click();
+      await card.waitFor();
+      const options = page.locator("[data-roll-options]");
+      const pane = page.locator("[data-pane-body]").filter({ has: options });
+      const damage = options.getByRole("button", { name: /^Damage, Scimitar/ });
+      const last = pane.locator("[data-dice-last]");
+      await page.evaluate(() => {
+        type Node = { nodeType: number; matches(q: string): boolean; closest(q: string): unknown; querySelector(q: string): Node | null };
+        const g = globalThis as unknown as { drew: string[]; document: { body: unknown }; MutationObserver: new (f: (records: { addedNodes: Iterable<Node> }[]) => void) => { observe(el: unknown, how: object): void } };
+        g.drew = [];
+        new g.MutationObserver((records) => {
+          for (const node of records.flatMap((r) => [...r.addedNodes])) {
+            const row = node.nodeType !== 1 ? null : node.matches("[data-apply-to]") ? node : node.querySelector("[data-apply-to]");
+            if (row) g.drew.push(row.closest("[data-dice-last]") ? "panel" : "card");
+          }
+        }).observe(g.document.body, { childList: true, subtree: true });
+      });
+      for (const roll of ["first", "second"]) {
+        await damage.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(100);
+        const down = await pane.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
+        assert.ok(down > 200, `the case under test: the pane is scrolled down to Damage, ${down} px`);
+        await page.evaluate(() => void (globalThis as unknown as { drew: string[] }).drew.splice(0));
+        await damage.click();
+        const drew = await waitFor(`the ${roll} roll's chips on the card and in the pane`, async () => {
+          const now = await page.evaluate(() => (globalThis as unknown as { drew: string[] }).drew);
+          return now.includes("panel") && now.includes("card") ? now : null;
+        });
+        assert.equal(drew[0], "card", `the case under test: the card draws first, while the dice fly: ${drew.join(", ")}`);
+        assert.equal(await last.locator("[data-loose]").count(), 1, "the case under test: a pane too short to pin its roll");
+        await shots.take(page, `qe-2d-${roll}-roll-landed-1440x1100`);
+        const again = last.getByRole("button", { name: "Again", exact: true });
+        const chip = last.getByRole("group", { name: "Apply to" }).getByRole("button").first();
+        await waitFor(`the ${roll} result and its first chip whole in view`, async () => ((await wholeInReach(again)) && (await wholeInReach(chip)) ? true : null), 3_000);
+      }
+    } finally {
+      await context.close();
     }
   });
 

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { theme } from "../../lib/theme.ts";
+import { scopeSlot } from "../../state/scope.ts";
 
 /** A row of controls with the gap to the next. */
 const ROW = theme.touch + theme.space(1);
@@ -40,20 +41,35 @@ export function linePinned(line: Element): boolean {
   return getComputedStyle(line).position === "sticky";
 }
 
+/** The roll whose result the Dice panel last showed. */
+export type ShownRoll = { roll: string | null };
+
+/**
+ * Per Room page, so a panel closed and opened again on the same roll stays
+ * where it is. The panel keeps this apart from the record it shares with
+ * the turn card (apply.ts): the card draws a roll's chips with the
+ * server's answer, and the panel only once its thrown dice have landed.
+ */
+export const shownRollSlot = scopeSlot<ShownRoll>(() => ({ roll: null }));
+
 /**
  * chipsRoom for the chips in `space` where they stand in the Dice panel's
- * newest roll (Roller.tsx LastResult), and null on every other surface. A
- * new `roll` starts at its first chip, and one drawn for the first time
- * (`fresh`) in a box let go of the panel's top brings the panel back there,
- * or its result would go unseen. `drawn` changes with the chips drawn. The
- * box's own size is not watched, since it follows from the answer.
+ * newest roll (Roller.tsx LastResult), which gives what it last showed as
+ * `shown`, and null on every other surface. A new `roll` starts at its
+ * first chip, and one the panel has not shown yet, in a box let go of the
+ * panel's top, brings the panel back there, or its result would go unseen.
+ * `drawn` changes with the chips drawn. The box's own size is not watched,
+ * since it follows from the answer.
  */
-export function useChipsRoom(space: RefObject<HTMLElement | null>, roll: string | null, drawn: string, fresh: boolean): ChipsRoom {
+export function useChipsRoom(space: RefObject<HTMLElement | null>, roll: string | null, drawn: string, shown: ShownRoll | undefined): ChipsRoom {
   const [room, setRoom] = useState<ChipsRoom>(null);
   useLayoutEffect(() => {
     if (space.current) space.current.scrollTop = 0;
   }, [space, roll]);
   useLayoutEffect(() => {
+    // Told on the first draw, with chips or without: a creature that comes into view later never moves the panel.
+    const fresh = shown !== undefined && shown.roll !== roll;
+    if (shown) shown.roll = roll;
     const chips = space.current;
     const row = chips?.closest<HTMLElement>("[data-apply-to]");
     // Found from the chips, since a ref on the box is not set yet where both mount in one commit.

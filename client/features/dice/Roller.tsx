@@ -32,6 +32,7 @@ import { useThrows, useThrowView } from "./throw/useThrows.ts";
 import { againOf, useDicePanel, useLastRoll, useRollPresses } from "./useDicePanel.ts";
 import { useAttackLine } from "./against.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
+import { shownRollSlot } from "./chipsRoom.ts";
 import { useRollBlocked } from "./useRollOption.ts";
 import { useProficiency } from "./useProficiency.ts";
 import { usePanelShown } from "../panels.ts";
@@ -197,6 +198,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   const waiting = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
   const { rolls, first, head, data, firstLine, level, label, unnamed, said: spoken } = useCommittedRoll(receipt, last && "once" in last ? last.label : undefined);
   const again = againOf(last);
+  const shownRoll = useScoped(shownRollSlot);
   const against = useAttackLine("newest", again?.attack && receipt?.state === "committed" ? receipt.lines : null);
   // Only the surface that may say a roll puts it in a live region or gives its refusal an alert: a roll sent from a stat block is said there (docs/design/design-v1-stat-block-rolls.md 8).
   const speaks = useReceiptVoice(tag, false);
@@ -265,7 +267,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
         ) : null}
       </div>
       {receipt?.state === "committed" && !holding && first && head ? (
-        <ApplyTo lines={receipt.lines} style={{ paddingBottom: CHIPS_ROOM }} />
+        <ApplyTo lines={receipt.lines} shown={shownRoll} style={{ paddingBottom: CHIPS_ROOM }} />
       ) : null}
       {meaning ? (
         <p data-attack-line="" style={{ margin: 0, paddingBottom: CHIPS_ROOM, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere" }}>

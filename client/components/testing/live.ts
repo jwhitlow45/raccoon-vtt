@@ -65,8 +65,10 @@ export class LiveNode {
     for (let at = node; at; at = at.parent) if (at === this) return true;
     return false;
   }
-  closest(tag: string): LiveNode | null {
-    for (let node: LiveNode | null = this; node; node = node.parent) if (node.type === tag) return node;
+  /** The nearest of a tag, such as "form", or with an attribute, such as "[data-pane-body]". */
+  closest(selector: string): LiveNode | null {
+    const attribute = /^\[([\w-]+)\]$/.exec(selector)?.[1];
+    for (let node: LiveNode | null = this; node; node = node.parent) if (attribute === undefined ? node.type === selector : node.props[attribute] !== undefined) return node;
     return null;
   }
   querySelector(): null {
