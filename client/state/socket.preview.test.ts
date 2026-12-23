@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import type { ClientMessage, ServerMessage } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type ClientMessage, type ServerMessage } from "#shared/protocol.ts";
 import { DM, P1, P2, rng, room, token } from "#shared/testutil.ts";
 import type { BuildReload } from "../lib/buildReload.ts";
 import { handPresses } from "../lib/buildReload.testutil.ts";
@@ -49,13 +49,13 @@ class FakeSocket implements SocketLike {
 
 const STATE = room({ tokens: { g1: token("g1") } });
 
-function setup(previewOf = "p1", buildReload?: BuildReload) {
+function setup(previewOf = "p1", { whose = previewOf, buildReload }: { whose?: Parameters<typeof previewSocketUrl>[1]; buildReload?: BuildReload } = {}) {
   const clock = new FakeClock();
   const sockets: FakeSocket[] = [];
   const urls: string[] = [];
   const store = createRoomStore({ roomId: "R1", you: { memberId: previewOf, role: "player" }, clock, random: () => 0.5, clientId: "preview" });
   const socket = createRoomSocket({
-    url: previewSocketUrl("R1", previewOf, { protocol: "https:", host: "vtt.example" }),
+    url: previewSocketUrl("R1", whose, { protocol: "https:", host: "vtt.example" }),
     room: store,
     clock,
     random: () => 0.5,
@@ -100,7 +100,7 @@ describe("view as a player's socket (7.4)", () => {
   test("never reloads the page for the server's newer code or another build of the client, which the DM's own socket behind it does", () => {
     let asked = 0;
     const never = () => (asked++, assert.fail("a preview reloads nothing"));
-    const s = setup("p1", { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, agree: never, remember: never, presses: handPresses(), reload: never });
+    const s = setup("p1", { buildReload: { own: { op: 1, page: "index-AAAAAAAA.js" }, tried: never, agree: never, remember: never, presses: handPresses(), reload: never } });
     s.socket.start();
     s.last().open();
     s.last().emit({ t: "build", opVersion: 2 });
@@ -123,6 +123,30 @@ describe("view as a player's socket (7.4)", () => {
       assert.equal(s.sockets.length, 1, "no retry");
     }
   });
+
+  for (const kind of ["party", "tv"] as const) {
+    test(`the ${kind}'s view asks \`preview\` and no member, and takes only the ${kind}'s own snapshot (docs/design/design-v1-audience-previews.md 5)`, () => {
+      const id = PREVIEW_IDS[kind];
+      const s = setup(id, { whose: { preview: kind } });
+      s.socket.start();
+      assert.deepEqual(s.urls, [`wss://vtt.example/ws?room=R1&preview=${kind}`]);
+      s.last().open();
+      assert.deepEqual(s.last().sent.map((m) => m.t), ["hello"]);
+      assert.equal("sceneId" in s.last().sent[0]!, false);
+      s.last().emit(s.snapshot({ memberId: id, role: "player" }));
+      assert.equal(s.state().connection, "open");
+      assert.notEqual(s.state().view, null);
+      // A server that ignores `preview` answers the DM, and one that mixed the two up answers the other.
+      for (const you of [DM, P1, { memberId: PREVIEW_IDS[kind === "tv" ? "party" : "tv"], role: "player" as const }, { memberId: id, role: "dm" as const }]) {
+        const other = setup(id, { whose: { preview: kind } });
+        other.socket.start();
+        other.last().open();
+        other.last().emit(other.snapshot(you));
+        assert.equal(other.state().view, null, `${you.memberId} as ${you.role}`);
+        assert.deepEqual(other.state().ended, { kind: "denied", code: CLOSE_DENIED });
+      }
+    });
+  }
 
   test("a close, a socket that never opens and a snapshot that never comes each end it before its first view, with no retry", () => {
     const closed = setup();

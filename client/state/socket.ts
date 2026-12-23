@@ -1,6 +1,6 @@
 import { historyMessageSchema } from "#shared/undoContract.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
-import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type EphEvent, type GroupFrame, type GroupRoster, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
+import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type EphEvent, type GroupFrame, type GroupRoster, type PreviewAudience, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
 import { sameBuild, shouldReloadForBuild, type AppBuild, type BuildReload } from "../lib/buildReload.ts";
 import { mintedBy, mintedOf } from "./ids.ts";
@@ -165,9 +165,15 @@ export function roomSocketUrl(roomId: string, loc: { protocol: string; host: str
   return `${scheme}://${loc.host}/ws?room=${encodeURIComponent(roomId)}`;
 }
 
-/** A DM's preview socket for one player (docs/design/design-v1-per-player-vision.md 7.4): the room's, asking `as` that member. */
-export function previewSocketUrl(roomId: string, memberId: string, loc: { protocol: string; host: string } = location): string {
-  return `${roomSocketUrl(roomId, loc)}&as=${encodeURIComponent(memberId)}`;
+/**
+ * A DM's preview socket: the room's, asking `as` one player
+ * (docs/design/design-v1-per-player-vision.md 7.4), or for the party's view
+ * or the TV's, which take no member (`preview`,
+ * docs/design/design-v1-audience-previews.md 5).
+ */
+export function previewSocketUrl(roomId: string, whose: string | { preview: PreviewAudience }, loc: { protocol: string; host: string } = location): string {
+  const asks = typeof whose === "string" ? `as=${encodeURIComponent(whose)}` : `preview=${whose.preview}`;
+  return `${roomSocketUrl(roomId, loc)}&${asks}`;
 }
 
 export type RoomSocketOptions = {
@@ -205,11 +211,12 @@ export type RoomSocketOptions = {
   onOtherMember?: () => void;
   /**
    * A DM's preview of this player (docs/design/design-v1-per-player-vision.md
-   * 7.4, previewSocketUrl). It is read only: it sends only `hello` and
+   * 7.4, previewSocketUrl), or of the party or the TV by its preview id
+   * (shared/protocol.ts PREVIEW_IDS). It is read only: it sends only `hello` and
    * pings, never an op, an ephemeral event or a scene, which the server
    * answers by closing it. A snapshot for anyone but this player as a
-   * player is refused unread, so a server that does not honour `as` never
-   * shows the DM's own view as the player's. Any close before the first
+   * player is refused unread, so a server that does not honour `as` or
+   * `preview` never shows the DM's own view as the player's. Any close before the first
    * snapshot ends it, since the preview then says it could not load
    * rather than wait on a retry.
    */

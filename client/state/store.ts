@@ -569,6 +569,13 @@ export type RoomStoreOptions = {
   random?: () => number;
   clientId?: string;
   /**
+   * A table display's store from the start, whatever its snapshots call it:
+   * View as the TV's (features/dm/PlayerPreview.tsx), which the server
+   * answers with `you` as a player's. It follows the party's floors as a TV
+   * does. Left out, each snapshot's own role says.
+   */
+  display?: true;
+  /**
    * Tests only: told of each op that brings an id `newId` made for the
    * first time in a field that holds no new thing's id (newIdsIn), a roll
    * tag's, a group save's plan or page, or a fog op's. Later ops may name
@@ -1063,8 +1070,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
 
   /** A player's pick of floor, or a Look here's (follow.ts FloorPick). A DM's pick is the floor shown itself. */
   let pick: FloorPick | null = null;
-  /** A table display's store: its snapshot's `you.role`. Its rules are a player's, and it follows the party's floors. */
-  let display = false;
+  /** A table display's store: its snapshot's `you.role`, or the `display` option. Its rules are a player's, and it follows the party's floors. */
+  let display = options.display === true;
   /** A display in Follow the DM (followDm), and the floor of the DM's latest view. */
   let followingDm = false;
   let dmViewFloor: SceneId | null = null;
@@ -1929,7 +1936,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       corrections.snapshot((msg.state as ProjectedState).log);
       // A table display's projection is a player's who owns nothing (docs/design/design-v1-dm-tools.md 3.1), so its rules are a player's.
       const you: You = { memberId: msg.you.memberId, role: msg.you.role === "dm" ? "dm" : "player" };
-      display = msg.you.role === "display";
+      display = options.display === true || msg.you.role === "display";
       // The scene the server projects: a DM's main floor, a player's or a display's start floor as sent, or null behind a blackout (D-261107-288).
       const projectedSceneId = msg.you.sceneId;
       // A DM keeps the floor shown while the new snapshot holds it, or shows the floor a switch asked for once it lands.

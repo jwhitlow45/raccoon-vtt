@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys } from "#shared/keys.ts";
 import type { RoomState, Token, Viewer } from "#shared/model.ts";
-import type { Change, ClientOp } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type Change, type ClientOp } from "#shared/protocol.ts";
 import { DM, entry, P1, P2, token } from "#shared/testutil.ts";
 import { setFollowTurn } from "../features/encounter/followTurn.ts";
 import { ATTIC, CAVE, playerCopy, TOWER, tower, UPPER } from "../features/floors/testing.ts";
@@ -21,10 +21,10 @@ import { FakeClock, FakeOutbox } from "./testing.ts";
 
 const dmCopy = (state: RoomState) => ({ ...state, sight: {} });
 
-function storeOf(viewer: Viewer, state: unknown, sceneId: string | null, role: "dm" | "player" | "display" = viewer.role) {
+function storeOf(viewer: Viewer, state: unknown, sceneId: string | null, role: "dm" | "player" | "display" = viewer.role, options: { display?: true } = {}) {
   const clock = new FakeClock();
   const outbox = new FakeOutbox();
-  const room = createRoomStore({ roomId: "R1", you: viewer, clock, random: () => 0.5, clientId: "c1" });
+  const room = createRoomStore({ roomId: "R1", you: viewer, clock, random: () => 0.5, clientId: "c1", ...options });
   room.setOutbox(outbox);
   room.setConnection("open");
   room.applySnapshot({ t: "snapshot", seq: 1, state, you: { memberId: viewer.memberId, role, sceneId }, watermark: 0 });
@@ -285,5 +285,25 @@ describe("a table display follows the party (7.3, D-261102-491)", () => {
     assert.equal(s.state().ephemeral.view?.w, 10);
     s.room.followDm(false);
     assert.equal(s.state().sceneId, TOWER);
+  });
+
+  test("View as the TV's store does the same, though the server answers it as a player, also after a reconnect (docs/design/design-v1-audience-previews.md 6)", () => {
+    const view: Viewer = { memberId: PREVIEW_IDS.tv, role: "player" };
+    const s = storeOf(view, displayCopy(tower(), [UPPER]), TOWER, "player", { display: true });
+    assert.equal(s.state().sceneId, UPPER);
+    s.room.applySnapshot({ t: "snapshot", seq: 9, state: displayCopy(tower(), [ATTIC, UPPER]), you: { ...view, sceneId: TOWER }, watermark: 0 });
+    assert.equal(s.state().sceneId, UPPER, "a tie keeps the floor shown");
+    s.room.applySnapshot({ t: "snapshot", seq: 12, state: displayCopy(tower(), [ATTIC]), you: { ...view, sceneId: TOWER }, watermark: 0 });
+    assert.equal(s.state().sceneId, ATTIC);
+    s.room.showFloor(TOWER);
+    assert.equal(s.state().sceneId, ATTIC, "a TV picks nothing");
+  });
+
+  test("View as the party's store shows the start floor, as a player without a character does", () => {
+    const view: Viewer = { memberId: PREVIEW_IDS.party, role: "player" };
+    const s = storeOf(view, displayCopy(tower(), [UPPER]), TOWER);
+    assert.equal(s.state().sceneId, TOWER);
+    s.room.showFloor(UPPER);
+    assert.equal(s.state().sceneId, UPPER, "and can look at another floor they hold");
   });
 });
