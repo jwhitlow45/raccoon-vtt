@@ -214,7 +214,7 @@ function TokenDetails(props: PanelProps) {
             // Token settings' own rule for its Name row.
             rename={access.canEditToken("name") ? { value: token.name, label: "Token name", onRename: (next) => tokenRename(store, actions, token.id, next) } : null}
           >
-            <QuickNumbers items={quickNumbers} actor={actor} token={token} />
+            <QuickNumbers items={quickNumbers} actor={actor} character={character} token={token} />
           </NameBlock>
         );
       case "image":

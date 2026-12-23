@@ -177,7 +177,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             tags={[]}
             actions={headerRow}
           >
-            <QuickNumbers items={vitals({ actor, token: { kind: "pc" }, fullAccess: access.full, place: "panel" })} actor={actor} token={{ kind: "pc", elevation: 0 }} />
+            <QuickNumbers items={vitals({ actor, token: { kind: "pc" }, fullAccess: access.full, place: "panel" })} actor={actor} character={character} token={{ kind: "pc", elevation: 0 }} />
           </CreatureHeader>
         );
       case "setup":

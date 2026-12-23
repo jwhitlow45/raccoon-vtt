@@ -1,15 +1,21 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Actor, Token } from "#shared/model.ts";
+import { createStore } from "zustand/vanilla";
+import { creatureBonus, type SrdRolls } from "#shared/dice/bonus.ts";
+import type { Actor, Character, PcStats, RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import { DM, P1, actor, room, token } from "#shared/testutil.ts";
+import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
+import { loadSrdRolls } from "#shared/srd/rolls.ts";
+import { DM, P1, P2, actor, character, room, token } from "#shared/testutil.ts";
 import { vitals } from "./statSummary.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { QuickNumbers } = await import("./QuickNumbers.tsx");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { RoomProvider } = await import("../../state/view.ts");
+const { failSrdRollsForTests, holdSrdRollsForTests } = await import("../dice/useDiceView.ts");
 
 /**
  * The quick numbers under a token's name (docs/design/design-v1-token-panel-groups.md 3),
@@ -25,7 +31,7 @@ function numbersFor(viewer: typeof DM, t: Token): { names: string[]; markup: str
   const a = ("inline" in seen.actor ? seen.actor.inline : undefined) as Partial<Actor> | undefined;
   const full = viewer.role === "dm" || (seen.ownerIds ?? []).includes(viewer.memberId);
   const items = vitals({ actor: a, token: seen, fullAccess: full, place: "panel" });
-  const markup = renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(QuickNumbers, { items, actor: a, token: seen }) }));
+  const markup = renderToStaticMarkup(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(QuickNumbers, { items, actor: a, character: undefined, token: seen }) }));
   return { names: [...markup.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]!), markup };
 }
 
@@ -79,5 +85,55 @@ describe("the quick numbers under a token's name", () => {
     const { names, markup } = numbersFor(DM, chest);
     assert.equal(names.some((n) => /Speed|Passive|Initiative/.test(n)), false);
     if (names.length === 0) assert.equal(markup, "");
+  });
+});
+
+describe("a character's Init in a shape (OPUS-TERMS-7)", () => {
+  /** Dexterity 16, so the druid's own Initiative is +3. */
+  const stats: PcStats = { ...structuredClone(EMPTY_PC_STATS as PcStats), abilities: { str: 10, dex: 16, con: 12, int: 10, wis: 15, cha: 8 } };
+  const BEAR = { srdId: "brown-bear" } as const;
+  const druid = (own: Partial<Actor>, block: boolean): Character => character("bree", { level: 5, ...(block ? { stats } : {}), actor: actor({ initBonus: 3, ...own }) });
+
+  /** What the viewer's quick numbers name, from their own copy of the room. */
+  function names(state: RoomState, viewer: typeof DM): string[] {
+    const view = projectState(state, viewer, { sceneId: "s1" });
+    const seen = view.characters.bree as Character;
+    const store = createStore(() => ({ view, you: { memberId: viewer.memberId, role: viewer.role }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
+    const markup = renderToStaticMarkup(
+      createElement(RoomProvider, {
+        store: store as never,
+        actions: {} as never,
+        ui: {} as never,
+        assets: {} as never,
+        children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(QuickNumbers, { items: [], actor: seen.actor, character: seen, token: { kind: "pc", elevation: 0 } }) }),
+      }),
+    );
+    return [...markup.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]!);
+  }
+  const roomOf = (bree: Character) => room({ characters: { bree } });
+  const rolled = (state: RoomState, srd: SrdRolls) => creatureBonus({ ...state, srd }, { characterId: "bree" }, { kind: "initiative" });
+
+  test("it is the bonus the roll adds: with no shape, in Wild Shape with and without a stat block, and under Polymorph", async (t) => {
+    const srd = await loadSrdRolls();
+    t.after(holdSrdRollsForTests(srd));
+    for (const [what, bree, bonus] of [
+      ["no shape", druid({}, true), 3],
+      ["Wild Shape with a stat block", druid({ ...BEAR, wildShape: true }, true), 1],
+      ["Wild Shape with no stat block", druid({ ...BEAR, wildShape: true }, false), 3],
+      ["Polymorph", druid({ ...BEAR }, true), 3],
+    ] as const) {
+      const state = roomOf(bree);
+      assert.equal(rolled(state, srd), bonus, `${what}: the roll`);
+      for (const viewer of [DM, P1]) assert.deepEqual(names(state, viewer), [`Init +${bonus}, Initiative`], `${what}, for ${viewer.memberId}`);
+      assert.deepEqual(names(state, P2), [], `${what}: a player who does not play the character reads none`);
+    }
+  });
+
+  test("in Wild Shape with a stat block it waits for the beast's numbers, and shows no other bonus while they load or after they failed", (t) => {
+    const wild = roomOf(druid({ ...BEAR, wildShape: true }, true));
+    assert.deepEqual(names(wild, DM), [], "loading");
+    assert.deepEqual(names(roomOf(druid({ ...BEAR }, true)), DM), ["Init +3, Initiative"], "Polymorph waits for nothing");
+    t.after(failSrdRollsForTests());
+    assert.deepEqual(names(wild, DM), [], "failed");
   });
 });

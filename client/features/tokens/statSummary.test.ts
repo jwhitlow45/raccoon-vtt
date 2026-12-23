@@ -236,7 +236,7 @@ describe("the token window's summary and the panel's header", () => {
   test("the window draws them with the header's markup, the footprints and PP, and keeps HP in its words", () => {
     for (const [label, a, t] of creatures) {
       const line = drawInRoom(createElement(VitalsLine, { items: vitals({ actor: a, token: t, fullAccess: true, place: "bar" }) }));
-      const header = drawInRoom(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, token: { kind: t.kind, elevation: 0 } }));
+      const header = drawInRoom(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, character: undefined, token: { kind: t.kind, elevation: 0 } }));
       const ours = quickMarkup(line);
       assert.equal(ours.size, 2, `${label}: ${[...ours.keys()].join(", ")}`);
       const theirs = quickMarkup(header);
@@ -259,7 +259,7 @@ describe("the token window's summary and the panel's header", () => {
   test("a speed of several modes keeps its last beside Passive Perception in the window, stays whole in the header, and names itself whole once", () => {
     for (const [label, a, t] of creatures.slice(1, 3)) {
       const line = drawInRoom(createElement(VitalsLine, { items: vitals({ actor: a, token: t, fullAccess: true, place: "bar" }) }));
-      const header = drawInRoom(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, token: { kind: t.kind, elevation: 0 } }));
+      const header = drawInRoom(createElement(QuickNumbers, { items: vitals({ actor: a, token: t, fullAccess: true, place: "panel" }), actor: a, character: undefined, token: { kind: t.kind, elevation: 0 } }));
       const speed = quickUnit(vitals({ actor: a, token: t, fullAccess: true, place: "bar" }).find((item) => item.key === "speed")!);
       assert.ok(speed?.key === "speed", label);
       const last = speed.modes.at(-1)!;

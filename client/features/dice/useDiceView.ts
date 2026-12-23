@@ -94,6 +94,15 @@ export function useDiceView(creatures: readonly ActorTarget[]): {
   return { dice, loading: waits(needs.monsters, monsters) || waits(needs.rolls, rolls), failed: chunkFailed.monsters || chunkFailed.rolls, chunkFailed };
 }
 
+/** Holds this rolls table as loaded, until the returned undo. For tests of a server render, which runs no effect to load it. */
+export function holdSrdRollsForTests(table: SrdRolls): () => void {
+  const before = rollsChunk.value;
+  rollsChunk.value = table;
+  return () => {
+    rollsChunk.value = before;
+  };
+}
+
 /** Leaves the rolls table failed, as a load that did not land does, until the returned undo. For tests. */
 export function failSrdRollsForTests(): () => void {
   rollsChunk.failed = true;

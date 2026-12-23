@@ -1,10 +1,12 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { Actor, Token } from "#shared/model.ts";
+import type { Actor, Character, Token } from "#shared/model.ts";
+import { pcShape } from "#shared/rules/pcStats.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Term } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
 import { elevationBadge } from "../../lib/tokenView.ts";
+import { useCharacterInitiative } from "../pcstats/useRollNumbers.ts";
 import { OVER_REACH, SheetLink } from "./SheetLink.tsx";
 import { quickUnit, type QuickUnit, type VitalItem } from "./statSummary.ts";
 
@@ -29,8 +31,11 @@ import { quickUnit, type QuickUnit, type VitalItem } from "./statSummary.ts";
  * a line of its own. A speed of several modes stays whole in the first
  * part (D-261026-15), and where that part alone is wider than the line it
  * wraps between the speed's modes, never inside one.
+ *
+ * `character` is the one the actor belongs to, if any, whose shape can
+ * change what its Initiative roll adds (ShapedInit).
  */
-export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partial<Actor> | undefined; token: Pick<Token, "elevation" | "kind"> }) {
+export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partial<Actor> | undefined; character: Character | undefined; token: Pick<Token, "elevation" | "kind"> }) {
   // Each unit drawn with the margin it takes when another follows it: AC and the speed first, the rest after.
   type Draw = (between: CSSProperties | undefined) => ReactNode;
   const lead: Draw[] = [];
@@ -55,10 +60,11 @@ export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partia
       if (unit) (unit.key === "speed" ? lead : units).push((between) => <QuickNumberUnit key={unit.key} unit={unit} style={between} />);
     }
   }
+  // Only where the viewer's copy holds the actor's own bonus, in a shape too, so a shape never shows a player more.
   const init = props.actor?.initBonus;
   if (props.token.kind !== "object" && typeof init === "number") {
-    const text = init < 0 ? `−${-init}` : `+${init}`;
-    units.push((between) => <Term key="init" term="initiative" word="Init" value={text} wordStyle={MUTED} style={between} />);
+    const shaped = props.character !== undefined && pcShape(props.character) !== "none" ? props.character.id : null;
+    units.push((between) => (shaped !== null ? <ShapedInit key="init" characterId={shaped} style={between} /> : <Init key="init" bonus={init} style={between} />));
   }
   const height = elevationBadge(props.token.elevation);
   if (height) {
@@ -95,6 +101,23 @@ export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partia
       {part("rest", units, lead.length)}
     </div>
   );
+}
+
+function Init(props: { bonus: number; style: CSSProperties | undefined }) {
+  const { bonus } = props;
+  return <Term term="initiative" word="Init" value={bonus < 0 ? `−${-bonus}` : `+${bonus}`} wordStyle={MUTED} style={props.style} />;
+}
+
+/**
+ * Init for a character in a shape: the bonus its roll adds, which in Wild
+ * Shape is not the druid's own (OPUS-TERMS-7). Nothing while the beast's
+ * numbers are not here, rather than a number no roll would use. A
+ * component of its own, so only a shaped character's panel reads the room
+ * and loads the rolls table for it.
+ */
+function ShapedInit(props: { characterId: string; style: CSSProperties | undefined }) {
+  const bonus = useCharacterInitiative(props.characterId);
+  return bonus === null ? null : <Init bonus={bonus} style={props.style} />;
 }
 
 /** A part of the quick numbers that wraps as a whole, and inside itself only where it alone is wider than the line. */

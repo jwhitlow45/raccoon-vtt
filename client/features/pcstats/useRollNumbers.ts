@@ -1,8 +1,14 @@
 import { useMemo } from "react";
-import { creatureNumbers, type RollNumbers } from "#shared/dice/bonus.ts";
+import { creatureBonus, creatureNumbers, type RollNumbers, type RollSources } from "#shared/dice/bonus.ts";
+import type { DiceView } from "../dice/creature.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 
 const NONE: readonly never[] = [];
+
+/** The records a character's numbers are read from, out of this viewer's copy of the room. */
+function sourcesOf({ view, srd }: DiceView): RollSources {
+  return { tokens: view.tokens, characters: view.characters, companionBlocks: view.companionBlocks, monsters: view.monsters, srd: srd.rolls };
+}
 
 /**
  * The numbers a character rolls with as the server works them out (doc 1's
@@ -22,8 +28,18 @@ export function useCharacterRollNumbers(characterId: string | null): { numbers: 
     if (!character) return { numbers: null, loading: false, failed: false };
     const shaped = character.actor.srdId !== undefined;
     if (shaped && dice.srd.rolls === null) return { numbers: null, loading: !failed, failed };
-    const { view } = dice;
-    const numbers = creatureNumbers({ tokens: view.tokens, characters: view.characters, companionBlocks: view.companionBlocks, monsters: view.monsters, srd: dice.srd.rolls }, { characterId });
-    return { numbers, loading: false, failed: false };
+    return { numbers: creatureNumbers(sourcesOf(dice), { characterId }), loading: false, failed: false };
   }, [characterId, dice, failed]);
+}
+
+/**
+ * The bonus a character's Initiative roll adds, by the roll's own rule
+ * (creatureBonus): in Wild Shape with a stat block it has the beast's
+ * Dexterity, while the actor keeps the druid's own `initBonus`. Null while
+ * the rolls table loads or after it failed, where that rule needs it.
+ */
+export function useCharacterInitiative(characterId: string): number | null {
+  const creatures = useMemo(() => [{ characterId }], [characterId]);
+  const { dice } = useDiceView(creatures);
+  return useMemo(() => (dice ? creatureBonus(sourcesOf(dice), { characterId }, { kind: "initiative" }) : null), [characterId, dice]);
 }

@@ -1718,7 +1718,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - Re-sync from D&D Beyond, beside Edit, brings in what changed there since the last sync and keeps what you changed here, such as a Spellcasting ability or a renamed weapon. It lists each kept change with Overwrite, and Overwrite all, and Undo takes a re-sync back (for the DM it is also a step in Setup history).
   - It changes the maximum HP but never brings a character back or puts one down, and never changes the size. It is best effort, since D&D Beyond can change its format.
 - A character with a stat block shows it in its token's panel and on its page, right under the name and quick numbers, its six abilities three across with their saves, each proficient save's ability box outlined, its saves in the action bar, and "Stat block" in its tracker row's options.
-  - Its Initiative and Passive Perception come from the stat block.
+  - Its Initiative and Passive Perception come from the stat block. In Wild Shape, "Init" under its name is the bonus the roll adds, with the beast's Dexterity.
   - Folded, its row says what it holds: "Level 5, PB +3" (or "Level not set"), or the shape it is in, such as "Wild Shape: Brown Bear", and never a count of known forms.
   - Open, it says what a shape gives the character, while its row offers Take a shape.
   - A character with none has the same fold, reading "None yet", and, opened, offering "Add a stat block" and "Take a shape".
