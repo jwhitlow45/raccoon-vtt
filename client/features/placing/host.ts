@@ -12,7 +12,7 @@ import { sayTool } from "../../state/toolbar.ts";
 import { focusPlaced, placementSlot, placingNow, type PlaceHost } from "../tokens/placement.ts";
 import type { ToolContext } from "../tools.ts";
 import { markerShown, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
-import { placersSlot, type Placer } from "./placers.ts";
+import { placedNote, placersSlot, type Placer } from "./placers.ts";
 
 /** A held arrow is heard once, from where it left the marker, as a window moved by keys is (canvas/TokenActionBar.tsx). */
 const KEYS_REST_MS = 500;
@@ -137,14 +137,13 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
       const at = shown ? markerWithin(sceneGrid(scene), scene.bounds, shown).at : start().at;
       const what = placer.what(ctx);
       const out = placer.commit(at, ctx);
-      if (out.placed === null) {
-        // Still waiting, with the marker where it was. A refused op has said why in a toast of its own.
-        if (out.why !== null) ctx.ui.notify(out.why);
-        return;
-      }
+      const note = placedNote(out);
+      if (note !== null) ctx.ui.notify(note);
+      // Still waiting, with the marker where it was. A refused op has said why in a toast of its own.
+      if (out.placed === null) return;
       slot.keyed = shown ? out.placed : null;
       slot.store.setState({ marker: null, opener: null });
-      voice.now(`Placed ${what}.`);
+      voice.now(note === null ? `Placed ${what}.` : "Placed the others.");
       // A pin's pane takes focus itself (features/pins/PinPane.tsx).
       if (ctx.getState().local.tool !== tool) focusPlaced(scope);
     },

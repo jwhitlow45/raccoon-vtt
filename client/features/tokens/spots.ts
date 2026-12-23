@@ -2,7 +2,7 @@ import { chunkKey } from "#shared/keys.ts";
 import { CHUNK_CELLS, type RoomState, type Scene } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { hexAt, hexCenter } from "#shared/rules/hex.ts";
-import { coreWalled, ownWalk, pointClear, walkEnds } from "#shared/rules/movement.ts";
+import { ownWalk, pointClear, putDownClear } from "#shared/rules/movement.ts";
 import { MOVEMENT, stepOffWalls } from "#shared/rules/segments.ts";
 import { PILLAR_INSET, sceneWalls, type WallSet } from "#shared/rules/walls.ts";
 import { occupiedBoxes, spreadPositions, type Bounds, type Point, type TapSide } from "./factory.ts";
@@ -15,10 +15,11 @@ export type SpotsScene = Pick<Scene, "id" | "bounds" | "gridShape" | "autoWalls"
  * nearest free spots with a straight line to the point that crosses no wall
  * or closed door. A character on the far side of a wall would show its
  * players the ground out there, and they keep what they explored even after
- * an undo. So where no such spot is left, the rest stack on the tapped
- * square. `spill` is for creatures that lend the party no sight: a dozen
- * goblins in a closet go past its walls, where the DM can see how many
- * there are.
+ * an undo. So where no such spot is left, the rest stack on the nearest
+ * one, or are left out where not even that holds them, and the answer is
+ * shorter than `count`: the caller says who (`noRoomFor`). `spill` is for
+ * creatures that lend the party no sight: a dozen goblins in a closet go
+ * past its walls, where the DM can see how many there are.
  *
  * Everything that puts a token down near a point asks this, the ghosts that
  * show it included, so none can forget the walls.
@@ -41,6 +42,11 @@ export function spotsRound(
   });
 }
 
+/** Who was left out where spotsRound came back short, for the line that says so. */
+export function noRoomFor(who: string): string {
+  return `No room here for ${who}.`;
+}
+
 /** Keeps a point off the scene's own edge, where a wall may run. */
 const EDGE = 1 / 64;
 
@@ -52,14 +58,14 @@ function tapSide(view: SpotsView, scene: SpotsScene, fp: Bounds, tap: Point): Ta
   const finger = stepOffWalls(pulled.x, pulled.y, walls.storedIndex, MOVEMENT) ?? pulled;
   const grid = sceneGrid(scene);
   const middle = isHex(grid) ? hexCenter(grid, hexAt(grid, finger)) : { x: Math.floor(finger.x) + 0.5, y: Math.floor(finger.y) + 0.5 };
-  // The square's middle, so the spots hold still while the pointer moves inside it. A wall off the grid can have the middle on its other side, and then the finger says which side is meant.
-  const at = besidePillar(view, scene, walls, finger) ?? (pointClear(walls, finger, middle) ? middle : finger);
+  // The square's middle, so the spots hold still while the pointer moves inside it. A wall off the grid can have the middle on its other side, and then the finger says which side is meant. So it does for a hex whose middle is off the map, from where a line goes round the walls' ends.
+  const at = besidePillar(view, scene, walls, finger) ?? (onMap(scene, middle) && pointClear(walls, finger, middle) ? middle : finger);
   const state = { scenes: { [scene.id]: scene as Scene }, buildChunks: view.buildChunks };
-  const standing = walkEnds(state, ownWalk({ sceneId: scene.id, size: "custom", ...fp, x: at.x - fp.w / 2, y: at.y - fp.h / 2, elevation: 0 }));
+  const creature = ownWalk({ sceneId: scene.id, size: "custom", ...fp, x: at.x - fp.w / 2, y: at.y - fp.h / 2, elevation: 0 });
   return {
     at,
-    // A creature sees from its middle. A larger one's walls through its own space count too, or it would stand half outside.
-    accept: (p) => pointClear(walls, at, { x: p.x + fp.w / 2, y: p.y + fp.h / 2 }) && !coreWalled(state, standing(p)),
+    sees: (p) => pointClear(walls, at, { x: p.x + fp.w / 2, y: p.y + fp.h / 2 }),
+    accept: putDownClear(state, creature, at),
   };
 }
 
@@ -75,10 +81,14 @@ function besidePillar(view: SpotsView, scene: SpotsScene, walls: WallSet, finger
   const [cx, cy] = [x + 0.5, y + 0.5];
   const open = [[1, 0], [0, 1], [-1, 0], [0, -1]]
     .map(([dx, dy]) => ({ from: { x: cx + dx! * rim, y: cy + dy! * rim }, to: { x: cx + dx!, y: cy + dy! } }))
-    .filter(({ from, to }) => to.x > 0 && to.y > 0 && to.x < scene.bounds.w && to.y < scene.bounds.h && pointClear(walls, from, to))
+    .filter(({ from, to }) => onMap(scene, to) && pointClear(walls, from, to))
     .map(({ to }) => to);
   const away = (p: Point) => Math.hypot(p.x - finger.x, p.y - finger.y);
   return open.sort((a, b) => away(a) - away(b))[0] ?? null;
+}
+
+function onMap(scene: SpotsScene, p: Point): boolean {
+  return p.x > 0 && p.y > 0 && p.x < scene.bounds.w && p.y < scene.bounds.h;
 }
 
 function pullIn(v: number, span: number): number {

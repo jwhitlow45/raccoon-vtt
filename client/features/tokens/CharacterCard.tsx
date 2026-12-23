@@ -11,6 +11,7 @@ import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
 import { useRoomScope, type RoomScope } from "../../state/scope.ts";
+import type { RoomUi } from "../../state/store.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { UsesSection } from "../combat/UsesSection.tsx";
 import { usePreview } from "../dm/previewContext.ts";
@@ -35,7 +36,8 @@ import { usePanelFolds, type FoldKey } from "./panelFolds.ts";
 import { cardCombat, combatSummary, headerActions, playersPlace, reactionSpent, type CardCombatId, type CardPartId } from "./panelOrder.ts";
 import { clearMiddle, howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
-import { onSceneFloors, placementScene, playerToken } from "./playerCharacters.ts";
+import { NO_ROOM, onSceneFloors, placementScene, playerToken } from "./playerCharacters.ts";
+import { noRoomFor } from "./spots.ts";
 import { QuickNumbers } from "./QuickNumbers.tsx";
 import { RestSection } from "./RestSection.tsx";
 import { hpUnits, unitText, vitals } from "./statSummary.ts";
@@ -346,9 +348,13 @@ function PlaceToken(props: { character: Character; close: PanelClose }) {
   );
 }
 
-/** The token a player puts down for a character of theirs: in the middle of the map they are looking at. */
-export function myToken(scope: RoomScope, input: Omit<Parameters<typeof playerToken>[0], "center"> & { view: Pick<RoomState, "buildChunks"> }): TokenInput | null {
+/** The token a player puts down for a character of theirs, in the middle of the map they are looking at, or null with nothing to place. No room there is said here, for each way to ask. */
+export function myToken(scope: RoomScope, ui: Pick<RoomUi, "notify">, input: Omit<Parameters<typeof playerToken>[0], "center"> & { view: Pick<RoomState, "buildChunks"> }): TokenInput | null {
   const token = playerToken({ ...input, center: clearMiddle(scope, input.scene.bounds) });
+  if (token === NO_ROOM) {
+    ui.notify(noRoomFor(input.character.name));
+    return null;
+  }
   return token && placeOnGround(input.view.buildChunks, token);
 }
 
@@ -373,7 +379,7 @@ function PlaceMine(props: { character: Character; close(): void }) {
     <Button
       size="sm"
       onClick={() => {
-        const token = myToken(scope, { view, scene, character, memberId: you.memberId, id: actions.newId() });
+        const token = myToken(scope, ui, { view, scene, character, memberId: you.memberId, id: actions.newId() });
         if (!token || actions.dispatch({ t: "token.create", token }) === null) return;
         ui.select(token.id, { opens: true });
         props.close();

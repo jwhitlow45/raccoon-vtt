@@ -293,16 +293,16 @@ export function playerPlacement(view: PlaceView, character: Pick<Character, "id"
  * Where the DM's new companion goes: on the scene the DM views, beside the
  * character's token when it stands there, else around the middle of the
  * DM's view, on that side of the walls. The DM's placement has no reach
- * rule.
+ * rule. With no room there, the reason says so as the player's does.
  */
-export function dmPlacement(view: PlaceView, character: Pick<Character, "id">, draft: Pick<TokenInput, "size" | "w" | "h">, at: { sceneId: string | null; center: Point }, selected: readonly string[] = []): Placement {
+export function dmPlacement(view: PlaceView, character: Pick<Character, "id" | "name">, draft: Pick<TokenInput, "size" | "w" | "h">, at: { sceneId: string | null; center: Point }, selected: readonly string[] = []): Placement {
   const scene = at.sceneId !== null ? view.scenes[at.sceneId] : undefined;
   if (!scene) return { ok: false, reason: "No map to place it on yet." };
   const beside = characterTokensOn(view, character.id, scene.id, selected)[0];
   const fp = sizeFootprint(draft.size, draft.w !== undefined && draft.h !== undefined ? { w: draft.w, h: draft.h } : undefined);
   const center = beside ? { x: beside.x + footprint(beside).w / 2, y: beside.y + footprint(beside).h / 2 } : at.center;
   const [spot] = spotsRound(view, scene, { center, footprint: fp });
-  if (!spot) return { ok: false, reason: "No map to place it on yet." };
+  if (!spot) return { ok: false, reason: beside ? `No room next to ${character.name}.` : "No room for it in the middle of your view." };
   return { ok: true, sceneId: scene.id, x: spot.x, y: spot.y, elevation: beside?.elevation ?? 0 };
 }
 

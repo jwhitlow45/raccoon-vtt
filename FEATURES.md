@@ -750,7 +750,8 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - Whatever goes in the middle of the map (Place in the middle, Place my token, a companion with no character beside it) goes in the middle of the part the bars, the tool's options and an open sheet leave clear, so it never lands under a sheet.
   - Where the scene does not reach the middle of that part, as on a phone whose fitted map lies behind the open sheet, it goes in the middle between the bars, and shows once the sheet has closed.
 - **Placing beside walls.** A token put down near a tap, a token or the middle of the map takes the nearest free space that a straight line reaches with no wall, window or closed door in the way, on squares and hexes alike, and the ghosts show the same spaces.
-  - Where a room has no such space left, characters and companions stack on the tapped one. Monsters and objects go on to the nearest free spaces past the walls instead, so none hides under another.
+  - Where a room has no such space left, characters and companions stack on the nearest one, as a rule the tapped square. Monsters and objects go on to the nearest free spaces past the walls instead, so none hides under another.
+  - A character or companion that even one space there cannot hold, as a Huge one in a passage one square wide along the map's edge, is left out while the others are placed, and a line names who: "No room here for Bree." A player's own token, one character or a copy says the same and places nothing.
   - Nobody lands in a pillar. A tap on one goes to the space beside it.
   - A player's Place my token knows only the walls that player has seen.
   - A player's companion goes only where a straight line from its character's middle to its own crosses no wall, window or closed door, and never across a wall itself, whether or not walls stop moves on the scene. Where they do, the server refuses any other spot.

@@ -497,6 +497,24 @@ describe("placing the party", () => {
     assert.deepEqual(result, { placed: tokens[2]!.id });
   });
 
+  test("places as many as the tap's side of the walls holds, and names who is left out", () => {
+    // A passage one square deep along the map's west edge, where a Huge one's middle would be past the wall.
+    const { buildChunks } = world({ edges: Object.fromEntries(Array.from({ length: 30 }, (_, y) => [`1,${y},w`, { kind: "wall" as const }])) });
+    const view = table((s) => {
+      Object.assign(s, { buildChunks, scenes: { ...s.scenes, s1: scene("s1") } });
+      s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p2"], size: "huge" });
+    });
+    const { ctx: c, sent } = ctx(view, [], "s1");
+    const pending = partyPending(ids, ["Thistle", "Bree", "Pip"]);
+    const tap = { x: 0.5, y: 9.5 };
+    assert.equal(pending.preview(tap, c).length, 2);
+    const result = pending.place(tap, c);
+    assert.deepEqual(sent.map((s) => s.op.t === "token.create" && "ref" in s.op.token.actor && s.op.token.actor.ref), ["thistle", "pip"]);
+    assert.ok(sent.every((s) => s.op.t === "token.create" && s.op.token.x === 0));
+    assert.equal(result.placed !== null && result.leftOut, "No room here for Bree.");
+    assert.deepEqual(partyPending(["bree"], ["Bree"]).place(tap, c), { placed: null, why: "No room here for Bree." });
+  });
+
   test("skips who was placed, died, was deleted or left the party since the press", () => {
     const view = table((s) => {
       s.tokens = { t: pc("t", "thistle", "crypt") };

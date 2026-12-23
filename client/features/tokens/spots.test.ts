@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { FreeWall, RoomState, Token, WallFeature } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
+import { standsInScene } from "#shared/rules/sceneEdge.ts";
 import { hexAt, hexCenter } from "#shared/rules/hex.ts";
-import { character, token } from "#shared/testutil.ts";
+import { actor, character, token } from "#shared/testutil.ts";
 import { edgeAt } from "../builder/query.ts";
 import { paintedOf, samples, xyOf } from "../dungeon/plan.samples.ts";
 import { landDungeon, previewScene } from "../dungeon/scratch.ts";
@@ -13,8 +14,9 @@ import { builderScene } from "../scenes/create.ts";
 import { dmPlacement } from "./companions.ts";
 import { spreadPositions, type Bounds, type Point } from "./factory.ts";
 import { pendingTokens } from "./placeInputs.ts";
-import { playerToken } from "./playerCharacters.ts";
+import { NO_ROOM, playerToken } from "./playerCharacters.ts";
 import { spotsRound } from "./spots.ts";
+import { duplicateSpot } from "./useDuplicate.ts";
 
 /*
  * Where tokens go round a tap beside walls. What a spot is judged by here is
@@ -102,6 +104,52 @@ describe("spots round a tap beside walls", () => {
       const fp = { w: side, h: side };
       assert.deepEqual(middles(spots(built({ edges: closet(9, 4) }), { x: 9.2, y: 4.8 }, 1, { footprint: fp }), fp), [{ x: 9.5, y: 4.5 }]);
     }
+  });
+
+  test("in a passage along the map's edge nobody's middle is pushed past the wall: who does not fit is left out", () => {
+    for (const depth of [1, 1.25, 1.5, 1.625]) {
+      const far = 30 - depth;
+      for (const [name, walls, tap, inside] of [
+        ["west", long("a", [depth, 0], [depth, 30]), { x: 0.5, y: 9.5 }, (p: Point) => p.x < depth],
+        ["north", long("a", [0, depth], [30, depth]), { x: 9.5, y: 0.5 }, (p: Point) => p.y < depth],
+        ["east", long("a", [far, 0], [far, 30]), { x: 29.5, y: 9.5 }, (p: Point) => p.x > far],
+        ["south", long("a", [0, far], [30, far]), { x: 9.5, y: 29.5 }, (p: Point) => p.y > far],
+      ] as const) {
+        for (const side of [1, 2, 3, 4]) {
+          const footprint = { w: side, h: side };
+          const at = spots(built({ walls }), tap, 3, { footprint });
+          assert.equal(at.length, side / 2 < depth ? 3 : 0, `${name}, ${depth} deep, a creature ${side} wide`);
+          assert.ok(middles(at, footprint).every(inside), `${name}, ${depth} deep, ${side} wide: ${JSON.stringify(at)}`);
+        }
+      }
+    }
+  });
+
+  test("on hexes beside the map's edge every spot is one the server takes from a player, or there is none", () => {
+    let seed = 11;
+    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    let [put, none] = [0, 0];
+    for (const shape of ["hexRows", "hexColumns"] as const) {
+      for (const depth of [0.25, 0.5, 1, 1.5]) {
+        const far = 30 - depth;
+        for (const [walls, tap, inside] of [
+          [long("a", [depth, 0], [depth, 30]), () => ({ x: rnd() * depth, y: rnd() * 30 }), (p: Point) => p.x < depth],
+          [long("a", [0, far], [30, far]), () => ({ x: rnd() * 30, y: far + rnd() * depth }), (p: Point) => p.y > far],
+        ] as const) {
+          const state = built({ walls }, shape);
+          const scene = state.scenes.s1!;
+          for (let i = 0; i < 40; i++) {
+            const footprint = i % 4 === 0 ? LARGE : MEDIUM;
+            const at = spots(state, tap(), 2, { footprint });
+            if (at.length === 0) none++;
+            else put++;
+            for (const p of at) assert.ok(standsInScene(sceneGrid(scene), scene.bounds, { size: "custom", ...footprint, ...p }), `${shape}, ${depth}: ${JSON.stringify(p)}`);
+            assert.ok(middles(at, footprint).every(inside), `${shape}, ${depth}: ${JSON.stringify(at)}`);
+          }
+        }
+      }
+    }
+    assert.ok(put > 100 && none > 100, `${put} placed, ${none} not`);
   });
 
   test("a wall off the grid is read where it stands: the finger says which side is meant", () => {
@@ -224,16 +272,34 @@ test("every way to put a character or companion down keeps it on the tap's side 
   const tap = { x: 9.5, y: 4.5 };
   let n = 0;
   const newId = () => `n${n++}`;
+  const own = playerToken({ view: state, scene, character: state.characters.bree!, memberId: "p1", center: tap, id: "own" });
   const put: Record<string, readonly (Point | null)[]> = {
     "the party": partyDrop(state, scene, tap, ["bree", "pip"], newId),
     "one character": pendingTokens({ kind: "character", characterId: "bree", name: "Bree" }, { view: state, scene, world: tap, newId }),
     "a blank character": pendingTokens({ kind: "blank", tokenKind: "pc" }, { view: state, scene, world: tap, newId }),
-    "a player's own": [playerToken({ view: state, scene, character: state.characters.bree!, memberId: "p1", center: tap, id: "own" })],
+    "a player's own": [own === NO_ROOM ? null : own],
   };
-  const companion = dmPlacement({ ...state, tokens: { b: token("b", { sceneId: "s1", x: 9, y: 4, actor: { ref: "bree" } }) } }, { id: "bree" }, { size: "small" }, { sceneId: "s1", center: { x: 1, y: 1 } });
+  const companion = dmPlacement({ ...state, tokens: { b: token("b", { sceneId: "s1", x: 9, y: 4, actor: { ref: "bree" } }) } }, { id: "bree", name: "Bree" }, { size: "small" }, { sceneId: "s1", center: { x: 1, y: 1 } });
   put["a companion"] = [companion.ok ? companion : null];
   for (const [what, at] of Object.entries(put)) {
     assert.ok(at.length > 0, what);
     for (const p of at) assert.ok(p !== null && p.x < 10 && !(p.x === 9 && p.y === 4), `${what}: ${JSON.stringify(p)}`);
   }
+});
+
+test("a creature with no room on its side of the walls is not put down, whichever way it is asked for, and its reason says so", () => {
+  const huge = character("bree", { name: "Bree", ownerIds: ["p1"], size: "huge" });
+  const bree = token("b", { sceneId: "s1", kind: "pc", x: -1, y: 8, size: "huge", actor: { ref: "bree" } });
+  const state = built({ edges: westOf(1) });
+  const scene = state.scenes.s1!;
+  state.meta = { ...state.meta, playerSceneId: "s1", settings: { ...state.meta.settings, playersCreateCharacters: true } };
+  state.characters = { bree: huge };
+  const tap = { x: 0.5, y: 9.5 };
+  assert.deepEqual(pendingTokens({ kind: "character", characterId: "bree", name: "Bree" }, { view: state, scene, world: tap, newId: () => "n" }), []);
+  assert.equal(playerToken({ view: state, scene, character: huge, memberId: "p1", center: tap, id: "own" }), NO_ROOM);
+  assert.deepEqual(dmPlacement(state, huge, { size: "huge" }, { sceneId: "s1", center: tap }), { ok: false, reason: "No room for it in the middle of your view." });
+  const placed = { ...state, tokens: { b: bree } };
+  assert.deepEqual(dmPlacement(placed, huge, { size: "huge" }, { sceneId: "s1", center: { x: 20, y: 20 } }), { ok: false, reason: "No room next to Bree." });
+  assert.equal(duplicateSpot(placed, scene, bree), undefined);
+  assert.ok(duplicateSpot(placed, scene, { ...bree, kind: "npc", actor: { inline: actor() } }), "a monster lends no sight, so its copy goes past the wall");
 });

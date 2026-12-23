@@ -18,7 +18,7 @@ import { openAt } from "../search/route.ts";
 import { characterToken, occupiedBoxes, sizeFootprint, type Point } from "../tokens/factory.ts";
 import type { Pending } from "../tokens/placement.ts";
 import { onSceneFloors } from "../tokens/playerCharacters.ts";
-import { spotsRound } from "../tokens/spots.ts";
+import { noRoomFor, spotsRound } from "../tokens/spots.ts";
 import type { ConfirmedRoom } from "./movePlayers.ts";
 
 /*
@@ -401,16 +401,23 @@ export function placeLabel(missing: readonly Pick<Character, "name">[]): string 
  * The tokens one tap puts down for the party: each character that still
  * needs one, so one placed, dead, deleted or out of the party since the
  * press is skipped. Each takes the nearest free spot for its own size, on
- * the tap's side of the walls.
+ * the tap's side of the walls, and one with no room there is left out.
  */
 export function partyDrop(view: RoomState, scene: Scene, world: Point, ids: readonly string[], newId: () => string): TokenInput[] {
   const occupied = occupiedBoxes(Object.values(view.tokens), scene.id);
-  return stillMissing(missingParty(view, scene.id), ids).map((character) => {
+  return stillMissing(missingParty(view, scene.id), ids).flatMap((character) => {
     const footprint = sizeFootprint(character.size);
     const [at] = spotsRound(view, scene, { center: world, footprint, occupied });
-    occupied.push({ ...at!, ...footprint });
-    return placeOnGround(view.buildChunks, characterToken(character, { id: newId(), sceneId: scene.id, at: at! }));
+    if (!at) return [];
+    occupied.push({ ...at, ...footprint });
+    return [placeOnGround(view.buildChunks, characterToken(character, { id: newId(), sceneId: scene.id, at }))];
   });
+}
+
+/** Who of those the tap was for has no token among `tokens`, in the words that say so, or null for nobody. */
+function partyLeftOut(view: RoomState, scene: Scene, ids: readonly string[], tokens: readonly TokenInput[]): string | null {
+  const left = stillMissing(missingParty(view, scene.id), ids).filter((c) => !tokens.some((t) => "ref" in t.actor && t.actor.ref === c.id));
+  return left.length === 0 ? null : noRoomFor(partyNames(left.map((c) => c.name)));
 }
 
 function stillMissing(missing: readonly Character[], ids: readonly string[]): Character[] {
@@ -431,11 +438,12 @@ export function partyPending(ids: readonly string[], names: readonly string[]): 
     place(world, ctx): Placed {
       const { view } = ctx.getState();
       const tokens = view ? partyDrop(view, ctx.scene, world, ids, ctx.actions.newId) : [];
-      if (tokens.length === 0) return { placed: null, why: NOBODY };
+      const leftOut = view ? partyLeftOut(view, ctx.scene, ids, tokens) : null;
+      if (tokens.length === 0) return { placed: null, why: leftOut ?? NOBODY };
       const group = ctx.actions.newId();
       let placed: string | null = null;
       for (const token of tokens) if (ctx.actions.dispatch({ t: "token.create", token }, { group }) !== null) placed = token.id;
-      return placed === null ? { placed, why: null } : { placed };
+      return placed === null ? { placed, why: null } : { placed, ...(leftOut !== null ? { leftOut } : {}) };
     },
     party(view) {
       // The warning asks with the view alone. A DM's device holds only the tokens of the scene it shows, and another scene ends the placing, so a token held is one there.

@@ -9,9 +9,10 @@ import { ChoiceRows, OptButton, OptionsStrip, PickCloses, ValueChip } from "../m
 import { placeOnGround } from "../movement/ground.ts";
 import { placingOpens } from "../party/markOpens.ts";
 import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
-import { placersSlot, type Placed, type Placer } from "../placing/placers.ts";
+import { placedNote, placersSlot, type Placed, type Placer } from "../placing/placers.ts";
 import type { Point } from "./factory.ts";
 import { pendingTokens } from "./placeInputs.ts";
+import { noRoomFor } from "./spots.ts";
 import { BLANK_KINDS, PLACE_TOOL_ID, describePending, placementSlot, resetPending, setPending, stopPlacing, type Pending } from "./placement.ts";
 import { placeCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
@@ -43,8 +44,10 @@ type OwnPending = Exclude<Pending, { kind: "batch" }>;
 
 function placeTokens(pending: OwnPending, view: RoomState, world: Point, ctx: ToolContext): Placed {
   if (pending.kind === "character" && !view.characters[pending.characterId]) return { placed: null, why: `${pending.name} was deleted, so nothing was placed.` };
+  const tokens = plannedTokens(pending, view, world, ctx, ctx.actions.newId);
+  if (tokens.length === 0) return { placed: null, why: noRoomFor(describePending(pending)) };
   let last: string | null = null;
-  for (const token of plannedTokens(pending, view, world, ctx, ctx.actions.newId)) if (ctx.actions.dispatch({ t: "token.create", token }) !== null) last = token.id;
+  for (const token of tokens) if (ctx.actions.dispatch({ t: "token.create", token }) !== null) last = token.id;
   return last === null ? { placed: null, why: null } : { placed: last };
 }
 
@@ -91,8 +94,8 @@ export const placeTool: ToolDef = {
       const start = tool.downAt;
       tool.downAt = null;
       if (!start || Math.hypot(p.screen.x - start.x, p.screen.y - start.y) > TAP_SLOP_PX) return;
-      const out = placeAt(p.world, ctx);
-      if (out.placed === null && out.why !== null) ctx.ui.notify(out.why);
+      const note = placedNote(placeAt(p.world, ctx));
+      if (note !== null) ctx.ui.notify(note);
     },
     cancel(ctx) {
       ctx.scope.get(placementSlot).downAt = null;

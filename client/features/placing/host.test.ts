@@ -9,7 +9,7 @@ import { gridOfShape, isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
-import { rng, room, scene, token } from "#shared/testutil.ts";
+import { character, rng, room, scene, token } from "#shared/testutil.ts";
 import { cellName, cellNameAt, cellWords } from "../../lib/cellWords.ts";
 import { TOP_DOWN } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
@@ -17,7 +17,7 @@ import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { toolVoiceSlot } from "../../state/toolbar.ts";
 import { pinSlot } from "../pins/store.ts";
 import { beginPlacing, keysAside, placementSlot, placingNow, placingTool, setPending, stopPlacing, type Pending } from "../tokens/placement.ts";
-import type { ToolContext } from "../tools.ts";
+import type { ToolContext, ToolPointer } from "../tools.ts";
 import { createPlaceHost, restingVoice } from "./host.ts";
 import { placersSlot } from "./placers.ts";
 
@@ -246,6 +246,37 @@ describe("placing at the marker", () => {
       assert.deepEqual(tap.log.sent, log.sent, "a tap at the same point");
     });
   }
+
+  test("a character left out for want of room is named, by Enter and by a tap, and the rest count as placed", () => {
+    const pending = { kind: "batch", what: "Thistle and Bree", preview: () => [], place: () => ({ placed: "t1", leftOut: "No room here for Bree." }) } as unknown as Pending;
+    const { host, scope, log, local, said } = setUp();
+    setPending(scope, pending);
+    host.show();
+    host.step([1, 0], 1);
+    host.commit();
+    assert.deepEqual(log.notes, ["No room here for Bree."]);
+    assert.equal(said(), "Placed the others.");
+    assert.equal(local.tool, "select");
+
+    const tap = setUp();
+    setPending(tap.scope, pending);
+    const at = { screen: { x: 40, y: 40 }, world: { x: 1, y: 1 } } as unknown as ToolPointer;
+    placeTool.pointer!.down!(at, tap.ctx);
+    placeTool.pointer!.up!(at, tap.ctx);
+    assert.deepEqual(tap.log.notes, ["No room here for Bree."]);
+    assert.equal(tap.local.tool, "select");
+  });
+
+  test("a character with no room there is not placed, still waits for a tap, and the line says why", () => {
+    const state = platform();
+    state.buildChunks["s1:0,0"] = { ...state.buildChunks["s1:0,0"]!, edges: Object.fromEntries(Array.from({ length: 16 }, (_, y) => [`1,${y},w`, { kind: "wall" as const }])) };
+    state.characters.bree = character("bree", { name: "Bree", size: "huge" });
+    const { ctx, scope, log, local } = setUp(state);
+    setPending(scope, { kind: "character", characterId: "bree", name: "Bree" });
+    assert.deepEqual(placeAt({ x: 0.5, y: 6.5 }, ctx), { placed: null, why: "No room here for Bree." });
+    assert.equal(log.sent.length, 0);
+    assert.equal(local.tool, "add-token");
+  });
 
   test("200 random spots, crowds and choices: the ghosts are always just what Enter then sends, and the words name a cell one of them stands on", () => {
     const random = rng(11);

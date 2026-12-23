@@ -44,11 +44,14 @@ export function placementScene(view: Pick<RoomState, "meta" | "scenes">, shownId
   return shown && onPlayersScene(view, shown.id) ? shown : view.scenes[start];
 }
 
+export const NO_ROOM = "noRoom";
+
 /**
  * The token a player puts on the map for their own character: at the middle
  * of what they are looking at, moved aside from other tokens on that side of
  * the walls they know, and kept inside the scene, as the server requires.
- * Null when the room does not allow it or the character is there already.
+ * Null when the room does not allow it or the character is there already,
+ * and NO_ROOM where nothing on that side of the walls holds it.
  */
 export function playerToken(input: {
   view: View & Pick<RoomState, "buildChunks">;
@@ -57,10 +60,10 @@ export function playerToken(input: {
   memberId: string;
   center: Point;
   id: string;
-}): TokenInput | null {
+}): TokenInput | typeof NO_ROOM | null {
   const { view, scene, character } = input;
   if (view.meta.settings.playersCreateCharacters !== true || !onPlayersScene(view, scene.id)) return null;
   if (!ownsCharacter(input.memberId, character) || onSceneFloors(view, character.id, scene.id)) return null;
   const [at] = spotsRound(view, scene, { center: input.center, footprint: sizeFootprint(character.size) });
-  return at ? characterToken(character, { id: input.id, sceneId: scene.id, at }) : null;
+  return at ? characterToken(character, { id: input.id, sceneId: scene.id, at }) : NO_ROOM;
 }

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Scene } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { P1, apply, character, room, scene, token } from "#shared/testutil.ts";
-import { newCharacterState, onScene, onSceneFloors, placementScene, playerToken } from "./playerCharacters.ts";
+import { NO_ROOM, newCharacterState, onScene, onSceneFloors, placementScene, playerToken } from "./playerCharacters.ts";
 
 describe("a player's own characters", () => {
   const setup = () => {
@@ -36,7 +36,7 @@ describe("a player's own characters", () => {
     const state = setup();
     const scene = state.scenes.s1!;
     const op = playerToken({ view: state, scene, character: state.characters.c1!, memberId: "p1", center: { x: 5.2, y: 4.7 }, id: "t1" });
-    assert.ok(op);
+    assert.ok(op && op !== NO_ROOM);
     assert.deepEqual([op.x, op.y], [5, 4]);
     const ok = canApply({ t: "token.create", token: op }, { memberId: "p1", role: "player" }, state, { canUseAsset: () => true });
     assert.ok(ok.ok, JSON.stringify(ok));
@@ -50,7 +50,8 @@ describe("a player's own characters", () => {
     state.scenes.s1 = { ...state.scenes.s1!, floor: { of: "s1", level: 0, name: "Ground floor" } };
     state.scenes.up = { ...state.scenes.s1, id: "up", floor: { of: "s1", level: 1, name: "Upper floor" } };
     const place = (scene: Scene | undefined) => playerToken({ view: state, scene: scene!, character: state.characters.c1!, memberId: "p1", center: { x: 3, y: 3 }, id: "t" });
-    assert.equal(place(state.scenes.up)?.sceneId, "up");
+    const up = place(state.scenes.up);
+    assert.equal(up && up !== NO_ROOM && up.sceneId, "up");
     assert.equal(place(state.scenes.s2), null);
   });
 
@@ -91,7 +92,7 @@ describe("a player's new token on a scene with floors (docs/design/design-v1-flo
   test("a token for the floor shown is accepted, and one for another scene is not", () => {
     const state = tower();
     const upper = playerToken({ view: state, scene: state.scenes.u!, character: state.characters.c1!, memberId: "p1", center: { x: 5, y: 4 }, id: "t1" });
-    assert.ok(upper);
+    assert.ok(upper && upper !== NO_ROOM);
     assert.equal(upper.sceneId, "u");
     assert.equal(playerToken({ view: state, scene: state.scenes.other!, character: state.characters.c1!, memberId: "p1", center: { x: 5, y: 4 }, id: "t2" }), null);
   });

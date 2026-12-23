@@ -1,6 +1,7 @@
 import { SIZE_CELLS, type Actor, type BuildChunk, type Character, type CompanionBlock, type CreatureSize, type ImageRef, type Token, type TokenKind } from "#shared/model.ts";
 import type { CharacterInput, TokenInput } from "#shared/protocol.ts";
 import { occupiedHexes, placedOnHex, sizeCategory, type PlacedToken } from "#shared/rules/footprint.ts";
+import { standsInScene } from "#shared/rules/sceneEdge.ts";
 import type { Grid } from "#shared/rules/grid.ts";
 import { hexInScene, hexKey, referenceHex, snapAnchor, type Hex, type HexGrid } from "#shared/rules/hex.ts";
 import { monsterActor, type StatBlockMonster } from "#shared/srd/monsters.ts";
@@ -291,10 +292,11 @@ function inside(p: Placed, bounds: Bounds): boolean {
  * scene the rings are of hexes and each spot stands on its anchor
  * (docs/design/design-v1-hex-grids.md 4.2), as a drop there snaps.
  *
- * With `side`, every spot is one it accepts, the stacking one too. With
- * `spill`, creatures it has no room for go to free spots past the walls
- * instead of stacking. Callers with a scene go through spots.ts, which
- * reads its walls.
+ * With `side`, every spot is one it accepts, and those with no free one
+ * stack where stackSpot says, or are left out of the answer where nothing
+ * on that side holds them. With `spill`, they go to free spots past the
+ * walls instead. Callers with a scene go through spots.ts, which reads its
+ * walls.
  */
 export function spreadPositions(input: {
   grid: Grid;
@@ -308,10 +310,11 @@ export function spreadPositions(input: {
 }): Point[] {
   const { side, footprint: fp } = input;
   if (side) {
-    const out = freeSpots({ ...input, accept: side.accept, near: true });
+    const out = freeSpots({ ...input, center: side.at, accept: side.accept, near: true });
     if (out.length < input.count && !input.spill) {
-      const stack = freeSpots({ ...input, count: 1, occupied: [], accept: side.accept, near: true })[0] ?? clampCorner({ x: side.at.x - fp.w / 2, y: side.at.y - fp.h / 2 }, fp, input.bounds);
-      while (out.length < input.count) out.push(stack);
+      const stack = stackSpot(input, side);
+      while (stack && out.length < input.count) out.push(stack);
+      return out;
     }
     if (out.length === input.count) return out;
     const occupied = [...input.occupied, ...out.map((p) => ({ ...p, ...fp }))];
@@ -323,8 +326,32 @@ export function spreadPositions(input: {
   return out;
 }
 
-/** The side of a scene's walls a tap is on: the place a creature there looks out from, and whether one stored at `p` stands on that side. */
-export type TapSide = { at: Point; accept(p: Point): boolean };
+/**
+ * The side of a scene's walls a tap is on: the place a creature there looks
+ * out from, whether one stored at `p` looks out on that side too, and
+ * whether it also stands clear of every wall.
+ */
+export type TapSide = { at: Point; sees(p: Point): boolean; accept(p: Point): boolean };
+
+/**
+ * Where creatures with no free spot on their side of the walls stand
+ * together: the nearest spot for one, taken or not. One too large to stand
+ * clear of the walls looks out from the tap itself, off its grid, or where
+ * the scene's edge would push it off that place, from the nearest spot on
+ * that side. Null where no spot inside the scene looks out on that side,
+ * as in a passage along the edge narrower than half the creature: past the
+ * wall it would show its players the ground there, and outside the scene
+ * the server refuses it.
+ */
+function stackSpot(input: Omit<SpotSearch, "accept">, side: TapSide): Point | null {
+  const { grid, footprint: fp, bounds } = input;
+  const alone = { ...input, center: side.at, count: 1, occupied: [], near: true };
+  const clear = freeSpots({ ...alone, accept: side.accept })[0];
+  if (clear) return clear;
+  const there = clampCorner({ x: side.at.x - fp.w / 2, y: side.at.y - fp.h / 2 }, fp, bounds);
+  if (side.sees(there) && standsInScene(grid, bounds, { size: "custom", ...fp, ...there })) return there;
+  return freeSpots({ ...alone, accept: side.sees })[0] ?? null;
+}
 
 /**
  * The nearest free spot around a point that `accept` also takes, or null

@@ -10,9 +10,15 @@ export type Ghost = { kind: "token"; token: TokenInput } | { kind: "point"; at: 
  * What a commit made: the id placed (the last token, or the pin), or null
  * with nothing placed. `why` then says why where nothing was sent, such as
  * a character deleted meanwhile, and is null for a refused op, whose
- * refusal the room has already shown.
+ * refusal the room has already shown. `leftOut` says who of several had no
+ * room where the others were placed.
  */
-export type Placed = { placed: string } | { placed: null; why: string | null };
+export type Placed = { placed: string; leftOut?: string } | { placed: null; why: string | null };
+
+/** What the room says of a commit beside the thing placed, or null for nothing. */
+export function placedNote(out: Placed): string | null {
+  return out.placed === null ? out.why : (out.leftOut ?? null);
+}
 
 /**
  * How a tool places what waits for the next tap, for the placement marker
