@@ -12,12 +12,14 @@ import { FakeTurnstile, type FakeWidget } from "./testing/fakeTurnstile.ts";
  * - FITS: the widget that stands has the size of the last width above 0.
  * - OWN_TOKEN: a token the form holds is one the standing widget gave.
  * - KEPT: a width that keeps the size neither draws nor clears.
+ * - PLACE: focus in the check stays in it through every redraw, and focus anywhere else is left there.
  */
 
 type Step =
   | { t: "width"; width: number }
   | { t: "script"; ok: boolean }
   | { t: "token" | "expire" | "fail"; of: "standing" | "removed"; nth: number }
+  | { t: "focus"; on: "widget" | "elsewhere" | "nothing" }
   | { t: "reset" }
   | { t: "stop" };
 
@@ -26,11 +28,12 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 5, arbitrary: fc.record({ t: fc.constant("width" as const), width }) },
   { weight: 3, arbitrary: fc.record({ t: fc.constant("script" as const), ok: fc.boolean() }) },
   { weight: 5, arbitrary: fc.record({ t: fc.constantFrom("token" as const, "expire" as const, "fail" as const), of: fc.constantFrom("standing" as const, "removed" as const), nth: fc.nat(8) }) },
+  { weight: 3, arbitrary: fc.record({ t: fc.constant("focus" as const), on: fc.constantFrom("widget" as const, "elsewhere" as const, "nothing" as const) }) },
   { weight: 1, arbitrary: fc.constant({ t: "reset" as const }) },
   { weight: 1, arbitrary: fc.constant({ t: "stop" as const }) },
 );
 
-/** The form's side, as useTurnstile holds it: the token, and a new check in the same box at each reset. */
+/** The form's side, as useTurnstile holds it: the token, and a fresh check at each reset. */
 class Form {
   readonly script = new FakeTurnstile();
   token: string | null = null;
@@ -42,7 +45,7 @@ class Form {
   readonly gaveIt = new Map<string, FakeWidget>();
   private loads: { arrive(api: TurnstileApi): void; fail(err: Error): void }[] = [];
   private lastWidth = 0;
-  private check = this.start();
+  private readonly check = this.start();
 
   private start() {
     return humanCheck({
@@ -54,10 +57,21 @@ class Form {
         if (token === null) this.clears++;
       },
       onShown: (shown) => (this.shown = shown),
+      hasFocus: () => this.script.hasFocus(),
+      takeFocus: () => this.script.takeFocus(),
     });
   }
 
   async run(step: Step): Promise<void> {
+    const focus = this.script.focus;
+    const inside = this.script.hasFocus();
+    await this.take(step);
+    if (step.t === "focus" || step.t === "stop") return;
+    if (inside) assert.ok(this.script.hasFocus(), "PLACE");
+    else assert.equal(this.script.focus, focus, "PLACE");
+  }
+
+  private async take(step: Step): Promise<void> {
     if (step.t === "width") {
       const next = checkSize(step.width);
       const before = { drawn: this.script.widgets.length, loads: this.loads.length, clears: this.clears, token: this.token, shown: this.shown };
@@ -73,12 +87,12 @@ class Form {
       for (const load of this.loads.splice(0)) step.ok ? load.arrive(this.script) : load.fail(new Error("offline"));
     } else if (step.t === "reset") {
       if (this.stopped) return;
-      this.check.stop();
-      this.token = null;
-      this.size = null;
-      this.check = this.start();
-      // The new check measures the same box as it mounts.
-      if (this.lastWidth > 0) await this.run({ t: "width", width: this.lastWidth });
+      const drawn = this.script.widgets.length;
+      this.check.again();
+      assert.deepEqual({ standing: this.script.standing(), drawn: this.script.widgets.length }, { standing: [], drawn }, "a fresh check waits for its script");
+      if (this.size !== null) assert.equal(this.token, null, "a fresh check gives the spent token up");
+    } else if (step.t === "focus") {
+      this.script.focus = step.on === "widget" ? (this.script.standing()[0] ?? this.script.focus) : step.on === "nothing" ? null : step.on;
     } else if (step.t === "stop") {
       this.check.stop();
       this.token = null;

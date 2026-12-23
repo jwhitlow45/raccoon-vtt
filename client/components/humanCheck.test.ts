@@ -15,6 +15,8 @@ function start(load?: () => Promise<TurnstileApi>) {
     load: load ?? (() => Promise.resolve(script)),
     onToken: (token) => tokens.push(token),
     onShown: (now) => shown.push(now),
+    hasFocus: () => script.hasFocus(),
+    takeFocus: () => script.takeFocus(),
   });
   return { script, tokens, shown, check };
 }
@@ -102,6 +104,82 @@ describe("the human check as its box changes width", () => {
     widget.token("two");
     widget.fail();
     assert.deepEqual(tokens, ["one", null, "two", null]);
+  });
+});
+
+describe("the human check drawn afresh", () => {
+  test("a form that spent its token gets a new widget at the same size, and its own token is gone", async () => {
+    const { script, tokens, check } = start();
+    check.fit(244);
+    await settled();
+    script.standing()[0]!.token("spent");
+    check.again();
+    assert.deepEqual([script.standing(), tokens], [[], ["spent", null]]);
+    await settled();
+    assert.deepEqual(script.widgets.map((w) => `${w.size}${w.removed ? " removed" : ""}`), ["compact removed", "compact"]);
+    script.widgets[0]!.token("late");
+    script.widgets[1]!.token("fresh");
+    assert.deepEqual(tokens, ["spent", null, "fresh"]);
+  });
+
+  test("a check with no box yet, or stopped, draws nothing", async () => {
+    const { script, shown, check } = start();
+    check.again();
+    await settled();
+    assert.deepEqual([script.widgets.length, shown.length], [0, 0]);
+    check.fit(492);
+    check.stop();
+    check.again();
+    await settled();
+    assert.equal(script.widgets.length, 0);
+  });
+});
+
+describe("focus as the human check is drawn again", () => {
+  const redraws = [["a turn of the phone", (check: ReturnType<typeof humanCheck>) => check.fit(244)], ["a fresh check", (check: ReturnType<typeof humanCheck>) => check.again()]] as const;
+  for (const [what, redraw] of redraws) {
+    test(`${what} leaves focus on the box when it was in the widget, before the new one is drawn and after`, async () => {
+      const { script, check } = start();
+      check.fit(492);
+      await settled();
+      script.focus = script.standing()[0]!;
+      redraw(check);
+      assert.equal(script.focus, "box");
+      await settled();
+      assert.equal(script.focus, "box");
+      check.fit(960);
+      check.again();
+      assert.equal(script.focus, "box", "a second redraw keeps it there");
+    });
+
+    test(`${what} leaves focus alone when it was not in the widget, or when something took it at once`, async () => {
+      for (const focus of ["elsewhere", null] as const) {
+        const { script, check } = start();
+        check.fit(492);
+        await settled();
+        script.focus = focus;
+        redraw(check);
+        await settled();
+        assert.equal(script.focus, focus);
+      }
+      const { script, check } = start();
+      check.fit(492);
+      await settled();
+      script.focus = script.standing()[0]!;
+      script.grabbed = "elsewhere";
+      redraw(check);
+      await settled();
+      assert.equal(script.focus, "elsewhere");
+    });
+  }
+
+  test("a form that goes takes no focus with it", async () => {
+    const { script, check } = start();
+    check.fit(492);
+    await settled();
+    script.focus = script.standing()[0]!;
+    check.stop();
+    assert.equal(script.focus, null);
   });
 });
 

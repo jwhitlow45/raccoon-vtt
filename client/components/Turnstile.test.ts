@@ -12,7 +12,7 @@ const check = createElement(TurnstileWidget, { siteKey: "key", onToken() {} });
 
 /** The style of the box Cloudflare draws into, which holds nothing of ours. */
 function boxStyle(markup: string): string {
-  const found = /<div style="position:relative"><div style="([^"]*)"><\/div><\/div>/.exec(markup);
+  const found = /<div style="position:relative"><div role="group" aria-label="Human check" tabindex="-1" style="([^"]*)"><\/div><\/div>/.exec(markup);
   assert.ok(found, markup);
   return found[1]!;
 }

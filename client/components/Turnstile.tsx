@@ -90,7 +90,7 @@ export function useTurnstile(): Turnstile {
       setToken(null);
       setRound((r) => r + 1);
     },
-    widget: typeof key === "string" ? <TurnstileWidget key={round} siteKey={key} onToken={setToken} /> : null,
+    widget: typeof key === "string" ? <TurnstileWidget round={round} siteKey={key} onToken={setToken} /> : null,
   };
 }
 
@@ -102,16 +102,28 @@ export function useTurnstile(): Turnstile {
  * It cancels the page's zoom, since Cloudflare's 300 px would draw 450 at
  * 150%, wider than a phone's card. The words over and under it keep the zoom.
  */
-export function TurnstileWidget(props: { siteKey: string; onToken(token: string | null): void }) {
+export function TurnstileWidget(props: { siteKey: string; round?: number; onToken(token: string | null): void }) {
   const box = useRef<HTMLDivElement>(null);
+  const standing = useRef<ReturnType<typeof humanCheck> | null>(null);
   const [shown, setShown] = useState<CheckShown>({ size: "flexible", phase: "loading" });
-  const { siteKey, onToken } = props;
+  const { siteKey, round, onToken } = props;
   const pageZoom = usePageZoom();
   // A layout effect, so the form's first paint already holds the height of the size its width takes.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const check = humanCheck({ box: el, siteKey, load: loadTurnstile, onToken, onShown: setShown });
+    const check = humanCheck({
+      box: el,
+      siteKey,
+      load: loadTurnstile,
+      onToken,
+      onShown: setShown,
+      hasFocus: () => el.contains(document.activeElement),
+      takeFocus: () => {
+        if (document.activeElement === null || document.activeElement === document.body) el.focus({ preventScroll: true });
+      },
+    });
+    standing.current = check;
     const measure = () => check.fit(el.getBoundingClientRect().width);
     measure();
     // A frame later: a redraw changes the box's height, which an observer reports as an error when it happens inside its own callback.
@@ -125,11 +137,19 @@ export function TurnstileWidget(props: { siteKey: string; onToken(token: string 
       cancelAnimationFrame(frame);
       observer.disconnect();
       check.stop();
+      standing.current = null;
     };
   }, [siteKey, onToken]);
+  // A new round draws in the same box rather than in a new one, so focus that was in the spent widget has somewhere to stay (humanCheck.ts).
+  const drawn = useRef(round);
+  useLayoutEffect(() => {
+    if (drawn.current === round) return;
+    drawn.current = round;
+    standing.current?.again();
+  }, [round]);
   return (
     <div style={{ position: "relative" }}>
-      <div ref={box} style={{ contain: "inline-size", minHeight: CHECK_HEIGHT[shown.size], ...(pageZoom === 1 ? null : { zoom: 1 / pageZoom }) }} />
+      <div ref={box} role="group" aria-label="Human check" tabIndex={-1} style={{ contain: "inline-size", minHeight: CHECK_HEIGHT[shown.size], ...(pageZoom === 1 ? null : { zoom: 1 / pageZoom }) }} />
       {/* Cloudflare's script is a separate download, and the form's button waits on it, so the empty box says what it is waiting for. */}
       {shown.phase === "loading" ? <Loading text="Loading the human check…" style={{ position: "absolute", inset: 0 }} /> : null}
       {shown.phase === "failed" ? <ErrorText>The human check could not load. Check your connection, then reload the page.</ErrorText> : null}

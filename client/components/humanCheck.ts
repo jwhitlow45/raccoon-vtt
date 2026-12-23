@@ -29,12 +29,19 @@ export function checkSize(width: number): CheckSize | null {
 
 /**
  * One check in one box. `fit` takes the box's width at first and after
- * every change. A widget cannot change its size, so a width that calls for
+ * every change, and `again` draws a fresh widget for a form that spent its
+ * token. A widget cannot change its size, so a width that calls for
  * the other one removes it, gives its token up and draws a new one. Any
  * other width leaves the widget and its token alone, since a token takes
  * seconds and may ask the person something. Only the standing widget's
  * answers count: one from a widget that was removed, or after `stop`, would
  * hand the form a token of a check no longer on the page.
+ *
+ * Focus goes with a removed widget, and Tab would then start over from the
+ * top of the page. So when it was in the widget the box takes it, one Tab
+ * before the new widget and beside the words that say a check did not load.
+ * The new widget is not given it: Cloudflare draws in a frame of its own,
+ * where the page cannot put it on anything.
  */
 export function humanCheck(on: {
   box: HTMLElement;
@@ -42,7 +49,11 @@ export function humanCheck(on: {
   load(): Promise<TurnstileApi>;
   onToken(token: string | null): void;
   onShown(shown: CheckShown): void;
-}): { fit(width: number): void; stop(): void } {
+  /** Whether focus is in the box, or on it. */
+  hasFocus(): boolean;
+  /** Puts focus on the box, unless something else took it as the widget went. */
+  takeFocus(): void;
+}): { fit(width: number): void; again(): void; stop(): void } {
   let size: CheckSize | null = null;
   let widget: { api: TurnstileApi; id: string } | null = null;
   /** Counts drawings, so an answer or a late script knows whether its own still stands. */
@@ -82,15 +93,25 @@ export function humanCheck(on: {
     );
   }
 
+  function redraw(next: CheckSize): void {
+    const focused = on.hasFocus();
+    clear();
+    if (focused) on.takeFocus();
+    on.onToken(null);
+    draw(next);
+  }
+
   return {
     fit(width) {
       const next = checkSize(width);
       if (stopped || next === null || next === size) return;
-      const redrawn = size !== null;
+      const first = size === null;
       size = next;
-      clear();
-      if (redrawn) on.onToken(null);
-      draw(next);
+      if (first) draw(next);
+      else redraw(next);
+    },
+    again() {
+      if (!stopped && size !== null) redraw(size);
     },
     stop() {
       stopped = true;
