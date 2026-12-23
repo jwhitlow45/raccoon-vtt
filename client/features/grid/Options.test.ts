@@ -24,11 +24,11 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { OptionsStrip } = await import("../measure/controls.tsx");
 const { default: GridOptions, gridLine } = await import("./Options.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
-const { gridSlot } = await import("./store.ts");
+const { boxCalibration, gridSlot } = await import("./store.ts");
 const { theme } = await import("../../lib/theme.ts");
 const { drawn: rendered } = await import("../../components/testing/drawn.ts");
 const { mapFocusSlot } = await import("../../pages/mapFocus.ts");
-const { fitBounds } = await import("./calibrate.ts");
+const { boxAt, fitBounds } = await import("./calibrate.ts");
 const { putBack, showOutcome } = await import("./outcome.ts");
 
 const color = (c: string) => new RegExp(`color:${c.replace(/[()]/g, "\\$&")}`);
@@ -274,5 +274,63 @@ describe("the line and Apply agree", () => {
     assert.deepEqual(through([(s) => s.find(own)]), ["Done: These lines may be the map's grid: 50 px squares. The scene already lines up with them."]);
     assert.deepEqual(through([(s) => s.find(own, { ownGrid: true })]), ["Done: The lines found make 50 px squares. The scene already lines up with them."]);
     assert.deepEqual(through([(s) => s.find({ ...own, contested: { shape: "hexRows", cellPx: 40 } })]), ["Done: The map shows squares of 50 px and hexes of 40 px. The scene already lines up with the squares."]);
+  });
+});
+
+/*
+ * A nudge is a step a person asked for, so it is kept: the hand-drawn box's
+ * snap onto the image's edge (ORIGIN_SNAP) would take a few pixels back.
+ */
+describe("Line up grid's nudges at the image's edge", () => {
+  const map = { assetId: "a1", widthPx: 1740, heightPx: 870, cellPx: 87, originPx: { x: 0, y: 0 } };
+
+  function nudged(labels: string[], start = { x: 261, y: 261, size: 261 }, gridShape?: "hexRows") {
+    const scope = new RoomScope();
+    const store = scope.get(gridSlot);
+    store.setState({ fitScene: false, box: start, sceneId: "s1" });
+    store.getInitialState = store.getState;
+    const view = room();
+    view.scenes.s1 = { ...view.scenes.s1!, map, ...(gridShape ? { gridShape } : {}) };
+    const room_ = createStore(() => ({ view, floorView: view, sceneId: "s1", you: { memberId: "dm1", role: "dm" } }));
+    const grid = gridShape ? gridOfShape(gridShape) : SQUARES;
+    for (const label of labels) {
+      const tree = rendered(GridOptions, {}, (child: ReactElement) =>
+        createElement(RoomProvider, { store: room_ as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }),
+      ) as unknown as { props: { children: { props: { slots: { id: string; control: { props: { children: { props: { children: { props: { label: string; onClick(): void } }[] } }[] } } }[] } }[] } };
+      const rows = tree.props.children[0]!.props.slots.find((s) => s && s.id === "nudge")!.control.props.children;
+      rows.flatMap((row) => row.props.children).find((b) => b.props.label === label)!.props.onClick();
+    }
+    return boxCalibration(store.getState().box!, null, "s1", grid);
+  }
+
+  test("one pixel is a change, right of the edge and left of it, where the first column stays", () => {
+    assert.deepEqual(nudged(["Nudge the box right"]), { cellPx: 87, originPx: { x: 1, y: 0 } });
+    assert.deepEqual(nudged(["Nudge the box left"]), { cellPx: 87, originPx: { x: -1, y: 0 } });
+    assert.deepEqual(nudged(["Nudge the box up", "Nudge the box up"]), { cellPx: 87, originPx: { x: 0, y: -2 } });
+    assert.deepEqual(nudged(["Nudge the box down", "Nudge the box down"]), { cellPx: 87, originPx: { x: 0, y: 2 } });
+  });
+
+  test("a box dragged a little off the edge steps from the lines drawn, not from where the finger left it", () => {
+    assert.deepEqual(nudged(["Nudge the box right"], { x: 264, y: 258, size: 261 }), { cellPx: 87, originPx: { x: 1, y: 0 } });
+  });
+
+  test("a size step keeps the move before it", () => {
+    const moved = nudged(["Nudge the box right", "Nudge the box right", "Make the squares larger", "Make the squares smaller"]);
+    assert.deepEqual(moved, { cellPx: 87, originPx: { x: 2, y: 0 } });
+  });
+
+  test("sizes add up with no drift from a cell size that does not divide the box", () => {
+    const three = ["Make the squares larger", "Make the squares larger", "Make the squares larger"];
+    assert.equal(nudged(three, { x: 0, y: 0, size: 150 }).cellPx, 51);
+  });
+
+  test("on hexes too", () => {
+    // The hex box over the first whole hex and its neighbors, as the grid at the image's edge puts it.
+    const g = gridOfShape("hexRows");
+    const start = boxAt(map, g, { x: 4, y: 3 });
+    const right = nudged(["Nudge the box right"], start, "hexRows");
+    const up = nudged(["Nudge the box up"], start, "hexRows");
+    assert.deepEqual(right.originPx, { x: 1, y: 0 });
+    assert.deepEqual(up.originPx, { x: 0, y: -1 });
   });
 });

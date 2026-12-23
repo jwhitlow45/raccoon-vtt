@@ -9,8 +9,8 @@ import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
-import { fitBounds, nudgeBox, sameCalibration, type CalBox } from "./calibrate.ts";
-import { applyGrid, foundLine, putBack } from "./outcome.ts";
+import { boxSides, fitBounds, nudgeBox, nudgedBox, sameCalibration, type CalBox } from "./calibrate.ts";
+import { applyGrid, boxAround, foundLine, putBack } from "./outcome.ts";
 import { boxCalibration, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
 
@@ -98,9 +98,16 @@ export default function GridOptions() {
   const changed = !sameCalibration(cal, map);
   const resize = fitScene && (bounds.w !== scene.bounds.w || bounds.h !== scene.bounds.h);
   // A nudge is a move by hand, so it ends a search as a drag does.
-  const set = (next: CalBox) => {
+  const nudge = (dx: number, dy: number, dsize: number) => {
     endFinding(gridState, sceneId);
-    gridState.setState({ box: next });
+    // The grid drawn is `cal`, which a box dragged by hand can stand a few pixels off (ORIGIN_SNAP). A nudge first
+    // moves the box onto it, so the step is taken from the lines on screen. The box keeps its own size, since one
+    // rebuilt from a rounded cell size would drift as the sizes add up.
+    const sides = boxSides(box, grid);
+    const at = boxAround(cal, { x: box.x + sides.w / 2, y: box.y + sides.h / 2 }, grid);
+    const its = boxSides(at, grid);
+    const on = { x: at.x + (its.w - sides.w) / 2, y: at.y + (its.h - sides.h) / 2, size: box.size };
+    gridState.setState({ box: nudgedBox(nudgeBox(on, dx, dy, dsize, grid)) });
   };
   const waiting = changed || resize;
   const saved = applied?.box === box && applied.found === found && !waiting;
@@ -181,14 +188,14 @@ export default function GridOptions() {
             <ValueChip label="Nudge" kind="setting" plain heading="Nudge the box" value="nudge" options={[{ key: "nudge", words: "Nudge" }]} title="Move or size the box a pixel at a time">
               <div {...KEY_REPEATS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
                 {/* The same arrows as a list's Move up and Move down: each moves the box one step its way. The size steps zoom, never add (docs/design/design-v1-icons.md 2.3). */}
-                <OptButton icon="arrowLeft" label="Nudge the box left" onClick={() => set(nudgeBox(box, -STEP, 0, 0, grid))} />
-                <OptButton icon="arrowRight" label="Nudge the box right" onClick={() => set(nudgeBox(box, STEP, 0, 0, grid))} />
-                <OptButton icon="arrowUp" label="Nudge the box up" onClick={() => set(nudgeBox(box, 0, -STEP, 0, grid))} />
-                <OptButton icon="arrowDown" label="Nudge the box down" onClick={() => set(nudgeBox(box, 0, STEP, 0, grid))} />
+                <OptButton icon="arrowLeft" label="Nudge the box left" onClick={() => nudge(-STEP, 0, 0)} />
+                <OptButton icon="arrowRight" label="Nudge the box right" onClick={() => nudge(STEP, 0, 0)} />
+                <OptButton icon="arrowUp" label="Nudge the box up" onClick={() => nudge(0, -STEP, 0)} />
+                <OptButton icon="arrowDown" label="Nudge the box down" onClick={() => nudge(0, STEP, 0)} />
               </div>
               <div {...KEY_REPEATS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-                <OptButton icon="zoomOut" label={`Make the ${cellWord(grid, true)} smaller`} onClick={() => set(nudgeBox(box, 0, 0, -STEP, grid))} />
-                <OptButton icon="zoomIn" label={`Make the ${cellWord(grid, true)} larger`} onClick={() => set(nudgeBox(box, 0, 0, STEP, grid))} />
+                <OptButton icon="zoomOut" label={`Make the ${cellWord(grid, true)} smaller`} onClick={() => nudge(0, 0, -STEP)} />
+                <OptButton icon="zoomIn" label={`Make the ${cellWord(grid, true)} larger`} onClick={() => nudge(0, 0, STEP)} />
               </div>
             </ValueChip>
           ),

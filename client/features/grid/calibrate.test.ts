@@ -15,6 +15,7 @@ import {
   imageSquares,
   nudgeBox,
   standingBox,
+  nudgedBox,
   boxAt,
   resizeBox,
   sameCalibration,
@@ -289,5 +290,26 @@ describe("a box placed by a calibration stands for it", () => {
     const box = standingBox(cal, boxAt(cal, SQUARES, { x: 4, y: 4 }));
     assert.deepEqual(calibrationFromBox(nudgeBox(box, 0, 0)).originPx, { x: 0, y: 0 });
     assert.deepEqual(calibrationFromBox({ ...box }).originPx, { x: 0, y: 0 });
+  });
+});
+
+describe("a nudged box's origin is read as it is", () => {
+  test("within the hand-drawn box's snap, on both sides of the image's edge", () => {
+    assert.deepEqual(calibrationFromBox(nudgedBox({ x: 264, y: 258, size: 261 })).originPx, { x: 3, y: -3 });
+    assert.deepEqual(calibrationFromBox({ x: 264, y: 258, size: 261 }).originPx, { x: 0, y: 0 });
+    // Past a twentieth of a square before the edge, it is the next line in, as any box's is.
+    assert.deepEqual(calibrationFromBox(nudgedBox({ x: 256, y: 261, size: 261 })).originPx, { x: 82, y: 0 });
+  });
+
+  test("on hexes, a hair before the image's edge it stays there, along a row and across the rows", () => {
+    for (const orient of ["rows", "columns"] as const) {
+      const g = gridOfShape(orient === "rows" ? "hexRows" : "hexColumns");
+      const cal = { cellPx: 72, originPx: { x: 0, y: 0 } };
+      const box = boxAt(cal, g, { x: 4, y: 3 });
+      for (const [dx, dy] of [[-2, 0], [0, -2], [2, 0], [0, 2]] as const) {
+        const moved = calibrationFromBox(nudgedBox(nudgeBox(box, dx, dy, 0, g)), g);
+        assert.deepEqual(moved.originPx, { x: dx, y: dy }, `${orient} ${dx},${dy}`);
+      }
+    }
   });
 });
