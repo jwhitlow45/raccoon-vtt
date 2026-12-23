@@ -75,7 +75,7 @@ async function anaPage() {
     createElement(RoomProvider, {
       store: store.store,
       actions: store as never,
-      ui: { notify() {} } as never,
+      ui: { notify() {}, holdReload() {} } as never,
       children: createElement(RoomScopeProvider, {
         scope,
         children: createElement(PanelHeaderHost, { onHeader: (h: PanelHeader | null) => void (header = h) }, createElement(CharactersPanel, { selectedTokenId: null, close() {}, shown: true })),

@@ -5,11 +5,12 @@ import { Button } from "../../../components/Button.tsx";
 import { Spinner, useDelayed } from "../../../components/Loading.tsx";
 import { api } from "../../../lib/api.ts";
 import { theme } from "../../../lib/theme.ts";
+import { followReloadHold } from "../../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../../state/scope.ts";
 import type { RoomActions, RoomViewStore } from "../../../state/view.ts";
-import { useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
 import { SoundQueue, type CreateAnswer, type QueueDeps, type Row, type SoundCreate } from "./job.ts";
-import { ADD_LABEL, addedWords, cancelLabel, dismissLabel, filesLabel, PICK_CAPPED, stepWords } from "./words.ts";
+import { ADD_LABEL, addedWords, cancelLabel, dismissLabel, filesLabel, PICK_CAPPED, stepRuns, stepWords } from "./words.ts";
 
 /**
  * An Add button of the Sound panel and its queue of files
@@ -31,8 +32,11 @@ export type AddSoundsProps = {
 
 /** One queue for the room's three Add buttons, so only one file is read at a time on this device. */
 const queueSlot = scopeSlot(
-  () => ({ queue: null as SoundQueue | null }),
-  (value) => value.queue?.dispose(),
+  () => ({ queue: null as SoundQueue | null, stopHold: null as (() => void) | null }),
+  (value) => {
+    value.stopHold?.();
+    value.queue?.dispose();
+  },
 );
 
 function liveDeps(roomId: string, actions: RoomActions, store: RoomViewStore, props: AddSoundsProps): QueueDeps {
@@ -67,6 +71,7 @@ export function AddSounds(props: AddSoundsProps): ReactElement {
   const roomId = useRoomView((s) => s.roomId);
   const actions = useRoomActions();
   const store = useRoomStore();
+  const ui = useRoomUi();
   slot.queue ??= new SoundQueue(liveDeps(roomId, actions, store, props));
   const queue = slot.queue;
   const music = props.use === "music";
@@ -74,6 +79,10 @@ export function AddSounds(props: AddSoundsProps): ReactElement {
   useEffect(() => {
     queue.setDeps(liveDeps(roomId, actions, store, props));
   });
+  // The queue goes on with its panel closed, so the room page's scope holds the reload for it and not this panel.
+  useEffect(() => {
+    slot.stopHold ??= followReloadHold(ui, queue.store, (s) => s.rows.some((row) => stepRuns(row.step)), "upload");
+  }, [slot, ui, queue]);
   const rows = useStore(queue.store, (s) => s.rows);
   const input = useRef<HTMLInputElement>(null);
   const [capped, setCapped] = useState(false);

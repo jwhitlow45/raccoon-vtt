@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { api } from "../../../lib/api.ts";
 import { dmPanelFoldsSlot } from "../../../lib/folds.ts";
+import { useReloadHold } from "../../../state/reloadHold.ts";
 import { useRoomScope, useScoped, type RoomScope } from "../../../state/scope.ts";
 import type { RoomActions, RoomUi, RoomViewStore } from "../../../state/view.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
@@ -137,6 +138,7 @@ export function usePdfJobRoom(): void {
   const scope = useRoomScope();
   const slot = scope.get(pdfJobSlot);
   const active = useStore(slot.store, (s) => jobActive(s.job));
+  useReloadHold(active, "upload");
   const roomId = useRoomView((s) => s.roomId);
   const memberId = useRoomView((s) => (s.you?.role === "dm" ? s.you.memberId : null));
   const loaded = useRoomView((s) => s.view !== null);

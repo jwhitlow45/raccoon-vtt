@@ -110,7 +110,7 @@ export const LEAVES_VIEW = "The page comes back in your DM view.";
  * Chrome keeps a module that failed for the life of the page and never
  * fetches it again, so a Retry that imports it again cannot work there.
  */
-export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; leavesView: boolean; beforeReload?(): void }) {
+export function ReloadButton(props: { pending: number; connection: ConnectionState; viewingAs: boolean; leavesView: boolean; label?: string; size?: "sm"; beforeReload?(): void }) {
   const [asked, setAsked] = useState(false);
   const gate = reloadGate(props);
   const reload = () => {
@@ -123,10 +123,10 @@ export function ReloadButton(props: { pending: number; connection: ConnectionSta
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button variant="primary" disabled={asked} onClick={() => setAsked(true)}>
-          {asked ? "Reloading…" : "Reload"}
+        <Button variant={props.size ? undefined : "primary"} size={props.size} disabled={asked} onClick={() => setAsked(true)}>
+          {asked ? "Reloading…" : (props.label ?? "Reload")}
         </Button>
-        {asked && !gate.ready ? <Button onClick={reload}>Reload now and lose them</Button> : null}
+        {asked && !gate.ready ? <Button size={props.size} onClick={reload}>Reload now and lose them</Button> : null}
       </div>
       {asked && gate.status ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>{gate.status}</p> : null}
     </>

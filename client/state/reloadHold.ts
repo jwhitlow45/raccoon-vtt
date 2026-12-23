@@ -1,0 +1,43 @@
+import { useEffect, useState } from "react";
+import type { RoomUi } from "./store.ts";
+import type { ReloadHeld } from "./types.ts";
+import { useRoomUiIfAny } from "./view.ts";
+
+/**
+ * What this page's own reload for an update waits for besides its unsaved
+ * changes (state/socket.ts reloadWaits): something typed or picked that
+ * only a later button sends, and an upload under way. A reload would throw
+ * it away, at a moment nobody chose (D-261223-150).
+ *
+ * Each form reports for itself while it is on the page, and its report
+ * goes with it: a form that closes, sends or is emptied holds nothing, so
+ * no closed panel can keep the page on old code.
+ */
+export function useReloadHold(held: boolean, what: ReloadHeld = "typed"): void {
+  const ui = useRoomUiIfAny();
+  const [key] = useState(() => Symbol("reload hold"));
+  useEffect(() => {
+    if (!ui || !held) return;
+    ui.holdReload(key, what);
+    return () => ui.holdReload(key, null);
+  }, [ui, key, held, what]);
+}
+
+/** Holds the reload as `what` while `held` says so of a store, for work that goes on with its panel closed, such as a queue of uploads. */
+export function followReloadHold<S>(ui: Pick<RoomUi, "holdReload">, store: { getState(): S; subscribe(listener: () => void): () => void }, held: (s: S) => boolean, what: ReloadHeld): () => void {
+  const key = Symbol("reload hold");
+  let was = false;
+  const read = () => {
+    const now = held(store.getState());
+    if (now === was) return;
+    was = now;
+    ui.holdReload(key, now ? what : null);
+  };
+  const unsubscribe = store.subscribe(read);
+  read();
+  return () => {
+    unsubscribe();
+    if (was) ui.holdReload(key, null);
+    was = false;
+  };
+}

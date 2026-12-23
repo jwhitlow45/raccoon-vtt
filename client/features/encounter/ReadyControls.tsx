@@ -29,7 +29,8 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
   const drop = useSend();
   const [trigger, setTrigger] = useState("");
   // A trigger typed and not yet readied keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(trigger.trim() !== "");
+  // One readied from another device takes the field off the screen, and its text then holds nothing.
+  useUnsavedInput(!readied && trigger.trim() !== "");
   // "Drop it" takes two taps, like ending the fight: a player cannot undo it, and the marker is gone for good.
   const [confirmDrop, setConfirmDrop] = useState(false);
   useEffect(() => {

@@ -11,6 +11,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { api, type AssetRow, type SearchResult, type SearchSource } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomView } from "../../state/view.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { licenseName } from "./credit.ts";
@@ -67,6 +68,7 @@ export function ImagePicker(props: {
   const roomId = useRoomView((s) => s.roomId);
   const [tab, setTab] = useState<Tab>(props.initialFile ? "device" : "icons");
   const [busy, setBusy] = useState<string | null>(null);
+  useReloadHold(busy !== null, "upload");
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchEnabled, setSearchEnabled] = useState(false);
@@ -307,6 +309,7 @@ function DeviceTab(props: { disabled: boolean; onFile(file: Blob): void; paste: 
 function LinkTab(props: { disabled: boolean; onUrl(url: string): void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useReloadHold(text.trim() !== "");
   return (
     <form
       onSubmit={(e) => {

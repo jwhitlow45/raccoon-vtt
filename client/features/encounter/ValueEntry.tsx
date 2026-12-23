@@ -5,7 +5,7 @@ import { Button } from "../../components/Button.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { startInScrollBox } from "../../lib/reveal.ts";
-import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
@@ -30,8 +30,6 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedSince(texts);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const formRef = useRef<HTMLFormElement>(null);
   /*
@@ -52,7 +50,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   }, []);
 
   const fields = useMemo(() => {
-    const out: (ValueField & { label: string; first: InitEntry; count: number })[] = [];
+    const out: (ValueField & { label: string; first: InitEntry; count: number; saved: string })[] = [];
     for (const group of groupEntries(entries)) {
       const rows = group.entryIds.map((id) => byId.get(id)!).filter(Boolean);
       const first = rows[0];
@@ -61,16 +59,18 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
         const shared = rows.every((r) => r.value === first.value) ? valueText(first.value) : "";
         const token = first.tokenId !== undefined ? view.tokens[first.tokenId] : undefined;
         const base = token?.name ?? entryName(view, first, labels);
-        out.push({ key: group.key, entryIds: group.entryIds, text: texts[group.key] ?? shared, label: base, first, count: rows.length });
+        out.push({ key: group.key, entryIds: group.entryIds, text: texts[group.key] ?? shared, label: base, first, count: rows.length, saved: shared });
         continue;
       }
       for (const row of rows) {
         const key = `entry:${row.id}`;
-        out.push({ key, entryIds: [row.id], text: texts[key] ?? valueText(row.value), label: entryName(view, row, labels), first: row, count: 1 });
+        out.push({ key, entryIds: [row.id], text: texts[key] ?? valueText(row.value), label: entryName(view, row, labels), first: row, count: 1, saved: valueText(row.value) });
       }
     }
     return out;
   }, [entries, byId, split, texts, view]);
+  // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5). A value put back, or typed for a creature that has left the order, holds nothing.
+  useUnsavedInput(fields.some((f) => f.text !== f.saved));
 
   const save = (e?: FormEvent) => {
     e?.preventDefault();

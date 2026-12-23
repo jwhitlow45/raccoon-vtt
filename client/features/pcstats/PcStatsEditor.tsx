@@ -23,6 +23,7 @@ import { openerNow } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editsPcStats } from "../tokens/access.ts";
 import { whose } from "../tokens/companionBlocks.ts";
@@ -166,6 +167,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const size = useMemo(() => sizeOf(draft.stats), [draft.stats]);
   // Class resources a D&D Beyond read set are unsaved too, even with the block and its record as saved, but a preset's level alone is not (docs/design/design-v1-ddb-resources.md 6.2 e).
   const dirty = draftDirty(opened.draft, draft) || alsoAny(flow.also) || flow.record !== null || resourcesUnsaved(flow.resources) || pasted.trim() !== "" || ddbJson.trim() !== "" || !["", sheetLink.trim()].includes(ddbLink.trim());
+  useReloadHold(dirty);
   const held = flow.saving;
   // An answer that comes after the editor closed may only say what became of the save, or send it again over rolls that changed.
   const open = useRef(true);

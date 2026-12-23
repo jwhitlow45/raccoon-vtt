@@ -186,7 +186,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 85, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 86, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -497,6 +497,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/RoomRoute.tsx", sites: 8, ...SHELL },
   { file: "client/pages/SplitBar.tsx", sites: 5, ...SHELL },
   { file: "client/pages/ToastParts.tsx", sites: 5, ...SHELL },
+  { file: "client/pages/UpdateNotice.tsx", sites: 2, ...SHELL },
   { file: "client/panels/Panels.tsx", sites: 3, ...SHELL },
   // Table display
   { file: "client/features/display/DisplayPages.tsx", sites: 10, ...DISPLAY },
@@ -1406,6 +1407,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/pages/SideTabs.tsx#SideTabs",
   "client/pages/SplitBar.tsx#SplitBar",
   "client/pages/ToastParts.tsx#ToastNote",
+  "client/pages/UpdateNotice.tsx#UpdateNotice",
   "client/panels/AboutPanel.tsx#AboutPanel",
   "client/panels/AboutPanel.tsx#CreditItem",
   "client/panels/AboutPanel.tsx#ExternalLink",

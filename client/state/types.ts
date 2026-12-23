@@ -537,6 +537,9 @@ export function crossWide(local: LocalUi, wide: boolean): LocalUi {
  * own slice changes. A selector must not build a new object or array on
  * every call. Derive those with useMemo from stable slices instead.
  */
+/** What holds this page's own reload for an update: typed or picked and not sent, or an upload. */
+export type ReloadHeld = "typed" | "upload";
+
 export type RoomView = {
   history?: HistoryView;
   historyReview?: { scope: "play" | "setup"; direction?: "undo" | "redo" } | null;
@@ -597,6 +600,14 @@ export type RoomView = {
    * runs by itself meanwhile. A read-only player preview leaves it out.
    */
   viewingAs?: boolean;
+  /**
+   * What on this page a reload would throw away before its button sent it:
+   * something typed or picked in a form, or an upload under way
+   * (state/reloadHold.ts). Null while nothing would be lost.
+   */
+  reloadHeld?: ReloadHeld | null;
+  /** The server runs newer code this page would reload for, once nothing holds it (state/socket.ts). */
+  updateWaiting?: boolean;
   /** Members with at least one open socket. */
   online: MemberId[];
   /**

@@ -40,6 +40,11 @@ export type RowStep =
   | { t: "added" }
   | { t: "refused"; text: string };
 
+/** A file that is not in the room yet and still may be: not one added or refused. */
+export function stepRuns(step: RowStep): boolean {
+  return step.t !== "added" && step.t !== "refused";
+}
+
 export function stepWords(fileName: string, step: RowStep): string {
   switch (step.t) {
     case "waiting":

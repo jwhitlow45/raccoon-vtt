@@ -5,6 +5,7 @@ import { RadioCards } from "../../components/RadioCards.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { theme } from "../../lib/theme.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { CalendarDialog, KIND_OPTIONS, STARTING_MONTHS } from "./CalendarDialog.tsx";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
@@ -34,6 +35,7 @@ export function StartClock(props: { onStart(id: string): void }) {
   const [dialog, setDialog] = useState<Calendar | null>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const composed = composeDraft(date, calendar);
+  useReloadHold(!shown || JSON.stringify([calendar, date]) !== JSON.stringify([START_FORM.calendar, START_FORM.date]));
 
   const pickKind = (kind: "days" | "months") => {
     const next = pickStartKind(form, kind);

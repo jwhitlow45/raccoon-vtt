@@ -213,6 +213,8 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     crossWide: (wide) => store.setState({ local: crossWide(store.getState().local, wide) }),
     // A preview opens no preview of its own.
     setViewingAs: () => undefined,
+    // Nothing in a preview is sent, and the open view holds the reload itself.
+    holdReload: () => undefined,
     notify: (text, tone = "info") => {
       const toasts = store.getState().toasts;
       if (!toasts.some((t) => t.text === text)) store.setState({ toasts: [...toasts, { id: ++toastSeq, text, tone }].slice(-3) });

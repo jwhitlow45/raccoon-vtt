@@ -86,7 +86,7 @@ async function openEditor(start?: "weapon", sheetUrl?: string) {
     createElement(RoomProvider, {
       store: store as never,
       actions: { dispatch: (op: never, opts: { onAnswer: OnAnswer }) => sent.push({ op, onAnswer: opts.onAnswer }), newId: () => (start ? "longsword" : `mine${++made}`) } as never,
-      ui: { notify: (text: string) => void told.push(text) } as never,
+      ui: { notify: (text: string) => void told.push(text), holdReload() {} } as never,
       assets: { url: () => "" } as never,
       children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(PcStatsEditor, { characterId: "bree", ...(start ? { start } : {}), onClose: () => void closed++ }) }),
     }),
@@ -337,7 +337,7 @@ async function atTheTable() {
     createElement(RoomProvider, {
       store: store.store,
       actions: createRoomActions(store, { sendEph: () => {}, switchScene: () => {} }),
-      ui: { notify: (text: string) => assert.fail(text) } as never,
+      ui: { notify: (text: string) => assert.fail(text), holdReload() {} } as never,
       assets: { url: () => "" } as never,
       children: createElement(RoomScopeProvider, { scope, children: createElement(PcStatsHost) }),
     }),

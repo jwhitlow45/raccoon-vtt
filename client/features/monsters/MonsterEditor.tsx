@@ -27,6 +27,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { FileButton } from "../dm/controls.tsx";
 import { ownsCharacter } from "../tokens/access.ts";
@@ -232,6 +233,7 @@ export function MonsterEditor(props: {
   const latest = useRef(tidied);
   latest.current = tidied;
   const dirty = isDirty(opened.initial, draft, pasted);
+  useReloadHold(dirty);
   const bytes = serializedBytes(tidied);
   const byteLimit = target ? LIMITS.companionBlockBytes : LIMITS.monsterBytes;
   const set = (patch: Partial<StatBlock>) => setDraft((d) => ({ ...d, ...patch }));

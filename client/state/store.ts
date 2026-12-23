@@ -43,7 +43,7 @@ import { backoffDelay, realClock, Timer, type Clock } from "./timing.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "./selection.ts";
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -368,6 +368,8 @@ export type RoomUi = {
   crossWide(wide: boolean): void;
   /** View as a player opened over this room, or closed (RoomView.viewingAs). */
   setViewingAs(on: boolean): void;
+  /** One form or upload holds this page's own reload, as `what`, or no longer does, as null (RoomView.reloadHeld). Each is its own `key` (state/reloadHold.ts). */
+  holdReload(key: symbol, what: ReloadHeld | null): void;
   /**
    * A short note from this page rather than the server, for this device
    * only: why a drag did nothing, or a whisper that arrived while the Log
@@ -468,6 +470,8 @@ export type RoomStore = {
   setPresence(online: string[], displays?: number): void;
   /** The server's `access` signal: what DM views show about getting in changed. */
   accessChanged(): void;
+  /** The server runs newer code this page would reload for, or no longer does (RoomView.updateWaiting). */
+  setUpdateWaiting(on: boolean): void;
   /** The server's `joinRequests` signal: a join request was made, answered or ended (design 5.3). */
   joinRequestsChanged(): void;
   /** The server's `xcard` message: someone tapped the X-card. */
@@ -840,12 +844,16 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     pending: [],
     idsSettling: 0,
     viewingAs: false,
+    reloadHeld: null,
+    updateWaiting: false,
     refused: [],
     trapped: [],
     sceneLoad: SCENE_LOAD_IDLE,
     history: EMPTY_HISTORY,
   }));
 
+  /** The forms and uploads that hold this page's own reload now (RoomUi.holdReload). */
+  const reloadHolds = new Map<symbol, ReloadHeld>();
   const corrections = new CorrectionAnnouncements();
   let nextN = 1;
   let terminal = 0;
@@ -1562,6 +1570,13 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     setViewingAs(viewingAs) {
       if (get().viewingAs !== viewingAs) store.setState({ viewingAs });
     },
+    holdReload(key, what) {
+      if (what === null) reloadHolds.delete(key);
+      else reloadHolds.set(key, what);
+      const kinds = [...reloadHolds.values()];
+      const reloadHeld = kinds.includes("typed") ? "typed" : (kinds[0] ?? null);
+      if (get().reloadHeld !== reloadHeld) store.setState({ reloadHeld });
+    },
     notify(text, tone = "info", die, action, logged, quiet) {
       pushToast(text, tone, die, action, logged, quiet);
     },
@@ -2018,6 +2033,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const s = get();
       const members = new Set(online);
       setEphemeral(onEveryFloor(s.ephemeralFloors, (eph) => keepMembers(eph, members)), { online, displays: displays ?? 0 });
+    },
+
+    setUpdateWaiting(updateWaiting) {
+      if (get().updateWaiting !== updateWaiting) store.setState({ updateWaiting });
     },
 
     accessChanged() {

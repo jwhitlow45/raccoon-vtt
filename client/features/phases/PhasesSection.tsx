@@ -10,6 +10,7 @@ import { Tag } from "../../components/Tag.tsx";
 import { accessibleName } from "../../lib/a11y.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { theme } from "../../lib/theme.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
 import { ProbeHost, StillPick, useVideoUpload } from "../animmap/MapVideoRow.tsx";
@@ -44,6 +45,7 @@ export function PhasesSection(props: { scene: Scene }) {
   const roomId = useRoomView((s) => s.roomId);
   const [editing, setEditing] = useState<string | null>(null);
   const [upload, setUpload] = useState<{ busy: boolean; waiting: boolean; error: string | null; step?: string; video?: boolean }>({ busy: false, waiting: false, error: null });
+  useReloadHold(upload.busy, "upload");
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
   // A phase may be a video (docs/design/design-v1-animated-maps.md 4.1), while the server's switch is on.

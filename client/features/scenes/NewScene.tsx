@@ -207,8 +207,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     },
     [],
   );
-  // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedSince({ name, w, h, background, file: file?.name ?? null, seen, shapePick });
+  // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5). With no kind picked no field shows, and what an earlier scene left behind holds nothing.
+  const restart = useUnsavedSince({ name, w, h, background, file: file?.name ?? null, seen, shapePick }, kind !== null);
 
   const full = props.sceneCount >= LIMITS.scenesPerRoom;
   // A paste lands here while the Map image form is open, as a chosen file does: picked, and searched for its grid (docs/design/design-v1-paste.md 1.2).
@@ -226,13 +226,11 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     setSeen(null);
     setShapePick(null);
     setStatus({ busy: false, waiting: false, error: null });
-    if (k === "builder") {
-      setW(BUILDER_SIZE.w);
-      setH(BUILDER_SIZE.h);
-    } else if (k === "mat") {
-      setW(30);
-      setH(20);
-    }
+    const size = k === "builder" ? BUILDER_SIZE : k === "mat" ? { w: 30, h: 20 } : { w, h };
+    setW(size.w);
+    setH(size.h);
+    // The size this kind starts with, and a color kept from an earlier mat, are nobody's typing.
+    restart({ name: "", w: size.w, h: size.h, background, file: null, seen: null, shapePick: null });
   };
 
   const cancel = () => {

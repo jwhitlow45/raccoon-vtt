@@ -336,7 +336,8 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose; ch
   const monsters = useRoomMonsters();
   const { hidden, addToFight } = props.choices;
   // Only Place sends the choices, so a sheet's swipe springs back once either changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedSince({ hidden, addToFight });
+  // A side panel stays open after either Place, whose choices went with it and hold nothing any more.
+  const restart = useUnsavedSince({ hidden, addToFight });
   const lines = props.draft.monsters;
   const waiting = lines.some((m) => "srdId" in m) && !props.srd.list;
   const deleted = lines.filter((m) => "monsterId" in m && !monsters?.[m.monsterId]).reduce((n, m) => n + m.count, 0);
@@ -366,6 +367,7 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose; ch
       },
     };
     startPlacing(scope, ui, pending, howStarted(e));
+    restart();
     props.close({ placing: true });
   };
 
@@ -382,6 +384,7 @@ function PlaceSection(props: { draft: Draft; srd: SrdList; close: PanelClose; ch
       return;
     }
     ui.select(out.placed, { opens: true });
+    restart();
     props.close();
     // A phone's sheet took this button with it, so focus goes to what was placed. The side panel stays, and focus with it.
     setTimeout(() => {

@@ -14,6 +14,7 @@ import { Segmented } from "../../components/Segmented.tsx";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { dateHeading } from "../clock/ties.ts";
 import { ConfirmButton } from "../tokens/ui.tsx";
@@ -79,6 +80,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     };
   }, []);
   const dirty = draftDirty(initial, draft);
+  useReloadHold(dirty);
   // An id's length counts toward the page's size, so a page not yet saved is sized as it will be sent.
   const size = sizeNote(live ?? props.page, draft, pageId || SIZED_ID);
   const players = Object.values(members)

@@ -1657,6 +1657,129 @@ describe("a page on older code than the server (build frame)", () => {
     assert.equal(b.reloads.length, 1);
   });
 
+  const waiting = (s: ReturnType<typeof setup>) => {
+    const { updateWaiting, reloadHeld } = s.room.store.getState();
+    return { updateWaiting, reloadHeld };
+  };
+
+  for (const what of ["typed", "upload"] as const) {
+    test(`a form or an upload that holds the page (${what}) keeps the reload waiting, and it runs once, with its note, when the hold ends`, () => {
+      const b = fakeBuild(10);
+      const s = setup({ buildReload: b.build });
+      const form = Symbol("a form");
+      s.socket.start();
+      s.room.ui.holdReload(form, what);
+      openWith(s, 11);
+      s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+      const readsAfter = b.reads.tried;
+      for (let i = 0; i < 5; i++) s.room.ui.notify(`the game goes on ${i}`);
+      assert.equal(b.reads.tried, readsAfter, "the wait asks the tab's storage once, not at every change");
+      assert.equal(s.room.store.getState().connection, "open");
+      assert.equal(b.reloads.length, 0);
+      assert.equal(noted(s), 0, "no note promises a reload that waits");
+      assert.deepEqual(waiting(s), { updateWaiting: true, reloadHeld: what }, "what the lasting notice shows");
+      s.room.ui.holdReload(form, null);
+      assert.equal(noted(s), 1);
+      s.clock.advance(BUILD_RELOAD_NOTE_MS);
+      assert.equal(b.reloads.length, 1);
+      s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+      assert.equal(b.reloads.length, 1, "once");
+    });
+  }
+
+  test("two forms each hold for themselves, and something typed is named over an upload", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    const [chat, map] = [Symbol("chat"), Symbol("map")];
+    s.socket.start();
+    openWith(s, 11);
+    s.room.ui.holdReload(map, "upload");
+    s.room.ui.holdReload(chat, "typed");
+    assert.equal(s.room.store.getState().reloadHeld, "typed");
+    s.room.ui.holdReload(chat, null);
+    assert.equal(s.room.store.getState().reloadHeld, "upload");
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 0, "the upload still holds it");
+    s.room.ui.holdReload(map, null);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 1);
+  });
+
+  test("typing begun while the note counts down stops that reload, and the note comes again once it is sent", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    const chat = Symbol("chat");
+    s.socket.start();
+    openWith(s, 11);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    s.room.ui.holdReload(chat, "typed");
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 0);
+    s.room.ui.holdReload(chat, null);
+    s.clock.advance(BUILD_RELOAD_NOTE_MS - 1);
+    assert.equal(b.reloads.length, 0);
+    s.clock.advance(1);
+    assert.equal(b.reloads.length, 1);
+  });
+
+  test("a token dragged while the page waits goes back with why, if the newer server refuses it, and the wait goes on", () => {
+    const b = fakeBuild(10);
+    const s = setup({ buildReload: b.build });
+    s.socket.start();
+    s.room.ui.holdReload(Symbol("a form"), "typed");
+    openWith(s, 11);
+    const at = () => s.room.store.getState().view!.tokens.g1!;
+    const from = { x: at().x, y: at().y };
+    const n = s.room.dispatch({ t: "token.move", tokenId: "g1", x: from.x + 3, y: from.y })!;
+    assert.equal(at().x, from.x + 3, "shown at once, as ever");
+    s.last().emit({ t: "ev", seq: 1, changes: [], rejects: [{ n, code: "invalid", message: "this page is too old for that" }] });
+    assert.deepEqual({ x: at().x, y: at().y }, from, "back where the room has it");
+    const toast = s.room.store.getState().toasts.at(-1)!;
+    assert.deepEqual([toast.text, toast.tone], ["Not saved. This page is too old for that.", "error"]);
+    assert.deepEqual(waiting(s), { updateWaiting: true, reloadHeld: "typed" });
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(b.reloads.length, 0);
+  });
+
+  test("a page that will not reload for the update never says it waits, whatever its forms hold", () => {
+    for (const b of [fakeBuild(11), fakeBuild(10, { tried: 11 }), fakeBuild(10, { tried: "unknown" })]) {
+      const s = setup({ buildReload: b.build });
+      s.socket.start();
+      s.room.ui.holdReload(Symbol("a form"), "typed");
+      openWith(s, 11);
+      assert.equal(s.room.store.getState().updateWaiting, false);
+    }
+    const none = setup();
+    none.socket.start();
+    none.room.ui.holdReload(Symbol("a form"), "typed");
+    openWith(none, 11);
+    assert.equal(none.room.store.getState().updateWaiting, false);
+  });
+
+  test("a server put back to the page's own version ends the wait, and a tab that cannot record its reload stops saying it waits", () => {
+    const back = fakeBuild(10);
+    const s = setup({ buildReload: back.build });
+    const form = Symbol("a form");
+    s.socket.start();
+    s.room.ui.holdReload(form, "typed");
+    openWith(s, 11);
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    openWith(s, 10);
+    assert.equal(s.room.store.getState().updateWaiting, false);
+    s.room.ui.holdReload(form, null);
+    s.clock.advance(4 * BUILD_RELOAD_NOTE_MS);
+    assert.equal(back.reloads.length, 0);
+    const keepsNothing = fakeBuild(10, { tried: null }, false);
+    const t = setup({ buildReload: keepsNothing.build });
+    t.socket.start();
+    openWith(t, 11);
+    t.clock.advance(BUILD_RELOAD_NOTE_MS);
+    t.room.ui.holdReload(form, "typed");
+    assert.equal(t.room.store.getState().updateWaiting, false);
+    assert.equal(keepsNothing.reloads.length, 0);
+  });
+
   test("a table display, whose room reads as a player's and has no such view, still reloads", () => {
     const b = fakeBuild(10);
     // As DisplayRoom.tsx makes its store: a member of its own, in the player role.
@@ -1677,7 +1800,7 @@ describe("a page on older code than the server (build frame)", () => {
     assert.equal(shouldReloadForBuild(11, 10, "unknown"), false);
   });
 
-  test("random runs of builds, drops, views as a player and reloads back on old code never reload twice for one server version, nor while a view is open", () => {
+  test("random runs of builds, drops, views as a player, forms and reloads back on old code never reload twice for one server version, nor over an open view or a form with something in it", () => {
     for (let seed = 1; seed <= 60; seed++) {
       const r = rng(seed);
       const kept = { tried: null as number | null | "unknown" };
@@ -1688,14 +1811,17 @@ describe("a page on older code than the server (build frame)", () => {
       let s = setup();
       let b = fakeBuild(10, kept);
       let viewing = false;
+      let typed = false;
+      const form = Symbol("a form");
       const fresh = (): void => {
         b = fakeBuild(10, kept);
         const { reload } = b.build;
         b.build.reload = () => {
           assert.equal(viewing, false, `seed ${seed}: reloaded over an open view`);
+          assert.equal(typed, false, `seed ${seed}: reloaded over a form with something in it`);
           reload();
         };
-        viewing = false;
+        viewing = typed = false;
         s = setup({ buildReload: b.build });
         s.socket.start();
       };
@@ -1720,6 +1846,10 @@ describe("a page on older code than the server (build frame)", () => {
         if (r() < 0.3) {
           viewing = !viewing;
           s.room.ui.setViewingAs(viewing);
+        }
+        if (r() < 0.3) {
+          typed = !typed;
+          s.room.ui.holdReload(form, typed ? "typed" : null);
         }
         s.clock.advance(Math.floor(r() * 3_000));
         if (b.reloads.length > 0) {

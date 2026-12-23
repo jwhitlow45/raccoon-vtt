@@ -1,0 +1,210 @@
+import "../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { ReactNode } from "react";
+import type { ReloadHeld } from "./types.ts";
+
+/*
+ * What holds the page's own reload for an update goes with the form that
+ * reported it: one that never let go would keep a page on old code for
+ * days. Server rendering runs no effects, so the hook's effect is caught as
+ * it renders and run here, as a mount and an unmount would.
+ */
+
+const captureKey = Symbol.for("reload-hold-effect");
+let effects: (() => void | (() => void))[] = [];
+(globalThis as Record<symbol, unknown>)[captureKey] = (run: () => void | (() => void)) => {
+  effects.push(run);
+};
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context);
+    if (!url.endsWith("/state/reloadHold.ts")) return result;
+    const source = Buffer.from(result.source as Uint8Array).toString();
+    const replaced = source.replaceAll("useEffect(", 'globalThis[Symbol.for("reload-hold-effect")](');
+    assert.notEqual(source, replaced, "the hold is an effect to catch");
+    return { ...result, source: replaced };
+  },
+});
+
+const { createElement, useState } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { UnsavedInput, useUnsavedInput, useUnsavedSince } = await import("../lib/sheetSwipe.ts");
+const { TYPED_CHECK_MS, watchTyped } = await import("../pages/typedHold.ts");
+const { pdfJobSlot } = await import("../features/handouts/pdf/job.ts");
+const { usePdfJobRoom } = await import("../features/handouts/pdf/live.ts");
+const { stepRuns } = await import("../features/sound/upload/words.ts");
+const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
+const { createRoomStore } = await import("./store.ts");
+const { RoomProvider } = await import("./view.ts");
+const { RoomScope, RoomScopeProvider } = await import("./scope.ts");
+const { createStore } = await import("zustand");
+const { FakeClock } = await import("./testing.ts");
+type RowStep = import("../features/sound/upload/words.ts").RowStep;
+
+function newRoom() {
+  return createRoomStore({ roomId: "R1", you: { memberId: "dm1", role: "dm" }, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+}
+
+/** Mounts what `Form` draws in a room, and gives what holds that room's reload now and the unmount. */
+function mount(Form: () => ReactNode, scope = new RoomScope()) {
+  const room = newRoom();
+  effects = [];
+  renderToStaticMarkup(createElement(RoomProvider, { store: room.store, actions: {} as never, ui: room.ui, children: createElement(RoomScopeProvider, { scope, children: createElement(Form) }) }));
+  const releases = effects.map((run) => run()).filter((r): r is () => void => typeof r === "function");
+  return {
+    held: (): ReloadHeld | null | undefined => room.store.getState().reloadHeld,
+    unmount: () => {
+      for (const release of releases) release();
+    },
+  };
+}
+
+/** `useUnsavedSince` from a first value, then on the one typed over it. */
+function TypedOver(): null {
+  const [text, setText] = useState("Cave");
+  useUnsavedSince({ text });
+  if (text === "Cave") setText("Cave of the Owl");
+  return null;
+}
+
+/** A PDF whose pages are in the library and whose range the DM has still to pick. */
+function uploading() {
+  const scope = new RoomScope();
+  const job = { fileName: "Map.pdf", docId: "d1", title: "Map", numPages: 3, from: "1", to: "3", range: null, pages: [], leftOut: [], phase: { k: "upload" }, uncertain: null, announce: "", announced: 0 };
+  const { store } = scope.get(pdfJobSlot);
+  store.setState({ job } as never);
+  store.getInitialState = store.getState;
+  return scope;
+}
+
+describe("what holds the page's own reload goes with the form that reported it (D-261223-150)", () => {
+  const kinds: { kind: string; what: ReloadHeld; Form(): ReactNode; scope?: InstanceType<typeof RoomScope> }[] = [
+    { kind: "an editor or a dialog (useReloadHold)", what: "typed", Form: () => (useReloadHold(true), null) },
+    { kind: "a form that says it holds something (useUnsavedInput)", what: "typed", Form: () => (useUnsavedInput(true), null) },
+    { kind: "a form changed since it opened (useUnsavedSince)", what: "typed", Form: TypedOver },
+    { kind: "a dialog's report as an element (UnsavedInput)", what: "typed", Form: () => createElement(UnsavedInput, { unsaved: true }) },
+    { kind: "an upload in a panel (useReloadHold)", what: "upload", Form: () => (useReloadHold(true, "upload"), null) },
+    { kind: "a PDF upload (usePdfJobRoom)", what: "upload", Form: () => (usePdfJobRoom(), null), scope: uploading() },
+  ];
+  for (const { kind, what, Form, scope } of kinds) {
+    test(`${kind}: held while it is on the page, and let go as it closes`, () => {
+      const form = mount(Form, scope);
+      assert.equal(form.held(), what);
+      form.unmount();
+      assert.equal(form.held(), null);
+    });
+  }
+
+  test("a form with nothing in it holds nothing, in a room or outside one", () => {
+    const Empty = () => (useReloadHold(false), useUnsavedInput(false), useUnsavedSince("Cave"), null);
+    assert.equal(mount(Empty).held(), null);
+    effects = [];
+    renderToStaticMarkup(createElement(() => (useReloadHold(true), null)));
+    for (const run of effects) assert.equal(run(), undefined, "Home has no room to hold");
+  });
+
+  test("a queue of sounds holds until each file is added or refused, with its panel shut, and goes with its room", () => {
+    const { store, ui } = newRoom();
+    const queue = createStore(() => ({ rows: [] as { step: RowStep }[] }));
+    const stop = followReloadHold(ui, queue, (s) => s.rows.some((row) => stepRuns(row.step)), "upload");
+    const held = () => store.getState().reloadHeld;
+    assert.equal(held(), null);
+    for (const step of [{ t: "waiting" }, { t: "reading" }, { t: "converting", percent: 5 }, { t: "uploading", percent: 5 }, { t: "adding" }] as RowStep[]) {
+      queue.setState({ rows: [{ step: { t: "added" } }, { step }] });
+      assert.equal(held(), "upload", step.t);
+    }
+    queue.setState({ rows: [{ step: { t: "added" } }, { step: { t: "refused", text: "Too long." } }] });
+    assert.equal(held(), null, "a refused file has nothing left to lose");
+    queue.setState({ rows: [{ step: { t: "waiting" } }] });
+    stop();
+    assert.equal(held(), null);
+    queue.setState({ rows: [{ step: { t: "reading" } }] });
+    assert.equal(held(), null, "and hears nothing more");
+  });
+
+  test("only the hook, the queue's watch and the typed field report, so no form can report and forget to let go", () => {
+    const client = fileURLToPath(new URL("..", import.meta.url));
+    const callers = readdirSync(client, { recursive: true, encoding: "utf8" })
+      .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+      .filter((name) => /\.holdReload\(/.test(readFileSync(`${client}/${name}`, "utf8")));
+    assert.deepEqual(callers.sort(), ["pages/typedHold.ts", "state/reloadHold.ts"]);
+  });
+});
+
+describe("the field with focus holds what is typed in it", () => {
+  type Field = { value: string; tagName: string; isContentEditable: boolean; getAttribute(name: string): string | null; type?: string };
+  const field = (value: string, attributes: Record<string, string> = {}): Field => ({ value, tagName: "INPUT", isContentEditable: false, getAttribute: (name) => attributes[name] ?? null, ...attributes });
+
+  function page() {
+    const clock = new FakeClock();
+    const listeners = new Map<string, () => void>();
+    const root = {
+      activeElement: null as Field | null,
+      addEventListener: (type: string, run: () => void) => void listeners.set(type, run),
+      removeEventListener: (type: string) => void listeners.delete(type),
+    };
+    let typed = false;
+    const stop = watchTyped(root, (now) => (typed = now), clock);
+    return {
+      clock,
+      root,
+      listeners,
+      stop,
+      typed: () => typed,
+      focus(to: Field | null) {
+        root.activeElement = null;
+        listeners.get("focusout")?.();
+        root.activeElement = to;
+        if (to) listeners.get("focusin")?.();
+      },
+      type(value: string) {
+        root.activeElement!.value = value;
+        listeners.get("input")?.();
+      },
+    };
+  }
+
+  test("from the first change until it is taken back, sent or left", () => {
+    const p = page();
+    const hp = field("7");
+    p.focus(hp);
+    assert.equal(p.typed(), false, "focus alone holds nothing");
+    p.type("12");
+    assert.equal(p.typed(), true);
+    p.type("7");
+    assert.equal(p.typed(), false);
+    p.type("12");
+    p.focus(null);
+    assert.equal(p.typed(), false, "a field that saves as it is left has saved");
+  });
+
+  test("a field emptied by its own Enter, or taken off the page as its panel closes, lets go without an event", () => {
+    const p = page();
+    p.focus(field(""));
+    p.type("Hello");
+    p.root.activeElement!.value = "";
+    p.clock.advance(TYPED_CHECK_MS);
+    assert.equal(p.typed(), false, "sent");
+    p.type("More");
+    assert.equal(p.typed(), true);
+    p.root.activeElement = null;
+    p.clock.advance(TYPED_CHECK_MS);
+    assert.equal(p.typed(), false, "closed");
+  });
+
+  test("a search holds nothing, and neither does the watch once the page goes", () => {
+    const p = page();
+    p.focus(field("", { type: "search" }));
+    p.type("owl");
+    assert.equal(p.typed(), false);
+    p.focus(field(""));
+    p.type("Hello");
+    p.stop();
+    assert.equal(p.typed(), false);
+    assert.equal(p.listeners.size, 0);
+  });
+});

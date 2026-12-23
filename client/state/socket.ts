@@ -517,6 +517,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   let newerBuild: number | null = null;
   /** The server version this page already answered no to, so it asks the tab's storage once for it. */
   let noReloadFor: number | null = null;
+  /** The server version this page will reload for, asked once in the same way. */
+  let reloadFor: number | null = null;
   let unsubscribeStore: (() => void) | null = null;
   /** Wakes the outbox once the op it could not send fits the socket's budget. */
   const paceTimer = new Timer(clock);
@@ -916,34 +918,41 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
    */
   function considerBuildReload(): void {
     const reload = options.buildReload;
-    if (!reload || previewOf !== undefined || newerBuild === null || newerBuild === noReloadFor || buildReloadTimer.pending) return;
-    if (phase !== "open" || reloadWaits()) return;
+    if (!reload || previewOf !== undefined || newerBuild === null || newerBuild === noReloadFor || phase !== "open") return;
     const serverOp = newerBuild;
-    if (!shouldReloadForBuild(serverOp, reload.ownOp, reload.tried())) {
-      // Settled for this version, so the store's later changes read no storage for it.
-      noReloadFor = serverOp;
-      return;
+    if (reloadFor !== serverOp) {
+      // Either answer is settled for this version, so the store's later changes read no storage for it.
+      if (!shouldReloadForBuild(serverOp, reload.ownOp, reload.tried())) return noReload(serverOp);
+      reloadFor = serverOp;
+      room.setUpdateWaiting(true);
     }
+    // After the line above, whose store change asks this function again and may have started the note.
+    if (buildReloadTimer.pending || reloadWaits()) return;
     // Pending before the note, which publishes a store change that asks this function again.
     buildReloadTimer.set(BUILD_RELOAD_NOTE_MS, () => {
       if (phase !== "open" || reloadWaits()) return;
-      if (!reload.remember(serverOp)) {
-        noReloadFor = serverOp;
-        return;
-      }
+      if (!reload.remember(serverOp)) return noReload(serverOp);
       reload.reload();
     });
     room.ui.notify("RaccoonVTT was updated. Reloading…");
   }
 
+  function noReload(serverOp: number): void {
+    noReloadFor = serverOp;
+    reloadFor = null;
+    room.setUpdateWaiting(false);
+  }
+
   /**
    * What a reload waits for: this page's work, queued edits not answered yet and creates still waiting on the room's
-   * answer about their ids, since a reload drops both, and View as a player, since a reload closes it and shows the DM's
-   * own map on a screen the players may be watching. client/lib/chunkLoad.ts reloadGate is the same for a Reload button.
+   * answer about their ids, since a reload drops both, then a form with something in it and an upload under way
+   * (reloadHold.ts), and View as a player, since a reload closes it and shows the DM's own map on a screen the players
+   * may be watching. client/lib/chunkLoad.ts reloadGate is the same for a Reload button, whose press is the person's own
+   * choice, so no form holds it. While a form or an upload holds this one, a notice says so (pages/UpdateNotice.tsx).
    */
   function reloadWaits(): boolean {
     const s = room.store.getState();
-    return unsavedChanges(s) > 0 || s.viewingAs === true;
+    return unsavedChanges(s) > 0 || (s.reloadHeld ?? null) !== null || s.viewingAs === true;
   }
 
   function onSnapshot(msg: Extract<ServerMessage, { t: "snapshot" }>): void {
@@ -1084,6 +1093,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
         }
         return;
       case "build":
+        // The answers kept are for the version before.
+        if (newerBuild !== msg.opVersion) noReloadFor = reloadFor = null;
         newerBuild = msg.opVersion;
         return;
       case "takes":

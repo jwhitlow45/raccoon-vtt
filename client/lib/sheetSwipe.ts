@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useUiScale } from "../features/device/settings.ts";
+import { useReloadHold } from "../state/reloadHold.ts";
 import { TAP_SLOP_PX } from "./gestures.ts";
 import { REPEAT_DELAY_MS } from "./holdRepeat.ts";
 import { theme } from "./theme.ts";
@@ -813,9 +814,11 @@ export function useDraftRegistry(): DraftRegistry {
 /**
  * Reports a draft that a swipe's close would throw away, so the surface
  * springs back instead (4.5). Outside a swiping surface, as in the side
- * panel, it does nothing.
+ * panel, it holds only the page's own reload for an update, which would
+ * throw the draft away on every screen (state/reloadHold.ts).
  */
 export function useUnsavedInput(unsaved: boolean): void {
+  useReloadHold(unsaved);
   const registry = useContext(DraftContext);
   const [key] = useState(() => Symbol("draft"));
   useEffect(() => {

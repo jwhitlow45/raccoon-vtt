@@ -13,7 +13,7 @@ import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -1520,6 +1520,62 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       assert.deepEqual(watch.warnings, []);
     } finally {
       await page.close();
+    }
+  });
+
+  test("va-7. a page with something typed in a form waits for the update and says so, on the DM's side panel and on a player's phone, and clearing it or Reload now reloads once", async () => {
+    const waits = "RaccoonVTT was updated. This page reloads once you send or clear what you typed.";
+    for (const who of ["dm", "player"] as const) {
+      const page = await (who === "dm" ? dmContext : benContext).newPage();
+      const watch = new ConsoleWatch(`${who} page with a form`);
+      watch.attach(page);
+      const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+      let loads = 0;
+      page.on("load", () => loads++);
+      const note = page.locator("[data-toast]").filter({ hasText: "RaccoonVTT was updated. Reloading…" });
+      const reloadNow = page.getByRole("button", { name: "Reload now", exact: true });
+      try {
+        await page.goto(`${server.origin}/r/${run.roomId}`);
+        await page.getByRole("status", { name: "Connected" }).first().waitFor();
+        let field: Locator;
+        if (who === "dm") {
+          await openSideTab(page, "Scenes");
+          const form = await openSceneGroup(page.getByRole("tabpanel", { name: sideTabName("Scenes") }), "New scene");
+          await form.getByRole("radio", { name: /^Battle mat/ }).check();
+          field = form.getByRole("textbox", { name: "Scene name", exact: true });
+        } else {
+          await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+          await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+          field = page.locator('dialog[data-rvtt-sheet][aria-label="Log"]').getByRole("textbox", { name: "Message", exact: true });
+        }
+        await field.fill("The owl sees you");
+        // Focus elsewhere, so the form holds the page by itself and not only the field being typed in.
+        await field.blur();
+        own.updated = true;
+        own.close();
+        await waitFor("the page told of the update", () => own.told > 0 || null);
+        await reloadNow.waitFor();
+        const notice = page.locator("div", { hasText: waits }).filter({ has: reloadNow }).last();
+        assert.equal(await notice.count(), 1);
+        // Longer than the reload's own note shows (client/state/socket.ts BUILD_RELOAD_NOTE_MS).
+        await page.waitForTimeout(2_500);
+        assert.equal(loads, 1, "the page reloaded over the form");
+        assert.equal(await note.count(), 0, "a note promised a reload that waits");
+        assert.equal(await field.inputValue(), "The owl sees you");
+        assert.deepEqual(alignmentLines(await measureAlignment(notice), `va-7 ${who}`), []);
+        await shots.take(page, `va-7-update-waits-${who}`);
+        if (who === "dm") await field.fill("");
+        else await reloadNow.click();
+        await waitFor("the page to reload", () => loads === 2 || null);
+        await page.getByRole("status", { name: "Connected" }).first().waitFor();
+        await page.waitForTimeout(2_500);
+        assert.equal(loads, 2, "the page reloaded more than once");
+        assert.equal(await reloadNow.count(), 0);
+        assert.deepEqual(watch.errors, []);
+        assert.deepEqual(watch.warnings, []);
+      } finally {
+        await page.close();
+      }
     }
   });
 

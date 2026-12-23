@@ -128,6 +128,11 @@ export function useRoomUi(): RoomUi {
   return useRoomContext().ui;
 }
 
+/** The room's local controls, or null outside a room, for a form that also draws outside one (state/reloadHold.ts). */
+export function useRoomUiIfAny(): RoomUi | null {
+  return useContext(RoomContext)?.ui ?? null;
+}
+
 export function useAssets(): AssetSource {
   return useRoomContext().assets;
 }

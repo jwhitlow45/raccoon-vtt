@@ -35,7 +35,7 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
     newId: () => "id",
     dispatch: (op: unknown, options: { onAnswer: Answer }) => (sends === "null" ? null : sent.push({ op, answer: options.onAnswer })),
   };
-  const room = floating(RoomProvider({ store: {} as never, actions: actions as never, ui: { notify() {} } as never, children: null }) as ReactElement);
+  const room = floating(RoomProvider({ store: {} as never, actions: actions as never, ui: { notify() {}, holdReload() {} } as never, children: null }) as ReactElement);
   const openPanel = () => room.mount(() => {
     const [open, setOpen] = useState(true);
     useBackClose(open, () => setOpen(false), "room");

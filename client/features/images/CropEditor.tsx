@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Loading } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets } from "../../state/view.ts";
 import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
@@ -110,6 +111,7 @@ export function CropEditor(props: {
   const url = assets.url(props.assetId, "full");
   const { size: image, failed } = useImageLoad(url);
   const [crop, setCrop] = useState<Crop>(props.initial ?? DEFAULT_CROP);
+  useReloadHold(JSON.stringify(crop) !== JSON.stringify(props.initial ?? DEFAULT_CROP));
   const cropRef = useRef(crop);
   cropRef.current = crop;
   const boxRef = useRef<HTMLDivElement>(null);

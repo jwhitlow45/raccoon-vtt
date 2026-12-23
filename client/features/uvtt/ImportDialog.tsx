@@ -13,6 +13,7 @@ import { ApiError } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import type { OpAnswer } from "../../state/types.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { addPhase } from "../phases/rules.ts";
 import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
@@ -208,6 +209,8 @@ export function ImportDialog(props: {
   }, [read, converting, planKey, optionsKey, kind]);
 
   const busy = step.k === "image" || step.k === "upload" || step.k === "walls" || step.k === "checking";
+  // Open, it holds a file the DM picked and read, unless that file gave nothing to go on with.
+  useReloadHold(step.k !== "failed" || step.back, busy ? "upload" : "typed");
   const phase = props.target.kind === "phase";
   const roomDefault = newScenePreset(setting, "uvtt");
   const proposal = summaryLight(read);

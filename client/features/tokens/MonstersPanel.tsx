@@ -172,7 +172,7 @@ function MonsterDetail(props: {
   const [hidden, setHidden] = useState(false);
   const [inLair, setInLair] = useState(false);
   // Only Place sends the choices, so a sheet's swipe springs back once any changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedSince({ count, typedHp, useTyped, hidden, inLair });
+  const restart = useUnsavedSince({ count, typedHp, useTyped, hidden, inLair });
   // Null for a block with no lair, which offers no box (factory.ts lairHelp).
   const lair = lairHelp(m);
   const srdImage = useRoomView((s) => (listed.source === "srd" ? s.view?.srdImages?.[listed.srd.srdId]?.image : undefined));
@@ -191,6 +191,8 @@ function MonsterDetail(props: {
   const place = (e: MouseEvent) => {
     const source = listed.source === "room" ? { monsterId: listed.monster.id } : {};
     startPlacing(scope, ui, { kind: "monster", monster: m, ...source, count, hp: useTyped ? typedHp : null, hidden, inLair: lair !== null && inLair }, howStarted(e));
+    // The page stays in a side panel with its choices, which went with this press and hold nothing any more.
+    restart();
     props.close({ placing: true });
   };
 

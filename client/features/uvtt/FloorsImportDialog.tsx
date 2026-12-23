@@ -9,6 +9,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { SETUP_SAVED } from "../../state/store.ts";
 import type { OpAnswer } from "../../state/types.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { newScenePick, newScenePreset, withPlayersSee } from "../scenes/create.ts";
@@ -99,6 +100,8 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
 
   const shown = floorNamesOf(rows);
   const busy = step.k !== "rows" && step.k !== "ended";
+  // Open, it holds files the DM picked, until their import has ended.
+  useReloadHold(step.k !== "ended", busy ? "upload" : "typed");
   const refusal = tooManyFiles(rows.length) ?? scenesFull(sceneCount, rows.length);
 
   /** Stops a file's read or upload. The worker is ended too, since a read in it cannot be stopped otherwise. */

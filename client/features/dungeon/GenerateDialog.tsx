@@ -15,6 +15,7 @@ import { uiScale } from "../device/settings.ts";
 import { ACCENT_EDGE_STYLE } from "../../components/looks.ts";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped, type RoomScope } from "../../state/scope.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { builderScene, cleanName, pickNow, type NewSceneIntent, type SceneInput } from "../scenes/create.ts";
@@ -287,6 +288,8 @@ export function GenerateDialog(props: {
   }, [key, scene, feetPerCell]);
 
   const busy = sending !== null;
+  // Open, it holds a dungeon the DM looks at and may have changed, until Make has made its scene.
+  useReloadHold(failed === null || failed.retry);
   /** The choices and Make wait while Make sends, and stay so after a partial or unconfirmed one: a scene exists then, and another Make would be a second dungeon. */
   const locked = busy || (failed !== null && !failed.retry);
   const ready = readiness(flow);

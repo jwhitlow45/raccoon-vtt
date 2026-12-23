@@ -39,6 +39,8 @@ import { returnFocusAfterSheet, sheetFocusSlot, useAlertsSummaryEntry, useDockSu
 import { SheetHeader } from "../components/SheetHeader.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
+import { useTypedHold } from "./typedHold.ts";
+import { UpdateNotice } from "./UpdateNotice.tsx";
 import { ToastNote, toastPortals, toastRow, toastStacks, useToastStack } from "./ToastParts.tsx";
 import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { BlackoutChip, ChipDialogs, chipDialogSlot, DmChip, DmClockChip, useBlackoutShown, YouChip } from "./ChipMenus.tsx";
@@ -604,6 +606,7 @@ function RoomPage() {
   const badgeLabels: Record<string, string> = { dm: dmBadgeLabel(uploadWaiting, joinWaiting) };
   const panelsLabel = panelsButtonLabel(unread + journalUnread, uploadWaiting, joinWaiting);
   usePdfJobRoom();
+  useTypedHold();
   // A player's log names their own creatures on another scene by the names read here (features/log/ownNames.ts).
   useKeepOwnNames();
   useArrival();
@@ -1306,6 +1309,7 @@ function RoomPage() {
             {role === "dm" ? <FrameViewBar /> : null}
             {role === "dm" ? <ArrivalNotice /> : null}
             <QuietLoadNotice />
+            <UpdateNotice />
             <ViewingNotice />
             <SoundAskNotice />
             <HistoryLoading slot={quietSlot} />

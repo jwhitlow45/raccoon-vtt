@@ -17,6 +17,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { Badge } from "../../pages/RoomChrome.tsx";
 import { useScoped } from "../../state/scope.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { FileButton } from "../dm/controls.tsx";
 import { dmBadgeLabel } from "../dm/joinRequests.ts";
@@ -464,6 +465,8 @@ export function ShowHandoutForm(props: {
   const pdf = usePdfJob();
   const [library, setLibrary] = useState<AssetRow[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  useReloadHold(open && (sending || pick !== null || title.trim() !== ""), sending ? "upload" : "typed");
   const [error, setError] = useState<string | null>(null);
   const [starter, setStarter] = useState(false);
   // The dialog lists the library at once, so a failure there offers Try again in place of From the library.
@@ -576,6 +579,7 @@ export function ShowHandoutForm(props: {
   }
 
   const uploadImage = async (file: File) => {
+    setSending(true);
     setStatus("Preparing the image…");
     try {
       checkImageFile(file);
@@ -594,6 +598,7 @@ export function ShowHandoutForm(props: {
       setError(handoutUploadError(err));
     } finally {
       setStatus(null);
+      setSending(false);
     }
   };
 
