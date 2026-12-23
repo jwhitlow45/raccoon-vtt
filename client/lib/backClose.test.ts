@@ -2,6 +2,8 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
+import fc from "fast-check";
+import { holds } from "#shared/propertyTestutil.ts";
 import { BackCloser, isOverlayEntry, sameEntryBehind, withoutMark } from "./backClose.ts";
 import { FakeHistory, floating, type Floating } from "./backClose.testing.ts";
 
@@ -256,14 +258,21 @@ const { backStep } = await import("../components/Popover.tsx");
 
 /** A sheet as its owner holds it: open until it closes, then gone from the page. */
 function sheet(room: Floating, use: (open: boolean, close: () => void) => void) {
+  let close = () => {};
   const shown = room.mount(() => {
     const [open, setOpen] = useState(true);
-    use(open, () => setOpen(false));
+    close = () => setOpen(false);
+    use(open, close);
     return open;
   });
   return {
     get open() {
       return shown.now;
+    },
+    /** Its own button, such as Save or a panel's Close, which closes it at once. */
+    press() {
+      close();
+      room.settle();
     },
     unmount: shown.unmount,
   };
@@ -421,6 +430,105 @@ test("every dialog that asks before it closes has a place in the Back order, as 
     const count = (pattern: RegExp) => read(file).match(pattern)?.length ?? 0;
     assert.ok(count(/\bbackClose\b/g) >= count(/<Dialog\s/g), file);
   }
+});
+
+describe("Forward, onto the entry of something that Back closed", () => {
+  test("what opens there next closes on the first Back, and the one after that leaves the room", () => {
+    const room = floating();
+    panel(room);
+    room.back();
+    room.forward();
+    assert.ok(room.inRoom);
+    const next = panel(room);
+    room.back();
+    assert.deepEqual([next.open, room.inRoom, room.held], [false, true, false]);
+    room.back();
+    assert.equal(room.inRoom, false);
+  });
+
+  test("what opens there next takes the entry with it when its own button closes it", () => {
+    const room = floating();
+    panel(room);
+    room.back();
+    room.forward();
+    panel(room).press();
+    assert.deepEqual([room.inRoom, room.held], [true, false]);
+  });
+
+  type Step =
+    | { do: "open"; asks: boolean; pressed: "back" | "forward" | null }
+    | { do: "press" | "type"; at: number }
+    | { do: "back"; times: number }
+    | { do: "forward" };
+  const step: fc.Arbitrary<Step> = fc.oneof(
+    { weight: 4, arbitrary: fc.record({ do: fc.constant("open" as const), asks: fc.boolean(), pressed: fc.constantFrom("back", "forward", null, null) }) },
+    { weight: 2, arbitrary: fc.record({ do: fc.constantFrom("press" as const, "type" as const), at: fc.nat(3) }) },
+    { weight: 4, arbitrary: fc.record({ do: fc.constant("back" as const), times: fc.integer({ min: 1, max: 3 }) }) },
+    { weight: 3, arbitrary: fc.record({ do: fc.constant("forward" as const) }) },
+  );
+
+  test("whatever opens, closes, asks, goes Back and goes Forward, each Back is taken by the top of what is open, or leaves the room when nothing is", () => {
+    holds(
+      fc.property(fc.array(step, { maxLength: 30, size: "max" }), (steps) => {
+        const room = floating();
+        type Layer = { sheet: { readonly open: boolean; press(): void; unmount(): void }; form: ReturnType<typeof typedForm> | null; armed: boolean };
+        const all: Layer[] = [];
+        // What should be open, the newest last.
+        let open: Layer[] = [];
+        // Nothing is open, and Forward went back to the entry of what was.
+        let revisited = false;
+        /** Takes one Back, and says whether the viewer is still in the room after it. */
+        const expectBack = () => {
+          const top = open.at(-1);
+          const stays = top !== undefined || revisited;
+          revisited = false;
+          if (top?.form && !top.armed) top.armed = true;
+          else open.pop();
+          return stays;
+        };
+        for (const s of steps) {
+          if (s.do === "open") {
+            if (s.pressed === "back") room.history.userBack();
+            if (s.pressed === "forward") room.history.userForward();
+            const form = s.asks ? typedForm(room) : null;
+            const layer: Layer = { sheet: form ?? panel(room), form, armed: false };
+            all.push(layer);
+            open.push(layer);
+            revisited = false;
+            room.settle();
+            if (s.pressed === "back") expectBack();
+          } else if (s.do === "back") {
+            let stays = true;
+            for (let i = 0; i < s.times && stays; i++) stays = expectBack();
+            room.back(s.times);
+            assert.equal(room.inRoom, stays, "a Back leaves the room only with nothing open");
+            if (!stays) room.forward();
+          } else if (s.do === "forward") {
+            room.forward();
+            revisited = open.length === 0 && all.length > 0;
+          } else {
+            const layer = open[s.at];
+            if (!layer) continue;
+            if (s.do === "press") {
+              layer.sheet.press();
+              open = open.filter((l) => l !== layer);
+            } else if (layer.form) {
+              layer.form.state.type();
+              room.settle();
+              layer.armed = false;
+            }
+          }
+          assert.deepEqual(all.map((l) => [l.sheet.open, l.form?.state.armed ?? false]), all.map((l) => [open.includes(l), l.armed]));
+          assert.ok(room.inRoom);
+          assert.equal(room.held, open.length > 0 || revisited, "what is open has an entry for the next Back, and leaves none as it closes");
+          assert.ok(room.history.entries.filter(isOverlayEntry).length <= 1, "never one entry of ours on another");
+        }
+        for (const l of all) l.sheet.unmount();
+        room.settle();
+      }),
+      400,
+    );
+  });
 });
 
 describe("a popover that steps back on Back (docs/design/design-v1-stat-block-rolls.md 5.3)", () => {

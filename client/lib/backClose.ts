@@ -142,7 +142,8 @@ export class BackCloser {
     const want = this.#open.some((entry) => !entry.asked);
     if (want && !this.#pushed) {
       const prev = this.#history.state;
-      this.#history.pushState({ ...(typeof prev === "object" && prev !== null ? prev : {}), [MARK]: true }, "");
+      // Forward goes back onto an entry that a Back stepped off. What opens there takes that entry as its own: with a second on top, a Back would only step from one to the other and close nothing.
+      if (!isOverlayEntry(prev)) this.#history.pushState({ ...(typeof prev === "object" && prev !== null ? prev : {}), [MARK]: true }, "");
       this.#pushed = true;
     } else if (!want && this.#pushed) {
       this.#pushed = false;

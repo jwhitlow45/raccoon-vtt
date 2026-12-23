@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { hookPage } from "../components/testing/hooks.ts";
 import { isOverlayEntry, type HistoryLike } from "./backClose.ts";
 
-/** A session history: entries with a state, and Back that reports popstate later, as browsers do. */
+/** A session history: entries with a state, and Back and Forward that report popstate later, as browsers do. */
 export class FakeHistory implements HistoryLike {
   entries: unknown[] = [{ page: "room" }];
   index = 0;
@@ -38,6 +38,14 @@ export class FakeHistory implements HistoryLike {
   /** The user's own Back. */
   userBack(): void {
     this.back();
+  }
+  /** The user's own Forward. */
+  userForward(): void {
+    this.queued.push(() => {
+      if (this.index === this.entries.length - 1) return;
+      this.index += 1;
+      this.onPop(this.state);
+    });
   }
   flush(): void {
     while (this.queued.length > 0) this.queued.shift()!();
@@ -78,6 +86,9 @@ function openWindow(): void {
 export function floating(...providers: readonly ReactElement[]) {
   if (typeof window === "undefined") openWindow();
   const history = new FakeHistory();
+  // Home behind the room, so a Back that leaves the room shows.
+  history.entries = [{ page: "home" }, { page: "room" }];
+  history.index = 1;
   page.history = history;
   const react = hookPage(...providers);
   history.onPop = (state) => {
@@ -99,13 +110,19 @@ export function floating(...providers: readonly ReactElement[]) {
       history.flush();
       settle();
     },
+    /** The viewer's Forward. */
+    forward() {
+      history.userForward();
+      history.flush();
+      settle();
+    },
     /** Whether the next Back is the room's to take, not the browser's to leave with. */
     get held() {
       return isOverlayEntry(history.state);
     },
     /** Whether the page is still the room. */
     get inRoom() {
-      return history.index === (this.held ? 1 : 0);
+      return (history.state as { page: string }).page === "room";
     },
   };
 }
