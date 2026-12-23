@@ -11,8 +11,10 @@ import { clientFiles, stripComments, type SourceFile } from "../../../scripts/st
  * - A Main stands at most once in a card or a sheet, or it is not the main.
  *   The source shows that only within one component, so that is what is
  *   held. Two in one ActionRow are two steps, and its `turn` makes one of
- *   them solid. Two that stand apart may trade the solid look by an
- *   expression each (`solid={!heal}` and `solid={heal}`), never by the same.
+ *   them solid. Some that stand apart may trade the solid look, where the
+ *   expressions themselves show that no two are ever true at once: one is
+ *   the other's opposite (`solid={!heal}` and `solid={heal}`), or each names
+ *   its own value of one choice (`solid={way === "heal"}`).
  * - The eye says that players see something, or stop seeing it. A control
  *   that wears it for less teaches people to read past it. A kind wears it
  *   through `players`. The icon by its name stays where it stood before the
@@ -66,6 +68,19 @@ function solidBy(tag: string): string {
   return own?.[1]?.trim() ?? "true";
 }
 
+/** A plain name or path. Put before more than that, "!" would deny its first part alone. */
+const NAME = /^[\w.]+$/;
+const denies = (a: string, b: string): boolean => a === `!(${b})` || (NAME.test(b) && a === `!${b}`);
+
+/** `way === "heal"`: the choice it reads, and the value it stands for. */
+const VALUE = /^([\w.]+) === ("[^"]*"|\d+)$/;
+
+/** Whether two expressions can never both be true, as far as their own words show it. */
+function exclude(a: string, b: string): boolean {
+  const [x, y] = [VALUE.exec(a), VALUE.exec(b)];
+  return denies(a, b) || denies(b, a) || (x !== null && y !== null && x[1] === y[1] && x[2] !== y[2]);
+}
+
 /** Mains drawn at once by one component: those of one `return`, where a row of two counts as one, and so do some that trade the solid look. */
 function extraMains(file: SourceFile): string[] {
   if (!usesKinds(file)) return [];
@@ -75,7 +90,7 @@ function extraMains(file: SourceFile): string[] {
     return component.split(/\breturn\b/).flatMap((drawn) => {
       const pairs = drawn.replace(/\bmain=\{\[[\s\S]*?\]\}/g, "<Main />").replace(/<Main(?=[\s>])(?:(?!<Main)[\s\S])*?\)\s*:\s*\(?\s*(?=<Main[\s>])/g, "");
       const by = [...pairs.matchAll(/<Main(?=[\s>])/g)].map((m) => solidBy(openingTag(pairs, m.index))).filter((e) => e !== "false");
-      const trade = !by.includes("true") && new Set(by).size === by.length;
+      const trade = by.every((a, i) => by.slice(i + 1).every((b) => exclude(a, b)));
       return by.length > 1 && !trade ? [`${file.path}: ${name}`] : [];
     });
   });
@@ -131,8 +146,8 @@ describe("the source of the controls", () => {
     assert.deepEqual(extraMains(file("function A() {\n  return <ActionRow main={[<Main key=\"a\">Save</Main>, <Main key=\"b\">Place</Main>]} />;\n}")), [], "two steps of one row");
     assert.deepEqual(extraMains(file("function A() {\n  return <div>{x ? (<Main>Save</Main>) : (<Main>Send</Main>)}</div>;\n}")), [], "one or the other");
     const apart = (damage: string, heal: string) => extraMains(file(`function A() {\n  return (<><Main ${damage} onClick={() => (a > b ? 1 : 2)}>Damage</Main><p /><Main ${heal}>Heal</Main></>);\n}`));
-    assert.deepEqual(apart("solid={!heal}", "solid={heal}"), [], "two that trade the solid look");
-    for (const [damage, heal] of [["", "solid={heal}"], ["solid", "solid={heal}"], ["solid={true}", "solid={!heal}"], ["solid={heal}", "solid={heal}"]] as const) assert.deepEqual(apart(damage, heal), ["client/x.tsx: A"], `${damage} and ${heal}`);
+    for (const [damage, heal] of [["solid={!heal}", "solid={heal}"], ["solid={!(way || heal)}", "solid={way || heal}"], ['solid={way === "damage"}', 'solid={way === "heal"}']] as const) assert.deepEqual(apart(damage, heal), [], `${damage} and ${heal} trade the solid look`);
+    for (const [damage, heal] of [["", "solid={heal}"], ["solid", "solid={heal}"], ["solid={true}", "solid={!heal}"], ["solid={heal}", "solid={heal}"], ["solid={canSave}", "solid={canPlace}"], ["solid={!way || heal}", "solid={way || heal}"], ['solid={way === "heal"}', 'solid={other === "damage"}'], ['solid={way === "heal"}', 'solid={way === "heal"}']] as const) assert.deepEqual(apart(damage, heal), ["client/x.tsx: A"], `${damage} and ${heal}`);
     assert.equal([...'<Icon name="hidden" /> <Button icon={on ? "hidden" : "shown"} />'.matchAll(EYE)].length, 2);
   });
 });
