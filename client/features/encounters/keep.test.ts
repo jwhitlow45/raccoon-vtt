@@ -1,11 +1,13 @@
+import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomView } from "../../state/types.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { saveLabel } from "./editing.ts";
-import { openKept, renameKept } from "./keep.ts";
-import { keptEncounterSlot } from "./kept.ts";
+
+const { openKept, renameKept } = await import("./keep.ts");
+const { keptEncounterSlot } = await import("./kept.ts");
 
 test("a create queued again under a fresh id reads Saved as soon as its sender is told, with nothing more from the room", () => {
   // The queue moves first and the sender hears of it after (state/store.ts reminted), so the room holds neither id for a moment.
