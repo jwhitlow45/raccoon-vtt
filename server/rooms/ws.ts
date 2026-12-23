@@ -4,7 +4,7 @@ import type { RawData, WebSocket } from "ws";
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { HARD } from "#shared/limits.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
-import { clientMessageSchema, type ClientMessage } from "#shared/protocol.ts";
+import { clientMessageSchema, previewIdOf, type ClientMessage } from "#shared/protocol.ts";
 import { unstorableAt } from "#shared/storable.ts";
 import { clientIp } from "../auth/clientIp.ts";
 import { renewClosedDisplay } from "../auth/displaySessions.ts";
@@ -42,6 +42,13 @@ import type { RoomManager } from "./manager.ts";
  * as the display's is, so anything else is refused before the upgrade
  * (review R2-SEC-1). It is read only, as a display is.
  *
+ * `/ws?room=&preview=party` or `preview=tv` is a DM's view as the party or
+ * the TV (docs/design/design-v1-audience-previews.md 5), which works with
+ * nobody joined. Only a DM grant may open one, with no `as` beside it. It
+ * views as an id nobody on the roster can have (shared/protocol.ts
+ * PREVIEW_IDS), so it takes a table display's projection, and it is read
+ * only too.
+ *
  * Message listeners are attached synchronously in the handler, because a
  * frame that arrives before a listener exists is lost: @fastify/websocket
  * hands over a socket that is already open. Frames that arrive while the
@@ -78,7 +85,7 @@ export const MAX_FRAME_BYTES = 64 * 1024;
  */
 export const DEFAULT_BUFFERED_LIMIT = HARD.sendBufferBytes;
 
-/** The grant a socket is bound to. A table display's has the role `'player'` and `display` set, and a DM's preview names the player it views as. */
+/** The grant a socket is bound to. A table display's has the role `'player'` and `display` set, and a DM's preview names the player it views as, or the party or the TV. */
 type SocketGrant = Omit<GrantContext, "role"> & { role: GrantContext["role"]; display: boolean; previewOf?: string };
 
 declare module "fastify" {
@@ -176,11 +183,15 @@ export async function registerWebSocket(app: FastifyInstance, deps: { manager: R
       websocket: true,
       preHandler: async (req, reply) => {
         if (!app.originPolicy.originAllowed(req.headers.origin)) return reply.code(403).send({ error: "cross_origin" satisfies ApiErrorCode });
-        const query = req.query as { room?: unknown; as?: unknown };
+        const query = req.query as { room?: unknown; as?: unknown; preview?: unknown };
         const roomId = parseRoomId(query.room);
         if (!roomId) return reply.code(404).send({ error: "room_not_found" satisfies ApiErrorCode });
         let grant: SocketGrant | null = null;
-        if (query.as === "display") {
+        if (query.preview !== undefined) {
+          const previewOf = query.as === undefined ? previewIdOf(query.preview) : null;
+          const room = previewOf === null ? null : await app.auth.grant(req, reply, roomId);
+          if (previewOf !== null && room?.role === "dm") grant = { ...room, display: false, previewOf };
+        } else if (query.as === "display") {
           const display = await app.auth.displayGrant(req, roomId);
           if (display) grant = { sessionId: display.sessionId, roomId, memberId: display.memberId, role: "player", display: true };
         } else if (query.as !== undefined) {

@@ -4068,6 +4068,30 @@ export const clientMessageSchema = z.discriminatedUnion("t", [
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
+// A DM's previews of the party and the TV.
+
+/**
+ * Who a DM's preview views the room as when it is no one player's, by the
+ * kind its socket's `preview=` query names
+ * (docs/design/design-v1-audience-previews.md 5): `party` is what every
+ * player sees in common, and `tv` what a table display shows. The server
+ * projects both for a viewer on no roster who owns nothing, as it does for
+ * a display, so the kinds differ only in the page the DM's device draws.
+ * Members get version 7 ids, so no member can have either of these.
+ */
+export const PREVIEW_IDS = { party: "preview:party", tv: "preview:tv" } as const;
+export type PreviewAudience = keyof typeof PREVIEW_IDS;
+
+/** The viewer a `preview=` query asks for, or null when it names neither kind, whatever the query held. */
+export function previewIdOf(kind: unknown): string | null {
+  return typeof kind === "string" && Object.hasOwn(PREVIEW_IDS, kind) ? PREVIEW_IDS[kind as PreviewAudience] : null;
+}
+
+/** Whether a viewer id is the party's or the TV's, which stands with nobody on the roster. */
+export function isPreviewId(memberId: string): boolean {
+  return memberId === PREVIEW_IDS.party || memberId === PREVIEW_IDS.tv;
+}
+
 // Server to client messages.
 
 /**

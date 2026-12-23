@@ -5174,7 +5174,8 @@ export function projectLogEntry(state: RoomState, line: LogEntry, viewer: Viewer
  * event by its own rules (projectEventCtx), a shared line's without the
  * parts they were not among the readers of when it was written (LineParts),
  * and never the DM's own fields, `parts` and a copy's `copyOf`. A viewer
- * who is no member, a table display, reads no line: it shows no log
+ * who is no member, a table display or a DM's view as the party or the TV,
+ * reads no line: it shows no log
  * (docs/design/design-v1-dm-tools.md 3.1), so no line one gets and another does
  * not can tell anyone at the table anything there.
  */
@@ -5287,7 +5288,8 @@ function projectMetaCtx(ctx: Ctx): ProjectedState["meta"] {
  * D-261102-491): of the floors it holds, those with the most unhidden
  * party members, bottom first, worked out here, since a display's copy
  * cannot tell a creature that lends sight from one that does not. Only a
- * viewer who is no member gets it, a display or the player view export, and
+ * viewer who is no member gets it, a display, a DM's view as the party or
+ * the TV, or the player view export, and
  * only while it holds two or more floors, so it names nothing a held
  * floor's own record does not. Null when no party member stands on any.
  */

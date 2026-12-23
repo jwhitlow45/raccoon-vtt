@@ -690,7 +690,7 @@ export type Snapshot = { message: { t: "snapshot"; seq: number; state: unknown; 
  * Its `seq` is `pub`, the number the actor hands out with it (counted.ts).
  * `idKey` gives a member's id key (idKeys.ts), which only that member's own
  * socket that asked with `sealIds` is sent: never a table display or a
- * preview, whose `memberId` is the previewed player's.
+ * preview, whose `memberId` is the previewed player's or no member's.
  */
 export function buildSnapshot(state: RoomState, pub: number, conn: Connection, watermark: number, idKey: ((memberId: string) => string) | null = null): Snapshot {
   const viewed = projectState(state, conn.viewer, { sceneId: conn.sceneId });

@@ -95,9 +95,12 @@ export class Connection {
   readonly display: boolean;
   /**
    * The DM who opened this socket to view as a player
-   * (docs/design/design-v1-per-player-vision.md 7.4), or null. Its `memberId` is
-   * then the player's and its role `'player'`, so every projection and
-   * routing rule treats it as that player's socket. It sends nothing but
+   * (docs/design/design-v1-per-player-vision.md 7.4), or as the party or the TV
+   * (docs/design/design-v1-audience-previews.md 5), or null. Its `memberId` is
+   * then the player's, or one no member has (shared/protocol.ts PREVIEW_IDS),
+   * and its role `'player'`, so every projection and routing rule treats it
+   * as that player's socket, or as one of nobody on the roster, who owns
+   * nothing. It sends nothing but
    * `hello` and `ping`, never takes acknowledgments, is in no presence
    * list, and every message it is sent leaves out whispers its DM is not
    * party to. As it arrives it is sent no focus from before (RoomActor

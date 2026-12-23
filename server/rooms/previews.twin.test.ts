@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Op } from "#shared/protocol.ts";
+import { projectState, stableStringify, type ProjectedState } from "#shared/project.ts";
+import type { Op, PreviewAudience } from "#shared/protocol.ts";
+import { chance, rng } from "#shared/testutil.ts";
 import { PREVIEW_STALE_MS } from "./ephemeral.ts";
-import { previewRoom, previewTwin, VAULT, type PreviewFixture } from "./previewsTesting.ts";
+import { AudienceTable, audienceRoom, isCamera, met, NEWCOMER, previewRoom, previewTwin, VAULT, type PreviewFixture, type Watcher } from "./previewsTesting.ts";
 
 /*
  * Held previews are judged again after every batch while a screen holds
@@ -77,4 +79,72 @@ describe("a held preview is judged again after every batch (D-261121-068)", () =
       assert.deepEqual(twin.seen().bree.filter((e) => (e as { k: string }).k === "dragCancel"), [{ k: "dragCancel", tokenId: f.pc }]);
     });
   }
+});
+
+/*
+ * The DM's previews of the party and the TV
+ * (docs/design/design-v1-audience-previews.md 7), under random play by the
+ * DM and two players in random rooms.
+ */
+
+const SEEDS = 24;
+const STEPS = 60;
+
+/** The text first: a deep comparison of two whole views is slow, and is wanted only to say what differs. */
+function same(actual: unknown, expected: unknown, where: string): void {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) assert.deepEqual(actual, expected, where);
+}
+
+describe("PV4, a preview of the party or the TV is sent what a real display is", () => {
+  const totals = { dark: 0, floors: 0, follows: 0, alone: 0, marked: 0, hidden: 0, sight: 0, shown: 0, frames: 0, live: 0, camera: 0, reopened: 0 };
+
+  /** What a player who owns nothing and is asked nothing holds beside the audience's view: the log, and no floors to follow. */
+  const asNewcomer = (view: ProjectedState) => {
+    const { partyFloors: _follows, ...meta } = view.meta;
+    return stableStringify({ ...view, meta, log: [] });
+  };
+
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    test(`seed ${seed}: the same view, the same changes and the same live frames`, async (t) => {
+      const r = rng(seed);
+      const table = await AudienceTable.open(t, audienceRoom(r));
+      let real = await table.watch("display");
+      let previews: Record<PreviewAudience, Watcher> = { party: await table.watch("party"), tv: await table.watch("tv") };
+      const check = (where: string) => {
+        const all = real.read();
+        const sent = all.filter((m) => !isCamera(m));
+        totals.camera += all.length - sent.length;
+        for (const [kind, preview] of Object.entries(previews)) {
+          assert.equal(preview.conn.closed, false, `${where}: the ${kind} preview stands`);
+          same(preview.read(), sent, `${where}: what the ${kind} preview was sent`);
+          same(preview.view, real.view, `${where}: the ${kind} preview's view`);
+        }
+        const { view } = previews.party;
+        assert.deepEqual(view.log, [], `${where}: no line of the log`);
+        const newcomer = projectState(table.state, NEWCOMER, { sceneId: null });
+        assert.equal(asNewcomer(view), asNewcomer(JSON.parse(JSON.stringify(newcomer)) as ProjectedState), `${where}: a player who owns nothing holds the same`);
+        for (const [what, was] of Object.entries(met(table.state, view))) if (was) totals[what as "dark"]++;
+        totals.frames += sent.filter((m) => m.t === "ev").length;
+        totals.live += sent.filter((m) => m.t === "eph").length;
+      };
+      check(`seed ${seed}, as they open`);
+      for (let n = 1; n <= STEPS; n++) {
+        const what = await table.act(r, n);
+        check(`seed ${seed}, step ${n}, ${what}`);
+        if (!chance(r, 0.08)) continue;
+        // Opened again, each holds what the one it replaces was led to.
+        const before = real.view;
+        for (const w of [real, previews.party, previews.tv]) table.actor.detach(w.conn);
+        previews = { party: await table.watch("party"), tv: await table.watch("tv") };
+        real = await table.watch("display");
+        assert.equal(stableStringify(previews.party.view), stableStringify(before), `seed ${seed}, step ${n}: opened again`);
+        check(`seed ${seed}, step ${n}, opened again`);
+        totals.reopened++;
+      }
+    });
+  }
+
+  test("the runs met blackouts, floors, per-player sight, marks and hidden creatures many times", () => {
+    for (const [what, times] of Object.entries(totals)) assert.ok(times > SEEDS / 2, `${what}: ${times}`);
+  });
 });

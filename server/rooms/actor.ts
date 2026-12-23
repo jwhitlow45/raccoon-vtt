@@ -15,7 +15,7 @@ import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attac
 import { footprintGround } from "#shared/rules/heights.ts";
 import { landedElevation } from "#shared/rules/movement.ts";
 import { eventReach, gridOfToken, hashValue, inSightOfNonOwners, projectEntity, seatView, seenByNonOwners, stableStringify, visibleAssetIds, type ProjectedState } from "#shared/project.ts";
-import { ASK_LOST, clientOpSchema, FORGET_ASK, isGroupFrame, isPoseOp, isResizeOp, MAX_REFUSED_IDS, mintedIds, recordedIds, serverOnlyOpSchema, type EphEvent, type GroupFrame, type Op, type OpOf, type RefusalCode, type RestoreEntry, type ServerMessage, type ServerOnlyOp } from "#shared/protocol.ts";
+import { ASK_LOST, clientOpSchema, FORGET_ASK, isGroupFrame, isPoseOp, isPreviewId, isResizeOp, MAX_REFUSED_IDS, mintedIds, recordedIds, serverOnlyOpSchema, type EphEvent, type GroupFrame, type Op, type OpOf, type RefusalCode, type RestoreEntry, type ServerMessage, type ServerOnlyOp } from "#shared/protocol.ts";
 import { addsReservedEntryId } from "#shared/reservedIds.ts";
 import { RESERVED_ID } from "#shared/reducer/tx.ts";
 import { applyOp } from "#shared/reducer.ts";
@@ -1262,7 +1262,8 @@ export class RoomActor {
   /**
    * Members with a socket open. A table display is no member, so it is never
    * listed (docs/design/design-v1-dm-tools.md 3.1), and a DM's view as a player is
-   * no socket of that player's (docs/design/design-v1-per-player-vision.md 7.4).
+   * no socket of that player's (docs/design/design-v1-per-player-vision.md 7.4),
+   * and one as the party or the TV is nobody's.
    * The `presence` message and the join page's Online tags both read it, so
    * the two always agree.
    */
@@ -3883,7 +3884,8 @@ export class RoomActor {
   }
 
   /**
-   * A DM's view as one player (docs/design/design-v1-per-player-vision.md 7.4):
+   * A DM's view as one player (docs/design/design-v1-per-player-vision.md 7.4),
+   * the party or the TV (docs/design/design-v1-audience-previews.md 5):
    * its snapshot through the snapshot budget like any other, under a key of
    * its own (Connection.key), so it never becomes the current socket of its
    * DM's client, never takes that client's acknowledgments or watermark,
@@ -4007,9 +4009,12 @@ export class RoomActor {
     return !conn.closed && (conn.previewBy !== null || this.#clients.get(key) === conn);
   }
 
-  /** Whether a preview's player is still a player on the roster. One who is not ends the preview: another player means a new socket. */
+  /**
+   * Whether a preview's player is still a player on the roster. One who is not ends the preview: another player means a new socket.
+   * A preview of the party or the TV views as nobody on it (shared/protocol.ts PREVIEW_IDS), so it stands whoever comes and goes.
+   */
   #previewStands(conn: Connection, state: RoomState): boolean {
-    if (conn.previewBy === null || state.members[conn.memberId]?.kind === "player") return true;
+    if (conn.previewBy === null || isPreviewId(conn.memberId) || state.members[conn.memberId]?.kind === "player") return true;
     conn.close(CLOSE.authFailure, "the previewed player left");
     return false;
   }
