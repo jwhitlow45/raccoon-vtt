@@ -102,6 +102,9 @@ and for how to use it, the [DM guide](../dm-guide.md).
   token, drawn once into 8 views that stand in the isometric view.
 - [design-v1-pc-stats.md](design-v1-pc-stats.md): stat blocks for player
   characters.
+- [design-v1-prepared-party.md](design-v1-prepared-party.md): a character
+  in the party before a player plays it, and the warning before a character
+  opens a floor to players.
 - [design-v1-companion-stat-blocks.md](design-v1-companion-stat-blocks.md):
   full stat blocks for companions.
 - [design-v1-stat-block-file.md](design-v1-stat-block-file.md): the stat

@@ -324,7 +324,7 @@ describe("PV2, on a per-player scene the mark lends what shared sight lends", ()
         {
           // Thorn's tokens keep the one difference: each new one shares its sight, and none of them turns it on or off.
           op: (op) => (op.t === "token.create" && "ref" in op.token.actor && op.token.actor.ref === "thorn" ? { ...op, token: { ...op.token, partyVision: true } } : op),
-          // No fight, no traps and no object token of Thorn, which shared sight and the mark do not treat alike (audience.md PV2).
+          // No fight, no traps and no object token of Thorn, which shared sight and the mark do not treat alike (docs/design/design-v1-prepared-party.md 11, PV2).
           skip: (op) => op.t.startsWith("encounter.") || op.t.startsWith("trap.") || JSON.stringify(op).includes('"partyVision"') || JSON.stringify(op).includes('"kind":"object"') || (op.t === "token.create" && op.token.kind === "object"),
         },
         (where, [a, b]) => {
