@@ -1515,6 +1515,10 @@ describe("animated maps", { concurrency: false }, () => {
       // Read on this device first, then, for a file that is not plain, from the stored copy (docs/design/design-v1-video-turns.md 8).
       assert.equal(labels.filter((l) => l === "Reading the first frame…").length, 2, labels.join(" | "));
       await waitFor(`the DM on ${sceneName}`, () => amrSocket.you?.sceneId === made.id || null);
+      // The notice that only the DM sees the new scene stands over the map's top, where the first bar is read, until it is answered.
+      const arrival = adm.locator("[data-rvtt-arrival]");
+      await arrival.getByRole("button", { name: "Not now", exact: true }).click();
+      await arrival.waitFor({ state: "detached" });
       // Fog would tint the DM's view of the colors, so this scene has none.
       await ops.send({ t: "scene.update", sceneId: made.id, patch: { fogEnabled: false } });
       await pickTool(adm, "Select");
