@@ -105,7 +105,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   const block = blockModifiers(character.stats);
   const draft: PickDraft = { ...pick, modifiers: { wis: modifierOf(modText.wis), cha: modifierOf(modText.cha) } };
   const unsaved = !sending && (JSON.stringify({ pick, own }) !== opened || Object.values(modText).some((t) => t?.trim()));
-  const { armed, leave } = useDiscard(unsaved, props.onClose, tab, pick, own, modText, sending);
+  const { armed, leave, stay } = useDiscard(unsaved, props.onClose, tab, pick, own, modText);
   const pickMode = mode.kind === "update" ? "update" : "add";
   const rows = pickRows(draft, resources, block);
 
@@ -135,6 +135,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   };
 
   const sendOutcome = (outcome: Outcome) => {
+    stay();
     if (outcome.ok) send(outcome.resources);
     else setError(outcome.error);
   };

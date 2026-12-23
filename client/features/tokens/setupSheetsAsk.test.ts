@@ -1,0 +1,152 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { describe, test } from "node:test";
+import type { ReactElement, ReactNode } from "react";
+import type { Character } from "#shared/model.ts";
+import { character } from "#shared/testutil.ts";
+
+// A dialog draws in place, since there is no page body for it.
+(createRequire(import.meta.url)("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
+Object.assign(globalThis, { document: { body: {}, activeElement: null } });
+
+const { DiscardQuestion, Dialog } = await import("../../components/Dialog.tsx");
+const { elementsIn } = await import("../../components/testing/hooks.ts");
+const { useBackClose } = await import("../../lib/backClose.ts");
+const { floating } = await import("../../lib/backClose.testing.ts");
+const { RoomProvider } = await import("../../state/view.ts");
+const { ResourceSheet, OwnFields } = await import("../resources/ResourceSheet.tsx");
+const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
+const { SheetDialog } = await import("./SheetDialog.tsx");
+const { ConfirmButton, Stepper } = await import("./ui.tsx");
+const { useState } = await import("react");
+
+const RAGE = { id: "rage", name: "Rage", max: 3, used: 1, reset: "long" as const };
+const bree = character("bree", { name: "Bree", level: 5, classes: [{ id: "fighter", level: 5 }], resources: [RAGE] }) as Character;
+/** What the status line says while a sheet asks (DiscardQuestion). */
+const ASKS = "Throw away your changes?";
+type Element = ReactElement<Record<string, unknown>>;
+type Answer = (answer: "ok" | "refused", refusal?: { text: string }) => void;
+
+/** One of the sheets on a phone, over a panel, with its own dialog's hooks run: what shows, its presses and the viewer's Back. */
+function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "null" = "taken") {
+  const sent: { op: unknown; answer: Answer }[] = [];
+  const actions = {
+    newId: () => "id",
+    dispatch: (op: unknown, options: { onAnswer: Answer }) => (sends === "null" ? null : sent.push({ op, answer: options.onAnswer })),
+  };
+  const room = floating(RoomProvider({ store: {} as never, actions: actions as never, ui: { notify() {} } as never, children: null }) as ReactElement);
+  const panel = room.mount(() => {
+    const [open, setOpen] = useState(true);
+    useBackClose(open, () => setOpen(false));
+    return open;
+  });
+  let open = true;
+  const sheet = room.mount(() => {
+    const tree = draw(() => (open = false));
+    const props = elementsIn(tree).find((e) => e.type === SheetDialog)!.props;
+    Dialog((SheetDialog(props as never) as Element).props as never);
+    return tree;
+  });
+  const all = () => elementsIn(sheet.now);
+  const dialog = () => all().find((e) => e.type === SheetDialog)!.props;
+  const act = (run: () => void) => {
+    run();
+    room.settle();
+  };
+  return {
+    room,
+    sent,
+    act,
+    all,
+    panelOpen: () => panel.now,
+    isOpen: () => open,
+    /** The status line: the question, or its words. */
+    status: () => {
+      const status = dialog().status as Element | null;
+      return status?.type === DiscardQuestion ? ASKS : ((status?.props.children as string | undefined) ?? null);
+    },
+    cancel: () => act(dialog().onClose as () => void),
+    submit: () => act(() => (all().find((e) => e.type === "form")!.props.onSubmit as (e: unknown) => void)({ preventDefault() {} })),
+    end() {
+      sheet.unmount();
+      panel.unmount();
+      room.settle();
+    },
+  };
+}
+type Sheet = ReturnType<typeof sheetOver>;
+
+const opener = { current: null };
+const classes = (sends?: "null") => sheetOver((onClose) => ClassesSheet({ character: bree, opener, onClose }), sends);
+const resource = (sends?: "null") => sheetOver((onClose) => ResourceSheet({ character: bree, mode: { kind: "edit", id: "rage" }, opener, onClose }), sends);
+
+/** What a component without hooks draws, from its element. */
+const drawnBy = (e: Element) => elementsIn((e.type as (props: unknown) => ReactNode)(e.props));
+/** The level field of the Classes sheet's one row, whose `onCommit` runs as it loses focus. */
+const level = (sheet: Sheet) => {
+  const row = sheet.all().find((e) => "row" in e.props)!;
+  const stepper = drawnBy(row).find((e) => e.type === Stepper)!;
+  return drawnBy(stepper).find((e) => "onCommit" in e.props)!.props as { onCommit(n: number | null): void };
+};
+const own = (sheet: Sheet) => sheet.all().find((e) => e.type === OwnFields)!.props as { draft: { name: string }; onChange(draft: object): void };
+const typed = {
+  classes: (sheet: Sheet) => sheet.act(() => level(sheet).onCommit(6)),
+  resource: (sheet: Sheet) => sheet.act(() => own(sheet).onChange({ ...own(sheet).draft, name: "Fury" })),
+};
+
+for (const [name, open, type] of [["the Classes sheet", classes, typed.classes], ["the class resource sheet", resource, typed.resource]] as const) {
+  describe(name, () => {
+    test("two Backs with something typed: the first asks and the second discards, with the panel under it left open", () => {
+      const sheet = open();
+      type(sheet);
+      sheet.room.back();
+      assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen()], [true, ASKS, true]);
+      sheet.room.back();
+      assert.deepEqual([sheet.isOpen(), sheet.panelOpen(), sheet.room.inRoom], [false, true, true]);
+      sheet.end();
+    });
+
+    test("a Save that could not be sent says so, in place of the question", () => {
+      const sheet = open("null");
+      type(sheet);
+      sheet.cancel();
+      assert.equal(sheet.status(), ASKS);
+      sheet.submit();
+      assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
+      // The same words again, after the question came back.
+      sheet.cancel();
+      assert.equal(sheet.status(), ASKS);
+      sheet.submit();
+      assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
+      sheet.end();
+    });
+
+    test("a Save answers the question: refused, it shows why, and the next Cancel asks again", () => {
+      const sheet = open();
+      type(sheet);
+      sheet.cancel();
+      sheet.submit();
+      assert.equal(sheet.sent.length, 1);
+      assert.equal(sheet.status(), null);
+      sheet.act(() => sheet.sent[0]!.answer("refused", { text: "Not now." }));
+      assert.equal(sheet.status(), "Not now.");
+      sheet.cancel();
+      assert.deepEqual([sheet.isOpen(), sheet.status()], [true, ASKS]);
+      sheet.end();
+    });
+  });
+}
+
+test("the class resource sheet's own refusal shows in place of the question, on Save and on Remove", () => {
+  const sheet = resource("null");
+  sheet.act(() => own(sheet).onChange({ ...own(sheet).draft, name: " " }));
+  sheet.cancel();
+  assert.equal(sheet.status(), ASKS);
+  sheet.submit();
+  assert.equal(sheet.status(), "Give it a name.");
+  sheet.cancel();
+  sheet.act(sheet.all().find((e) => e.type === ConfirmButton)!.props.onConfirm as () => void);
+  assert.equal(sheet.status(), "That could not be sent. Check it and try again.");
+  sheet.end();
+});

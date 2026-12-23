@@ -118,7 +118,11 @@ function OpenSheet(props: SheetProps) {
   const pending = state.file !== null || state.reuse !== null;
   const close = () => session.close();
   // Once a file was read or a room model picked, the first Cancel asks before it throws that away.
-  const { armed, leave } = useDiscard((state.drawn !== null || state.reuse !== null) && !state.saving, close, state.file, state.reuse, state.options);
+  const { armed, leave, stay } = useDiscard((state.drawn !== null || state.reuse !== null) && !state.saving, close, state.file, state.reuse, state.options);
+  const save = () => {
+    stay();
+    session.save();
+  };
   // A save closes the sheet as a Cancel does, so the sheet closes in one place.
   const { onClose } = props;
   useEffect(() => {
@@ -270,7 +274,7 @@ function OpenSheet(props: SheetProps) {
             <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={state.saving ? close : leave} style={{ flex: "1 1 auto" }}>
               {armed ? DISCARD_MODEL : "Cancel"}
             </Button>
-            <Button variant="primary" busy={state.saving} disabled={!session.canSave && !state.saving} onClick={() => session.save()} style={{ flex: "1 1 auto" }}>
+            <Button variant="primary" busy={state.saving} disabled={!session.canSave && !state.saving} onClick={save} style={{ flex: "1 1 auto" }}>
               {state.saving ? "Saving…" : "Save"}
             </Button>
           </>

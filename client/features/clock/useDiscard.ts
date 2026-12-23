@@ -11,8 +11,12 @@ export const DISCARD = "Discard changes?";
  * Any edit in between disarms it. The swipe
  * that closes a phone sheet springs back while changes are unsaved.
  * `edits` are the draft's parts, each compared by identity.
+ *
+ * A press of the main button answers the question too: `stay`, called first
+ * thing, takes it back, so what the press then says, such as "Give it a
+ * name.", shows in its place in the status line.
  */
-export function useDiscard(dirty: boolean, close: () => void, ...edits: readonly unknown[]): { armed: boolean; leave(): void } {
+export function useDiscard(dirty: boolean, close: () => void, ...edits: readonly unknown[]): { armed: boolean; leave(): void; stay(): void } {
   const [armed, setArmed] = useState(false);
   useUnsavedInput(dirty);
   // Each edit is a dependency of its own: a list built per render would disarm it on the render that armed it.
@@ -23,5 +27,6 @@ export function useDiscard(dirty: boolean, close: () => void, ...edits: readonly
       if (dirty && !armed) setArmed(true);
       else close();
     },
+    stay: () => setArmed(false),
   };
 }

@@ -227,6 +227,7 @@ export function useMakerControl(input: {
   latest.current = input;
 
   const save = (kind: "save" | "play", then: (saved: Saved) => void) => {
+    setAsking(false);
     if (draft === null || busy !== null) return;
     setBusy(kind);
     // A new playlist takes its id as its first save goes, never as the maker opens (docs/design/design-v1-player-limits.md

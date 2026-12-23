@@ -60,7 +60,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     };
   }, []);
   const dirty = !sending && JSON.stringify(rows.map(({ key: _k, ...r }) => r)) !== opened;
-  const { armed, leave } = useDiscard(dirty, props.onClose, rows, sending);
+  const { armed, leave, stay } = useDiscard(dirty, props.onClose, rows);
   // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
   useEffect(() => {
     const key = focusNext.current;
@@ -96,6 +96,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   };
 
   const submit = () => {
+    stay();
     if (sending || !patch) return;
     if (lower && !lowerArmed) {
       setLowerArmed(true);

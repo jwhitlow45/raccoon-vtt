@@ -48,9 +48,10 @@ export function SetTimeDialog(props: { clock: RoomClock; opener: RefObject<HTMLE
   const draft = reconcileDate(edited, clock.calendar);
   const dirty = JSON.stringify(draft) !== JSON.stringify(start);
   const composed = composeDraft(draft, clock.calendar, keptSeconds(draft, now));
-  const { armed, leave } = useDiscard(dirty, props.onClose, kept);
+  const { armed, leave, stay } = useDiscard(dirty, props.onClose, kept);
 
   const set = () => {
+    stay();
     setTried(true);
     if (dirty && !composed.ok) return;
     const at = setAt(dirty, composed, now);
