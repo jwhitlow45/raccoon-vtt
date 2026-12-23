@@ -1533,7 +1533,8 @@ function hidesFrom(ctx: Ctx, token: Token): boolean {
  *
  * A token of a character of the DM's own reads as a creature with an actor
  * of its own, so the character's page as an anchor on it is that token
- * itself, and another token of the character is another creature.
+ * itself, whether or not it hides its name, and another token of the
+ * character is another creature.
  */
 function shownAnchor(ctx: Ctx, bearer: Bearer, anchor: DurationAnchor): DurationAnchor {
   const { state, viewer } = ctx;
@@ -1541,9 +1542,8 @@ function shownAnchor(ctx: Ctx, bearer: Bearer, anchor: DurationAnchor): Duration
     const character = ownEntry(state.characters, anchor.characterId);
     if (!character) return UNNAMED_ANCHOR;
     if (playersOf(state, character).includes(viewer.memberId)) return anchor;
-    if (bearer.token && hidesFrom(ctx, bearer.token)) return UNNAMED_ANCHOR;
-    if (partysCharacter(state, character)) return anchor;
-    return bearer.token && bearer.character?.id === character.id ? { tokenId: bearer.token.id } : UNNAMED_ANCHOR;
+    if (!partysCharacter(state, character)) return bearer.token && bearer.character?.id === character.id ? { tokenId: bearer.token.id } : UNNAMED_ANCHOR;
+    return bearer.token && hidesFrom(ctx, bearer.token) ? UNNAMED_ANCHOR : anchor;
   }
   let tokenId: string | undefined;
   if ("tokenId" in anchor) tokenId = anchor.tokenId;

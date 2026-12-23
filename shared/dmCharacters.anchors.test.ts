@@ -139,6 +139,13 @@ describe("whose turn an effect counts, by who reads it", () => {
     assert.deepEqual(onToken(at("korvath")({ tokenId: "harbor" }), P2, "harbor2"), NOBODY);
   });
 
+  test("on one of the DM's own that hides its name: its page is the token itself there too, as on a creature with an actor of its own", () => {
+    const hooded = (anchor: DurationAnchor) => table({ tokens: { harbor: { ...HIDES } }, effects: { korvath: [counted(anchor)] } });
+    reads((a) => onToken(hooded(a), TV, "harbor"), ["harbor", "r-harbor"], { korvath: { tokenId: "harbor" } });
+    reads((a) => onToken(hooded(a), P2, "harbor"), ["harbor", "r-harbor", "morg", "r-morg"], { korvath: { tokenId: "harbor" } });
+    assert.deepEqual(onToken(hooded({ characterId: "korvath" }), TV, "harbor2"), { tokenId: "harbor2" }, "and its other token's is that one");
+  });
+
   test("a borrower of one of the DM's own reads its turns as stored", () => {
     for (const anchor of ["harbor", "korvath", "r-harbor"]) {
       const state = table({ tokens: { harbor: { ownerIds: ["p1"] } }, effects: { gob: [counted(ANCHORS[anchor]!)] } });
