@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import type { LightLevel, Scene } from "#shared/model.ts";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import type { Character, LightLevel, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { OpOf } from "#shared/protocol.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
@@ -12,9 +12,11 @@ import { lineAbove } from "../../components/Row.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { Switch } from "../../components/Switch.tsx";
 import { isComposing } from "../../lib/composing.ts";
+import { handFocusOn } from "../../lib/handFocus.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
+import { useMarkOpens } from "../party/PartyHelp.tsx";
 import { Select } from "../scenes/controls.tsx";
 import { fogFoldSummary } from "../scenes/sceneSummary.ts";
 import { CopySettingsButton } from "./CopySettings.tsx";
@@ -44,7 +46,7 @@ import {
   type LightChoice,
   type SightChoice,
 } from "./settings.ts";
-import { noSightText } from "./sources.ts";
+import { afterAdd, noSightText, outsideParty, outsideRows } from "./sources.ts";
 import { usePartyReport } from "./usePartyReport.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -507,38 +509,33 @@ function MountNotes(props: { sceneId: string }) {
 
 /**
  * The party creatures on the scene, what each sees and carries, and whether it lends sight. On a per-player
- * scene each lending row says to whom (7.1).
+ * scene each lending row says to whom (7.1). After them, each character here that shares nothing yet, with a
+ * button that puts it in the party (docs/design/design-v1-prepared-party.md 3).
  */
 function Sources(props: { sceneId: string; perPlayer: boolean }) {
   const labels = useLabels();
   const report = usePartyReport(props.sceneId, true);
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
-  const members = useRoomView((s) => (props.perPlayer ? s.floorView?.members : undefined));
+  const members = useRoomView((s) => s.floorView?.members);
   const holders = useRoomView((s) => (props.perPlayer ? s.floorView?.holders : undefined));
-  const characters = useRoomView((s) => (props.perPlayer ? s.floorView?.characters : undefined));
+  const characters = useRoomView((s) => s.floorView?.characters);
+  const tokens = useRoomView((s) => s.floorView?.tokens);
   // The DM's view holds every owner and the scene's list, all lendsText reads.
-  const owners = useMemo(() => (members ? { members, holders: holders ?? {}, characters: characters ?? {} } : null), [members, holders, characters]);
+  const owners = useMemo(() => (props.perPlayer && members ? { members, holders: holders ?? {}, characters: characters ?? {} } : null), [props.perPlayer, members, holders, characters]);
+  const outside = useMemo(() => outsideParty({ tokens: tokens ?? {}, characters: characters ?? {}, members: members ?? {} }, props.sceneId, report.rows), [tokens, characters, members, props.sceneId, report.rows]);
   const lending = report.rows.filter((r) => r.lends).length;
   return (
     <SettingRow name="Sight sources" wide>
-      <div style={{ display: "grid", gap: theme.space(2), width: "100%", minWidth: 0 }}>
-        {report.rows.length === 0 ? (
-          <Note>No party creature is on this scene. Players see only what they explored before.</Note>
-        ) : (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid" }}>
+      <div data-sight-sources style={{ display: "grid", gap: theme.space(2), width: "100%", minWidth: 0 }}>
+        {report.rows.length === 0 && outside.length === 0 ? <Note>No party creature is on this scene. Players see only what they explored before.</Note> : null}
+        {report.rows.length > 0 ? (
+          <ul style={SOURCE_LIST}>
             {report.rows.map((row, i) => (
-              <li
-                key={row.token.id}
-                style={{
-                  display: "grid",
-                  gap: theme.space(0.5),
-                  padding: `${theme.space(2)}px 0`,
-                  ...lineAbove(i === 0),
-                  fontSize: theme.font.small,
-                  lineHeight: theme.leading.body,
-                }}
-              >
-                <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{displayName(row.token, labels)}</span>
+              <li key={row.token.id} style={sourceRow(i === 0)}>
+                {/* Focusable from script alone: where focus goes when the last Add to the party goes (OutsideParty). */}
+                <span data-source-name={i === 0 ? "" : undefined} tabIndex={i === 0 ? -1 : undefined} style={SOURCE_NAME}>
+                  {displayName(row.token, labels)}
+                </span>
                 <span style={{ color: theme.color.textMuted }}>
                   Senses: {sensesShort(row.senses, feetPerCell)}. Light: {row.light ? lightText(row.light, feetPerCell) : "none"}.
                 </span>
@@ -549,14 +546,81 @@ function Sources(props: { sceneId: string; perPlayer: boolean }) {
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
         {report.rows.length > 0 && lending === 0 ? <Note>No party creature here lends sight, so players see only what they explored before.</Note> : null}
         {report.overCap > 0 ? (
           <Note>
             {report.overCap} {report.overCap === 1 ? "creature lends" : "creatures lend"} no sight: at most {LIMITS.partySourcesPerScene} do. They stay on players' maps.
           </Note>
         ) : null}
+        {outside.length > 0 ? <OutsideParty characters={outside} /> : null}
       </div>
     </SettingRow>
+  );
+}
+
+const SOURCE_LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "grid" };
+const SOURCE_NAME: CSSProperties = { fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere" };
+
+function sourceRow(first: boolean): CSSProperties {
+  return { display: "grid", gap: theme.space(0.5), padding: `${theme.space(2)}px 0`, ...lineAbove(first), fontSize: theme.font.small, lineHeight: theme.leading.body };
+}
+
+/**
+ * The characters on the scene that share nothing yet, each with Add to the
+ * party. What a character shows players stays shown for good, so one line
+ * says that above the rows and each button's description holds it.
+ *
+ * A press takes its own row away, so focus goes to the next Add to the
+ * party, else the one before, else the list's first name.
+ */
+function OutsideParty(props: { characters: readonly Character[] }) {
+  const { characters } = props;
+  const actions = useRoomActions();
+  const staysId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const { shown, more } = outsideRows(characters);
+  const add = (characterId: string) => {
+    const next = afterAdd(characters, characterId);
+    // The list around these rows stays as the last of them goes.
+    const list = box.current?.parentElement;
+    handFocusOn(list, [...(next ? [`[data-add-party="${CSS.escape(next.id)}"]`] : []), "[data-source-name]"]);
+    actions.dispatch({ t: "character.update", characterId, patch: { party: true } });
+  };
+  return (
+    <div ref={box} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+      <Help id={staysId}>What a character shows players stays shown if you take it out of the party later.</Help>
+      <ul style={SOURCE_LIST}>
+        {shown.map((c, i) => (
+          <li key={c.id} style={sourceRow(i === 0)}>
+            <OutsideRow character={c} staysId={staysId} onAdd={() => add(c.id)} />
+          </li>
+        ))}
+      </ul>
+      {more > 0 ? <Help>and {more} more characters with no player</Help> : null}
+    </div>
+  );
+}
+
+function OutsideRow(props: { character: Character; staysId: string; onAdd(): void }) {
+  const { character } = props;
+  const opens = useMarkOpens(character);
+  const opensId = useId();
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
+      {/* The words keep at least 8em beside the button, else it wraps under them. */}
+      <div style={{ flex: "1 1 8em", minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+        <span style={SOURCE_NAME}>{character.name}</span>
+        <span style={{ color: theme.color.warning }}>No player yet and not in the party: shares no sight</span>
+        {opens !== null ? (
+          <span id={opensId} style={{ color: theme.color.warning, overflowWrap: "anywhere" }}>
+            {opens}
+          </span>
+        ) : null}
+      </div>
+      <Button size="sm" data-add-party={character.id} aria-label={`Add to the party, ${character.name}`} aria-describedby={opens !== null ? `${opensId} ${props.staysId}` : props.staysId} onClick={props.onAdd}>
+        Add to the party
+      </Button>
+    </div>
   );
 }

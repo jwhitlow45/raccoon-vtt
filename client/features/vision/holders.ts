@@ -1,6 +1,7 @@
 import { LIMITS } from "#shared/limits.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import { ownsToken, perPlayerScene, seenAllMarked, sightHolders, withheldWhereItStands } from "#shared/project.ts";
+import { partyMarked, playersToken } from "#shared/players.ts";
 import { holderOf } from "#shared/rules/attach.ts";
 import { HOLDERS_FULL } from "#shared/reducer/map.ts";
 import { displayName } from "../../lib/scene.ts";
@@ -67,12 +68,14 @@ function listed(names: readonly string[]): string {
 
 /**
  * The end of a lending creature's row on a per-player scene (7.1): one
- * marked to share sight lends it to every player, and any other to the
+ * marked to share sight lends it to every player, and so does the token of
+ * a character in the party that no player plays yet
+ * (docs/design/design-v1-prepared-party.md 3), and any other to the
  * sight holders who own it, by name. A creature whose players hold no
  * sight here lends it to no player, a case the design leaves unworded.
  */
 export function lendsText(view: Pick<RoomState, "members" | "holders" | "characters">, sceneId: string, token: Token): string {
-  if (token.partyVision === true) return "Lends its sight to every player";
+  if (token.partyVision === true || (partyMarked(view, token) && !playersToken(view, token))) return "Lends its sight to every player";
   // sightHolders reads the list and the roster, ownsToken the token and its character: the fields this function takes.
   const room = view as RoomState;
   const names = sightHolders(room, sceneId)

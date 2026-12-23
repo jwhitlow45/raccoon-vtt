@@ -76,6 +76,15 @@ describe("who lends sight (7.1)", () => {
     assert.equal(lendsText(s, "s1", token("pack", { ownerIds: ["cy", "ben", "ana"] })), "Lends its sight to Ana, Ben and Cy");
     assert.equal(lendsText(s, "s1", token("dm", { ownerIds: ["dm1"] })), "Lends its sight to no player", "a DM holds no sight");
   });
+
+  test("a character in the party lends to every player until a player plays it, then to its own players", () => {
+    const s = table();
+    s.characters.c1 = character("c1", { name: "Thorn", ownerIds: [], party: true });
+    const thorn = token("thorn", { kind: "pc", name: "Thorn", actor: { ref: "c1" } });
+    assert.equal(lendsText(s, "s1", thorn), "Lends its sight to every player");
+    s.characters.c1 = { ...s.characters.c1!, ownerIds: ["ana"] };
+    assert.equal(lendsText(s, "s1", thorn), "Lends its sight to Ana");
+  });
 });
 
 describe("a mount not every player sees (7.1, risk 2)", () => {

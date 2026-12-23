@@ -241,6 +241,9 @@ describe("tokens", () => {
     assert.equal(drawsAboveFog(pc, "dm", members, { "c-thorn": { ownerIds: ["m-dm"] } }), false);
     assert.equal(drawsAboveFog(pc, "dm", members, {}), false);
     assert.equal(drawsAboveFog(pc, "dm", members), false);
+    // Put in the party before a player plays it, its token is on every player's map all the same.
+    assert.equal(drawsAboveFog(pc, "dm", members, { "c-thorn": { ownerIds: [], party: true } }), true);
+    assert.equal(drawsAboveFog(pc, "player", members, { "c-thorn": { ownerIds: [], party: true } }), false, "a player's copy says so itself, by aboveFog");
   });
 
   test("numbered names", () => {

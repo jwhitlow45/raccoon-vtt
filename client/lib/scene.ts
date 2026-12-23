@@ -1,4 +1,5 @@
 import { SIZE_CELLS, type Character, type Member, type RoomState, type Scene, type SceneId, type SceneMap, type Token } from "#shared/model.ts";
+import { partyMarked } from "#shared/players.ts";
 import { ownEntry } from "#shared/records.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { footprintRect, occupiedHexes, sizeCategory, type PlacedToken } from "#shared/rules/footprint.ts";
@@ -338,7 +339,7 @@ export function drawsAboveFog(
   token: ViewToken,
   role: "dm" | "player",
   members: Record<string, Member | undefined>,
-  characters?: Readonly<Record<string, Pick<Character, "ownerIds"> | undefined>>,
+  characters?: Readonly<Record<string, Pick<Character, "ownerIds" | "party"> | undefined>>,
 ): boolean {
   if (typeof token.aboveFog === "boolean") return token.aboveFog;
   // A DM's view carries the raw fields instead, so apply the same rule,
@@ -350,7 +351,8 @@ export function drawsAboveFog(
   // A player character's token is usually owned through its character, which
   // players' projections count too (shared/project.ts playerOwned).
   const character = token.actor && "ref" in token.actor ? characters?.[token.actor.ref] : undefined;
-  return byPlayer(token.ownerIds) || byPlayer(character?.ownerIds);
+  if (byPlayer(token.ownerIds) || byPlayer(character?.ownerIds)) return true;
+  return character !== undefined && characters !== undefined && partyMarked({ characters }, token);
 }
 
 /**

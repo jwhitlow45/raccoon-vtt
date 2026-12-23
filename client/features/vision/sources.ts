@@ -1,5 +1,7 @@
 import { LIMITS } from "#shared/limits.ts";
-import type { Actor, RoomState, Token, TokenLight } from "#shared/model.ts";
+import type { Actor, Character, RoomState, Token, TokenLight } from "#shared/model.ts";
+import { anyPlayer } from "#shared/players.ts";
+import { ownEntry } from "#shared/records.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { visionReport, type NoSightReason, type Senses, type VisionWorld } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
@@ -58,6 +60,38 @@ export function partyReport(state: RoomState, sceneId: string): { rows: SourceRo
     });
   }
   return { rows, overCap: report.overCap };
+}
+
+/**
+ * The characters on the scene that share nothing with the party yet, which
+ * the list offers to put in it (docs/design/design-v1-prepared-party.md 3), by
+ * name: an unhidden creature token stands here, no player plays the
+ * character, it is unmarked, and no token of it is a party member already,
+ * by an owner of the token or by its own Shares sight, so no character has
+ * two rows that disagree.
+ */
+export function outsideParty(state: Pick<RoomState, "tokens" | "characters" | "members">, sceneId: string, rows: readonly Pick<SourceRow, "token">[]): Character[] {
+  const refs = (tokens: readonly Token[]) => new Set(tokens.flatMap((t) => ("ref" in t.actor ? [t.actor.ref] : [])));
+  const listed = refs(rows.map((r) => r.token));
+  const here = refs(Object.values(state.tokens).filter((t) => t !== undefined && t.sceneId === sceneId && t.visibility !== "dm" && t.kind !== "object"));
+  return [...here]
+    .flatMap((id) => ownEntry(state.characters, id) ?? [])
+    .filter((c) => c.party !== true && !anyPlayer(state, c.ownerIds) && !listed.has(c.id))
+    .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+}
+
+/** How many of those characters the list shows where there are more than it shows whole. */
+export const OUTSIDE_SHOWN = 3;
+
+/** The rows the list draws, and how many more it counts: up to four stand whole, as a line for the fourth alone would take its place. */
+export function outsideRows(characters: readonly Character[]): { shown: readonly Character[]; more: number } {
+  return characters.length <= OUTSIDE_SHOWN + 1 ? { shown: characters, more: 0 } : { shown: characters.slice(0, OUTSIDE_SHOWN), more: characters.length - OUTSIDE_SHOWN };
+}
+
+/** Whose Add to the party takes focus as the one pressed goes with its row: the next character's, else the one before, else nobody's. */
+export function afterAdd(characters: readonly Character[], pressed: string): Character | undefined {
+  const i = characters.findIndex((c) => c.id === pressed);
+  return characters[i + 1] ?? characters[i - 1];
 }
 
 /** Why a member lends no sight, as its row says it. */
