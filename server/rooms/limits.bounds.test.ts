@@ -332,6 +332,42 @@ describe("the room the DM's adds leave the players at the far lines", () => {
     }
   });
 
+  test("a settled HP line's source at 1, 7 and 50 members, each player's view their own, stays within its widths", () => {
+    for (const count of [1, 7, LIMITS.membersPerRoom]) {
+      const state = room();
+      const players = Array.from({ length: count - 1 }, (_, i) => memberIdAt(i + 1));
+      state.members = { [memberIdAt(0)]: member(memberIdAt(0), "dm"), ...Object.fromEntries(players.map((id) => [id, member(id)])) };
+      const dm: Viewer = { memberId: memberIdAt(0), role: "dm" };
+      const wide = (tag: string) => tag.padEnd(64, "z");
+      // Two only the DM sees, each player's own two, then two every player sees: every reader's first two apart.
+      const order = [wide("h1"), wide("h2"), ...players.flatMap((id, i) => [wide(`own${i}a`), wide(`own${i}b`)]), wide("v1"), wide("v2")];
+      order.forEach((id, i) => {
+        const owner = i >= 2 && i < order.length - 2 ? [players[Math.floor((i - 2) / 2)]!] : [];
+        state.tokens[id] = token(id, { x: i % 40, y: Math.floor(i / 40), name: "Wolf", visibility: i < order.length - 2 ? "dm" : "all", ownerIds: owner });
+      });
+      state.tokens.target = token("target", { x: 45, y: 45 });
+      let next = state;
+      let first = "";
+      for (let i = 0; i < order.length; i += LIMITS.diceRollsPerOp) {
+        const rolls = order.slice(i, i + LIMITS.diceRollsPerOp).map((tokenId) => ({ formula: "1d4", creature: { tokenId } }));
+        const op = { t: "sys.dice", asked: { t: "dice.roll", tag: `tag-${i}`, to: "all", rolls }, batch: "BoundOfTheRoster", results: rolls.map(() => ({ formula: "1d4", faces: [1], total: 1 })) } as unknown as Op;
+        const r = applyOp(next, op, dm, env(i + 1));
+        assert.ok(r.ok, r.ok ? "" : r.message);
+        next = r.state;
+        first ||= r.log[0]!.id;
+      }
+      const hit = applyOp(next, { t: "actor.hp", target: { tokenId: "target" }, change: { kind: "damage", amount: 1 }, roll: first } as Op, dm, env(900));
+      assert.ok(hit.ok, hit.ok ? "" : hit.message);
+      const line = hit.state.log.find((l) => l.data?.type === "hp")!;
+      const stored = line.data?.type === "hp" ? line.data.source! : null;
+      const ids = Object.keys(hit.state.members);
+      assert.equal(stored!.creatures!.length, order.length, `${count}: every reader's two are stored`);
+      assert.ok(stored!.creatures!.length <= sourceRefs(count));
+      assert.ok(utf8Bytes(`,"source":${JSON.stringify(stored)}`) <= sourceBytes(count), `${count}: the stored source within its width`);
+      if (line.parts?.source) assert.ok(utf8Bytes(`,"source":${JSON.stringify(line.parts.source)}`) <= sourceViewsBytes(ids), `${count}: its readers within theirs`);
+    }
+  });
+
   test("a creature, a character and an area take no more than their kind's width in a player's exact part, under any setting, however their HP shows", () => {
     const most = new Map<string, number>();
     const long = (prefix: string) => `${prefix}${"x".repeat(64 - prefix.length)}`;

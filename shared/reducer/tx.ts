@@ -371,6 +371,12 @@ export class Tx {
    *
    * Each ring then drops only its own oldest, once, so a line never pushes
    * out one a viewer holds who could not read it.
+   *
+   * An HP line's source is stored as its reach gives it (`data`): a shared
+   * line's the DM's pair and every reader's own view, and a DM line's the
+   * DM's view alone (docs/design/design-v1-damage-source.md 3.4), so every
+   * such line is written again, or it would keep every creature its writer
+   * recorded.
    */
   private settleLog(): void {
     if (this.settled || !logsByAudience(this.env.opVersion)) return;
@@ -384,7 +390,7 @@ export class Tx {
       return dmNumbered(u.line.id) ? { audience: "dm" } : reachOf(u.line);
     });
     // A reminder settles here even when every reader gets it, so the record learns who read it.
-    if (this.reminders.size > 0 || reaches.some((r) => r !== null && (r.audience !== "shared" || r.parts !== undefined))) {
+    if (this.reminders.size > 0 || reaches.some((r) => r !== null && (r.audience !== "shared" || r.parts !== undefined || r.data !== undefined))) {
       // Only an op whose trap step wrote a players' line meets their log, which a room from before traps lacks.
       const held = new Set<LogEntry>(this.unsettled.some((u) => "trapSeen" in u) ? this.collection("trapSeen") : []);
       const writes: LogWrite[] = [];
@@ -418,13 +424,14 @@ export class Tx {
           settled.set(u.line, []);
           return;
         }
+        const stored = reach.data ? { ...entry, data: reach.data } : entry;
         if (reach.audience === "shared") {
-          settled.set(u.line, [write(reach.parts ? { ...entry, parts: reach.parts } : entry, index++)]);
+          settled.set(u.line, [write(reach.parts ? { ...stored, parts: reach.parts } : stored, index++)]);
           reminded?.book.record(reminded.reminder, "shared");
           return;
         }
         // The copies name who read it, so the DM's line keeps no list of who saw it (docs/design/design-v1-per-player-vision.md 6.5).
-        const dmLine = write(entry.data ? { ...entry, data: listsStripped(entry.data) } : entry, u.dmIndex, cutLine);
+        const dmLine = write(stored.data ? { ...stored, data: listsStripped(stored.data) } : stored, u.dmIndex, cutLine);
         const lines = [dmLine];
         const readers: string[] = [];
         if (reach.audience === "party") {

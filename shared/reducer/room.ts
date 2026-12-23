@@ -1,5 +1,6 @@
 import { keys } from "../keys.ts";
-import { discoversMap, playerLimitsOps } from "../migrate.ts";
+import { discoversMap, hpSources, playerLimitsOps } from "../migrate.ts";
+import { sourcePruned } from "../project.ts";
 import type { Encounter, GridShape, MemberId, PathStop, RoomSettings, RoomState, Scene, TurnStart } from "../model.ts";
 import type { OpOf } from "../protocol.ts";
 import { autoWallsOf } from "../rules/autoWalls.ts";
@@ -146,8 +147,11 @@ export function sysShare(tx: Tx, op: OpOf<"sys.share">): void {
  * open. A journal page private to it becomes the DM's (wave 5), and it
  * leaves the lists of who may move any token and who may draw. Its log
  * entries stay, as the record of what happened, and one more says it was
- * removed. Each collection is walked in id order, so a replay touches the
- * same keys in the same order.
+ * removed. From change format 72 a kept HP line's source loses the
+ * removed member's view and the creatures only it named, so the line stays
+ * within the smaller roster's bound (sourcePruned, D-261222-276). Each
+ * collection is walked in id order, so a replay touches the same keys in
+ * the same order.
  */
 export function sysMemberRemove(tx: Tx, op: OpOf<"sys.memberRemove">): void {
   if (!ownEntry(tx.state.members, op.memberId)) throw gone("member");
@@ -179,6 +183,13 @@ export function sysMemberRemove(tx: Tx, op: OpOf<"sys.memberRemove">): void {
   if (Array.isArray(draw) && draw.includes(op.memberId)) {
     const meta = tx.state.meta;
     tx.write(keys.meta, { ...meta, settings: { ...meta.settings, playersDraw: draw.filter((m) => m !== op.memberId) } });
+  }
+  if (hpSources(tx.env.opVersion)) {
+    for (const line of tx.state.log) {
+      if (line.parts?.source === undefined || !Object.hasOwn(line.parts.source, op.memberId)) continue;
+      const pruned = sourcePruned(line, (key) => key !== op.memberId);
+      if (pruned) tx.write(keys.log(line.id), pruned);
+    }
   }
   tx.remove(keys.member(op.memberId));
   tx.addEvent({ type: "member", memberId: op.memberId, action: "remove" });

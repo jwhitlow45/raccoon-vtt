@@ -1,8 +1,8 @@
-import { classChangesWriteLines, clockTicks, combatUses, healRevivesDead, playerLimitsOps, reviveToOne, usesStamped } from "../migrate.ts";
+import { classChangesWriteLines, clockTicks, combatUses, healRevivesDead, hpSources, playerLimitsOps, reviveToOne, usesStamped } from "../migrate.ts";
 import { CLOCK_TOO_FAR, clockNow } from "../calendar.ts";
 import { HIDDEN_EFFECTS_FULL, LIMITS } from "../limits.ts";
-import type { Effect, EffectEnds, RoomState } from "../model.ts";
-import { heldClock } from "../project.ts";
+import type { Effect, EffectEnds, HpSource, RoomState, SourceRef } from "../model.ts";
+import { citedSource, heldClock, recordableRef } from "../project.ts";
 import { MAX_EFFECTS, type Op, type OpOf, type OutcomeDamage, type TurnDurationInput } from "../protocol.ts";
 import { SPAN_CLOCK_UNSHARED, SPAN_NEEDS_CLOCK, endsDue, resolveDuration } from "../rules/durations.ts";
 import { ownEntry } from "../records.ts";
@@ -31,9 +31,43 @@ import { creatureRef } from "./rolls.ts";
 import { damageDefenses } from "../rules/damageDefenses.ts";
 import { dealtTypes, rowDamage } from "../rules/typedDamage.ts";
 
-/** Save choices come only from the DM's outcome, never from a player's HP change. */
-export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDamage, "parts">): void {
+/**
+ * Where an HP change came from (docs/design/design-v1-damage-source.md 3.3),
+ * from change format 72: who applied it and whether they were a DM, and for
+ * damage or healing that cites a roll what its lines named as the citer
+ * read them (citedSource), or a group save's acting creature (`origin`).
+ * Temporary HP and Set name only who applied it. Anything recorded marks it
+ * `rolled`, but an acting creature, which is no roll. Nothing recorded
+ * leaves who applied it, and the change applies all the same
+ * (D-261222-190).
+ */
+function hpSourceOf(tx: Tx, op: OpOf<"actor.hp">, origin: SourceRef | undefined): HpSource | undefined {
+  if (!hpSources(tx.env.opVersion)) return undefined;
+  const source: HpSource = { by: tx.actor.memberId };
+  if (tx.actor.role === "dm") source.dm = true;
+  if (op.change.kind !== "damage" && op.change.kind !== "heal") return source;
+  if (origin !== undefined) {
+    if (recordableRef(tx.state, origin)) source.creatures = [origin];
+    return source;
+  }
+  if (op.roll === undefined) return source;
+  const cited = citedSource(tx.state, tx.actor, op.roll, tx.env.opVersion);
+  if (cited.creatures.length === 0 && cited.roller === undefined) return source;
+  source.rolled = true;
+  if (cited.roller !== undefined) source.roller = cited.roller;
+  if (cited.creatures.length > 0) source.creatures = cited.creatures;
+  return source;
+}
+
+/**
+ * Save choices come only from the DM's outcome, never from a player's HP
+ * change. `origin` is a group save's acting creature, which its HP lines
+ * name as their source.
+ */
+export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDamage, "parts">, origin?: SourceRef): void {
   const resolved = tx.resolveActor(op.target);
+  const source = hpSourceOf(tx, op, origin);
+  const sourced = source ? { source } : {};
   const settings = tx.state.meta.settings;
   const revivesDead = healRevivesDead(settings, tx.env.opVersion);
   let c = op.change;
@@ -47,7 +81,7 @@ export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDama
     if (dealt.amount === 0 && resolved.actor.life !== "dead") {
       const beforeDefenses = rowDamage(c.parts, result, { ...options, row: { ...options.row, defenses: [] } });
       // A missing line would reveal a hidden defense. A save that prevents the hit still writes nothing.
-      if (beforeDefenses.amount >= 1) tx.addActorEvents(resolved, [{ type: "hp", change: "damage", amount: 0, label: hpLabel(resolved.actor), left: { ...resolved.actor.hp }, ...(c.crit ? { crit: true } : {}) }]);
+      if (beforeDefenses.amount >= 1) tx.addActorEvents(resolved, [{ type: "hp", change: "damage", amount: 0, label: hpLabel(resolved.actor), left: { ...resolved.actor.hp }, ...(c.crit ? { crit: true } : {}), ...sourced }]);
     }
     c = { ...c, amount: Math.min(100_000, dealt.amount), types: dealtTypes(c.parts, dealt.byPart) };
   }
@@ -68,7 +102,7 @@ export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDama
   const left = { ...r.actor.hp };
   const revert = hpRevertOf(resolved.actor, r.actor, tx.state.encounter?.entries ?? []);
   tx.addActorEvents(resolved, r.events.map((e) => {
-    if (e.type === "hp") return { ...e, left, revert };
+    if (e.type === "hp") return { ...e, left, revert, ...sourced };
     if ((e.type === "deathSave" || (e.type === "concentration" && !e.ended)) && c.kind === "damage" && c.parts !== undefined) return { ...e, exact: true as const };
     return e;
   }));

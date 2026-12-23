@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import type { RoomState, Viewer } from "../model.ts";
 import { hash128, stableStringify } from "../project.ts";
 import { opSchema, type Op, type RestoreEntry } from "../protocol.ts";
+import { HP_SOURCE_OP_VERSION } from "../migrate.ts";
 import { applyOp } from "../reducer.ts";
 import { AT, DM, P1, actor, character, chance, int, pick, rng, room, token } from "../testutil.ts";
 
@@ -161,7 +162,7 @@ describe("stored ops of change formats 65 to 67 replay to what they made (usesSt
     for (const v of VERSIONS) assert.deepEqual(runs.map((c) => runHash(c, v)), pinned[String(v)], `at ${v}`);
   });
 
-  test("live, the same ops on the room as format 67 left it move the use stamp of every rest and every use that changed a character", () => {
+  test("from format 68, the same ops on the room as format 67 left it move the use stamp of every rest and every use that changed a character", () => {
     // Each op reads the room its stored run left before it, so one op's change never moves what the next is asked on.
     let differs = 0;
     let stamped = 0;
@@ -171,7 +172,8 @@ describe("stored ops of change formats 65 to 67 replay to what they made (usesSt
       for (const s of c.ops) {
         total++;
         const old = resultHash(state, s, 67);
-        const live = resultHash(state, s, undefined);
+        // The newest format before HP lines record their source (change format 72), which the stamp never reads.
+        const live = resultHash(state, s, HP_SOURCE_OP_VERSION - 1);
         if (live.hash !== old.hash) {
           differs++;
           if (["bree", "thorn"].some((id) => (live.state.characters[id]?.useRev ?? 0) !== (state.characters[id]?.useRev ?? 0))) stamped++;

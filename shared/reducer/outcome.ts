@@ -4,7 +4,8 @@ import { ASK_CLOSED } from "../permissions.ts";
 import { closeCast } from "./casts.ts";
 import { settleTrapOutcome } from "./traps.ts";
 import { settleFallOutcome } from "./falls.ts";
-import { combatUses } from "../migrate.ts";
+import { combatUses, hpSources } from "../migrate.ts";
+import type { SourceRef } from "../model.ts";
 import { Refuse, invalid, type Tx } from "./tx.ts";
 import { actorUse, addUseLine } from "./uses.ts";
 import { prepareSaveOutcome, writeSaveOutcome } from "./saveOutcomes.ts";
@@ -28,6 +29,7 @@ export const NO_RESISTANCE_LEFT = "it has no Legendary Resistance left";
  */
 export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
   const tracked = prepareSaveOutcome(tx, op);
+  const origin = originOf(tx, op);
   if (tracksSaveOutcomes(tx.env.opVersion) && op.recharge !== undefined) {
     if (tx.actor.role !== "dm") throw new Refuse("forbidden", "only the DM can apply a save recharge");
     if (!saveRechargeSpendSchema.safeParse(op.recharge).success) throw invalid("the save recharge is invalid");
@@ -60,9 +62,23 @@ export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
       }
     }
     for (const effectId of item.remove ?? []) effectRemove(tx, { t: "actor.effect.remove", target: item.target, effectId });
-    if (item.amount !== undefined) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.amount, ...(item.types ? { types: item.types } : {}) } });
-    if (item.damage) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.damage.parts.reduce((sum, part) => sum + part.amount, 0), parts: item.damage.parts } }, item.damage);
+    if (item.amount !== undefined) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.amount, ...(item.types ? { types: item.types } : {}) } }, undefined, origin);
+    if (item.damage) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.damage.parts.reduce((sum, part) => sum + part.amount, 0), parts: item.damage.parts } }, item.damage, origin);
     for (const effect of item.effects ?? []) effectAdd(tx, { t: "actor.effect.add", target: item.target, effect });
   }
   if (tracked) writeSaveOutcome(tx, op.page!.id, tracked);
+}
+
+/**
+ * The creature acting in a group save, which its HP lines name as their
+ * source (docs/design/design-v1-damage-source.md 3.3, D-261222-188): the
+ * outcome's `origin` as sent while it resolves, else the caster of the
+ * player's ask it resolves while that token exists, read before the ask
+ * closes. Traps, falls and areas with no caster name none.
+ */
+function originOf(tx: Tx, op: OpOf<"actor.outcome">): SourceRef | undefined {
+  if (!hpSources(tx.env.opVersion)) return undefined;
+  if (op.origin !== undefined) return tx.tryResolveActor(op.origin) ? op.origin : undefined;
+  const ask = op.cast === undefined ? undefined : ownEntry(tx.state.casts, op.cast);
+  return ask && ownEntry(tx.state.tokens, ask.caster) ? { tokenId: ask.caster } : undefined;
 }

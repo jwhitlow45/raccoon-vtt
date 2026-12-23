@@ -52,13 +52,13 @@ describe("HP changes in the log", () => {
     // The goblin shows only a label to players.
     for (const viewer of [P1, P2]) {
       const lines = seen(viewer);
-      assert.deepEqual(lines[0], { type: "hp", change: "damage", tokenId: "gob", seen: true, label: "Bloodied" });
+      assert.deepEqual(lines[0], { type: "hp", change: "damage", tokenId: "gob", seen: true, label: "Bloodied", source: { by: "dm1", dm: true } });
       assert.ok(lines.every((d) => !("revert" in d) && !("of" in d)), "what a change replaced is the DM's");
     }
     // Thorn's owner sees the numbers, and the party does too while the room lets it.
-    assert.deepEqual(seen(P1)[1], { type: "hp", change: "damage", characterId: "c1", amount: 5, left: { cur: 15, max: 20, temp: 0 }, label: "Healthy" });
+    assert.deepEqual(seen(P1)[1], { type: "hp", change: "damage", characterId: "c1", amount: 5, left: { cur: 15, max: 20, temp: 0 }, label: "Healthy", source: { by: "dm1", dm: true } });
     state.meta.settings.pcHpVisibleToParty = false;
-    assert.deepEqual(seen(P2)[1], { type: "hp", change: "damage", characterId: "c1", label: "Healthy" });
+    assert.deepEqual(seen(P2)[1], { type: "hp", change: "damage", characterId: "c1", label: "Healthy", source: { by: "dm1", dm: true } });
     assert.deepEqual(projectState(state, DM, { sceneId: "s1" }).log.slice(-2).map((e) => e.data), [gob, pc]);
   });
 });

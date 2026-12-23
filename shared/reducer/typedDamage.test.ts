@@ -29,6 +29,21 @@ function fixture(overrides: Partial<Actor> = {}): RoomState {
   return state;
 }
 
+/**
+ * The room without where its HP changes came from, which change format 72 records (docs/design/design-v1-damage-source.md)
+ * and the typed damage rules never read, so an old op and a live one compare on what those rules wrote.
+ */
+function unsourced(state: RoomState): RoomState {
+  return {
+    ...state,
+    log: state.log.map((line) => {
+      if (line.data?.type !== "hp" || line.data.source === undefined) return line;
+      const { source: _source, ...data } = line.data;
+      return { ...line, data };
+    }),
+  };
+}
+
 function applied(state = fixture(), op = hit(), opVersion?: number) {
   const result = applyOp(state, op, P1, { ...env(1), ...(opVersion === undefined ? {} : { opVersion }) });
   assert.ok(result.ok, result.ok ? "" : result.message);
@@ -126,7 +141,7 @@ describe("FL-3 typed damage on the server", () => {
     const plain: OpOf<"actor.hp"> = { t: "actor.hp", target: { tokenId: "target" }, change: { kind: "damage", amount: 10 } };
     const old = applied(concentrating, plain, 30);
     const current = applied(concentrating, plain);
-    assert.deepEqual(current, old, "stored untyped ops keep their behavior");
+    assert.deepEqual({ ...current, state: unsourced(current.state) }, { ...old, state: unsourced(old.state) }, "stored untyped ops keep their behavior");
     assert.equal(projectState(current.state, P1, { sceneId: "s1" }).log.filter((line) => line.data?.type === "concentration").length, 1);
     const ended = applied(concentrating, hit(100, [{ amount: 100, type: "cold" }]));
     const ending = projectState(ended.state, P1, { sceneId: "s1" }).log.find((line) => line.data?.type === "concentration");
@@ -276,7 +291,7 @@ describe("FL-3 typed damage on the server", () => {
       const old = applyOp(before, op, DM, { ...env(1), opVersion: 30 });
       const current = applyOp(before, op, DM, env(1));
       assert.ok(old.ok && current.ok);
-      assert.deepEqual(current.state, old.state, "damage without parts, manual and rolled death saves keep their behavior");
+      assert.deepEqual(unsourced(current.state), unsourced(old.state), "damage without parts, manual and rolled death saves keep their behavior");
       const saves = projectState(current.state, P1, { sceneId: "s1" }).log.filter((line) => line.data?.type === "deathSave");
       assert.equal(saves.length, 1);
       assert.ok(saves[0]!.data?.type === "deathSave");
@@ -342,7 +357,8 @@ describe("FL-3 typed damage on the server", () => {
   test("plain amounts and recorded type tags stay final amounts in both old and live ops", () => {
     const old: OpOf<"actor.hp"> = { t: "actor.hp", target: { tokenId: "target" }, change: { kind: "damage", amount: 10, types: ["fire"] } };
     assert.equal(migrateOp(old, 30), old);
-    assert.deepEqual(applied(fixture(), old, 30), applied(fixture(), old));
+    const [stored, live] = [applied(fixture(), old, 30), applied(fixture(), old)];
+    assert.deepEqual({ ...live, state: unsourced(live.state) }, { ...stored, state: unsourced(stored.state) });
     assert.equal(applied(fixture(), old).actor.hp.cur, 43);
   });
 

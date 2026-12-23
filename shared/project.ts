@@ -1,6 +1,6 @@
 import { chunkKey, compareLogIds, doorChunk, holderChunkKey, holderTileKey, keys, parseKey, partsKey, readEntity, sightOf, tileKey, viewMapsOf, wallChunk, writeEntity, type EntityKey, type SightMap } from "./keys.ts";
 import { projectCorrection } from "./undoCorrection.ts";
-import type { SeatView } from "./limits.ts";
+import { fitsIdBytes, SOURCE_MORE_MOST, type SeatView } from "./limits.ts";
 import {
   CHUNK_CELLS,
   FOG_SUBCELLS,
@@ -25,6 +25,7 @@ import {
   type FogTile,
   type FreeWall,
   type ClockLogEvent,
+  type HpSource,
   type CompanionBlock,
   type Handout,
   type HandoutDoc,
@@ -49,6 +50,7 @@ import {
   type SavedEncounter,
   type Scene,
   type SceneFloor,
+  type SourceRef,
   type SightHolders,
   type SightTile,
   type SrdImage,
@@ -743,6 +745,14 @@ type Ctx = {
    * and replay so.
    */
   storedCompanion?: true;
+  /**
+   * A line's readers fixed as its op ends (lineReader): an HP line's source
+   * still holds every creature its writer recorded, so each reader's view is
+   * their first two in sight of all of them (sourceView).
+   */
+  settling?: true;
+  /** The tokens that play each character, by its id, worked out when first asked (sourceInSight). */
+  played?: Map<string, Token[]>;
 };
 
 function ctxOf(state: RoomState, viewer: Viewer, opts: ProjectOpts, held = true): Ctx {
@@ -4082,9 +4092,18 @@ const ANY_PLAYER: Viewer = { memberId: "", role: "player" };
  *   they read it then.
  * - "dm" when none does.
  *
+ * An HP line's source is read only once the reach is chosen, and never
+ * chooses it (docs/design/design-v1-damage-source.md S7). `data` is then the
+ * event as it is stored: a shared line's source the DM's pair and every
+ * reader's own view (settleSource), and the DM's line of a party or DM line
+ * the DM's view alone (dmSource).
+ *
  * A chat line reaches all. A whisper is its parties' (whisperParties).
  */
-export type LineReach = { audience: "shared"; parts?: LineParts } | { audience: "party"; views: [string, LogEvent, LineParts?][] } | { audience: "dm" };
+export type LineReach =
+  | { audience: "shared"; parts?: LineParts; data?: LogEvent }
+  | { audience: "party"; views: [string, LogEvent, LineParts?][]; data?: LogEvent }
+  | { audience: "dm"; data?: LogEvent };
 
 type Read = { id: string; ctx: Ctx; view: LogEvent | null };
 
@@ -4107,7 +4126,7 @@ export function lineReader(state: RoomState, opVersion?: number): (entry: Pick<L
   // line as members do.
   const held = clipsByHeldWalls(opVersion);
   const storedCompanion = companionByCopy(opVersion) ? {} : { storedCompanion: true as const };
-  const ctxOfReader = (viewer: Viewer): Ctx => ({ ...ctxOf(state, viewer, { sceneId: null }, held), member: true, ...storedCompanion });
+  const ctxOfReader = (viewer: Viewer): Ctx => ({ ...ctxOf(state, viewer, { sceneId: null }, held), member: true, settling: true, ...storedCompanion });
   const players = Object.values(state.members)
     .filter((m) => m.kind === "player")
     .map((m) => m.id)
@@ -4124,13 +4143,252 @@ export function lineReader(state: RoomState, opVersion?: number): (entry: Pick<L
     const reads = players.map(read);
     const readers = reads.filter((r) => r.view !== null);
     const anyone = read(anyPlayer);
+    const sourced = data.type === "hp" && data.source !== undefined ? data : null;
     // A line holding a list of who saw it is a party line, whose copies each hold their reader's view (6.5).
     if (anyone.view === null || readers.length < players.length || holdsLists(data)) {
-      return readers.length === 0 ? { audience: "dm" } : { audience: "party", views: readers.map((r) => [r.id, r.view!]) };
+      const dmLine = sourced ? { data: { ...sourced, source: dmSource(sourced.source!) } } : {};
+      return readers.length === 0 ? { audience: "dm", ...dmLine } : { audience: "party", views: readers.map((r) => [r.id, r.view!]), ...dmLine };
     }
     const parts = partsOf(data, anyone, reads);
-    return parts ? { audience: "shared", parts } : { audience: "shared" };
+    if (!sourced) return parts ? { audience: "shared", parts } : { audience: "shared" };
+    const settled = settleSource(sourced, anyone, reads);
+    const withViews = settled.views ? { ...parts, source: settled.views } : parts;
+    return withViews ? { audience: "shared", parts: withViews, data: settled.data } : { audience: "shared", data: settled.data };
   };
+}
+
+/** A creature a source names, as one key: a token's and a character's ids never meet. */
+function refKey(ref: SourceRef): string {
+  return "tokenId" in ref ? `t:${ref.tokenId}` : `c:${ref.characterId}`;
+}
+
+/**
+ * The DM's view of a recorded source (D-261222-272): its first two
+ * creatures, the count of the rest at most SOURCE_MORE_MOST, and `rolled`
+ * and `roller` as recorded.
+ */
+function dmSource(source: HpSource): HpSource {
+  const all = source.creatures ?? [];
+  const out: HpSource = { by: source.by };
+  if (source.dm) out.dm = true;
+  if (source.rolled) out.rolled = true;
+  if (source.roller !== undefined) out.roller = source.roller;
+  if (all.length > 0) out.creatures = all.slice(0, 2);
+  if (all.length > 2) out.more = Math.min(SOURCE_MORE_MOST, all.length - 2);
+  return out;
+}
+
+/**
+ * A shared HP line's source as it is stored (docs/design/design-v1-damage-source.md
+ * 3.4), from each player's and any player's view of every creature its
+ * writer recorded (their first two in sight as the op ends). When every
+ * view is the first two recorded, those two alone. Otherwise the first two
+ * and every view, each creature once, in the order recorded, so the first
+ * two stay the DM's and no reader's two are cut by another's sight
+ * (D-261222-274), with `views` the indices of any player's view under `""`
+ * and of each player's whose differ from it (D-261222-271).
+ */
+function settleSource(data: Extract<LogEvent, { type: "hp" }>, anyone: Read, reads: readonly Read[]): { data: LogEvent; views?: Record<string, number[]> } {
+  const source = data.source!;
+  const recorded = source.creatures ?? [];
+  const stored = dmSource(source);
+  const at = new Map(recorded.map((ref, i) => [refKey(ref), i]));
+  const viewOf = (r: Read): number[] => (r.view?.type === "hp" ? (r.view.source?.creatures ?? []) : []).map((ref) => at.get(refKey(ref))!);
+  const pair = recorded.length > 1 ? [0, 1] : recorded.length === 1 ? [0] : [];
+  const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const views = [anyone, ...reads].map(viewOf);
+  if (views.every((v) => same(v, pair))) return { data: { ...data, source: stored } };
+  const order = [...new Set([...pair, ...views.flat()])].sort((a, b) => a - b);
+  const index = new Map(order.map((old, i) => [old, i]));
+  const indices = (view: readonly number[]) => view.map((i) => index.get(i)!);
+  const any = indices(views[0]!);
+  const entries: [string, number[]][] = [["", any]];
+  reads.forEach((r, k) => {
+    const own = indices(views[k + 1]!);
+    if (!same(own, any)) entries.push([r.id, own]);
+  });
+  return { data: { ...data, source: { ...stored, creatures: order.map((i) => recorded[i]!) } }, views: Object.fromEntries(entries) };
+}
+
+/**
+ * Whether a player may name a creature an HP line's source records
+ * (docs/design/design-v1-damage-source.md S3): a token while it is visible to
+ * them, and a character recorded without a token while they own it or one
+ * of its tokens is visible to them.
+ */
+function sourceInSight(ctx: Ctx, ref: SourceRef): boolean {
+  if ("tokenId" in ref) {
+    const token = ownEntry(ctx.state.tokens, ref.tokenId);
+    return token !== undefined && tokenVisibleTo(ctx, token);
+  }
+  const character = ownEntry(ctx.state.characters, ref.characterId);
+  if (!character) return false;
+  return ownsCharacter(ctx.viewer, character) || playedBy(ctx, character.id).some((token) => tokenVisibleTo(ctx, token));
+}
+
+/** The tokens that play a character, from the context's map of them, built on first use. */
+function playedBy(ctx: Ctx, characterId: string): readonly Token[] {
+  if (!ctx.played) {
+    const played = new Map<string, Token[]>();
+    for (const token of Object.values(ctx.state.tokens)) {
+      if (!("ref" in token.actor)) continue;
+      const list = played.get(token.actor.ref);
+      if (list) list.push(token);
+      else played.set(token.actor.ref, [token]);
+    }
+    ctx.played = played;
+  }
+  return ctx.played.get(characterId) ?? [];
+}
+
+/**
+ * A player's view of an HP line's source (docs/design/design-v1-damage-source.md
+ * S1 to S6): who applied it and the roller as stored, at most two of the
+ * candidates the line keeps for them that they may name, and `rolled` only
+ * with one of those or the roller. Never `more`. As the op ends the
+ * candidates are every creature recorded, so their two are the first two in
+ * their sight then. Read later they are the stored creatures their entry,
+ * or any player's, points at (withinParts), else the stored first two, each
+ * kept while it is still in their sight. A line read as written keeps the
+ * candidates whole.
+ */
+function sourceView(ctx: Ctx, source: HpSource): HpSource {
+  const all = source.creatures ?? [];
+  const candidates = ctx.settling ? all : all.slice(0, 2);
+  const creatures: SourceRef[] = [];
+  for (const ref of candidates) {
+    if (creatures.length === 2) break;
+    if (ctx.written || sourceInSight(ctx, ref)) creatures.push(ref);
+  }
+  const out: HpSource = { by: source.by };
+  if (source.dm) out.dm = true;
+  if (source.rolled && (creatures.length > 0 || source.roller !== undefined)) out.rolled = true;
+  if (source.roller !== undefined) out.roller = source.roller;
+  if (creatures.length > 0) out.creatures = creatures;
+  return out;
+}
+
+/** The stored creatures a shared line's source keeps for a player (sourceView): their entry's, else any player's. */
+function sourceCandidates(source: HpSource, views: Record<string, number[]>, memberId: string): SourceRef[] {
+  const all = source.creatures ?? [];
+  const at = (Object.hasOwn(views, memberId) ? views[memberId] : Object.hasOwn(views, "") ? views[""] : undefined) ?? [];
+  return at.flatMap((i) => {
+    const ref = all[i];
+    return ref === undefined ? [] : [ref];
+  });
+}
+
+/**
+ * The creatures an HP change that cites the roll whose first line is
+ * `rollId` records (docs/design/design-v1-damage-source.md 3.3), and its
+ * roller: every creature a roll of the lines the citer read names by its
+ * fields, that exists now and whose id fits ID_BYTES (D-261222-275), once,
+ * in the lines' order and then the rolls', and the roller when those lines
+ * hold an open roll that names no creature. A DM reads the stored lines:
+ * the cited line and every line of its batch, copies left out. A player
+ * reads only the lines they hold, each as they hold it under the op's
+ * version (projectLogEntryAt), and records only creatures they may name
+ * (sourceInSight). A gone line, or one the citer cannot read, records
+ * nothing, and someone else's secret roll reads as the bare line.
+ */
+export function citedSource(state: RoomState, viewer: Viewer, rollId: string, opVersion: number | undefined): { creatures: SourceRef[]; roller?: string } {
+  const ctx = viewer.role === "dm" ? null : ctxForOp(state, viewer, { sceneId: null }, { opVersion });
+  const read = (line: LogEntry): Extract<LogEvent, { type: "dice" }> | null => {
+    if (!ctx) return line.copyOf === undefined && line.data?.type === "dice" ? line.data : null;
+    const held = projectLogEntryCtx(ctx, line);
+    return held?.data?.type === "dice" ? held.data : null;
+  };
+  const stored = readEntity(state, keys.log(rollId)) as LogEntry | null;
+  const cited = stored ? read(stored) : null;
+  if (!stored || !cited) return { creatures: [] };
+  const lines: Extract<LogEvent, { type: "dice" }>[] = [];
+  if (cited.batch === undefined) lines.push(cited);
+  else {
+    for (const line of state.log) {
+      if (line.data?.type !== "dice" || line.data.by !== cited.by || line.data.batch !== cited.batch) continue;
+      const held = line === stored ? cited : read(line);
+      if (held && held.by === cited.by && held.batch === cited.batch) lines.push(held);
+    }
+  }
+  const creatures: SourceRef[] = [];
+  const seen = new Set<string>();
+  let roller: string | undefined;
+  for (const line of lines) {
+    for (const roll of line.rolls) {
+      const ref: SourceRef | null = roll.tokenId !== undefined ? { tokenId: roll.tokenId } : roll.characterId !== undefined ? { characterId: roll.characterId } : null;
+      if (ref === null) {
+        if (line.to === "all") roller = line.by;
+        continue;
+      }
+      const key = refKey(ref);
+      if (seen.has(key)) continue;
+      const id = "tokenId" in ref ? ref.tokenId : ref.characterId;
+      const exists = "tokenId" in ref ? ownEntry(state.tokens, ref.tokenId) !== undefined : ownEntry(state.characters, ref.characterId) !== undefined;
+      if (!exists || !fitsIdBytes(id) || (ctx && !sourceInSight(ctx, ref))) continue;
+      seen.add(key);
+      creatures.push(ref);
+    }
+  }
+  return roller === undefined ? { creatures } : { creatures, roller };
+}
+
+/**
+ * The creature an HP change's source names as acting, a group save's
+ * origin, when it exists and its id fits ID_BYTES (D-261222-275), else
+ * none.
+ */
+export function recordableRef(state: RoomState, ref: SourceRef): boolean {
+  const id = "tokenId" in ref ? ref.tokenId : ref.characterId;
+  const exists = "tokenId" in ref ? ownEntry(state.tokens, ref.tokenId) !== undefined : ownEntry(state.characters, ref.characterId) !== undefined;
+  return exists && fitsIdBytes(id);
+}
+
+/**
+ * A kept shared line's source by reader with only the entries `keeps`
+ * keeps, `""` always among them, and its stored creatures cut to the DM's
+ * pair and those a kept entry points at, in their order, the indices
+ * renumbered (docs/design/design-v1-damage-source.md 3.4 and 3.6,
+ * D-261222-276). What every remaining reader and the DM read is unchanged.
+ * Null when the line has nothing to drop.
+ */
+export function sourcePruned(line: LogEntry, keeps: (memberId: string) => boolean): LogEntry | null {
+  const data = line.data;
+  const views = line.parts?.source;
+  if (data?.type !== "hp" || data.source === undefined || views === undefined) return null;
+  const all = data.source.creatures ?? [];
+  const kept = Object.entries(views).filter(([key]) => key === "" || keeps(key));
+  const used = new Set<number>();
+  for (let i = 0; i < Math.min(2, all.length); i++) used.add(i);
+  for (const [, at] of kept) for (const i of at) if (Number.isInteger(i) && i >= 0 && i < all.length) used.add(i);
+  if (kept.length === Object.keys(views).length && used.size === all.length) return null;
+  const order = [...used].sort((a, b) => a - b);
+  const index = new Map(order.map((old, i) => [old, i]));
+  const source: HpSource = { ...data.source };
+  if (order.length > 0) source.creatures = order.map((i) => all[i]!);
+  else delete source.creatures;
+  const entries = kept.map(([key, at]): [string, number[]] => [key, at.flatMap((i) => (index.has(i) ? [index.get(i)!] : []))]);
+  return { ...line, data: { ...data, source }, parts: { ...line.parts, source: Object.fromEntries(entries) } };
+}
+
+/**
+ * A loaded room's kept HP lines within the roster's bound (D-261222-277):
+ * each line's source by reader without the entries of anyone no longer a
+ * member, and without the creatures only those pointed at (sourcePruned).
+ * An older build's removal keeps every line whole, so a room it changed may
+ * hold them. It reads nothing but the state, changes no reader's words and
+ * gives back the same state when nothing needs it, so a load runs it on the
+ * snapshot, after each replayed op stored before change format 72 and at
+ * the end, before any reserve is counted (server/rooms/persistence.ts).
+ */
+export function sourceNormalize(state: RoomState): RoomState {
+  let log: LogEntry[] | null = null;
+  state.log.forEach((line, i) => {
+    const pruned = sourcePruned(line, (key) => ownEntry(state.members, key) !== undefined);
+    if (!pruned) return;
+    log ??= [...state.log];
+    log[i] = pruned;
+  });
+  return log ? { ...state, log } : state;
 }
 
 /**
@@ -4187,6 +4445,12 @@ function withinParts(data: LogEvent, parts: LineParts, memberId: string): LogEve
         delete out.left;
       }
       if (lacks(parts.label)) delete out.label;
+      // Only the reader's candidates of the stored source, nothing else of its readers (sourceView).
+      if (out.type === "hp" && out.source !== undefined && parts.source !== undefined) {
+        const creatures = sourceCandidates(out.source, parts.source, memberId);
+        const { creatures: _all, ...rest } = out.source;
+        out.source = creatures.length > 0 ? { ...rest, creatures } : rest;
+      }
       return out;
     }
     case "concentration": {
@@ -4279,6 +4543,7 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false): LogEvent | nul
       if (data.seen) out.seen = true;
       if (data.crit !== undefined) out.crit = data.crit;
       if (data.back) out.back = true;
+      if (data.source !== undefined) out.source = sourceView(ctx, data.source);
       if (access !== "none" && data.label !== undefined) out.label = data.label;
       if (access === "exact") {
         if (data.amount !== undefined) out.amount = data.amount;
@@ -4554,6 +4819,19 @@ export function projectArchivedLog(state: RoomState, lines: readonly LogEntry[],
  */
 export function projectLogEntry(state: RoomState, line: LogEntry, viewer: Viewer, opts: ProjectOpts): LogEntry | null {
   return projectLogEntryCtx(ctxOf(state, viewer, opts), line);
+}
+
+/**
+ * One log line as `viewer` held it under the op `opVersion` names
+ * (D-261222-263): by that version's walls and companion rules, as
+ * lineReader reads, so a later projection rule never changes what a stored
+ * op recorded. That holds only while every later rule that changes how a
+ * player sees a dice line is gated on the op's version, as lineReader
+ * already requires. An HP change's citation reads a player's roll lines so
+ * (citedSource).
+ */
+export function projectLogEntryAt(state: RoomState, line: LogEntry, viewer: Viewer, opVersion: number | undefined): LogEntry | null {
+  return projectLogEntryCtx(ctxForOp(state, viewer, { sceneId: null }, { opVersion }), line);
 }
 
 /**
@@ -5579,6 +5857,12 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
       encounterTouched = true;
     }
   }
+  // A character an HP line's source names reaches a player through any of its tokens in their sight (sourceInSight).
+  const playing = new Set<string>();
+  for (const id of tokenIds) {
+    const token = ownEntry(state.tokens, id);
+    if (token && "ref" in token.actor) playing.add(token.actor.ref);
+  }
   for (const entry of state.log) {
     const data = entry.data;
     if (!data) continue;
@@ -5590,7 +5874,9 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
     const refsTemplate = data.type === "area" && templateIds.has(data.templateId);
     // A dice line names a creature in each roll (docs/design/design-v1-dice.md 5.2).
     const refsRoll = data.type === "dice" && data.rolls.some((r) => (r.tokenId !== undefined && tokenIds.has(r.tokenId)) || (r.characterId !== undefined && characterIds.has(r.characterId)));
-    if (refsToken || refsCharacter || refsHandout || refsEncounter || refsTemplate || refsRoll) add(keys.log(entry.id));
+    // An HP line's source names its creatures, every one an entry of its readers can point at (docs/design/design-v1-damage-source.md 3.4).
+    const refsSource = data.type === "hp" && data.source?.creatures?.some((ref) => ("tokenId" in ref ? tokenIds.has(ref.tokenId) : characterIds.has(ref.characterId) || playing.has(ref.characterId))) === true;
+    if (refsToken || refsCharacter || refsHandout || refsEncounter || refsTemplate || refsRoll || refsSource) add(keys.log(entry.id));
   }
   // A DM's trap or fall card names a creature away by its token (`away`), so the token's write projects the card again.
   for (const id of tokenIds) for (const key of cardsNaming(state, id)) add(key);

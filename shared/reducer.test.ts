@@ -600,7 +600,7 @@ describe("actors", () => {
     const inline = r.state.tokens.gob1!.actor;
     assert.ok("inline" in inline && inline.inline.hp.cur === 3);
     const { revert, ...line } = r.log[0]!.data as Extract<LogEvent, { type: "hp" }>;
-    assert.deepEqual(line, { type: "hp", tokenId: "gob1", change: "damage", amount: 4, label: "Bloodied", left: { cur: 3, max: 7, temp: 0 } });
+    assert.deepEqual(line, { type: "hp", tokenId: "gob1", change: "damage", amount: 4, label: "Bloodied", left: { cur: 3, max: 7, temp: 0 }, source: { by: "dm1", dm: true } });
     assert.deepEqual([revert?.before.hp.cur, revert?.after.hp.cur], [7, 3], "the line keeps what the change replaced");
     const viaToken = applyOp(fresh(), { t: "actor.hp", target: { tokenId: "pc1" }, change: { kind: "damage", amount: 20 } }, DM, env(1));
     assert.ok(viaToken.ok);
@@ -1229,7 +1229,12 @@ describe("encounter", () => {
     assert.equal("seen" in stored.turn, true);
     assert.equal("seen" in stored.hp, true);
     assert.deepEqual(stored.stops, [true, true, true]);
-    assert.deepEqual(fight(4), live, "today's version marks as a live op does");
+    // Where the damage came from is recorded from change format 72 alone, which the marks do not read.
+    const unsourced = (f: ReturnType<typeof fight>) => {
+      const { source: _source, ...hp } = f.hp as Extract<LogEvent, { type: "hp" }>;
+      return { ...f, hp };
+    };
+    assert.deepEqual(unsourced(fight(4)), unsourced(live), "today's version marks as a live op does");
   });
 
   test("next skips the defeated and keeps at most 20 history steps", () => {

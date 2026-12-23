@@ -4,7 +4,7 @@ import type { DiceOp } from "#shared/dice/resolve.ts";
 import { FAR_TREATMENT } from "#shared/farLine.ts";
 import { keys, readEntity, type EntityKey } from "#shared/keys.ts";
 import { BOOKKEEPING_RESERVE, FAR, LIMITS, ROOM_FULL, serializedBytes } from "#shared/limits.ts";
-import type { Effect, EncounterSnapshot, RoomState, Token } from "#shared/model.ts";
+import type { Effect, EncounterSnapshot, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { Op, OpType } from "#shared/protocol.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
@@ -978,5 +978,92 @@ describe("taken past the line", () => {
     const create: Op = { t: "drawing.create", drawing: { id: "d-in", sceneId: "s1", kind: "line", points: [0, 0, 2, 2], style: { stroke: "#ff0000", width: 2, opacity: 1 }, ownerId: "p1", visibility: "all" } } as Op;
     const said = answers(state, [end, create], insideReserve);
     assert.deepEqual(said, ["encounter.next: taken", `drawing.create: quota: ${ROOM_FULL}`]);
+  });
+});
+
+/*
+ * Where an HP change came from (docs/design/design-v1-damage-source.md 3.7):
+ * a player's own change that cites a roll writes its source at its widths,
+ * so no stored byte of it lands in their stepped part, whatever the stored
+ * source holds past their copy, and it answers near the line as the same
+ * change typed by hand does.
+ */
+describe("an HP change that cites a roll (D-261222-261, D-261222-273)", () => {
+  /** A free roll as the server logs it, by `who`, and the id of its line P1 holds: a party line's copy has its own. */
+  const roll = (state: RoomState, who: Viewer, creatures: string[], seq: number): { state: RoomState; id: string } => {
+    const rolls = creatures.map((tokenId) => ({ formula: "1d6", creature: { tokenId } }));
+    const op = { t: "sys.dice", asked: { t: "dice.roll", tag: `tag-${seq}`, to: "all", rolls }, batch: `B${String(seq).padStart(15, "0")}`, results: rolls.map(() => ({ formula: "1d6", faces: [3], total: 3 })) } as unknown as Op;
+    const result = applyOp(state, op, who, env(seq));
+    assert.ok(result.ok, result.ok ? "" : result.message);
+    const held = result.log.find((l) => l.to?.[0] === "p1") ?? result.log[0]!;
+    return { state: result.state, id: held.id };
+  };
+  const hit = (target: string, amount: number, cited?: string): Op => ({ t: "actor.hp", target: { tokenId: target }, change: { kind: "damage", amount }, ...(cited ? { roll: cited } : {}) }) as Op;
+  /** The change cited and by hand, each P1's answer parked `offset` from the room's line. */
+  const nearTheLine = (state: RoomState, cited: Op, typed: Op, offset: number) => {
+    const twins = [structuredClone(state), structuredClone(state)];
+    parked(twins, "room", "s1", offset);
+    return [farAnswer(twins[0]!, cited, P1, 3_300_000).said, farAnswer(twins[1]!, typed, P1, 3_300_000).said];
+  };
+  const appliedBy = (state: RoomState, op: Op) => {
+    assert.ok(canApply(op, P1, state, DEPS).ok, `P1 may send ${op.t}`);
+    const result = applyOp(state, op, P1, env(3_200_000));
+    assert.ok(result.ok, result.ok ? "" : result.message);
+    return result.state;
+  };
+
+  test("citing a roll for a creature P1 sees and P2 does not moves P1's stepped parts by nothing, answers as by hand, and gives P2 the same copy", () => {
+    const state = table();
+    state.meta.settings = { ...state.meta.settings, playersApplyDamage: true };
+    state.tokens.owl = token("owl", { name: "Owl", x: 6, y: 2, visibility: "dm", ownerIds: ["p1"], actor: { inline: actor({ dmNotes: "" }) } });
+    state.tokens.gob = token("gob", { name: "Goblin", x: 7, y: 2, actor: { inline: actor({ hp: { cur: 50, max: 50, temp: 0 }, dmNotes: "" }) } });
+    const rolled = roll(state, P1, ["owl"], 3_100_000);
+    const cited = appliedBy(rolled.state, hit("gob", 4, rolled.id));
+    const typed = appliedBy(rolled.state, hit("gob", 4));
+    const line = cited.log.find((l) => l.data?.type === "hp")!;
+    assert.deepEqual(line.data?.type === "hp" ? line.data.source : null, { by: "p1", rolled: true, creatures: [{ tokenId: "owl" }] });
+    assert.deepEqual(strays(rolled.state, cited, [], true), []);
+    const p2 = (s: RoomState) => projectState(s, { memberId: "p2", role: "player" }, { sceneId: "s1" }).log;
+    assert.deepEqual(p2(cited), p2(typed), "P2 reads the same log either way");
+    // What the stepped part gives up (`sub`) is the stored line's bytes, which it holds too, so only the rest can differ.
+    const parts = (s: RoomState) => [...exactCopies(s, "p2")].filter(([key]) => key.startsWith("log:")).map(([key, part]) => [key, part.shown, part.hidden]);
+    assert.deepEqual(parts(cited), parts(typed), "P2's exact part alike");
+    for (const offset of [FAR.byteStep / 2, -BOOKKEEPING_RESERVE.room / 2, -FAR.byteStep]) {
+      const [a, b] = nearTheLine(rolled.state, hit("gob", 4, rolled.id), hit("gob", 4), offset);
+      assert.equal(a, b, `${offset} from the line`);
+    }
+  });
+
+  test("citing a roll for three creatures in P1's sight keeps the count the DM reads inside the source's width", () => {
+    const state = table();
+    state.meta.settings = { ...state.meta.settings, playersApplyDamage: true };
+    for (const id of ["g1", "g2", "g3"]) state.tokens[id] = token(id, { name: "Goblin", x: 6 + Number(id[1]), y: 2, actor: { inline: actor({ hp: { cur: 50, max: 50, temp: 0 }, dmNotes: "" }) } });
+    const rolled = roll(state, P1, ["g1", "g2", "g3"], 3_100_000);
+    const after = appliedBy(rolled.state, hit("g1", 4, rolled.id));
+    const line = after.log.find((l) => l.data?.type === "hp")!;
+    assert.equal(line.data?.type === "hp" ? line.data.source?.more : undefined, 1);
+    assert.deepEqual(strays(rolled.state, after, [], true), []);
+  });
+
+  test("citing a roll for a skeleton P1 sees only through the creature the change drops: the source stays inside its width, the answer is the hand's, and P1's copy names no one", () => {
+    const state = table();
+    delete state.tokens.pet;
+    state.scenes.s1 = { ...state.scenes.s1!, fogEnabled: true, vision: { on: true, light: "bright" } };
+    state.tokens.skel = token("skel", { name: "Skeleton", x: 8, y: 2, actor: { inline: actor({ dmNotes: "" }) } });
+    const rolled = roll(state, DM, ["skel"], 3_100_000);
+    assert.ok(projectState(rolled.state, P1, { sceneId: "s1" }).tokens.skel, "P1 sees the skeleton through the creature lent them");
+    const cited = appliedBy(rolled.state, hit("lent", 50, rolled.id));
+    const typed = appliedBy(rolled.state, hit("lent", 50));
+    assert.equal(projectState(cited, P1, { sceneId: "s1" }).tokens.skel, undefined, "and no longer once it falls");
+    const line = cited.log.find((l) => l.data?.type === "hp")!;
+    assert.deepEqual(line.data?.type === "hp" ? line.data.source : null, { by: "p1", rolled: true, creatures: [{ tokenId: "skel" }] });
+    const mine = projectState(cited, P1, { sceneId: "s1" }).log.find((l) => l.id === line.id);
+    assert.deepEqual(mine?.data?.type === "hp" ? mine.data.source : null, { by: "p1" }, "P1's copy reads who applied it");
+    assert.deepEqual(strays(rolled.state, cited, [], true), []);
+    assert.deepEqual(strays(rolled.state, typed, [], true), []);
+    for (const offset of [FAR.byteStep / 2, -BOOKKEEPING_RESERVE.room / 2, -FAR.byteStep]) {
+      const [a, b] = nearTheLine(rolled.state, hit("lent", 50, rolled.id), hit("lent", 50), offset);
+      assert.equal(a, b, `${offset} from the line`);
+    }
   });
 });
