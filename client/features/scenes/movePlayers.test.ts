@@ -247,6 +247,58 @@ describe("a move whose answer a snapshot lost (a reconnect, or the resync a co-D
   });
 });
 
+describe("who hears that the players came", () => {
+  const refused: Parameters<OnAnswer> = ["refused", refusal];
+  const lost: Parameters<OnAnswer> = ["unknown", undefined, "snapshot"];
+  for (const [what, end, there, on] of [
+    ["taken", ["taken"], true, null],
+    ["refused", refused, false, null],
+    ["lost, with the players there", lost, true, held("crypt", { crypt: "Crypt" })],
+    ["lost, with them elsewhere", lost, false, held("start", { start: "Battle mat", crypt: "Crypt" })],
+    ["too old to send", ["unknown", undefined, "expired"], false, held("crypt", { crypt: "Crypt" })],
+    ["never sent", null, false, null],
+  ] as const) {
+    test(`is told of the press before the move goes out, and once of a move ${what}`, () => {
+      for (const reveal of [false, true]) {
+        const actions = fakeActions(end === null ? [1] : []);
+        const heard: string[] = [];
+        const pressed = (sceneId: string) => {
+          heard.push(`${sceneId} pressed, ${actions.sent.length} sent`);
+          return (is: boolean) => void heard.push(is ? "there" : "not there");
+        };
+        movePlayers(actions, fogged, { ...room, confirmed: () => on, pressed }, { reveal });
+        if (end !== null) actions.sent[0]!.onAnswer!(...(end as Parameters<OnAnswer>));
+        // A reveal's lift ends the press, and says nothing of where the players are.
+        if (reveal && end !== null) actions.sent[1]!.onAnswer!("refused", refusal);
+        assert.deepEqual(heard, ["crypt pressed, 0 sent", there ? "there" : "not there"]);
+      }
+    });
+  }
+
+  test("is told nothing of a move that only asked", () => {
+    const pressed = () => assert.fail("no move went out");
+    assert.equal(movePlayers(fakeActions(), open, { ...room, pressed }).t, "ask");
+  });
+
+  test("hears a refusal that comes late through the store, once the players are back where they were", () => {
+    const state = roomOf({ scenes: { s1: sceneOf("s1", { name: "Battle mat", fogEnabled: true }), crypt: fogged } });
+    const server = new LocalServer(state, DM, "crypt");
+    const outbox = new FakeOutbox();
+    const store = createRoomStore({ roomId: "R1", you: DM, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+    store.setOutbox(outbox);
+    store.applySnapshot(server.hello({ resumeFrom: store.prepareHello().resumeFrom, sceneId: "crypt" }));
+    const heard: [boolean, string | null | undefined][] = [];
+    const live: MoveRoom = { ...room, viewingId: "crypt", serverSound: "off", confirmed: () => store.store.getState().confirmed, pressed: () => (there) => void heard.push([there, store.store.getState().view?.meta.playerSceneId]) };
+    server.external({ t: "scene.delete", sceneId: "crypt" }, DM);
+    movePlayers({ dispatch: store.dispatch, newId: () => "g1" }, fogged, live, { quiet: true });
+    assert.equal(store.store.getState().view?.meta.playerSceneId, "crypt", "predicted at the press");
+    assert.deepEqual(heard, [], "nothing heard while the answer is out");
+    const sent = outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : []));
+    for (const msg of server.batch(sent)) if (msg.t === "ev") store.applyEv(msg);
+    assert.deepEqual(heard, [[false, "s1"]]);
+  });
+});
+
 /**
  * se-6 in the store, frame by frame (CI's search.e2e.ts se-6): the DM looks
  * at Doomed hall and presses Show players or Move players here as a co-DM
