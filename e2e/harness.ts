@@ -480,8 +480,8 @@ export class SocketWatch {
 
   async attach(context: BrowserContext, page: Page): Promise<void> {
     page.on("websocket", (ws) => {
-      // A DM's "View as a player" opens a socket of its own (`as=`, docs/design/design-v1-per-player-vision.md 7.4), which holds that player's view, not this page's.
-      if (!ws.url().includes("/ws?room=") || /[?&]as=(?!display)/.test(ws.url())) return;
+      // A DM's "View as a player" opens a socket of its own (`as=`, docs/design/design-v1-per-player-vision.md 7.4, or `preview=` for the party and the TV), which holds that audience's view, not this page's.
+      if (!ws.url().includes("/ws?room=") || /[?&](?:as=(?!display)|preview=)/.test(ws.url())) return;
       this.sockets++;
       this.openedAt.push(this.received.length);
       ws.on("framereceived", ({ payload }) => this.receive(typeof payload === "string" ? payload : payload.toString("utf8")));
