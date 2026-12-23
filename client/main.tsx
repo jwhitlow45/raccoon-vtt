@@ -5,6 +5,7 @@ import { answerWorkerPaths } from "./features/turnAlerts/pathAnswer.ts";
 import { dropTurnAlertsIfOff } from "./features/turnAlerts/status.ts";
 import { pressEnterOnce } from "./lib/heldKey.ts";
 import { startInputModality } from "./lib/inputModality.ts";
+import { startNumberEntry } from "./lib/numberEntry.ts";
 import { captureLinkPassword } from "./lib/playerLink.ts";
 import { parseRoute } from "./lib/router.ts";
 import { holdAtBoot, startScheme } from "./lib/scheme.ts";
@@ -22,6 +23,8 @@ window.addEventListener("popstate", capture);
 
 startInputModality();
 pressEnterOnce();
+// Before the app renders, so a box it focuses as it opens is heard too.
+startNumberEntry();
 
 // The turn alerts' worker asks each window which room it shows before a tap focuses one.
 answerWorkerPaths();

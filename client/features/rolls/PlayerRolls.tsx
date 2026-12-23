@@ -869,7 +869,10 @@ function CreatureAnswer(props: {
   const answerRoot = useRef<HTMLDivElement>(null);
   // A card mounted afresh by turning the phone gives focus back to the field being typed in.
   useLayoutEffect(() => {
-    if (start.focused) revealAndFocus(field.current);
+    if (!start.focused || !revealAndFocus(field.current)) return;
+    // The total is still being typed, so the next digit joins it. Focus alone selects a number whole (lib/numberEntry.ts).
+    const end = field.current?.value.length ?? 0;
+    field.current?.setSelectionRange(end, end);
   }, [start]);
   const connected = useRoomView((s) => s.connection === "open");
   // The flow is read and stepped at once by a tap, so a ref holds it beside the state that draws it.
