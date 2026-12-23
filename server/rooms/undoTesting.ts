@@ -92,7 +92,7 @@ export class UndoTable {
         ...(climb ? { climb } : {}),
         ...(falls.length > 0 ? { falls } : {}),
         ...(saveOutcome ? { saveOutcome } : {}),
-        ...(who.role === "dm" ? { values: dmHistoryValues(inverse, this.state, scope === "play") } : {}),
+        ...(who.role === "dm" ? { values: dmHistoryValues(inverse, before, this.state, scope === "play") } : {}),
       });
     }
     return "ok";
@@ -169,7 +169,7 @@ export class UndoTable {
     const falls = step.poses ? fallsRestored(step.falls, from, this.last!.before, this.state) : undefined;
     if (inverse) this.stacks.pushRestored(who.memberId, from, inverse, step.label, step.poses ? posesAfter(this.state, inverse, this.#shows(who), keptFrom(step.poses, this.last!.before)) : undefined, step.origin, step.teleport === true, step, {
       scope,
-      ...(who.role === "dm" ? { values: dmHistoryValues(inverse, this.state, scope === "play") } : {}),
+      ...(who.role === "dm" ? { values: dmHistoryValues(inverse, this.last!.before, this.state, scope === "play") } : {}),
       ...(falls ? { falls } : {}),
     });
     return "ok";

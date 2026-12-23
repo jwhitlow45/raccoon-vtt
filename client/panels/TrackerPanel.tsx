@@ -856,7 +856,8 @@ function DmSetup(props: { selectedTokenId: string | null; editingValues: boolean
   const entries = useSortedEntries();
   const facts = useRowFacts();
   const scores = useRoomView((s) => s.view?.meta.settings.monsterInitScore ?? false);
-  const fills = useMemo(() => (scores ? scoreFills(facts.view, entries) : []), [scores, facts.view, entries]);
+  const members = useRoomView((s) => s.view?.members);
+  const fills = useMemo(() => (scores ? scoreFills({ ...facts.view, members: members ?? {} }, entries) : []), [scores, facts.view, members, entries]);
 
   const join = useJoinBatches(candidates);
   const add = (tokens: Token[]) => {

@@ -1,8 +1,10 @@
-import { keys } from "../keys.ts";
-import { discoversMap, hpSources, playerLimitsOps } from "../migrate.ts";
+import { givesMoreThanWords, hpSettingIdle } from "../dmCharacters.ts";
+import { keys, parseKey } from "../keys.ts";
+import { discoversMap, dmCharacters, hpSources, playerLimitsOps } from "../migrate.ts";
+import { coveredToken, partysCharacter } from "../players.ts";
 import { sourcePruned } from "../project.ts";
 import type { Encounter, GridShape, MemberId, PathStop, RoomSettings, RoomState, Scene, TurnStart } from "../model.ts";
-import type { OpOf } from "../protocol.ts";
+import type { Op, OpOf } from "../protocol.ts";
 import { autoWallsOf } from "../rules/autoWalls.ts";
 import { HEX_ORIGIN, OWN_SQUARE_GRID, gridOfShape, hexOriginBefore, switchRefusal } from "../rules/grid.ts";
 import { setGridWithPhases, setMapWithPhases, withPhases } from "./phases.ts";
@@ -67,6 +69,37 @@ export function markPlayed(tx: Tx, before: RoomState): void {
   const id = tx.state.meta.playerSceneId;
   if (id === null || id === before.meta.playerSceneId || !ownEntry(tx.state.scenes, id) || ownEntry(tx.state.playedScenes, id)) return;
   tx.writeBookkeeping(keys.played(id), { sceneId: id, rev: 0 });
+}
+
+/**
+ * "Players see HP as" where an op makes it count, after every op's dispatch.
+ * The setting does nothing on an open token of a party's character, so the
+ * DM may not know what it holds. An op that hides the token's name, or takes
+ * its character out of the party, turns one that gives more than words into
+ * words. Where the setting counted before, on a plain creature or on a
+ * character that was the DM's own, it is the DM's pick and stays.
+ *
+ * A token a restore puts back is the restore's own: the server settled its
+ * setting by where the step left it (server/rooms/undoDm.ts dmPoseRestore).
+ */
+export function hpStartsInWords(tx: Tx, before: RoomState, op: Op): void {
+  if (!dmCharacters(tx.env.opVersion)) return;
+  const restored = new Set<string>(op.t === "sys.restore" ? op.entries.map((entry) => entry.key) : []);
+  const tokens = new Set<string>();
+  const characters = new Set<string>();
+  for (const key of tx.touched()) {
+    const parsed = parseKey(key);
+    if (parsed?.kind === "token" && !restored.has(key)) tokens.add(parsed.id);
+    else if (parsed?.kind === "character") characters.add(parsed.id);
+  }
+  if (characters.size > 0) {
+    for (const token of Object.values(tx.state.tokens)) if ("ref" in token.actor && characters.has(token.actor.ref) && !restored.has(keys.token(token.id))) tokens.add(token.id);
+  }
+  for (const id of [...tokens].sort()) {
+    const was = ownEntry(before.tokens, id);
+    const token = ownEntry(tx.state.tokens, id);
+    if (was && token && givesMoreThanWords(token) && hpSettingIdle(before, was) && coveredToken(tx.state, token)) tx.write(keys.token(id), { ...token, hpVisibility: "label" });
+  }
 }
 
 export function viewFollow(tx: Tx, op: OpOf<"view.follow">): void {
@@ -140,7 +173,9 @@ export function sysShare(tx: Tx, op: OpOf<"sys.share">): void {
 /**
  * A member leaves the roster for good (S-15). Nothing may name it as an
  * owner afterwards: it is dropped from every token's and character's
- * owners, and the drawings and areas it made go with it, since a single
+ * owners, and a character it owned alone is marked in the party, so the
+ * table keeps it and its lines (from op version 74, players.ts
+ * partysCharacter). The drawings and areas it made go with it, since a single
  * owner cannot be cleared and nobody could act as it again. It is dropped
  * from every handout's recipients too, and a handout shown to nobody else
  * closes, since no player could see it and the DM would keep a dead one
@@ -161,7 +196,8 @@ export function sysMemberRemove(tx: Tx, op: OpOf<"sys.memberRemove">): void {
   }
   for (const character of byId(Object.values(tx.state.characters))) {
     if (character.ownerIds.includes(op.memberId)) {
-      tx.write(keys.character(character.id), { ...character, ownerIds: character.ownerIds.filter((m) => m !== op.memberId) });
+      const left = { ...character, ownerIds: character.ownerIds.filter((m) => m !== op.memberId) };
+      tx.write(keys.character(character.id), dmCharacters(tx.env.opVersion) && !partysCharacter(tx.state, left) ? { ...left, party: true as const } : left);
     }
   }
   for (const template of byId(Object.values(tx.state.templates))) if (template.ownerId === op.memberId) tx.remove(keys.template(template.id));

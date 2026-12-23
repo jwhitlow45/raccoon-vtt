@@ -63,6 +63,15 @@ function coveredHpInWords(state: RoomState): RoomState {
   return { ...state, tokens: { ...state.tokens, ...Object.fromEntries(found.map(([id, t]) => [id, { ...t, hpVisibility: "label" as const }])) } };
 }
 
+/**
+ * Whether "Players see HP as" does nothing on the token: it plays one of the
+ * party's characters under its own name, whose HP the room's party HP
+ * setting rules.
+ */
+export function hpSettingIdle(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): boolean {
+  return "ref" in token.actor && !coveredToken(state, token);
+}
+
 /** Whether "Players see HP as" gives numbers or a bar. */
 export function givesMoreThanWords(token: Pick<Token, "hpVisibility">): boolean {
   return token.hpVisibility === "exact" || token.hpVisibility === "bar";

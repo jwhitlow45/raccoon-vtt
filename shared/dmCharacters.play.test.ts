@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { Character, RoomState, Token } from "./model.ts";
+import { characterPlaysAs, tokenPlaysAs } from "./players.ts";
+import { projectState } from "./project.ts";
+import type { Op } from "./protocol.ts";
+import { applyOp } from "./reducer.ts";
+import { actor, character, DM, env, member, P1, room, scene, token } from "./testutil.ts";
+
+/*
+ * What the rules make of a character that is the DM's own beside one of the
+ * party's: at 0 HP, for a starting score, as its last player leaves, and
+ * where "Players see HP as" starts to count (from op version 74).
+ */
+
+type Who = "party" | "dm";
+const WHOSE: Record<Who, Partial<Character>> = { party: { ownerIds: ["p1"] }, dm: { ownerIds: [] } };
+
+function table(korvath: Partial<Character>, tokens: Token[] = [plays("harbor")]): RoomState {
+  return room({
+    members: { dm1: member("dm1", "dm"), dm2: member("dm2", "dm"), p1: member("p1"), p2: member("p2") },
+    scenes: { s1: scene("s1"), s2: scene("s2") },
+    characters: { korvath: character("korvath", { name: "Korvath", actor: actor({ hp: { cur: 5, max: 20, temp: 0 }, initScore: 13 }), ...korvath }) },
+    tokens: Object.fromEntries(tokens.map((t) => [t.id, t])),
+  });
+}
+const plays = (id: string, over: Partial<Token> = {}): Token => token(id, { kind: "pc", name: "Harbor master", actor: { ref: "korvath" }, hpVisibility: "exact", ...over });
+
+function apply(state: RoomState, op: Op, opVersion?: number, who = DM): RoomState {
+  const done = applyOp(state, op, who, opVersion === undefined ? env(5) : { ...env(5), opVersion });
+  assert.ok(done.ok, done.ok ? "" : done.message);
+  return done.state;
+}
+const slain = (target: { tokenId: string } | { characterId: string }): Op => ({ t: "actor.hp", target, change: { kind: "damage", amount: 5 } });
+
+describe("at 0 HP, with monsters dying there", () => {
+  const life = (state: RoomState, target: { tokenId: string } | { characterId: string }, opVersion?: number) => apply(state, slain(target), opVersion).characters.korvath!.actor.life;
+
+  test("a character of the DM's own dies as an NPC, and one of the party's goes down, by the token and by the page", () => {
+    for (const target of [{ tokenId: "harbor" }, { characterId: "korvath" }]) {
+      assert.equal(life(table(WHOSE.dm), target), "dead");
+      for (const whose of [WHOSE.party, { ownerIds: [], party: true as const }, { ownerIds: ["dm2"] }]) assert.equal(life(table(whose), target), "dying", JSON.stringify(whose));
+    }
+  });
+
+  test("a token of it that hides its name follows the character", () => {
+    const hidden = (whose: Who) => table(WHOSE[whose], [plays("harbor", { nameHidden: true })]);
+    assert.equal(life(hidden("dm"), { tokenId: "harbor" }), "dead");
+    assert.equal(life(hidden("party"), { tokenId: "harbor" }), "dying");
+  });
+
+  test("it goes down with the setting off", () => {
+    const state = table(WHOSE.dm);
+    state.meta = { ...state.meta, settings: { ...state.meta.settings, monstersDieAtZero: false } };
+    assert.equal(life(state, { tokenId: "harbor" }), "dying");
+  });
+
+  test("a hit stored before version 74 brings it down as any character", () => {
+    assert.equal(life(table(WHOSE.dm), { tokenId: "harbor" }, 73), "dying");
+  });
+
+  test("a copy that names no owners says it of one lent to its reader, and of one the reader only sees in the party", () => {
+    const bree = { memberId: "p2", role: "player" as const };
+    const cases: [string, Partial<Character>, Token[], "pc" | "npc"][] = [
+      ["lent to her", WHOSE.dm, [plays("harbor", { ownerIds: ["p2"] })], "npc"],
+      ["the party's, lent to her", { ownerIds: [], party: true }, [plays("harbor", { ownerIds: ["p2"] })], "pc"],
+      ["another player's", WHOSE.party, [plays("harbor")], "pc"],
+    ];
+    for (const [what, whose, tokens, kind] of cases) {
+      const state = table(whose, tokens);
+      const copy = projectState(state, bree, { sceneId: "s1" }) as unknown as RoomState;
+      assert.equal(copy.characters.korvath!.ownerIds, undefined, what);
+      for (const held of [state, copy]) {
+        assert.equal(characterPlaysAs(held, held.characters.korvath!, "p2"), kind, what);
+        assert.equal(tokenPlaysAs(held, held.tokens.harbor!, "p2"), kind, what);
+      }
+    }
+  });
+});
+
+describe("a starting score, with monsters taking theirs", () => {
+  const value = (state: RoomState, opVersion?: number) => {
+    state.meta = { ...state.meta, settings: { ...state.meta.settings, monsterInitScore: true } };
+    return apply(state, { t: "encounter.start", entries: [{ id: "row", tokenId: "harbor" }] } as Op, opVersion).encounter!.entries[0]!.value;
+  };
+
+  test("a character of the DM's own takes its score, one of the party's waits for a roll", () => {
+    assert.equal(value(table(WHOSE.dm)), 13);
+    assert.equal(value(table(WHOSE.party)), null);
+    assert.equal(value(table(WHOSE.dm), 73), null, "a fight stored before version 74");
+  });
+});
+
+describe("a member removed from the room", () => {
+  const removed = (whose: Partial<Character>, opVersion?: number) => apply(table(whose), { t: "sys.memberRemove", memberId: "p1" } as Op, opVersion).characters.korvath!;
+
+  test("leaves the character they owned alone in the party", () => {
+    assert.deepEqual([removed({ ownerIds: ["p1"] }).party, removed({ ownerIds: ["p1"] }).ownerIds], [true, []]);
+    assert.equal(removed({ ownerIds: ["p1", "gone"] }).party, true, "nobody else on its list is in the room");
+  });
+
+  test("marks none that another member owns, a DM among them, nor one that was the DM's own", () => {
+    for (const ownerIds of [["p1", "p2"], ["dm2", "p1"], []]) assert.equal("party" in removed({ ownerIds }), false, JSON.stringify(ownerIds));
+  });
+
+  test("marks none in a room's ops from before version 74", () => {
+    assert.equal("party" in removed({ ownerIds: ["p1"] }, 73), false);
+  });
+});
+
+describe('"Players see HP as" where it starts to count', () => {
+  const seen = (state: RoomState, id = "harbor") => state.tokens[id]!.hpVisibility;
+  const hide: Op = { t: "token.update", tokenId: "harbor", patch: { nameHidden: true } };
+  const leaves: Op = { t: "character.update", characterId: "korvath", patch: { ownerIds: [] } };
+  const covers: readonly Op[] = [hide, leaves];
+
+  test("exact numbers and a bar become words as the name is hidden or the character leaves the party", () => {
+    for (const hpVisibility of ["exact", "bar"] as const) {
+      for (const op of covers) assert.equal(seen(apply(table(WHOSE.party, [plays("harbor", { hpVisibility })]), op)), "label", `${hpVisibility}, ${op.t}`);
+      assert.equal(seen(apply(table({ ownerIds: [], party: true }, [plays("harbor", { hpVisibility })]), { t: "character.update", characterId: "korvath", patch: { party: false } })), "label", hpVisibility);
+    }
+  });
+
+  test("words and hidden stay", () => {
+    for (const hpVisibility of ["label", "hidden"] as const) {
+      for (const op of covers) assert.equal(seen(apply(table(WHOSE.party, [plays("harbor", { hpVisibility })]), op)), hpVisibility, `${hpVisibility}, ${op.t}`);
+    }
+  });
+
+  test("every open token of the character goes to words, on any scene, and one that hid its name keeps the DM's pick", () => {
+    const state = apply(table(WHOSE.party, [plays("harbor"), plays("far", { sceneId: "s2", visibility: "dm" }), plays("hood", { nameHidden: true })]), leaves);
+    assert.deepEqual([seen(state), seen(state, "far"), seen(state, "hood")], ["label", "label", "exact"]);
+  });
+
+  test("a setting that counted before stays the DM's pick: a plain creature's and one of the DM's own", () => {
+    const goblin = token("harbor", { hpVisibility: "exact" });
+    assert.equal(seen(apply(table({}, [goblin]), hide)), "exact");
+    assert.equal(seen(apply(table(WHOSE.dm), hide)), "exact");
+    assert.equal(seen(apply(apply(table(WHOSE.dm), hide), { t: "token.update", tokenId: "harbor", patch: { nameHidden: false } })), "exact");
+  });
+
+  test("the DM's pick after that stays, whatever else changes on the token", () => {
+    let state = apply(table(WHOSE.party), hide);
+    state = apply(state, { t: "token.update", tokenId: "harbor", patch: { hpVisibility: "exact" } });
+    for (const op of [{ t: "token.update", tokenId: "harbor", patch: { publicName: "Hooded figure" } }, slain({ tokenId: "harbor" }), leaves] as Op[]) state = apply(state, op);
+    assert.equal(seen(state), "exact");
+  });
+
+  test("a member's removal leaves the setting, as the character stays in the party", () => {
+    assert.equal(seen(apply(table(WHOSE.party), { t: "sys.memberRemove", memberId: "p1" } as Op)), "exact");
+  });
+
+  test("the op's undo gives the setting back, and an op stored before version 74 leaves it", () => {
+    for (const op of covers) {
+      const state = table(WHOSE.party);
+      const done = applyOp(state, op, DM, env(5));
+      assert.ok(done.ok);
+      assert.equal(seen(apply(done.state, { t: "sys.restore", entries: done.inverse!, from: "undo", deps: true } as Op)), "exact", op.t);
+      assert.equal(seen(apply(state, op, 73)), "exact", `${op.t}, stored before`);
+    }
+  });
+
+  test("no player of the character's reads less of it for that", () => {
+    const state = apply(table(WHOSE.party), hide);
+    assert.ok(projectState(state, P1, { sceneId: "s1" }).characters.korvath!.actor.hp);
+  });
+});

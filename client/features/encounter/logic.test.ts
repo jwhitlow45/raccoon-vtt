@@ -437,13 +437,16 @@ describe("adding tokens", () => {
     s.tokens.b!.actor = { inline: actor({ initScore: 12 }) };
     s.characters.c1 = character("c1", { actor: actor({ initScore: 15 }) });
     s.tokens.pc = token("pc", { kind: "pc", actor: { ref: "c1" } });
+    s.characters.c2 = character("c2", { ownerIds: [], actor: actor({ initScore: 14 }) });
+    s.tokens.harbor = token("harbor", { kind: "pc", actor: { ref: "c2" } });
     const entries = [
       entry("ea", { tokenId: "a", value: null }),
       entry("eb", { tokenId: "b", value: 9 }),
       entry("epc", { tokenId: "pc", value: null }),
+      entry("eharbor", { tokenId: "harbor", value: null }),
       entry("ehidden", { tokenId: "hidden", value: null }),
     ];
-    assert.deepEqual(scoreFills(s, entries), [{ entryId: "ea", value: 12 }]);
+    assert.deepEqual(scoreFills(s, entries), [{ entryId: "ea", value: 12 }, { entryId: "eharbor", value: 14 }], "a character of the DM's own as any NPC, the party's never");
   });
 });
 

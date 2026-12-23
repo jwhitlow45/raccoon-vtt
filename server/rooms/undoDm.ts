@@ -1,5 +1,7 @@
 import { keys, parseKey, readEntity } from "#shared/keys.ts";
-import type { RoomState, Token } from "#shared/model.ts";
+import { givesMoreThanWords, hpSettingIdle } from "#shared/dmCharacters.ts";
+import type { Character, RoomState, Token } from "#shared/model.ts";
+import { coveredToken } from "#shared/players.ts";
 import { stableStringify } from "#shared/project.ts";
 import type { RestoreEntry } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -19,7 +21,12 @@ const NUMBERING_FIELDS = ["met", "number"] as const;
 const NUMBERING_KEYS = new Set<string>(NUMBERING_FIELDS);
 
 /** After-values belong to the action that created this entry, including an Undo that created a Redo entry. */
-export type DmHistoryValues = { after: Record<string, unknown>; poseKeys: Set<string> };
+export type DmHistoryValues = {
+  after: Record<string, unknown>;
+  poseKeys: Set<string>;
+  /** The tokens whose "Players see HP as" gives more than words and did nothing when the step was made (shared/dmCharacters.ts hpSettingIdle). */
+  idleHp: Set<string>;
+};
 export type HistoryConflict = { key: string; current: unknown; pose: boolean };
 
 function pose(token: Token): string {
@@ -30,11 +37,13 @@ function nonPose(token: Token): string {
   return stableStringify(Object.fromEntries(Object.entries(token).filter(([key]) => key !== "rev" && !POSE_KEYS.has(key) && !NUMBERING_KEYS.has(key))));
 }
 
-export function dmHistoryValues(inverse: readonly RestoreEntry[], after: RoomState, adaptPose: boolean): DmHistoryValues {
-  const values: DmHistoryValues = { after: {}, poseKeys: new Set() };
+export function dmHistoryValues(inverse: readonly RestoreEntry[], before: RoomState, after: RoomState, adaptPose: boolean): DmHistoryValues {
+  const values: DmHistoryValues = { after: {}, poseKeys: new Set(), idleHp: new Set() };
   for (const entry of inverse) {
     const current = readEntity(after, entry.key);
     values.after[entry.key] = current;
+    const token = parseKey(entry.key)?.kind === "token" ? (entry.value as Token | null | undefined) : null;
+    if (token && givesMoreThanWords(token) && hpSettingIdle(before, token)) values.idleHp.add(entry.key);
     if (!adaptPose || parseKey(entry.key)?.kind !== "token" || !entry.value || !current) continue;
     if (nonPose(entry.value as Token) === nonPose(current as Token)) values.poseKeys.add(entry.key);
   }
@@ -48,7 +57,9 @@ export function mergeDmHistory(older: DmHistoryValues | undefined, newer: DmHist
     if (newer.poseKeys.has(key) && (!(key in older.after) || older.poseKeys.has(key))) poseKeys.add(key);
     else poseKeys.delete(key);
   }
-  return { after: { ...older.after, ...newer.after }, poseKeys };
+  // The merged step puts back what a key held before its first op.
+  const idleHp = new Set([...older.idleHp, ...[...newer.idleHp].filter((key) => !(key in older.after))]);
+  return { after: { ...older.after, ...newer.after }, poseKeys, idleHp };
 }
 
 export function historyConflicts(state: RoomState, entries: readonly RestoreEntry[], values?: DmHistoryValues): HistoryConflict[] {
@@ -70,17 +81,36 @@ export function attributesConflict(conflict: HistoryConflict, values: DmHistoryV
   return guardHash(conflict.key, conflict.current) === guardHash(conflict.key, after);
 }
 
+/** Who owns which character once the restore is made. */
+function charactersAfter(state: RoomState, entries: readonly RestoreEntry[]): Pick<RoomState, "members" | "characters"> {
+  const characters = { ...state.characters };
+  for (const entry of entries) {
+    const parsed = parseKey(entry.key);
+    if (parsed?.kind !== "character") continue;
+    if (entry.value) characters[parsed.id] = entry.value as Character;
+    else delete characters[parsed.id];
+  }
+  return { members: state.members, characters };
+}
+
 /**
  * Adapt only eligible existing tokens. All other inverses keep their original guards and remain in the atomic restore.
  * A token the restore puts on another floor or scene takes along the areas attached to it since the step
  * (`areasAcross`), as the move itself took those attached then (shared/reducer/tokens.ts areasFollow).
+ *
+ * A token comes back with the "Players see HP as" it had, but where that did nothing at the step and counts as the
+ * restore leaves its character, it comes back in words (shared/reducer/room.ts hpStartsInWords).
  */
 export function dmPoseRestore(state: RoomState, entries: readonly RestoreEntry[], values?: DmHistoryValues): RestoreEntry[] {
+  const hpAsItCounts = (entry: RestoreEntry): RestoreEntry => {
+    if (!values?.idleHp.has(entry.key) || !entry.value || !coveredToken(charactersAfter(state, entries), entry.value as Token)) return entry;
+    return { ...entry, value: { ...(entry.value as Token), hpVisibility: "label" } };
+  };
   const adapted = entries.map((entry) => {
-    if (!values?.poseKeys.has(entry.key)) return entry;
+    if (!values?.poseKeys.has(entry.key)) return hpAsItCounts(entry);
     const current = readEntity(state, entry.key) as Token | null;
     const saved = values.after[entry.key] as Token | null | undefined;
-    if (!current || !saved || !entry.value || pose(current) !== pose(saved)) return entry;
+    if (!current || !saved || !entry.value || pose(current) !== pose(saved)) return hpAsItCounts(entry);
     const before = entry.value as Token;
     const value = { ...current };
     for (const key of [...POSE_FIELDS, ...NUMBERING_FIELDS]) {

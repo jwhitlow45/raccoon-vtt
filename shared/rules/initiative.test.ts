@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DEFAULT_SETTINGS } from "../model.ts";
-import { actor, character, effect, entry, room, token } from "../testutil.ts";
+import { DEFAULT_SETTINGS, type InitEntry, type RoomState } from "../model.ts";
+import { actor, character, effect, entry, member, room, token } from "../testutil.ts";
 import { advantageHint, creatureKey, groupKeyFor, nextTurn, placeEntry, scoredValue, sortEntries } from "./initiative.ts";
 
 function fixture() {
@@ -33,6 +33,47 @@ describe("ordering", () => {
     entries = placeEntry(state, entries, entry("g2", { tokenId: "g2", value: 12 }));
     assert.deepEqual(entries.map((e) => e.id), ["pc", "g1", "g2", "orc"]);
     assert.deepEqual(entries.map((e) => e.tieOrder), [0, 1, 2, 3]);
+  });
+
+  describe("by what the table reads", () => {
+    const order = (state: RoomState, ids: string[], opVersion?: number) =>
+      ids.reduce((entries, id) => placeEntry(state, entries, entry(id, { ...(state.tokens[id] ? { tokenId: id } : { characterId: id }), value: 12 }), opVersion), [] as InitEntry[]).map((e) => e.id);
+    /** Two creatures of one bonus, `hood` hiding the name that would put it first. */
+    const names = (publicName?: string) => {
+      const state = room();
+      state.tokens.hood = token("hood", { name: "Aldric", nameHidden: true, ...(publicName ? { publicName } : {}) });
+      state.tokens.orc = token("orc", { name: "Orc" });
+      return state;
+    };
+
+    test("a hidden name ranks by the one players read", () => {
+      assert.deepEqual(order(names("Stranger"), ["hood", "orc"]), ["orc", "hood"]);
+      assert.deepEqual(order(names(), ["hood", "orc"]), ["orc", "hood"], "Unknown creature");
+      assert.deepEqual(order(names("Stranger"), ["orc", "hood"], 73), ["hood", "orc"], "by its own name in an op stored before version 74");
+    });
+
+    test("two that read alike keep the order they joined in, whatever their own names", () => {
+      const state = names("Orc");
+      assert.deepEqual(order(state, ["orc", "hood"]), ["orc", "hood"]);
+      assert.deepEqual(order(state, ["hood", "orc"]), ["hood", "orc"]);
+    });
+
+    test("the party's open tokens go first, and one that hides its name or plays the DM's own ranks with the creatures", () => {
+      const state = room({
+        members: { p1: member("p1") },
+        characters: { ann: character("ann", { ownerIds: ["p1"] }), spy: character("spy", { name: "Zed", ownerIds: [] }) },
+        tokens: {
+          orc: token("orc", { name: "Orc" }),
+          hero: token("hero", { kind: "pc", name: "Zora", actor: { ref: "ann" } }),
+          hood: token("hood", { kind: "pc", name: "Zora", nameHidden: true, publicName: "Pilgrim", actor: { ref: "ann" } }),
+          guard: token("guard", { kind: "pc", name: "Quill", actor: { ref: "spy" } }),
+        },
+      });
+      const joined = ["orc", "guard", "hood", "hero"];
+      assert.deepEqual(order(state, joined), ["hero", "orc", "hood", "guard"]);
+      assert.deepEqual(order(state, joined, 73), ["guard", "hood", "hero", "orc"], "an op stored before version 74 ranks every one of them first");
+      assert.deepEqual(order(state, ["orc", "spy", "ann"]), ["ann", "orc", "spy"], "a row by the page alone");
+    });
   });
 
   test("re-placing a dragged group keeps the DM's order for the others", () => {

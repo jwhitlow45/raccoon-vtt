@@ -1,5 +1,7 @@
 import type { Actor, Effect, Encounter, EntryId, InitEntry, OrderReveal, RoomSettings, RoomState } from "../model.ts";
-import { storedSrdId, todaysSrdId } from "../migrate.ts";
+import { dmCharacters, storedSrdId, todaysSrdId } from "../migrate.ts";
+import { shownName } from "../numbering.ts";
+import { coveredToken, partysCharacter } from "../players.ts";
 import { INCAPACITATING_KEYS } from "./hp.ts";
 import { ownEntry } from "../records.ts";
 
@@ -20,7 +22,7 @@ export function sortEntries(entries: InitEntry[]): InitEntry[] {
   return [...entries].sort(compareEntries);
 }
 
-/** What the default tie rule looks at: PCs before monsters, then higher initBonus, then name. */
+/** What the default tie rule looks at: PCs before the rest, then higher initBonus, then name. Two that are equal keep the order they joined in. */
 export type TieKey = { isPc: boolean; initBonus: number; name: string };
 
 export function compareTieKeys(a: TieKey, b: TieKey): number {
@@ -70,19 +72,28 @@ export function creatureKey(state: Pick<RoomState, "tokens">, entry: Pick<InitEn
   return entry.tokenId !== undefined ? `token:${entry.tokenId}` : undefined;
 }
 
-export function tieKeyOf(state: RoomState, entry: InitEntry): TieKey {
+/**
+ * A row's place among equal totals, by what the table reads: the name
+ * players are shown, and the player characters before the rest only where a
+ * token says it plays one. A character that is the DM's own, or whose token
+ * hides its name, ranks with the creatures, so a place never tells the two
+ * apart. Ops stored before version 74 rank by the token's own kind and name.
+ */
+export function tieKeyOf(state: RoomState, entry: InitEntry, opVersion?: number): TieKey {
+  const shown = dmCharacters(opVersion);
   const actor = actorOfEntry(state, entry);
   let isPc = false;
   let name = entry.label ?? "";
   if (entry.tokenId !== undefined) {
     const token = ownEntry(state.tokens, entry.tokenId);
     if (token) {
-      isPc = token.kind === "pc";
-      name = token.name;
+      isPc = token.kind === "pc" && !(shown && coveredToken(state, token));
+      name = shown ? shownName(token) : token.name;
     }
   } else if (entry.characterId !== undefined) {
-    isPc = true;
-    name = ownEntry(state.characters, entry.characterId)?.name ?? name;
+    const character = ownEntry(state.characters, entry.characterId);
+    isPc = !shown || character === undefined || partysCharacter(state, character);
+    name = character?.name ?? name;
   }
   return { isPc, initBonus: actor?.initBonus ?? 0, name };
 }
@@ -93,9 +104,9 @@ export function tieKeyOf(state: RoomState, entry: InitEntry): TieKey {
  * above it, so a DM's dragged order is disturbed as little as possible. The
  * DM can still drag it afterwards.
  */
-export function placeEntry(state: RoomState, entries: InitEntry[], entry: InitEntry): InitEntry[] {
+export function placeEntry(state: RoomState, entries: InitEntry[], entry: InitEntry, opVersion?: number): InitEntry[] {
   const others = sortEntries(entries.filter((e) => e.id !== entry.id));
-  const key = tieKeyOf(state, entry);
+  const key = tieKeyOf(state, entry, opVersion);
   const value = entry.value ?? Number.NEGATIVE_INFINITY;
   let index = others.length;
   let groupStart = -1;
@@ -111,7 +122,7 @@ export function placeEntry(state: RoomState, entries: InitEntry[], entry: InitEn
       groupStart = i;
       index = i;
     }
-    if (compareTieKeys(tieKeyOf(state, other), key) <= 0) index = i + 1;
+    if (compareTieKeys(tieKeyOf(state, other, opVersion), key) <= 0) index = i + 1;
   }
   others.splice(index, 0, entry);
   return renumber(others);

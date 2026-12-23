@@ -1,6 +1,7 @@
 import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
+import { tokenPlaysAs } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -693,12 +694,12 @@ export function entryBatches(tokens: readonly Token[], newId: () => string): Ent
  * rule `encounter.add` applies (shared/rules/initiative.ts scoredValue), for
  * rows added before the setting was turned on.
  */
-export function scoreFills(view: TrackerView, entries: readonly InitEntry[]): { entryId: string; value: number }[] {
+export function scoreFills(view: TrackerView & Pick<RoomState, "members">, entries: readonly InitEntry[]): { entryId: string; value: number }[] {
   const out: { entryId: string; value: number }[] = [];
   for (const entry of entries) {
     if (entry.value !== null || entry.tokenId === undefined) continue;
     const token = view.tokens[entry.tokenId];
-    if (!token || token.kind === "pc") continue;
+    if (!token || tokenPlaysAs(view, token, "") === "pc") continue;
     const score = entryActor(view, entry)?.initScore;
     if (typeof score === "number") out.push({ entryId: entry.id, value: Math.min(MAX_VALUE, Math.max(MIN_VALUE, score)) });
   }

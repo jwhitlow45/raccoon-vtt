@@ -1,6 +1,6 @@
 import { collectionOf, compareLogIds, holderTileKey, parseKey, readEntity, revOf, keys, type EntityKey } from "../keys.ts";
 import { cutLine, DM_LINE_BASE, dmNumbered, droppedLines, MAX_LOG, neverRead, PARTY_LINE_BASE, PARTY_SLOT, partyIndex, rosterRanks } from "../logRings.ts";
-import { logsByAudience, meetsNumbers } from "../migrate.ts";
+import { dmCharacters, logsByAudience, meetsNumbers } from "../migrate.ts";
 import type {
   Actor,
   Character,
@@ -24,6 +24,7 @@ import { decodeTile } from "../rules/fog.ts";
 import type { ActorEvent } from "../rules/hp.ts";
 import { markFinished, markWritable } from "../writable.ts";
 import { Book, type Reminder } from "./reminded.ts";
+import { characterPlaysAs } from "../players.ts";
 import { namesPrototypeMember, ownEntry, readsOwnKeys } from "../records.ts";
 
 /**
@@ -100,7 +101,7 @@ export type ResolvedActor = {
   holder: "token" | "character";
   id: string;
   actor: Actor;
-  /** The creature kind the HP rules care about. Characters are always PCs. */
+  /** The creature kind the HP rules care about: a character is a PC, and one that is the DM's own an NPC (shared/players.ts characterPlaysAs). */
   kind: TokenKind;
   token?: Token;
   character?: Character;
@@ -681,12 +682,17 @@ export class Tx {
       const token = this.token(target.tokenId);
       if ("ref" in token.actor) {
         const character = this.character(token.actor.ref);
-        return { holder: "character", id: character.id, actor: character.actor, kind: "pc", token, character };
+        return { holder: "character", id: character.id, actor: character.actor, kind: this.kindOf(character), token, character };
       }
       return { holder: "token", id: token.id, actor: token.actor.inline, kind: token.kind, token };
     }
     const character = this.character(target.characterId);
-    return { holder: "character", id: character.id, actor: character.actor, kind: "pc", character };
+    return { holder: "character", id: character.id, actor: character.actor, kind: this.kindOf(character), character };
+  }
+
+  /** The kind a character counts as. Every character is a PC to an op stored before version 74. */
+  private kindOf(character: Character): TokenKind {
+    return dmCharacters(this.env.opVersion) ? characterPlaysAs(this.state, character, this.actor.memberId) : "pc";
   }
 
   /** Like resolveActor, but undefined for a dangling reference instead of a refusal, for side effects on rows. */
@@ -718,7 +724,7 @@ export class Tx {
   actors(): ResolvedActor[] {
     const out: ResolvedActor[] = [];
     for (const character of Object.values(this.state.characters)) {
-      out.push({ holder: "character", id: character.id, actor: character.actor, kind: "pc", character });
+      out.push({ holder: "character", id: character.id, actor: character.actor, kind: this.kindOf(character), character });
     }
     for (const token of Object.values(this.state.tokens)) {
       if ("inline" in token.actor) out.push({ holder: "token", id: token.id, actor: token.actor.inline, kind: token.kind, token });

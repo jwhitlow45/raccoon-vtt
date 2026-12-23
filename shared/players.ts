@@ -85,3 +85,23 @@ export function strangerToken(state: Pick<RoomState, "members" | "characters">, 
   const character = playedCharacter(state, token);
   return character !== undefined && token.nameHidden === true && partysCharacter(state, character);
 }
+
+/**
+ * What a character counts as at 0 HP and for a starting score: the party's
+ * as a player character, the DM's own as an NPC, as it reads on the map.
+ *
+ * A player's copy of a character they don't own names no owners
+ * (partysCharacter). There, one with no mark that they play through a token
+ * of their own is the DM's own, lent to them, and any other is the party's.
+ */
+export function characterPlaysAs(state: Pick<RoomState, "members" | "tokens">, character: Partial<Pick<Character, "ownerIds" | "party">> & Pick<Character, "id">, memberId: string): "pc" | "npc" {
+  if (character.ownerIds !== undefined || character.party === true) return partysCharacter(state, character) ? "pc" : "npc";
+  const lent = Object.values(state.tokens).some((t: Pick<Token, "actor"> & Partial<Pick<Token, "ownerIds">>) => "ref" in t.actor && t.actor.ref === character.id && t.ownerIds?.includes(memberId));
+  return lent ? "npc" : "pc";
+}
+
+/** The kind a token counts as where the rules read it: a player character's that plays the DM's own is an NPC (characterPlaysAs). */
+export function tokenPlaysAs(state: Pick<RoomState, "members" | "characters" | "tokens">, token: Pick<Token, "kind" | "actor">, memberId: string): Token["kind"] {
+  const character = token.kind === "pc" ? playedCharacter(state, token) : undefined;
+  return character === undefined ? token.kind : characterPlaysAs(state, character, memberId);
+}

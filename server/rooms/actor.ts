@@ -3013,7 +3013,7 @@ export class RoomActor {
       // A player's undone or redone step keeps no fall card either, and its records carry the part of a card an undo took off (undo.ts fallsRestored).
       const restored = inverse && step.poses ? withoutFallCards(inverse) : inverse;
       const falls = step.poses ? fallsRestored(step.falls, restoredFrom, before, this.#staged.state) : undefined;
-      if (restored && !fromLog) this.#undo.pushRestored(viewer.memberId, restoredFrom, restored, step.label, step.poses ? posesAfter(this.#staged.state, restored, this.#shows(viewer), keptFrom(step.poses, before)) : undefined, step.origin, step.teleport === true, step, { scope: historyScope, ...(viewer.role === "dm" ? { values: dmHistoryValues(restored, this.#staged.state, historyScope === "play") } : {}), ...(falls ? { falls } : {}) });
+      if (restored && !fromLog) this.#undo.pushRestored(viewer.memberId, restoredFrom, restored, step.label, step.poses ? posesAfter(this.#staged.state, restored, this.#shows(viewer), keptFrom(step.poses, before)) : undefined, step.origin, step.teleport === true, step, { scope: historyScope, ...(viewer.role === "dm" ? { values: dmHistoryValues(restored, before, this.#staged.state, historyScope === "play") } : {}), ...(falls ? { falls } : {}) });
     } else if (actionScope !== "none" && UndoStacks.records(viewer.role, op, before) && (reduced.inverse || trackedOutcome)) {
       // Players keep their existing pose and trap rules. DM history independently records eligible token poses and
       // keeps every other inverse, including trap effects, under its original whole-value guard.
@@ -3035,7 +3035,7 @@ export class RoomActor {
       const climb = climbOf(before, op);
       const wing = this.#wingGroups.get(key);
       const label = wing !== undefined && wing.group === cmd.group ? wingLabel(before, wing.sceneId) : describeOp(clientOp, before, viewer, this.#staged.state);
-      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}) });
+      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}) });
     }
     if (conn.ackDetails) push(batch.ackDetails, key, { n, scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) });
     this.#scheduleCommit();

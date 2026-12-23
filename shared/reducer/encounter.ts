@@ -30,7 +30,7 @@ import {
   unbindFromEntry,
   type StoredDuration,
 } from "../rules/durations.ts";
-import { attaches, clockTicks, combatUses, hiddenRowsShareNoMount, keepsLairTick, logsByAudience, marksHadTurn, mountsOnPlayerScene, playerLimitsOps, revealsRowAnew, takesBackTurnOnly, timedEnds, walksEndWithTurn } from "../migrate.ts";
+import { attaches, clockTicks, combatUses, dmCharacters, hiddenRowsShareNoMount, keepsLairTick, logsByAudience, marksHadTurn, mountsOnPlayerScene, playerLimitsOps, revealsRowAnew, takesBackTurnOnly, timedEnds, walksEndWithTurn } from "../migrate.ts";
 import { effectsFitAt } from "../rules/effects.ts";
 import { clockNow, fightSeconds } from "../calendar.ts";
 import { HISTORY_BYTES, LIMITS, serializedBytes } from "../limits.ts";
@@ -40,6 +40,7 @@ import { effectEvent } from "../rules/hp.ts";
 import { actorOfEntry, groupKeyFor, nextTurn, placeEntry, renumber, rowCharacter, scoredValue, sortEntries, turnMovedOn } from "../rules/initiative.ts";
 import { gone, invalid, type Env, type ResolvedActor, type Tx } from "./tx.ts";
 import { restoreTurnUses, savedHolder, startTurnUses, withoutTurnScoped } from "./uses.ts";
+import { tokenPlaysAs } from "../players.ts";
 import { ownEntry } from "../records.ts";
 import { openFloor } from "../rules/floors.ts";
 import { turnUnderWay } from "../rules/path.ts";
@@ -260,7 +261,7 @@ function buildEntry(tx: Tx, input: EntryInput, existing: InitEntry[]): InitEntry
   const groupKey = input.groupKey ?? groupKeyFor(tx.state, entry, tx.env.opVersion);
   if (groupKey !== undefined) entry.groupKey = groupKey;
   // With initiative scores on, a monster enters at 10 + DEX modifier instead of waiting for a typed roll.
-  if (entry.value === null && token && token.kind !== "pc") {
+  if (entry.value === null && token && (dmCharacters(tx.env.opVersion) ? tokenPlaysAs(tx.state, token, tx.actor.memberId) : token.kind) !== "pc") {
     entry.value = scoredValue(actorOfEntry(tx.state, entry), tx.state.meta.settings);
   }
   return entry;
@@ -298,7 +299,7 @@ export function encounterStart(tx: Tx, op: OpOf<"encounter.start">): void {
   let entries: InitEntry[] = [];
   for (const input of op.entries) {
     const entry = buildEntry(tx, input, entries);
-    entries = placeEntry(tx.state, entries, entry);
+    entries = placeEntry(tx.state, entries, entry, tx.env.opVersion);
   }
   writeEncounter(tx, { rev: 0, round: 1, activeEntryId: null, entries, ...(logsByAudience(tx.env.opVersion) ? { startSeq: tx.env.seq } : {}) });
   for (const entry of entries) bindDurations(tx, entry);
@@ -342,7 +343,7 @@ export function encounterAdd(tx: Tx, op: OpOf<"encounter.add">): void {
   const added: InitEntry[] = [];
   for (const input of op.entries) {
     const entry = buildEntry(tx, input, entries);
-    entries = placeEntry(tx.state, entries, entry);
+    entries = placeEntry(tx.state, entries, entry, tx.env.opVersion);
     added.push(entry);
   }
   writeEncounter(tx, { ...encounter, entries });
@@ -409,7 +410,7 @@ export function encounterRemove(tx: Tx, op: OpOf<"encounter.remove">): void {
 function setValue(tx: Tx, encounter: Encounter, entryId: string, value: number | null): Encounter {
   const entry = encounter.entries.find((e) => e.id === entryId);
   if (!entry) throw gone("entry");
-  return { ...encounter, entries: placeEntry(tx.state, encounter.entries, { ...entry, value }) };
+  return { ...encounter, entries: placeEntry(tx.state, encounter.entries, { ...entry, value }, tx.env.opVersion) };
 }
 
 export function encounterSetValue(tx: Tx, op: OpOf<"encounter.setValue">): void {
