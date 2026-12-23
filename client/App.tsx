@@ -5,7 +5,7 @@ import { LoadBoundary, LoadFailureNotice } from "./components/LoadBoundary.tsx";
 import { Loading } from "./components/Loading.tsx";
 import { StatusBand } from "./components/StatusBand.tsx";
 import { DisplayHold } from "./features/display/DisplayHold.tsx";
-import { parseFragment, type FragmentSecret } from "./lib/links.ts";
+import { mentionsClaim, parseFragment, type FragmentSecret } from "./lib/links.ts";
 import { navigate, useLocation } from "./lib/navigation.ts";
 import { linkState, subscribeLinkState } from "./lib/playerLink.ts";
 import { retryableLazy } from "./lib/retryableLazy.ts";
@@ -75,7 +75,7 @@ function Routes() {
           <Claim key={claim.fragment.secret} roomId={claim.roomId} fragment={claim.fragment} onDone={() => setClaim(null)} />
         );
       }
-      if (/(^#|&)(dm|invite)=/.test(hash)) return <CutOffLink roomId={route.roomId} />;
+      if (mentionsClaim(hash)) return <CutOffLink roomId={route.roomId} />;
       return (
         <RoomRoute
           key={`${route.roomId}:${link.opened}`}

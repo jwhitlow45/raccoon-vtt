@@ -15,8 +15,16 @@ export type ClaimInput =
   /** An invite token typed without its link. The server finds the room from the token. */
   | { kind: "bareInvite"; secret: string };
 
-/** Lenient on length so a future key size still parses. Only the server decides validity. */
-const SECRET = /^[A-Za-z0-9_-]{16,128}$/;
+/** Lenient on length above the 43 characters, so a longer key of the future still parses. A shorter one was cut off in copying. Only the server decides validity. */
+const SECRET = /^[A-Za-z0-9_-]{43,128}$/;
+
+/**
+ * A DM link or an invite wherever it stands in a pasted text: the room's
+ * path when it has one, then the fragment. The key ends at the first
+ * character no key has, so the bracket, quote or full stop after a link in
+ * a message is not part of it.
+ */
+const CLAIM_LINK = /(?:\/r\/([^\s/?#]+)\/?(?:\?[^\s#]*)?)?#(?:[^\s#]*&)?(dm|invite)=([\w%-]+)/g;
 
 function cleanSecret(raw: string): string | null {
   const secret = raw.trim().replace(/=+$/, "");
@@ -36,28 +44,31 @@ export function parseFragment(hash: string): FragmentSecret | null {
 }
 
 /**
- * What a DM pastes into DM sign-in: a full link (from any
- * origin, since only its path and fragment matter), a path with a fragment,
- * or a bare invite token. A bare DM key is not accepted, because the server
- * stores keys per room and needs the room from the link.
+ * What a DM pastes: a full link (from any origin, since only its path and
+ * fragment matter), a path with a fragment, or a bare invite token. A link
+ * is found inside whatever was copied along with it, such as the message it
+ * came in or the player link under it, and with or without its https://. A
+ * bare DM key is not accepted, because the server stores keys per room and
+ * needs the room from the link.
  */
 export function parseClaimInput(input: string): ClaimInput | null {
   const text = input.trim();
-  if (text === "") return null;
   if (!text.includes("#") && !text.includes("/")) {
     const secret = cleanSecret(text.replace(/^invite=/, ""));
     return secret ? { kind: "bareInvite", secret } : null;
   }
-  let url: URL;
-  try {
-    url = new URL(text, "https://link.invalid");
-  } catch {
-    return null;
+  let bare: ClaimInput | null = null;
+  for (const [, room, kind, raw] of text.matchAll(CLAIM_LINK)) {
+    const fragment = parseFragment(`#${kind}=${raw}`);
+    if (!fragment) continue;
+    const roomId = room === undefined ? null : parseRoomSegment(room);
+    if (roomId) return { kind: fragment.kind, roomId, secret: fragment.secret };
+    if (fragment.kind === "invite") bare ??= { kind: "bareInvite", secret: fragment.secret };
   }
-  const fragment = parseFragment(url.hash);
-  if (!fragment) return null;
-  const match = /^\/r\/([^/]+)\/?$/.exec(url.pathname);
-  const roomId = match ? parseRoomSegment(match[1]!) : null;
-  if (roomId) return { kind: fragment.kind, roomId, secret: fragment.secret };
-  return fragment.kind === "invite" ? { kind: "bareInvite", secret: fragment.secret } : null;
+  return bare;
+}
+
+/** Whether a location hash or a pasted text has a DM link's or an invite's fragment, whole or not. One the readers above get nothing from was cut off in copying. */
+export function mentionsClaim(text: string): boolean {
+  return /#(?:[^\s#]*&)?(?:dm|invite)=/.test(text);
 }

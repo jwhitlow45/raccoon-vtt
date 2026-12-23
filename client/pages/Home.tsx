@@ -23,7 +23,7 @@ import { copyText, SELECTED_NOTE, type CopyResult } from "../lib/clipboard.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { checkStanding, forgetRoom, readKnownRooms, refreshRoom, rememberRoom, takeHomeNotice, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
-import { parseClaimInput } from "../lib/links.ts";
+import { mentionsClaim, parseClaimInput } from "../lib/links.ts";
 import { focusHeadingWhenDrawn, navigate } from "../lib/navigation.ts";
 import { offerLinkPassword, readJoinInput } from "../lib/playerLink.ts";
 import { formatRoomId, roomPath } from "../lib/roomId.ts";
@@ -380,15 +380,17 @@ export function KnownRoomRow(props: { room: KnownRoom; standing: RoomStanding | 
 
 /**
  * What "Join a room" does with what was typed or pasted. A whole DM link or
- * invite signs in as DM, as opening it would: joining as a player instead
- * would drop its secret without a word. An invite without its link names no
- * room and is not one of the things this field asks for.
+ * invite signs in as DM, as opening it would, and one that was cut off is an
+ * error, though its room can be read: joining as a player instead would drop
+ * its secret without a word. An invite without its link names no room and is
+ * not one of the things this field asks for.
  */
-export function joinTarget(input: string): { claim: Parameters<typeof openClaim>[0] } | { join: NonNullable<ReturnType<typeof readJoinInput>> } | null {
+export function joinTarget(input: string): { claim: Parameters<typeof openClaim>[0] } | { join: NonNullable<ReturnType<typeof readJoinInput>> } | { error: string } {
   const claim = parseClaimInput(input);
   if (claim && claim.kind !== "bareInvite") return { claim };
+  if (mentionsClaim(input)) return { error: "This link looks cut off. Copy the whole DM link or invite." };
   const join = readJoinInput(input);
-  return join && { join };
+  return join ? { join } : { error: "Paste the player link, or type a room ID like K7QH-2MXA." };
 }
 
 function JoinCard() {
@@ -397,10 +399,7 @@ function JoinCard() {
   function submit(e: FormEvent) {
     e.preventDefault();
     const target = joinTarget(input);
-    if (!target) {
-      setError("Paste the player link, or type a room ID like K7QH-2MXA.");
-      return;
-    }
+    if ("error" in target) return setError(target.error);
     if ("claim" in target) return openClaim(target.claim);
     const { roomId, fragment } = target.join;
     // A pasted player link brings its password along without ever putting
