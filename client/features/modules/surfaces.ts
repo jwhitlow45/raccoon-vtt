@@ -310,7 +310,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/admin/StorageCard.tsx", sites: 2, ...APP },
   { file: "client/main.tsx", sites: 1, ...APP },
   { file: "client/pages/Admin.tsx", sites: 9, ...APP },
-  { file: "client/pages/Home.tsx", sites: 39, ...APP },
+  { file: "client/pages/Home.tsx", sites: 40, ...APP },
   { file: "client/pages/Join.tsx", sites: 15, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
@@ -1322,6 +1322,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/pages/Home.tsx#DmLinkReveal",
   "client/pages/Home.tsx#ForgetRoomDialog",
   "client/pages/Home.tsx#Home",
+  "client/pages/Home.tsx#HomeCards",
   "client/pages/Home.tsx#HomeHeader",
   "client/pages/Home.tsx#JoinCard",
   "client/pages/Home.tsx#KnownRoomRow",

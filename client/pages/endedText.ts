@@ -11,7 +11,7 @@ export type EndedText = {
   body: string;
   /** The label of the button back to the room's join page, or null when there is no room left to join. */
   rejoin: string | null;
-  /** Offer "Enter a DM link or invite" on the spot. */
+  /** Offer DM sign-in on the spot. */
   dmLink: boolean;
 };
 

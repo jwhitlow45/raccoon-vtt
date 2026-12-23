@@ -78,7 +78,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
     <Group label="Table display" {...props.fold} keep wholeSummary summary={displaysSummary(displays)} search="dm.display">
       <Help>
         Show the map on a TV for the table, as the players see it, with nothing else on it. On the TV, open RaccoonVTT
-        and choose Set up a table display.
+        and choose Set up this screen.
       </Help>
       <p role="status" style={{ margin: 0, fontSize: theme.font.body14 }}>
         {displaysText(displays)}

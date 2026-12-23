@@ -2,12 +2,12 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { ApiError } from "../lib/api.ts";
+import { ApiError, type LocalServerConfig } from "../lib/api.ts";
 import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
 
 const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { ForgetRoomDialog, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, knownRoomFacts } = await import("./Home.tsx");
+const { ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, knownRoomFacts } = await import("./Home.tsx");
 const { Button } = await import("../components/Button.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
 const { Segmented } = await import("../components/Segmented.tsx");
@@ -159,5 +159,36 @@ describe("the interface size on pages outside a room", () => {
       fitUiScaleTo(null);
       setUiScale(1);
     }
+  });
+});
+
+describe("Home's cards", () => {
+  /** The cards' titles from the top, with a room this device knows. */
+  function titles(local: LocalServerConfig | null): string[] {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => (key === "rvtt.rooms" ? JSON.stringify([room]) : null), setItem() {} } });
+    try {
+      const markup = renderToStaticMarkup(createElement(HomeCards, { local, onCreated() {} }));
+      return [...markup.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]!);
+    } finally {
+      if (before) Object.defineProperty(globalThis, "localStorage", before);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  }
+
+  test("your rooms, then the players' way in, the TV's, and the DM's, on a hosted server and on the desktop app's computer", () => {
+    const all = ["Your rooms", "Join a room", "Table display (TV)", "Create a room", "DM sign-in", "Import a room"];
+    assert.deepEqual(titles(null), all);
+    assert.deepEqual(titles({ shareOrigin: null, createHere: true, hostPage: null }), all);
+  });
+
+  test("a device the desktop app makes no rooms on reads where they are made, in the same place", () => {
+    assert.deepEqual(titles({ shareOrigin: null, createHere: false, hostPage: null }), ["Your rooms", "Join a room", "Table display (TV)", "New rooms", "DM sign-in"]);
+  });
+
+  test("the iPhone tip stands in the DM sign-in card, under its form", () => {
+    const markup = renderToStaticMarkup(createElement(HomeCards, { local: null, onCreated() {} }));
+    const card = markup.slice(markup.indexOf(">DM sign-in<"), markup.indexOf(">Import a room<"));
+    assert.match(card, /For a DM on a new device: paste the DM link you saved, or an invite from another DM device\. Players use the player link\..*<\/form><p[^>]*>Tip: on iPhone, a Home Screen app keeps its own sign-in\./);
   });
 });

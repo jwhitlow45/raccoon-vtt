@@ -36,7 +36,7 @@ export function parseFragment(hash: string): FragmentSecret | null {
 }
 
 /**
- * What a DM pastes into "Enter a DM link or invite": a full link (from any
+ * What a DM pastes into DM sign-in: a full link (from any
  * origin, since only its path and fragment matter), a path with a fragment,
  * or a bare invite token. A bare DM key is not accepted, because the server
  * stores keys per room and needs the room from the link.

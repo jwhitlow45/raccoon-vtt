@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "../components/Button.tsx";
 import { Card, Field } from "../components/Field.tsx";
 import { api, ApiError } from "../lib/api.ts";
@@ -9,7 +9,7 @@ import { once } from "../lib/once.ts";
 import { theme } from "../lib/theme.ts";
 
 /**
- * "Enter a DM link or invite" (design section 10.2). An iPhone Home Screen
+ * "DM sign-in" (design section 10.2). An iPhone Home Screen
  * app keeps its own cookies and opens tapped links in Safari, so pasting the
  * link here is how a DM signs in inside the installed app.
  *
@@ -18,8 +18,10 @@ import { theme } from "../lib/theme.ts";
  * is sent here first: a device already in the room is signed in at once,
  * and any other is told the room, then goes on to the claim page with the
  * invite as a link, where it picks who it is. Asking spends nothing.
+ *
+ * `foot` is a line about this way in, under the form in the same card.
  */
-export function DmLinkEntry(props: { title?: string; hint?: string }) {
+export function DmLinkEntry(props: { title?: string; hint?: string; foot?: ReactNode }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,7 @@ export function DmLinkEntry(props: { title?: string; hint?: string }) {
   }
 
   return (
-    <Card title={props.title ?? "Enter a DM link or invite"}>
+    <Card title={props.title ?? "DM sign-in"}>
       <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
         <Field
           label="DM link or invite"
@@ -78,6 +80,7 @@ export function DmLinkEntry(props: { title?: string; hint?: string }) {
           {busy ? "Checking…" : "Continue"}
         </Button>
       </form>
+      {props.foot}
     </Card>
   );
 }

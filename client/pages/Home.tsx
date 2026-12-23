@@ -18,7 +18,7 @@ import { weakPasswordText } from "../features/dm/invite.ts";
 import { PlayerLinkShare } from "../features/dm/PlayerLinkShare.tsx";
 import { DOCS_PATH } from "../features/guide/docs.ts";
 import { ImportRoomCard } from "../features/settings/ImportRoomCard.tsx";
-import { api, ApiError } from "../lib/api.ts";
+import { api, ApiError, type LocalServerConfig } from "../lib/api.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../lib/clipboard.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
@@ -34,13 +34,15 @@ import { TURN_ALERTS_LEAVE_PENDING } from "../features/turnAlerts/words.ts";
 
 const MIN_PASSWORD = 8;
 
+type CreatedRoom = { roomId: string; dmLink: string; password: string };
+
 /**
- * Home (design section 14.1): the rooms this device has been in, then join a
- * room, create one, or enter a DM link. The installed app opens here, and
+ * Home (design section 14.1): the rooms this device has been in, then what
+ * else a visitor can do here (HomeCards). The installed app opens here, and
  * "Leave room" comes back here, so the list saves retyping a room ID.
  */
 export function Home() {
-  const [created, setCreated] = useState<{ roomId: string; dmLink: string; password: string } | null>(null);
+  const [created, setCreated] = useState<CreatedRoom | null>(null);
   // Taken once per visit, so it is not shown again after a reload or a return.
   const [notice] = useState(takeHomeNotice);
   const leavePending = useTurnAlertsLeavePending();
@@ -56,30 +58,38 @@ export function Home() {
           {TURN_ALERTS_LEAVE_PENDING}
         </Notice>
       ) : null}
-      <YourRooms />
-      <JoinCard />
-      {local?.createHere === false ? (
-        <OtherDevice hostPage={local.hostPage} />
-      ) : (
-        <>
-          <CreateCard onCreated={setCreated} />
-          <ImportRoomCard onImported={setCreated} />
-        </>
-      )}
-      <DmLinkEntry />
-      <TableDisplayCard
-        foot={
-          <Help>
-            Tip: join your room here first, then add the app to your Home Screen. On iPhone, the Home Screen app keeps its
-            own sign-in, so a DM signs in there with "Enter a DM link or invite".
-          </Help>
-        }
-      />
+      <HomeCards local={local} onCreated={setCreated} />
       {/* Last and quiet: the written docs are for reading before or after a game, not part of joining or creating a room. */}
       <Button variant="quiet" block onClick={() => navigate(DOCS_PATH)}>
         Docs
       </Button>
     </Page>
+  );
+}
+
+/**
+ * Home's cards, in the order of who needs them: the rooms this device
+ * knows, then a player's way in, then the TV's, then the DM's. Joining
+ * comes first, since a table has several players and one DM, and the TV's
+ * card before the long create form, where a computer still shows it
+ * without scrolling. `local` is the desktop app's part of /api/config, or
+ * null on a hosted server.
+ */
+export function HomeCards(props: { local: LocalServerConfig | null; onCreated(created: CreatedRoom): void }) {
+  const { local, onCreated } = props;
+  const createHere = local?.createHere !== false;
+  return (
+    <>
+      <YourRooms />
+      <JoinCard />
+      <TableDisplayCard />
+      {createHere ? <CreateCard onCreated={onCreated} /> : <OtherDevice hostPage={local.hostPage} />}
+      <DmLinkEntry
+        hint="For a DM on a new device: paste the DM link you saved, or an invite from another DM device. Players use the player link."
+        foot={<Help>Tip: on iPhone, a Home Screen app keeps its own sign-in. Open it, then join with the player link, or sign in as DM here.</Help>}
+      />
+      {createHere ? <ImportRoomCard onImported={onCreated} /> : null}
+    </>
   );
 }
 
@@ -374,7 +384,7 @@ function JoinCard() {
     e.preventDefault();
     const target = readJoinInput(input);
     if (!target) {
-      setError("Room IDs have 8 letters and digits, like K7QH-2MXA.");
+      setError("Paste the player link, or type a room ID like K7QH-2MXA.");
       return;
     }
     // A pasted player link brings its password along without ever putting
@@ -387,14 +397,16 @@ function JoinCard() {
     <Card title="Join a room">
       <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
         <Field
-          label="Room ID"
+          label="Player link or room ID"
+          hint="Your DM sends the player link. It opens the room with the password filled in."
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
             setError(null);
           }}
           placeholder="K7QH-2MXA"
-          autoCapitalize="characters"
+          // A player link's password, typed at its end, must keep its case. A room ID reads the same in any.
+          autoCapitalize="none"
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
@@ -418,7 +430,7 @@ export function createErrorMessage(err: unknown): string {
   return err.message;
 }
 
-function CreateCard(props: { onCreated(created: { roomId: string; dmLink: string; password: string }): void }) {
+function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
   const [name, setName] = useState("");
   const [dmName, setDmName] = useState(rememberedName);
   const [password, setPassword] = useState(() => generatePassphrase());

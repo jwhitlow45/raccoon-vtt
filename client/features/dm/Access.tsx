@@ -334,7 +334,7 @@ function InviteCard(props: { link: string; expiresAt: string; used: boolean; min
           </div>
           <Help>
             Scan this with the new device's camera, or send it the link. It works once, within 10 minutes, and makes that
-            device a DM device. In an iPhone Home Screen app, paste the link into "Enter a DM link or invite" on the Home page.
+            device a DM device. In an iPhone Home Screen app, paste the link into DM sign-in on the Home page.
           </Help>
           <SecretLink value={url} label="DM device invite" noun="invite" size="sm" />
           <Button size="sm" onClick={props.onDone} style={{ justifySelf: "start" }}>

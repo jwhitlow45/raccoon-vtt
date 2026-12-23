@@ -78,7 +78,7 @@ describe("fragments", () => {
   });
 });
 
-describe("Enter a DM link or invite", () => {
+describe("DM sign-in", () => {
   test("a full DM link from any origin", () => {
     assert.deepEqual(parseClaimInput(`https://vtt.example.com/r/K7QH2MXA#dm=${KEY}`), {
       kind: "dm",
