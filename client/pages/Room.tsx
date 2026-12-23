@@ -68,6 +68,7 @@ import { RollToasts } from "../features/dice/useRollToasts.ts";
 import { ClockChip, useClockChipText } from "../features/clock/ClockChip.tsx";
 import { useClockToasts } from "../features/clock/useClockToasts.ts";
 import { PhaseMenu } from "../features/phases/PhaseMenu.tsx";
+import { ArrivalNotice, useArrival } from "../features/scenes/ArrivalNotice.tsx";
 import { FrameViewBar } from "../features/scenes/FrameView.tsx";
 import { SCENES_PANEL } from "../features/scenes/ids.ts";
 import { barInset, chromeZoom, effectiveZoom, smallUi, useLayoutSize } from "../features/device/layout.ts";
@@ -597,6 +598,7 @@ function RoomPage() {
   usePdfJobRoom();
   // A player's log names their own creatures on another scene by the names read here (features/log/ownNames.ts).
   useKeepOwnNames();
+  useArrival();
   // Here rather than in each panel, which remounts as the layout crosses 900 px: a reveal and a held start last while their panel stays open (docs/design/design-v1-panel-groups.md 6.1).
   useEndRevealsOnClose("dm", dmPanelFoldsSlot, wide);
   useEndRevealsOnClose(SCENES_PANEL, scenesFoldsSlot, wide);
@@ -1293,6 +1295,7 @@ function RoomPage() {
             <Banner />
             <LifeNotice />
             {role === "dm" ? <FrameViewBar /> : null}
+            {role === "dm" ? <ArrivalNotice /> : null}
             <QuietLoadNotice />
             <ViewingNotice />
             <SoundAskNotice />

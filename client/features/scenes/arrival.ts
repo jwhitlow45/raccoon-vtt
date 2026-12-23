@@ -333,12 +333,19 @@ function leftSentence(left: Left | null): string {
   return ` The companions ${partyNames(left.names.map((n) => n.companion))} stay on ${left.on}.`;
 }
 
-/** The notice's line, which is also what is said. */
-export function arrivalLine(shown: NonNullable<ArrivalShown>): string {
+/** The notice's line in parts, since it shows the scene's name in bold. */
+export function arrivalWords(shown: NonNullable<ArrivalShown>): { lead: string; name: string; rest: string } {
+  const name = nameOf(shown.scene);
   const end = shown.blackout ? BLACKOUT : "";
-  if (shown.t === "made") return `Only you see ${nameOf(shown.scene)}. ${shown.playersOn === null ? "Players have no map now." : `Players are on ${shown.playersOn}.`}${end}`;
+  if (shown.t === "made") return { lead: "Only you see ", name, rest: `. ${shown.playersOn === null ? "Players have no map now." : `Players are on ${shown.playersOn}.`}${end}` };
   const names = partyNames(shown.missing.map((c) => c.name));
-  return `Players are on ${nameOf(shown.scene)}. ${names} ${shown.missing.length === 1 ? "has" : "have"} no token here.${leftSentence(shown.left)}${end}`;
+  return { lead: "Players are on ", name, rest: `. ${names} ${shown.missing.length === 1 ? "has" : "have"} no token here.${leftSentence(shown.left)}${end}` };
+}
+
+/** The same line as it is said. */
+export function arrivalLine(shown: NonNullable<ArrivalShown>): string {
+  const { lead, name, rest } = arrivalWords(shown);
+  return `${lead}${name}${rest}`;
 }
 
 function settledLine(view: RoomState, sceneId: string, left: Left | null): string {
