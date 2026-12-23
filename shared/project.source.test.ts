@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { GROUND, tower, UPPER } from "./floorLinksTestutil.ts";
 import { keys } from "./keys.ts";
 import { lineAudience } from "./logRings.ts";
+import { describeEvent } from "./logText.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
 import { dependents, projectArchivedLog, projectEntity, projectLogEntry, projectState } from "./project.ts";
 import { cellVision } from "./perPlayerTestutil.ts";
@@ -83,6 +84,46 @@ describe("a player's names are their own sight's (S3, S6)", () => {
     assert.equal(sourceOf(seen(t.state, line!.id, P1))?.more, undefined, "a player never reads a count");
     const later = sourceOf(seen(t.state, line!.id, DM));
     assert.deepEqual([named(later).slice(0, 2), later?.more], [["g1", "g2"], 3], "the DM's words throughout");
+  });
+
+  test("tokens of one character are one creature in the DM's pair and count, and each player keeps their own first two in sight", () => {
+    const playing = (id: string, ref: string, name: string) => [id, token(id, { kind: "pc", name, x: 5, y: 5, ownerIds: [], actor: { ref } })] as const;
+    const table = () => {
+      const state = sourceTable();
+      Object.assign(state.tokens, Object.fromEntries([...[1, 2, 3, 4].map((i) => playing(`th${i}`, "thistle-c", "Thistle")), ...[1, 2, 3].map((i) => playing(`mo${i}`, "morgan-c", "Morgan"))]));
+      return new SourceTable(state);
+    };
+    const read = (ids: readonly string[]) => {
+      const t = table();
+      const roll = t.roll(DM, "all", ids.map((id) => ({ formula: "1d6", creature: id.endsWith("-c") ? { characterId: id } : { tokenId: id } })));
+      const [line] = t.hp(DM, { tokenId: "sk1" }, damage(4), roll);
+      const dm = describeEvent(line!.data!, { ...t.state, viewer: DM }, true).replace(/, \d+\/\d+ left.*$/, "");
+      return { t, line: line!, dm, more: sourceOf(line)?.more };
+    };
+    const cases: [string[], string, number | undefined][] = [
+      [["th1", "th2", "th3"], "Thistle", undefined],
+      [["th1", "th2", "th3", "th4"], "Thistle", undefined],
+      [["thistle-c", "th1", "th2"], "Thistle", undefined],
+      [["th1", "th2", "th3", "mo1", "mo2", "mo3"], "Thistle and Morgan", undefined],
+      [["th1", "mo1", "th2", "mo2", "th3"], "Thistle and Morgan", undefined],
+      [["th1", "th2", "mo1", "mo2", "g1", "g2"], "Thistle, Morgan and 2 more", 2],
+      [["g1", "th1", "th2", "mo1", "mo2"], "Goblin, Thistle and 1 more", 1],
+    ];
+    for (const [ids, names, more] of cases) {
+      const { dm, more: count } = read(ids);
+      assert.equal(dm, `Skeleton takes 4 damage from a roll for ${names}`, ids.join(" "));
+      assert.equal(count, more, ids.join(" "));
+    }
+    // A player's pick is the first two refs in their sight, whatever they stand for, beside the DM's pair.
+    const { t, line } = read(["th1", "th2", "mo1", "g1"]);
+    assert.deepEqual(named(sourceOf(line)), ["th1", "mo1", "th2"], "the DM's pair first, then what a reader's view adds");
+    assert.deepEqual(named(sourceOf(seen(t.state, line.id, P1))), ["th1", "th2"]);
+    // A copy only the DM's log holds counts the same.
+    const hidden = table();
+    hidden.apply(update("sk1", "dm"));
+    const roll = hidden.roll(DM, "dm", ["th1", "th2", "th3", "mo1", "mo2", "g1"].map((id) => ({ formula: "1d6", creature: { tokenId: id } })));
+    const [only] = hidden.hp(DM, { tokenId: "sk1" }, damage(4), roll);
+    assert.deepEqual([named(sourceOf(only)), sourceOf(only)?.more], [["th1", "mo1"], 1]);
   });
 
   test("a source visible when written and hidden later is read without it, and with it again once shown", () => {

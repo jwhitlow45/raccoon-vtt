@@ -5,6 +5,7 @@ import { hitOf, rolledTerms } from "./dice/roll.ts";
 import { compareLogIds } from "./keys.ts";
 import { CONDITION_KEYS, type ConditionKey, type DiceResult, type DiceRoll, type HpSource, type LogEntry, type LogEvent, type Member, type RoomState, type SourceRef, type Token } from "./model.ts";
 import { DAMAGE_TYPES } from "./rules/damage.ts";
+import { creatureKey } from "./rules/initiative.ts";
 import { ABILITY_NAMES, testText } from "./rules/skills.ts";
 import { CONDITIONS } from "./srd/conditions.ts";
 import { STATUSES } from "./srd/statuses.ts";
@@ -443,14 +444,6 @@ function changeTakenBack(data: Extract<LogEvent, { type: "hp" }>, who: string): 
 
 type HpLine = Extract<LogEvent, { type: "hp" }>;
 
-/** Whose HP a token or character stands for, so two tokens of one character, or a character and its token, are one creature. */
-function holderKey(names: LogNames, ref: { tokenId?: string; characterId?: string }): string | null {
-  if (ref.characterId !== undefined) return `c:${ref.characterId}`;
-  if (ref.tokenId === undefined) return null;
-  const token = ownEntry(names.tokens, ref.tokenId);
-  return token && "ref" in token.actor ? `c:${token.actor.ref}` : `t:${ref.tokenId}`;
-}
-
 /**
  * A source creature's name as this reader may say it, or null to drop it
  * (docs/design/design-v1-damage-source.md A3, S3). The DM reads every name
@@ -512,14 +505,14 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
     case "heal":
       break;
   }
-  const lineHolders = new Set([holderKey(names, { tokenId: data.tokenId }), holderKey(names, { characterId: data.characterId })].filter((k) => k !== null));
-  // Each creature once, by whose HP it stands for. The DM's pair is the stored first two: a later ref is a reader's own, already in the count.
+  const lineHolders = new Set([creatureKey(names, { tokenId: data.tokenId }), creatureKey(names, { characterId: data.characterId })].filter((k) => k !== undefined));
+  // Each creature once, by the rule the count was made with (creatureKey). The DM's pair is the stored first two: a later ref is a reader's own, already in the count.
   const seen = new Set<string>();
   const shown: string[] = [];
   for (const ref of (source.creatures ?? []).slice(0, 2)) {
     const name = sourceName(names, ref, player);
-    const key = holderKey(names, ref);
-    if (name === null || key === null || seen.has(key)) continue;
+    const key = creatureKey(names, ref)!;
+    if (name === null || seen.has(key)) continue;
     seen.add(key);
     shown.push(name);
   }
@@ -532,8 +525,8 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
   else if (shown.length > 0 && data.change === "damage") {
     // A group save's acting creature: one creature, and never the line's own (a caster caught in their own area).
     const origin = (source.creatures ?? [])[0];
-    const key = origin ? holderKey(names, origin) : null;
-    if (key !== null && !lineHolders.has(key)) from = crit ? `from ${possessive(shown[0]!)} Critical Hit` : `from ${shown[0]!}`;
+    const key = origin ? creatureKey(names, origin) : undefined;
+    if (key !== undefined && !lineHolders.has(key)) from = crit ? `from ${possessive(shown[0]!)} Critical Hit` : `from ${shown[0]!}`;
   }
   if (from === null && source.roller !== undefined) from = `from ${possessive(memberName(names, source.roller))} ${crit ? "Critical Hit " : ""}roll`;
   if (from !== null) return `${who} ${verb} ${amount} ${from}${tail}${label}.`;

@@ -4146,12 +4146,12 @@ export function lineReader(state: RoomState, opVersion?: number): (entry: Pick<L
     const sourced = data.type === "hp" && data.source !== undefined ? data : null;
     // A line holding a list of who saw it is a party line, whose copies each hold their reader's view (6.5).
     if (anyone.view === null || readers.length < players.length || holdsLists(data)) {
-      const dmLine = sourced ? { data: { ...sourced, source: dmSource(sourced.source!) } } : {};
+      const dmLine = sourced ? { data: { ...sourced, source: dmSource(state, sourced.source!) } } : {};
       return readers.length === 0 ? { audience: "dm", ...dmLine } : { audience: "party", views: readers.map((r) => [r.id, r.view!]), ...dmLine };
     }
     const parts = partsOf(data, anyone, reads);
     if (!sourced) return parts ? { audience: "shared", parts } : { audience: "shared" };
-    const settled = settleSource(sourced, anyone, reads);
+    const settled = settleSource(state, sourced, anyone, reads);
     const withViews = settled.views ? { ...parts, source: settled.views } : parts;
     return withViews ? { audience: "shared", parts: withViews, data: settled.data } : { audience: "shared", data: settled.data };
   };
@@ -4163,18 +4163,34 @@ function refKey(ref: SourceRef): string {
 }
 
 /**
+ * Where a source's creatures first stand among its recorded refs, each
+ * creature once however many of its tokens were recorded (creatureKey), as
+ * the line's words count them.
+ */
+function firstOfEach(state: RoomState, recorded: readonly SourceRef[]): number[] {
+  const first = new Map<string, number>();
+  recorded.forEach((ref, i) => {
+    const key = creatureKey(state, ref)!;
+    if (!first.has(key)) first.set(key, i);
+  });
+  return [...first.values()];
+}
+
+/**
  * The DM's view of a recorded source (D-261222-272): its first two
  * creatures, the count of the rest at most SOURCE_MORE_MOST, and `rolled`
- * and `roller` as recorded.
+ * and `roller` as recorded. Tokens of one character are one creature, so a
+ * roll for four of them names it once and counts nothing past it.
  */
-function dmSource(source: HpSource): HpSource {
+function dmSource(state: RoomState, source: HpSource): HpSource {
   const all = source.creatures ?? [];
+  const each = firstOfEach(state, all);
   const out: HpSource = { by: source.by };
   if (source.dm) out.dm = true;
   if (source.rolled) out.rolled = true;
   if (source.roller !== undefined) out.roller = source.roller;
-  if (all.length > 0) out.creatures = all.slice(0, 2);
-  if (all.length > 2) out.more = Math.min(SOURCE_MORE_MOST, all.length - 2);
+  if (each.length > 0) out.creatures = each.slice(0, 2).map((i) => all[i]!);
+  if (each.length > 2) out.more = Math.min(SOURCE_MORE_MOST, each.length - 2);
   return out;
 }
 
@@ -4182,23 +4198,23 @@ function dmSource(source: HpSource): HpSource {
  * A shared HP line's source as it is stored (docs/design/design-v1-damage-source.md
  * 3.4), from each player's and any player's view of every creature its
  * writer recorded (their first two in sight as the op ends). When every
- * view is the first two recorded, those two alone. Otherwise the first two
- * and every view, each creature once, in the order recorded, so the first
+ * view is the DM's pair (dmSource), that pair alone. Otherwise the pair and
+ * then every other ref a view holds, in the order recorded, so the first
  * two stay the DM's and no reader's two are cut by another's sight
  * (D-261222-274), with `views` the indices of any player's view under `""`
  * and of each player's whose differ from it (D-261222-271).
  */
-function settleSource(data: Extract<LogEvent, { type: "hp" }>, anyone: Read, reads: readonly Read[]): { data: LogEvent; views?: Record<string, number[]> } {
+function settleSource(state: RoomState, data: Extract<LogEvent, { type: "hp" }>, anyone: Read, reads: readonly Read[]): { data: LogEvent; views?: Record<string, number[]> } {
   const source = data.source!;
   const recorded = source.creatures ?? [];
-  const stored = dmSource(source);
+  const stored = dmSource(state, source);
   const at = new Map(recorded.map((ref, i) => [refKey(ref), i]));
   const viewOf = (r: Read): number[] => (r.view?.type === "hp" ? (r.view.source?.creatures ?? []) : []).map((ref) => at.get(refKey(ref))!);
-  const pair = recorded.length > 1 ? [0, 1] : recorded.length === 1 ? [0] : [];
+  const pair = (stored.creatures ?? []).map((ref) => at.get(refKey(ref))!);
   const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
   const views = [anyone, ...reads].map(viewOf);
   if (views.every((v) => same(v, pair))) return { data: { ...data, source: stored } };
-  const order = [...new Set([...pair, ...views.flat()])].sort((a, b) => a - b);
+  const order = [...new Set([...pair, ...views.flat().sort((a, b) => a - b)])];
   const index = new Map(order.map((old, i) => [old, i]));
   const indices = (view: readonly number[]) => view.map((i) => index.get(i)!);
   const any = indices(views[0]!);

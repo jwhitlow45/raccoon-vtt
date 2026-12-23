@@ -3080,13 +3080,14 @@ export type SourceRef = { tokenId: TokenId } | { characterId: CharacterId };
  *   their view.
  * - `creatures`, the creatures the applied roll named, or a group save's
  *   acting creature, in batch order. As stored it is the DM's view (the
- *   first two recorded) with every reader's own first two merged in, at most
+ *   first two recorded, a character's tokens counting as one creature), then
+ *   every other ref among the readers' own first two, at most
  *   `2 × (members + 1) + 2` refs. A player's copy holds only their own view:
  *   at most two, each in their sight when written and when read.
  * - `rolled`, that the creatures came from a roll rather than an acting
  *   creature, reaches a player only with a creature or the roller in their
  *   view.
- * - `more`, the count of recorded creatures past the first two, at most
+ * - `more`, the count of recorded creatures past the DM's two, at most
  *   999, is the DM's alone.
  */
 export type HpSource = {
