@@ -1,0 +1,90 @@
+import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
+import { theme } from "../../lib/theme.ts";
+import { useHeld } from "../Held.tsx";
+import type { IconName } from "../Icon.tsx";
+import { Spinner } from "../Loading.tsx";
+import { SwitchTrack } from "../Switch.tsx";
+import { PARTS, wear } from "./look.ts";
+import { Press, Words, type OwnProps } from "./Press.tsx";
+import type { OwnIcon } from "./signs.ts";
+
+/**
+ * Turns one thing on or off, at once. It is named for what on means
+ * ("Hidden", "Turn sound"), and the name never changes with the state. What
+ * waits for a Save or a Send is a TickBox.
+ *
+ * The whole line taps, with the switch at its end. `why` says why it is
+ * off for now, and it keeps the focus then, so a keyboard reaches those
+ * words. `busy` false says that it may have to wait for the server: the
+ * spinner's room before the switch is kept.
+ */
+export function TurnOn(props: { ref?: Ref<HTMLButtonElement>; children: string; help?: ReactNode; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; busy?: boolean; search?: string }) {
+  const { on, busy, why } = props;
+  const nameId = useId();
+  const helpId = useId();
+  const disabled = useHeld(props.disabled);
+  const inert = !disabled && why !== undefined;
+  const off = disabled || inert;
+  const { style, ...marks } = wear("turnOn", off ? (on ? "offChosen" : "off") : busy ? "busy" : on ? "chosen" : "rest");
+  const help = why ?? props.help;
+  return (
+    <button
+      ref={props.ref}
+      type="button"
+      role="switch"
+      {...marks}
+      data-search={props.search}
+      disabled={disabled}
+      aria-checked={on}
+      aria-labelledby={nameId}
+      aria-describedby={help ? helpId : undefined}
+      aria-busy={busy ? true : undefined}
+      aria-disabled={inert ? true : undefined}
+      onClick={(e: MouseEvent<HTMLButtonElement>) => {
+        if (busy || inert) {
+          e.preventDefault();
+          return;
+        }
+        props.onChange(!on);
+      }}
+      style={{ ...style, display: "flex", alignItems: "center", gap: theme.space(3), width: "100%", textAlign: "start" }}
+    >
+      <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+        <span id={nameId} style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
+          <Words>{props.children}</Words>
+        </span>
+        {help ? (
+          <span id={helpId} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: off ? theme.color.textDisabled : theme.color.textMuted, overflowWrap: "break-word" }}>
+            <Words>{help}</Words>
+          </span>
+        ) : null}
+      </span>
+      {busy === undefined ? null : <span style={{ flex: "none", width: theme.icon.sm }}>{busy ? <Spinner size={theme.icon.sm} /> : null}</span>}
+      <SwitchTrack on={on} disabled={off} />
+    </button>
+  );
+}
+
+/** The 26 x 16 switch of a tool's bar, whose edge is all of its box that a phone shows, so the knob says the state by its end. */
+function SmallTrack(props: { on: boolean; off: boolean }) {
+  const { on, off } = props;
+  const look = PARTS.track[off ? (on ? "offChosen" : "off") : on ? "chosen" : "rest"];
+  return (
+    <span aria-hidden style={{ flex: "none", position: "relative", width: 26, height: 16, borderRadius: theme.radius.pill, borderWidth: theme.line.border, borderStyle: "solid", backgroundColor: look.backgroundColor, borderColor: look.borderColor }}>
+      <span data-knob="" style={{ position: "absolute", top: 2, left: on ? 12 : 2, width: 10, height: 10, borderRadius: theme.radius.round, backgroundColor: look.knob }} />
+    </span>
+  );
+}
+
+/** A TurnOn in a tool's bar, among other boxes: its words and a small switch. */
+export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & { children: string; on: boolean; onChange(on: boolean): void }) {
+  const { children, on, onChange, ...rest } = props;
+  const off = useHeld(rest.disabled);
+  return <Press {...rest} kind="turnOnBar" state={on ? "chosen" : "rest"} role="switch" aria-checked={on} face={{ words: children, after: <SmallTrack on={on} off={off} /> }} onClick={() => onChange(!on)} />;
+}
+
+/** A TurnOn in a text's own bar, such as bold: the lit icon, with `children` as its name. */
+export function TurnOnMark(props: Omit<OwnProps, "onClick"> & { children: string; icon: OwnIcon; on: boolean; onChange(on: boolean): void }) {
+  const { children, icon, on, onChange, ...rest } = props;
+  return <Press {...rest} kind="turnOnIcon" state={on ? "chosen" : "rest"} aria-pressed={on} face={{}} alone={{ icon: icon satisfies IconName, name: children }} onClick={() => onChange(!on)} />;
+}

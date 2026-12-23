@@ -1,0 +1,165 @@
+import "../testing/register.ts";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { KIND_COLORS, LOOKS } from "./look.ts";
+
+const { createElement: h } = await import("react");
+const { renderToStaticMarkup: html } = await import("react-dom/server");
+const { Act, ActionRow, Add, ChooseLong, ChooseOne, Go, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnMark, Type } = await import("./index.ts");
+const { StandContext } = await import("./stand.ts");
+const { Held } = await import("../Held.tsx");
+
+/*
+ * What each kind says to a screen reader and keeps from a caller, in its
+ * markup. Sizes, the ring and the keys need a browser: e2e/kinds.e2e.ts.
+ */
+
+const go = () => {};
+
+/** What a reader hears of some markup: its words without what is hidden from it, and without tags. */
+function heard(markup: string): string {
+  let out = markup;
+  // One hidden element at a time, from its tag to the close that matches it.
+  for (;;) {
+    const at = out.search(/<(\w+)[^>]*aria-hidden="true"/);
+    if (at < 0) return out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const tag = /^<(\w+)/.exec(out.slice(at))![1]!;
+    let depth = 0;
+    let end = at;
+    for (const m of out.slice(at).matchAll(new RegExp(`<(/?)${tag}\\b[^>]*?(/?)>`, "g"))) {
+      depth += m[1] ? -1 : m[2] ? 0 : 1;
+      end = at + m.index + m[0].length;
+      if (depth === 0) break;
+    }
+    out = out.slice(0, at) + out.slice(end);
+  }
+}
+
+const tagOf = (markup: string) => /<(?:button|a|input)[^>]*>/.exec(markup)![0];
+
+describe("a control that can be busy", () => {
+  test("keeps the room of both its words, says only what stands, and stays in reach of the keyboard", () => {
+    const rest = html(h(Main, { busy: false, busyWords: "Saving\u2026", children: "Save" }));
+    const busy = html(h(Main, { busy: true, busyWords: "Saving\u2026", children: "Save" }));
+    for (const markup of [rest, busy]) {
+      assert.ok(markup.includes("Saving\u2026") && markup.includes(">Save<"), "both are laid out");
+      assert.ok(!/\sdisabled(=|\s|>)/.test(tagOf(markup)), "never disabled, or it would lose the focus");
+    }
+    assert.equal(heard(rest), "Save");
+    assert.equal(heard(busy), "Saving\u2026");
+    assert.ok(tagOf(busy).includes('aria-busy="true"') && !tagOf(rest).includes("aria-busy"));
+    assert.ok(!tagOf(busy).includes("data-taps"), "a mouse changes nothing on it");
+  });
+});
+
+describe("Remove", () => {
+  test("keeps the room of its question from the start, and says only its own words", () => {
+    const markup = html(h(Remove, { onRemove: go, children: "Revoke" }));
+    assert.ok(markup.includes("Revoke?"), "the question's copy");
+    assert.equal(heard(markup), "Revoke");
+    assert.ok(markup.includes('role="status"'), "the announcement's place is there before it is needed");
+  });
+
+  test("that asks in a step ends in dots and keeps no question", () => {
+    const markup = html(h(Remove, { asks: "step", onRemove: go, children: "Delete the scene" }));
+    assert.equal(heard(markup), "Delete the scene\u2026");
+    assert.ok(!markup.includes("scene?") && !markup.includes('role="status"'));
+  });
+
+  test("alone is named by its words, and a step is a group named by what is lost", () => {
+    assert.ok(tagOf(html(h(Remove, { alone: true, onRemove: go, children: "Delete Goblin" }))).includes('aria-label="Delete Goblin"'));
+    const step = html(h(RemoveStep, { lost: "The scene is gone for good.", onLeave: go, onRemove: go, children: "Delete the scene" }));
+    const id = /aria-labelledby="([^"]+)"/.exec(step)![1]!;
+    assert.ok(step.includes(`id="${id}"`));
+    assert.equal(heard(step), "The scene is gone for good. Cancel Delete the scene");
+  });
+});
+
+describe("what a control says of its state", () => {
+  test("Open and OpenLine say whether they are open, and keep a shut part's value to that", () => {
+    assert.ok(tagOf(html(h(Open, { open: true, menu: "menu", controls: "m", children: "More" }))).includes('aria-expanded="true"'));
+    const shut = html(h(Open, { open: false, menu: "menu", controls: "m", children: "More" }));
+    assert.ok(tagOf(shut).includes('aria-haspopup="menu"') && !tagOf(shut).includes("aria-controls"), "nothing to control while it is not drawn");
+    assert.equal(heard(html(h(OpenLine, { open: false, onClick: go, value: "Pass or fail shown", children: "Players see" }))), "Players see Pass or fail shown");
+    assert.equal(heard(html(h(OpenLine, { open: true, onClick: go, value: "Pass or fail shown", children: "Players see" }))), "Players see");
+  });
+
+  test("Go says where you are, and a row says why it is off and keeps its place in the Tab order", () => {
+    assert.ok(tagOf(html(h(Go, { here: true, children: "Stat block" }))).includes('aria-current="page"'));
+    const row = html(h(GoRow, { onClick: go, why: "Not on this scene", detail: "12 of 17 HP", children: "Mara" }));
+    assert.equal(heard(row), "Mara Not on this scene");
+    assert.ok(tagOf(row).includes('aria-disabled="true"') && !/\sdisabled(=|\s|>)/.test(tagOf(row)));
+  });
+
+  test("one Tab stop for a SwitchView, and one name for a TurnOn whether it is on or off", () => {
+    const views = html(h(SwitchView, { label: "Panels", value: "b", onChange: go, views: [{ value: "a", label: "Party" }, { value: "b", label: "Log" }] }));
+    assert.deepEqual([...views.matchAll(/tabindex="(-?\d)"/g)].map((m) => m[1]), ["-1", "0"]);
+    assert.deepEqual([...views.matchAll(/aria-selected="(\w+)"/g)].map((m) => m[1]), ["false", "true"]);
+    for (const on of [false, true]) {
+      const markup = html(h(TurnOn, { on, onChange: go, children: "Turn sound" }));
+      assert.equal(heard(markup), "Turn sound");
+      assert.ok(tagOf(markup).includes('role="switch"') && tagOf(markup).includes(`aria-checked="${on}"`));
+    }
+    assert.ok(tagOf(html(h(TurnOnMark, { icon: "notes", on: true, onChange: go, children: "Note" }))).includes('aria-label="Note"'));
+  });
+
+  test("ChooseOne may hold nothing, and a pill that only goes out says so", () => {
+    const choices = [{ value: "a", label: "Dark" }, { value: "b", label: "Light" }];
+    assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("checked"));
+    assert.equal(html(h(ChooseOne<string>, { label: "Theme", value: "b", choices, onChange: go })).match(/checked/g)?.length, 1);
+    assert.ok(tagOf(html(h(Pill, { out: true, children: "Goblin" }))).includes('aria-label="Take out Goblin"'));
+  });
+
+  test("a Step names both buttons and the value by its label, and a button at its limit keeps the focus", () => {
+    const markup = html(h(Step, { label: "Elevation", value: 500, by: 5, unit: "ft", min: -500, max: 500, onChange: go }));
+    assert.ok(markup.includes('aria-label="Elevation minus 5"') && markup.includes('aria-label="Elevation plus 5"'));
+    const plus = /<button[^>]*plus 5[^>]*>/.exec(markup)![0];
+    assert.ok(plus.includes('aria-disabled="true"') && !/\sdisabled(=|\s|>)/.test(plus));
+  });
+
+  test("a field and its label are one, and its hint or its error is read with it", () => {
+    for (const markup of [html(h(Type, { label: "Difficulty", error: "Between 1 and 30." })), html(h(ChooseLong, { label: "Difficulty", error: "Between 1 and 30." }))]) {
+      const id = /<label[^>]*for="([^"]+)"/.exec(markup)![1]!;
+      const field = /<(?:input|select)[^>]*>/.exec(markup)![0];
+      assert.ok(field.includes(`id="${id}"`));
+      const words = /aria-describedby="([^"]+)"/.exec(field)![1]!;
+      assert.ok(markup.includes(`id="${words}"`) && markup.includes("Between 1 and 30."));
+      assert.ok(!field.includes("data-taps"), "a wrong field keeps its red edge under a mouse");
+    }
+  });
+});
+
+describe("a held group", () => {
+  test("turns every control in it off, in the look of off", () => {
+    const controls = [h(Main, { children: "Save" }), h(Act, { children: "Duplicate" }), h(Add, { children: "Add a name" }), h(Leave, { children: "Cancel" }), h(Pill, { children: "Bo" }), h(TurnOn, { on: false, onChange: go, children: "Snap" })];
+    for (const control of controls) {
+      const tag = tagOf(html(h(Held, { held: true, children: control })));
+      assert.ok(/\sdisabled=""/.test(tag), tag);
+      assert.ok(tag.includes(`color:${KIND_COLORS.off.words}`), tag);
+      assert.ok(!tag.includes("data-taps"), tag);
+    }
+  });
+});
+
+describe("a row of actions", () => {
+  const row = (stand: "over" | "in", props: Parameters<typeof ActionRow>[0]) => heard(html(h(StandContext.Provider, { value: stand, children: h(ActionRow, props) })));
+  const main = h(Main, { children: "Save" });
+  const leave = h(Leave, { children: "Cancel" });
+  const act = h(Act, { children: "Preview" });
+  const away = h(Remove, { asks: "step", onRemove: go, children: "Delete" });
+
+  test("ends in its main over the page, and starts with it in the page", () => {
+    assert.equal(row("over", { main, leave, act, away }), "Delete\u2026 Preview Cancel Save");
+    assert.equal(row("in", { main, leave, act, away }), "Save Cancel Preview Delete\u2026");
+  });
+
+  test("keeps two mains in one order wherever the solid look stands", () => {
+    const two = (saved: boolean) => row("over", { main: [h(Main, { key: "a", solid: !saved, children: "Save" }), h(Main, { key: "b", solid: saved, children: "Place on the map" })] });
+    assert.equal(two(false), "Save Place on the map");
+    assert.equal(two(true), "Save Place on the map");
+  });
+
+  test("a Main whose turn is not now has the box of an Act", () => {
+    assert.ok(tagOf(html(h(Main, { solid: false, children: "Save" }))).includes(`background-color:${LOOKS.act.rest.backgroundColor}`));
+  });
+});

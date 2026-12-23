@@ -300,8 +300,12 @@ export function NumberField(props: NumberFieldProps) {
   return <DraftNumber {...props} align="right" />;
 }
 
-/** The number field itself. A Stepper centers its value between the buttons that change it. */
-function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
+/**
+ * The number field itself. A Stepper centers its value between the buttons
+ * that change it, and `joined` leaves out its own box, for a Step's value,
+ * whose one frame is around all three (components/kinds/Step.tsx).
+ */
+export function DraftNumber(props: NumberFieldProps & { align: "right" | "center"; joined?: CSSProperties }) {
   const text = props.value === undefined ? "" : String(props.value);
   const [draft, setDraft, focus, leave, box] = useDraft(text, true);
   const result = numberCommit(draft, props);
@@ -371,7 +375,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
       onKeyUp={() => {
         byKey.current = false;
       }}
-      style={{ ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums" }}
+      style={{ ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums", ...props.joined }}
     />
   );
 }

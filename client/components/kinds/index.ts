@@ -1,0 +1,35 @@
+/**
+ * The controls of the app, one per thing a tap can do. Pick by what the tap
+ * does, never by how important the control is, and the look comes with it:
+ *
+ * - Main does what this area is for. At most one in a card or a sheet.
+ * - Act does something now. Three dots: it asks for more first.
+ * - Remove takes something away. It asks first or offers Undo.
+ * - Leave backs out or closes, and changes nothing.
+ * - Add puts in an empty place to fill, and saves nothing yet.
+ * - Open and OpenLine show or hide more right here.
+ * - Go, GoRow and GoLink take you to something else, and change nothing.
+ * - SwitchView shows another part in the same place, and sets nothing.
+ * - ChooseOne moves the pick of exactly one. ChooseCards explains each,
+ *   ChooseLong is for more than six.
+ * - PickAny holds Pills, any number of which are in. A long list is TickBoxes.
+ * - TurnOn turns one thing on or off, at once. TickBox waits for a button.
+ * - Type takes words or a number.
+ * - FillIn types a ready value into the field beside it.
+ * - Step moves one number up or down.
+ *
+ * None takes a style. ActionRow, Line, Foot, Parts, Part and Together place
+ * them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
+ */
+export { ActionRow, Foot, Line } from "./ActionRow.tsx";
+export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
+export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
+export { Go, GoLink, GoRow } from "./Go.tsx";
+export { Open, OpenLine } from "./Open.tsx";
+export { Part, Parts, Together } from "./Parts.tsx";
+export { Remove, RemoveStep, type RemoveSign } from "./Remove.tsx";
+export { Step } from "./Step.tsx";
+export { TurnOn, TurnOnInBar, TurnOnMark } from "./TurnOn.tsx";
+export { ChooseLong, Type, TypeAlone, TypeLong } from "./Type.tsx";
+export { Checkbox as TickBox } from "../Checkbox.tsx";
+export { RadioCards as ChooseCards } from "../RadioCards.tsx";

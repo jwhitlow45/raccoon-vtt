@@ -1,0 +1,209 @@
+import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { tabKeyIndex } from "../../lib/a11y.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
+import { theme } from "../../lib/theme.ts";
+import { useHeld } from "../Held.tsx";
+import { Icon } from "../Icon.tsx";
+import { useMeasuring } from "../measuring.ts";
+import { addsWords, useTooltip } from "../Tooltip.tsx";
+import { framed, wear } from "./look.ts";
+import { Words, type OwnProps } from "./Press.tsx";
+import { SIGNS, type OwnIcon } from "./signs.ts";
+
+const CENTERED: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2), textAlign: "center", lineHeight: theme.leading.tight, overflowWrap: "break-word", minWidth: 0 };
+
+/**
+ * Shows one of several parts in the same place, and sets nothing. A line
+ * lies under the one shown. What changes a setting, or what a tap on the map
+ * does, is a ChooseOne.
+ *
+ * One Tab stop, whose arrows move along it and show the part at once. Each
+ * part's own box takes `partId(view)` as its id and `role="tabpanel"`. Views
+ * that do not fit go onto a second line, so none hides past an edge.
+ */
+export function SwitchView<V extends string>(props: { label: string; views: readonly { value: V; label: string; icon?: OwnIcon; search?: string }[]; value: V; onChange(value: NoInfer<V>): void; partId?(value: V): string }) {
+  const { views, value, onChange, partId } = props;
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const index = tabKeyIndex(e.key, views.findIndex((v) => v.value === value), views.length);
+    const next = index === null ? undefined : views[index];
+    if (!next || index === null) return;
+    e.preventDefault();
+    onChange(next.value);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={props.label} onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: GAPS.label, minWidth: 0 }}>
+      {views.map((v) => {
+        const shown = v.value === value;
+        const { style, ...marks } = wear("view", shown ? "chosen" : "rest");
+        return (
+          <button key={v.value} type="button" role="tab" {...marks} aria-selected={shown} aria-controls={shown ? partId?.(v.value) : undefined} tabIndex={shown ? 0 : -1} data-search={v.search} onClick={() => onChange(v.value)} style={{ ...style, ...CENTERED, maxWidth: "100%" }}>
+            {v.icon ? <Icon name={v.icon} size="sm" /> : null}
+            <Words>{v.label}</Words>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export type Choice<V extends string | number> = {
+  value: V;
+  label: string;
+  icon?: OwnIcon;
+  /** The icon with no words, for a meaning everyone knows. `label` is then its name and its tooltip. */
+  alone?: boolean;
+  /** What it does in more words, as a tooltip and in the name. */
+  title?: string;
+  disabled?: boolean;
+  search?: string;
+};
+
+/**
+ * Moves the pick: exactly one of two to six holds, and it applies at once.
+ * One frame lies around all, with a ring on the picked one and no check.
+ * Each needs a word more: ChooseCards. More than six, or long names:
+ * ChooseLong.
+ *
+ * `onClear` is for a choice that may be empty: it starts with nothing picked
+ * (`value` null), and a second tap on the pick clears it. Leave it out where
+ * one must always hold.
+ *
+ * `fill` spreads the choices over the column in equal parts. Too narrow for
+ * their words, four go two by two and six three by three, and two, three or
+ * five stand one under the other, never two over one. Narrower still, so do
+ * four and six.
+ *
+ * Native radios lie unseen over their choices, so the browser gives the
+ * group its one Tab stop, its arrow keys and its words for a screen reader.
+ */
+export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; onClear?(): void; disabled?: boolean; fill?: boolean; search?: string }) {
+  const { choices, value, fill, onClear } = props;
+  const name = useId();
+  const held = useHeld(props.disabled);
+  // A copy drawn only to be measured has no radio, which would join this group and take its pick.
+  const measuring = useMeasuring();
+  return (
+    <div
+      role="radiogroup"
+      aria-label={props.labelledBy ? undefined : props.label}
+      aria-labelledby={props.labelledBy}
+      aria-describedby={props.describedBy}
+      aria-disabled={held ? true : undefined}
+      data-search={props.search}
+      data-frame=""
+      style={{
+        ...framed(held),
+        display: fill ? "flex" : "inline-flex",
+        flexWrap: "wrap",
+      }}
+    >
+      {choices.map((c) => (
+        <Option key={String(c.value)} choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill ? shareOf(choices) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+      ))}
+    </div>
+  );
+}
+
+function Option<V extends string | number>(props: { choice: Choice<V>; group: string; picked: boolean; held: boolean; measuring: boolean; style: CSSProperties; onPick(): void; onClear?: () => void }) {
+  const { choice, picked, onClear } = props;
+  const off = props.held || choice.disabled === true;
+  const alone = choice.alone === true && choice.icon !== undefined;
+  const { style, ...marks } = wear("choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest");
+  const name = alone ? (choice.title ?? choice.label) : choice.title && choice.title !== choice.label ? `${choice.label}, ${choice.title}` : undefined;
+  const tooltip = useTooltip(choice.title ?? choice.label, { describes: addsWords(choice.title, name) });
+  return (
+    <label className="rvtt-choice" {...marks} {...(alone ? tooltip.anchor() : { title: choice.title })} style={{ ...style, ...CENTERED, position: "relative", maxWidth: "100%", backgroundClip: "padding-box", ...(alone ? { paddingInline: 0 } : null), ...props.style }}>
+      {props.measuring ? null : (
+        <input
+          type="radio"
+          name={props.group}
+          value={String(choice.value)}
+          checked={picked}
+          disabled={off}
+          data-search={choice.search}
+          aria-label={name}
+          onChange={props.onPick}
+          // A radio never leaves its pick by itself, and says nothing of a tap on it but this click.
+          onClick={picked && onClear ? onClear : undefined}
+          // Space on a picked radio is no click in Chrome. As the key is let go, since Space on the empty radio picks it then.
+          onKeyUp={
+            picked && onClear
+              ? (e) => {
+                  if (e.key !== " ") return;
+                  e.preventDefault();
+                  onClear();
+                }
+              : undefined
+          }
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" }}
+        />
+      )}
+      {choice.icon ? <Icon name={choice.icon} size={alone ? "md" : "sm"} /> : null}
+      {alone ? tooltip.tip : <Words>{choice.label}</Words>}
+    </label>
+  );
+}
+
+/** How many share a line when not all can, from the most to the fewest. */
+const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3, 2, 1] };
+
+/** A label's width in `ch`, the width of a zero: a little more than its letters take, of which capitals take the most. */
+function widthOf(label: string): number {
+  return [...label].reduce((sum, letter) => sum + (letter === letter.toLowerCase() ? 1 : 1.35), 0);
+}
+
+/**
+ * An equal share of the row, or of a shorter one when the row can't hold
+ * every choice in one line. Below the width all need together, the basis
+ * turns from nothing into more than the row, so the choices wrap all at
+ * once, and `maxWidth` says how many share a line. It lets go of each count
+ * in the same way below the width that count needs.
+ */
+function shareOf<V extends string | number>(choices: readonly Choice<V>[]): CSSProperties {
+  const count = choices.length;
+  const longest = Math.max(...choices.map((c) => (c.alone ? 0 : widthOf(c.label))));
+  const sides = 2 * theme.space(3) + 2 + (choices.some((c) => c.icon) ? theme.icon.sm + theme.space(2) : 0);
+  const each = `max(${theme.touch}px, ${longest}ch + ${sides}px)`;
+  // Each count but the last holds until its own line is too narrow for it.
+  const shares = (PER_LINE[count] ?? [1]).map((n, i, all) => (i === 0 ? `${100 / n}%` : `min(${100 / n}%, (${all[i - 1]} * ${each} - 100%) * 999)`));
+  return { flex: `1 1 max(0px, (${count} * ${each} - 100%) * 999)`, minWidth: 0, maxWidth: `max(${shares.join(", ")})` };
+}
+
+/** The 12 px check stands in the room a pill's side keeps for it, so the words never move. */
+const CHECK = 12;
+const CHECK_IN = 6;
+
+/**
+ * Puts one of many in or out: a filter, a person. A pill, with a check when
+ * it is in. Any number may be in, and together they say what shows or who is
+ * meant. Exactly one? ChooseOne. One lone setting? TurnOn.
+ *
+ * `out` is a pill that stands only while it is in, and a tap takes it out
+ * again: it has a cross at its end. Nothing is lost by it. What removes a
+ * thing is a Remove.
+ */
+export function Pill(props: Omit<OwnProps, "ref"> & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode }) {
+  const { children, picked, out, leading, disabled: ownDisabled, search, ...rest } = props;
+  const disabled = useHeld(ownDisabled);
+  const on = out === true || picked === true;
+  const { style, ...marks } = wear("pick", disabled ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
+  return (
+    <button type="button" {...marks} aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} data-search={search} {...rest} disabled={disabled} style={{ ...style, ...CENTERED, position: "relative", maxWidth: "100%" }}>
+      {on && !out ? <Icon name={SIGNS.check} size={CHECK} style={{ position: "absolute", left: CHECK_IN, top: "50%", marginTop: -CHECK / 2 }} /> : null}
+      {leading}
+      <Words>{children}</Words>
+      {out ? <Icon name={SIGNS.close} size={CHECK} style={{ position: "absolute", right: CHECK_IN, top: "50%", marginTop: -CHECK / 2 }} /> : null}
+    </button>
+  );
+}
+
+/** A group of pills, named by what they pick from. */
+export function PickAny(props: { label?: string; labelledBy?: string; describedBy?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={props.labelledBy ? undefined : props.label} aria-labelledby={props.labelledBy} aria-describedby={props.describedBy} style={{ display: "flex", flexWrap: "wrap", gap: GAPS.group, minWidth: 0 }}>
+      {props.children}
+    </div>
+  );
+}

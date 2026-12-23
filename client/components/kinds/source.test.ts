@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { clientFiles, stripComments, type SourceFile } from "../../../scripts/style-drift.ts";
+
+/*
+ * What the types can't hold about the kinds, read from the source:
+ *
+ * - No screen gives one a look. A kind's props leave `style` and `className`
+ *   out, but a spread can still carry them in.
+ * - A Main stands at most once in a card or a sheet, or it is not the main.
+ *   The source shows that only within one component, so that is what is
+ *   held. Two in one ActionRow are two steps, one of them solid at a time.
+ * - The eye says that players see something, or stop seeing it. A control
+ *   that wears it for less teaches people to read past it. A kind wears it
+ *   through `players`. The icon by its name stays where it stood before the
+ *   kinds, until that screen moves onto them, and nowhere new.
+ */
+
+/** What index.ts exports that is a control. */
+const CONTROLS = ["Main", "Act", "Remove", "RemoveStep", "Leave", "Add", "Open", "OpenLine", "Go", "GoRow", "GoLink", "SwitchView", "ChooseOne", "ChooseLong", "ChooseCards", "PickAny", "Pill", "TurnOn", "TurnOnInBar", "TurnOnMark", "TickBox", "Type", "TypeAlone", "TypeLong", "FillIn", "Step"];
+const TAGS = new RegExp(`<(${CONTROLS.join("|")})(?=[\\s>/])`, "g");
+
+/** From a tag's `<` to its `>`: braces and quotes inside it can hold one of their own. */
+function openingTag(text: string, at: number): string {
+  let depth = 0;
+  let quote = "";
+  for (let i = at; i < text.length; i++) {
+    const c = text[i]!;
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || (depth > 0 && (c === "'" || c === "`"))) quote = c;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return text.slice(at, i + 1);
+  }
+  return text.slice(at);
+}
+
+/** The attributes a tag itself has, without what stands inside their braces. */
+function attributes(tag: string): string {
+  let depth = 0;
+  return [...tag].reduce((out, c) => {
+    if (c === "}") depth--;
+    const kept = depth === 0 ? out + c : out;
+    if (c === "{") depth++;
+    return kept;
+  }, "");
+}
+
+function usesKinds(file: SourceFile): boolean {
+  return /from "[^"]*\/kinds\/index\.ts"/.test(file.text);
+}
+
+function styled(file: SourceFile): string[] {
+  if (!usesKinds(file)) return [];
+  const text = stripComments(file.text);
+  return [...text.matchAll(TAGS)].filter((m) => /\s(?:style|className)=/.test(attributes(openingTag(text, m.index)))).map((m) => `${file.path}: ${m[1]}`);
+}
+
+/** Mains drawn at once by one component: those of one `return`, where a row of two counts as one. */
+function extraMains(file: SourceFile): string[] {
+  if (!usesKinds(file)) return [];
+  const text = stripComments(file.text);
+  return text.split(/^(?:export )?(?:default )?(?:function|const) /m).flatMap((component) => {
+    const name = /^\w+/.exec(component)?.[0] ?? "?";
+    return component.split(/\breturn\b/).flatMap((drawn) => {
+      const pairs = drawn.replace(/\bmain=\{\[[\s\S]*?\]\}/g, "<Main ").replace(/<Main(?=[\s>])(?:(?!<Main)[\s\S])*?\)\s*:\s*\(?\s*(?=<Main[\s>])/g, "");
+      return [...pairs.matchAll(/<Main(?=[\s>])/g)].length > 1 ? [`${file.path}: ${name}`] : [];
+    });
+  });
+}
+
+/** Only in a component: a list of search entries names icons too, and none of them is a control. */
+const EYE = /\b(?:name|icon|players)\s*[:=]\s*(?:\{[^{}]*?)?"(?:shown|hidden)"/g;
+
+/** The files that draw an eye by its icon's name, with how many. A screen that moves onto the kinds takes its line out. */
+const EYES: Readonly<Record<string, number>> = {
+  "client/canvas/TokenActionBar.tsx": 2,
+  "client/features/areas/AreaOptions.tsx": 3,
+  "client/features/builder/stamps/StampOptions.tsx": 1,
+  "client/features/dice/Roller.tsx": 1,
+  "client/features/drawings/DrawTool.tsx": 1,
+  "client/features/encounter/Row.tsx": 2,
+  "client/features/handouts/HandoutsSection.tsx": 3,
+  "client/features/journal/JournalPanel.tsx": 1,
+  "client/features/measure/RulerTool.tsx": 1,
+  "client/features/modules/FeaturesPage.tsx": 1,
+  "client/features/pins/PinTool.tsx": 1,
+  "client/pages/ChipMenus.tsx": 1,
+  "client/pages/Room.tsx": 2,
+  "client/panels/TokenPanel.tsx": 1,
+};
+
+const files = clientFiles().filter((f) => !/\.test\.tsx?$/.test(f.path));
+
+describe("the source of the controls", () => {
+  test("no control made with a kind passes a look of its own", () => {
+    assert.deepEqual(files.flatMap(styled), []);
+  });
+
+  test("a component draws at most one Main", () => {
+    assert.deepEqual(files.flatMap(extraMains), []);
+  });
+
+  test("nothing new wears the eye by itself", () => {
+    const found: Record<string, number> = {};
+    for (const f of files) {
+      const eyes = [...stripComments(f.text).matchAll(EYE)].length;
+      if (eyes > 0 && f.path.endsWith(".tsx") && !f.path.startsWith("client/components/kinds/")) found[f.path] = eyes;
+    }
+    assert.deepEqual(found, EYES);
+  });
+
+  test("the checks see what they look for", () => {
+    const file = (text: string): SourceFile => ({ path: "client/x.tsx", text: `import { Main } from "../components/kinds/index.ts";\n${text}` });
+    assert.deepEqual(styled(file("const a = <Main onClick={() => (a > b ? { style: 1 } : 2)} style={{ color: red }}>Save</Main>;")), ["client/x.tsx: Main"]);
+    assert.deepEqual(styled(file("const a = <Act icon=\"edit\" onClick={() => go({ style: 1 })}><i style={{}} /></Act>;")), []);
+    assert.deepEqual(extraMains(file("function A() {\n  return (<><Main>Save</Main><p /><Main>Send</Main></>);\n}")), ["client/x.tsx: A"]);
+    assert.deepEqual(extraMains(file("function A() {\n  if (x) return <Main>Save</Main>;\n  return <Main>Send</Main>;\n}")), [], "one or the other");
+    assert.deepEqual(extraMains(file("function A() {\n  return <ActionRow main={[<Main key=\"a\">Save</Main>, <Main key=\"b\">Place</Main>]} />;\n}")), [], "two steps of one row");
+    assert.deepEqual(extraMains(file("function A() {\n  return <div>{x ? (<Main>Save</Main>) : (<Main>Send</Main>)}</div>;\n}")), [], "one or the other");
+    assert.equal([...'<Icon name="hidden" /> <Button icon={on ? "hidden" : "shown"} />'.matchAll(EYE)].length, 2);
+  });
+});

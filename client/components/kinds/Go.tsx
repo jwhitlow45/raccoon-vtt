@@ -1,0 +1,131 @@
+import type { CSSProperties, MouseEventHandler, ReactElement, ReactNode } from "react";
+import { KIND_SIZES } from "../../lib/kindLooks.ts";
+import { theme } from "../../lib/theme.ts";
+import { useHeld } from "../Held.tsx";
+import { Icon } from "../Icon.tsx";
+import { Spinner } from "../Loading.tsx";
+import { wear } from "./look.ts";
+import { Press, Sign, Words, type OwnProps } from "./Press.tsx";
+import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
+
+/**
+ * Takes you to something else, and changes nothing: a panel, a page, a stat
+ * block. The arrow points right, and `out` turns it into the arrow out of a
+ * box, for what leaves the app in a new tab.
+ *
+ * `here` marks the place you are at, in an index that shows it.
+ */
+export function Go(props: OwnProps & { children: string; icon?: OwnIcon; href?: string; out?: boolean; here?: boolean }) {
+  const { children, icon, out, here, ...rest } = props;
+  const arrow = out ? SIGNS.out : SIGNS.goes;
+  return (
+    <Press
+      {...rest}
+      out={out}
+      kind="go"
+      state={here ? "chosen" : "rest"}
+      aria-current={here ? "page" : undefined}
+      face={{ before: icon ? <Sign name={icon} /> : undefined, words: children, after: <Sign name={arrow} /> }}
+      edges={{ start: icon, end: arrow }}
+    />
+  );
+}
+
+/**
+ * A Go in a sentence, told by its underline. The one control with less than
+ * 44 px to tap, as it is as high as its line. It leads somewhere, and never
+ * acts. On a line of its own it is a Go.
+ */
+export function GoLink(props: { children: ReactNode; href?: string; out?: boolean; onClick?: MouseEventHandler<HTMLElement> }) {
+  const { style, ...marks } = wear("goLink");
+  const look: CSSProperties = { ...style, display: "inline", font: "inherit", lineHeight: "inherit", textAlign: "inherit", overflowWrap: "break-word" };
+  const words = <Words>{props.children}</Words>;
+  if (props.href === undefined) {
+    return (
+      <button type="button" {...marks} onClick={props.onClick} style={look}>
+        {words}
+      </button>
+    );
+  }
+  return (
+    <a {...marks} href={props.href} {...(props.out ? { target: "_blank", rel: "noreferrer" } : null)} onClick={props.onClick} style={look}>
+      {words}
+    </a>
+  );
+}
+
+/**
+ * One thing in a list. The fill is one tap, which goes to that thing, and
+ * nothing inside it is a target of its own. At most two more controls stand
+ * `beside` it, each with its own 44 px. The rest go into three dots.
+ *
+ * `index` leaves out the arrow, for a list in which every row goes
+ * somewhere. `line` is the form without a box, for a list that is a menu of
+ * the page. `why` says why a row is off, in place of its detail.
+ */
+export function GoRow(props: {
+  children: string;
+  detail?: ReactNode;
+  /** Its picture, its dot or its icon. */
+  leading?: ReactNode;
+  /** A value or a tag at its end, before the arrow. Never a control. */
+  value?: ReactNode;
+  beside?: ReactElement | readonly [ReactElement, ReactElement];
+  here?: boolean;
+  index?: boolean;
+  line?: boolean;
+  why?: string;
+  busy?: boolean;
+  label?: string;
+  opener?: string;
+  search?: string;
+  onClick(): void;
+}) {
+  const held = useHeld();
+  // Off by its own `why`, it keeps the focus, so a keyboard reaches the words that say why.
+  const inert = !held && props.why !== undefined;
+  const off = held || inert;
+  const { busy, here, line } = props;
+  const { style, ...marks } = wear(line ? "goLine" : "goRow", off ? "off" : busy ? "busy" : here ? "chosen" : "rest");
+  const detail = props.why ?? props.detail;
+  const quiet = off ? theme.color.textDisabled : theme.color.textMuted;
+  const fill = (
+    <button
+      type="button"
+      {...marks}
+      disabled={held}
+      aria-disabled={inert ? true : undefined}
+      aria-label={props.label}
+      aria-current={here ? "true" : undefined}
+      aria-busy={busy ? true : undefined}
+      data-opener={props.opener}
+      data-search={props.search}
+      onClick={() => {
+        if (!busy && !inert) props.onClick();
+      }}
+      style={{ ...style, ...FILL, ...(detail && !line ? { minHeight: WITH_DETAIL } : null) }}
+    >
+      {props.leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
+      <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
+        <Words style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>{props.children}</Words>
+        {detail ? <Words style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>{detail}</Words> : null}
+      </span>
+      {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, color: quiet }}>{props.value}</span> : null}
+      {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
+      {busy ? <Spinner size={theme.icon.sm} /> : props.index ? busy === undefined ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={SIGNS.goes} size="sm" style={{ color: quiet, ...(line ? atTheEnd(SIGNS.goes) : { flex: "none" }) }} />}
+    </button>
+  );
+  if (!props.beside) return fill;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: KIND_SIZES.between, minWidth: 0 }}>
+      <div style={{ display: "flex", flex: `1 1 ${NAME_ROOM}px`, minWidth: `min(100%, ${NAME_ROOM}px)` }}>{fill}</div>
+      <div style={{ display: "flex", flex: "none", alignItems: "center", gap: KIND_SIZES.between }}>{props.beside}</div>
+    </div>
+  );
+}
+
+/** What a row keeps for its name. The controls beside it go onto a line of their own before they take it, as on a phone at 200%. */
+const NAME_ROOM = 120;
+/** A row that says more under its name. */
+const WITH_DETAIL = 56;
+const FILL: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(3), flex: 1, width: "100%", minWidth: 0, textAlign: "start" };

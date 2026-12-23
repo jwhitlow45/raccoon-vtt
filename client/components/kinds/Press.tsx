@@ -1,0 +1,192 @@
+import type { ButtonHTMLAttributes, CSSProperties, MouseEvent, ReactNode, Ref } from "react";
+import { KIND_SIZES, type KindName, type KindState } from "../../lib/kindLooks.ts";
+import { theme } from "../../lib/theme.ts";
+import { useHeld } from "../Held.tsx";
+import { Icon, type IconName } from "../Icon.tsx";
+import { Spinner } from "../Loading.tsx";
+import { addsWords, useTooltip } from "../Tooltip.tsx";
+import { LOOKS, wear } from "./look.ts";
+import { signHang } from "./signs.ts";
+
+/** What every kind takes from a caller: names, ids and handlers. Never a style, so a screen can't draw a kind its own way. */
+export type OwnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style" | "className" | "color" | "children" | "type" | "onChange"> & {
+  ref?: Ref<HTMLButtonElement>;
+  /** The room search's anchor id (features/search/entry.ts), set as `data-search`. */
+  search?: string;
+};
+
+/**
+ * Work this control started that is still under way. The words that say so
+ * ("Saving...") come with it from the start, since the control keeps the
+ * room of the longer of the two and never changes size.
+ */
+export type Busy = { busy?: undefined; busyWords?: undefined } | { busy: boolean; busyWords: string };
+
+/** What a control shows at one time: a sign, words and the sign after them. */
+export type Face = { before?: ReactNode; words?: ReactNode; after?: ReactNode };
+
+/** `maxWidth` too, or a word longer than the line would widen the line in place of breaking. */
+const LINE: CSSProperties = { display: "inline-flex", alignItems: "center", gap: theme.space(2), gridArea: "1 / 1", minWidth: 0, maxWidth: "100%" };
+/** What the box's own sides and edge leave of the least width a tap needs. The words carry it, so the box itself may still ask for its longest word. */
+const LEAST_WORDS = KIND_SIZES.height - 2 * KIND_SIZES.side - 2;
+
+/** One line of a control's words. A gray bar can stand for it (dev/Kinds.tsx), which is how a look is tested without its words. */
+export function Words(props: { children: ReactNode; style?: CSSProperties }) {
+  return (
+    <span data-words="" style={{ minWidth: 0, ...props.style }}>
+      {props.children}
+    </span>
+  );
+}
+
+function Shown(props: { face: Face; hidden?: boolean }) {
+  const { before, words, after } = props.face;
+  return (
+    <span aria-hidden={props.hidden ? true : undefined} style={props.hidden ? { ...LINE, visibility: "hidden" } : LINE}>
+      {before}
+      {words === undefined ? null : <Words>{words}</Words>}
+      {after}
+    </span>
+  );
+}
+
+/**
+ * A face over unseen copies of the others this control can show, so it is
+ * always as wide and as high as the largest: a tap never moves the control
+ * beside it.
+ */
+export function Kept(props: { face: Face; others: readonly (Face | null)[]; start?: boolean }) {
+  return (
+    <span style={{ display: "inline-grid", justifyItems: props.start ? "start" : "center", alignItems: "center", minWidth: LEAST_WORDS }}>
+      <Shown face={props.face} />
+      {props.others.map((face, i) => (face ? <Shown key={i} face={face} hidden /> : null))}
+    </span>
+  );
+}
+
+const ICON_ALONE: CSSProperties = { width: KIND_SIZES.height, flex: "none" };
+/** Words may wrap where a line can't hold them, and never run past the edge: a phone at 200% has room for about 13 letters. */
+const WITH_WORDS: CSSProperties = { minWidth: undefined, textAlign: "center", overflowWrap: "break-word", textWrap: "balance", lineHeight: theme.leading.tight };
+
+/**
+ * The control under every kind that is one button: what is the same for all
+ * of them. It is off while its group is held, ignores taps while busy and
+ * keeps the focus then, and says its name in a tooltip when an icon stands
+ * alone. A kind gives it a look, a state and what to show.
+ *
+ * `off` in place of `disabled` keeps the focus: for a control that turns
+ * off while it has it, such as a minus at its limit.
+ */
+export function Press(
+  props: OwnProps & {
+    kind: KindName;
+    state?: KindState;
+    face: Face;
+    others?: readonly (Face | null)[];
+    /** An icon alone, with this name. */
+    alone?: { icon: IconName; name: string };
+    busy?: boolean;
+    off?: boolean;
+    /** A link in place of a button, for what has an address. `out` opens it in a new tab. */
+    href?: string;
+    out?: boolean;
+    /** What this kind adds to the look: its place in a frame, a whole line. */
+    shape?: CSSProperties;
+    /** Its words start at the left, as in a menu's line. */
+    start?: boolean;
+    submit?: boolean;
+    /** The sign its words begin or end with, where it stands on an edge as the first or the last in a line. */
+    edges?: { start?: IconName; end?: IconName };
+    /** Drawn beside the button, such as an announcement. */
+    besides?: ReactNode;
+  },
+) {
+  const { kind, state = "rest", face, others = [], alone, busy, off, href, out, shape, start, submit, edges, besides, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = props;
+  const disabled = useHeld(ownDisabled);
+  const isOff = disabled || off === true;
+  const shownState: KindState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? "busy" : state;
+  const { style, ...marks } = wear(kind, shownState);
+  const name = rest["aria-label"] ?? alone?.name;
+  const tooltip = useTooltip(title ?? name ?? "", { describes: addsWords(title, name) });
+  const handlers = { onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur };
+  const look: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: start ? "flex-start" : "center",
+    // A link's line under its words is a kind's to give.
+    textDecorationLine: "none",
+    ...style,
+    ...(alone ? ICON_ALONE : WITH_WORDS),
+    // What hangs is wider than its line by what hangs (globals.css [data-hang]).
+    ...(LOOKS[kind].hang > 0 ? null : { maxWidth: "100%" }),
+    // Words beside a sign start next to it when they wrap.
+    ...(face.before ? { textAlign: "start" } : null),
+    ...(start ? { width: "100%", textAlign: "start" } : null),
+    ...hangs(kind, alone ? { start: alone.icon, end: alone.icon, size: theme.icon.md } : { ...edges, size: theme.icon.sm }),
+    ...shape,
+  };
+  const common = {
+    ...marks,
+    "data-hang": LOOKS[kind].hang > 0 ? "" : undefined,
+    "data-search": search,
+    "aria-busy": busy ? true : undefined,
+    "aria-disabled": off && !disabled ? true : undefined,
+    ...rest,
+    "aria-label": name,
+    title: alone ? undefined : title,
+    ...(alone ? tooltip.anchor({ ...handlers, "aria-describedby": rest["aria-describedby"] }) : handlers),
+    style: look,
+  };
+  const inside = alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Kept face={face} others={others} start={start} />;
+  const control =
+    href !== undefined && !isOff ? (
+      <a {...(common as object)} href={href} {...(out ? { target: "_blank", rel: "noreferrer" } : null)} onClick={onClick as unknown as (e: MouseEvent<HTMLAnchorElement>) => void}>
+        {inside}
+      </a>
+    ) : (
+      <button
+        {...common}
+        ref={ref}
+        type={submit ? "submit" : "button"}
+        disabled={disabled}
+        onClick={(e) => {
+          // Not `disabled`: a busy or an off control keeps its focus. A submit button's default would send the form again.
+          if (busy || off) {
+            e.preventDefault();
+            return;
+          }
+          onClick?.(e);
+        }}
+      >
+        {inside}
+      </button>
+    );
+  if (!alone && !besides) return control;
+  return (
+    <>
+      {control}
+      {alone ? tooltip.tip : null}
+      {besides}
+    </>
+  );
+}
+
+/** How far a control without a box stands past the edge as the first or the last in a line (Line.tsx, globals.css), so its letters or its sign's paint stand on it. */
+function hangs(kind: KindName, edges: { start?: IconName; end?: IconName; size: number }): Record<string, string> | null {
+  const { hang } = LOOKS[kind];
+  if (hang === 0) return null;
+  const by = (side: "start" | "end") => `${hang + (edges[side] ? signHang(edges[side], side, edges.size) : 0)}px`;
+  return { "--rvtt-hang-start": by("start"), "--rvtt-hang-end": by("end") };
+}
+
+/** A sign beside words, at their size. */
+export function Sign(props: { name: IconName }) {
+  return <Icon name={props.name} size="sm" />;
+}
+
+/** The faces of a control that can be busy: the spinner takes the sign's place, before the words that say what is happening. */
+export function busyFaces(face: Face, busy: Busy): { face: Face; others: (Face | null)[] } {
+  if (busy.busyWords === undefined) return { face, others: [] };
+  const working: Face = { before: <Spinner size={theme.icon.sm} />, words: busy.busyWords };
+  return busy.busy ? { face: working, others: [face] } : { face, others: [working] };
+}

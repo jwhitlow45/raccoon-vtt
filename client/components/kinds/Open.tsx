@@ -1,0 +1,72 @@
+import type { CSSProperties } from "react";
+import { theme } from "../../lib/theme.ts";
+import { useHeld } from "../Held.tsx";
+import { Icon } from "../Icon.tsx";
+import { wear } from "./look.ts";
+import { Press, Sign, Words, type OwnProps } from "./Press.tsx";
+import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
+
+/**
+ * Shows or hides more right here: a menu, a picker, a drawer. The arrow
+ * points down, and up while it is open. Open is not "on", so it never wears
+ * the accent. What covers the page or leads elsewhere is a Go.
+ *
+ * `menu` says what opens, for a screen reader, and is left out for a part of
+ * the page itself. `sign` is the form with no words: three dots at the end
+ * of a row, three lines for a page's menu, with `children` as the name.
+ *
+ * `players` makes it the one that says who sees a thing: the eye while
+ * players see it and the crossed eye while they don't. Its words say the
+ * same, and a tap opens the choice. It never shows anything by itself.
+ */
+export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; icon?: OwnIcon; sign?: "dots" | "lines"; players?: "see" | "none" }) {
+  const { children, open, icon, sign, players, menu, controls, ...rest } = props;
+  const aria = { "aria-expanded": open, "aria-haspopup": menu, "aria-controls": open ? controls : undefined } as const;
+  const state = open ? "chosen" : "rest";
+  if (sign) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
+  const before = players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined;
+  return <Press {...rest} {...aria} kind="open" state={state} face={{ before, words: children, after: <Sign name={open ? SIGNS.opened : SIGNS.opens} /> }} />;
+}
+
+/**
+ * An Open that is a line of its column: the header of a part that folds. The
+ * arrow is the last thing in it, on the edge every row's end shares.
+ *
+ * `value` says what is in the part while it is shut ("Pass or fail
+ * shown"). Its room is kept while open, so the line never changes height.
+ * What else the part offers goes inside it, as its first thing.
+ */
+export function OpenLine(props: { children: string; open: boolean; onClick(): void; controls?: string; icon?: OwnIcon; value?: string; disabled?: boolean; level?: 2 | 3 | 4; search?: string }) {
+  const { open, value, level = 3 } = props;
+  const disabled = useHeld(props.disabled);
+  // Open or shut, only its arrow differs, so a mouse finds it the same.
+  const { style, ...marks } = wear("openLine", disabled ? "off" : "rest");
+  const Heading = `h${level}` as const;
+  const quiet = disabled ? theme.color.textDisabled : theme.color.textMuted;
+  const name = <Words style={{ overflowWrap: "break-word", lineHeight: theme.leading.tight }}>{props.children}</Words>;
+  const said = value ? <Words style={{ fontSize: theme.font.body14, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet }}>{value}</Words> : null;
+  return (
+    <Heading data-search={props.search} style={{ margin: 0, display: "flex", minWidth: 0 }}>
+      <button type="button" {...marks} disabled={disabled} aria-expanded={open} aria-controls={open ? props.controls : undefined} onClick={props.onClick} style={{ ...style, ...HEADER }}>
+        {props.icon ? <Icon name={props.icon} size="sm" /> : null}
+        <span style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignItems: "center" }}>
+          <span style={BOTH}>
+            {name}
+            {open ? null : said}
+          </span>
+          {open && said ? (
+            <span aria-hidden style={{ ...BOTH, visibility: "hidden" }}>
+              {name}
+              {said}
+            </span>
+          ) : null}
+        </span>
+        <Icon name={open ? SIGNS.opened : SIGNS.opens} size="sm" style={{ color: quiet, ...atTheEnd(open ? SIGNS.opened : SIGNS.opens) }} />
+      </button>
+    </Heading>
+  );
+}
+
+/** The name with the value at the line's end, or under it where both don't fit. */
+const BOTH: CSSProperties = { gridArea: "1 / 1", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: theme.space(3) };
+const HEADER: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(2), width: "100%", textAlign: "start" };
