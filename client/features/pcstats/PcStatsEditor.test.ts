@@ -67,8 +67,8 @@ async function readDdb(...weapons: string[]) {
   return review;
 }
 
-/** Bree's editor open on her stat block, or on a new weapon. */
-async function openEditor(start?: "weapon") {
+/** Bree's editor open on her stat block, or on a new weapon. `sheetUrl` is her sheet link. */
+async function openEditor(start?: "weapon", sheetUrl?: string) {
   const at = place();
   const root = createRoot(at.root as never);
   const sent: { op: Extract<ClientOp, { t: "character.update" }>; onAnswer: OnAnswer }[] = [];
@@ -76,7 +76,8 @@ async function openEditor(start?: "weapon") {
   let closed = 0;
   let made = 0;
   const seen = (...rolls: PcRoll[]) => {
-    const view = room({ characters: { bree: bree(...rolls) } });
+    const who = bree(...rolls);
+    const view = room({ characters: { bree: sheetUrl ? { ...who, actor: { ...who.actor, sheetUrl } } : who } });
     return { view, confirmed: view };
   };
   const store = createStore(() => ({ ...seen(), roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], settled: new Map(), refusals: new Map(), local: { selectedIds: [], multi: false } }));
@@ -136,6 +137,31 @@ async function typedLongsword() {
   return e;
 }
 const refused = (message: string) => ["refused", { code: "invalid", message, text: message }] as const;
+
+describe("closing with nothing changed but the D&D Beyond link", () => {
+  const LINK = "Share link or character number";
+  const SHEET = "https://www.dndbeyond.com/characters/12345";
+  const asks = () => words().includes("Throw away your changes?");
+
+  test("a link typed there is asked about", async () => {
+    const e = await openEditor(undefined, SHEET);
+    await pressed("D&D Beyond");
+    await field(LINK, "https://www.dndbeyond.com/characters/678");
+    await pressed("Back");
+    await pressed("Cancel");
+    assert.deepEqual([asks(), e.closed()], [true, 0]);
+    await pressed("Discard");
+    assert.equal(e.closed(), 1);
+  });
+
+  test("the character's own sheet link, which the field starts with, is not", async () => {
+    const e = await openEditor(undefined, SHEET);
+    await pressed("D&D Beyond");
+    await pressed("Back");
+    await pressed("Cancel");
+    assert.deepEqual([asks(), e.closed()], [false, 1]);
+  });
+});
 
 describe("a Save while someone else adds rolls to the same character", () => {
   test("a Dagger the DM added since the editor opened stays beside the player's Longsword", async () => {

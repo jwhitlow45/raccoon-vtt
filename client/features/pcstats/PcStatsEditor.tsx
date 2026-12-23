@@ -153,7 +153,8 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const [leaving, setLeaving] = useState(false);
   const [pasted, setPasted] = useState("");
   // The D&D Beyond step's field starts with the sheet link when that is a D&D Beyond one.
-  const [ddbLink, setDdbLink] = useState(() => (character?.actor.sheetUrl && ddbCharacterId(character.actor.sheetUrl) ? character.actor.sheetUrl : ""));
+  const [sheetLink] = useState(() => (character?.actor.sheetUrl && ddbCharacterId(character.actor.sheetUrl) ? character.actor.sheetUrl : ""));
+  const [ddbLink, setDdbLink] = useState(sheetLink);
   const [ddbJson, setDdbJson] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [readingJson, setReadingJson] = useState(false);
@@ -162,7 +163,7 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const problems = useMemo(() => draftProblems(draft), [draft]);
   const size = useMemo(() => sizeOf(draft.stats), [draft.stats]);
   // Class resources a D&D Beyond read set are unsaved too, even with the block and its record as saved, but a preset's level alone is not (docs/design/design-v1-ddb-resources.md 6.2 e).
-  const dirty = draftDirty(opened.draft, draft) || alsoAny(flow.also) || flow.record !== null || resourcesUnsaved(flow.resources) || pasted.trim() !== "" || ddbJson.trim() !== "";
+  const dirty = draftDirty(opened.draft, draft) || alsoAny(flow.also) || flow.record !== null || resourcesUnsaved(flow.resources) || pasted.trim() !== "" || ddbJson.trim() !== "" || !["", sheetLink.trim()].includes(ddbLink.trim());
   const held = flow.saving;
   // An answer that comes after the editor closed may only say what became of the save, or send it again over rolls that changed.
   const open = useRef(true);
