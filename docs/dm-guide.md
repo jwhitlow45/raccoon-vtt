@@ -187,6 +187,8 @@ These steps run a first session with one map, a few monsters and one fight, and 
 6. You can reveal a hidden monster yourself with **Hidden** in its action bar. Or you can leave it to the app: the room setting "Reveal hidden combatants on their turn", which is on by default, makes a hidden monster appear on its own when its turn comes.
 7. When the fight is over, press **End the fight**, under the order in Initiative, and tap it again to confirm.
 
+Your players get some help of their own, so you can keep your eyes on the scene. A player who has just joined sees a notice over the map that says what to do next, with a button that does it: **Make your character** first, then **Place Thistle** once Thistle exists, and **Join the fight** if you started one without Thistle. Someone who would rather look around first can press **Dismiss**. In a room where only you make characters or place tokens, the notice sends the player to you instead, so expect to be asked.
+
 If you make a mistake along the way, **Undo** takes back what you did at the table or on the board, even a whole encounter you dropped on the map. Changes to a saved stat block, a scene's settings or the room's settings are taken back in **Setup history** instead, in the Menu (see [Undo, Redo and Setup history](#undo-redo-and-setup-history)).
 
 If the server updates while you play, a page on older code reloads itself once. It shows "RaccoonVTT was updated. Reloading…", waits until your changes are saved and no new creature is still waiting on the server's answer, and then reloads. While you have [View as a player](#view-as-a-player) open, it waits until you leave the view, so a screen you share with your players doesn't switch to your own map.
