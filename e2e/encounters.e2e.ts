@@ -456,29 +456,30 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     const panel = await openEncounters(dm);
     await panel.getByRole("button", { name: /^Bridge/ }).first().click();
     const button = (name: string) => panel.getByRole("button", { name, exact: true });
-    const says = (words: string) => panel.getByRole("status").filter({ hasText: words });
+    // Once in the notice and once in the region a screen reader hears.
+    const tells = (words: string) => waitFor(`"${words}" shown and spoken`, async () => ((await panel.getByText(words).count()) === 2 && (await panel.getByText(words).first().isVisible()) && (await panel.getByRole("status").filter({ hasText: words }).count()) === 1) || null);
     await button("Saved").waitFor();
 
     await second([goblins, wolf]);
     await button("Remove Wolf").waitFor();
     assert.ok(await button("Saved").isDisabled(), "nothing was changed here");
-    assert.equal(await says("changed elsewhere").count(), 0);
+    assert.equal(await panel.getByText("This encounter has changed.").count(), 0);
 
     await panel.getByLabel("Encounter name").fill("Bridge at dusk");
     await second([goblins, wolf, ogre]);
     await button("Remove Ogre").waitFor();
-    await says("This encounter was changed elsewhere. Saving keeps those changes and adds yours.").waitFor();
+    await tells("This encounter has changed. Saving keeps those changes and adds yours.");
     await button("Save changes").click();
     await waitFor("the name saved over the second device's list", () => (saved()?.name === "Bridge at dusk" && saved()?.monsters.length === 3) || null);
     await button("Saved").waitFor();
 
     await button("Remove Ogre").click();
     await second([goblins, ogre]);
-    await says("Saved there but not in your list: Ogre ×1. Saving replaces that with yours.").waitFor();
+    await tells("This encounter has changed. Saved but not in your list: Ogre ×1. Saving replaces that with yours.");
     await button("Remove Wolf").waitFor();
     await shots.take(dm, "encfb-changed-elsewhere");
     await button("Save changes").click();
-    await says("This encounter was changed elsewhere. No longer in it: Ogre ×1.").waitFor();
+    await tells("This encounter has changed. No longer in it: Ogre ×1.");
     await button("Saved").waitFor();
     await waitFor("this list saved", () => saved()?.monsters.map((m) => ("srdId" in m ? m.srdId : "")).join() === "goblin-warrior,wolf" || null);
   });

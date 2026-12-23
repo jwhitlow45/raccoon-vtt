@@ -1471,9 +1471,10 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
 - An encounter can be saved from another device while its editor is open, by another DM or by the same one.
   - Its name, its monsters and its party each show the newly saved ones, unless this DM has changed that part and not saved it.
   - A save sends only the parts changed in that editor, so renaming an encounter keeps the monsters another DM added meanwhile.
-  - Where both changed the monsters, the editor keeps this DM's list and names what saving would take out: "Saved there but not in your list: Ogre ×1. Saving replaces that with yours."
-  - After that save, or when a save elsewhere takes monsters out of the list on screen, it names them: "This encounter was changed elsewhere. No longer in it: Ogre ×1."
-  - An encounter deleted elsewhere stays in the editor, and saving makes it again.
+  - Where both changed the monsters, the editor keeps this DM's list and names what saving would take out: "Saved but not in your list: Ogre ×1. Saving replaces that with yours."
+  - After that save, or when a save elsewhere or Undo setup takes monsters out of the list on screen, it names them: "This encounter has changed. No longer in it: Ogre ×1."
+  - An encounter deleted while its editor is open stays in the editor, and saving makes it again.
+  - A screen reader hears each of these messages as it appears.
 - With unsaved changes, the editor's back button asks "Discard changes?" first, and a second tap leaves.
 
 ### Companions

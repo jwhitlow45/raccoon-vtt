@@ -35,8 +35,8 @@ export type Editing = {
   sent: readonly Partial<Draft>[];
   /** Fields changed both here and elsewhere, which a save would replace. */
   clashes: readonly Field[];
-  /** A field nobody changed here took a value saved elsewhere while the draft held other changes. */
-  joined: boolean;
+  /** Fields nobody changed here that took a value saved elsewhere while the draft held other changes. */
+  joined: readonly Field[];
   /**
    * The most of each monster in the lists that went since the last press on
    * Save: one this editor showed and a change elsewhere replaced, or one
@@ -90,7 +90,7 @@ export function savedAs(e: Pick<Editing, "base" | "gone" | "sent">): Draft | nul
 
 export function openEncounter(copy: SavedEncounter | undefined, sent: readonly Partial<Draft>[]): Editing {
   const base = copy ? draftOf(copy) : null;
-  return { draft: savedAs({ base, gone: false, sent }) ?? emptyDraft(), base, gone: false, sent, clashes: [], joined: false, was: [] };
+  return { draft: savedAs({ base, gone: false, sent }) ?? emptyDraft(), base, gone: false, sent, clashes: [], joined: [], was: [] };
 }
 
 /** Whether Save has anything to send. */
@@ -110,12 +110,19 @@ function changedHere(e: Editing, base: Draft, field: Field): boolean {
   return patch !== null && field in patch;
 }
 
-/** Drops what is no longer so: a clash where the draft equals the room's copy again, and what joined a draft with no changes left. */
+/**
+ * Drops what is no longer so: a clash where the draft equals the room's
+ * copy again, and what joined a draft with no changes left. One sentence
+ * promises to keep all that joined, so a change here to any of it ends the
+ * promise.
+ */
 function settled(e: Editing): Editing {
   const { base } = e;
   if (base === null) return e;
   const clashes = e.clashes.filter((field) => changedHere(e, base, field));
-  return { ...e, clashes, joined: e.joined && (e.sent.length > 0 || encounterPatch(base, e.draft) !== null) };
+  const unsaved = e.sent.length > 0 || encounterPatch(base, e.draft) !== null;
+  const kept = unsaved && !e.joined.some((field) => changedHere(e, base, field));
+  return { ...e, clashes, joined: kept ? e.joined : [] };
 }
 
 export function editDraft(e: Editing, draft: Draft): Editing {
@@ -149,7 +156,7 @@ export function followRoom(e: Editing, copy: SavedEncounter | undefined, sent: r
     if (landed) next.clashes = next.clashes.filter((f) => f !== field);
     else if (!mine) {
       next.draft = { ...next.draft, [field]: room[field] };
-      next.joined = true;
+      next.joined = [...next.joined, field];
     } else if (!clashed) next.clashes = [...next.clashes, field];
   }
   return settled(next);
@@ -161,8 +168,9 @@ function listed(some: readonly Some[], nameOf: (m: SavedEncounterMonster) => str
 
 /**
  * What the editor says of changes made elsewhere, or null for nothing to
- * say. An unchanged draft that only gained monsters says nothing: its list
- * shows them.
+ * say. The words never say where, since this DM's own Undo setup makes one
+ * too, from the Menu open beside the editor. An unchanged draft that only
+ * gained monsters says nothing: its list shows them.
  */
 export function elsewhereWords(e: Editing, nameOf: (m: SavedEncounterMonster) => string): string | null {
   const parts: string[] = [];
@@ -170,13 +178,13 @@ export function elsewhereWords(e: Editing, nameOf: (m: SavedEncounterMonster) =>
   if (base === null || e.gone) return null;
   const dropped = missing(e.was, base.monsters);
   if (dropped.length > 0) parts.push(`No longer in it: ${listed(dropped, nameOf)}.`);
-  if (clashes.includes("name")) parts.push(`Its name there is "${base.name}".`);
+  if (clashes.includes("name")) parts.push(`Its saved name is "${base.name}".`);
   if (clashes.includes("monsters")) {
     const short = missing(base.monsters, draft.monsters);
-    parts.push(short.length > 0 ? `Saved there but not in your list: ${listed(short, nameOf)}.` : "Its monsters are different there.");
+    parts.push(short.length > 0 ? `Saved but not in your list: ${listed(short, nameOf)}.` : "Its saved monsters are different.");
   }
-  if (clashes.includes("party")) parts.push("Its party is different there.");
+  if (clashes.includes("party")) parts.push("Its saved party is different.");
   if (clashes.length > 0) parts.push("Saving replaces that with yours.");
-  else if (e.joined && hasChanges(e)) parts.push("Saving keeps those changes and adds yours.");
-  return parts.length > 0 ? ["This encounter was changed elsewhere.", ...parts].join(" ") : null;
+  else if (e.joined.length > 0 && hasChanges(e)) parts.push("Saving keeps those changes and adds yours.");
+  return parts.length > 0 ? ["This encounter has changed.", ...parts].join(" ") : null;
 }

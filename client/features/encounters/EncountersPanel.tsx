@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { Fragment, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { Fragment, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import type { CustomMonster, PartyGroup, SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_ENCOUNTER_CREATURES, MAX_ENCOUNTER_KINDS, MAX_PARTY_GROUPS, savedEncounterInputSchema } from "#shared/protocol.ts";
@@ -180,7 +180,11 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
   const xp = encounterXp(monsterXps(draft.monsters, resolve));
   const missingRoomMonster = draft.monsters.some((m) => "monsterId" in m && !monsters?.[m.monsterId]);
   const changed = hasChanges(editing);
-  const elsewhere = elsewhereWords(editing, (m) => resolve(m)?.view.name ?? ("srdId" in m ? "a monster" : "a monster deleted from this room"));
+  const news = editing.gone
+    ? "This encounter was deleted. Saving makes it again."
+    : elsewhereWords(editing, (m) => resolve(m)?.view.name ?? ("srdId" in m ? "a monster" : "a monster deleted from this room"));
+  const [heard, say] = useSaid();
+  useEffect(() => say(news ?? ""), [say, news]);
   // A sheet's swipe springs back while the editor holds changes, and its Back still asks (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(changed);
   const named = draft.name.trim() !== "";
@@ -202,7 +206,7 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
       if (actions.dispatch({ t: "savedEncounter.update", encounterId: props.id, patch }) === null) setError("This encounter could not be saved.");
       return;
     }
-    // A new one, or one deleted elsewhere while it was open here, which saving makes again.
+    // A new one, or one deleted while it was open here, which saving makes again.
     const input = encounterInput(actions.newId(), draft);
     const checked = savedEncounterInputSchema.safeParse(input);
     if (!checked.success) {
@@ -249,8 +253,11 @@ export function Builder(props: { id: string | null; srd: SrdList; close: PanelCl
         </Button>
       </div>
       {!named && draft.monsters.length > 0 ? <Help>Name it to save it.</Help> : null}
-      {editing.gone ? <Notice role="status">This encounter was deleted elsewhere. Saving makes it again.</Notice> : null}
-      {elsewhere ? <Notice role="status">{elsewhere}</Notice> : null}
+      {news ? <Notice>{news}</Notice> : null}
+      {/* The notice's words, spoken from a region that stood empty before them: a status that comes with its words is often not read out. It is not the adding list's region, since one press can change both and each would wipe the other. */}
+      <div role="status" style={VISUALLY_HIDDEN}>
+        <span key={heard.key}>{heard.text}</span>
+      </div>
       <ErrorText>{error}</ErrorText>
 
       <Section label={`Monsters (${creatureCount(draft.monsters)})`}>
