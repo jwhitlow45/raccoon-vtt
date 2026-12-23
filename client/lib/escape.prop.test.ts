@@ -18,6 +18,8 @@ const layers = fc.record({
   group: fc.boolean(),
   token: fc.boolean(),
   paneField: fc.boolean(),
+  pane: fc.boolean(),
+  placing: fc.boolean(),
 });
 
 test("a modal or a pane's own field takes the press whole, so nothing here acts", () => {
@@ -29,21 +31,32 @@ test("a modal or a pane's own field takes the press whole, so nothing here acts"
   );
 });
 
-test("a text field is always left before anything under it closes", () => {
+test("with nothing being placed, a text field is always left before anything under it closes", () => {
   holds(
     fc.property(layers, (l) => {
-      if (!l.dialogOpen && !l.paneField && l.editing) assert.equal(escapeTarget(l), "field");
+      if (!l.dialogOpen && !l.paneField && !l.placing && l.editing) assert.equal(escapeTarget(l), "field");
     }),
     300,
   );
 });
 
-test("with no field and no modal, the nearest layer is the one that closes, and a press with a layer open is never lost", () => {
+test("with no field, no modal and nothing being placed, the nearest layer is the one that closes, and a press with a layer open is never lost", () => {
   holds(
     fc.property(layers, (l) => {
-      if (l.dialogOpen || l.paneField || l.editing) return;
+      if (l.dialogOpen || l.paneField || l.editing || l.placing) return;
       const expected = l.sheetOpen ? "sheet" : l.actionBar ? "actionBar" : l.group ? "group" : l.token ? "token" : null;
       assert.equal(escapeTarget(l), expected);
+    }),
+    300,
+  );
+});
+
+test("while something is being placed, a press stops it unless a modal, a sheet with no field in focus or a map pane is nearer", () => {
+  holds(
+    fc.property(layers, (l) => {
+      if (!l.placing || l.dialogOpen || l.paneField) return;
+      const nearer = !l.editing && l.sheetOpen ? "sheet" : !l.editing && l.pane ? null : "placing";
+      assert.equal(escapeTarget(l), nearer);
     }),
     300,
   );

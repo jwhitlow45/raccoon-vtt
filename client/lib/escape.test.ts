@@ -30,6 +30,24 @@ describe("Escape in the room", () => {
     assert.equal(escapeTarget({ ...none, sheetOpen: true }), "sheet");
   });
 
+  test("stops placing after a sheet and a map pane, and before a field, the action bar and the selection", () => {
+    const placing = { ...none, placing: true };
+    assert.equal(escapeTarget(placing), "placing");
+    assert.equal(escapeTarget({ ...placing, actionBar: true, group: true, token: true }), "placing");
+    // A sheet that is not over the whole screen closes first, and placing goes on.
+    assert.equal(escapeTarget({ ...placing, sheetOpen: true }), "sheet");
+    // A map pane closes on its own handler, so the room does nothing.
+    assert.equal(escapeTarget({ ...placing, pane: true, actionBar: true }), null);
+    assert.equal(escapeTarget({ ...placing, editing: true, paneField: true }), null);
+    // A field outside the pane keeps the pane's own handler out, so the room acts.
+    assert.equal(escapeTarget({ ...placing, pane: true, editing: true }), "placing");
+    // A field, in a sheet or not: placing stops first.
+    assert.equal(escapeTarget({ ...placing, editing: true }), "placing");
+    assert.equal(escapeTarget({ ...placing, editing: true, sheetOpen: true }), "placing");
+    // A dialog, a popover's modal or a full sheet closes itself first.
+    assert.equal(escapeTarget({ ...placing, dialogOpen: true }), null);
+  });
+
   test("lets go of a held group with its bar hidden, after a sheet, a dialog and a text field, and not while the token panel shows it", () => {
     const local = tapToken(tapToken(setMultiSelect(tapToken(INITIAL_LOCAL, "a"), true), "b"), null);
     const keys = (tokenPanelShown: boolean) => {

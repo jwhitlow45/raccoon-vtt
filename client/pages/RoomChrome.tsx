@@ -34,7 +34,8 @@ import { BOARD_SCOPE, theme } from "../lib/theme.ts";
 import { APP_TITLE, roomTitle } from "../lib/title.ts";
 import { useAccent, useSchemeAccent } from "../state/accent.ts";
 import { barDismiss, dismissal } from "../state/selection.ts";
-import { useScoped } from "../state/scope.ts";
+import { keysAside, stopPlacing } from "../features/tokens/placement.ts";
+import { useRoomScope, useScoped } from "../state/scope.ts";
 import { isTextField, useKeyHint, withKey, type KeyHint } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
@@ -133,7 +134,8 @@ export function useNoPageZoom(): void {
 /**
  * Escape leaves a text field for its home, so a phone's sheet closes on the
  * next press and not with the field's. With no field it closes a phone's
- * sheet, then the token action bar, then lets go of a Multi-select group
+ * sheet, and while something waits to be placed it stops that before it
+ * leaves a field or acts further. Then come the token action bar, then lets go of a Multi-select group
  * whose bar is hidden, then of a token whose bar is hidden
  * (lib/escape.ts), unless the token's panel shows the selection
  * (`tokenPanelShown`, state/selection.ts dismissal). While the panel shows
@@ -145,6 +147,7 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
   const ui = useRoomUi();
   const store = useRoomStore();
   const map = useScoped(mapFocusSlot);
+  const scope = useRoomScope();
   const latest = useRef({ sheetOpen, closeSheets, tokenPanelShown, hideBar });
   latest.current = { sheetOpen, closeSheets, tokenPanelShown, hideBar };
   useEffect(() => {
@@ -154,18 +157,22 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
       const target = e.target instanceof HTMLElement ? e.target : null;
       const inField = isTextField(target);
       const local = store.getState().local;
-      const away = dismissal(local, latest.current.tokenPanelShown, document.querySelector("[data-map-pane]") !== null);
+      const pane = document.querySelector("[data-map-pane]") !== null;
+      const away = dismissal(local, latest.current.tokenPanelShown, pane);
       const what = escapeTarget({
         dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
         editing: inField,
         paneField: inField && target?.closest("[data-map-pane]") != null,
         sheetOpen: latest.current.sheetOpen,
+        pane,
+        placing: keysAside(scope, local.tool),
         actionBar: away === "bar",
         group: away === "group",
         token: away === "token",
       });
       // A field with no home of its own goes to the map, where focus never ends on the page.
-      if (what === "field") {
+      if (what === "placing") stopPlacing(scope, ui, { restore: true });
+      else if (what === "field") {
         if (!leaveField(target)) focusMap(map);
       }
       else if (what === "sheet") latest.current.closeSheets();
@@ -180,7 +187,7 @@ export function useEscape(sheetOpen: boolean, closeSheets: () => void, tokenPane
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [store, ui, map]);
+  }, [store, ui, map, scope]);
 }
 
 /**

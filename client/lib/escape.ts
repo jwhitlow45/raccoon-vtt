@@ -6,10 +6,12 @@ import { focusThere, nearestHome, pageHome } from "./opener.ts";
  * What Escape does in the room, nearest first (contract 1.4): a modal
  * dialog or a sheet over the whole screen closes itself, so nothing here
  * acts. A map pane's own field belongs to the pane, which closes on it.
- * Any other text field in a layer that is not modal takes the field step
- * (row 8): Escape leaves the field for its home, and a phone's sheet then
- * closes on the next press. With no field, a phone's panel sheet closes
- * first, then the token action bar, then a Multi-select group whose bar is
+ * With focus in no field, a phone's panel sheet closes first, and placing
+ * goes on under it. A map pane closes next, by its own handler, and only
+ * then does placing stop ("placing"). Any other text field in a layer that
+ * is not modal takes the field step (row 8): Escape leaves the field for its
+ * home, and a phone's sheet then closes on the next press. After those come
+ * the token action bar, then a Multi-select group whose bar is
  * hidden, which Escape lets go of as Done does, then a selected token
  * whose bar is hidden, which it lets go of (state/selection.ts dismissal).
  * A field that is not for typing, such as a switch, is no field here
@@ -24,10 +26,15 @@ export function escapeTarget(input: {
   token?: boolean;
   /** Focus is in a field of a map pane, whose own Escape closes the pane. */
   paneField?: boolean;
-}): "field" | "sheet" | "actionBar" | "group" | "token" | null {
+  /** A map pane is open, which takes Escape itself unless focus is in a field outside it. */
+  pane?: boolean;
+  /** Something waits for a tap on the map (features/tokens/placement.ts keysAside). */
+  placing?: boolean;
+}): "placing" | "field" | "sheet" | "actionBar" | "group" | "token" | null {
   if (input.dialogOpen || input.paneField) return null;
+  if (input.sheetOpen && !input.editing) return "sheet";
+  if (input.placing) return input.pane && !input.editing ? null : "placing";
   if (input.editing) return "field";
-  if (input.sheetOpen) return "sheet";
   if (input.actionBar) return "actionBar";
   if (input.group) return "group";
   if (input.token) return "token";
