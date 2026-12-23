@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "#shared/model.ts";
+import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
@@ -166,6 +167,35 @@ async function scenesOf(page: Page): Promise<Locator> {
   return page.getByRole("tabpanel", { name: /^Scenes/ });
 }
 
+/** When each snapshot of the DM's session came. */
+const snapshots: number[] = [];
+
+/** Keeps when a DM's page takes a snapshot, for `roomFor`. */
+function countSnapshots(page: Page): void {
+  page.on("websocket", (ws) => {
+    ws.on("framereceived", ({ payload }) => {
+      if ((JSON.parse(String(payload)) as Json).t === "snapshot") snapshots.push(Date.now());
+    });
+  });
+}
+
+/**
+ * Waits until the DM's session has room for `loads` more snapshots. The
+ * computer, the phone and the op socket share one session, every load and
+ * scene switch takes one, and the server holds back any past 20 a minute
+ * (server/rooms/budgets.ts), for longer than a step waits.
+ */
+async function roomFor(loads: number): Promise<void> {
+  const { windowMs, sessionCount } = DEFAULT_SNAPSHOT_BUDGET;
+  // One for the op socket's own.
+  const most = sessionCount - loads - 1;
+  const recent = snapshots.filter((at) => at > Date.now() - windowMs);
+  if (recent.length <= most) return;
+  const wait = recent[recent.length - most - 1]! + windowMs - Date.now() + 250;
+  console.log(`the DM's pages wait ${Math.round(wait / 1000)} s for their session's snapshot budget`);
+  await desk.waitForTimeout(wait);
+}
+
 /** Shows a DM's page a scene from its Scenes list. */
 async function showScene(page: Page, name: string): Promise<void> {
   const panel = await scenesOf(page);
@@ -255,6 +285,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     consoles.desk.attach(desk);
     consoles.ana.attach(ana);
     await deskSocket.attach(deskContext, desk);
+    countSnapshots(desk);
     await anaSocket.attach(anaContext, ana);
   });
 
@@ -276,6 +307,8 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
+
+  beforeEach(() => roomFor(5));
 
   test("fe10arrival-0. a DM on a computer and a phone, and Ana, whose Thistle and Bree stand on the Battle mat with Thistle's Wolf", async () => {
     await desk.goto(`${server.origin}/`);
@@ -310,6 +343,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     phone = await phoneContext.newPage();
     consoles.phone.attach(phone);
     await phoneSocket.attach(phoneContext, phone);
+    countSnapshots(phone);
     await phone.routeWebSocket(/\/ws\?room=/, (ws) => {
       const upstream = ws.connectToServer();
       wire.page = ws;
@@ -516,6 +550,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     };
     await source("Long gallery under the old north tower");
     for (const scale of [1, 2]) {
+      await roomFor(7);
       await phone.setViewportSize(PHONE);
       await phone.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
       await openPage(phone, `${server.origin}/r/${run.roomId}`);
