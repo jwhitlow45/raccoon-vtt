@@ -354,13 +354,15 @@ function CharacterRow(props: { character: Character; onOpen(): void }) {
   const role = useRoomView((s) => s.you?.role);
   const hp = hpDisplay({ actor: character.actor, hpVisibility: undefined, fullAccess: true });
   const players = (character.ownerIds ?? []).map((id) => members?.[id]?.name).filter(Boolean).join(", ");
+  // Only a DM is told that no player plays a character, and whether it is in the party without one.
+  const plays = players ? `played by ${players}` : role !== "dm" ? null : character.party ? "no player yet · in the party" : "no player yet";
   return (
     <Row
       onClick={props.onOpen}
       opener={`character:${character.id}`}
       leading={<Portrait character={character} size={32} />}
       title={character.name}
-      detail={[hpText(hp) ? `HP ${hpText(hp)}` : null, players ? `played by ${players}` : role === "dm" ? "no player yet" : null].filter(Boolean).join(" · ")}
+      detail={[hpText(hp) ? `HP ${hpText(hp)}` : null, plays].filter(Boolean).join(" · ")}
       trailing={<Icon name="chevronRight" style={{ color: theme.color.textMuted }} />}
     />
   );
@@ -391,11 +393,13 @@ function PartyRow(props: { character: Character }) {
   );
 }
 
-type NewCharacterDraft = { name: string; owners: string[]; size: CreatureSize; hpMax: number; ac: number; walk: number; initBonus: number; pp: number; image: ImageRef | null };
+type NewCharacterDraft = { name: string; owners: string[]; party: boolean; size: CreatureSize; hpMax: number; ac: number; walk: number; initBonus: number; pp: number; image: ImageRef | null };
 
 /**
  * The quick entry for a new PC: enough for the table, and the player fills
- * in the rest of the page. The DM picks who plays it. A player making their
+ * in the rest of the page. The DM picks who plays it, and it starts in the
+ * party whoever does, so it counts for the party while the DM prepares
+ * (docs/design/design-v1-prepared-party.md 3). A player making their
  * own (`owner`) plays it alone, and "Create and place" puts it straight on
  * the map they are looking at. A subpage of the panel, "New character" with
  * "Back to Characters", and Cancel at its foot beside its buttons.
@@ -412,6 +416,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   const { initial, start } = useKeptDraft<NewCharacterDraft>(props.formId, () => ({
     name: "",
     owners: props.owner ? [props.owner] : [],
+    party: true,
     size: "medium",
     hpMax: 10,
     ac: 12,
@@ -422,6 +427,8 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   }));
   const [name, setName] = useState(initial.name);
   const [owners, setOwners] = useState<string[]>(initial.owners);
+  // Kept while a ticked player hides its box, so the character stays in the party if that player leaves.
+  const [party, setParty] = useState(initial.party);
   const [size, setSize] = useState<CreatureSize>(initial.size);
   const [hpMax, setHpMax] = useState(initial.hpMax);
   const [ac, setAc] = useState(initial.ac);
@@ -430,7 +437,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   const [pp, setPp] = useState(initial.pp);
   const [image, setImage] = useState<ImageRef | null>(initial.image);
   const [error, setError] = useState<string | null>(null);
-  const draft: NewCharacterDraft = { name, owners, size, hpMax, ac, walk, initBonus, pp, image };
+  const draft: NewCharacterDraft = { name, owners, party, size, hpMax, ac, walk, initBonus, pp, image };
   const { typed, pending } = usePendingNumbers(draft);
   // Only Create sends the form, so a sheet's swipe springs back once anything in it changed (docs/design/design-v1-sheet-swipe.md 4.5), a number still being typed too.
   useUnsavedSince(typed);
@@ -456,6 +463,8 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
       initBonus,
       passivePerception: pp,
       ...(image ? { defaultImage: image } : {}),
+      // The mark is the DM's alone, so a player's own character never carries it.
+      party: party && !props.owner,
     });
     if (actions.dispatch({ t: "character.create", character }) === null) return;
     if (place && props.owner) {
@@ -518,6 +527,9 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
               />
             ))}
           </div>
+          {players.some((m) => owners.includes(m.id)) ? null : (
+            <Checkbox label="In the party" help="Players see it as one of the party, even before a player plays it." checked={party} onChange={setParty} />
+          )}
         </Section>
       )}
       <ErrorText>{error}</ErrorText>

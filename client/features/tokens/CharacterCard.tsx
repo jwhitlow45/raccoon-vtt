@@ -6,6 +6,7 @@ import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
 import { Group, Help, Note, Section } from "../../components/Panel.tsx";
+import { Switch } from "../../components/Switch.tsx";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
@@ -17,6 +18,7 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { ReactionSection, reactionFor } from "../encounter/ReactionSection.tsx";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
 import { useModule } from "../modules/Gate.tsx";
+import { PartyHelp } from "../party/PartyHelp.tsx";
 import { placeOnGround } from "../movement/ground.ts";
 import { BlockHeaderHost } from "../dice/BlockHeader.tsx";
 import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
@@ -283,13 +285,21 @@ function Labeled(props: { label: string; hint: string; children: ReactNode }) {
   );
 }
 
-/** Who plays the character, the DM's to choose. Folded, their names show beside its label. */
+/**
+ * Who plays the character, the DM's to choose, and while no player does,
+ * whether it is in the party already (docs/design/design-v1-prepared-party.md 3).
+ * A played character is in the party either way, so the switch goes then
+ * and the mark stays. Folded, the names or the mark show beside the label.
+ */
 function CharacterOwners(props: { character: Character; members: RoomState["members"] | undefined; update(patch: CharacterPatch): void; group: { open: boolean; onToggle(): void } }) {
-  const owners = props.character.ownerIds ?? [];
+  const { character } = props;
+  const owners = character.ownerIds ?? [];
   const players = Object.values(props.members ?? {}).filter((m): m is Member => !!m && m.kind === "player");
   const names = players.filter((m) => owners.includes(m.id)).map((m) => m.name);
+  const played = names.length > 0;
+  const inParty = character.party === true;
   return (
-    <Group label="Players" icon="group" search="character.owners" {...props.group} summary={names.length > 0 ? names.join(", ") : "No player yet"}>
+    <Group label="Players" icon="group" search="character.owners" {...props.group} summary={played ? names.join(", ") : inParty ? "No player yet · In the party" : "No player yet"}>
       {players.length === 0 ? <Help>No players have joined yet.</Help> : null}
       <div>
         {players.map((m) => (
@@ -301,6 +311,19 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
           />
         ))}
       </div>
+      {played ? null : (
+        <Switch
+          label="In the party"
+          help={
+            <PartyHelp character={character}>
+              Players always see {character.name}, share its sight and see its turn from the start. Its sheet stays yours until a player plays it. What it shows them stays shown if you turn this off.
+            </PartyHelp>
+          }
+          checked={inParty}
+          search="character.party"
+          onChange={(party) => props.update({ party })}
+        />
+      )}
     </Group>
   );
 }

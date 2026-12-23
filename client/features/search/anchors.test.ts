@@ -80,6 +80,13 @@ function fullRoom(): RoomState {
 /** A document this device showed before, which the DM panel's Recent and the DM menu offer again. */
 const SHOWN_BEFORE: RecentHandout = { kind: "doc", docId: "letter", title: "Belak's letter", to: "all", at: Date.UTC(2026, 10, 6, 12) };
 
+/** The same room with nobody playing Bree. */
+function unplayedBree(): RoomState {
+  const room = fullRoom();
+  room.characters.bree = { ...room.characters.bree!, ownerIds: [] };
+  return room;
+}
+
 /** A viewer's search context, the DM's with the DM menu's view as the menu reads it, this device's recent showing in it. */
 function contextOf(view: RoomView, wide: boolean): SearchContext {
   const dmMenu: DmMenuView | undefined = view.you?.role === "dm" ? { ...dmMenuViewOf(view), recent: [SHOWN_BEFORE] } : undefined;
@@ -346,6 +353,7 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
     for (const [name, room, viewer, characterId] of [
       ["Pat's Bree", fullRoom, P1, "bree"],
       ["the DM's Bree", fullRoom, DM, "bree"],
+      ["the DM's Bree with no player", unplayedBree, DM, "bree"],
       ["the DM's HP-less Kel", hpLessKel, DM, "kel"],
     ] as const) {
       const view = viewOf(room(), viewer);
@@ -362,10 +370,13 @@ describe("a creature's fields draw their anchors (design-v1-qol.md 5, What it fi
     }
   });
 
-  test("a character's page, for its player and for the DM", async () => {
+  test("a character's page, for its player and for the DM, whose In the party shows while no player plays it", async () => {
     const { CharacterPage } = await import("../tokens/CharacterCard.tsx");
-    for (const viewer of [P1, DM]) {
-      const view = viewOf(fullRoom(), viewer);
+    for (const [viewer, room] of [
+      [P1, fullRoom],
+      [DM, unplayedBree],
+    ] as const) {
+      const view = viewOf(room(), viewer);
       const bree = view.view!.characters.bree!;
       const drawn = anchorsIn(draw(view, CharacterPage as never, { character: bree, close: () => {}, onAddCompanion() {}, onBlocks() {}, onDelete: () => null }));
       for (const a of places(viewer === DM ? [EVERYONE, DM_CATALOG] : [EVERYONE], "page")) assert.ok(drawn.includes(a), `${a} is not drawn for the ${viewer.role}`);

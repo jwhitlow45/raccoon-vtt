@@ -161,6 +161,8 @@ export function newCharacter(input: {
   initBonus: number;
   passivePerception: number;
   defaultImage?: Character["defaultImage"];
+  /** In the party before a player plays it, which only a DM may ask for. */
+  party?: boolean;
 }): CharacterInput {
   const hp = Math.max(0, Math.min(100_000, Math.floor(input.hpMax)));
   const character: CharacterInput = {
@@ -177,6 +179,7 @@ export function newCharacter(input: {
     }),
   };
   if (input.defaultImage) character.defaultImage = input.defaultImage;
+  if (input.party) character.party = true;
   return character;
 }
 

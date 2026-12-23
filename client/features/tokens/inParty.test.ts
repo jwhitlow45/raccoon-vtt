@@ -1,0 +1,149 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { createElement, type FunctionComponent } from "react";
+import type { ClientOp } from "#shared/protocol.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { described, elements, markup, stands, tower, words, type On } from "../party/table.testutil.ts";
+import { characterPageSlot, openForm } from "./characterPage.ts";
+
+/*
+ * Where the DM puts a character in the party before a player plays it
+ * (docs/design/design-v1-prepared-party.md 3): its page's switch, its row in
+ * the Characters list, and New character's box.
+ */
+
+const { CharacterPage } = await import("./CharacterCard.tsx");
+const { default: CharactersPanel } = await import("./CharactersPanel.tsx");
+
+type State = ReturnType<typeof tower>;
+const noop = () => {};
+const PAGE = { close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null };
+const SWITCH = /<button[^>]*role="switch"[^>]*>/;
+
+/** The page's Players group, opened. */
+function group(view: State): string {
+  const found = elements(view, {}, () => CharacterPage({ character: view.characters.thorn!, ...PAGE })).find((e) => typeof e.type === "function" && e.type.name === "CharacterOwners")!;
+  return markup(view, {}, createElement(found.type as FunctionComponent<Record<string, unknown>>, { ...found.props, group: { open: true, onToggle: noop } }));
+}
+
+/** The page's switch as its props, or none. */
+function pageSwitch(view: State, on: On = {}) {
+  return elements(view, on, () => CharacterPage({ character: view.characters.thorn!, ...PAGE }), ["CharacterOwners"]).find((e) => e.props.search === "character.party")?.props;
+}
+
+describe("In the party on a character's page", () => {
+  test("shows while no player plays the character, and names the character in what it does", () => {
+    const view = tower();
+    const html = group(view);
+    assert.match(words(html), /In the party/);
+    assert.match(words(html), /Players always see Thorn, share its sight and see its turn from the start\. Its sheet stays yours until a player plays it\. What it shows them stays shown if you turn this off\./);
+    assert.equal(pageSwitch(view)?.checked, false);
+    assert.equal(pageSwitch(tower((s) => (s.characters.thorn!.party = true)))?.checked, true);
+  });
+
+  test("goes once a player plays the character, and stays for one only a DM owns", () => {
+    assert.equal(pageSwitch(tower((s) => Object.assign(s.characters.thorn!, { ownerIds: ["ana"], party: true }))), undefined);
+    assert.ok(pageSwitch(tower((s) => (s.characters.thorn!.ownerIds = ["dm1"]))), "a DM is no player");
+  });
+
+  test("the group's words say the mark only while no player plays it", () => {
+    const summary = (over: object) => {
+      const view = tower((s) => Object.assign(s.characters.thorn!, over));
+      return elements(view, {}, () => CharacterPage({ character: view.characters.thorn!, ...PAGE }), ["CharacterOwners"]).find((e) => e.props.search === "character.owners")?.props.summary;
+    };
+    assert.equal(summary({}), "No player yet");
+    assert.equal(summary({ party: true }), "No player yet · In the party");
+    assert.equal(summary({ party: true, ownerIds: ["ana"] }), "Ana");
+  });
+
+  test("a press sets the character's mark, both ways", () => {
+    for (const party of [true, false]) {
+      const ops: ClientOp[] = [];
+      const view = tower((s) => Object.assign(s.characters.thorn!, party ? {} : { party: true }));
+      (pageSwitch(view, { dispatch: (op) => ops.push(op) })!.onChange as (on: boolean) => void)(party);
+      assert.deepEqual(ops, [{ t: "character.update", characterId: "thorn", patch: { party } }]);
+    }
+  });
+
+  test("the floors it opens are in the switch's description, before the press", () => {
+    const html = group(tower((s) => (s.tokens.t1 = stands("t1", "a"))));
+    assert.match(described(html, SWITCH), /if you turn this off\. .*Attic/);
+    assert.doesNotMatch(described(group(tower((s) => (s.tokens.t1 = stands("t1", "g")))), SWITCH), /Attic/, "a floor the players have been on needs no words");
+  });
+});
+
+describe("a character's row in the Characters list", () => {
+  const row = (over: object, on: On = {}) => {
+    const view = tower((s) => Object.assign(s.characters.thorn!, over));
+    delete view.characters.bree;
+    return words(markup(view, on, createElement(CharactersPanel, { close: noop, shown: true } as never)));
+  };
+
+  test("a DM reads who plays it, or that no player does and whether it is in the party", () => {
+    assert.match(row({}), /no player yet/);
+    assert.doesNotMatch(row({}), /in the party/);
+    assert.match(row({ party: true }), /no player yet · in the party/);
+    assert.match(row({ party: true, ownerIds: ["ana"] }), /played by Ana/);
+    assert.doesNotMatch(row({ party: true, ownerIds: ["ana"] }), /in the party/);
+  });
+});
+
+describe("In the party on New character", () => {
+  const HELP = /Players see it as one of the party, even before a player plays it\./;
+
+  /** The form open in the Characters panel, and the ops its Create sends. */
+  function form(you: On["you"] = { memberId: "dm1", role: "dm" }) {
+    const scope = new RoomScope();
+    const store = scope.get(characterPageSlot);
+    // A static render reads a store's first state, so this one's is whatever it holds.
+    Object.assign(store, { getInitialState: store.getState });
+    openForm(store, { kind: "new" });
+    const ops: ClientOp[] = [];
+    const on: On = { you, scope, dispatch: (op) => ops.push(op) };
+    const draw = () => elements(tower(), on, () => (CharactersPanel as (p: object) => never)({ close: noop, shown: true }), ["NewCharacter"]);
+    /** The draft the form keeps for a remount, with changes made in it. */
+    const keep = (draft: object) => {
+      const fresh = { name: "", owners: you?.role === "player" ? [you.memberId] : [], party: true, size: "medium", hpMax: 10, ac: 12, walk: 30, initBonus: 0, pp: 10, image: null };
+      store.setState((s) => ({ form: { ...s.form!, kept: { typed: { ...fresh, ...draft }, start: JSON.stringify(fresh) } } as never }));
+    };
+    const box = () => draw().find((e) => e.props.label === "In the party")?.props;
+    const create = () => {
+      (draw().find((e) => e.props.children === "Create")!.props.onClick as () => void)();
+      const op = ops.at(-1);
+      assert.ok(op?.t === "character.create");
+      return op.character;
+    };
+    return { box, create, keep, draw };
+  }
+
+  test("a DM's form starts ticked, and makes the character in the party", () => {
+    const f = form();
+    assert.equal(f.box()?.checked, true);
+    assert.match(String(f.box()?.help), HELP);
+    f.keep({ name: "Thorn" });
+    assert.equal(f.create().party, true);
+  });
+
+  test("unticked is kept over a remount, and makes it without the mark", () => {
+    const f = form();
+    f.keep({ name: "Thorn", party: false });
+    assert.equal(f.box()?.checked, false);
+    assert.equal("party" in f.create(), false);
+  });
+
+  test("a ticked player hides the box and keeps its value", () => {
+    const f = form();
+    f.keep({ name: "Thorn", owners: ["ana"] });
+    assert.equal(f.box(), undefined);
+    const made = f.create();
+    assert.deepEqual([made.ownerIds, made.party], [["ana"], true], "in the party still, if that player leaves");
+  });
+
+  test("a player's own form has no box and sends no mark, which only a DM may set", () => {
+    const f = form({ memberId: "ana", role: "player" });
+    assert.equal(f.box(), undefined);
+    f.keep({ name: "Thorn" });
+    assert.equal("party" in f.create(), false);
+  });
+});

@@ -17,6 +17,8 @@ export const DM_TOKEN_FIELDS: readonly FieldDef[] = [
   // A token's owners and a character's players are the DM's to choose. The page's group is found for every character, as the DM has no other way to its page's fields.
   { key: "owners", kind: "section", title: "Owners", names: ["who controls"], icon: "group", token: { section: "owners", anchor: "token.owners" }, shown: drawn((d) => panelHolds(d.parts, "owners"), () => false) },
   { key: "players", kind: "section", title: "Players", names: ["owners", "who plays"], icon: "group", page: { section: "page.owners", anchor: "character.owners" }, everyCharacter: true, shown: drawn(() => false, (d) => d.parts.includes("owners")) },
+  // The switch goes once a player plays the character, which is in the party then without it.
+  { key: "party", title: "In the party", names: ["party member", "no player yet"], icon: "group", page: { section: "page.owners", anchor: "character.party" }, everyCharacter: true, shown: (h) => h.surface === "page" && (h.character?.ownerIds?.length ?? 0) === 0 },
   { key: "settings", kind: "section", title: "Token settings", names: ["token name", "disposition", "layer"], icon: "settings", token: { section: "settings", anchor: "token.settings" }, shown: drawn((d) => panelHolds(d.parts, "settings"), () => false) },
 ];
 
