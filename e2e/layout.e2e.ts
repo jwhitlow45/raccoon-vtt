@@ -1482,6 +1482,85 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     }
   });
 
+  /** Moves focus to a control by the keyboard alone, from the stop after it, so its name shows as it does for a person who tabs there. */
+  async function tabTo(page: Page, target: Locator, name: string): Promise<void> {
+    await target.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await waitFor(`"${name}" on show`, async () => ((await tips(page)).join() === name ? true : null), 2_000);
+  }
+
+  /** Clicks a token and waits for its window, which the next Escape closes. */
+  async function openTokenWindow(page: Page, socket: SocketWatch, tokenId: string): Promise<Locator> {
+    const t = socket.state!.tokens[tokenId]!;
+    const at = await pagePoint(page, socket.state!.scenes[run.sceneId]!.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+    await page.mouse.click(at.x, at.y);
+    const bar = page.getByRole("dialog", { name: / actions$/ });
+    await bar.waitFor();
+    return bar;
+  }
+
+  test("fd-11c. a tool with no key whose name comes to stand under its icon while the keyboard's focus is on it lets its tooltip go: the next Escape closes the token's window, and its icon alone names itself on hover again", async () => {
+    // Fog on R leaves the Ruler with no key, so the word under its icon says all its tooltip would.
+    await desk.evaluate(() => localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { "tool:fog": "r" } })));
+    const alone = { width: 900, height: 700 };
+    const named = { width: 1440, height: 900 };
+    const word = async () => (await toolsDrawn(desk))[1]!.word;
+    try {
+      await view(desk, deskCdp, alone);
+      await reloadAt(desk, 1);
+      if (await sidePanel(desk).isHidden()) await toolbar(desk).getByRole("button", { name: "Panels" }).click();
+      await pickTool(desk, "Select");
+      const ruler = toolbar(desk).locator('[data-tool="ruler"]');
+      const bar = await openTokenWindow(desk, deskSocket, run.goblin.id);
+      await tabTo(desk, ruler, "Ruler");
+      await view(desk, deskCdp, named);
+      await waitFor("the Ruler's word", async () => ((await word()) === "Ruler" ? true : null));
+      await waitFor("no tooltip beside it", async () => ((await tips(desk)).length === 0 ? true : null), 2_000);
+      assert.equal((await focused(desk)).name, "Ruler", "focus stays on the Ruler");
+      await desk.keyboard.press("Escape");
+      await bar.waitFor({ state: "detached", timeout: 3_000 });
+
+      await view(desk, deskCdp, alone);
+      await waitFor("the icon alone", async () => ((await word()) === "" ? true : null));
+      await tabTo(desk, ruler, "Ruler");
+      await view(desk, deskCdp, named);
+      await waitFor("the Ruler's word again", async () => ((await word()) === "Ruler" ? true : null));
+      await view(desk, deskCdp, alone);
+      await waitFor("the icon alone again", async () => ((await word()) === "" ? true : null));
+      await ruler.hover();
+      await waitFor("the Ruler's name on hover", async () => ((await tips(desk)).join() === "Ruler" ? true : null), 2_000);
+    } finally {
+      await desk.mouse.move(400, 300);
+      await desk.evaluate(() => localStorage.removeItem("rvtt.keys"));
+      await view(desk, deskCdp, { width: 1280, height: 800 });
+      await reloadAt(desk, 1);
+    }
+  });
+
+  test("fd-11d. an Escape held down on a dialog's Close closes the name the keyboard's focus shows there and not the dialog, and the next press closes the dialog", async () => {
+    await view(desk, deskCdp, { width: 1280, height: 800 });
+    await pickTool(desk, "Select");
+    await desk.keyboard.press("?");
+    const sheet = desk.getByRole("dialog", { name: "Shortcuts" });
+    await sheet.waitFor();
+    try {
+      const close = sheet.getByRole("button", { name: /^Close/ });
+      await tabTo(desk, close, (await close.getAttribute("aria-label"))!);
+      // Each press down without a lift between is a held key's repeat.
+      for (let i = 0; i < 6; i++) await desk.keyboard.down("Escape");
+      await desk.waitForTimeout(300);
+      assert.deepEqual(await tips(desk), [], "the first of them closed the name");
+      assert.equal(await sheet.isVisible(), true, "a held Escape closed the dialog too");
+      await desk.keyboard.up("Escape");
+      await desk.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached", timeout: 3_000 });
+    } finally {
+      await desk.keyboard.up("Escape");
+      if (await sheet.isVisible()) await desk.keyboard.press("Escape");
+    }
+  });
+
   test("fd-12a. a wide top bar shows words beside View, Fit the map and Find my token, a long room name takes Find my token's first and stands whole, and a fight takes every word before Search or a chip gives way", async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await playerContext.storageState() });
     try {
@@ -1537,6 +1616,45 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       assert.deepEqual(watch.errors, [], "the page logged errors");
     } finally {
       await endFight();
+      await ops.send({ t: "room.update", name: run.roomName });
+      await context.close();
+    }
+  });
+
+  test("fd-12c. a top bar button that gets its words while the keyboard's focus shows its name lets the name go: the next Escape closes the token's window, and its icon alone names itself on hover again", async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await playerContext.storageState() });
+    try {
+      const page = await context.newPage();
+      const socket = new SocketWatch("player at a computer");
+      await socket.attach(context, page);
+      const find = topBar(page).getByRole("button", { name: "Find my token", exact: true });
+      const rename = async (name: string, words: string) => {
+        await ops.send({ t: "room.update", name });
+        await waitFor(`Find my token drawn as "${words}"`, async () => ((await find.textContent()) === words ? true : null), 5_000);
+      };
+      const long = "Crypt of the Ash Abbot one-shot";
+      await ops.send({ t: "room.update", name: long });
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await page.locator(".konvajs-content").first().waitFor();
+      await waitFor("Pat's snapshot", () => socket.state?.tokens[run.thorn.id] ?? null);
+      await rename(long, "");
+
+      const bar = await openTokenWindow(page, socket, run.thorn.id);
+      await tabTo(page, find, "Find my token");
+      await rename("Crypt", "Find my token");
+      await waitFor("no tooltip beside the words", async () => ((await tips(page)).length === 0 ? true : null), 2_000);
+      assert.equal((await focused(page)).name, "Find my token", "focus stays on the button");
+      await page.keyboard.press("Escape");
+      await bar.waitFor({ state: "detached", timeout: 3_000 });
+
+      await rename(long, "");
+      await tabTo(page, find, "Find my token");
+      await rename("Crypt", "Find my token");
+      await rename(long, "");
+      await find.hover();
+      await waitFor("the name on hover", async () => ((await tips(page)).join() === "Find my token" ? true : null), 2_000);
+    } finally {
       await ops.send({ t: "room.update", name: run.roomName });
       await context.close();
     }

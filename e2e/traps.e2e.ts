@@ -570,6 +570,28 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await pane(dm).waitFor({ state: "detached" });
   });
 
+  test("fd-13c. on a phone at 375 x 667 at 130% what the pane asks for on the map stands whole on its lines, the trap's name in it", async () => {
+    await pickTool(dm, "Trap");
+    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await pane(dm).waitFor();
+    await unfold(dm, "Trigger");
+    await pane(dm).getByRole("button", { name: "Add squares", exact: true }).click();
+    await waitFor("the pane steps aside for the pick", async () => ((await pane(dm).isVisible()) ? null : true));
+    const options = dm.getByRole("toolbar", { name: "Trap options" });
+    const line = options.locator('[data-options-line="shown"] [data-options-words]');
+    await line.filter({ hasText: /^Drag across squares to add to Hidden Pit, or (click|tap) one square\.$/ }).waitFor();
+    const seen = await line.evaluate((el) => {
+      const e = el as unknown as { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number };
+      return { cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, height: e.clientHeight };
+    });
+    assert.ok(!seen.cut && seen.height > 26, `the line is cut or on one line: ${JSON.stringify(seen)}`);
+    await shots.take(dm, "traps-fd-13-pick-375x667-130");
+    await options.getByRole("button", { name: "Done", exact: true }).click();
+    await pane(dm).waitFor();
+    await pane(dm).getByRole("button", { name: "Close", exact: true }).click();
+    await pane(dm).waitFor({ state: "detached" });
+  });
+
   test("fu20b-3. on a short laptop screen the trap cards show over the screen, and a card's Save and damage closes them, so the group save it opens in the side panel takes a click (LP13-TR-3)", async () => {
     await dm.setViewportSize({ width: 1280, height: 320 });
     await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
