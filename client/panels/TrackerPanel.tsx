@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
@@ -46,6 +46,7 @@ import { useTurnWait } from "../features/combat/turnWait.ts";
 import { SrdLoadFailed } from "../features/monsters/SrdLoadFailed.tsx";
 import type { PanelProps } from "../features/panels.ts";
 import { handFocusNow, pressedControl } from "../lib/handFocus.ts";
+import { pointerWasLast } from "../lib/inputModality.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
@@ -80,11 +81,11 @@ export default function TrackerPanel(props: PanelProps) {
     if (!running) setEditingValues(false);
   }, [running]);
 
-  const across = useFocusAcross(running);
+  const box = useFocusAcross(running);
 
   if (!running) {
     return (
-      <Stack {...across}>
+      <Stack box={box}>
         <Empty action={dm ? <QuickStartLink /> : undefined}>No fight is running.</Empty>
         {dm ? <StartFight selectedTokenId={props.selectedTokenId} /> : null}
         <SoundSwitch />
@@ -94,7 +95,7 @@ export default function TrackerPanel(props: PanelProps) {
 
   // Ranked by use (docs/design/design-v1-combat-flow.md 3.2): the order under its sticky header, then what sets the order up, then the rest.
   return (
-    <Stack {...across}>
+    <Stack box={box}>
       <RoundSection end={dm ? <EndFight /> : null}>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
       {dm ? <DmSetup selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} /> : <JoinFight />}
       {editingValues ? null : <SelectedCreatures />}
@@ -112,14 +113,11 @@ export default function TrackerPanel(props: PanelProps) {
 // Columns of minmax(0, 1fr) let long names ellipsize instead of widening the sheet.
 const COLUMN: CSSProperties = { gridTemplateColumns: "minmax(0, 1fr)" };
 
-type Focus = { ref: RefObject<HTMLDivElement | null>; onFocus(e: FocusEvent): void; onBlur(): void };
-
 /** The panel's sections, one under another. Each Section spaces itself and draws the line between them. */
-function Stack(props: { children: ReactNode } & Focus) {
-  const { children, ...focus } = props;
+function Stack(props: { children: ReactNode; box: RefObject<HTMLDivElement | null> }) {
   return (
-    <div {...focus} style={{ display: "grid", ...COLUMN, fontSize: theme.font.body14 }}>
-      {children}
+    <div ref={props.box} style={{ display: "grid", ...COLUMN, fontSize: theme.font.body14 }}>
+      {props.children}
     </div>
   );
 }
@@ -137,35 +135,31 @@ const NEXT_CONTROL = { started: '[data-rvtt-action="turn"]:not(:disabled)', ende
 
 /**
  * Focus as a fight starts or ends, which swaps all the panel holds and so
- * takes the pressed button with it: focus fell to the page after End the
- * fight and after a way to start one. It goes to the DM's next control,
- * else to the panel's own home, its tab or its sheet's heading. The same
- * holds where another device ended the fight. It moves only for focus that
- * stood in the panel, never for a tap that focused nothing
- * (lib/handFocus.ts).
+ * takes the control that has focus with it: focus fell to the page after
+ * End the fight and after a way to start one. For a keyboard it goes to the
+ * DM's next control, else to the panel's own home, its tab or its sheet's
+ * heading. The same holds where another device ended the fight. Focus that
+ * stood elsewhere stays, as on the map after an Initiative typed here.
+ *
+ * After a click or a tap nothing moves: the button would take focus with no
+ * ring to show it (lib/inputModality.ts), and the Space that then holds the
+ * map for a drag would press it and start another fight.
  */
-function useFocusAcross(running: boolean): Focus {
-  const ref = useRef<HTMLDivElement>(null);
-  // React sends no blur for a control it takes away, so what had focus is still known then.
-  const had = useRef<Element | null>(null);
+export function useFocusAcross(running: boolean): RefObject<HTMLDivElement | null> {
+  const box = useRef<HTMLDivElement>(null);
   const was = useRef(running);
+  // Read as the change is drawn, while the controls it takes away still stand. By the layout effect focus is on the page, and React sends no blur to tell where it was.
+  const active = was.current === running ? null : document.activeElement;
+  const lost = active !== null && box.current?.contains(active) ? active : null;
   useLayoutEffect(() => {
     if (was.current === running) return;
     was.current = running;
-    const lost = had.current;
-    const box = ref.current;
-    if (!box || lost === null || handFocusNow(box, lost, [running ? NEXT_CONTROL.started : NEXT_CONTROL.ended])) return;
-    if (!lost.isConnected && pressedControl() === null) nearestHome(box)?.focus();
+    const at = box.current;
+    if (at === null || lost === null || pointerWasLast()) return;
+    if (handFocusNow(at, lost, [running ? NEXT_CONTROL.started : NEXT_CONTROL.ended])) return;
+    if (!lost.isConnected && pressedControl() === null) nearestHome(at)?.focus();
   }, [running]);
-  return {
-    ref,
-    onFocus: (e) => {
-      had.current = e.target;
-    },
-    onBlur: () => {
-      had.current = null;
-    },
-  };
+  return box;
 }
 
 /**

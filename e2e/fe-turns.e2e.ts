@@ -22,6 +22,7 @@ import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, s
  * - fe-turns-7: in "View as a player" Dana's Next raises no notice, while Pat's own page has it.
  * - fe-turns-7b: a held Enter sends one Next, only arms End the fight, and steps a creature's Elevation on.
  * - fe-turns-8: a pointer is told to click again and the keyboard to press again, a second Enter ends the fight, and focus goes on in the tracker there and as the next one starts.
+ * - fe-turns-8b: Dana ends the fight by mouse: Pat, who typed an Initiative and went back to the map, keeps moving Morgan by the arrows, and a Space of Dana's starts no fight.
  * - fe-turns-9: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus eighty-five, one file
@@ -391,6 +392,46 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     // Another device's end takes the button from under the focus too.
     await ops.send({ t: "encounter.end" });
     await waitFor("focus on in the tracker", async () => ((await focused()) === "Selected: Thalia" ? true : null));
+  });
+
+  test("fe-turns-8b. Dana ends the fight by mouse: Pat, who typed an Initiative and went back to the map, keeps moving Morgan by the arrows, and a Space of Dana's starts no fight", async () => {
+    await fight();
+    const context = await browser.newContext({ viewport: DESK, storageState: await patContext.storageState() });
+    try {
+      const desk = await context.newPage();
+      await desk.goto(`${server.origin}/r/${run.roomId}`);
+      await desk.getByRole("status", { name: "Connected" }).first().waitFor();
+      await desk.locator(".konvajs-content").first().waitFor();
+      await openSideTab(desk, "Initiative");
+      const panel = desk.getByRole("tabpanel", { name: sideTabName("Initiative") });
+      await panel.getByRole("button", { name: /^Morgan Initiative 20/ }).click();
+      await panel.getByRole("textbox", { name: "Morgan Initiative", exact: true }).fill("21");
+      await desk.keyboard.press("Enter");
+      await waitFor("Morgan's 21", () => (dmSocket.state?.encounter?.entries.find((e) => e.id === run.rows.morgan)?.value === 21 ? true : null));
+      const x = () => dmSocket.state!.tokens[run.tokens.morgan]!.x;
+      const from = x();
+      await tapCell(desk, BOUNDS, { x: from, y: 2 });
+      await desk.keyboard.press("ArrowRight");
+      await waitFor("Morgan a square to the right", () => (x() === from + 1 ? true : null));
+
+      await openSideTab(dm, "Initiative");
+      await endButton().click();
+      await endButton("Click again to end the fight").click();
+      await panel.getByText("No fight is running.", { exact: true }).waitFor();
+      await tracker().getByText("No fight is running.", { exact: true }).waitFor();
+      await shots.take(desk, "fe-turns-8b-pat-on-the-map");
+      const onPage = (page: Page) => page.evaluate<boolean>("document.activeElement === document.body");
+      assert.equal(await onPage(desk), true, "Pat's focus left the map");
+      await desk.keyboard.press("ArrowRight");
+      await waitFor("Morgan two squares to the right", () => (x() === from + 2 ? true : null));
+
+      assert.equal(await onPage(dm), true, "Dana's focus went to a button with no ring");
+      await dm.keyboard.press("Space");
+      await dm.waitForTimeout(500);
+      assert.equal(dmSocket.state?.encounter ?? null, null, "Space started a fight");
+    } finally {
+      await context.close();
+    }
   });
 
   test("fe-turns-9. no page logged an error", () => {

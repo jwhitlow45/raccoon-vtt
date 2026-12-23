@@ -94,6 +94,11 @@ export function startInputModality(): void {
   trackInputModality(window, root);
 }
 
+/** Whether a click or a tap was the last input, after which focus the app moves shows no ring. */
+export function pointerWasLast(doc: Document = document): boolean {
+  return doc.documentElement.getAttribute(INPUT_ATTR) === "pointer";
+}
+
 /**
  * Whether focus on a control came from the keyboard, for a look that, like
  * the ring, shows only then (a tooltip, the sheet's Expand sheet button):
@@ -101,7 +106,7 @@ export function startInputModality(): void {
  * `:focus-visible`.
  */
 export function keyboardFocus(el: Element): boolean {
-  if (el.ownerDocument.documentElement.getAttribute(INPUT_ATTR) === "pointer") return false;
+  if (pointerWasLast(el.ownerDocument)) return false;
   try {
     return el.matches(":focus-visible");
   } catch {
