@@ -128,6 +128,15 @@ export class Announcer {
     this.#keep((item) => item.settle === undefined || !changed.has(item.settle));
   }
 
+  /**
+   * Drops the lines the Log no longer holds, at each confirmed update and not
+   * only as they are said: a creature that goes and comes back within the
+   * wait brings its line back with it, and is not to be named by its old hit.
+   */
+  recheck(): void {
+    this.#keep((item) => !item.read || item.read() !== null);
+  }
+
   /** Sets what may be said. A closed gate drops what waits for it. */
   gate(gate: Gate): void {
     const was = this.#gate;

@@ -159,6 +159,7 @@ export function createHostReader(input: HostInputs): (s: HostState) => void {
     }
     const was = prev!;
     prev = view;
+    input.announcer.recheck();
     const ev = s.lastEv;
     const ownSeqs = new Set(ev && ev.n !== evWas ? ev.ownCorrectionSeqs : []);
     evWas = ev?.n ?? evWas;

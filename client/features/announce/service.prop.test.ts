@@ -84,6 +84,7 @@ test("the announcer's invariants hold over random play", () => {
  * - NUMBERS: no HP numbers of a creature whose HP the player may not read.
  * - OPEN: nothing is said behind a blackout or once the page ended, and no move with the switch off.
  * - AFTER: nothing is said of what came before a snapshot or a change of scene.
+ * - GONE: no hit is said whose line the Log lacked at any update since it fell, though its creature is back.
  */
 test("the wait before news is said names nothing the player's page no longer holds", () => {
   const seen = { said: 0, lost: 0 };
@@ -101,6 +102,9 @@ test("the wait before news is said names nothing the player's page no longer hol
     let hit = 0;
     let settled = 0;
     const fresh = new Set<number>();
+    /** The line of each hit, and the hits whose line an update came without. */
+    const lines = new Map<number, string>();
+    const gone = new Set<number>();
     dev.announcer.listen("room", ({ text }) => {
       if (text === "") return;
       const held = dev.view(s);
@@ -113,6 +117,7 @@ test("the wait before news is said names nothing the player's page no longer hol
       if (!dev.sayMoves) assert.doesNotMatch(text, /moved/, `${at}: OPEN broke: ${text}`);
       for (const [, n] of text.matchAll(/takes (\d+) damage/g)) {
         assert.ok(Number(n) > settled, `${at}: AFTER broke: ${text}`);
+        assert.ok(!gone.has(Number(n)), `${at}: GONE broke: ${text}`);
         fresh.delete(Number(n));
         seen.said++;
       }
@@ -124,11 +129,17 @@ test("the wait before news is said names nothing the player's page no longer hol
       // What closes the page opens it again soon, so most of the play has something to say.
       const shut = s.meta.view.blackout ? "blackout" : dev.ended ? "end" : s.meta.playerSceneId === "s2" ? "scene" : s.tokens[id]!.visibility === "dm" ? "hide" : s.tokens[id]!.x > 10 ? "fog" : null;
       const what = shut !== null && chance(r, 0.6) ? shut : pick(r, ["hit", "hit", "hit", "move", "fog", "hide", "hp", "blackout", "snapshot", "scene", "switch", "end", "wait", "wait"] as const);
+      // Some updates bring two changes at once, as a server tick does.
+      if (["fog", "hide", "hp", "move", "blackout"].includes(what) && chance(r, 0.4)) {
+        s = apply(s, { t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: ++hit } }, DM, ++seq);
+        lines.set(hit, s.log.findLast((l) => l.data?.type === "hp")!.id);
+      }
       at = `seed ${seed} step ${step} (${what} ${id})`;
       if (what === "hit") {
         const wasOpen = dev.view(s).tokens[id] !== undefined && !s.meta.view.blackout && !dev.ended && s.tokens[id]!.hpVisibility === "exact";
         s = apply(s, { t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: ++hit } }, DM, ++seq);
         if (wasOpen) fresh.add(hit);
+        lines.set(hit, s.log.findLast((l) => l.data?.type === "hp")!.id);
       } else if (what === "move") s = apply(s, { t: "token.move", tokenId: id, x: int(r, 0, 8), y: int(r, 0, 8) }, DM, ++seq);
       else if (what === "fog") s = apply(s, { t: "token.move", tokenId: id, x: s.tokens[id]!.x > 10 ? 4 : 15, y: 4 }, DM, ++seq);
       else if (what === "hide") s = apply(s, { t: "token.update", tokenId: id, patch: { visibility: s.tokens[id]!.visibility === "dm" ? "all" : "dm" } }, DM, ++seq);
@@ -136,6 +147,8 @@ test("the wait before news is said names nothing the player's page no longer hol
       else if (what === "blackout") s = apply(s, { t: "view.blackout", blackout: !s.meta.view.blackout }, DM, ++seq);
       else if (what === "scene") s = { ...s, meta: { ...s.meta, playerSceneId: s.meta.playerSceneId === "s1" ? "s2" : "s1" } };
       if (what === "snapshot" || what === "scene" || what === "end" || what === "switch") settled = hit;
+      const log = new Set(dev.view(s).log.map((l) => l.id));
+      for (const [n, id] of lines) if (!log.has(id)) gone.add(n);
       if (what === "snapshot") dev.snapshot(s);
       else if (what === "switch" || what === "end") {
         if (what === "switch") dev.sayMoves = !dev.sayMoves;

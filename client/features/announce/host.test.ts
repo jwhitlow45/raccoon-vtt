@@ -260,6 +260,30 @@ describe("news that waits for its moment", () => {
     }
   });
 
+  test("a hit whose goblin is hidden or fogged and back again within the wait is not said, nor offered again if it was just said", () => {
+    for (const how of ["hidden", "fog"] as const) {
+      for (const said of [false, true]) {
+        const p = new Device(P1);
+        let s = lit();
+        p.snapshot(s);
+        s = hit(s, 2);
+        p.ev(s);
+        if (said) p.moment();
+        else p.clock.advance(10);
+        assert.equal(p.announcer.again(), said ? "Goblin takes 7 damage, 3/10 left." : "");
+        for (const [gone, seq] of [[true, 3], [false, 4]] as const) {
+          s = how === "fog" ? apply(s, { t: "token.move", tokenId: "g1", x: gone ? 15 : 3, y: 4 }, DM, seq) : apply(s, { t: "token.update", tokenId: "g1", patch: { visibility: gone ? "dm" : "all" } }, DM, seq);
+          p.ev(s);
+          p.clock.advance(10);
+        }
+        assert.ok(p.view(s).log.some((l) => l.data?.type === "hp"), "the hit did not come back to the Log, so this case shows nothing");
+        p.settle();
+        assert.equal(p.room.length, said ? 1 : 0, how);
+        assert.equal(p.announcer.again(), "", how);
+      }
+    }
+  });
+
   test("a hit whose HP the DM hides meanwhile is said without its numbers", () => {
     const p = new Device(P1);
     let s = lit();
