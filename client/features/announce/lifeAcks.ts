@@ -106,6 +106,17 @@ export function writeLifeAcks(room: string, member: string, keys: readonly strin
   }
 }
 
+/** Forget and a room's delete drop what every member acknowledged there on this device (lib/knownRooms.ts forgetRoom). */
+export function forgetLifeAcks(room: string, from: Storage | null = storage()): void {
+  try {
+    const stored = parse(from?.getItem(LIFE_ACKS_KEY) ?? null);
+    const rooms = stored.rooms.filter((r) => r.room !== room);
+    if (rooms.length !== stored.rooms.length) from?.setItem(LIFE_ACKS_KEY, JSON.stringify({ v: 1, rooms }));
+  } catch {
+    // Storage refused: what is stored only hides notices.
+  }
+}
+
 /**
  * The page's copy, per Room scope, so "view as a player" keeps none of its
  * own (it shows no notice). Read once the room and member are known, before
