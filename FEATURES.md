@@ -1695,6 +1695,9 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - With a Druid level picked, the count reads against the Beast Shapes table (4 forms at level 2, 6 at 4, 8 at 8), and a form over the level's CR or with a Fly Speed before level 8 is marked but still taken. The rule is shown, never enforced, and replacing a form after a Long Rest is left to the table.
   - The DM and the character's players see the list, and no one else. Choosing known forms is a sheet change, so the DM takes it back in Setup history.
 - The DM sees every character's page. A player sees and edits their own character's page. Other players see only the name, conditions and whatever HP the DM allows.
+- A character whose token hides its name reads to other players as that token does, with its number and picture: in the Log, rolls and toasts, the Initiative order, the Characters panel and on a table display. The DM and the character's players read its own name. While none of its tokens is in a player's view, it reads "Unknown creature" with no picture.
+  - A character no player plays reads to players by the name, number and picture of its token in view, so a token the DM renamed "Vampire" is "Vampire" in the Log too. A player's character reads by its own name and portrait, whatever an open token of it is called.
+  - Lines already in the Log follow when the DM hides or shows the name.
 - Player characters belong to the room, so their HP and conditions follow their tokens to every scene. Monster tokens are independent copies.
 - "Players see the party's HP" shows every player the exact HP of the other player characters. Off, they see only Healthy, Bloodied or Dying.
 - The Characters panel lists the party.

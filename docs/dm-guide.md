@@ -1234,7 +1234,7 @@ A folded group sums up what it holds on its own line, such as "HP 3/7 · 2 condi
 
 **Token settings** holds the options only you can set:
 
-- **Name**, and **Hide the name from players**, with a **Name players see** in its place ("Unknown creature").
+- **Name**, and **Hide the name from players**, with a **Name players see** in its place ("Unknown creature"). If the token plays a character, your players read that name and the token's picture for the character everywhere, so Count Varo in his hood stays "Hooded figure" in the Log, in the Initiative order and in their Characters panel. When he steps out of their sight, he reads "Unknown creature" until they see him again.
 - **Kind**: Player character, NPC, Monster, or Object or marker. **Ring**: ally, neutral or hostile, shown as the color of the ring around the token.
 - **Layer**: Creatures, or Objects, which sit under creatures.
 - **Players see HP as**: **Nothing**, **Healthy, Bloodied, Dying, Dead**, **A bar** or **Exact numbers**. Monsters start with the labels, so players get a feel for how a fight is going without seeing the numbers.
