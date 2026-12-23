@@ -1,5 +1,6 @@
 import { readPlayerFragment, type PlayerFragment } from "#shared/playerLink.ts";
-import { parseRoomInput } from "./roomId.ts";
+import { pastedLinks } from "./pastedLinks.ts";
+import { parseRoomId } from "./roomId.ts";
 import { parseRoute } from "./router.ts";
 
 /**
@@ -79,10 +80,12 @@ export function captureLinkPassword(location: BrowserLocation, replace: (url: st
 /**
  * What the Home page's "Join a room" field reads: a room ID, a join link, or
  * a whole player link pasted from a chat, whose password then comes along.
+ * With several links in the text, the first that brings a password counts.
  */
 export function readJoinInput(input: string): { roomId: string; fragment: PlayerFragment | null } | null {
-  const roomId = parseRoomInput(input);
-  if (!roomId) return null;
-  const hashAt = input.indexOf("#");
-  return { roomId, fragment: hashAt === -1 ? null : readPlayerFragment(input.slice(hashAt).trim()) };
+  const links = pastedLinks(input).flatMap(({ roomId, fragment }) => (roomId ? [{ roomId, fragment: readPlayerFragment(fragment) }] : []));
+  const link = links.find((l) => l.fragment !== null) ?? links[0];
+  if (link) return link;
+  const typed = parseRoomId(input);
+  return typed ? { roomId: typed, fragment: null } : null;
 }

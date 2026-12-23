@@ -1,4 +1,5 @@
-import { parseRoomSegment } from "./roomId.ts";
+import { readPlayerFragment } from "#shared/playerLink.ts";
+import { pastedLinks } from "./pastedLinks.ts";
 
 /**
  * DM links and device invites (design section 10.2).
@@ -15,32 +16,36 @@ export type ClaimInput =
   /** An invite token typed without its link. The server finds the room from the token. */
   | { kind: "bareInvite"; secret: string };
 
-/** Lenient on length above the 43 characters, so a longer key of the future still parses. A shorter one was cut off in copying. Only the server decides validity. */
-const SECRET = /^[A-Za-z0-9_-]{43,128}$/;
+/** One parameter of a fragment. What follows the secret's 43 characters is not its own, such as the `_` that closes Markdown's italics. */
+const CLAIM = /^(dm|invite)=\s*([\w-]{43})?/;
+
+/** An invite typed without its link. A longer word is no invite. */
+const BARE_INVITE = /(?<![\w-])[\w-]{43}(?![\w-])/;
 
 /**
- * A DM link or an invite wherever it stands in a pasted text: the room's
- * path when it has one, then the fragment. The key ends at the first
- * character no key has, so the bracket, quote or full stop after a link in
- * a message is not part of it.
+ * The DM link or invite in a fragment, with or without its `#`. The secret
+ * is null for one that was cut off in copying, which goes as far back as its
+ * name alone. The names are read decoded, since an app on the way may escape
+ * any letter of a link.
  */
-const CLAIM_LINK = /(?:\/r\/([^\s/?#]+)\/?(?:\?[^\s#]*)?)?#(?:[^\s#]*&)?(dm|invite)=([\w%-]+)/g;
-
-function cleanSecret(raw: string): string | null {
-  const secret = raw.trim().replace(/=+$/, "");
-  return SECRET.test(secret) ? secret : null;
-}
-
-/** Reads `#dm=` or `#invite=` from a location hash. */
-export function parseFragment(hash: string): FragmentSecret | null {
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
-  for (const kind of ["dm", "invite"] as const) {
-    const raw = params.get(kind);
-    if (raw === null) continue;
-    const secret = cleanSecret(raw);
-    return secret ? { kind, secret } : null;
+function readClaim(fragment: string): { kind: "dm" | "invite"; secret: string | null } | null {
+  for (const [name, value] of new URLSearchParams(fragment.replace(/^#/, ""))) {
+    // Together again, for a link whose `=` was escaped too.
+    const [, kind, secret = null] = CLAIM.exec(`${name}=${value}`) ?? [];
+    if (kind === "dm" || kind === "invite") return { kind, secret };
   }
   return null;
+}
+
+/** Reads `#dm=` or `#invite=` from a location hash. Null for one that was cut off, as for none. */
+export function parseFragment(hash: string): FragmentSecret | null {
+  const claim = readClaim(hash);
+  return claim?.secret ? { kind: claim.kind, secret: claim.secret } : null;
+}
+
+/** Whether a location hash is a DM link's or an invite's, whole or cut off. */
+export function mentionsClaim(hash: string): boolean {
+  return readClaim(hash) !== null;
 }
 
 /** A DM link or an invite opened here, which its room's claim page holds. */
@@ -64,29 +69,34 @@ export function heldClaim(held: ClaimTarget | null, roomId: string | null, fragm
 /**
  * What a DM pastes: a full link (from any origin, since only its path and
  * fragment matter), a path with a fragment, or a bare invite token. A link
- * is found inside whatever was copied along with it, such as the message it
- * came in or the player link under it, and with or without its https://. A
- * bare DM key is not accepted, because the server stores keys per room and
- * needs the room from the link.
+ * is found inside whatever was copied along with it (pastedLinks.ts), and
+ * with or without its https://. A bare DM key is not accepted, because the
+ * server stores keys per room and needs the room from the link.
  */
 export function parseClaimInput(input: string): ClaimInput | null {
-  const text = input.trim();
-  if (!text.includes("#") && !text.includes("/")) {
-    const secret = cleanSecret(text.replace(/^invite=/, ""));
+  if (!input.includes("#") && !input.includes("/")) {
+    const secret = BARE_INVITE.exec(input)?.[0];
     return secret ? { kind: "bareInvite", secret } : null;
   }
   let bare: ClaimInput | null = null;
-  for (const [, room, kind, raw] of text.matchAll(CLAIM_LINK)) {
-    const fragment = parseFragment(`#${kind}=${raw}`);
-    if (!fragment) continue;
-    const roomId = room === undefined ? null : parseRoomSegment(room);
-    if (roomId) return { kind: fragment.kind, roomId, secret: fragment.secret };
-    if (fragment.kind === "invite") bare ??= { kind: "bareInvite", secret: fragment.secret };
+  for (const { roomId, fragment } of pastedLinks(input)) {
+    const found = parseFragment(fragment);
+    if (!found) continue;
+    if (roomId) return { ...found, roomId };
+    if (found.kind === "invite") bare ??= { kind: "bareInvite", secret: found.secret };
   }
   return bare;
 }
 
-/** Whether a location hash or a pasted text has a DM link's or an invite's fragment, whole or not. One the readers above get nothing from was cut off in copying. */
-export function mentionsClaim(text: string): boolean {
-  return /#(?:[^\s#]*&)?(?:dm|invite)=/.test(text);
+/**
+ * Whether a pasted text has a DM link or an invite in it, whole or cut off.
+ * One escaped from end to end can stand right behind a player link, where it
+ * passes for the end of the password. A whole one is looked for there too,
+ * or its secret would go to the server as a wrong password.
+ */
+export function pastedClaim(input: string): boolean {
+  return pastedLinks(input).some(({ fragment }) => {
+    const password = readPlayerFragment(fragment)?.password ?? "";
+    return mentionsClaim(fragment) || pastedLinks(password).some((link) => parseFragment(link.fragment));
+  });
 }

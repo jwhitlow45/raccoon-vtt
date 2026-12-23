@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { heldClaim, mentionsClaim, parseClaimInput, parseFragment } from "./links.ts";
 import { readJoinInput } from "./playerLink.ts";
-import { formatRoomId, parseRoomId, parseRoomInput, roomPath } from "./roomId.ts";
+import { formatRoomId, parseRoomId, roomPath } from "./roomId.ts";
 import { parseRoute } from "./router.ts";
 
 const KEY = "q5pYb8lJcN0p6tDq3kXz9wR1sV2uF4hG7jK8mN0pQ2s";
@@ -26,21 +26,15 @@ describe("room ids", () => {
     assert.equal(parseRoomId(""), null);
   });
 
-  test("takes the id out of a pasted join link", () => {
-    assert.equal(parseRoomInput("https://vtt.example.com/r/K7QH-2MXA"), "K7QH2MXA");
-    assert.equal(parseRoomInput("/r/k7qh2mxa?x=1"), "K7QH2MXA");
-  });
-
   test("a link with a broken escape names no room, and is no error", () => {
     for (const segment of ["%", "%zz", "K7QH%2MXA", "K7QH-2MXA%", "%E0%A4%A"]) {
       for (const rest of ["", "#pw=sample", `#dm=${KEY}`]) {
         const link = `https://vtt.example.com/r/${segment}${rest}`;
-        assert.equal(parseRoomInput(link), null, link);
         assert.equal(parseClaimInput(link), null, link);
         assert.equal(readJoinInput(link), null, link);
       }
     }
-    assert.equal(parseRoomInput("/r/K7QH%2D2MXA"), "K7QH2MXA", "an escape that is whole still reads");
+    assert.equal(readJoinInput("/r/K7QH%2D2MXA")?.roomId, "K7QH2MXA", "an escape that is whole still reads");
   });
 
   test("formats for people and paths", () => {
@@ -86,16 +80,24 @@ describe("fragments", () => {
     assert.equal(parseFragment("#dm=has spaces in it, quite long"), null);
   });
 
-  test("a key shorter than the server's 43 characters was cut off, and a longer one of the future reads", () => {
+  test("a key shorter than the server's 43 characters was cut off, and what follows them is not the key's", () => {
     for (const kind of ["dm", "invite"] as const) {
       assert.equal(parseFragment(`#${kind}=${KEY.slice(0, 42)}`), null);
-      assert.deepEqual(parseFragment(`#${kind}=${KEY}${KEY}`), { kind, secret: KEY + KEY });
+      for (const after of ["_", "%5F", "&x=1", ")"]) assert.deepEqual(parseFragment(`#${kind}=${KEY}${after}`), { kind, secret: KEY });
+    }
+  });
+
+  test("reads a name an app escaped, whole or cut off", () => {
+    for (const [hash, kind] of [["#%64m", "dm"], ["#%69nvite", "invite"], ["#d%6D", "dm"]] as const) {
+      assert.deepEqual(parseFragment(`${hash}=${KEY}`), { kind, secret: KEY });
+      assert.deepEqual(parseFragment(`${hash}%3D${KEY}`), { kind, secret: KEY });
+      assert.ok(mentionsClaim(hash) && mentionsClaim(`${hash}=short`), hash);
     }
   });
 
   test("tells a DM link's or an invite's fragment, whole or cut off, from any other", () => {
-    for (const hash of [`#dm=${KEY}`, "#dm=", "#invite=short", "#x=1&dm=short"]) assert.ok(mentionsClaim(hash), hash);
-    for (const hash of ["", "#", "#pw=sample", "#section", "#pw=a%23dm%3Db", "#wisdom=1", "dm=short"]) assert.ok(!mentionsClaim(hash), hash);
+    for (const hash of [`#dm=${KEY}`, "#dm=", "#dm", "#invite", "#invite=short", "#x=1&dm=short"]) assert.ok(mentionsClaim(hash), hash);
+    for (const hash of ["", "#", "#pw=sample", "#section", "#pw=a%23dm%3Db", "#wisdom=1", "#dms", "#d", "#pw=dm"]) assert.ok(!mentionsClaim(hash), hash);
   });
 
   test("tolerates base64 padding", () => {
@@ -115,36 +117,6 @@ describe("DM sign-in", () => {
       roomId: "K7QH2MXA",
       secret: KEY,
     });
-  });
-
-  test("a link inside a message, with or without its https://, keeps its key and none of what stands around it", () => {
-    const link = `v.example/r/K7QH-2MXA#dm=${KEY}`;
-    const player = "https://v.example/r/K7QH-2MXA#pw=barge-ski-lantern";
-    for (const text of [
-      `DM link: https://${link}`,
-      `Here it is\nhttps://${link}`,
-      `https://${link} keep this safe`,
-      `https://${link}.`,
-      `(https://${link})`,
-      `<https://${link}>`,
-      `"https://${link}"`,
-      link,
-      `https://${link}\n${player}`,
-      `${player} https://${link}`,
-      `#1 of 2: https://${link}`,
-      `https://v.example/r/K7QH-2MXA#dm=short https://${link}`,
-    ]) {
-      assert.deepEqual(parseClaimInput(text), { kind: "dm", roomId: "K7QH2MXA", secret: KEY }, text);
-    }
-    assert.deepEqual(parseClaimInput(`https://v.example/r/K7QH-2MXA/?x=1#invite=${KEY} works once`), { kind: "invite", roomId: "K7QH2MXA", secret: KEY });
-    assert.deepEqual(parseClaimInput(`Your invite: https://v.example/#invite=${KEY}, works once`), { kind: "bareInvite", secret: KEY });
-  });
-
-  test("a link that was cut off is refused, whatever stands around it", () => {
-    const at = "https://v.example/r/K7QH-2MXA";
-    for (const text of [`${at}#dm=`, `${at}#dm=${KEY.slice(0, 13)}`, `${at}#dm=${KEY.slice(0, 20)} ${KEY.slice(20)}`, `DM link: ${at}#invite=short.`, `${at}/extra#dm=${KEY}`]) {
-      assert.equal(parseClaimInput(text), null, text);
-    }
   });
 
   test("an invite link and a path without an origin", () => {

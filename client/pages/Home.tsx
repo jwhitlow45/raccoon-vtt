@@ -23,7 +23,7 @@ import { copyText, SELECTED_NOTE, type CopyResult } from "../lib/clipboard.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { checkStanding, forgetRoom, readKnownRooms, refreshRoom, rememberRoom, takeHomeNotice, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
-import { mentionsClaim, parseClaimInput } from "../lib/links.ts";
+import { parseClaimInput, pastedClaim } from "../lib/links.ts";
 import { focusHeadingWhenDrawn, navigate } from "../lib/navigation.ts";
 import { offerLinkPassword, readJoinInput } from "../lib/playerLink.ts";
 import { formatRoomId, roomPath } from "../lib/roomId.ts";
@@ -388,7 +388,7 @@ export function KnownRoomRow(props: { room: KnownRoom; standing: RoomStanding | 
 export function joinTarget(input: string): { claim: Parameters<typeof openClaim>[0] } | { join: NonNullable<ReturnType<typeof readJoinInput>> } | { error: string } {
   const claim = parseClaimInput(input);
   if (claim && claim.kind !== "bareInvite") return { claim };
-  if (mentionsClaim(input)) return { error: "This link looks cut off. Copy the whole DM link or invite." };
+  if (pastedClaim(input)) return { error: "This link looks cut off. Copy the whole DM link or invite." };
   const join = readJoinInput(input);
   return join ? { join } : { error: "Paste the player link, or type a room ID like K7QH-2MXA." };
 }

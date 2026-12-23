@@ -1,9 +1,7 @@
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import fc from "fast-check";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { runSettings } from "#shared/propertyTestutil.ts";
 import { ApiError, type LocalServerConfig } from "../lib/api.ts";
 import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
 
@@ -195,6 +193,7 @@ describe("Home's cards", () => {
   });
 });
 
+// Links with text around them, and links that were cut off, are in pastedLinks.test.ts.
 describe("what Join a room takes", () => {
   const KEY = "k".repeat(43);
 
@@ -202,45 +201,6 @@ describe("what Join a room takes", () => {
     for (const kind of ["dm", "invite"] as const) {
       assert.deepEqual(joinTarget(` https://vtt.example.com/r/K7QH-2MXA#${kind}=${KEY} `), { claim: { kind, roomId: "K7QH2MXA", secret: KEY } });
     }
-  });
-
-  test("a DM link or invite is found in whatever was copied with it", () => {
-    for (const kind of ["dm", "invite"] as const) {
-      const link = `v.example/r/K7QH-2MXA#${kind}=${KEY}`;
-      for (const input of [`DM link: https://${link}`, `https://${link} keep this safe`, `https://${link}.`, `(https://${link})`, `<https://${link}>`, `"https://${link}"`, link, `https://${link} https://v.example/r/K7QH-2MXA#pw=barge-ski-lantern`]) {
-        assert.deepEqual(joinTarget(input), { claim: { kind, roomId: "K7QH2MXA", secret: KEY } }, input);
-      }
-    }
-  });
-
-  test("a DM link or invite that was cut off says so and does not join, though its room can be read", () => {
-    const cutOff = { error: "This link looks cut off. Copy the whole DM link or invite." };
-    const room = "https://v.example/r/K7QH-2MXA";
-    for (const input of [
-      `${room}#dm=`,
-      `${room}#dm=${KEY.slice(0, 13)}`,
-      `${room}#invite=${KEY.slice(0, 42)}`,
-      `${room}#dm=${KEY.slice(0, 20)} ${KEY.slice(20)}`,
-      `DM link: ${room}#dm=short, players: ${room}#pw=barge-ski-lantern`,
-      `${room}/extra#dm=${KEY}`,
-      `https://v.example/r/%zz#dm=${KEY}`,
-      `https://v.example/#invite=${KEY}`,
-    ]) {
-      assert.deepEqual(joinTarget(input), cutOff, input);
-    }
-  });
-
-  test("no text with a DM link or invite in it ever joins as a player, wherever the link was cut", () => {
-    const { seed, runs } = runSettings(process.env);
-    const words = fc.string({ maxLength: 12, unit: fc.constantFrom(..."ab 1#/.%&=:?\n") });
-    fc.assert(
-      fc.property(words, words, fc.constantFrom("dm", "invite"), fc.stringMatching(/^[A-Za-z0-9_-]{43}$/), fc.nat(43), (before, after, kind, key, kept) => {
-        const target = joinTarget(`${before}https://v.example/r/K7QH-2MXA#${kind}=${key.slice(0, kept)} ${after}`);
-        assert.ok(!("join" in target));
-        if (kept === 43) assert.deepEqual(target, { claim: { kind, roomId: "K7QH2MXA", secret: key } });
-      }),
-      { seed, numRuns: runs ?? 1000 },
-    );
   });
 
   test("a room ID in any case, a join link and a player link join, the link's password along and its case kept", () => {

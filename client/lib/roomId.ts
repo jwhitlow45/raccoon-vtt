@@ -31,15 +31,6 @@ export function parseRoomSegment(segment: string): string | null {
   }
 }
 
-/**
- * What a person types in the "join a room" field: a room ID, or a join link
- * someone sent them, such as `https://vtt.example.com/r/K7QH-2MXA`.
- */
-export function parseRoomInput(input: string): string | null {
-  const match = /\/r\/([^/?#\s]+)/.exec(input);
-  return match ? parseRoomSegment(match[1]!) : parseRoomId(input);
-}
-
 export function formatRoomId(id: string): string {
   return `${id.slice(0, 4)}-${id.slice(4)}`;
 }
