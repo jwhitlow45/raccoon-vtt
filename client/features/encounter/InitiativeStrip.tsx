@@ -836,8 +836,8 @@ function FightAlerts() {
   const stacked = (bar?.lane === "stacked" || turnOverBar) && bar && colTop !== null ? columnRoom({ lane: "stacked", columnTop: colTop, bar: bar.box }) : null;
   const boxRef = useRef<HTMLDivElement | null>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
-  // A card answered or dismissed brings the next one's same button up under the finger. The turn's card stands last and moves none.
-  const guard = usePressGuard([...alerts.filter((a) => a.kind !== "turn").map((a) => `${a.kind}:${a.id}`), ...(rolls?.drawnIds ?? [])]);
+  // A card answered or dismissed brings the next one's same button up under the finger. The turn's card stands last and moves none. The column hangs from the top bars, but over the screen the cards scroll, and there the last one's leaving can bring the others down.
+  const guard = usePressGuard([...alerts.filter((a) => a.kind !== "turn").map((a) => `${a.kind}:${a.id}`), ...(rolls?.drawnIds ?? [])], !overlay);
   /*
    * Where the summary row stands (barDock.ts raisedRow). Its place is under
    * the top bars and any lasting notice. Where that would put it over the

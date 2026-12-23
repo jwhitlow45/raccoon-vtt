@@ -30,8 +30,8 @@ describe("a press just after a list's rows changed", () => {
     const guard = new PressGuard();
     guard.moved("list", 1000);
     guard.moved("list", 1300);
-    assert.equal(guard.refuses("list", 1500), true);
-    assert.equal(guard.refuses("list", 1700), false);
+    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS), true);
+    assert.equal(guard.refuses("list", 1300 + PRESS_AGAIN_MS), false);
   });
 
   test("each place has its own moment, and a place that has gone is forgotten", () => {
@@ -87,6 +87,19 @@ describe("whether a list's rows moved", () => {
     assert.equal(rowsMoved(["a", "b"], ["a", "b"]), false);
     assert.equal(rowsMoved([], ["a", "b"]), false);
     assert.equal(rowsMoved(["a", "b"], ["a", "b", "c"]), false);
+  });
+});
+
+describe("whether the rows of a list that hangs from its top moved", () => {
+  test("they did not where the last ones left, so the one above can be pressed at once", () => {
+    assert.equal(rowsMoved(["a", "b", "c"], ["a", "b"], true), false);
+    assert.equal(rowsMoved(["a"], [], true), false);
+  });
+
+  test("they did where one before them left or changed", () => {
+    assert.equal(rowsMoved(["a", "b", "c"], ["b", "c"], true), true);
+    assert.equal(rowsMoved(["a", "b", "c"], ["a", "c"], true), true);
+    assert.equal(rowsMoved(["a", "b"], ["a shown"], true), true);
   });
 });
 

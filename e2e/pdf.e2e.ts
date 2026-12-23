@@ -271,8 +271,8 @@ async function showByForm(pick: { kind: "image"; assetId: string } | { kind: "do
   await tile.click();
   await form.getByLabel("Title").fill(title);
   await form.getByRole("radio", { name: "Chosen players" }).click();
-  // The names come up under the finger, so they take no press for 400 ms (client/lib/pressAgain.ts).
-  await dm.waitForTimeout(500);
+  // The names come up under the finger, so they take no press for half a second (client/lib/pressAgain.ts).
+  await dm.waitForTimeout(600);
   const chosen = form.getByRole("group", { name: "Players to show it to" });
   // The draft keeps the last showing's ticks, so each player is set, not only ticked.
   for (const name of ["Pip", "Pat", "Lee"]) {
@@ -299,6 +299,8 @@ async function recentRow(name: string | RegExp): Promise<Locator> {
     const rows = await list.getByRole("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
     assert.fail(`no ${String(name)} in Recent, which holds ${JSON.stringify(rows)}`);
   }
+  // A list whose rows have just moved takes no press for half a second (client/lib/pressAgain.ts), and a handout just hidden brings its row back.
+  await dm.waitForTimeout(600);
   return button;
 }
 
@@ -1854,7 +1856,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     }
   });
 
-  test("qe-1. Handouts' Recent: an image shown to Pat alone through the form is listed once hidden, its button names Pat, its re-show goes to Pat alone, and it leaves the list while it shows", async () => {
+  test("qe-1. Handouts' Recent: an image shown to Pat alone through the form is listed once hidden, its button names Pat, its re-show goes to Pat alone, and its row stays with Hide while it shows", async () => {
     const image = await uploadHandout(await paper(420, 300, 2));
     qe.map = image.assetId;
     const shown = await showByForm({ kind: "image", assetId: image.assetId }, "Cragmaw map", ["Pat"]);
@@ -1872,8 +1874,12 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     assert.equal(again.assetId, image.assetId);
     await waitFor("the handout on Pat's page", () => deskSocket.state?.handouts[again.id]);
     assert.equal(phoneSocket.state?.handouts[again.id], undefined, "Pip got a handout shown to Pat alone");
-    // Showing now, it is in the Showing list with Hide, not in Recent.
-    await row.waitFor({ state: "detached" });
+    // Showing now, its row stays in Recent with Hide where Show stood, and the Showing list leaves it out.
+    const kept = dm.getByRole("list", { name: "Recent handouts" }).getByRole("listitem").filter({ hasText: "Cragmaw map" });
+    await kept.getByText("Shown to Pat", { exact: true }).waitFor();
+    assert.equal(await kept.getByRole("button", { name: /^Hide/ }).count(), 1);
+    assert.equal(await row.count(), 0, "no Show while it shows");
+    assert.equal(await dm.getByRole("list", { name: "Handouts showing" }).getByText("Cragmaw map").count(), 0, "not listed twice");
     await ops.send({ t: "handout.close", handoutId: again.id });
     await recentRow("Show Cragmaw map to Pat");
   });
@@ -1923,7 +1929,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       await form.getByRole("button", { name: "Change" }).waitFor();
       await form.getByLabel("Title").fill("Pip's map");
       await form.getByRole("radio", { name: "Chosen players" }).click();
-      await dm.waitForTimeout(500);
+      await dm.waitForTimeout(600);
       for (const name of ["Pip", "Pat", "Lee"]) {
         const box = form.getByRole("group", { name: "Players to show it to" }).getByRole("checkbox", { name, exact: true });
         if (name === "Pip") await box.check();

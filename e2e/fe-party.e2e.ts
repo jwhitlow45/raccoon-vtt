@@ -335,8 +335,8 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     await pressByKeys(thorn);
     await waitFor("Thorn in the party", () => inParty(run.thorn) || null);
     await focusIs(dm, "In the party now", "focus after the first press");
-    // The list takes no press for 400 ms after a row changes (client/lib/pressAgain.ts), by keys as by a finger.
-    await dm.waitForTimeout(500);
+    // The list takes no press for half a second after a row changes (client/lib/pressAgain.ts), unless Tab or an arrow went there.
+    await dm.waitForTimeout(600);
     await pressByKeys(wren);
     await waitFor("Wren in the party", () => inParty(run.wren) || null);
     await focusIs(dm, "In the party now", "focus after the last press");

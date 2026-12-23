@@ -23,16 +23,17 @@ export function useSteeredPresses(): SteeredPresses {
  * none, so a card that has just come up can be pressed at once. The guard
  * takes the click itself, which a tap, a mouse, Enter, Space and a screen
  * reader all end in, before any control in the list hears it. A press by
- * keys on a control the person went to by keys always counts.
+ * keys on a control the person went to by keys always counts. `hangs` says
+ * the list hangs from its top, so its last row's leaving moves no other.
  */
-export function usePressGuard(rows: readonly string[]): { onClickCapture(e: MouseEvent): void } {
+export function usePressGuard(rows: readonly string[], hangs = false): { onClickCapture(e: MouseEvent): void } {
   const [guard] = useState(() => new PressGuard());
   const presses = useSteeredPresses();
   const drawn = useRef(rows);
   useLayoutEffect(() => {
     const was = drawn.current;
     drawn.current = rows;
-    if (rowsMoved(was, rows)) guard.moved(LIST, performance.now());
+    if (rowsMoved(was, rows, hangs)) guard.moved(LIST, performance.now());
   });
   const onClickCapture = useCallback(
     (e: MouseEvent) => {

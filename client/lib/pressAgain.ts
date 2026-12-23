@@ -11,8 +11,8 @@
  * page can run a tap long after the finger made it.
  */
 
-/** Two presses closer than this are one: a double tap never counts as a second press. */
-export const PRESS_AGAIN_MS = 400;
+/** Two presses closer than this are one: a double tap never counts as a second press. Windows takes two clicks up to half a second apart as a double click, so no less. */
+export const PRESS_AGAIN_MS = 500;
 
 /** One list's guard, or one for each of several places by its key. Times are on the page's clock, as `performance.now()` and an event's `timeStamp` are. */
 export class PressGuard<Key = string> {
@@ -61,9 +61,15 @@ export class SteeredPresses {
   }
 }
 
-/** Whether a list drawn as `was` and now as `now` may show another control where one stood. Rows added at the end move none of those before them. */
-export function rowsMoved(was: readonly string[], now: readonly string[]): boolean {
-  return was.some((row, i) => now[i] !== row);
+/**
+ * Whether a list drawn as `was` and now as `now` may show another control
+ * where one stood. Rows added at the end move none of those before them. Nor
+ * does the last row by leaving, where the list `hangs` from its top. In a
+ * sheet that stands on the screen's foot or a dialog in its middle, the rows
+ * before it come down.
+ */
+export function rowsMoved(was: readonly string[], now: readonly string[], hangs = false): boolean {
+  return was.some((row, i) => now[i] !== row && !(hangs && i >= now.length));
 }
 
 /** A box's place on screen. */

@@ -151,7 +151,7 @@ function presses(node: Node): Map<string, (e: ToastPress) => void> {
 test("a toast whose button has just moved takes no press on the button or on the words beside it, and one of words alone still goes at a tap", () => {
   const done: string[] = [];
   const action = { label: "Mark found", run: () => done.push("run") };
-  const again = (press: ToastPress) => press.timeStamp < 400;
+  const again = (press: ToastPress) => press.timeStamp < 500;
   const at = (toast: Partial<Toast>) => presses(ToastNote({ toast: { id: 1, text: "A hint.", tone: "info", ...toast } as Toast, onDismiss: () => done.push("dismiss"), again }) as Node);
   at({ action }).get("Mark found")!({ timeStamp: 100, detail: 1 });
   at({ action }).get("A hint.")!({ timeStamp: 100, detail: 1 });
