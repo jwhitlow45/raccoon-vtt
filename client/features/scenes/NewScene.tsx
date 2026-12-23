@@ -451,20 +451,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
           }}
         >
           <Input aria-label="Scene name" placeholder={NAME_HINT[kind]} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-          {/* A new map image has no walls yet, so Explore there is warned. */}
-          <NewScenePlayersSee kind={startsAs(kind)} setting={setting} value={seen ?? newScenePreset(setting, startsAs(kind))} like={current} wallless={kind === "map"} disabled={status.busy} onChange={setSeen} />
-          <ShapeRow
-            name="Grid"
-            help={GRID_HELP[kind]}
-            value={shape}
-            disabled={status.busy}
-            onChange={(next) => {
-              setShapePick(next);
-              // A search started at the pick looks for squares, which a map for hexes never takes.
-              if (kind === "map" && next !== "squares") stopSearch();
-            }}
-          />
           {kind === "map" ? (
+            // Above the choices for every kind, or a phone's sheet opens with it below its foot.
             <>
               <label
                 style={{
@@ -498,6 +486,23 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
                 <PasteButton paste={paste} />
               </div>
               <PasteStatus paste={paste} />
+            </>
+          ) : null}
+          {/* A new map image has no walls yet, so Explore there is warned. */}
+          <NewScenePlayersSee kind={startsAs(kind)} setting={setting} value={seen ?? newScenePreset(setting, startsAs(kind))} like={current} wallless={kind === "map"} disabled={status.busy} onChange={setSeen} />
+          <ShapeRow
+            name="Grid"
+            help={GRID_HELP[kind]}
+            value={shape}
+            disabled={status.busy}
+            onChange={(next) => {
+              setShapePick(next);
+              // A search started at the pick looks for squares, which a map for hexes never takes.
+              if (kind === "map" && next !== "squares") stopSearch();
+            }}
+          />
+          {kind === "map" ? (
+            <>
               <ByGrid shape={shape} words={(on) => (on === "squares" ? FILE_ON_SQUARES : FILE_ON_HEXES)} />
               {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
               {actionsRow(

@@ -22,7 +22,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   Map image and puts focus on it, on an idle form and while a map uploads,
  *   whose upload goes on.
  * - 3: New map image in a phone's Setup menu, and in the Tools menu of a
- *   short window at 200%, opens New scene with Map image picked and focused.
+ *   short window at 200%, opens New scene with Map image picked and focused,
+ *   the phone's with the file picker in view.
  * - 4: the Dungeon kind makes a dungeon on squares, hex rows and hex columns,
  *   shown on that grid with the notice and Map builder on.
  *
@@ -305,6 +306,11 @@ describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
       const form = await newSceneForm();
       await onMapImage(form);
       await shots.take(dm, `fe10new-from-${title === "Tools" ? "tools" : "setup"}`);
+      if (title === "Setup tools") {
+        const picker = (await form.locator("label").filter({ hasText: "Choose a map image" }).boundingBox())!;
+        const bar = (await nav.boundingBox())!;
+        assert.ok(picker.y + picker.height <= bar.y, `the picker shows without a scroll: it ends at ${picker.y + picker.height}, the sheet at ${bar.y}`);
+      }
       await form.getByRole("button", { name: "Cancel", exact: true }).click();
     }
   });
