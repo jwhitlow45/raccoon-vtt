@@ -78,7 +78,7 @@ import { REVIVE_NOTE, ReviveButton, offersRevive } from "../features/tokens/Revi
 import { barTokenIds, lastMoveSlot, offered, offersMarkUndo, offersUndo, undoOf } from "../features/tokens/undoMove.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { handFocusOn } from "../lib/handFocus.ts";
-import { useReturnOnClose } from "../lib/opener.ts";
+import { holdMapPress, useReturnOnClose } from "../lib/opener.ts";
 import { bodyHoldsField, useTypingWithin } from "../lib/keyboardInset.ts";
 import type { Point, Size } from "../lib/camera.ts";
 import { TAP_SLOP_PX } from "../lib/gestures.ts";
@@ -86,7 +86,6 @@ import { actionsName, displayName, footprint, type ViewToken } from "../lib/scen
 import { theme } from "../lib/theme.ts";
 import { effectChip, elevationBadge } from "../lib/tokenView.ts";
 import { dockSlot, foldsUnderSheet, sideSheetRoom, usePublishBar } from "../pages/fold.ts";
-import { focusMap, mapFocusSlot } from "../pages/mapFocus.ts";
 import { dispatchGesture } from "../state/actions.ts";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { fightAhead, placeFreelySlot } from "../state/store.ts";
@@ -1981,7 +1980,6 @@ function BarFrame(props: {
  */
 function useHpDigits(barRef: RefObject<HTMLDivElement | null>, folded: boolean): void {
   const keys = useScoped(barKeysSlot);
-  const map = useScoped(mapFocusSlot);
   const foldedNow = useRef(folded);
   foldedNow.current = folded;
   useLayoutEffect(() => {
@@ -1993,17 +1991,14 @@ function useHpDigits(barRef: RefObject<HTMLDivElement | null>, folded: boolean):
       ready: () => field() !== null,
       start: (digit: string) => {
         const el = field();
-        if (el)
-          startHpEntry(el, digit, () => {
-            if (!focusMap(map)) el.blur();
-          });
+        if (el) startHpEntry(el, digit);
       },
     };
     keys.hp = hp;
     return () => {
       if (keys.hp === hp) keys.hp = null;
     };
-  }, [keys, barRef, map]);
+  }, [keys, barRef]);
 }
 
 /**
@@ -2014,14 +2009,16 @@ function useHpDigits(barRef: RefObject<HTMLDivElement | null>, folded: boolean):
  * the key's own event gets the digit here once the event is done, by an input
  * event as typing sends one, so the entry's own state takes it and hpDraft is
  * never touched. Enter then applies, and once the field has emptied, which
- * Apply taking the change does, focus goes back to where it was, or to the
- * map where nothing had it (`toMap`), so N, H and the next digit work again
- * and Space holds the map once the bar closes. A refused change keeps its text and focus. An
- * entry started any other way keeps the field's Enter as it is.
+ * Apply taking the change does, focus goes back to where it was, so N, H and
+ * the next digit work again, and a last press on the map stands as before
+ * (holdMapPress), so the bar still closes to the map. A refused change keeps
+ * its text and focus. An entry started any other way keeps the field's Enter
+ * as it is.
  */
-function startHpEntry(field: HTMLInputElement, digit: string, toMap: () => void): void {
+function startHpEntry(field: HTMLInputElement, digit: string): void {
   const active = document.activeElement;
   const before = active instanceof HTMLElement && active !== document.body && active !== field ? active : null;
+  const mapPress = holdMapPress();
   field.focus();
   const end = field.value.length;
   field.setSelectionRange(end, end);
@@ -2059,7 +2056,11 @@ function startHpEntry(field: HTMLInputElement, digit: string, toMap: () => void)
       if (document.activeElement !== field || field.value !== "") return;
       stop();
       if (before?.isConnected) before.focus({ preventScroll: true });
-      else toMap();
+      else {
+        // The page, not the map's focus target: focus there after a key draws its ring around the whole map.
+        field.blur();
+        mapPress();
+      }
     }, 0);
   };
   field.addEventListener("keydown", onKey, true);

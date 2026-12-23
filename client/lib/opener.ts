@@ -111,6 +111,8 @@ export type OpenerRecord = {
   read(): Opener | null;
   /** Whether the last press was on the map, with no press elsewhere and no focus landed since. */
   onMap(): boolean;
+  /** Notes whether the last press was on the map, and gives back a call that says so again. */
+  holdMapPress(): () => void;
   dispose(): void;
 };
 
@@ -148,6 +150,12 @@ export function createOpenerRecord(doc: RecordDoc, schedule: (run: () => void) =
       return focused && !focused.el.isConnected ? focused : null;
     },
     onMap: () => onMap,
+    holdMapPress() {
+      const held = onMap;
+      return () => {
+        if (held) onMap = true;
+      };
+    },
     dispose() {
       doc.removeEventListener("focusin", onFocusIn, true);
       doc.removeEventListener("click", onClick, true);
@@ -169,6 +177,16 @@ export function openerNow(): Opener | null {
 /** Whether focus is on the page because the last press was on the map, where a closing layer gives focus to the page home and not to its opener (D-261222-731). */
 export function wentToMap(): boolean {
   return lost() && (pageRecord?.onMap() ?? false);
+}
+
+/**
+ * For a script that takes focus from the page and gives it back, such as
+ * a digit's HP change: called before it takes focus, it gives back a call
+ * for once focus is on the page again. The viewer never left the map, but
+ * the focus that landed in between ended the mark `wentToMap` reads.
+ */
+export function holdMapPress(): () => void {
+  return pageRecord?.holdMapPress() ?? (() => {});
 }
 
 /** Starts the page's record before anything opens, so the first layer's press is heard. */

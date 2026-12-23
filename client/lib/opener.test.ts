@@ -282,4 +282,23 @@ describe("the page's opener record", () => {
       assert.equal(record.onMap(), after, what);
     }
   });
+
+  test("a press on the map noted before a script takes focus stands again once it gives focus back, and one that was over does not", () => {
+    const map = h("div");
+    map.closest = (selector: string) => (selector === ".konvajs-content" ? map : null);
+    const field = h("input", {}, "HP change");
+    const page = fakeDoc(h("body").add(map, field));
+    const { record } = page;
+    page.down(map);
+    const back = record.holdMapPress();
+    page.focus(field);
+    assert.equal(record.onMap(), false, "focus landed in the field");
+    back();
+    assert.equal(record.onMap(), true, "the press stands again");
+
+    page.focus(field);
+    const none = record.holdMapPress();
+    none();
+    assert.equal(record.onMap(), false, "no press on the map to put back");
+  });
 });

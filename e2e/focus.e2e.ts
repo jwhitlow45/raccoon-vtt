@@ -27,7 +27,8 @@ import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, readCamera, 
  * - After a click on the map, a token window opened from its Initiative row
  *   and a panel's sheet opened from Panels close to the map, not to the row
  *   or to Panels, and Space held over the map moves it, also after an
- *   arrow key moved the token or a typed HP change gave focus to the map.
+ *   arrow key moved the token or a typed HP change, which gives focus
+ *   back to the page and draws no ring around the map.
  * - A tap that selects another token leaves focus on the page, a label's
  *   pane and a dialog that opened from the page give it to the map, and the
  *   preview of a player gives it back to View.
@@ -378,10 +379,12 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
         await dm.keyboard.press("ArrowLeft");
         await waitFor("the goblin back", () => (col() === run.goblin.x ? true : null));
       };
+      const mapRing = () => dm.locator("[data-rvtt-on-board][data-rvtt-ring]").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { outlineStyle: string } }).getComputedStyle(el).outlineStyle);
       const letGo = async (when: string) => {
         await dm.keyboard.press("Escape");
         await win.waitFor({ state: "detached" });
         await focusIs(dm, `${when}: focus on the map, not the row`, onMap);
+        assert.equal(await mapRing(), "solid", `${when}: the map draws its ring for focus a key gave it`);
         await spaceMoves(dm, at, when);
         await dm.waitForTimeout(300);
         assert.equal(await win.count(), 0, `${when}: Space pressed the row`);
@@ -390,7 +393,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
       await arrows();
       await letGo("after the arrows");
 
-      // A typed HP change gives focus to the map, where the arrows and the next digit still work.
+      // A typed HP change gives focus back to the page and draws no ring around the map, and the arrows and the next digit still work.
       await open();
       const field = win.getByRole("textbox", { name: "HP change", exact: true });
       for (const [digit, left] of [["2", 5], ["1", 4]] as const) {
@@ -401,7 +404,8 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
           const actor = dmSocket.state?.tokens[run.goblin.id]?.actor;
           return actor && "inline" in actor && actor.inline.hp.cur === left ? true : null;
         });
-        await focusIs(dm, `Enter on ${digit}: focus on the map`, onMap);
+        await focusIs(dm, `Enter on ${digit}: focus on the page`, (f) => f.tag === "body");
+        assert.equal(await mapRing(), "none", `Enter on ${digit} drew a ring around the map`);
       }
       await arrows();
       await letGo("after a typed HP change");
