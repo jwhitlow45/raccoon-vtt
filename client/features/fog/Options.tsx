@@ -93,6 +93,16 @@ function withoutUndo(s: Parameters<typeof fogLine>[0]): string {
   return `${s.mode === "hide" && s.vision ? KEPT_IN_SIGHT : "Players see each edit now."} ${s.gesture}`;
 }
 
+/**
+ * The line of a scene with fog off. Where not every player sees the scene,
+ * the reason stands alone: after "Fog is off for this scene." a 320 px
+ * phone would cut it, and Turn fog on beside it says the fog is off.
+ */
+export function fogOffLine(s: { online: boolean; reach: FogReach }): string {
+  if (!s.online) return OFFLINE;
+  return s.reach === "seen" ? "Fog is off for this scene, so players see all of it." : UNSEEN[s.reach];
+}
+
 /** A brush width's title, in the scene's cell word. */
 export function brushTitle(w: number, g: Grid): string {
   return `${w} ${cellWord(g, w !== 1)} wide`;
@@ -131,7 +141,7 @@ export default function FogOptions() {
     return (
       <OptionsStrip
         tool="Fog"
-        line={{ tone: "warning", content: online ? "Fog is off for this scene, so players see all of it." : OFFLINE }}
+        line={{ tone: "warning", content: fogOffLine({ online, reach }) }}
         slots={[
           {
             id: "fogOn",
