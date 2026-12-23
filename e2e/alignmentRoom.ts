@@ -742,6 +742,14 @@ async function dismissToasts(page: Page): Promise<void> {
   }
 }
 
+/** Answers the lasting notice that Thorn is down with its OK, where one shows, as Pat does before he taps the map: on the smallest screen it stands over Thorn's token. */
+async function okLifeNotice(page: Page): Promise<void> {
+  const notice = page.locator("[data-rvtt-life-notices]");
+  if ((await notice.count()) === 0) return;
+  await notice.getByRole("button", { name: /^OK/ }).click();
+  await notice.waitFor({ state: "detached" });
+}
+
 /** Measures the toast `cause` brings, by its words, as `screen`, alone on the page, and dismisses it. */
 async function toastScreen(sweep: Sweep, page: Page, screen: string, words: RegExp, cause: () => Promise<unknown>): Promise<void> {
   await dismissToasts(page);
@@ -2877,6 +2885,7 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   const { group } = await rowUses(page, "Thorn");
   await sweep.measure(page, "cu-row-uses-thorn", group);
   await closeSheets(page);
+  await okLifeNotice(page);
   const thorn = await barUses(page, "Thorn", { x: 5, y: 5 });
   if (thorn) {
     await sweep.measure(page, "cu-bar-drawer-thorn", thorn.drawer);
@@ -3181,6 +3190,8 @@ async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
     await turn.getByRole("button", { name: "Dismiss Thorn's turn" }).click();
   } else await sweep.missing(page, "slots-turn-open", "Thorn's turn showed Pat no turn card");
   await escapeAll(page);
+  // The heal's "Thorn is back on their feet." stands over Thorn's token on the smallest screen.
+  await dismissToasts(page);
   const bar = await barUses(page, "Thorn", { x: 5, y: 5 });
   if (bar) {
     const restore = bar.drawer.getByRole("button", { name: "Restore a slot…" });
