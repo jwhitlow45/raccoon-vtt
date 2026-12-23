@@ -45,6 +45,12 @@ const WINDOW = { width: 360, height: 300 };
 const SPACING = 14;
 /** Device pixels to a CSS px, on every computer page here. */
 const RATIO = 2;
+/**
+ * How far a stripe's edge pixels may stray from one row to another, of 255.
+ * Chrome without a graphics card shades the same edge up to 9 apart on
+ * different rows. A row one pixel out of place is 32 or more apart somewhere.
+ */
+const EDGE_SHADE = 12;
 /** theme.color.fog, as a player sees it: opaque. */
 const FOG: Rgb = [13, 13, 18];
 /** The page's hook that picks the view (client/canvas/relief/isoTest.ts), and receipts that stay until something takes them away. */
@@ -319,12 +325,19 @@ describe("raccoon-vtt: the DM's fog, striped and in words", { timeout: 420_000 }
       const share = changed(on, off, EAST);
       assert.ok(share > 0.08 && share < 0.35, `${zoom}: stripes cover ${(share * 100).toFixed(1)}% of hidden ground, and the rest is today's to the pixel`);
       const step = SPACING * RATIO;
+      // Each row is the first one moved right by a pixel a row. Held to the first and not to the one above, small steps can't add up to another slope.
+      const first = on.width / 2;
+      for (let y = 1; y < on.height; y++) {
+        for (let x = first; x < on.width; x++) {
+          const above = first + ((((x - first - y) % step) + step) % step);
+          assert.ok(apart(pixel(on, x, y), pixel(on, above, 0)) <= EDGE_SHADE, `${zoom}: a stripe runs down to the right at ${x},${y}`);
+        }
+      }
       let brightest: Rgb = [0, 0, 0];
       for (let y = 0; y < on.height - 1; y += 7) {
-        for (let x = on.width / 2; x < on.width - step; x++) {
+        for (let x = first; x < on.width - step; x++) {
           const at = pixel(on, x, y);
           assert.ok(apart(at, pixel(on, x + step, y)) <= 1, `${zoom}: the row repeats after ${SPACING} px at ${x},${y}`);
-          assert.ok(apart(at, pixel(on, x + 1, y + 1)) <= 1, `${zoom}: and runs down to the right at ${x},${y}`);
           if (at[0] > brightest[0]) brightest = at;
         }
         const row = Array.from({ length: step }, (_, i) => pixel(on, on.width / 2 + i, y)[0]);
