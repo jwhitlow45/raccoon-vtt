@@ -274,7 +274,7 @@ describe("the notice as its move goes", () => {
   const box = (over: Partial<Box> = {}, busy = false) =>
     renderToStaticMarkup(
       createElement(ArrivalBox, {
-        shown: { t: "made", scene: table().scenes.crypt!, floor: table().scenes.crypt!, playersOn: "Battle mat", blackout: false, busy },
+        shown: { t: "made", scene: table().scenes.crypt!, floor: table().scenes.crypt!, playersOn: "Battle mat", blackout: false, busy, coDm: false },
         question: null,
         refused: null,
         moving: false,

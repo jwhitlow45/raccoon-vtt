@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { LIMITS } from "#shared/limits.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { actor, character, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, member, room, scene, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { roomPasteSlot } from "../images/roomPaste.ts";
 import { setModuleShown } from "../modules/store.ts";
@@ -114,6 +114,15 @@ describe("a scene this device made", () => {
       assert.ok(shown?.t === "made");
       assert.deepEqual([shown.scene.id, shown.floor.id], ["g", floor]);
     }
+  });
+
+  test("in a room with another DM it says that DMs see it, as long as they are a member", () => {
+    const d = dm(table((s) => (s.members = { ...s.members, dm2: member("dm2", "dm") })));
+    d.make("crypt");
+    d.change({ sceneId: "crypt" });
+    assert.equal(said(d.shown()), "Only DMs see Crypt level 1. Players are on Battle mat.");
+    d.change({ view: table((s) => (s.members = { ...s.members, dm2: member("dm2") })) });
+    assert.equal(said(d.shown()), "Only you see Crypt level 1. Players are on Battle mat.", "a player again");
   });
 
   test("the notice as the room stands now is read by its occurrence, and is gone with the Room", () => {

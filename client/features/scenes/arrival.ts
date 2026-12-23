@@ -326,10 +326,11 @@ function leftSentence(view: RoomState, { sceneId, left }: { sceneId: string; lef
 /**
  * `scene` is the main floor, whose name the line says, and `floor` the one
  * on screen, where a move starts the players, as in the Scenes list.
- * `left` is the sentence on the companions left behind, "" for none.
+ * `coDm` while the room has another DM, who sees the scene as well. `left`
+ * is the sentence on the companions left behind, "" for none.
  */
 export type ArrivalShown =
-  | { t: "made"; scene: Scene; floor: Scene; playersOn: string | null; blackout: boolean; busy: boolean }
+  | { t: "made"; scene: Scene; floor: Scene; playersOn: string | null; blackout: boolean; busy: boolean; coDm: boolean }
   | { t: "arrived"; scene: Scene; missing: Character[]; left: string; blackout: boolean }
   | null;
 
@@ -348,11 +349,16 @@ export function arrivalShown(record: ArrivalRecord, view: RoomState, confirmed: 
     const busy = movingTo(record, scene.id);
     if (players === scene.id && !busy) return null;
     const on = players === null || players === scene.id ? undefined : ownEntry(confirmed.scenes, players);
-    return { t: "made", scene, floor: floor!, playersOn: on ? nameOf(on) : null, blackout, busy };
+    return { t: "made", scene, floor: floor!, playersOn: on ? nameOf(on) : null, blackout, busy, coDm: hasCoDm(view) };
   }
   if (record.moved?.sceneId !== scene.id || players !== scene.id) return null;
   const missing = missingParty(view, scene.id);
   return missing.length === 0 ? null : { t: "arrived", scene, missing, left: leftSentence(view, record.moved), blackout };
+}
+
+/** Whether a DM besides this one is in the room, online or not. Two devices of one DM are one member. */
+function hasCoDm(view: Pick<RoomState, "members">): boolean {
+  return Object.values(view.members).filter((m) => m?.kind === "dm").length > 1;
 }
 
 const nameOf = (scene: Pick<Scene, "name">) => scene.name || "Untitled";
@@ -369,7 +375,7 @@ const BLACKOUT = " Players see black until you end the blackout.";
 export function arrivalWords(shown: NonNullable<ArrivalShown>): { lead: string; name: string; rest: string } {
   const name = nameOf(shown.scene);
   const end = shown.blackout ? BLACKOUT : "";
-  if (shown.t === "made") return { lead: "Only you see ", name, rest: `. ${shown.playersOn === null ? "Players have no map now." : `Players are on ${shown.playersOn}.`}${end}` };
+  if (shown.t === "made") return { lead: shown.coDm ? "Only DMs see " : "Only you see ", name, rest: `. ${shown.playersOn === null ? "Players have no map now." : `Players are on ${shown.playersOn}.`}${end}` };
   const names = partyNames(shown.missing.map((c) => c.name));
   return { lead: "Players are on ", name, rest: `. ${names} ${shown.missing.length === 1 ? "has" : "have"} no token here.${shown.left}${end}` };
 }
