@@ -14,7 +14,7 @@ Every size is in layout px, the chrome's own (`features/device/layout.ts`): the 
 - **Priorities and ⋯.** Each control has a priority. The row shows what fits its room, highest priority first, keeps the controls in their display order, and puts the rest behind ⋯ ("More options"). A wider screen shows more inline. Every control is drawn in exactly one place at a time: the row, ⋯, or the popover of the chip it belongs to.
 - **Value chips and popovers.** A choice with many values (the drawing tool, a color, the stroke, an area's shape, a builder mode) is a chip that shows its value. A tap opens a small popover above the row. Popovers are non-modal: two fingers still pan and pinch the map under them.
 - **The line.** The hint or reading floats above the row as a one-line pill. It takes no height from the map. When its words are cut, a tap shows them all.
-- **The toolbar.** A DM's phone toolbar groups the four setup tools behind Setup, so it fits a 390 px phone without scrolling. On a short sideways screen where the tools and the options do not share one row, the toolbar shows Select and the last tool used, whose second tap opens every tool. Where even that leaves the options too little room, as on a 480 x 320 phone, the row stands above the toolbar as on an upright phone. Keys pick any tool directly, as today.
+- **The toolbar.** A DM's phone toolbar groups the four setup tools behind Setup, so it fits a 390 px phone without scrolling. On a short sideways screen where the tools and the options do not share one row, the options take a row of their own and the toolbar keeps every tool, as long as the map keeps 166 px between the bars. On a shorter one the toolbar shows Select and the last tool used, whose second tap opens every tool. Where even that leaves the options too little room, as on a 480 x 320 phone, the row stands above the toolbar as on an upright phone. Keys pick any tool directly, as today.
 - **Tuck.** A second tap on the active tool's own button hides its options, and a third brings them back.
 - **What goes.** The rail (`pages/optionsPlace.ts`, `Chrome.rail`, the map's left inset), the one-row tools' wrap record, the options' height cap and their scrolling, the Area, Fog and Line up grid More toggles, the compact stamp bar with its modal Tint and More sheets, and Multi-select's 600 px hint rule. Section 10.
 - No op, no schema, no protocol change, no new localStorage key.
@@ -79,7 +79,7 @@ One pure function, `optionsArrangement` in a new `client/pages/optionsLayout.ts`
 
 1. **On a short sideways layout** (wider than tall and under 500 px tall), it tries, in order:
    - **merged**: the row stands in the toolbar's row, right of the role's whole toolbar (5.1), left of Panels.
-   - **pair**: the same, beside only Select and the last tool used (5.2).
+   - **pair**: the same, beside only Select and the last tool used (5.2), and only where a row of its own would leave the map under `PAIR_MAP_FLOOR`, 166 px between the bars. That is the map the pair itself leaves at 844 x 390 at 130%, the shortest phone of the sweep that takes it.
    The first whose room is at least the role's floor wins: `MERGE_MIN`, 268 px, for a player, `MERGE_MIN_DM`, 301 px, for the DM.
 2. **Otherwise**, or where neither leaves that much:
    - **floating** on a wide layout: the row floats above the toolbar.
@@ -111,15 +111,15 @@ Insets as the reach and layout sweeps use them: 47 px at each side and 21 at the
 
 | Window | Size | Layout | Player | DM |
 |---|---|---|---|---|
-| 844 x 390 | 100% | 844 x 390 | merged, 358 | merged would leave 233: pair, 538 |
+| 844 x 390 | 100% | 844 x 390 | merged, 358 | merged would leave 233: stacked, 734 |
 | 844 x 390 | 130% | 649 x 300 | merged 163: pair, 343 | pair, 343 |
-| 667 x 375 | 100% | 667 x 375 | merged, 275 | merged 150: pair, 455 |
+| 667 x 375 | 100% | 667 x 375 | merged, 275 | merged 150: stacked, 651 |
 | 667 x 375 | 130% | 513 x 288 | merged 121: pair, 301 | pair, 301 |
 | 568 x 320 | 100% | 568 x 320 | merged 176: pair, 356 | pair, 356 |
 | 480 x 320 | 100% | 480 x 320 | pair 174: stacked, 370 | stacked, 370 |
 | 480 x 320 | 130% | 369 x 246 | pair 63: stacked, 259 | stacked, 259 |
-| 932 x 430, side panel hidden (its default here) | 100% | 932 x 430, wide | merged, 422 | merged 117: pair, 602 |
-| 932 x 430, side panel shown | 100% | the map 572 | merged 186: pair, 366 | pair, 366 |
+| 932 x 430, side panel hidden (its default here) | 100% | 932 x 430, wide | merged, 422 | merged 117: floating, 622 |
+| 932 x 430, side panel shown | 100% | the map 572 | merged 186: floating, 479 | floating, 479 |
 | 932 x 430 | 130% | 717 x 331 | merged 207: pair, 387 | pair, 387 |
 | 1280 x 480, a mouse, side panel hidden | 100% | 1280 x 480, wide | merged, 960 | merged, 715 |
 | 390 x 844, 320 x 568, 820 x 1180 | 100%, 130% | upright | stacked: 374, 304, 804 (284, 230, 615 at 130%) | the same |
@@ -657,7 +657,7 @@ The same player at 844 x 390, merged: the map keeps its whole height (256 px):
 +------------------------------------------------------------------------------------+
 ```
 
-A DM at 844 x 390, the pair, Fog with a draft and the Tools popover open over the toolbar:
+A DM at 844 x 390 at 130%, the pair, Fog with a draft and the Tools popover open over the toolbar:
 
 ```
 +--------------------------------------------------------------------------------------------------+
@@ -730,14 +730,14 @@ Insets as in 4.3. "Map" is the map's height between the top bar and what stands 
 | 320 x 568 | 130% (246 x 437) | stacked, 230 | stacked, 230 | 272 | The narrowest room, under `MERGE_MIN`. Every player tool keeps its priority-1 controls inline but Draw, whose stroke chip waits in ⋯. A DM's tools here send some to ⋯ (6.3 step 4): Fog with a draft keeps Clear fog as a chip and sends its publish button, Add token its kind chip, and the builder its edge, light or label text where they meet the mode chip |
 | 390 x 844 | 100% | stacked, 374 | stacked, 374, seven buttons and Panels with no scroll | 598 (Area with More: 180) | |
 | 390 x 844 | 130% (300 x 649) | stacked, 284 | stacked, 284, the toolbar scrolls | 403 | |
-| 844 x 390 | 100% | merged, 358 | pair, 538 | 256 (61) | |
+| 844 x 390 | 100% | merged, 358 | stacked, 734 | 256 (61), the DM's 203 | |
 | 844 x 390 | 130% (649 x 300) | pair, 343 | pair, 343 | 166 (16) | Multi-select's free area 151: the token bar docks. A DM's height stepper waits in ⋯ (9.9) |
-| 667 x 375 | 100% | merged, 275 | pair, 455 | 262 (75) | A player's Draw shows its stroke chip as the bar alone here |
+| 667 x 375 | 100% | merged, 275 | stacked, 651 | 262 (75), the DM's 209 | A player's Draw shows its stroke chip as the bar alone here |
 | 667 x 375 | 130% (513 x 288) | pair, 301 | pair, 301 | 176 (32) | A DM's height stepper waits in ⋯ (9.9) |
 | 480 x 320 | 100% | stacked, 370 | stacked, 370 | 134 | The pair would leave 174 |
 | 480 x 320 | 130% (369 x 246) | stacked, 259 | stacked, 259 | 60, 12 with the band | Under `MERGE_MIN`: a player's Draw sends its stroke chip behind ⋯, as at 320 x 568. The row and line stand over Reconnecting where they meet it. With the band the line hides from sight (8). Popovers rise over the top bars where under one row is left (7.3). Tuck gives back 53 px |
-| 932 x 430, side panel hidden | 100% (wide) | merged, 422 | pair, 602 | 296 | |
-| 932 x 430, side panel shown | 100% | pair, 366 | pair, 366 | 296 | No Panels in the toolbar while the side panel shows |
+| 932 x 430, side panel hidden | 100% (wide) | merged, 422 | floating, 622 | 296, the DM's 236 | |
+| 932 x 430, side panel shown | 100% | floating, 479 | floating, 479 | 236 | No Panels in the toolbar while the side panel shows |
 | 932 x 430 | 130% (717 x 331) | pair, 387 | pair, 387 | 197 | |
 | 1280 x 800 | 100% | floating, 622 | floating, 622 | 628 | All ten DM tools (17.1) |
 | 1280 x 800 | 130% (985 x 615) | floating, 591 | floating, 591 | 443 | |
@@ -872,13 +872,13 @@ New `e2e/options.e2e.ts`, on E2E_PORT plus 15 (plus 12 to 14 went to other build
    - The row's controls stand on one line, and the row neither scrolls nor overflows (`scrollWidth <= clientWidth`).
    - Every slot of the state is reachable: inline and whole in reach (`wholeInReach`, nothing scrolled), or in ⋯ or its home popover, which opens with one tap, where it is whole in reach once the popover scrolls to it.
    - Every priority-1 slot is inline in the merged and pair arrangements, and for a player in every room at or over the floor: always for a player, and for the DM except the height stepper where 9.9 says.
-   - The same checks at rooms just over the floor on phones the sizes above do not hold: a player at 844 x 390 at 115% (the pair) and 568 x 320 at 85% (merged, 276), a DM at 800 x 360 at 100% and 915 x 412 at 115% (the pair, under the DM's floor) and 740 x 360 at 85% (merged, 354).
+   - The same checks at rooms just over the floor on phones the sizes above do not hold: a player at 844 x 390 at 115% (the pair) and 568 x 320 at 85% (merged, 276), a DM at 800 x 360 at 100% and 915 x 412 at 115% (stacked, under the DM's floor) and 740 x 360 at 85% (merged, 354).
    - The line stands above the row (or the toolbar), inside the map, and when cut its tap shows the whole text.
    - The map's height between the bars equals 13.1's, with no row height in the merged and pair arrangements.
 3. **Nothing moves under the finger.** A `requestAnimationFrame` log shows a tool's first frame already in its arrangement. Picking Eraser in the drawing tool popover leaves Undo's box where it was. The first tap on Clear build (in ⋯) or a stamp's Delete leaves its box. Keeping a ruler with Keep leaves Keep and Clear where they were. A popover's controls stay put while Area's reminders grow it.
 4. **Popovers.** A tap opens, a second closes. Two fingers pan with one open, and it stays (CDP touch), with the fingers arriving 50 ms apart, and again when one lifts before the other. A one-finger tap on the map with the stroke popover open closes it as the finger lifts and draws nothing, and with Ping and the Tools menu sends no ping. Opening More on the side panel closes an open tool popover, and opening a tool popover closes More. A tap on the map with More open and Ping active closes More and sends no ping. With Select and a token selected, Setup opens over the spanning bar at 390 x 844 and over the docked window at 820 x 1180: Escape closes Setup and leaves the bar, and a press on the window's Conditions closes Setup and opens Conditions. With a journal page being edited in the side panel at 1280 x 800 and a Draw popover open, Escape stays with the page. The wheel leaves it open. A tool key closes it. Escape closes it and focus returns to its anchor. Enter on a chip moves focus into its popover, and a tap puts focus on the chip. The arrows in the drawing tool popover change the tool without closing it. Back (`page.goBack()`, as the fold and bar dock tests press it) closes it before the room. A phone sheet opening closes it. Turning the phone places it again, or closes it where its anchor is gone. At 480 x 320 at 130% in a fight the shape popover shows its title and a row.
-5. **The toolbar.** 390 x 844 DM: seven buttons and Panels, no sideways scroll. A tap on Setup opens the four setup tools as a `menu` with focus on Setup. Enter on Setup opens it with focus on the checked tile. Down, Right, Up, Left, Home, End and the letter M move through it, and Enter picks. Escape and Shift+Tab close it with focus on Setup, and Tab closes it with focus on Panels. Picking Map builder shows "Builder" on Setup, and T, M, B and G pick directly outside the menu. 844 x 390 DM: the pair. Ruler is the second button. A tap on it while active opens Tools, picking Fog puts Fog there, and R puts Ruler back. 844 x 390 player: five tools and the options in one row, and at 130% the pair.
-6. **Tuck.** At 390 x 844 a DM with Map builder active opens Setup and picks Map builder's tile: the options hide, Map builder stays active (a stroke still paints), Setup shows the tucked chevron, and picking the tile again shows them. Enter on that tile does the same. At 844 x 390 in the pair the same holds through Tools for the Ruler. A tuck made in the pair holds after turning the phone upright, where the Ruler's own button shows it again. A second tap on Draw tucks: the button stays `aria-pressed="true"`, its description reads "Its options are hidden. Press again to show them.", the chevron shows, and stacked the map gains 53 px. Merged, the map's height does not change. D brings it back. Picking Ruler shows the Ruler's options. With an area on the map waiting for Place, a tuck leaves "Area options hidden. Tap to show." in reach, and its tap brings back Place.
+5. **The toolbar.** 390 x 844 DM: seven buttons and Panels, no sideways scroll. A tap on Setup opens the four setup tools as a `menu` with focus on Setup. Enter on Setup opens it with focus on the checked tile. Down, Right, Up, Left, Home, End and the letter M move through it, and Enter picks. Escape and Shift+Tab close it with focus on Setup, and Tab closes it with focus on Panels. Picking Map builder shows "Builder" on Setup, and T, M, B and G pick directly outside the menu. 844 x 390 DM: stacked, with every tool on the toolbar, and at 130% the pair. There Ruler is the second button. A tap on it while active opens Tools, picking Fog puts Fog there, and R puts Ruler back. 844 x 390 player: five tools and the options in one row, and at 130% the pair.
+6. **Tuck.** At 390 x 844 a DM with Map builder active opens Setup and picks Map builder's tile: the options hide, Map builder stays active (a stroke still paints), Setup shows the tucked chevron, and picking the tile again shows them. Enter on that tile does the same. At 844 x 390 at 130%, in the pair, the same holds through Tools for the Ruler. A tuck made in the pair holds after turning the phone upright, where the Ruler's own button shows it again. A second tap on Draw tucks: the button stays `aria-pressed="true"`, its description reads "Its options are hidden. Press again to show them.", the chevron shows, and stacked the map gains 53 px. Merged, the map's height does not change. D brings it back. Picking Ruler shows the Ruler's options. With an area on the map waiting for Place, a tuck leaves "Area options hidden. Tap to show." in reach, and its tap brings back Place.
 7. **The box.** Fit with Draw active leaves no scene under the row or the line. With a concentration check at 480 x 320 at 130%, the summary row covers no control in the row and no reading. A player's roll card stands above the line. In a fight with Reconnecting at 480 x 320 at 130% the row and the line stand over the notice with every control in reach. A very short sheet opening closes an open popover.
 8. **Accessibility.** The chips' names ("Drawing tool: Pen"), popovers as non-modal dialogs named by their title, choices as radio groups, the line one polite live region also while a popover covers it. A focused control is not moved into ⋯ by a resize. After Discard by keyboard, focus is on the next control in the row.
 9. Nothing went wrong in the browsers.

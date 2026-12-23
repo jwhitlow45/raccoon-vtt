@@ -95,12 +95,13 @@ export function fitScale(chosen: UiScale, screen: { width: number; height: numbe
 | 390 x 844 phone | 150% (260 x 563) | 150% |
 | 844 x 390 or 932 x 430 sideways | 130% (649 x 300, 717 x 331) | 130% |
 | 820 x 1180 tablet | 150% (547 x 787) | 200% (410 x 590): phone layout |
-| 1180 x 820 tablet | 150% (787 x 547) | 200% (590 x 410): sideways sheets |
-| 1280 x 720 laptop window | 150% (853 x 480) | 200% (640 x 360) |
-| 1440 x 900 laptop | 150% (960 x 600): side panel, map 600 | 200% (720 x 450): sideways sheets, tools in a menu |
+| 1180 x 820 tablet | 150% (787 x 547) | 200% (590 x 410): sideways sheets, every tool on the toolbar |
+| 1280 x 720 laptop window | 150% (853 x 480) | 200% (640 x 360): as 1440 x 900 |
+| 1366 x 657 laptop window | 150% (911 x 438): side panel | 200% (683 x 328): sideways sheets, the DM's tools in a menu |
+| 1440 x 900 laptop | 150% (960 x 600): side panel, map 600 | 200% (720 x 450): sideways sheets, every tool on the toolbar |
 | 1920 x 1080 monitor | 150% (1280 x 720) | 200% (960 x 540): side panel |
 
-Every layout in the table is at least 246 px wide and 300 tall, so each side is one the sweep measures at some size today. At 200% a laptop gets the large-phone-sideways layout: no side panel, panels as 340 px sheets, and the play tools in the toolbar's menu (D-261220-033).
+Every layout in the table is at least 246 px wide and 300 tall, so each side is one the sweep measures at some size today. At 200% a laptop gets the large-phone-sideways layout: no side panel, and panels as 340 px sheets. The toolbar keeps every tool, the DM's setup tools behind Setup, and a tool's options stand in the toolbar's row where they fit it, or else in a row above it. Only a window so short that the row above would leave the map under 166 px between the bars, such as 1366 x 657, shows Select and the last tool used, with the rest in the toolbar's menu (docs/design/design-v1-tool-options.md 4.1). In a fight the turn strip takes the band under the top bar as soon as the bar runs short, before anything in it folds, on every such layout at least 380 px tall between the safe areas, and Full screen stands on the bar there while it fits.
 
 ### 4.3 The table display (D-261220-015, 016)
 
