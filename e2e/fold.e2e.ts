@@ -181,6 +181,30 @@ async function assertBarInWindow(page: Page, label: string): Promise<void> {
 
 type Box = { top: number; bottom: number; left: number; right: number; height: number };
 
+/** The turn strip's button and the room's name in the top bar, once the strip has settled in the bar's row or in its band, and what the bar cuts off the name. */
+async function turnBar(page: Page): Promise<{ strip: Box; name: Box; nameCut: number }> {
+  const read = () =>
+    topBar(page).evaluate((bar) => {
+      type Cut = El & { scrollWidth: number; clientWidth: number };
+      const header = bar as unknown as { querySelector(s: string): Cut; querySelectorAll(s: string): ArrayLike<Cut> };
+      const box = (el: Cut): Box => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
+      };
+      const strip = Array.from(header.querySelectorAll("button")).find((b) => /^Initiative, round/.test(b.getAttribute("aria-label") ?? ""))!;
+      const name = header.querySelector("h1");
+      return { strip: box(strip), name: box(name), nameCut: name.scrollWidth - name.clientWidth };
+    });
+  let last = await read();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(100);
+    const now = await read();
+    if (JSON.stringify(now) === JSON.stringify(last)) break;
+    last = now;
+  }
+  return last;
+}
+
 async function boxes(page: Page) {
   return page.evaluate(() => {
     const document = (globalThis as unknown as { document: Doc }).document;
@@ -404,15 +428,33 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
         await player.getByRole("button", { name: "End turn" }).waitFor();
         await assertBarInWindow(player, `player on their turn, ${label}`);
         if (size.width === 844 && scale === 1) {
-          // The bar has room here, so the strip sits in its row rather than in a band of its own (F22).
-          const strip = await player.getByRole("button", { name: /^Initiative, round/ }).boundingBox();
-          const bar = await player.locator("header h1").boundingBox();
-          assert.ok(strip && bar && Math.abs(strip.y + strip.height / 2 - (bar.y + bar.height / 2)) < 8, "the turn strip is not in the top bar's row");
-          await shots.take(player, "fold-landscape-strip-in-bar");
+          // Tall enough to spare the band, so the strip leaves the bar's row before the room's name is cut, Pat's chip loses its name, or Search or Full screen leaves (docs/design/design-v1-interface-sizes.md 4.2).
+          const bar = await turnBar(player);
+          assert.ok(bar.strip.top >= bar.name.bottom, `the turn strip is not in its band: ${JSON.stringify(bar)}`);
+          assert.equal(bar.nameCut, 0, "the room's name is cut with the strip in its band");
+          assert.equal(await topBar(player).locator("[data-chip-name]").innerText(), "Pat", "Pat's chip lost its name");
+          assert.equal(await topBar(player).locator('[data-search-open="bar"]').count(), 1, "Search left the bar");
+          assert.equal(await topBar(player).getByRole("button", { name: "Full screen", exact: true }).count(), 1, "Full screen left the bar");
+          await shots.take(player, "fold-landscape-strip-in-band");
         }
       });
     }
   }
+
+  test("3. at 844 x 390 with a home bar's 21 px the turn strip keeps the top bar's row, since the map cannot spare the band (F22)", async () => {
+    for (const [page, cdp, who] of [
+      [dm, dmCdp, "DM"],
+      [player, playerCdp, "player on their turn"],
+    ] as const) {
+      await setUp(page, cdp, { width: 844, height: 390, scale: 1, bottom: 21 });
+      await page.getByRole("button", { name: /^Initiative, round/ }).waitFor();
+      await assertBarInWindow(page, who);
+      const bar = await turnBar(page);
+      const middle = (r: { top: number; bottom: number }) => (r.top + r.bottom) / 2;
+      assert.ok(Math.abs(middle(bar.strip) - middle(bar.name)) < 8, `${who}: the turn strip is not in the top bar's row: ${JSON.stringify(bar)}`);
+    }
+    await shots.take(player, "fold-landscape-strip-in-bar");
+  });
 
   test("3. at 844 x 390 a goblin's turn shows its whole name, in the bar or in the band", async () => {
     await setUp(dm, dmCdp, { width: 844, height: 390, scale: 1 });
@@ -766,11 +808,31 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
           request: { id: uuidv7(), test: { kind: "check", choices: [{ ability }] }, dcShown: true, resultShown: true, targets: [{ tokenId: run.thorn.id }] },
         });
       }
+      const card = player.getByRole("dialog", { name: "The DM asks for a roll" });
+      // The room's long name sends the turn strip to its band, and the column under it is too short for the card, so the Roll asked row stands for it and a tap opens it whole.
       await setUp(player, playerCdp, { width: 844, height: 390, scale: 1 });
-      await player.getByRole("dialog", { name: "The DM asks for a roll" }).waitFor();
-      await player.getByRole("button", { name: /^Rolls \d+\/\d+/ }).waitFor();
-      await assertColumnReachable(player, "player at 844 x 390");
-      await shots.take(player, "fold-landscape-player-column");
+      const asked = player.getByRole("button", { name: /^Roll asked/ });
+      await asked.waitFor();
+      assert.ok((await turnBar(player)).strip.top >= 52, "the turn strip is not in its band");
+      assert.equal(await card.isVisible(), false, "the card shows under its own Roll asked row");
+      await shots.take(player, "fold-landscape-player-band-asked");
+      await asked.click();
+      await card.waitFor();
+      const opened = (await card.boundingBox())!;
+      assert.ok(opened.y >= 0 && opened.y + opened.height <= 390, `the card opened at ${JSON.stringify(opened)}, past the window`);
+      await shots.take(player, "fold-landscape-player-band-card");
+
+      // A short name leaves the strip in the top bar's row, and the column holds the card over the chips.
+      await ops.send({ t: "room.update", name: "Fold" });
+      try {
+        await setUp(player, playerCdp, { width: 844, height: 390, scale: 1 });
+        await card.waitFor();
+        await player.getByRole("button", { name: /^Rolls \d+\/\d+/ }).waitFor();
+        await assertColumnReachable(player, "player at 844 x 390");
+        await shots.take(player, "fold-landscape-player-column");
+      } finally {
+        await ops.send({ t: "room.update", name: run.roomName });
+      }
     });
   });
 
