@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "./model.ts";
-import { characterPlaysAs, tokenPlaysAs } from "./players.ts";
+import { characterPlaysAs, rollsInitiative, tokenPlaysAs } from "./players.ts";
 import { projectState } from "./project.ts";
 import type { Op } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -79,15 +79,44 @@ describe("at 0 HP, with monsters dying there", () => {
 });
 
 describe("a starting score, with monsters taking theirs", () => {
-  const value = (state: RoomState, opVersion?: number) => {
+  const ALLY: Partial<Character> = { ownerIds: [], party: true };
+  const scored = (whose: Partial<Character>, over: Partial<Token> = {}) => {
+    const state = table(whose, [plays("harbor", over)]);
     state.meta = { ...state.meta, settings: { ...state.meta.settings, monsterInitScore: true } };
-    return apply(state, { t: "encounter.start", entries: [{ id: "row", tokenId: "harbor" }] } as Op, opVersion).encounter!.entries[0]!.value;
+    return state;
   };
+  const row = { id: "row", tokenId: "harbor" };
+  const value = (state: RoomState) => state.encounter!.entries.find((e) => e.id === "row")!.value;
+  const start = (state: RoomState, opVersion?: number) => value(apply(state, { t: "encounter.start", entries: [row] } as Op, opVersion));
+  const add = (state: RoomState, over: object = {}) => value(apply(apply(state, { t: "encounter.start", entries: [{ id: "lair", label: "Lair", value: 20 }] } as Op), { t: "encounter.add", entries: [{ ...row, ...over }] } as Op));
 
-  test("a character of the DM's own takes its score, one of the party's waits for a roll", () => {
-    assert.equal(value(table(WHOSE.dm)), 13);
-    assert.equal(value(table(WHOSE.party)), null);
-    assert.equal(value(table(WHOSE.dm), 73), null, "a fight stored before version 74");
+  test("a character of the DM's own takes it, and so does one of the party's that nobody plays once its token hides its name", () => {
+    const cases: [string, Partial<Character>, Partial<Token>, number | null][] = [
+      ["the DM's own", WHOSE.dm, {}, 13],
+      ["the DM's own, its name hidden", WHOSE.dm, { nameHidden: true }, 13],
+      ["the DM's own, its token lent to a player", WHOSE.dm, { ownerIds: ["p2"] }, 13],
+      ["an ally nobody plays", ALLY, {}, null],
+      ["an ally nobody plays, its name hidden", ALLY, { nameHidden: true }, 13],
+      ["an ally nobody plays, its name hidden and its token lent", ALLY, { nameHidden: true, ownerIds: ["p2"] }, 13],
+      ["a hero a DM owns, its name hidden", { ownerIds: ["dm1"] }, { nameHidden: true }, 13],
+      ["a player's hero", WHOSE.party, {}, null],
+      ["a player's hero, its name hidden", WHOSE.party, { nameHidden: true }, null],
+    ];
+    for (const [what, whose, over, score] of cases) {
+      assert.equal(start(scored(whose, over)), score, `${what}, as the fight starts`);
+      assert.equal(add(scored(whose, over)), score, `${what}, added by its token`);
+      assert.equal(add(scored(whose, over), { characterId: "korvath" }), score, `${what}, added by its token and page`);
+      assert.equal(add(scored(whose, over), { tokenId: undefined, characterId: "korvath" }), null, `${what}, added by its page alone`);
+      assert.equal(start(scored(whose, over), 73), null, `${what}, in a fight stored before version 74`);
+    }
+  });
+
+  test("a borrower's copy fills in the score of one of the DM's own, and waits for the server's on an ally in disguise", () => {
+    const bree = { memberId: "p2", role: "player" as const };
+    for (const [whose, over, waits] of [[WHOSE.dm, {}, false], [ALLY, { nameHidden: true }, true]] as [Partial<Character>, Partial<Token>, boolean][]) {
+      const copy = projectState(scored(whose, { ...over, ownerIds: ["p2"] }), bree, { sceneId: "s1" }) as unknown as RoomState;
+      assert.equal(rollsInitiative(copy, copy.tokens.harbor!, "p2"), waits, JSON.stringify(whose));
+    }
   });
 });
 

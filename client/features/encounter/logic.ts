@@ -1,7 +1,7 @@
 import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
-import { tokenPlaysAs } from "#shared/players.ts";
+import { rollsInitiative } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -699,7 +699,7 @@ export function scoreFills(view: TrackerView & Pick<RoomState, "members">, entri
   for (const entry of entries) {
     if (entry.value !== null || entry.tokenId === undefined) continue;
     const token = view.tokens[entry.tokenId];
-    if (!token || tokenPlaysAs(view, token, "") === "pc") continue;
+    if (!token || rollsInitiative(view, token, "")) continue;
     const score = entryActor(view, entry)?.initScore;
     if (typeof score === "number") out.push({ entryId: entry.id, value: Math.min(MAX_VALUE, Math.max(MIN_VALUE, score)) });
   }

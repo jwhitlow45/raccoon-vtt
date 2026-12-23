@@ -439,14 +439,21 @@ describe("adding tokens", () => {
     s.tokens.pc = token("pc", { kind: "pc", actor: { ref: "c1" } });
     s.characters.c2 = character("c2", { ownerIds: [], actor: actor({ initScore: 14 }) });
     s.tokens.harbor = token("harbor", { kind: "pc", actor: { ref: "c2" } });
+    s.characters.c3 = character("c3", { ownerIds: [], party: true, actor: actor({ initScore: 16 }) });
+    s.tokens.ally = token("ally", { kind: "pc", actor: { ref: "c3" } });
+    s.tokens.hood = token("hood", { kind: "pc", nameHidden: true, actor: { ref: "c3" } });
+    s.tokens.mask = token("mask", { kind: "pc", nameHidden: true, actor: { ref: "c1" } });
     const entries = [
       entry("ea", { tokenId: "a", value: null }),
       entry("eb", { tokenId: "b", value: 9 }),
       entry("epc", { tokenId: "pc", value: null }),
       entry("eharbor", { tokenId: "harbor", value: null }),
+      entry("eally", { tokenId: "ally", value: null }),
+      entry("ehood", { tokenId: "hood", value: null }),
+      entry("emask", { tokenId: "mask", value: null }),
       entry("ehidden", { tokenId: "hidden", value: null }),
     ];
-    assert.deepEqual(scoreFills(s, entries), [{ entryId: "ea", value: 12 }, { entryId: "eharbor", value: 14 }], "a character of the DM's own as any NPC, the party's never");
+    assert.deepEqual(scoreFills(s, entries), [{ entryId: "ea", value: 12 }, { entryId: "eharbor", value: 14 }, { entryId: "ehood", value: 16 }], "a character of the DM's own as any NPC, one nobody plays under a hidden name, and never one a player rolls for");
   });
 });
 

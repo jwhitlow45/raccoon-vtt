@@ -87,8 +87,9 @@ export function strangerToken(state: Pick<RoomState, "members" | "characters">, 
 }
 
 /**
- * What a character counts as at 0 HP and for a starting score: the party's
- * as a player character, the DM's own as an NPC, as it reads on the map.
+ * What a character counts as at 0 HP: the party's as a player character, the
+ * DM's own as an NPC, as it reads on the map. A starting score asks who
+ * plays it too (rollsInitiative).
  *
  * A player's copy of a character they don't own names no owners
  * (partysCharacter). There, one with no mark that they play through a token
@@ -104,4 +105,22 @@ export function characterPlaysAs(state: Pick<RoomState, "members" | "tokens">, c
 export function tokenPlaysAs(state: Pick<RoomState, "members" | "characters" | "tokens">, token: Pick<Token, "kind" | "actor">, memberId: string): Token["kind"] {
   const character = token.kind === "pc" ? playedCharacter(state, token) : undefined;
   return character === undefined ? token.kind : characterPlaysAs(state, character, memberId);
+}
+
+/**
+ * Whether a token's row waits for a typed roll where a creature's takes its
+ * starting score. A player character's does, for its player rolls, also
+ * while the token hides its name. One that no player plays takes its score
+ * once its token does not say who it is, as the creature it reads as would.
+ * Only the character's owners count: a token lent to a player keeps the
+ * score any creature lent to them has.
+ *
+ * On a player's copy of a character they don't own, which names no owners,
+ * the row waits until the server's answer, but for one of the DM's own that
+ * is lent to them.
+ */
+export function rollsInitiative(state: Pick<RoomState, "members" | "characters" | "tokens">, token: Pick<Token, "kind" | "actor" | "nameHidden">, memberId: string): boolean {
+  if (tokenPlaysAs(state, token, memberId) !== "pc") return false;
+  const owners: Character["ownerIds"] | undefined = playedCharacter(state, token)?.ownerIds;
+  return owners === undefined || anyPlayer(state, owners) || !coveredToken(state, token);
 }

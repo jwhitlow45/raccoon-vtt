@@ -40,7 +40,7 @@ import { effectEvent } from "../rules/hp.ts";
 import { actorOfEntry, groupKeyFor, nextTurn, placeEntry, renumber, rowCharacter, scoredValue, sortEntries, turnMovedOn } from "../rules/initiative.ts";
 import { gone, invalid, type Env, type ResolvedActor, type Tx } from "./tx.ts";
 import { restoreTurnUses, savedHolder, startTurnUses, withoutTurnScoped } from "./uses.ts";
-import { tokenPlaysAs } from "../players.ts";
+import { rollsInitiative } from "../players.ts";
 import { ownEntry } from "../records.ts";
 import { openFloor } from "../rules/floors.ts";
 import { turnUnderWay } from "../rules/path.ts";
@@ -261,7 +261,7 @@ function buildEntry(tx: Tx, input: EntryInput, existing: InitEntry[]): InitEntry
   const groupKey = input.groupKey ?? groupKeyFor(tx.state, entry, tx.env.opVersion);
   if (groupKey !== undefined) entry.groupKey = groupKey;
   // With initiative scores on, a monster enters at 10 + DEX modifier instead of waiting for a typed roll.
-  if (entry.value === null && token && (dmCharacters(tx.env.opVersion) ? tokenPlaysAs(tx.state, token, tx.actor.memberId) : token.kind) !== "pc") {
+  if (entry.value === null && token && !(dmCharacters(tx.env.opVersion) ? rollsInitiative(tx.state, token, tx.actor.memberId) : token.kind === "pc")) {
     entry.value = scoredValue(actorOfEntry(tx.state, entry), tx.state.meta.settings);
   }
   return entry;

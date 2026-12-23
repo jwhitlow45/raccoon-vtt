@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
-import { character, DM, member, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, DM, member, room, scene, token } from "#shared/testutil.ts";
 import { UndoTable } from "./undoTesting.ts";
 
 /*
  * "Players see HP as" on a token an undo or a redo puts back (undoDm.ts
  * dmPoseRestore): as it was, but in words where it did nothing as the step
  * was made and counts now, since another DM changed its character meanwhile.
+ * And the starting score of a row an undo or a redo puts back.
  */
 
 const DM2 = { memberId: "dm2", role: "dm" as const };
@@ -91,6 +92,34 @@ describe("a name shown and hidden again by undo and redo", () => {
     assert.equal(t.redo(DM, setup), "ok");
     assert.equal(seen(t), "label");
   });
+});
+
+test("an undo and a redo of a fight's start, an added row and a removed one give back the score each took", () => {
+  const cases: [string, Partial<Character>, Partial<Token>, number | null][] = [
+    ["the DM's own", {}, {}, 13],
+    ["an ally nobody plays, its name hidden", { party: true }, { nameHidden: true }, 13],
+    ["a player's hero, its name hidden", { ownerIds: ["p1"] }, { nameHidden: true }, null],
+  ];
+  const row = { id: "row", tokenId: "hood" };
+  const lair = { id: "lair", label: "Lair", value: 20 };
+  const start = (...entries: object[]) => ({ t: "encounter.start", entries }) as Op;
+  for (const [what, whose, over, score] of cases) {
+    for (const [how, before, op, after] of [
+      ["started", [], start(row), score],
+      ["added", [start(lair)], { t: "encounter.add", entries: [row] } as Op, score],
+      ["removed", [start(lair, row)], { t: "encounter.remove", entryIds: ["row"] } as Op, undefined],
+    ] as [string, Op[], Op, number | null | undefined][]) {
+      const t = table({ actor: actor({ initScore: 13 }), ...whose }, [hood(over)]);
+      t.state = { ...t.state, meta: { ...t.state.meta, settings: { ...t.state.meta.settings, monsterInitScore: true } } };
+      const value = () => t.state.encounter?.entries.find((e) => e.id === "row")?.value;
+      play(t, DM, ...before, op);
+      assert.equal(value(), after, `${what}, ${how}`);
+      assert.equal(t.undo(DM), "ok");
+      assert.equal(value(), how === "removed" ? score : undefined, `${what}, ${how} and undone`);
+      assert.equal(t.redo(DM), "ok");
+      assert.equal(value(), after, `${what}, ${how} again`);
+    }
+  }
 });
 
 test("a move of a token whose setting the DM picked since keeps the pick on its undo", () => {
