@@ -8,10 +8,10 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { assertCanvasAt, namedId, barControl, chipsReady, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The combat flow (docs/design/design-v1-combat-flow.md section 8) on the real
@@ -2439,8 +2439,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       assert.ok(!shown.some((name) => seen.includes(name)), `More creatures showed one again: ${shown.join(", ")}`);
       seen.push(...shown);
       if (i === 0) await shots.take(page, "qe-2-more-creatures");
-      // Past the double tap's 400 ms.
-      await page.waitForTimeout(450);
+      // Past the time of a double tap.
+      await pressSettled();
     }
     assert.deepEqual(await chipNames(card), names, "More creatures does not come back to the first four");
     assert.ok(seen.length > names.length, "More creatures showed nobody new");
@@ -2504,15 +2504,15 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         // On to the first four again, which the warrior's card shows too, then one more round of keys.
         let pages = 1;
         for (; pages < 40 && (await chipNames(row))[0] !== names[0]; pages++) {
-          // Past the double tap's 400 ms.
-          await page.waitForTimeout(450);
+          // Past the time of a double tap.
+          await pressSettled();
           await page.mouse.click(x, y);
           await still(`after ${pages + 1} taps`);
         }
         assert.deepEqual(await chipNames(row), names, `More creatures does not come back to the first four at ${at}`);
         await more.focus();
         for (let i = 0; i < pages; i++) {
-          await page.waitForTimeout(450);
+          await pressSettled();
           const was = await chipNames(row);
           const key = i % 2 === 0 ? "Enter" : "Space";
           await page.keyboard.press(key);
@@ -2591,7 +2591,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await down(first);
     assert.equal(await value(panel), String(first), "the second entry lost its amount");
     // The go-ahead: the same amount once more, still named by its roll in the DM's log.
-    await page.waitForTimeout(450);
+    await pressSettled();
     await apply(panel).click();
     await down(first * 2);
     assert.equal(sentOps(wire, "actor.hp"), sent + 2, "Apply again sent other than once");
@@ -2740,7 +2740,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await page.mouse.click(x, y);
       await page.waitForFunction(([px, py]) => /^Apply \d+ /.test((globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? ""), [x, y]);
       await page.mouse.click(x, y);
-      await page.waitForTimeout(450);
+      await pressSettled();
       assert.equal(sentOps(wire, "actor.hp"), applies, "the second tap applied the damage");
       assert.notEqual(newestRoll(/Scimitar damage/)?.id, was, "the first tap rolled");
       await page.mouse.click(x, y);

@@ -16,6 +16,7 @@ import type { OnAnswer } from "../../state/types.ts";
 
 const { createElement } = await import("react");
 const { live } = await import("../../components/testing/live.ts");
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
@@ -276,23 +277,23 @@ describe("More creatures (C7)", () => {
     assert.ok(t.row().more);
   });
 
-  test("chips that just came may stand under a finger tapping something else: within 400 ms no press sends, fills or turns them, for the DM and a player", () => {
+  test("chips that just came may stand under a finger tapping something else: within a double tap's time no press sends, fills or turns them, for the DM and a player", () => {
     for (const you of [DM, ANA]) {
       const t = mount(table(), you);
       const took = () => t.sent.length + (t.fill() === null ? 0 : 1);
       t.press(t.row().chip("Thistle"), 150);
       t.press(t.row().more, 100);
-      t.press(t.row().chip("Morgan"), 149);
-      assert.deepEqual([took(), t.row().names, t.row().line], [0, CREW.slice(0, 4), ""], `the ${you.role}'s chip took a press 150 or 399 ms after it came`);
+      t.press(t.row().chip("Morgan"), PRESS_AGAIN_MS - 251);
+      assert.deepEqual([took(), t.row().names, t.row().line], [0, CREW.slice(0, 4), ""], `the ${you.role}'s chip took a press just after it came`);
       t.press(t.row().chip("Thistle"), 1);
-      assert.equal(took(), 1, `the ${you.role}'s chip took none 400 ms after it came`);
+      assert.equal(took(), 1, `the ${you.role}'s chip took none once a double tap's time was over`);
     }
   });
 
-  test("a second press within 400 ms counts as the first, and one while a chip on view is busy does nothing", () => {
+  test("a second press within a double tap's time counts as the first, and one while a chip on view is busy does nothing", () => {
     const t = mount(table());
     t.press(t.row().more);
-    t.press(t.row().more, 399);
+    t.press(t.row().more, PRESS_AGAIN_MS - 1);
     assert.deepEqual(t.row().names, ["Skeleton 2", "Skeleton 3"]);
     t.press(t.row().more, 1);
     assert.deepEqual(t.row().names, CREW.slice(0, 4));

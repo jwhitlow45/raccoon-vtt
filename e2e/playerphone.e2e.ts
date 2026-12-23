@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
@@ -1873,8 +1874,8 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         }
         const chip = attacks.getByRole("button", { name: /^Fill \d+ Slashing damage for Goblin Warrior$/ }).first();
         await chip.waitFor();
-        // Two rolls' chips may have just come, and one takes no press for 400 ms from then.
-        await player.waitForTimeout(450);
+        // Two rolls' chips may have just come, and one takes no press just after.
+        await pressSettled();
         await shots.take(player, `lp32-1-pat-card-rolled-${view.width}-${Math.round(view.scale * 100)}`);
         await chip.tap();
         const bar = player.getByRole("dialog", { name: "Goblin Warrior actions" });
@@ -2012,7 +2013,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       await bar.getByText("Already applied to Goblin 1. Press Apply again to send it anyway.").first().waitFor();
       assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
       await shots.take(player, "once-2-already-applied");
-      await player.waitForTimeout(450);
+      await pressSettled();
       await apply.tap();
       await waitFor("the goblin hurt twice", () => (goblin() === healed - total * 2 ? true : null));
       assert.equal(sent(), before + 2);

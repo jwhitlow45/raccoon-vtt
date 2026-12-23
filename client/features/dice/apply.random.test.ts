@@ -5,10 +5,11 @@ import { createStore } from "zustand/vanilla";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { diceLine, room, token } from "#shared/testutil.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import type { OnAnswer, OpAnswer } from "../../state/types.ts";
 import { hpTargets, type HpTarget } from "../tokens/groupHp.ts";
 import { applyEntry, editEntry, entryFor, fillByChip, hpDraftKey, keptDraft, pickEntryMode, startEntry, fillByUse, type HpEntryState, type HpPlace } from "../tokens/hpDraft.ts";
-import { APPLY_BUSY, applyNow, offeredChips, pressChip, PRESS_AGAIN_MS, rollApplied, type Applies, type ApplyEnv } from "./apply.ts";
+import { APPLY_BUSY, applyNow, offeredChips, pressChip, rollApplied, type Applies, type ApplyEnv } from "./apply.ts";
 import { askOutcome, followOutcomes, type SaveAsk } from "./groupSave/landings.ts";
 import { keyedChips } from "./hpChips.ts";
 import { rollChip, rollKey } from "./targets.ts";
@@ -49,7 +50,7 @@ type Step = { do: (typeof DOES | typeof SAVE_DOES)[number]; a: number; b: number
 const DOES = ["use", "use", "use", "use", "edit", "mode", "chip", "chip", "toast", "apply", "apply", "apply", "again", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide", "save", "outcome"] as const;
 /** The same table busy with its group saves, so an Undo often comes with other landings beside the outcome's. */
 const SAVE_DOES = ["use", "chip", "toast", "toast", "apply", "again", "answer", "answer", "answer", "save", "save", "save", "save", "resave", "outcome", "outcome", "outcome", "unsave", "unsave", "redo", "savepicks"] as const;
-const stepOf = (does: readonly Step["do"][]): fc.Arbitrary<Step> => fc.record({ do: fc.constantFrom(...does), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, 399, 400, 700, 2_000) });
+const stepOf = (does: readonly Step["do"][]): fc.Arbitrary<Step> => fc.record({ do: fc.constantFrom(...does), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, PRESS_AGAIN_MS - 1, PRESS_AGAIN_MS, 700, 2_000) });
 
 function play(asPlayer: boolean, steps: readonly Step[]): void {
   const LINES = linesFor(asPlayer);

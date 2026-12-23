@@ -7,7 +7,8 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { LogEntry, LogEvent } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { chipsReady, ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { chipsReady } from "./helpers/pressAgain.ts";
+import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md, steps

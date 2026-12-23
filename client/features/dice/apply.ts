@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { HpChange } from "#shared/protocol.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { sheetOpen, type LocalUi, type OpAnswer, type RoomActions, type ToastSend, type You } from "../../state/types.ts";
 import type { RoomUi } from "../../state/store.ts";
@@ -102,9 +103,6 @@ export function patchRoll(applies: StoreApi<Applies>, key: string, next: Partial
 
 /** The row's own words go: the applied creature pressed, and a refusal. */
 export const NO_WORDS = { again: undefined, said: null };
-
-/** Two presses closer than this are one: a double tap never counts as a second press. */
-export const PRESS_AGAIN_MS = 400;
 
 /** Whether More creatures was pressed just before `at`, so a press now is the rest of that one, whichever chip it meets. */
 function justTurned(roll: RollApplied, at: number): boolean {

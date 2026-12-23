@@ -5,7 +5,8 @@ import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, room, token } from "#shared/testutil.ts";
 import { createStore } from "zustand/vanilla";
-import { keepOrder, keptChips, NOTHING_YET, PRESS_AGAIN_MS, rollApplied, turnChips, type Applies } from "./apply.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+import { keepOrder, keptChips, NOTHING_YET, rollApplied, turnChips, type Applies } from "./apply.ts";
 import { applyTargets, MAX_APPLY_CHIPS, onView, stableTargets, type ApplyInput, type ApplyYou } from "./targets.ts";
 
 /*

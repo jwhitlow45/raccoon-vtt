@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
-import { PRESS_AGAIN_MS, sendFilledEntry, type ApplyEnv } from "../dice/apply.ts";
+import { sendFilledEntry, type ApplyEnv } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
 import { entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
 import { modeAfterApply, parseHpInput, type HpMode } from "./hpInput.ts";

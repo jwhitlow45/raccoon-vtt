@@ -9,6 +9,7 @@ import { SourceTable } from "#shared/sourceTestutil.ts";
 import { castAsk, castTable, DM, diceLine, P1, room, token } from "#shared/testutil.ts";
 import type { OnAnswer } from "../../../state/types.ts";
 import { hpTargets } from "../../tokens/groupHp.ts";
+import { PRESS_AGAIN_MS } from "../../../lib/pressAgain.ts";
 import { applyEntry, fillByUse, startEntry } from "../../tokens/hpDraft.ts";
 import { applyNow, hasLanded, offeredChips, rollApplied, rowLine, type Applies, type ApplyEnv } from "../apply.ts";
 import { castStart } from "../cast/castStart.ts";
@@ -150,15 +151,15 @@ describe("a save's Apply asks about its damage roll first", () => {
     assert.match(t.save("s2").apply(GOBLINS)!, /^Already applied to 3 of these creatures\. This may/);
   });
 
-  test("a press within 400 ms of the words is the press that asked, and other creatures ask again", () => {
+  test("a press just after the words is the press that asked, and other creatures ask again", () => {
     const t = table();
     void t.press("Goblin 1");
     t.answer(0, "taken");
     const save = t.save("s");
     const words = save.apply(["Goblin 1", "Goblin 2"]);
-    assert.equal(save.apply(["Goblin 1", "Goblin 2"], 399), words);
+    assert.equal(save.apply(["Goblin 1", "Goblin 2"], PRESS_AGAIN_MS - 1), words);
     assert.equal(save.apply(["Goblin 1", "Goblin 3"], 1), asked("Already applied to Goblin 1."), "words for other creatures, at once");
-    assert.equal(save.apply(["Goblin 1", "Goblin 3"], 400), null);
+    assert.equal(save.apply(["Goblin 1", "Goblin 3"], PRESS_AGAIN_MS), null);
   });
 
   test("a creature hit between the words and the next Apply was not in them, so Apply says so once more", () => {

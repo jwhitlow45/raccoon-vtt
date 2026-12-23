@@ -1,9 +1,10 @@
 import type { StoreApi } from "zustand/vanilla";
 import type { RoomState } from "#shared/model.ts";
 import type { SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
+import { PRESS_AGAIN_MS } from "../../../lib/pressAgain.ts";
 import type { RoomViewStore } from "../../../state/view.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
-import { APPLY_UNKNOWN, claim, claimWords, NO_WORDS, patchRoll, PRESS_AGAIN_MS, rollApplied, standing, without, type Applies, type Landed, type RollApplied, type SaveLanding } from "../apply.ts";
+import { APPLY_UNKNOWN, claim, claimWords, NO_WORDS, patchRoll, rollApplied, standing, without, type Applies, type Landed, type RollApplied, type SaveLanding } from "../apply.ts";
 import { holderOf, tagKey } from "../targets.ts";
 import type { Page } from "./chain.ts";
 import type { RowOutcome } from "./plan.ts";

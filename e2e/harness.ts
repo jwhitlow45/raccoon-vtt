@@ -732,12 +732,6 @@ export function sideTabName(title: string): RegExp {
   return new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( \\d+ [a-z ]+)?$`);
 }
 
-/** Waits until a roll's Apply to chips in `row` take a press: one within 400 ms of their coming may be meant for what stood there before, and does nothing (features/dice/ApplyTo.tsx). */
-export async function chipsReady(row: Locator): Promise<void> {
-  await row.getByRole("group", { name: "Apply to" }).waitFor();
-  await row.page().waitForTimeout(450);
-}
-
 /**
  * Opens a panel in the side panel from 900 px up (docs/design/design-v1-panel-tabs.md
  * 11.3): nothing when it is already chosen, a click on its tab where the

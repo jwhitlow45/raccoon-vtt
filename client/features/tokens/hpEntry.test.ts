@@ -24,6 +24,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { DeathSaves, HpEntry, HpSection, oneTarget } = await import("./HpSection.tsx");
 const { actor, character, customMonster, diceLine, DM, entry, room, token } = await import("#shared/testutil.ts");
 const { projectState } = await import("#shared/project.ts");
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { hpDraftKey, hpDraftSlot } = await import("./hpDraft.ts");
 const { hpTargets } = await import("./groupHp.ts");
 const { ApplyTo } = await import("../dice/ApplyTo.tsx");
@@ -378,7 +379,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.answer(0, "taken");
     t.entry(1).apply();
     assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Apply again to send it anyway.");
-    t.entry(1).apply(399);
+    t.entry(1).apply(PRESS_AGAIN_MS - 1);
     assert.equal(t.sent.length, 1, "the press that asked, tapped twice");
     t.entry(1).apply(1);
     t.entry(1).apply(50);

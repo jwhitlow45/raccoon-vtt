@@ -16,6 +16,7 @@ import type { OnAnswer, OpRefusal } from "../../state/types.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
@@ -251,17 +252,17 @@ describe("once per creature", () => {
     assert.equal(t.sent.length, 2, "each roll once");
   });
 
-  test("a chip pressed 150 ms after More creatures is the rest of a double tap: it sends nothing for the DM and fills nothing for a player, and from 400 ms on it is a press", () => {
+  test("a chip pressed 150 ms after More creatures is the rest of a double tap: it sends nothing for the DM and fills nothing for a player, and once that time is over it is a press", () => {
     const five = ["g1", "g2", "g3", "g4", "thorn"].map((id) => ({ tokenId: id, holder: `token:${id}`, name: id }));
     for (const you of [pat, { memberId: "dm1", role: "dm" as const }]) {
       const t = play(you);
       const turned = turnChips(t.env.applies, t.chip.roll!, five, 1_000);
       assert.deepEqual(turned?.shown.map((s) => s.name), ["thorn"], "the case under test: the names changed");
       const before = t.roll();
-      for (const at of [1_000, 1_150, 1_399]) t.press(G1, at);
+      for (const after of [0, 150, PRESS_AGAIN_MS - 1]) t.press(G1, 1_000 + after);
       assert.deepEqual([t.sent.length, t.fills.length], [0, 0]);
       assert.equal(t.roll(), before, "nor does it say anything");
-      t.press(G1, 1_400);
+      t.press(G1, 1_000 + PRESS_AGAIN_MS);
       assert.deepEqual([t.sent.length, t.fills.length], you.role === "dm" ? [1, 0] : [0, 1]);
     }
   });
@@ -292,10 +293,10 @@ describe("once per creature", () => {
       assert.deepEqual([t.line(), t.roll().waits], [APPLY_UNKNOWN, undefined]);
       t.press(G1, 2_000);
       assert.equal(t.line(), "This may have happened to Goblin Warrior 1. Check the log, then press again.");
-      t.press(G1, 2_399);
+      t.press(G1, 2_000 + PRESS_AGAIN_MS - 1);
       assert.deepEqual([t.fills.length, t.sent.length], [0, 1], "a double tap is one press");
-      if (you.role === "dm") assert.equal(await applyNow(t.env, t.chip, G1, 2_399), t.line(), "a toast's button just after the chip keeps the toast, saying the same");
-      t.press(G1, 2_400);
+      if (you.role === "dm") assert.equal(await applyNow(t.env, t.chip, G1, 2_000 + PRESS_AGAIN_MS - 1), t.line(), "a toast's button just after the chip keeps the toast, saying the same");
+      t.press(G1, 2_000 + PRESS_AGAIN_MS);
       assert.deepEqual([t.fills.length, t.sent.length], you.role === "dm" ? [0, 2] : [1, 1]);
       assert.equal(t.line(), "", "the words go as it goes on");
     }
@@ -335,8 +336,8 @@ describe("once per creature", () => {
     assert.equal(all.apply(2_000), false);
     assert.equal(t.sent.length, 3);
     assert.equal(all.words(), "Already applied to Goblin Warrior 1. Already applying to Goblin Warrior 2. This may have happened to Bree. Check the log. Press Apply again to send it anyway.");
-    assert.equal(all.apply(2_399), false, "a double tap is one press");
-    assert.equal(all.apply(2_400), true);
+    assert.equal(all.apply(2_000 + PRESS_AGAIN_MS - 1), false, "a double tap is one press");
+    assert.equal(all.apply(2_000 + PRESS_AGAIN_MS), true);
     assert.deepEqual(t.sent.slice(3).map((s) => (s.op as { target: { tokenId: string } }).target.tokenId), ["g3", "g2", "g1"]);
   });
 

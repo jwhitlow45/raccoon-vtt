@@ -35,6 +35,7 @@ registerHooks({ load(url, context, next) {
 } });
 const groupSave = await import("./GroupSave.tsx");
 const { OpenGroupSave } = groupSave;
+const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
 const { live } = await import("../../../components/testing/live.ts");
@@ -659,7 +660,7 @@ test("a damage roll that already landed on one creature: Apply says so above its
     assert.deepEqual(said(), [], "and stay gone once it is changed back");
     drawn.click(apply(), 2_999);
     assert.deepEqual([said(), sent.length], [[words], 0], "so Apply asks again");
-    drawn.click(apply(), 3_399);
+    drawn.click(apply(), 2_999 + PRESS_AGAIN_MS);
     assert.deepEqual([said(), sent.map((s) => s.op.t)], [[], ["actor.outcome"]]);
     assert.deepEqual(applies.getState().rolls[roll]!.waits, ["token:g1", "token:g2"]);
     drawn.settled(() => sent[0]!.answer("taken"));
