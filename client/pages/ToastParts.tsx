@@ -120,10 +120,11 @@ export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; sty
 /**
  * One toast. In the stack, as it always was. As the one row over the top
  * bar's row (docs/design/design-v1-bar-compact.md 3.5): 44 px with its outline
- * drawn inside, its words on one line cut with an ellipsis and whole as
- * the text button's name, which shows it whole, and its action at the
- * right end, its words whole and the row's full height. Whole: the stack's
- * form with a 44 px Close at its top right, which shrinks it back.
+ * drawn inside, its words on up to two lines, cut with an ellipsis past
+ * them and whole as the text button's name, which shows it whole, and its
+ * action at the right end, its words whole and the row's full height.
+ * Whole: the stack's form with a 44 px Close at its top right, which
+ * shrinks it back.
  *
  * Buttons that wait on the server (types.ts ToastSend) follow the words
  * on a line of their own after their label, such as a damage roll's
@@ -164,7 +165,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
   const boxed = row || buttons;
   const waits = t.busy !== undefined;
   const wordsStyle: CSSProperties = row
-    ? { flex: "1 1 auto", minWidth: theme.touch, padding: `0 ${theme.space(2)}px 0 ${theme.space(3)}px`, background: "transparent", border: "none", color: "inherit", font: "inherit", textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }
+    ? { flex: "1 1 auto", minWidth: theme.touch, padding: `0 ${theme.space(2)}px 0 ${theme.space(3)}px`, background: "transparent", border: "none", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }
     : buttons
       ? { flex: "1 1 200px", minWidth: 0, minHeight: theme.touch, padding: 0, background: "transparent", border: "none", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }
       : { ...look, padding: `${theme.space(2)}px ${whole ? theme.touch : theme.space(3)}px ${theme.space(2)}px ${theme.space(3)}px`, cursor: "pointer" };
@@ -182,7 +183,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
             : { display: "contents" }}
       >
         <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={row ? props.onWhole : waits ? undefined : (e) => { if (!buttons || !props.again?.(e)) props.onDismiss(); }} style={wordsStyle}>
-          {!row && !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
+          {row ? <span style={ROW_WORDS}>{t.text}</span> : !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
         </button>
         {action ? (
           <Button
@@ -235,6 +236,9 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
     </div>
   );
 }
+
+/** Two lines of a toast's words are 40 px, inside the row's 44. */
+const ROW_WORDS: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden", overflowWrap: "anywhere" };
 
 /** The toast die's size, and its ring's gap and width, in CSS px. */
 const TOAST_DIE_PX = 28;

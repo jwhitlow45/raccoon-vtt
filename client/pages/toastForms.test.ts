@@ -205,6 +205,16 @@ test("QOL L1: a toast's buttons that wait on the server follow their label, the 
   assert.doesNotMatch(row, /role="alert"/);
 });
 
+test("the one row gives its words two lines in its 44 px, since one cut the line about Setup history short on a small phone", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const toast: Toast = { id: 9, text: "Saved. To undo it, open Setup history in the Menu.", tone: "info" };
+  const row = renderToStaticMarkup(React.createElement(ToastNote, { toast, onDismiss() {}, form: "row" }));
+  const words = /<span style="([^"]*)">Saved\. To undo it/.exec(row)?.[1] ?? "";
+  assert.match(words, /-webkit-line-clamp:2/);
+  assert.match(row, /height:44px/);
+  assert.doesNotMatch(row, /nowrap/);
+});
+
 test("LP52 toast twice: a toast's box is no live region, so its words in the page twice (the box and the visually hidden status) are heard once", async () => {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const toast: Toast = { id: 8, text: "Deleted Goblin 2. Ctrl+Z brings it back while the room has space.", tone: "info" };
