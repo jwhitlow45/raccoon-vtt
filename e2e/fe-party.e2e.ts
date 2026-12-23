@@ -341,7 +341,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     assert.equal(await list.getByRole("button", { name: /^Add to the party/ }).count(), 0);
   });
 
-  test("fe-party-4. the page, the form and the list line up at every size, and nothing runs past the panel at 200%", async () => {
+  test("fe-party-4. the page, the character's row, the form and Sight sources line up at every size, and nothing runs past the panel at 200%", async () => {
     await ops.send({ t: "character.update", characterId: run.wren, patch: { party: false } });
     const lines: string[] = [];
     const measure = async (root: Locator, screen: string) => {
@@ -360,6 +360,11 @@ describe("fe-party: a character in the party before a player plays it", { timeou
       await measure(control.locator("xpath=ancestor::*[@data-panel-group][1]"), `the page's Players, ${at}`);
       await shots.take(dm, `fe-party-page-${size.width}-${Math.round(scale * 100)}`);
       const panel = await characterList();
+      const row = panel.getByRole("button", { name: "Thorn", exact: true }).filter({ hasText: "no player yet · in the party" });
+      await row.scrollIntoViewIfNeeded();
+      await measure(row, `Thorn's row, ${at}`);
+      if (await row.evaluate((el) => [...(el as unknown as { querySelectorAll(s: string): Iterable<{ scrollWidth: number; clientWidth: number }> }).querySelectorAll("span")].some((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth))) lines.push(`Thorn's row, ${at}: its words are cut off`);
+      await shots.take(dm, `fe-party-list-${size.width}-${Math.round(scale * 100)}`);
       await panel.getByRole("button", { name: "New character" }).click();
       const box = panel.getByRole("checkbox", { name: /^In the party/ });
       await box.scrollIntoViewIfNeeded();
