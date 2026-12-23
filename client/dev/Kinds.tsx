@@ -711,6 +711,18 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           Rules
         </GoRow>,
       ],
+      [
+        "A line of a menu, out of the app",
+        <GoRow line out onClick={nothing}>
+          DM guide
+        </GoRow>,
+      ],
+      [
+        "With a key",
+        <GoRow keys={{ title: "View (I)", aria: "I" }} onClick={nothing}>
+          View
+        </GoRow>,
+      ],
     ],
   },
   { name: "Switch view", does: "shows another part in the same place", wide: true, live: <LiveView />, states: [] },

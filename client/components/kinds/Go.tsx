@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -9,10 +10,19 @@ import { Press, Sign, Words, type Busy, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
 
+/** What `out` adds to a name: its arrow says it only to who sees it. */
+const NEW_TAB = " (opens in a new tab)";
+
+function SaysNewTab() {
+  return <span style={VISUALLY_HIDDEN}>{NEW_TAB}</span>;
+}
+
+const named = (label: string | undefined, out: boolean | undefined) => (label !== undefined && out ? label + NEW_TAB : label);
+
 /**
  * Takes you to something else, and changes nothing: a panel, a page, a stat
  * block. The arrow points right, and `out` turns it into the arrow out of a
- * box, for what leaves the app in a new tab.
+ * box, for what opens in a new tab, and says so to a screen reader.
  *
  * `here` marks the place you are at, in an index that shows it.
  */
@@ -22,11 +32,12 @@ export function Go(props: OwnProps & { children: string; icon?: OwnIcon; href?: 
   return (
     <Press
       {...rest}
+      aria-label={named(rest["aria-label"], out)}
       out={out}
       kind="go"
       state={here ? "chosen" : "rest"}
       aria-current={here ? "page" : undefined}
-      face={{ before: icon ? <Sign name={icon} /> : undefined, words: children, after: <Sign name={arrow} /> }}
+      face={{ before: icon ? <Sign name={icon} /> : undefined, words: children, after: out ? [<Sign key="arrow" name={arrow} />, <SaysNewTab key="says" />] : <Sign name={arrow} /> }}
       edges={{ start: icon, end: arrow }}
     />
   );
@@ -40,7 +51,12 @@ export function Go(props: OwnProps & { children: string; icon?: OwnIcon; href?: 
 export function GoLink(props: { children: ReactNode; href?: string; out?: boolean; onClick?: MouseEventHandler<HTMLElement> }) {
   const { style, ...marks } = wear("goLink");
   const look: CSSProperties = { ...style, display: "inline", font: "inherit", lineHeight: "inherit", textAlign: "inherit", overflowWrap: "break-word" };
-  const words = <Words>{props.children}</Words>;
+  const words = (
+    <Words>
+      {props.children}
+      {props.out ? <SaysNewTab /> : null}
+    </Words>
+  );
   if (props.href === undefined) {
     return (
       <button type="button" {...marks} onClick={props.onClick} style={look}>
@@ -63,8 +79,10 @@ export function GoLink(props: { children: ReactNode; href?: string; out?: boolea
  *
  * `index` leaves out the arrow, for a list in which every row goes
  * somewhere. `line` is the form without a box, for a list that is a menu of
- * the page. `why` says why a row is off, in place of its detail. It is the
- * row's description, not part of its name, so a `label` never hides it.
+ * the page. `out` is for what opens in a new tab, as on a Go. `why` says why
+ * a row is off, in place of its detail. It is the row's description, not part
+ * of its name, so a `label` never hides it. `keys` is the shortcut that does
+ * the same (state/shortcuts.ts useKeyHint).
  */
 export function GoRow(props: Busy & {
   children: string;
@@ -77,8 +95,11 @@ export function GoRow(props: Busy & {
   here?: boolean;
   index?: boolean;
   line?: boolean;
+  out?: boolean;
   why?: string;
   label?: string;
+  /** `title` is the hover title with the key, "View (I)", and `aria` the row's `aria-keyshortcuts`. */
+  keys?: { title: string; aria: string };
   opener?: string;
   search?: string;
   onClick(): void;
@@ -88,7 +109,8 @@ export function GoRow(props: Busy & {
   // Off by its own `why`, it keeps the focus, so a keyboard reaches the words that say why.
   const inert = !held && props.why !== undefined;
   const off = held || inert;
-  const { busy, here, line } = props;
+  const { busy, here, line, out } = props;
+  const arrow = out ? SIGNS.out : SIGNS.goes;
   const { style, ...marks } = wear(line ? "goLine" : "goRow", off ? "off" : busy ? "busy" : here ? "chosen" : "rest");
   const detail = props.why ?? props.detail;
   const quiet = off ? theme.color.textDisabled : theme.color.textMuted;
@@ -98,10 +120,12 @@ export function GoRow(props: Busy & {
       {...marks}
       disabled={held}
       aria-disabled={inert ? true : undefined}
-      aria-label={props.label}
+      aria-label={named(props.label, out)}
       aria-describedby={props.why !== undefined ? whyId : undefined}
       aria-current={here ? "true" : undefined}
       aria-busy={busy ? true : undefined}
+      aria-keyshortcuts={props.keys?.aria}
+      title={props.keys?.title}
       data-opener={props.opener}
       data-search={props.search}
       onClick={() => {
@@ -112,6 +136,7 @@ export function GoRow(props: Busy & {
       {props.leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5) }}>
         <Words style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>{props.children}</Words>
+        {out ? <SaysNewTab /> : null}
         {detail ? (
           <span id={props.why !== undefined ? whyId : undefined} aria-hidden={props.why !== undefined ? true : undefined} style={{ minWidth: 0, fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>
             <Words>{detail}</Words>
@@ -122,7 +147,7 @@ export function GoRow(props: Busy & {
       </span>
       {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, color: quiet }}>{props.value}</span> : null}
       {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
-      {busy ? <Spinner size={theme.icon.sm} /> : props.index ? busy === undefined ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={SIGNS.goes} size="sm" style={{ color: quiet, ...(line ? atTheEnd(SIGNS.goes) : { flex: "none" }) }} />}
+      {busy ? <Spinner size={theme.icon.sm} /> : props.index && !out ? busy === undefined ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={arrow} size="sm" style={{ color: quiet, ...(line ? atTheEnd(arrow) : { flex: "none" }) }} />}
     </button>
   );
   const said = <Said busy={busy} busyWords={props.busyWords} />;

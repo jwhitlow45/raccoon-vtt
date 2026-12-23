@@ -122,6 +122,24 @@ describe("Remove", () => {
   });
 });
 
+describe("what opens in a new tab", () => {
+  test("says so in its name, seen or given, and wears the arrow out of a box", () => {
+    const row = html(h(GoRow, { out: true, onClick: go, children: "DM guide" }));
+    assert.equal(heard(row), "DM guide (opens in a new tab)");
+    assert.notEqual(row, html(h(GoRow, { onClick: go, children: "DM guide" })));
+    assert.ok(tagOf(html(h(GoRow, { out: true, label: "The guide", onClick: go, children: "DM guide" }))).includes('aria-label="The guide (opens in a new tab)"'));
+    assert.equal(heard(html(h(Go, { out: true, href: "/guide", children: "Rules" }))), "Rules (opens in a new tab)");
+    assert.equal(heard(html(h(GoLink, { out: true, href: "/guide", children: "Fights" }))), "Fights (opens in a new tab)");
+    assert.equal(heard(html(h(Go, { href: "/guide", children: "Rules" }))), "Rules");
+  });
+
+  test("a row names the key that does the same, and one without says none", () => {
+    const tag = tagOf(html(h(GoRow, { keys: { title: "View (I)", aria: "I" }, onClick: go, children: "View" })));
+    assert.ok(tag.includes('aria-keyshortcuts="I"') && tag.includes('title="View (I)"'));
+    assert.ok(!/aria-keyshortcuts|title=/.test(tagOf(html(h(GoRow, { onClick: go, children: "View" })))));
+  });
+});
+
 describe("what a control says of its state", () => {
   test("Open and OpenLine say whether they are open, and keep a shut part's value to that", () => {
     assert.ok(tagOf(html(h(Open, { open: true, menu: "menu", controls: "m", children: "More" }))).includes('aria-expanded="true"'));
