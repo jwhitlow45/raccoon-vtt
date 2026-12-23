@@ -23,10 +23,11 @@ import { JobBlock } from "../features/handouts/pdf/JobBlock.tsx";
 import { loadRecent, recentHandoutsSlot, rememberShow } from "../features/handouts/recent.ts";
 import { useLibrary } from "../features/images/library.ts";
 import { movingPlayersTo } from "../features/scenes/movePlayers.ts";
+import { stepOf } from "../features/nextStep/nextStep.ts";
 import { useMovePlayers } from "../features/scenes/useMovePlayers.ts";
 import { useVolumeNote, VolumeDialog } from "../features/sound/device/Speaker.tsx";
 import { NowPlayerDialog } from "../features/sound/mini/NowChip.tsx";
-import { characterPageSlot, openCharacterPage } from "../features/tokens/characterPage.ts";
+import { characterPageSlot, openCharacterPage, openNewCharacter } from "../features/tokens/characterPage.ts";
 import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
 import { XCardCard } from "../features/xcard/XCardButton.tsx";
 import type { AssetRow } from "../lib/api.ts";
@@ -206,7 +207,8 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
         else if (what.t === "sheet") {
           openCharacterPage(scope.get(characterPageSlot), what.characterId);
           ui.openPanel("characters");
-        } else dialogs.setState({ open: { what, returnFocus: back } });
+        } else if (what.t === "newCharacter") openNewCharacter(scope, ui);
+        else dialogs.setState({ open: { what, returnFocus: back } });
       },
       focus: () => currentFocus(scope),
       followAt: () => followAtOf(store.getState()),
@@ -771,17 +773,19 @@ function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; 
   const member = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId] : undefined));
   const characters = useRoomView((s) => s.view?.characters);
   const preview = usePreview() !== null;
+  const makes = useRoomView((s) => stepOf(s, preview)?.kind === "make");
   const env = useChipEnv(props.anchor);
   const hidden = useMenuShows();
-  const sections = [...youMenuSections({ memberId, member, characters: characters ?? {}, preview, volume: props.volumeGaveWay ? volume : null }), ...showSection(hidden)];
+  const sections = [...youMenuSections({ memberId, member, characters: characters ?? {}, makes, preview, volume: props.volumeGaveWay ? volume : null }), ...showSection(hidden)];
   return <ChipMenuBody host={props.host} env={env} label={CHIP_WORDS.youMenuName} sections={sections} mark="you" />;
 }
 
 /**
  * A player's chip (design-v1-qol.md 4, C7, D-261106-130): their dot, their name and a
  * caret, or only the dot where the bar is short, opening the You menu:
- * each of their characters' sheets, Volume while the speaker is off the
- * bar (`volumeGaveWay`), and the X-card. In View as a player it is that
+ * Make your character while that is their next step, each of their
+ * characters' sheets, Volume while the speaker is off the bar
+ * (`volumeGaveWay`), and the X-card. In View as a player it is that
  * player's, from the preview's projection, its X-card off (D-261106-134).
  */
 export function YouChip(props: { dot: boolean; volumeGaveWay?: boolean; onOpen?(open: boolean): void }) {

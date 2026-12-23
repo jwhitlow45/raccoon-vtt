@@ -88,6 +88,7 @@ export const CHIP_WORDS = {
   start: "Start",
   nextName: "Next turn",
   youMenuName: "You",
+  makeCharacter: "Make your character",
   xcard: "X-card…",
   // The speaker's row in the DM menu and the You menu where it left the bar, its note the level (docs/design/design-v1-volume.md 9).
   volume: "Volume",

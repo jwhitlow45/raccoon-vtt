@@ -488,6 +488,15 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
     assert.ok(!itemsOf(youMenuSections({ memberId: "pat", member: members.pat, characters, preview: false, volume: null })).some((i) => i.kind === "volume"), "on the bar, none");
   });
 
+  test("Make your character comes first while that is their next step, opening the Characters panel's own form", () => {
+    const sections = youMenuSections({ memberId: "pat", member: members.pat, characters: {}, makes: true, preview: false });
+    assert.deepEqual(titles(sections), [["Pat", ["Make your character", "X-card…"]]]);
+    const room = fakeEnv();
+    assert.deepEqual(item(sections, "newCharacter").run(room.env), { t: "opened" });
+    assert.deepEqual(room.opened, [{ t: "newCharacter" }]);
+    assert.deepEqual(titles(youMenuSections({ memberId: "pat", member: members.pat, characters: {}, makes: false, preview: false })), [["Pat", ["X-card…"]]]);
+  });
+
   test("viewing as a player, the X-card is off and says why", () => {
     const xcard = item(youMenuSections({ memberId: "ana", member: members.ana, characters, preview: true }), "xcard");
     assert.deepEqual([xcard.disabled, xcard.description], [true, XCARD_PREVIEW]);
