@@ -62,12 +62,14 @@ describe("the Fog line's words", () => {
     ["Fog all on a floor not reached", { said: "hide", reach: "floor", vision: true }, `Map fogged. Players can't see this floor yet. ${EXPLORED_UNDO_HINT}`],
     ["publish in a blackout", { said: "publish", reach: "blackout" }, "Draft applied. Players see black for now."],
     ["Reveal all on a floor some player holds", { said: "reveal", reach: "some" }, "Map cleared. Players on this floor see it."],
-    ["Live, no connection", { online: false }, `No connection. Players get edits once you're back online. ${DRAG}`],
-    ["Live, Add fog with party vision, no connection", { online: false, mode: "hide", vision: true }, `No connection. Players get edits once you're back online. ${DRAG} ${EXPLORED_UNDO_HINT}`],
-    ["Live, a floor some player holds, no connection", { online: false, reach: "some" }, `No connection. Players get edits once you're back online. ${DRAG}`],
-    ["Live, another scene, no connection", { online: false, reach: "scene" }, `Players aren't on this map. ${DRAG}`],
+    ["Live, no connection", { online: false }, `No connection. Edits go out once you're back online. ${DRAG}`],
+    ["Live, Add fog with party vision, no connection", { online: false, mode: "hide", vision: true }, `No connection. Edits go out once you're back online. ${DRAG} ${EXPLORED_UNDO_HINT}`],
+    ["Live, a floor some player holds, no connection", { online: false, reach: "some" }, `No connection. Edits go out once you're back online. ${DRAG}`],
+    ["Live, another scene, no connection", { online: false, reach: "scene" }, `No connection. Edits go out once you're back online. ${DRAG}`],
+    ["Live, a floor not reached, no connection", { online: false, reach: "floor" }, `No connection. Edits go out once you're back online. ${DRAG}`],
+    ["Live, a blackout, no connection", { online: false, reach: "blackout" }, `No connection. Edits go out once you're back online. ${DRAG}`],
     ["Draft, no connection", { online: false, live: false, drafted: 2 }, `Players don't see your draft. ${DRAG}`],
-    ["a receipt, once the connection drops", { online: false, said: "reveal" }, `No connection. Players get edits once you're back online. ${DRAG}`],
+    ["a receipt, once the connection drops", { online: false, said: "reveal" }, `No connection. Edits go out once you're back online. ${DRAG}`],
   ];
   for (const [name, over, words] of cases) test(name, () => assert.equal(fogLine({ ...LIVE, ...over }), words));
 });
@@ -159,10 +161,14 @@ describe("a receipt", () => {
     const server = new LocalServer(structuredClone(state), DM, "s1");
     const live = createRoomStore({ roomId: "R1", you: DM, clock, random: () => 0.5, clientId: "c1" });
     live.setOutbox(outbox);
-    const hello = live.prepareHello();
-    live.setConnection("open");
-    live.applySnapshot(server.hello({ resumeFrom: hello.resumeFrom, sceneId: "s1" }));
-    applyTestHistory(live, hello.resumeFrom - 1);
+    /** The socket opening, at first and after a drop, with the server's snapshot. */
+    const connect = () => {
+      const hello = live.prepareHello();
+      live.setConnection("open");
+      live.applySnapshot(server.hello({ resumeFrom: hello.resumeFrom, sceneId: "s1" }));
+      applyTestHistory(live, hello.resumeFrom - 1);
+    };
+    connect();
     /**
      * The server's answer to everything sent, with a co-DM's ops it took
      * `before` and `after` in the same batch, as one event. Party vision
@@ -204,7 +210,7 @@ describe("a receipt", () => {
     };
     const ctx = { scope, camera: () => ({ x: 0, y: 0, scale: 40 }), getState: () => store.getState(), scene: state.scenes.s1!, actions: live } as unknown as Parameters<NonNullable<typeof fogTool.activate>>[0];
     const down = () => fogTool.pointer!.down!({ world: { x: 1, y: 1 }, screen: { x: 40, y: 40 } } as never, ctx);
-    return { live, store, outbox, deliver, fog, press, line, ctx, down, server };
+    return { live, store, outbox, connect, deliver, fog, press, line, ctx, down, server };
   }
 
   afterEach(() => {
@@ -448,11 +454,39 @@ describe("a receipt", () => {
     assert.equal(s.line(), "Players see the whole map.");
     for (const state of ["reconnecting", "offline", "connecting"] as const) {
       s.live.setConnection(state);
-      assert.equal(s.line(), `No connection. Players get edits once you're back online. ${DRAG}`, state);
+      assert.equal(s.line(), `No connection. Edits go out once you're back online. ${DRAG}`, state);
     }
     s.live.setConnection("open");
     s.down();
     assert.equal(s.line(), `Players see each edit now. ${DRAG}`);
+  });
+
+  test("a blackout or a move queued without a connection, or made by another DM meanwhile, says nothing of players until it is back", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const offline = `No connection. Edits go out once you're back online. ${DRAG}`;
+    const pat: Viewer = { memberId: "p1", role: "player" };
+    for (const [op, words] of [
+      [{ t: "view.blackout", blackout: true }, "Players see black for now."],
+      [{ t: "room.setPlayerScene", sceneId: "s2" }, "Players aren't on this map."],
+    ] as const) {
+      const s = setup();
+      s.fog.setState({ live: true });
+      s.live.setConnection("offline");
+      s.live.dispatch(op);
+      assert.equal(s.store.getState().pending.length, 1, "it waits");
+      assert.ok(sentTo(s.server.state, pat).scenes.s1, "players still see the map");
+      assert.equal(s.line(), offline);
+      s.connect();
+      s.deliver();
+      assert.equal(sentTo(s.server.state, pat).scenes.s1, undefined);
+      assert.equal(s.line(), `${words} ${DRAG}`);
+      // The other DM takes it back while this page has no connection.
+      s.live.setConnection("reconnecting");
+      s.server.external(op.t === "view.blackout" ? { t: "view.blackout", blackout: false } : { t: "room.setPlayerScene", sceneId: "s1" }, OTHER);
+      assert.equal(s.line(), offline);
+      s.connect();
+      assert.equal(s.line(), `Players see each edit now. ${DRAG}`);
+    }
   });
 
   test("whatever two DMs do, no words claim more than every player's page shows, and a press alone is always answered", () => {
@@ -464,7 +498,7 @@ describe("a receipt", () => {
       const vision = r() < 0.4 ? { vision: { on: true, light: "bright" as const, ...(r() < 0.5 ? { perPlayer: true as const } : {}) } } : {};
       const s = setup(
         room({
-          scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 6, h: 6 }, ...vision }) },
+          scenes: { s1: scene("s1", { fogEnabled: true, bounds: { w: 6, h: 6 }, ...vision }), s2: scene("s2", { order: 1, fogEnabled: true }) },
           members: { dm1: member("dm1", "dm"), dm2: member("dm2", "dm"), p1: member("p1"), p2: member("p2") },
           tokens: { t1: token("t1", { ownerIds: ["p1"], x: 1, y: 1 }), t2: token("t2", { ownerIds: ["p2"], x: 4, y: 4 }) },
         }),
@@ -505,6 +539,15 @@ describe("a receipt", () => {
           const shown = shownTo(state, p, "s1");
           const inSight = shownTo(seen?.ok ? seen.state : bare, p, "s1");
           const where = `${trial} ${op} ${when}, ${p.memberId}: ${words}`;
+          const here = sentTo(state, p).scenes.s1 !== undefined;
+          if (s.store.getState().connection !== "open") {
+            assert.equal(words, `No connection. Edits go out once you're back online. ${DRAG}`, where);
+            continue;
+          }
+          // Words of another map or a blackout may follow what the press did. Any other word on what players have needs them on this map.
+          if (words.includes("Players aren't on this map.")) assert.ok(!here && state.meta.playerSceneId !== "s1", where);
+          else if (words.includes("Players see black for now.")) assert.ok(!here && state.meta.view?.blackout === true, where);
+          else if (s.fog.getState().live || !words.endsWith(DRAG)) assert.ok(here, where);
           if (words === "Players see the whole map.") assert.ok(shown.every((b) => b === 1), where);
           else if (words === "Players see none of this map.") assert.ok(shown.every((b) => b === 0), where);
           else if (words === "Players keep what's in sight.") assert.deepEqual(shown, inSight, where);
@@ -517,9 +560,9 @@ describe("a receipt", () => {
                 assert.equal(shown[i], last.mode === "reveal" ? 1 : inSight[i], `${where}, ${x},${y}`);
               }
             }
-          } else assert.ok(words.endsWith(DRAG), where);
+          } else assert.ok(words.endsWith(DRAG) || !here, where);
         }
-        const kind = words.endsWith(DRAG) ? "no receipt" : words;
+        const kind = s.fog.getState().live ? `Live: ${words.split(". ")[0]!}` : words.endsWith(DRAG) ? "no receipt" : words;
         said[kind] = (said[kind] ?? 0) + 1;
         return kind;
       };
@@ -527,7 +570,21 @@ describe("a receipt", () => {
       if (before.length + after.length === 0) assert.notEqual(words, "no receipt", `${trial} ${op}`);
       s.deliver(theirs());
       check("after another DM's edit");
+
+      // Then each DM turns the players' view about, this one without a connection.
+      const view = (): Op => (r() < 0.5 ? { t: "view.blackout", blackout: r() < 0.6 } : { t: "room.setPlayerScene", sceneId: some(["s1", "s2"]) });
+      s.fog.setState({ live: true });
+      s.deliver([view()]);
+      check("in Live");
+      s.live.setConnection(some(["reconnecting", "offline"]));
+      for (const change of [view(), view()].slice(some([0, 1]))) s.live.dispatch(change as Parameters<typeof s.live.dispatch>[0]);
+      check("with a change of view queued");
+      s.server.external(view(), OTHER);
+      check("after another DM's change of view");
+      s.connect();
+      s.deliver();
+      check("back online");
     }
-    for (const words of ["Players see the whole map.", "Players see none of this map.", "Players keep what's in sight.", "Players have your changes.", "no receipt"]) assert.ok((said[words] ?? 0) > 15, `${words} came up ${said[words] ?? 0} times`);
+    for (const words of ["Players see the whole map.", "Players see none of this map.", "Players keep what's in sight.", "Players have your changes.", "no receipt", "Live: Players see each edit now", "Live: Players see black for now", "Live: Players aren't on this map", "Live: No connection"]) assert.ok((said[words] ?? 0) > 15, `${words} came up ${said[words] ?? 0} times`);
   });
 });

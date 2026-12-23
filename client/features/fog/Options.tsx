@@ -60,8 +60,12 @@ const DONE: Record<FogPress, string> = { reveal: "Map cleared.", hide: "Map fogg
 /** Added fog leaves the ground the party's creatures see right now (the server's `forgetUnderHides`). */
 const KEPT_IN_SIGHT = "Players keep what's in sight.";
 
-/** The page keeps a Live edit until the connection is back, and what players see now is not known here meanwhile. */
-const OFFLINE = "No connection. Players get edits once you're back online.";
+/**
+ * What players see is not known here without a connection: another DM may
+ * have changed it, and a blackout or a move made here waits with the edits
+ * though this page draws it already. So these words speak of the edits alone.
+ */
+const OFFLINE = "No connection. Edits go out once you're back online.";
 
 /**
  * The options line: what players get, then what a drag or a tap does. The
@@ -82,7 +86,7 @@ function withoutUndo(s: Parameters<typeof fogLine>[0]): string {
     return s.vision ? KEPT_IN_SIGHT : "Players see none of this map.";
   }
   if (!s.live) return `${s.drafted > 0 ? "Players don't see your draft." : "Edits stay in your draft."} ${s.gesture}`;
-  if (!s.online && (s.reach === "seen" || s.reach === "some")) return `${OFFLINE} ${s.gesture}`;
+  if (!s.online) return `${OFFLINE} ${s.gesture}`;
   if (s.reach !== "seen") return `${UNSEEN[s.reach]} ${s.gesture}`;
   return `${s.mode === "hide" && s.vision ? KEPT_IN_SIGHT : "Players see each edit now."} ${s.gesture}`;
 }
