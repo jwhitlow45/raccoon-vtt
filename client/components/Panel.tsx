@@ -302,6 +302,8 @@ export type GroupProps = {
       open?: boolean;
       onToggle?(): void;
       foldRef?: Ref<HTMLButtonElement>;
+      /** The fold button's name where the group's name alone would name another control on the screen too. It begins with the group's name. */
+      foldName?: string;
       /** `sections` for a group of Sections, parted by `space(4)`. A group of fields and lines, the default, keeps a Section's own `space(2)`. */
       holds?: "sections" | "rows";
       /** Folded content stays mounted and hidden, as a Section fold's `keep`: work under way in it lasts through a fold (the scene settings' groups, docs/design/design-v1-design-pass.md 4.1). */
@@ -326,6 +328,7 @@ export type GroupProps = {
       open?: undefined;
       onToggle?: undefined;
       foldRef?: undefined;
+      foldName?: undefined;
       holds?: undefined;
       keep?: undefined;
       children?: undefined;
@@ -485,7 +488,8 @@ export function Group(props: GroupProps) {
               type="button"
               data-group-fold=""
               // Named by the group's name alone, so the name never changes as it folds. The summary describes it.
-              aria-labelledby={id}
+              aria-label={props.foldName}
+              aria-labelledby={props.foldName ? undefined : id}
               aria-describedby={described}
               aria-expanded={open}
               onClick={(e) => {

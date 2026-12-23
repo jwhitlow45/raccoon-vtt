@@ -229,7 +229,7 @@ export default function FeaturesPage() {
         </p>
       </div>
       {shownGroups.map((g) => (
-        <Group key={g.id} label={g.name} keep {...groupFold(g.id, groupSummary(g.parts, role, choices))}>
+        <Group key={g.id} label={g.name} foldName={g.id === "panels" ? "Panels parts" : undefined} keep {...groupFold(g.id, groupSummary(g.parts, role, choices))}>
           {g.parts
             .filter((m) => !searching || found.has(m.id))
             .map((m) => (
