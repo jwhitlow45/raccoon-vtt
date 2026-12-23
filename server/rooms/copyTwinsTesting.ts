@@ -5,7 +5,7 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState, seatView, stableStringify } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { character, drawing, effect, entry, env, imageRef, randomState, rng, scene, template, token } from "#shared/testutil.ts";
+import { actor, character, drawing, effect, entry, env, imageRef, randomState, rng, scene, template, token } from "#shared/testutil.ts";
 import { exactOver, growthBound, linesHeld, playerReadings, readingAt, samePlace, sameScope, SizeGuard, touchedScenes, type ExactCopy, type ExactPlace, type FarParts, type FarScope } from "./sizeGuard.ts";
 
 /*
@@ -75,6 +75,18 @@ export const OMITTED: Record<string, (s: RoomState) => boolean> = {
   },
   "the name and picture of a character whose token P1 sees hides them": (s) => {
     s.characters.masked = { ...s.characters.masked!, name: "A name only the DM reads", defaultImage: imageRef("a-face-only-the-dm-sees") };
+    return true;
+  },
+  "whether that token plays a character or is a creature of its own": (s) => {
+    const own = s.characters.masked!;
+    delete s.characters.masked;
+    s.tokens["masked-t"] = { ...s.tokens["masked-t"]!, actor: { inline: structuredClone(own.actor) } };
+    return true;
+  },
+  "a character of the DM's own whom no token plays, hurt and prone": (s) => {
+    s.characters.unseen = character("unseen", { name: "A name only the DM reads", ownerIds: [], defaultImage: imageRef("a-face-only-the-dm-sees"), actor: actor({ effects: [effect("e-unseen", { key: "prone" })], dmNotes: "d".repeat(300) }) });
+    // A line nobody but the DM may have, in the numbers kept for those.
+    s.log = [...s.log, { id: "9:900000", at: "2026-10-12T20:00:00.000Z", kind: "event", data: { type: "hp", change: "damage", amount: 3, label: "Bloodied", left: { cur: 5, max: 20, temp: 0 }, characterId: "unseen" }, parts: { to: [] } } as never];
     return true;
   },
   "which hidden row's turn is under way, on creatures P1 sees": (s) => {

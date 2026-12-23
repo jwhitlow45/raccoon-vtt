@@ -179,9 +179,14 @@ describe("D-261119-021: an op that leaves a player's copy as it was leaves what 
   });
 });
 
-/** Where each thing in a player's exact part counts what it shows, and how much: what equal copies must give alike. */
+/**
+ * Where each thing in a player's exact part counts what it shows, and how
+ * much: what equal copies must give alike. An entry that shows nothing
+ * counts nothing, as the one for a character whose token in their copy does
+ * not say whom it plays.
+ */
 function shownBy(state: RoomState, memberId: string): Record<string, string> {
-  return Object.fromEntries([...exactCopies(state, memberId)].map(([key, part]) => [key, `${part.shown} B on ${placeName(part.shownOn ?? part.on)}`]));
+  return Object.fromEntries([...exactCopies(state, memberId)].filter(([, part]) => part.shown > 0).map(([key, part]) => [key, `${part.shown} B on ${placeName(part.shownOn ?? part.on)}`]));
 }
 
 describe("D-261120-003: rooms whose copies are equal give a player equal exact parts", () => {
