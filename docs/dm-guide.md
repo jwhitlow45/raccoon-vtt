@@ -1295,6 +1295,8 @@ For more control over a condition, use **Add** in the **Conditions** section of 
 - **Hidden from players**: nobody but you sees the condition, not even the creature's owner, and the log shows it to you alone. Hiding a condition players could see reads to them as its removal, and showing it reads as its add. A save card for a hidden condition says "Poisoned is hidden from players. Asking shows Bree a save against it." and its own roll starts secret.
 - **Custom status**: your own label, an icon of up to 2 characters or an emoji, and a color.
 
+Press **Add** at the foot of the form to put the condition on the creature. **Back** returns to the list without adding anything, and **Close** shuts the list.
+
 A creature can carry up to 32 conditions and statuses your players can see, and 32 more that you hide from them. The Unconscious it gets as it falls to 0 HP and starts dying counts in neither, and damage is never refused.
 
 **Concentration.** When a concentrating creature takes damage, the app prompts a Constitution save with its DC (10 or half the damage, whichever is higher, up to 30). The prompt goes to whoever answers for the creature: its player, or you for a creature no player plays.
@@ -2559,7 +2561,7 @@ A blackout holds the clock back too, as it does the fight. While the pause scree
 The app ships no calendar, since the calendars of published settings are not open content. You type in yours. **Calendar…** in the panel opens the dialog, and a Months clock's summary sits beside the button, such as "12 months, 7-day week".
 
 - **Day count** and **Months** are the two kinds. With a clock running, changing the kind sets **Today in this calendar** to the first day (of year 1, for Months), keeping the time of day, even if you had typed another date there.
-- **Months** lists one row per month with a **Name** and its **Days**, and **Move up**, **Move down** and **Remove** for each. **Add a month** adds one at the end. A new calendar starts with twelve months, "Month 1" to "Month 12", of 30 days each. A calendar has up to 24 months of 1 to 400 days, and a year of up to 1,000 days. A 1-day month, such as a festival day, shows by its name alone.
+- **Months** lists one row per month with a **Name** and its **Days**, and **Move up**, **Move down** and **Remove** for each. **Add a month** adds one at the end. A new calendar starts with twelve months, "Month 1" to "Month 12", of 30 days each. A calendar has up to 24 months of 1 to 400 days, and a year of up to 1,000 days. A 1-day month, such as a festival day, shows by its name alone. When a month's name ends in a number, the date puts the day first: "Day 1 of Month 1".
 - **Day names** takes the names of the week in order, split by commas. Leave it empty for no week, so dates carry no weekday. There can be up to 14.
 - **After the year** takes words that follow the year, such as an era's initials. Leave it empty for none.
 - "A year is 360 days." counts the year as you edit the rows. Years count from 0, and there are no leap days.
