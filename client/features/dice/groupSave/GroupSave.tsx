@@ -40,7 +40,7 @@ import { useRollSender } from "../send.ts";
 import { useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts";
 import { useDiceView } from "../useDiceView.ts";
 import { applySlot } from "../apply.ts";
-import { askFor, askOutcome, damagedBy, damageRollKey, type SaveAsk } from "./landings.ts";
+import { askFor, askOutcome, choicesOf, damagedBy, damageRollKey, type SaveAsk } from "./landings.ts";
 import { SrdLoadFailed } from "../../monsters/SrdLoadFailed.tsx";
 import { useReceipt, type ReceiptState } from "../useReceipt.ts";
 import { useRollBlocked } from "../useRollOption.ts";
@@ -351,11 +351,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const amounts = amountsOf(shown, fillType);
   const outcomes = new Map(rows.map((r) => [r.holder, rowOutcome(shown, r, dice, amounts)]));
   const outcomeList = [...outcomes.values()];
-  // What an answer to those words was given for: the damage and its roll, and each creature with its mark and amount.
-  const about = JSON.stringify([page.damage?.tag ?? null, page.outcome.damage, rows.map((r) => [r.holder, stateOf(shown, r).mark ?? null, outcomes.get(r.holder)!.result, outcomes.get(r.holder)!.amount])]);
-  const ask = askFor(asked, about);
-  // They go for good, so changing the choices back asks again.
-  if (asked !== null && ask === null) setAsked(null);
   const count = countWords(rows.filter((r) => stateOf(shown, r).mark !== "skip").map((r) => outcomes.get(r.holder)!.result));
   const conditions = page.outcome.conditions as ConditionKey[];
   const bound = pageBound(shown, rows);
@@ -480,30 +475,51 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (panel.roll(rollsToSend, { to, tag }) !== null) update(damageSent(pageRef.current, tag));
   };
 
+  /**
+   * The outcome Apply would send now, from the page as it stands and the
+   * room as the server confirmed it, or why none goes. A null `op` with no
+   * words means nothing would change.
+   */
+  const outcomeNow = (ids: { plan: string; newId: () => string }) => {
+    const active = currentSession().page;
+    const confirmed = confirmedRoom();
+    if (!confirmed) return null;
+    const frozenRows = active.phase === "setup" ? { ...active, rows } : active;
+    const current = markGone(frozenRows, holdsPageScene(confirmed, roomStore.getState().sceneId, frozenRows), row => rowPresent(frozenRows, confirmed, row));
+    const currentDice = { ...dice, view: confirmed };
+    const currentAmounts = amountsOf(current, current.fill?.damageType);
+    const now = { page: current, confirmed, damaged: (row: RowBase) => rowOutcome(current, row, currentDice, currentAmounts) };
+    const waits = applyWaits(current, currentDice, currentAmounts);
+    if (waits) return { ...now, op: null, says: waits };
+    const plan = buildPlan(current, currentDice, currentAmounts, ids);
+    if (!plan) return { ...now, op: null, says: null };
+    const spend = rechargeSpend(current.fill?.recharge);
+    const recharge = spend ? saveRechargeSpendSchema.safeParse({ target: spend.target, use: { kind: "ability", key: spend.use.key, name: spend.use.name, limit: "recharge", max: 1, min: spend.use.min, ifReady: true }, ...(damageTo(current, confirmed) === "dm" ? { quiet: true } : {}) }) : null;
+    if (recharge && !recharge.success) return { ...now, op: null, says: "This recharge ability could not be checked." };
+    return { ...now, op: recharge?.success ? { ...plan, recharge: recharge.data } : plan, says: null };
+  };
+
+  /** What the words of an Apply that only asked are about: all it would send. Its fresh ids are left blank, so the same choices read the same. */
+  const choicesNow = () => {
+    const now = outcomeNow({ plan: "", newId: () => "" });
+    return choicesOf(now?.page ?? page, now?.op ?? null);
+  };
+
   /** `at` is the press's time on the page's clock (Event.timeStamp). */
   const doApply = (at: number) => {
     const active = currentSession();
     const authority = authorityOf(roomStore.getState(), active.page);
     if (!saveEditable(active, authority) || blocked || loading) return;
-    let current = active.page.phase === "setup" ? { ...active.page, rows } : active.page;
-    const confirmed = confirmedRoom();
-    if (!confirmed) return;
-    current = markGone(current, holdsPageScene(confirmed, roomStore.getState().sceneId, current), row => rowPresent(current, confirmed, row));
-    const currentDice = { ...dice, view: confirmed };
-    const currentAmounts = amountsOf(current, current.fill?.damageType);
-    const waits = applyWaits(current, currentDice, currentAmounts);
-    if (waits) { setError(waits); return; }
     // A first Apply's plan is its tracking id, which the server refuses from more than five minutes ahead of its own clock.
-    const plan = buildPlan(current, currentDice, currentAmounts, { plan: uuidv7(serverTime(roomStore.getState())), newId: actions.newId });
-    if (!plan) {
+    const now = outcomeNow({ plan: uuidv7(serverTime(roomStore.getState())), newId: actions.newId });
+    if (!now) return;
+    const { page: current, confirmed, op } = now;
+    if (now.says) { setError(now.says); return; }
+    if (!op) {
       if (current.cast) closeAsk();
       else setError("Nothing would change.");
       return;
     }
-    const spend = rechargeSpend(current.fill?.recharge);
-    const recharge = spend ? saveRechargeSpendSchema.safeParse({ target: spend.target, use: { kind: "ability", key: spend.use.key, name: spend.use.name, limit: "recharge", max: 1, min: spend.use.min, ifReady: true }, ...(damageTo(current, confirmed) === "dm" ? { quiet: true } : {}) }) : null;
-    if (recharge && !recharge.success) { setError("This recharge ability could not be checked."); return; }
-    const op = recharge?.success ? { ...plan, recharge: recharge.data } : plan;
     const step = prepareSave({ ...active, page: current }, op, authority);
     if (step.error) { setError(step.error); return; }
     const outcome = step.send.find(command => command.kind === "outcome");
@@ -511,8 +527,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     // The last question, since it takes the creatures the damage roll lands on: one roll changes a creature's HP once, whatever sent it (docs/design/design-v1-roll-clarity.md C8).
     const key = damageRollKey(applies, current, { log: roomStore.getState().view?.log, receipts: sender.receipts });
     if (key !== null) {
-      const to = damagedBy(current, op, confirmed, (row) => rowOutcome(current, row, currentDice, currentAmounts));
-      const next = askOutcome(applies, { key, plan: op.plan, id: step.reopen?.tracking?.id ?? op.plan, to, about, at }, asked);
+      const to = damagedBy(current, op, confirmed, now.damaged);
+      const next = askOutcome(applies, { key, plan: op.plan, id: step.reopen?.tracking?.id ?? op.plan, to, about: choicesNow(), at }, asked);
       setAsked(next);
       if (next !== null) { setError(null); return; }
     }
@@ -538,6 +554,10 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const use = markOnRoll(named ? rechargeUseOf(named, block ? limitedUses(block) : null) : null, actorOf(confirmed, target)?.uses);
     return use ? { target, use } : null;
   };
+
+  const ask = asked === null ? null : askFor(asked, choicesNow());
+  // The words go for good, so changing the choices back asks again.
+  if (asked !== null && ask === null) setAsked(null);
 
   // Close the ask (3.3): where Apply would change nothing, the ask closes as done, with the page's open requests first.
   const closeAsk = () => {

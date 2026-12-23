@@ -79,7 +79,17 @@ export function damagedBy(page: Pick<Page, "rows">, plan: NonNullable<Page["plan
 /** What the last Apply said, for the choices it was pressed on (`about`), and the creatures the next one is a go-ahead for. */
 export type SaveAsk = { words: string; at: number; about: string; covers: readonly string[] };
 
-/** The words for these choices now: once the creatures, their marks or the damage change, they go for good, and the go-ahead with them. */
+/**
+ * An outcome's choices as one string, for the words about them: the whole
+ * op as Apply would send it, so a choice added to the op later is in it
+ * too, the damage roll it came from, and the marks, which can change with
+ * nothing in the op, as with a pass that a typed amount overrides.
+ */
+export function choicesOf(page: Pick<Page, "damage" | "rows" | "states">, op: NonNullable<Page["plan"]> | null): string {
+  return JSON.stringify([page.damage?.tag ?? null, page.rows.map((r) => [r.holder, page.states[r.holder]?.mark ?? null]), op]);
+}
+
+/** The words for these choices now: once any of them changes, they go for good, and the go-ahead with them. */
 export function askFor(ask: SaveAsk | null, about: string): SaveAsk | null {
   return ask !== null && ask.about === about ? ask : null;
 }
