@@ -156,6 +156,8 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const [sheetLink] = useState(() => (character?.actor.sheetUrl && ddbCharacterId(character.actor.sheetUrl) ? character.actor.sheetUrl : ""));
   const [ddbLink, setDdbLink] = useState(sheetLink);
   const [ddbJson, setDdbJson] = useState("");
+  // The question was about what was there when it was asked: any edit after it takes it back, so the next Cancel asks again.
+  useEffect(() => setLeaving(false), [draft, pasted, ddbLink, ddbJson, flow.review]);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [readingJson, setReadingJson] = useState(false);
   // A Save refused because the class resources changed elsewhere: their review again says so.

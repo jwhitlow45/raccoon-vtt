@@ -55,11 +55,12 @@ async function pressed(label: string) {
   all("button").find((el) => el.textContent === label)!.focus();
   await press("Enter");
 }
+const JSON_BOX = "Open its data in D&D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.";
 /** Fills the open editor from a D&D Beyond character with a weapon for each name, as its first ticks have it. */
 async function readDdb(...weapons: string[]) {
   await pressed("D&D Beyond");
   await pressed("Paste its JSON instead");
-  await field("Open its data in D&D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.", JSON.stringify(ddbSheet("Bree", weapons)));
+  await field(JSON_BOX, JSON.stringify(ddbSheet("Bree", weapons)));
   await pressed("Read it");
   await settled();
   const review = words();
@@ -152,6 +153,29 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
     assert.deepEqual([asks(), e.closed()], [true, 0]);
     await pressed("Discard");
     assert.equal(e.closed(), 1);
+  });
+
+  test("one changed after the question is asked about again, as is anything else typed after it", async () => {
+    const places = [
+      { name: "the link", steps: ["D&D Beyond"], label: LINK },
+      { name: "its JSON", steps: ["D&D Beyond", "Paste its JSON instead"], label: JSON_BOX },
+      { name: "pasted text", steps: ["Paste text"], label: "Paste a whole stat block, from its name to its last action. It is read on this device, and you check what it read before anything is saved." },
+      { name: "a field of the block", steps: [], label: "Level" },
+    ];
+    for (const at of places) {
+      const e = await openEditor(undefined, SHEET);
+      for (const step of at.steps) await pressed(step);
+      await field(at.label, "1");
+      await press("Escape");
+      assert.deepEqual([asks(), e.closed()], [true, 0], at.name);
+      await type("2");
+      assert.equal(asks(), false, `${at.name}: typing takes the question back`);
+      await press("Escape");
+      assert.deepEqual([asks(), e.closed()], [true, 0], `${at.name}: the next Escape asks again`);
+      await press("Escape");
+      assert.equal(e.closed(), 1, at.name);
+      await leave();
+    }
   });
 
   test("the character's own sheet link, which the field starts with, is not", async () => {
