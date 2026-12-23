@@ -5,6 +5,7 @@ import { Act } from "../../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice, type FallbackProps } from "../../components/LoadBoundary.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
+import { useBackClose } from "../../lib/backClose.ts";
 import { holdBoardScale, type BoardScaleHold } from "../../lib/boardScale.ts";
 import { ROOM_PREVIEW } from "../../lib/handBack.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
@@ -356,6 +357,8 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
   // A modal dialog (lib/modalDialog.ts), so the DM's own room behind it is inert and Escape leaves the preview.
   // It holds a whole Room page, whose chrome takes the interface size itself and whose map must not.
   const dialog = useRef<HTMLDialogElement>(null);
+  // Android's Back leaves the preview, once the previewed page has none of its own sheets open, and never closes the DM's sheet under it. It names no layer: as a "dialog" it would stand over the sheets of the page it holds.
+  useBackClose(true, props.onExit);
   useModalDialog(dialog, { onClose: props.onExit, returnFocus: props.returnFocus, zoom: false, holdsRoom: true });
   return createPortal(
     <dialog

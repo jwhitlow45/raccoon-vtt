@@ -23,6 +23,7 @@ const storage = { getItem: () => null, setItem: (k: string) => void wrote.push(k
 Object.assign(globalThis, { localStorage: storage, sessionStorage: storage, fetch: async (url: unknown) => (went.push(String(url)), new Response("{}")) });
 Object.assign(globalThis, { location: { protocol: "https:", host: "vtt.example" }, ResizeObserver: class { observe() {} disconnect() {} } });
 const { history } = fakeWindow;
+// What floats keeps a history entry of its own, for the page's own address (lib/backClose.ts).
 for (const name of ["pushState", "replaceState"] as const) {
   const own = history[name].bind(history);
   Object.assign(history, { [name]: (state: unknown, _title?: string, url?: string) => (url !== undefined && went.push(url), own(state)) });
@@ -76,6 +77,7 @@ const { createRoomStore } = await import("../../state/store.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { boardScale, setBoardInterfaceScale } = await import("../../lib/boardScale.ts");
+const { useBackClose } = await import("../../lib/backClose.ts");
 const { preloadLazies } = await import("../../lib/retryableLazy.ts");
 const { viewAsSlot } = await import("./viewAs.tsx");
 const { ViewAsHost } = await import("./PlayerPreview.tsx");
@@ -95,6 +97,7 @@ function table(): RoomState {
 const ends = new Set<() => Promise<void>>();
 afterEach(async () => {
   for (const end of ends) await end();
+  ends.clear();
   setBoardInterfaceScale(1);
 });
 
@@ -233,6 +236,74 @@ describe("the board's text size under View as the TV", () => {
     const party = await open(PARTY);
     await party.answer();
     assert.equal(boardScale(), 2);
+  });
+});
+
+describe("Back on a phone", () => {
+  const goBack = async () => {
+    history.back();
+    await settled();
+  };
+  /** A sheet open over a room, the DM's own under a preview or one of the previewed page's over it. */
+  const sheet = async () => {
+    const closed = { times: 0 };
+    function Sheet() {
+      useBackClose(true, () => void closed.times++, "room");
+      return null;
+    }
+    const at = place();
+    const root = createRoot(at.root as never);
+    root.render(createElement(Sheet));
+    await settled();
+    ends.add(async () => {
+      root.unmount();
+      await settled();
+      at.remove();
+    });
+    return closed;
+  };
+  const endAll = async () => {
+    for (const end of ends) await end();
+    ends.clear();
+  };
+
+  test("leaves a preview of each kind, waiting, failed or loaded, and only the next Back closes the sheet under it", async () => {
+    for (const target of [ANA, PARTY, TV]) {
+      for (const shows of ["waiting", "failed", "loaded"]) {
+        const under = await sheet();
+        const p = await open(target);
+        if (shows === "failed") await p.act(() => p.socket().end(1006));
+        if (shows === "loaded") await p.answer();
+        const at = `${target.kind}, ${shows}`;
+        await goBack();
+        assert.deepEqual([p.viewAs.store.getState().target === null, p.dialog() === null, under.times], [true, true, 0], at);
+        await goBack();
+        assert.equal(under.times, 1, at);
+        await endAll();
+        assert.deepEqual([history.state, went], [null, []], `${at}: the room's own entry is left, and nowhere gone`);
+      }
+    }
+  });
+
+  test("closes the previewed page's own sheet before the preview", async () => {
+    const p = await open(PARTY);
+    await p.answer();
+    const over = await sheet();
+    await goBack();
+    assert.deepEqual([over.times, p.viewAs.store.getState().target?.kind], [1, "party"]);
+    await endAll();
+  });
+
+  test("and Exit takes the preview's entry off again, so the next Back is the sheet's", async () => {
+    const under = await sheet();
+    const p = await open(TV);
+    await p.answer();
+    await p.press("Exit");
+    assert.equal(under.times, 0);
+    await goBack();
+    assert.equal(under.times, 1);
+    await endAll();
+    assert.equal(history.state, null);
   });
 });
 
