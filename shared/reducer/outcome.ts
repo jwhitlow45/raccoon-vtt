@@ -78,7 +78,7 @@ export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
  */
 function originOf(tx: Tx, op: OpOf<"actor.outcome">): SourceRef | undefined {
   if (!hpSources(tx.env.opVersion)) return undefined;
-  if (op.origin !== undefined) return tx.tryResolveActor(op.origin) ? op.origin : undefined;
+  if (op.origin !== undefined && tx.tryResolveActor(op.origin)) return op.origin;
   const ask = op.cast === undefined ? undefined : ownEntry(tx.state.casts, op.cast);
   return ask && ownEntry(tx.state.tokens, ask.caster) ? { tokenId: ask.caster } : undefined;
 }

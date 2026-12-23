@@ -251,6 +251,13 @@ describe("a group save's acting creature (3.3, D-261222-188)", () => {
     assert.equal(t.state.casts.ask1, undefined, "the ask closed");
   });
 
+  test("an origin deleted since falls back to the ask's caster", () => {
+    const state = sourceTable();
+    state.casts = { ask1: { id: "ask1", rev: 0, by: "p2", caster: "thistle", sceneId: "s1", spell: "Burning Hands", at: "2026-10-12T20:00:00.000Z" } };
+    const applied = new SourceTable(state).apply(outcome({ cast: "ask1", origin: { tokenId: "gone" } }));
+    assert.deepEqual(sourceOf(hpLinesOf(applied.log)[0]), { by: "dm1", dm: true, creatures: [{ tokenId: "thistle" }] });
+  });
+
   test("actor.damageMany holds who applied it", () => {
     const t = new SourceTable();
     const lines = hpLinesOf(t.apply({ t: "actor.damageMany", hits: [{ target: MORGAN, amount: 7 }, { target: { tokenId: "g1" }, amount: 3 }] }).log);
