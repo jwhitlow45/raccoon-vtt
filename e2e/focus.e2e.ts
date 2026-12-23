@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, readCamera, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where focus goes as layers open and close, pressed with real keys
@@ -24,6 +24,9 @@ import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, Shots, Socke
  *   then its sheet's title.
  * - The token window closed by Enter on Close gives focus to the map, and a
  *   stale press on Fit map never becomes its opener.
+ * - After a click on the map, a token window opened from its Initiative row
+ *   and a panel's sheet opened from Panels close to the map, not to the row
+ *   or to Panels, and Space held over the map moves it.
  * - A tap that selects another token leaves focus on the page, a label's
  *   pane and a dialog that opened from the page give it to the map, and the
  *   preview of a player gives it back to View.
@@ -143,6 +146,35 @@ async function goblinWindow(page: Page): Promise<Locator> {
   const win = page.getByRole("dialog", { name: /Goblin/ }).first();
   await win.waitFor();
   return win;
+}
+
+/** A click on open map toward the screen's left edge, away from the tokens in its middle. Returns where. */
+async function clickOpenMap(page: Page): Promise<{ x: number; y: number }> {
+  const { width, height } = page.viewportSize()!;
+  const at = await page.evaluate(
+    ({ width, height }) => {
+      const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): DomEl | null } }).document;
+      for (let x = 20; x < width / 3; x += 20) for (let y = Math.round(height / 2); y < height - 20; y += 20) if (doc.elementFromPoint(x, y)?.closest(".konvajs-content")) return { x, y };
+      return null;
+    },
+    { width, height },
+  );
+  assert.ok(at, "no open map toward the left edge");
+  await page.mouse.click(at.x, at.y);
+  return at;
+}
+
+/** Space held for a drag from `from` moves the map. */
+async function spaceMoves(page: Page, from: { x: number; y: number }, when: string): Promise<void> {
+  const was = await readCamera(page);
+  await page.keyboard.down("Space");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 30, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  const now = await readCamera(page);
+  assert.ok(was && now && (was.x !== now.x || was.y !== now.y), `${when}: Space and a drag did not move the map: ${JSON.stringify({ was, now, focus: await focused(page) })}`);
 }
 
 describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 600_000 }, () => {
@@ -310,6 +342,39 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await dm.keyboard.press("Escape");
     await win.waitFor({ state: "detached" });
     await focusIs(dm, "focus on the map", onMap);
+  });
+
+  test("fe-33 map press. a token opened from its Initiative row and let go of by a click on open map leaves focus on the map: Space moves it and presses no row", async () => {
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin.id, value: 12 }] });
+    try {
+      await openRoom(dm, DESK);
+      await openSideTab(dm, "Initiative");
+      await dm.locator("[data-row-button]").filter({ hasText: "Goblin" }).first().click();
+      const win = dm.getByRole("dialog", { name: /Goblin/ }).first();
+      await win.waitFor();
+      const at = await clickOpenMap(dm);
+      await win.waitFor({ state: "detached" });
+      await focusIs(dm, "focus on the map, not the row", onMap);
+      await spaceMoves(dm, at, "after the row and the map");
+      await dm.waitForTimeout(300);
+      assert.equal(await win.count(), 0, "Space pressed the row and opened the goblin again");
+      await focusIs(dm, "focus still on the map", onMap);
+    } finally {
+      await ops.send({ t: "encounter.end" });
+    }
+  });
+
+  test("fe-33 map press, a sheet. where the pair shows, Panels by mouse, a click on open map, then Escape leaves focus on the map: Space moves it and opens no list", async () => {
+    await openRoom(dm, PAIR);
+    await panelsButton(dm).click();
+    await sheet(dm, "Panels").waitFor();
+    const at = await clickOpenMap(dm);
+    await dm.keyboard.press("Escape");
+    await sheet(dm, "Panels").waitFor({ state: "detached" });
+    await focusIs(dm, "focus on the map, not Panels", onMap);
+    await spaceMoves(dm, at, "after the sheet");
+    await dm.waitForTimeout(300);
+    assert.equal(await sheet(dm, "Panels").count(), 0, "Space opened the list again");
   });
 
   test("fe-33 next token. a tap that selects another token leaves focus on the page, not in its window", async () => {
