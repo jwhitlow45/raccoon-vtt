@@ -60,6 +60,8 @@ export type KindSizes = {
   corner: number;
   /** The least height of a line that spans its column. */
   line: number;
+  /** The sign of a control that is an icon alone, a square in the middle of its tap area. */
+  sign: number;
   /** How far the tap area of words without a box reaches past them. The first in a line hangs by it, so its letters stand on the edge of what is above. */
   hang: number;
   /** Between two tap areas where one has no box. */
@@ -67,7 +69,7 @@ export type KindSizes = {
 };
 
 /** One size of a compact panel. An app passes its own, or a part of one, for a roomier place. */
-export const KIND_SIZES: Readonly<KindSizes> = { height: 44, side: 12, letters: 14, name: 16, typed: 16, corner: 10, line: 48, hang: 12, between: 4 };
+export const KIND_SIZES: Readonly<KindSizes> = { height: 44, side: 12, letters: 14, name: 16, typed: 16, corner: 10, line: 48, sign: 20, hang: 12, between: 4 };
 
 /** From the letters of a control without a box to the box beside it. */
 export function besideBox(sizes: Pick<KindSizes, "hang" | "between"> = KIND_SIZES): number {
@@ -133,20 +135,21 @@ export type BoxLook = {
 
 export type KindLook = Readonly<Record<KindState, Readonly<StateLook>>> & {
   box: Readonly<BoxLook>;
-  /** How far the first in a line stands past the edge, so its letters line up with what is above. 0 for a box. */
+  /** How far the first in a line stands past the edge, so its letters or its sign's square line up with what is above. 0 for a box. A sign's own empty margin comes on top, which the app knows. */
   hang: number;
 };
 
 /** One weight for the words of every control, in every state, or a chosen one would grow. */
 const STRONG = 600;
 const CLEAR = "transparent";
+const EDGE = 1;
 const FOCUS = { outlineWidth: 2, outlineStyle: "solid", outlineOffset: 2 } as const;
 /** Inside a joined frame, and inside a chosen part's edge, where a ring outside would lie under the next part. */
 const FOCUS_INSIDE = { ...FOCUS, outlineOffset: -4 } as const;
 const secondPixel = (color: string): string => `inset 0 0 0 1px ${color}`;
 
 function box(sizes: KindSizes, own: Partial<BoxLook> = {}): BoxLook {
-  return { minHeight: sizes.height, minWidth: sizes.height, paddingBlock: 0, paddingInline: sizes.side, borderRadius: sizes.corner, borderWidth: 1, borderStyle: "solid", fontSize: sizes.letters, fontWeight: STRONG, ...own };
+  return { minHeight: sizes.height, minWidth: sizes.height, paddingBlock: 0, paddingInline: sizes.side, borderRadius: sizes.corner, borderWidth: EDGE, borderStyle: "solid", fontSize: sizes.letters, fontWeight: STRONG, ...own };
 }
 
 type OwnStates = { rest: StateLook; hover: StateLook; pressed: StateLook; off: StateLook; chosen?: StateLook; offChosen?: StateLook; armed?: StateLook };
@@ -160,15 +163,20 @@ function kind(boxLook: BoxLook, states: OwnStates, own: { hang?: number; ring?: 
 /**
  * An icon alone, where a box would crowd: in a list, a header or a corner.
  * It takes the colors of its kind, so a Remove looks like a Remove in
- * either form.
+ * either form. It hangs by what its tap area leaves beside the sign.
  */
 function icon(sizes: KindSizes, colors: OwnStates): KindLook {
-  return kind(box(sizes, { paddingInline: 0 }), colors, { hang: sizes.hang });
+  return kind(box(sizes, { paddingInline: 0 }), colors, { hang: (sizes.height - sizes.sign) / 2 });
 }
 
 /** A line of a menu, as wide as the menu. Its words are read as a list, so they are regular. The caller stretches it and starts its words at the left. */
 function menuLine(sizes: KindSizes, colors: OwnStates): KindLook {
   return kind(box(sizes, { fontWeight: 400 }), colors, { ring: FOCUS_INSIDE });
+}
+
+/** Words without a box. The clear edge is part of the hang, so the letters stand on the edge to the pixel. */
+function words(sizes: KindSizes, colors: OwnStates): KindLook {
+  return kind(box(sizes, { paddingInline: sizes.hang - EDGE }), colors, { hang: sizes.hang });
 }
 
 /** The states a kind has of its own. Every kind also rests, takes a mouse, a press and the focus, and can be off. */
@@ -260,15 +268,15 @@ export function kindLooks(c: KindColors, own: Partial<KindSizes> = {}): Readonly
      * Done where all is saved. Sign: words alone beside another control, or in
      * a header an arrow left or a cross.
      */
-    leave: kind(box(sizes), flat(c), { hang: sizes.hang }),
+    leave: words(sizes, flat(c)),
     leaveIcon: icon(sizes, flat(c)),
     /** Puts in an empty place to fill, and saves nothing yet. Sign: a plus before quiet words, on the edge of the things it adds to. */
-    add: kind(box(sizes), flat(c, c.wordsQuiet), { hang: sizes.hang }),
+    add: words(sizes, flat(c, c.wordsQuiet)),
     /**
      * Takes you to something else, and changes nothing. Sign: an arrow right
      * after the words, or an arrow out of a box where it leaves the app.
      */
-    go: kind(box(sizes), { ...flat(c), chosen: here }, { hang: sizes.hang }),
+    go: words(sizes, { ...flat(c), chosen: here }),
     /** A Go that is a card of a list. */
     goRow: kind(box(sizes, { paddingBlock: 8, fontSize: sizes.name }), { ...boxed(c, c.words, c.off.edge), off: flat(c).off, chosen: { ...picked, color: c.words } }),
     /** A Go that is a line of its column, with no box. */

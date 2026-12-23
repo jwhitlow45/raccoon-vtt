@@ -268,8 +268,22 @@ describe("sizes", () => {
       const { fontSize, paddingInline, ...rest } = roomy[name].box;
       const { fontSize: _, paddingInline: side, ...before } = usual[name].box;
       assert.equal(fontSize, name === "goLink" ? undefined : 16, name);
-      assert.equal(paddingInline, side === 0 ? 0 : side + 4, name);
+      assert.equal(paddingInline, side === 0 || usual[name].hang > 0 ? side : side + 4, `${name}: words without a box reach by the hang`);
       assert.deepEqual(rest, before, `${name}: nothing else moves`);
+    }
+  });
+
+  test("what hangs stands on the edge to the pixel, whatever a box has at its sides", () => {
+    for (const own of [{}, { side: 16, hang: 12 }, { side: 12, hang: 16, sign: 16, height: 48 }]) {
+      const looks = kindLooks(PALETTES.dark!.colors, own);
+      const sizes = { ...KIND_SIZES, ...own };
+      const hanging = NAMES.filter((name) => looks[name].hang > 0);
+      assert.deepEqual(hanging, ["actIcon", "removeIcon", "leave", "leaveIcon", "add", "openIcon", "go"]);
+      for (const name of hanging) {
+        const { box, hang } = looks[name];
+        const inside = name.endsWith("Icon") ? (box.minWidth - sizes.sign) / 2 : box.paddingInline + box.borderWidth;
+        assert.equal(inside, hang, `${name}, ${JSON.stringify(own)}`);
+      }
     }
   });
 
