@@ -630,16 +630,17 @@ export function addCandidates(view: RoomState, floors: string | ReadonlySet<stri
 /**
  * A player's own creatures on their scene that are not in the fight yet,
  * each once: a character with a row by another token, or shown by two
- * here, gets no second button. Of two here, one the DM has not hidden
- * stands for it, since the server takes no hidden row from a player.
+ * here, gets no second button. One the DM hid is left out, since the
+ * server takes no hidden row from a player, and a button for it always
+ * failed.
  */
 export function ownCandidates(view: Pick<RoomState, "tokens" | "characters" | "encounter">, memberId: string, sceneId: string | null, labels: Labels): Token[] {
   if (sceneId === null) return [];
   const own = Object.values(view.tokens)
-    .filter((t) => t && t.sceneId === sceneId && t.kind !== "object" && !actsOnCharacterTurn(t) && ownsEntry(view, memberId, { tokenId: t.id }))
+    .filter((t) => t && t.sceneId === sceneId && t.kind !== "object" && t.visibility !== "dm" && !actsOnCharacterTurn(t) && ownsEntry(view, memberId, { tokenId: t.id }))
     .sort(tokenOrder(labels));
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
-  return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, (token) => token.visibility !== "dm");
+  return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true);
 }
 
 /**

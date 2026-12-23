@@ -783,6 +783,11 @@ describe("one Initiative row a creature (LP52B-INIT-ROWS, D-261128-039, 040)", (
     assert.deepEqual(ids(addCandidates(s, "s1", "scene", null, new Map())), ["gob", "sb"], "Shade A is hidden, so Shade B stands for her");
     assert.deepEqual(ids(addCandidates(s, "s1", "visible", null, new Map())), ["gob", "sb"]);
     assert.deepEqual(ids(ownCandidates(s, "p1", "s1", new Map())), ["sb"], "Shade's player gets one Add Shade, for the token the server takes");
+    s.tokens.sb = { ...s.tokens.sb!, visibility: "dm" };
+    const owned = projectState(s, P1, { sceneId: "s1" }) as unknown as RoomState;
+    assert.equal(owned.tokens.sb?.visibility, "dm", "a player's copy holds their own hidden creature");
+    assert.deepEqual(ownCandidates(owned, "p1", "s1", new Map()), [], "with both hidden none is offered, since the server takes no hidden row from a player");
+    s.tokens.sb = { ...s.tokens.sb, visibility: "all" };
     const both = [s.tokens.sa, s.tokens.sb!, s.tokens.gob!];
     assert.deepEqual(ids(fightCandidates(both, null, (e) => creatureKey(s, e))), ["sb", "gob"], "the group's Add to the fight");
     const ops = fightOps(both, null, () => "n", undefined, (e) => creatureKey(s, e));

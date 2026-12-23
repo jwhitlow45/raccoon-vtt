@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
+import { creatureKey } from "#shared/rules/initiative.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fightAhead, type FightRows } from "../../state/store.ts";
 import type { OpAnswer, RoomView } from "../../state/types.ts";
@@ -57,6 +59,30 @@ export function useFightAhead(): FightRows | null {
 type PendingOps = { pending?: readonly { op: ClientOp }[] };
 const FIGHT_OPS: ReadonlySet<ClientOp["t"]> = new Set<ClientOp["t"]>(["encounter.start", "encounter.add", "encounter.end"]);
 const NO_FIGHT_OPS: readonly { op: ClientOp }[] = [];
+
+/**
+ * The creatures (rules/initiative.ts creatureKey) an add on its way brings
+ * into the fight. A player's add shows nothing until the server's answer,
+ * so everything that offers a creature reads this one set, and none sends
+ * the same creature again behind another's press or one queued offline.
+ */
+export function addsOut(s: { view?: Pick<RoomState, "tokens"> | null; pending?: readonly { op: ClientOp }[] }): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const { op } of s.pending ?? []) {
+    if (op.t !== "encounter.add") continue;
+    for (const entry of op.entries) {
+      const creature = creatureKey({ tokens: s.view?.tokens ?? {} }, entry);
+      if (creature !== undefined) out.add(creature);
+    }
+  }
+  return out;
+}
+
+export function useAddsOut(): ReadonlySet<string> {
+  const tokens = useRoomView((s) => s.view?.tokens);
+  const pending = useRoomView(useShallow((s) => ((s as RoomView & PendingOps).pending ?? NO_FIGHT_OPS).filter((p) => p.op.t === "encounter.add")));
+  return useMemo(() => addsOut({ view: tokens ? { tokens } : null, pending }), [tokens, pending]);
+}
 
 /** Sends ops and reports whether the last one sent here is still unanswered. */
 export function useSend(): { send(op: ClientOp): void; waiting: boolean } {

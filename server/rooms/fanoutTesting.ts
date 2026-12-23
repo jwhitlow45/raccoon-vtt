@@ -52,6 +52,11 @@ export class FanoutTable {
     page.snapshot(structuredClone(message) as SnapshotMessage);
   }
 
+  /** Closes the page's socket, as a page that sleeps or is left does: it hears nothing until it connects again. */
+  disconnect(page: FedPage): void {
+    this.#feeds.delete(page);
+  }
+
   /** Runs `steps` as one batch, each answering "ok" or why not, and sends every page what the server would. */
   batch(...steps: ((table: UndoTable) => string)[]): string[] {
     const before = this.table.state;
