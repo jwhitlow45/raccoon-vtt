@@ -340,6 +340,8 @@ describe("Line up grid's nudges at the image's edge", () => {
     const right = nudged(["Nudge the box right"], start, "hexRows");
     const up = nudged(["Nudge the box up"], start, "hexRows");
     assert.deepEqual(right.originPx, { x: 1, y: 0 });
-    assert.deepEqual(up.originPx, { x: 0, y: -1 });
+    // A hex grid starts at or after the image's corner, so it stops there.
+    assert.deepEqual(up.originPx, { x: 0, y: 0 });
+    assert.deepEqual(nudged(["Nudge the box down"], start, "hexRows").originPx, { x: 0, y: 1 });
   });
 });

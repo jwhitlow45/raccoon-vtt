@@ -10,8 +10,8 @@ import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
-import { boxSides, fitBounds, nudgeBox, nudgedBox, sameCalibration, type CalBox } from "./calibrate.ts";
-import { applyGrid, boxAround, foundLine, putBack } from "./outcome.ts";
+import { fitBounds, sameCalibration, steppedBox, type CalBox } from "./calibrate.ts";
+import { applyGrid, foundLine, putBack } from "./outcome.ts";
 import { boxCalibration, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
 
@@ -101,14 +101,8 @@ export default function GridOptions() {
   // A nudge is a move by hand, so it ends a search as a drag does.
   const nudge = (dx: number, dy: number, dsize: number) => {
     endFinding(gridState, sceneId);
-    // The grid drawn is `cal`, which a box dragged by hand can stand a few pixels off (ORIGIN_SNAP). A nudge first
-    // moves the box onto it, so the step is taken from the lines on screen. The box keeps its own size, since one
-    // rebuilt from a rounded cell size would drift as the sizes add up.
-    const sides = boxSides(box, grid);
-    const at = boxAround(cal, { x: box.x + sides.w / 2, y: box.y + sides.h / 2 }, grid);
-    const its = boxSides(at, grid);
-    const on = { x: at.x + (its.w - sides.w) / 2, y: at.y + (its.h - sides.h) / 2, size: box.size };
-    gridState.setState({ box: nudgedBox(nudgeBox(on, dx, dy, dsize, grid)) });
+    // The step is taken from `cal`, the grid on screen.
+    gridState.setState({ box: steppedBox(cal, box, dx, dy, dsize, grid) });
   };
   const waiting = changed || resize;
   const saved = applied?.box === box && applied.found === found && !waiting;

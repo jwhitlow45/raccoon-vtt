@@ -78,17 +78,58 @@ export function standingBox(cal: Calibration, box: CalBox): CalBox {
   return box;
 }
 
-/** The boxes a person nudged, whose origin is read as it is. */
-const nudged = new WeakSet<CalBox>();
+/**
+ * The origin each nudged box's run of nudges counts from: the one saved or
+ * drawn before the first, moved by the steps since.
+ */
+const countsFrom = new WeakMap<CalBox, Point>();
 
 /**
- * A box moved or sized by a nudge. A pixel asked for is meant, so its
- * origin is not snapped onto the image's edge (ORIGIN_SNAP), which would
- * take the nudge back.
+ * A box after one nudge of it, standing for `cal`, the grid it showed, with
+ * that step made. Nothing is snapped or brought back within one cell, since
+ * an origin moved a whole cell along draws the same lines and gives every
+ * place on the map the next cell's number. A move adds its step to the
+ * origin, so the axis it leaves alone keeps its number. A size step grows
+ * the cells about the box's middle and takes, of the origins that draw
+ * those lines, the one nearest where the run of nudges counts from.
+ *
+ * On hexes the grid starts at or after the image's corner, which the server
+ * holds (`HEX_ORIGIN`). The origin that keeps every cell's number can lie
+ * before it, so the grid and the box stop at the edge there.
  */
-export function nudgedBox(box: CalBox): CalBox {
-  nudged.add(box);
-  return box;
+export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number, dsize: number, g: Grid = SQUARES): CalBox {
+  const next = nudgeBox(box, dx, dy, dsize, g);
+  const was = countsFrom.get(box) ?? cal.originPx;
+  const from = { x: was.x + dx, y: was.y + dy };
+  let { cellPx, originPx } = cal;
+  if (dsize !== 0) {
+    cellPx = round(Math.min(MAX_CELL_PX, Math.max(MIN_CELL_PX, next.size / BOX_CELLS)), 4);
+    const k = cellPx / cal.cellPx;
+    const { w, h } = boxSides(box, g);
+    const mid = { x: box.x + w / 2, y: box.y + h / 2 };
+    originPx = nearestOrigin({ x: mid.x - (mid.x - originPx.x) * k, y: mid.y - (mid.y - originPx.y) * k }, from, cellPx, g);
+  }
+  // A move leaves the other axis as it was, to the last digit. Adding 0 makes the -0 a hair under zero rounds to 0.
+  const tidy = (v: number, step: number) => (step !== 0 || dsize !== 0 ? round(v + step, 6) + 0 : v);
+  const to = { x: tidy(originPx.x, dx), y: tidy(originPx.y, dy) };
+  const held = isHex(g) ? { x: Math.max(0, to.x), y: Math.max(0, to.y) } : to;
+  const stepped = standingBox({ cellPx, originPx: held }, { x: next.x + held.x - to.x, y: next.y + held.y - to.y, size: next.size });
+  countsFrom.set(stepped, isHex(g) ? { x: Math.max(0, from.x), y: Math.max(0, from.y) } : from);
+  return stepped;
+}
+
+/** Of the origins that draw the same lines as `origin`, the one nearest `to`: whole cells away, or on hexes whole rows, each half a hex along, and then whole hexes. */
+function nearestOrigin(origin: Point, to: Point, cellPx: number, g: Grid): Point {
+  const whole = (v: number, target: number, step: number) => v + Math.round((target - v) / step) * step;
+  if (!isHex(g)) return { x: whole(origin.x, to.x, cellPx), y: whole(origin.y, to.y, cellPx) };
+  const rows = g.orient === "rows";
+  const [along, across] = rows ? [origin.x, origin.y] : [origin.y, origin.x];
+  const [toAlong, toAcross] = rows ? [to.x, to.y] : [to.y, to.x];
+  const rowPx = HEX_S * cellPx;
+  const down = Math.round((toAcross - across) / rowPx);
+  const a = whole(along + (down * cellPx) / 2, toAlong, cellPx);
+  const b = across + down * rowPx;
+  return rows ? { x: a, y: b } : { x: b, y: a };
 }
 
 /** Whether a canonical point lies in the box. */
@@ -161,8 +202,7 @@ export function nudgeBox(box: CalBox, dx: number, dy: number, dsize = 0, g: Grid
 
 function round(v: number, places: number): number {
   const f = 10 ** places;
-  // A hair under zero rounds to -0, which adding 0 makes 0.
-  return Math.round(v * f) / f + 0;
+  return Math.round(v * f) / f;
 }
 
 /** `v` modulo `m` in [0, m), with float noise next to m folded back to 0. */
@@ -185,59 +225,52 @@ export const ORIGIN_SNAP = 0.05;
  * just under a whole cell, and the scene lost the art's first row or column
  * (LP5-OPS-4). So an origin within ORIGIN_SNAP of a cell from 0 or from a
  * whole cell is 0. A real margin is wider than that and is kept. A box
- * placed by a calibration stands for it instead (`standingBox`), and a
- * nudged one is read without the snap (`nudgedBox`), its origin before the
- * image's edge where `keptOrigin` says so.
+ * placed by a calibration, or nudged from one, stands for it instead
+ * (`standingBox`, `steppedBox`).
  */
 export function calibrationFromBox(box: CalBox, g: Grid = SQUARES): Calibration {
   const placed = standing.get(box);
   if (placed) return placed;
   const cellPx = round(Math.min(MAX_CELL_PX, Math.max(MIN_CELL_PX, box.size / BOX_CELLS)), 4);
-  const exact = nudged.has(box);
-  if (isHex(g)) return hexCalibration(box, g.orient, cellPx, exact);
-  const origin = exact ? keptOrigin : snappedOrigin;
-  return { cellPx, originPx: { x: origin(box.x, cellPx), y: origin(box.y, cellPx) } };
+  if (isHex(g)) return hexCalibration(box, g.orient, cellPx);
+  return { cellPx, originPx: { x: snappedOrigin(box.x, cellPx), y: snappedOrigin(box.y, cellPx) } };
 }
 
 /**
  * The hex box's calibration (section 4.1): its middle is a hex center,
  * and the origin, the canonical pixel of world (0, 0), is reduced to the
  * first one at or after the image's top-left that puts a hex center there,
- * so a hand-drawn box's is never negative and the scene starts at the art's first whole
+ * so it is never negative and the scene starts at the art's first whole
  * row. Hex rows are written along x, and hex columns read them mirrored.
  * Moving the origin down one row shifts the row half a hex, so the row's
  * parity carries into x. An origin within ORIGIN_SNAP of a cell from the
  * image's edge, or from the next row, is on the edge, as a square box's is.
- * A nudged box's is kept, as a negative one where a square box's would be
- * (`keptOrigin`).
  */
-function hexCalibration(box: CalBox, orient: "rows" | "columns", cellPx: number, exact: boolean): Calibration {
+function hexCalibration(box: CalBox, orient: "rows" | "columns", cellPx: number): Calibration {
   const { w, h } = boxSides(box, { shape: "hex", orient });
   const slack = cellPx * ORIGIN_SNAP;
-  return { cellPx, originPx: hexOrigin({ x: box.x + w / 2, y: box.y + h / 2 }, orient, cellPx, exact ? 0 : slack, slack, exact) };
+  return { cellPx, originPx: hexOrigin({ x: box.x + w / 2, y: box.y + h / 2 }, orient, cellPx, slack, slack) };
 }
 
 /**
  * The origin of hexes of `cellPx` with a center at `mid`, reduced to the
  * first row at or after the image's top-left (section 4.1). An origin
  * within `low` of the image's edge folds onto it, and one within `high`
- * under the next row or hex starts there instead. With `keep`, such an
- * origin stays where it is, just before the edge.
+ * under the next row or hex starts there instead.
  */
-function hexOrigin(mid: Point, orient: "rows" | "columns", cellPx: number, low: number, high: number, keep = false): Point {
+function hexOrigin(mid: Point, orient: "rows" | "columns", cellPx: number, low: number, high: number): Point {
   const [along, across] = orient === "rows" ? [mid.x, mid.y] : [mid.y, mid.x];
   const rowPx = HEX_S * cellPx;
   const first = across - HEX_R * cellPx;
   let row = Math.floor(first / rowPx);
   let b = first - row * rowPx;
   if (b >= rowPx - high) {
-    b = keep ? b - rowPx : 0;
+    b = 0;
     row += 1;
   } else if (b <= low) b = 0;
   const odd = ((row % 2) + 2) % 2 === 1;
   let a = mod(along - (odd ? 1 : 0.5) * cellPx, cellPx);
-  if (a <= low) a = 0;
-  else if (a >= cellPx - high) a = keep ? a - cellPx : 0;
+  if (a <= low || a >= cellPx - high) a = 0;
   const ox = round(orient === "rows" ? a : b, 2);
   const oy = round(orient === "rows" ? b : a, 2);
   return { x: ox, y: oy };
@@ -247,16 +280,6 @@ function snappedOrigin(v: number, cellPx: number): number {
   const origin = round(mod(v, cellPx), 2);
   const slack = cellPx * ORIGIN_SNAP;
   return origin <= slack || origin >= cellPx - slack ? 0 : origin;
-}
-
-/**
- * A nudged box's origin, nothing snapped. One within ORIGIN_SNAP under a
- * whole cell is that far before the image's edge instead: the same lines,
- * and the art's first row or column stays in the scene (LP5-OPS-4).
- */
-function keptOrigin(v: number, cellPx: number): number {
-  const origin = round(mod(v, cellPx), 2);
-  return origin >= cellPx * (1 - ORIGIN_SNAP) ? round(origin - cellPx, 2) : origin;
 }
 
 /** A measured origin this close under a whole cell, as a fraction of a cell or at least FOUND_SNAP_PX, is taken as on the image's edge. */
