@@ -519,6 +519,8 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     const focused = () => words.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
     // A double tap, whose second tap finds the row again or whatever the question brought under the finger.
     const askedTwice = async (at: string) => {
+      // Scrolled into view and standing still, as the sheet has just come up.
+      await leave.click({ trial: true });
       const box = (await leave.boundingBox())!;
       await dm.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
       await words.waitFor();
