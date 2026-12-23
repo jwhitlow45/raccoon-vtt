@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useStore } from "zustand";
 import { addDie, formatFormula, parseRollText } from "#shared/dice/formula.ts";
 import { labelText } from "#shared/logText.ts";
@@ -634,7 +634,7 @@ const MODE_RADIUS: Record<ModeShape, string> = {
  * above the other, so its accent outline and its focus ring show whole,
  * and the split line takes the pressed half's accent.
  */
-function ModeHalf(props: { shape: Exclude<ModeShape, "pill">; pressed: boolean; label: string; search: string; focused: boolean; onFocus(on: boolean): void; onPress(): void; children: ReactNode }) {
+function ModeHalf(props: { shape: Exclude<ModeShape, "pill">; pressed: boolean; label: string; search: string | undefined; focused: boolean; onFocus(on: boolean): void; onPress(): void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -670,9 +670,41 @@ function ModeHalf(props: { shape: Exclude<ModeShape, "pill">; pressed: boolean; 
 }
 
 /**
+ * Advantage and Disadvantage joined as one choice of two, as D&D Beyond's
+ * roll menu puts them. `anchored` marks the Dice panel's own, which room
+ * search lands on. The turn card draws the same pair (combat/TurnCard.tsx),
+ * and one anchor names one place.
+ */
+export function ModePair(props: { adv: boolean; dis: boolean; anchored?: boolean; boxRef?: Ref<HTMLDivElement>; onPress(mode: "adv" | "dis"): void }) {
+  const [focused, setFocused] = useState<"adv" | "dis" | null>(null);
+  const focus = (mode: "adv" | "dis") => (on: boolean) => setFocused((f) => (on ? mode : f === mode ? null : f));
+  return (
+    <div ref={props.boxRef} style={{ display: "flex", flex: "none" }}>
+      <ModeHalf shape="start" pressed={props.adv} label={ADV_NAME} search={props.anchored ? "dice.next.adv" : undefined} focused={focused === "adv"} onFocus={focus("adv")} onPress={() => props.onPress("adv")}>
+        Adv
+      </ModeHalf>
+      <ModeHalf shape="end" pressed={props.dis} label={DIS_NAME} search={props.anchored ? "dice.next.dis" : undefined} focused={focused === "dis"} onFocus={focus("dis")} onPress={() => props.onPress("dis")}>
+        Dis
+      </ModeHalf>
+    </div>
+  );
+}
+
+/** "Next roll" beside the choices for it, in the section label's look. Their group's name says the words, so a reader hears them once. */
+export function NextRollLabel() {
+  return (
+    <span aria-hidden="true" style={{ ...sectionLabelLook(), flex: "none" }}>
+      Next roll
+    </span>
+  );
+}
+
+/** The name of the group of choices for the next roll, which holds its visible words. */
+export const NEXT_ROLL_GROUP = "For the next roll";
+
+/**
  * The one-roll choices (docs/design/design-v1-dice-pass.md 4): "Next roll" in the
- * section label's look, Advantage and Disadvantage joined as one choice of
- * two, as D&D Beyond's roll menu puts them, and Secret apart, since it
+ * section label's look, the joined Adv and Dis, and Secret apart, since it
  * answers who sees the roll. The visible words sit inside the group's name,
  * "For the next roll", so the group is named once and a voice user who
  * says what they see still finds it.
@@ -687,7 +719,6 @@ export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; 
   const pair = useRef<HTMLDivElement>(null);
   const secret = useRef<HTMLSpanElement>(null);
   const [wrapped, setWrapped] = useState(false);
-  const [focused, setFocused] = useState<"adv" | "dis" | null>(null);
   useLayoutEffect(() => {
     const row = pair.current?.parentElement;
     if (!row || typeof ResizeObserver === "undefined") return;
@@ -701,20 +732,10 @@ export function RollModes(props: { adv: boolean; dis: boolean; secret: boolean; 
     observer.observe(row);
     return () => observer.disconnect();
   }, []);
-  const focus = (mode: "adv" | "dis") => (on: boolean) => setFocused((f) => (on ? mode : f === mode ? null : f));
   return (
-    <div role="group" aria-label="For the next roll" data-dice-modes="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-      <span aria-hidden="true" style={{ ...sectionLabelLook(), flex: "none" }}>
-        Next roll
-      </span>
-      <div ref={pair} style={{ display: "flex", flex: "none" }}>
-        <ModeHalf shape="start" pressed={props.adv} label={ADV_NAME} search="dice.next.adv" focused={focused === "adv"} onFocus={focus("adv")} onPress={() => props.onPress("adv")}>
-          Adv
-        </ModeHalf>
-        <ModeHalf shape="end" pressed={props.dis} label={DIS_NAME} search="dice.next.dis" focused={focused === "dis"} onFocus={focus("dis")} onPress={() => props.onPress("dis")}>
-          Dis
-        </ModeHalf>
-      </div>
+    <div role="group" aria-label={NEXT_ROLL_GROUP} data-dice-modes="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+      <NextRollLabel />
+      <ModePair adv={props.adv} dis={props.dis} anchored boxRef={pair} onPress={props.onPress} />
       {/* A grid stretches the chip to the span's width, so the chip fills the line once the span grows. */}
       <span ref={secret} data-dice-secret="" style={{ display: "grid", flex: wrapped ? "1 1 auto" : "none" }}>
         <Chip pressed={props.secret} data-search="dice.next.secret" aria-label={nameShowing("Secret", props.dm ? "Hide from players" : "Only the DM sees it")} onClick={() => props.onPress("secret")}>

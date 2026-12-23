@@ -7,6 +7,8 @@ import { Loading } from "../../components/Loading.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { AttackRows } from "../dice/RollOptions.tsx";
+import { ModePair, NEXT_ROLL_GROUP, NextRollLabel } from "../dice/Roller.tsx";
+import { useDicePanel } from "../dice/useDicePanel.ts";
 import { alertCard } from "../encounter/alertCard.ts";
 import { useSend } from "../encounter/hooks.ts";
 import type { ReactionTarget } from "../encounter/ready.ts";
@@ -155,6 +157,8 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
         {/* Dismiss is the close every card and sheet draws (docs/design/design-v1-icons-2.md 4). It stays at the top when a long name wraps, rather than floating mid-card (LP34-BAND-1). */}
         <Button size="sm" variant="quiet" icon="close" iconOnly="always" aria-label={`Dismiss ${title}`} onClick={props.onDismiss} style={{ flex: "none", marginLeft: "auto", alignSelf: "flex-start" }} />
       </div>
+      {/* Counted from the same rolls table the attack rows draw from, so the two come together, and a card still loading them shows neither. */}
+      {model.attacks > 0 ? <NextRoll /> : null}
       {model.blocks.map(({ participant, uses, reach }) => {
         const load = blockLoad(model, uses !== null);
         return (
@@ -174,6 +178,22 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
         );
       })}
     </section>
+  );
+}
+
+/**
+ * The Dice panel's own Adv and Dis over the card's attacks, so a roll with
+ * Advantage needs neither the panel nor the menu a hold opens. A press here
+ * shows there too, and the next d20 roll from either takes it. Secret stays
+ * in the menu and the panel, since a monster's rolls start secret.
+ */
+function NextRoll() {
+  const panel = useDicePanel();
+  return (
+    <div role="group" aria-label={NEXT_ROLL_GROUP} data-card-modes="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+      <NextRollLabel />
+      <ModePair adv={panel.adv} dis={panel.dis} onPress={panel.press} />
+    </div>
   );
 }
 
