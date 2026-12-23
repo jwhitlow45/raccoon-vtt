@@ -111,6 +111,19 @@ export function holdViewStill<T extends NonNullable<Selected>>(a: {
   a.setCam(next);
 }
 
+/** A fit the layout moved the map away from for a while, to `cam`. */
+export type Lent<F> = { fit: F; cam: Camera };
+
+/**
+ * The fit the map stands on, or null once the viewer or a move has taken it
+ * elsewhere. A map lent from that very fit still stands on it: it only
+ * keeps clear of what is open.
+ */
+export function fitUnder<F extends { cam: Camera }>(camera: Camera, fitted: F | null, lent: Lent<F> | null): F | null {
+  if (!fitted) return null;
+  return sameCamera(camera, fitted.cam) || (lent?.fit === fitted && sameCamera(camera, lent.cam)) ? fitted : null;
+}
+
 /**
  * Stage's `refit` for holdViewStill: the fit to use in the new view, or null
  * to keep the held camera. It takes over only when the camera before the

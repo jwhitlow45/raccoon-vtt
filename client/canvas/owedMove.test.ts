@@ -158,7 +158,7 @@ test("any order of asks, presses, pans, scene changes and full screens runs only
         if (wanted?.sceneId !== scene) wanted = null;
         log.push("run");
       }
-      assert.equal(owed.owed, wanted !== null, `seed ${seed}: ${log.join(" ")}`);
+      assert.deepEqual([owed.owed, owed.pressed], [wanted !== null, pressed], `seed ${seed}: ${log.join(" ")}`);
     }
   }
 });

@@ -90,7 +90,7 @@ import { liveCameraSlot, showGestureCamera, useChromeCamera, type ChromeAt, type
 import { addsToSelection, barDismiss, frontToBack, nextUnderTap } from "../state/selection.ts";
 import { sayTool } from "../state/toolbar.ts";
 import { hexNudge, stageKeysSlot } from "../state/shortcuts.ts";
-import { sheetOpen as sheetIsOpen, type Opening, type RoomView } from "../state/types.ts";
+import { sheetOpen as sheetIsOpen, type LocalUi, type Opening, type RoomView } from "../state/types.ts";
 import { dockSlot, foldsUnderSheet, sideSheetRoom } from "../pages/fold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { dragLineSlot, placeFreelySlot } from "../state/store.ts";
@@ -101,7 +101,7 @@ import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, frameCamera, gather, type Cover } from "./clearMap.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { holdViewStill, refitAcrossView } from "./sceneCamera.ts";
+import { fitUnder, holdViewStill, refitAcrossView, type Lent } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -149,6 +149,9 @@ const Frozen = memo(
   },
   (prev, next) => prev.frozen && next.frozen,
 );
+
+/** Whether a phone's sheet shows the Token panel, or the side panel would. */
+const tokenSheetOpen = ({ local }: { local: LocalUi }) => sheetIsOpen(local) && !local.panelList && local.panel === "token";
 
 /** What a drag that starts on a token moves (docs/design/design-v1-attach.md 4.2). */
 type DragParts = {
@@ -404,6 +407,17 @@ export function MapStage(props: {
    * nothing. Any other camera move ends all this.
    */
   const fittedRef = useRef<Fit | null>(null);
+  /**
+   * The shift a fitted map is lent to, for the token bar or for a phone's
+   * Token panel (sceneCamera.ts Lent). The map still counts as fitted and
+   * stands fitted again once what asked is gone, so a tap on a token at one
+   * edge never costs the DM the other edge for good (D-261223-271).
+   */
+  const lentRef = useRef<Lent<Fit> | null>(null);
+  /** The fit the map stands on now, lent or not, or null once a hand or a move has changed it. */
+  const fitNowUnder = (c: Camera) => fitUnder(c, fittedRef.current, lentRef.current);
+  /** Whether the map stands where it was lent to, off its fit. */
+  const isLent = (c: Camera) => lentRef.current !== null && fitNowUnder(c) !== null && sameCamera(c, lentRef.current.cam);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   /*
    * A new suggestion or a turn waits for any gesture on the map to end
@@ -445,7 +459,7 @@ export function MapStage(props: {
       if (prev && prev.width === next.width && prev.height === next.height) return;
       sizeRef.current = next;
       const c = pendingCamRef.current ?? camRef.current;
-      const fitted = c !== null && fittedRef.current !== null && sameCamera(c, fittedRef.current.cam);
+      const fitted = c !== null && fitNowUnder(c) !== null;
       if (prev && c && !fitted) {
         // A pan still to be drawn is the viewer's, and shows before the layout moves it.
         if (pendingCamRef.current) camRef.current = pendingCamRef.current;
@@ -512,6 +526,11 @@ export function MapStage(props: {
         const current = sceneRef.current;
         const s = sizeRef.current;
         const box = f?.target ?? sceneRect(current);
+        // A lent map fits anew in the other view, and what it was lent to asks again.
+        if (s && f && isLent(before)) {
+          askAgainRef.current();
+          return fitScene(s, current, insetsRef.current, shownRef.current, f.target, f.covers, liftRef.current);
+        }
         return refitAcrossView({
           before, held, leaving, fitted: f, size: s,
           clear: s ? fitClear(s, insetsRef.current, f?.covers ?? []) : insetsRef.current,
@@ -598,9 +617,11 @@ export function MapStage(props: {
     const s = sizeRef.current;
     const current = sceneRef.current;
     const bars = insetsRef.current;
-    const fitted = fittedRef.current;
-    const c = pendingCamRef.current ?? camRef.current;
-    if (!s || !fitted || !c || !sameCamera(c, fitted.cam) || cameraSceneRef.current !== current.id) return;
+    const live = pendingCamRef.current ?? camRef.current;
+    const fitted = live && fitNowUnder(live);
+    if (!s || !fitted || cameraSceneRef.current !== current.id) return;
+    const c = fitted.cam;
+    const lent = isLent(live);
     const now = performance.now();
     const z = uiScale();
     if (fitKey(s, current) !== fitted.key || z !== fitted.zoom) settleRef.current = { until: now + SETTLE_MS, shows: barShowsRef.current() };
@@ -609,7 +630,11 @@ export function MapStage(props: {
     const box = fitted.target ?? sceneRect(current);
     if (!settle && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, fitClear(s, bars, fitted.covers))) return;
     fittedRef.current = next;
-    if (sameCamera(next.cam, c)) return;
+    if (sameCamera(next.cam, c)) {
+      if (lent) lentRef.current = { fit: next, cam: live };
+      return;
+    }
+    if (lent) askAgainRef.current();
     // Written at once, so a second measure in the same frame still finds the camera it fitted.
     setLayoutCam(next.cam);
   };
@@ -688,6 +713,11 @@ export function MapStage(props: {
   const moveClear = useCallback((next: Camera) => {
     fittedRef.current = null;
     setLayoutCam(next);
+  }, []);
+  /** Lends the fitted map at `cam`, or takes it back where that is the fit itself. */
+  const lend = useCallback((fit: Fit, cam: Camera) => {
+    lentRef.current = sameCamera(cam, fit.cam) ? null : { fit, cam };
+    if (camRef.current && !sameCamera(cam, camRef.current)) setLayoutCam(cam);
   }, []);
   const screenFilled = fills || alertsFill;
   useEffect(() => {
@@ -768,25 +798,38 @@ export function MapStage(props: {
 
   /*
    * An upright phone's strip or expanded bar moves the map once to clear
-   * its token (barDock.ts clearShift), `dy` in the chrome's pixels. It goes
-   * through the camera's bounds with the bar's cover, as a pan from the
-   * camera as it stands (lib/camera.ts barShift, review BAR-ASTRA-07). A
-   * pan whose frame is still pending is the viewer's, and the move gives
-   * way to it (docs/design/design-v1-bar-compact.md 3.6).
+   * its token (barDock.ts clearShift). `shiftAt` gives the move in the
+   * chrome's pixels for a map that stands that far down from where it does
+   * now. It goes through the camera's bounds with the bar's cover, as a pan
+   * from the camera as it stands (lib/camera.ts barShift, review
+   * BAR-ASTRA-07). A pan whose frame is still pending is the viewer's, and
+   * the move gives way to it (docs/design/design-v1-bar-compact.md 3.6), as
+   * it does to a finger on the map (owedMove.ts). A fitted map is only lent,
+   * counted from the fit, except after a drop, which moves nothing back.
    */
-  const shiftForBar = useCallback((dy: number) => {
+  const shiftForBar = useCallback((shiftAt: (down: number) => number, dropped: boolean) => {
+    if (owed.pressed) {
+      if (!owed.owed) owe(sceneRef.current.id, () => shiftForBar(shiftAt, dropped), true);
+      return;
+    }
     const s = sizeRef.current;
     const c = camRef.current;
     if (!s || !c || pendingCamRef.current) return;
-    const next = barShift(c, dy * uiScale(), s, sceneRef.current.bounds, besideWindowRef.current(s, "drawn"), groundMapOf(shownRef.current));
-    setLayoutCam(next);
-  }, []);
+    const fit = fitNowUnder(c);
+    const from = fit && !dropped ? fit.cam : c;
+    const dy = fit && multiRef.current ? 0 : shiftAt((from.y - c.y) / uiScale());
+    const next = dy === 0 ? from : barShift(from, dy * uiScale(), s, sceneRef.current.bounds, besideWindowRef.current(s, "drawn"), groundMapOf(shownRef.current));
+    if (fit) lend(fit, next);
+    else if (next !== c) setLayoutCam(next);
+  }, [owed, owe, lend]);
 
   /*
    * A tap or Actions that opens the token window on every other layout: the
    * shortest pan that keeps the token and a cell round it clear of the
    * window. A move already owed, such as Find my token's, brings the token
-   * clear itself.
+   * clear itself. On a fitted map the pan is only lent, counted from the
+   * fit whatever the last window took, and Multi-select, whose next tokens
+   * can be anywhere, takes none.
    */
   const clearWindow = useCallback(
     (tokenId: string) => {
@@ -795,11 +838,15 @@ export function MapStage(props: {
         const t = token(tokenId);
         if (!t) return;
         const { bounds } = sceneRef.current;
-        const next = frameCamera(viewport, clear, tokenTarget(pick, t, bounds), pick.camera, "shift");
-        if (next !== pick.camera) moveClear(keepInView(next, viewport, bounds, clear, 64, pick.camera, groundMapOf(shownRef.current)));
+        const fit = fitNowUnder(pick.camera);
+        const from = fit ? fit.cam : pick.camera;
+        const shifted = fit && multiRef.current ? from : frameCamera(viewport, clear, tokenTarget(pickOfRef.current(from), t, bounds), from, "shift");
+        const next = shifted === from ? from : keepInView(shifted, viewport, bounds, clear, 64, from, groundMapOf(shownRef.current));
+        if (fit) lend(fit, next);
+        else if (next !== from) moveClear(next);
       }, true);
     },
-    [owed, owe, moveClear],
+    [owed, owe, moveClear, lend],
   );
 
   // A tracker row, the party bar, a companion's row and the turn show their token, and a map pane standing as a bottom sheet asks for what it edits at a point of its own (features/encounter/pan.ts).
@@ -827,18 +874,52 @@ export function MapStage(props: {
    * so the tokens that showed before it opened show above it: a fitted map
    * could stand almost wholly behind the sheet. Letting go of a token with
    * the panel open moves nothing, since the map then stands where the
-   * viewer tapped it.
+   * viewer tapped it. A fitted map is only lent to the panel. A panel over
+   * the whole screen leaves the move owed, and it is for nothing once that
+   * has closed.
    */
-  const tokenSheet = useRoomView((s) => sheetIsOpen(s.local) && !s.local.panelList && s.local.panel === "token");
-  useEffect(() => {
-    if (!tokenSheet || store.getState().local.selectedId !== null) return;
+  const tokenSheet = useRoomView(tokenSheetOpen);
+  const gatherAbove = useCallback(() => {
+    const asks = ({ local }: { local: LocalUi }) => tokenSheetOpen({ local }) && local.selectedId === null && layoutSize(window, uiScale()).width < theme.layout.wideMinWidth;
+    if (!asks(store.getState())) return;
     owe(sceneRef.current.id, ({ viewport, bars, clear, pick }) => {
-      if (store.getState().local.selectedId !== null || layoutSize(window, uiScale()).width >= theme.layout.wideMinWidth) return;
+      if (!asks(store.getState())) return;
       const { bounds } = sceneRef.current;
-      const next = gather(viewport, bars, clear, [...tokensByIdRef.current.values()].map((t) => tokenTarget(pick, t, bounds)), pick.camera, gestureRef.current.minScale);
-      if (next !== pick.camera) moveClear(next);
+      const fit = fitNowUnder(pick.camera);
+      const from = fit ? fit.cam : pick.camera;
+      const on = pickOfRef.current(from);
+      const next = gather(viewport, bars, clear, [...tokensByIdRef.current.values()].map((t) => tokenTarget(on, t, bounds)), from, gestureRef.current.minScale);
+      if (fit) lend(fit, next);
+      else if (next !== from) moveClear(next);
     });
-  }, [tokenSheet, store, owe, moveClear]);
+  }, [store, owe, moveClear, lend]);
+  useEffect(() => {
+    if (tokenSheet) gatherAbove();
+  }, [tokenSheet, gatherAbove]);
+
+  /*
+   * A lent map stands fitted again in the frame that what it was lent to
+   * goes, and as Multi-select starts, whose viewer needs to see the other
+   * tokens. A drag hides the token bar and keeps it, and one that ends the
+   * selection some other way leaves the map lent, so no drag or drop gives
+   * anything back. A hand on the map comes first (owedMove.ts).
+   */
+  const barKeeps = actionBar && selecting && selectedId !== null && !multi;
+  const keepsLentRef = useRef<() => boolean>(() => false);
+  keepsLentRef.current = () => barKeeps || (tokenSheet && layoutSize(window, uiScale()).width < theme.layout.wideMinWidth);
+  useLayoutEffect(() => {
+    if (!lentRef.current || keepsLentRef.current() || owed.owed || dragRef.current) return;
+    owe(scene.id, ({ pick }) => {
+      const fit = fitNowUnder(pick.camera);
+      if (fit && !keepsLentRef.current()) lend(fit, fit.cam);
+    });
+  }, [barKeeps, tokenSheet, scene.id, owed, owe, lend]);
+  /** Has the bar or the Token panel ask for its room again, once the fit under a lent map has changed. */
+  const askAgainRef = useRef(() => {});
+  askAgainRef.current = () => {
+    if (barKeeps && selectedId !== null) scope.get(barDockSlot).setState({ clearRequest: { tokenId: selectedId } });
+    else gatherAbove();
+  };
 
   // The DM's camera follows the turn when this device asks for it (followTurn.ts).
   // It moves when the turn changes or the setting is turned on, never on a

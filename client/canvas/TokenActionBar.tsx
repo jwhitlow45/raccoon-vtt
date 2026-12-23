@@ -239,8 +239,13 @@ export function TokenActionBar(props: {
   onClose(): void;
   /** How far the token's top stands above `anchor` as drawn, in the chrome's pixels (barDock.ts clearShift's `tokenHeight`). */
   tokenHeight: number;
-  /** Moves the map down by this many of the chrome's pixels, or up when negative, for an upright phone's clearing move (barDock.ts clearShift). */
-  onShift?(dy: number): void;
+  /**
+   * Has the map clear an upright phone's bar. `shiftAt` says how far it
+   * moves down, or up when negative, in the chrome's pixels, were it first
+   * to stand `down` px lower than now (barDock.ts clearShift). `dropped` is
+   * whether a drop asked.
+   */
+  onShift?(shiftAt: (down: number) => number, dropped: boolean): void;
   /** Moves the map so this token stands clear of the window that opened for it, on every other layout. */
   onClearWindow?(tokenId: string): void;
 }) {
@@ -698,7 +703,7 @@ export function GroupActionBar(props: {
   viewport: Size;
   tokenHeight: number;
   onClose(): void;
-  onShift?(dy: number): void;
+  onShift?(shiftAt: (down: number) => number, dropped: boolean): void;
   onClearWindow?(tokenId: string): void;
 }) {
   const { tokens } = props;
@@ -1355,7 +1360,7 @@ function BarFrame(props: {
   tokenHeight: number;
   /** What the bar opened for: the token's id, or "group". */
   opening: string;
-  onShift?(dy: number): void;
+  onShift?(shiftAt: (down: number) => number, dropped: boolean): void;
   onClearWindow?(tokenId: string): void;
   label: string;
   dock: { text: string; show: string; closeLabel: string; close(): void };
@@ -1621,8 +1626,9 @@ function BarFrame(props: {
     if (request !== null) dockStore.setState({ clearRequest: null });
     if (!asked) return;
     const top = hangBox(placed.hang, placed.hang.room).top;
-    const dy = clearShift({ anchor: props.anchor, tokenHeight: props.tokenHeight, free: stripFree, barTop: top, toastFoot: spanToast.foot });
-    if (dy !== 0) props.onShift?.(dy);
+    const { anchor, tokenHeight } = props;
+    const { foot: toastFoot } = spanToast;
+    props.onShift?.((down) => clearShift({ anchor: { ...anchor, y: anchor.y + down }, tokenHeight, free: stripFree, barTop: top, toastFoot }), request?.drop === true);
     // Read as the request comes, from the frame as it stands then.
   }, [clearRequest, restState, expandedHeight, mode, folded, waited, contentMeasured]);
 

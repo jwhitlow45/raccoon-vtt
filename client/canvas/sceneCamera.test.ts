@@ -6,7 +6,7 @@ import { RoomScope } from "../state/scope.ts";
 import { isometric, TOP_DOWN, toView, viewBox, type View } from "../lib/view.ts";
 import { boardPickFor, DrawnHeightsMemo } from "./boardPick.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
-import { holdViewStill, openSceneCamera, refitAcrossView } from "./sceneCamera.ts";
+import { fitUnder, holdViewStill, openSceneCamera, refitAcrossView } from "./sceneCamera.ts";
 
 // Run the scene and view effects in their real commit order (the scene's
 // first, as Stage declares them). Camera math and ground picking stay real,
@@ -222,4 +222,16 @@ test("LP52-ISO-BACK: Isometric back to Top-down refits a map still at its Isomet
 
   const turned = switchTo(isometric(0), isometric(1), isoFit.cam, isoFit);
   assert.equal(turned.cam.scale, isoFit.cam.scale, "a turn inside Isometric is not a way out and keeps the zoom");
+});
+
+test("a map lent from its fit still stands on it, until a hand or a new fit changes either", () => {
+  const fit = { cam: { x: 10, y: 20, scale: 30 } };
+  const lent = { fit, cam: { x: -200, y: 20, scale: 30 } };
+  assert.equal(fitUnder(fit.cam, fit, null), fit);
+  assert.equal(fitUnder({ ...lent.cam }, fit, lent), fit);
+  assert.equal(fitUnder({ ...fit.cam }, fit, lent), fit, "given back");
+  assert.equal(fitUnder({ ...lent.cam, x: -199 }, fit, lent), null, "panned from there");
+  assert.equal(fitUnder(lent.cam, fit, null), null);
+  assert.equal(fitUnder(lent.cam, { cam: { ...fit.cam } }, lent), null, "fitted again since");
+  assert.equal(fitUnder(lent.cam, null, lent), null, "a move of the app's took the map elsewhere");
 });

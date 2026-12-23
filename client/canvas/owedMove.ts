@@ -31,6 +31,11 @@ export class OwedMove<Now> {
     return this.#move !== null;
   }
 
+  /** Whether a pointer is down on the map. */
+  get pressed(): boolean {
+    return this.#pressed;
+  }
+
   ask(move: Move<Now>): void {
     if (!(this.#pressed && this.#moved)) this.#move = move;
   }

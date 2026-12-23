@@ -476,9 +476,10 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await ops.send({ t: "view.follow", follow: false });
   });
 
-  test("12. a phone's Token panel with nothing selected shows the tokens above it to tap, and closing it moves nothing", async () => {
+  test("12. a phone's Token panel with nothing selected shows the tokens above it to tap, and a fitted map is whole again once the panel and the token it picked are gone", async () => {
     await setUp(dm, PHONE);
     await fit(dm);
+    const fitted = (await readCamera(dm))!;
     await openPanel(dm, "Token");
     await dm.waitForTimeout(400);
     const mid = await middleOverSheet(dm);
@@ -491,7 +492,15 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     const p = await spot(dm, goblins[1]!);
     await dm.mouse.click(p.x, p.y);
     await dm.locator('section[aria-label="Token"]').getByText("Raider 2").first().waitFor();
-    await holds(dm, "closing it", () => closeSheet(dm, "Token"));
+    await holds(dm, "closing it, with a token selected", () => closeSheet(dm, "Token"));
+    await dm.keyboard.press("Escape");
+    await dm.waitForTimeout(400);
+    assert.deepEqual(await readCamera(dm), fitted, "the whole map again");
+    // A map the viewer moved stays where the panel left it.
+    await zoomTo(dm, 60);
+    await openPanel(dm, "Token");
+    await dm.waitForTimeout(400);
+    await holds(dm, "closing it, on a map the DM moved", () => closeSheet(dm, "Token"));
   });
 
   test("13. on a phone, Find my token lands clear of a roll card at the screen's foot", async () => {
@@ -584,7 +593,90 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
-  test("16. Follow me sends nothing for what the DM's own screen does to the map: the Token panel, the side panel, and a token window", async () => {
+  test("16. on a fitted map the token window's shift is only lent: the whole map is back as the window closes, each window's shift counts from the fit, and Multi-select starts from it", async () => {
+    await setUp(dm, DESK);
+    const edge = await putAt(goblins[0]!.id, { x: bounds().w - 1, y: 10 });
+    const low = await putAt(goblins[2]!.id, { x: bounds().w - 3, y: bounds().h - 2 });
+    const left = await putAt(run.thorn.id, { x: 0, y: 10 });
+    await fit(dm);
+    const fitted = (await readCamera(dm))!;
+    const bar = barFrame(dm);
+    const tap = async (cell: Cell) => {
+      const p = await spot(dm, cell);
+      await dm.mouse.click(p.x, p.y);
+      await bar.waitFor();
+      await dm.waitForTimeout(400);
+      return (await readCamera(dm))!;
+    };
+    const close = async () => {
+      await bar.getByRole("button", { name: "Close", exact: true }).click();
+      await bar.waitFor({ state: "detached" });
+      await dm.waitForTimeout(300);
+    };
+    const lent = await tap(edge);
+    assert.ok(lent.x < fitted.x - 100, `the window moved the map: ${JSON.stringify({ fitted, lent })}`);
+    const window = await rectOf(bar);
+    assert.ok((await spot(dm, edge)).x < window.left, "its token shows beside it");
+    await close();
+    assert.deepEqual(await readCamera(dm), fitted, "the whole map again");
+    await shots.take(dm, "framing-lent-closed-1440-100");
+
+    // One window after another: each counts from the fit, and one that needs no shift stands on it.
+    await tap(edge);
+    const second = await tap(low);
+    const right = await pagePoint(dm, bounds(), { x: low.x + 2, y: low.y });
+    near(right.x, (await rectOf(bar)).left, 10, "a cell of room beside the second, and no more");
+    assert.ok(second.x > lent.x, `not one shift on top of the other: ${JSON.stringify({ lent, second })}`);
+    assert.deepEqual(await tap({ x: goblins[1]!.x, y: goblins[1]!.y }), fitted, "a token that shows needs none");
+    await tap(edge);
+    await bar.getByRole("button", { name: "Multi-select" }).click();
+    await dm.waitForTimeout(400);
+    // Its own line of options takes some height, which a fitted map makes room for.
+    near((await readCamera(dm))!.scale, fitted.scale, 1, "Multi-select starts on the fitted map");
+    for (const cell of [left, low]) {
+      const at = await spot(dm, cell);
+      assert.ok(at.x > 0 && at.y > 52 && at.y < 840, `in view for the next tap: ${JSON.stringify({ cell, at })}`);
+    }
+
+    // A drag of the token, which hides the window for as long, gives nothing back.
+    await setUp(dm, DESK);
+    await fit(dm);
+    const whole = (await readCamera(dm))!;
+    const held = await tap(edge);
+    const grab = await spot(dm, edge);
+    await dm.mouse.move(grab.x, grab.y);
+    await dm.mouse.down();
+    await dm.mouse.move(grab.x - 30, grab.y + 40, { steps: 4 });
+    await dm.waitForTimeout(400);
+    assert.deepEqual(await readCamera(dm), held, "during the drag");
+    await dm.mouse.up();
+    await dm.waitForTimeout(500);
+    assert.deepEqual(await readCamera(dm), held, "after the drop");
+    await close();
+    assert.deepEqual(await readCamera(dm), whole);
+    await putAt(goblins[0]!.id, edge);
+
+    // The viewer's own pan ends the loan.
+    await setUp(dm, DESK);
+    await fit(dm);
+    await tap(edge);
+    const from = await pagePoint(dm, bounds(), { x: 12, y: 16 });
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down();
+    await dm.mouse.move(from.x + 40, from.y - 30, { steps: 4 });
+    await dm.mouse.up();
+    await dm.waitForTimeout(200);
+    const panned = (await readCamera(dm))!;
+    // The tap off that ends a pan closes nothing, so the window is still there to close.
+    if ((await bar.count()) > 0) await close();
+    assert.deepEqual(await readCamera(dm), panned, "the map stays where the viewer put it");
+    // So does one they had moved before the tap: its shift stays, as it was asked for.
+    const shifted = await tap(edge);
+    await close();
+    assert.deepEqual(await readCamera(dm), shifted);
+  });
+
+  test("17. Follow me sends nothing for what the DM's own screen does to the map: the Token panel, the side panel, and a token window opening and closing", async () => {
     const edge = await putAt(goblins[0]!.id, { x: bounds().w - 1, y: 10 });
     await setUp(player, { width: 1180, height: 820, scale: 1 });
     const looksElsewhere = async () => {
@@ -616,7 +708,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
         await dm.mouse.click(p.x, p.y);
         await bar.waitFor();
       });
-      await bar.getByRole("button", { name: "Close", exact: true }).click();
+      await moves("its closing", () => bar.getByRole("button", { name: "Close", exact: true }).click());
       await moves("the side panel, on a fitted map", () => dm.getByRole("button", { name: "Hide panels" }).click());
       await zoomTo(dm, 60);
       await looksElsewhere();
@@ -632,7 +724,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
-  test("17. Look here waits for a hand on the map: it runs as a press that moved nothing lifts, and a pan keeps the map where it went", async () => {
+  test("18. Look here waits for a hand on the map: it runs as a press that moved nothing lifts, and a pan keeps the map where it went", async () => {
     await setUp(dm, { width: 1280, height: 800, scale: 1 });
     await setUp(player, { width: 1180, height: 820, scale: 1 });
     await zoomTo(player, 40);
@@ -667,7 +759,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Select");
   });
 
-  test("18. nothing went wrong in the browsers", async () => {
+  test("19. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });
