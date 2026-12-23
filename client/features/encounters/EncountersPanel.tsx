@@ -67,8 +67,8 @@ import {
 } from "./draft.ts";
 import { editDraft, elsewhereWords, hasChanges, savedAs, saveLabel, savePressed } from "./editing.ts";
 import { HoldStill } from "./holdStill.ts";
-import { changeKept, choosePlacing, leaveKept, openKept, renameKept, savedKept } from "./keep.ts";
-import { keptEncounterSlot, type OpenEncounter, type PlaceChoices } from "./kept.ts";
+import { changeKept, choosePlacing, openKept, renameKept, savedKept } from "./keep.ts";
+import { keptEncounterSlot, leaveKept, type OpenEncounter, type PlaceChoices } from "./kept.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { PartyEditor } from "./PartyEditor.tsx";

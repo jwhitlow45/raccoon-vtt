@@ -1518,6 +1518,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
 - The editor stays open until the DM presses its back button. Another panel's tab, or closing the sheet on a phone, keeps the encounter as it was left, saved or not, with Placement's checkboxes.
   - With unsaved changes, the back button asks "Discard changes?" first, and a second tap leaves.
   - Leave room asks first too: "Your encounter has changes you haven't saved. Leave anyway? You lose the changes." Reloading the page also loses them.
+  - Hidden in Features, Encounters keeps it for when it shows again, and then neither Leave room nor an update's reload waits for it. A DM made a player loses it.
 
 ### Companions
 

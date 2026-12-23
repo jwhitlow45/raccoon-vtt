@@ -1,7 +1,10 @@
+import { useEffect } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
+import { useRoomView } from "../../state/view.ts";
+import { useModule } from "../modules/Gate.tsx";
 import type { Editing } from "./editing.ts";
 
 /**
@@ -40,13 +43,25 @@ export const keptEncounterSlot = scopeSlot<KeptEncounter>(
   (kept) => kept.stop(),
 );
 
-/** Whether the encounter left open holds changes that a reload or Leave room would lose. */
-export function useUnsavedEncounter(): boolean {
-  return useStore(useScoped(keptEncounterSlot).store, (s) => s.unsaved);
+export function leaveKept(kept: KeptEncounter): void {
+  kept.stop();
+  kept.store.setState({ open: null, unsaved: false });
 }
 
-/** Reports those changes for the whole page, since the editor's own report ends as its panel closes. */
+/** Whether the encounter left open holds changes that a reload or Leave room would lose. Not while Encounters is hidden in Features, where nobody could save or discard it. It is there again once the part shows. */
+export function useUnsavedEncounter(): boolean {
+  const unsaved = useStore(useScoped(keptEncounterSlot).store, (s) => s.unsaved);
+  const dm = useRoomView((s) => s.you?.role === "dm");
+  return useModule("encounters") && dm && unsaved;
+}
+
+/** Reports those changes for the whole page, since the editor's own report ends as its panel closes, and lets the encounter go once a DM is made a player. */
 export function EncounterHold(): null {
+  const kept = useScoped(keptEncounterSlot);
+  const player = useRoomView((s) => s.you?.role === "player");
+  useEffect(() => {
+    if (player) leaveKept(kept);
+  }, [player, kept]);
   useUnsavedInput(useUnsavedEncounter(), "save or discard your encounter");
   return null;
 }

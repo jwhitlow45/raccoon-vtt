@@ -4,7 +4,7 @@ import { followRoom, hasChanges, openEncounter, sentSaves, type Editing } from "
 import type { KeptEncounter, OpenEncounter, PlaceChoices } from "./kept.ts";
 
 /*
- * What opens, changes and leaves the encounter kept for the page (kept.ts).
+ * What opens and changes the encounter kept for the page (kept.ts).
  * It follows the room from the opening until Back, its panel shown or not,
  * so a save refused while the panel is shut counts as unsaved again at
  * once, and what another device saved meanwhile is there to read.
@@ -16,8 +16,8 @@ function losesWork({ editing }: OpenEncounter): boolean {
   return hasChanges(editing);
 }
 
-function put(kept: KeptEncounter, open: OpenEncounter | null): void {
-  kept.store.setState({ open, unsaved: open !== null && losesWork(open) });
+function put(kept: KeptEncounter, open: OpenEncounter): void {
+  kept.store.setState({ open, unsaved: losesWork(open) });
 }
 
 function start(kept: KeptEncounter, room: RoomViewStore, id: string | null, choices: PlaceChoices): void {
@@ -57,11 +57,6 @@ export function renameKept(kept: KeptEncounter, room: RoomViewStore, ids: Readon
   if (!open || id === undefined) return;
   put(kept, { ...open, id });
   follow(kept, room);
-}
-
-export function leaveKept(kept: KeptEncounter): void {
-  kept.stop();
-  put(kept, null);
 }
 
 function follow(kept: KeptEncounter, room: RoomViewStore): void {

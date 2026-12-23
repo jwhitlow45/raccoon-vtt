@@ -23,7 +23,7 @@ let effects: Effect[] = [];
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
-    if (!url.endsWith("/state/reloadHold.ts")) return result;
+    if (!url.endsWith("/state/reloadHold.ts") && !url.endsWith("/encounters/kept.ts")) return result;
     const source = Buffer.from(result.source as Uint8Array).toString();
     const replaced = source.replaceAll("useEffect(", 'globalThis[Symbol.for("reload-hold-effect")](');
     assert.notEqual(source, replaced, "the hold is an effect to catch");
@@ -45,6 +45,7 @@ const { CharacterFormHold } = await import("../features/tokens/characterFormHold
 const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
 const { PlaylistHold } = await import("../features/sound/music/makerDraft.ts");
 const { makerSlot, newDraft } = await import("../features/sound/music/open.ts");
+const { setModuleShown } = await import("../features/modules/store.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
 const { RoomProvider } = await import("./view.ts");
@@ -57,20 +58,37 @@ function newRoom() {
   return createRoomStore({ roomId: "R1", you: { memberId: "dm1", role: "dm" }, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
 }
 
+/**
+ * Runs the effects caught, as React commits them: with each of a form's
+ * `draws` its changed effects are all let go, then run anew. Returns the
+ * unmount.
+ */
+function commit(caught: readonly Effect[], draws = 1): () => void {
+  const perDraw = caught.length / draws;
+  assert.ok(Number.isInteger(perDraw), "the same effects in every draw");
+  const release: (void | (() => void))[] = [];
+  let drawn: readonly Effect[] = [];
+  for (let d = 0; d < draws; d++) {
+    const next = caught.slice(d * perDraw, (d + 1) * perDraw);
+    const changed = next.flatMap((effect, i) => (drawn[i] && effect.deps.every((dep, at) => Object.is(dep, drawn[i]!.deps[at])) ? [] : [i]));
+    for (const i of changed) release[i]?.();
+    for (const i of changed) release[i] = next[i]!.run();
+    drawn = next;
+  }
+  return () => {
+    for (const run of release) run?.();
+  };
+}
+
 /** Mounts what `Form` draws in a room, and gives what holds that room's reload now and the unmount. */
-function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player"; characters?: Record<string, object> } = {}) {
+function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player" | null; characters?: Record<string, object>; draws?: number } = {}) {
   const room = newRoom();
-  room.store.setState({ you: { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {} } } as never);
+  room.store.setState({ you: as.role === null ? null : { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {} } } as never);
   room.store.getInitialState = room.store.getState;
   effects = [];
   renderToStaticMarkup(createElement(RoomProvider, { store: room.store, actions: {} as never, ui: room.ui, children: createElement(RoomScopeProvider, { scope, children: createElement(Form) }) }));
-  const releases = effects.map((effect) => effect.run()).filter((r): r is () => void => typeof r === "function");
-  return {
-    held: (): ReloadHeld | null | undefined => room.store.getState().reloadHeld,
-    unmount: () => {
-      for (const release of releases) release();
-    },
-  };
+  const unmount = commit(effects, as.draws);
+  return { held: (): ReloadHeld | null | undefined => room.store.getState().reloadHeld, unmount };
 }
 
 /** `useUnsavedSince` from a first value, then on the one typed over it. */
@@ -95,7 +113,7 @@ function uploading() {
 function unsavedEncounter() {
   const scope = new RoomScope();
   const { store } = scope.get(keptEncounterSlot);
-  store.setState({ unsaved: true });
+  store.setState({ open: { id: null } as never, unsaved: true });
   store.getInitialState = store.getState;
   return scope;
 }
@@ -153,6 +171,27 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft("", "a"), opener: null }), { role: "player" }), null);
   });
 
+  test("an encounter left unsaved holds nothing while Encounters is hidden in Features and is there again after, and one a DM made a player left is let go", () => {
+    const scope = unsavedEncounter();
+    const Hold = () => createElement(EncounterHold);
+    const open = () => scope.get(keptEncounterSlot).store.getState().open;
+    setModuleShown("encounters", "dm", false);
+    try {
+      assert.equal(mount(Hold, scope).held() ?? null, null);
+      assert.ok(open(), "kept for when the part shows again");
+    } finally {
+      setModuleShown("encounters", "dm", true);
+    }
+    assert.deepEqual(mount(Hold, scope).held(), { until: "save or discard your encounter" });
+    let following = true;
+    scope.get(keptEncounterSlot).stop = () => (following = false);
+    assert.equal(mount(Hold, scope, { role: null }).held() ?? null, null);
+    assert.ok(open(), "the room has yet to say who this is");
+    assert.equal(mount(Hold, scope, { role: "player" }).held() ?? null, null);
+    assert.equal(open(), null);
+    assert.equal(following, false, "and it follows the room no more");
+  });
+
   test("of several, the one that names itself is told, then something typed, then an upload", () => {
     const { ui, store } = newRoom();
     const held = () => store.getState().reloadHeld;
@@ -193,17 +232,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     };
     effects = [];
     renderToStaticMarkup(createElement(RoomProvider, { store, actions: {} as never, ui, children: createElement(Form) }));
-    const perDraw = effects.length / draws.length;
-    const release: (void | (() => void))[] = [];
-    let drawn: readonly Effect[] = [];
-    // As React commits a draw: every changed effect is let go, then each runs anew.
-    const commit = (next: readonly Effect[]) => {
-      const changed = next.flatMap((effect, i) => (drawn[i] && effect.deps.every((dep, d) => Object.is(dep, drawn[i]!.deps[d])) ? [] : [i]));
-      for (const i of changed) release[i]?.();
-      for (const i of changed) release[i] = next[i]!.run();
-      drawn = next;
-    };
-    for (let i = 0; i < draws.length; i++) commit(effects.slice(i * perDraw, (i + 1) * perDraw));
+    commit(effects, draws.length);
     assert.deepEqual(reported, ["upload", "typed", { until: "show or cancel your handout" }, null]);
   });
 
