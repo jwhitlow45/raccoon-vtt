@@ -35,7 +35,7 @@ import { fitTabs, GROUP_GAP, headerNamesOpen, keptOrder, moreLook, TAB_GAP, TAB_
  * each one's.
  */
 
-/** Tabs and More: the 44 px tab, with 6 px side padding so Token, Initiative, Log and More fit 295 px with a wide font (3.4). */
+/** Tabs and More: the 44 px tab, with 6 px side padding so Token, Initiative, Chat and More fit 295 px with a wide font (3.4). */
 const TAB_BOX: CSSProperties = {
   boxSizing: "border-box",
   display: "inline-flex",
@@ -539,7 +539,7 @@ export function SideTabs(props: {
  * One panel's tab: its icon before its name, or over it where the row is
  * too narrow for that (docs/design/design-v1-icons-2.md 3.1). Its name is its
  * title as drawn, never an `aria-label`, so the badge's hidden words stay in
- * it ("Log 2 unread", docs/design/design-v1-panel-tabs.md 3.5), and it needs no
+ * it ("Chat 2 unread", docs/design/design-v1-panel-tabs.md 3.5), and it needs no
  * tooltip. Either way the box is the measured one, so the fit holds what it
  * drew.
  */

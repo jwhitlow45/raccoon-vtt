@@ -18,8 +18,8 @@
  * letters. Below it More is fitted at its widest name, so a font that
  * leaves room never cuts one. Past it a long name goes under its icon at
  * the smaller size, and only where that is too wide as well is it cut with
- * an ellipsis (moreLook), so that Log keeps its place in the row with a
- * wide font such as DejaVu Sans. Set so that Token, Initiative, Log and More fit a 295 px row in
+ * an ellipsis (moreLook), so that Chat keeps its place in the row with a
+ * wide font such as DejaVu Sans. Set so that Token, Initiative, Chat and More fit a 295 px row in
  * Inter, and in the fonts that draw until it loads: macOS's system font,
  * Segoe UI and DejaVu Sans.
  */

@@ -193,7 +193,7 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
   scrollMore: "chevrons-down",
   token: "circle-user-round",
   combat: "swords",
-  log: "scroll-text",
+  log: "message-square",
   journal: "notebook-text",
   areas: "radius",
   dm: "crown",
@@ -528,8 +528,8 @@ const SHAPES: Record<IconName, ReactNode> = {
   combat: <path {...STROKE} d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2" />,
   // The app's own d20 (features/dice/throw/D20Icon.tsx) as a line drawing at half its 48 unit size: its hexagon and the face toward the viewer, without the spokes or the number. A die is a game concept, so not Lucide's dices (docs/design/design-v1-icons.md 1).
   dice: <path {...STROKE} d="M12 1l9.525 5.5v11L12 23l-9.525-5.5v-11zM12 4.5l6.75 11.75H5.25z" />,
-  // Lucide scroll-text: the Log, what happened.
-  log: <path {...STROKE} d="M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />,
+  // Lucide message-square: Chat, what was said and what happened.
+  log: <path {...STROKE} d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   // Lucide notebook-text: the Journal's pages.
   journal: (
     <g {...STROKE}>

@@ -164,7 +164,7 @@ export const CHAT_PANEL = "log";
 /**
  * Every panel, one per line, ordered by use (docs/design/design-v1-layout-hierarchy.md
  * M3): in play the DM and the players look for the token, Initiative, the
- * party and the Log first, so they lead, and the panels for preparing a
+ * party and Chat first, so they lead, and the panels for preparing a
  * session follow. The Token panel stays first and Initiative second, the
  * side panel's default tab.
  */
@@ -178,7 +178,7 @@ export const PANELS: readonly PanelDef[] = [
   // Sound before Time: at 640 px the tab row holds nine tabs, and the ninth is the first of Run the table after Scenes (docs/design/design-v1-sound-layout.md 3.1).
   panel({ id: SOUND_PANEL, title: "Sound", icon: "music", order: 34, group: "table", needsSound: true, guide: "music-and-sound", load: () => import("./sound/panel/SoundPanel.tsx") }),
   panel({ id: TIME_PANEL, title: "Time", icon: "time", order: 36, group: "table", needsClock: true, guide: "time-and-the-calendar", load: () => import("./clock/TimePanel.tsx") }),
-  panel({ id: CHAT_PANEL, title: "Log", icon: "log", order: 16, phoneOrder: 9, group: "play", opensAtEnd: true, keeps: true, load: () => import("../panels/LogPanel.tsx") }),
+  panel({ id: CHAT_PANEL, title: "Chat", icon: "log", order: 16, phoneOrder: 9, group: "play", opensAtEnd: true, keeps: true, load: () => import("../panels/LogPanel.tsx") }),
   panel({ id: "journal", title: "Journal", icon: "journal", order: 18, group: "play", load: () => import("./journal/JournalPanel.tsx") }),
   panel({ id: "characters", title: "Characters", icon: "characters", order: 44, playerOrder: 17, group: "prepare", guide: "characters-and-their-stat-blocks", load: () => import("./tokens/CharactersPanel.tsx") }),
   panel({ id: "monsters", title: "Monsters", icon: "monsters", order: 40, group: "prepare", dmOnly: true, guide: "monsters", load: () => import("./tokens/MonstersPanel.tsx") }),
@@ -680,11 +680,11 @@ export function scrollOf(el: { scrollTop: number; scrollLeft: number; scrollHeig
  *
  * - "done" with nothing to put back: nothing remembered, or a place about
  *   another subject (the Token panel left on another token), so the panel
- *   keeps its own first scroll, its top, or the Log's newest line.
+ *   keeps its own first scroll, its top, or Chat's newest line.
  * - "wait" while a remembered subpage has yet to publish its header.
  * - "set" an offset, and `held` once the content is tall enough to hold
  *   it. Until then the caller tries again as content arrives. At its end,
- *   it is the new end, so whatever arrived meanwhile (a Log line) shows.
+ *   it is the new end, so whatever arrived meanwhile (a line in Chat) shows.
  */
 export type RestoreStep = { kind: "done" } | { kind: "wait" } | { kind: "set"; top: number; left: number; held: boolean };
 

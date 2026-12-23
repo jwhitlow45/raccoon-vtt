@@ -813,7 +813,7 @@ export const WORDS = {
     download: "Download",
     failed: (reason: string) => `The update failed: ${clause(reason)}.`,
     clock: (minutes: number) =>
-      `This computer's clock is ${minutes} minutes off. Set the time automatically, since the Log numbers its lines by this clock.`,
+      `This computer's clock is ${minutes} minutes off. Set the time automatically, since the log numbers its lines by this clock.`,
   },
 
   footer: {

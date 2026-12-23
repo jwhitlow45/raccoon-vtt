@@ -111,7 +111,7 @@ const EXPECT: Record<string, string[]> = {
   "no-backups": ["No backups yet"],
   "unreadable-backup": ["Backups"],
   "starting-none": [WORDS.steps.startServer, "Quit"],
-  clock: ["This computer's clock is 7 minutes off. Set the time automatically, since the Log numbers its lines by this clock."],
+  clock: ["This computer's clock is 7 minutes off. Set the time automatically, since the log numbers its lines by this clock."],
   "long-words": ["RaccoonVTT 0.5.1 is out. Your rooms are backed up before it starts.", "Install and restart", "3 other devices connected"],
   "update-install": ["RaccoonVTT 0.5.1 is out. Your rooms are backed up before it starts.", "Install and restart"],
   "update-download": ["RaccoonVTT 0.5.1 is out. Your rooms are backed up before it starts.", "Download"],

@@ -1,7 +1,7 @@
-// guidepass6: the Log's Export list of evenings, as log-export.webp.
+// guidepass6: Chat's Export list of evenings, as log-export.webp.
 export default async (c: any) => {
   const dm = c.state.dm;
-  await c.harness.openSideTab(dm, "Log");
+  await c.harness.openSideTab(dm, "Chat");
   await dm.waitForTimeout(800);
   const panel = dm.locator('[role="tabpanel"]').first();
   await c.shot(dm, "gp5-log-a");

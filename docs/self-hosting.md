@@ -1687,7 +1687,7 @@ restored, whole.
 RaccoonVTT checks GitHub for a newer release at start and once a day, sending
 only the request and a `RaccoonVTT/X.Y.Z` user agent. The window shows a
 banner when one is out. The same check compares the response's date with the
-computer's clock and warns past 2 minutes, since the Log numbers its lines
+computer's clock and warns past 2 minutes, since the log numbers its lines
 by that clock.
 
 - On Windows and for the AppImage, **Install and restart** downloads the

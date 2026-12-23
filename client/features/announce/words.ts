@@ -17,7 +17,7 @@ export function heightText(name: string, elevation: number): string {
 }
 
 export function moreLinesText(n: number): string {
-  return `And ${n} more in the Log.`;
+  return `And ${n} more in Chat.`;
 }
 
 export function manyMovesText(n: number): string {

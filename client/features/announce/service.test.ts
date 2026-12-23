@@ -45,13 +45,13 @@ describe("the announcer", () => {
     assert.equal(said.length, 3, "a walk that ended where it began was said");
   });
 
-  test("one flush names three lines, then how many more the Log holds, and more than three moves are counted", () => {
+  test("one flush names three lines, then how many more Chat holds, and more than three moves are counted", () => {
     const clock = new FakeClock();
     const a = new Announcer(clock);
     const said = heard(a);
     a.say(["1", "2", "3", "4", "5", "6"].map((id) => line(id)));
     clock.advance(TOGETHER_MS);
-    assert.deepEqual(said, ["Line 1. Line 2. Line 3. And 3 more in the Log."]);
+    assert.deepEqual(said, ["Line 1. Line 2. Line 3. And 3 more in Chat."]);
     a.baseline(new Map());
     a.say(["a", "b", "c", "d", "e"].map((t, i) => move(t, "A1", i)));
     clock.advance(SETTLE_MS + TOGETHER_MS);

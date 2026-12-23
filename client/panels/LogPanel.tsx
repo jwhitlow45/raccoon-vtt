@@ -346,10 +346,10 @@ export default function LogPanel(props: PanelProps) {
             Export
           </Button>
           {/* A filter of what shows, so a checkbox rather than a switch (docs/design/design-v1-visual.md 3.7). */}
-          <Checkbox label="Chat only" search="log.chat-only" checked={chatOnly} onChange={setChatOnly} />
+          <Checkbox label="Messages only" search="log.chat-only" checked={chatOnly} onChange={setChatOnly} />
         </div>
       </div>
-      {entries.length === 0 ? <Empty>No messages yet. Chat, whispers and what happens at the table show here.</Empty> : null}
+      {entries.length === 0 ? <Empty>No messages yet. Messages, whispers and the log of what happens at the table show here.</Empty> : null}
       <ol ref={listRef} aria-label={apart ? "Log history" : "Log"} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
         {entries.map(({ entry, times }) => (
           <EntryRow key={entry.id} entry={entry} times={times} names={names} me={me} dm={dm} canUndo={dm && undoable(entry)} />

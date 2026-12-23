@@ -15,7 +15,7 @@ import { againInput, againNames, recentRolls } from "./logic.ts";
  * Recent rolls as a fold of the Dice panel (docs/design/design-v1-dice-pass.md 6.1
  * to 6.5 and 7.6): one fold for the device, its newest roll as the folded
  * line, rows evened to a touch target's height with their first line on
- * Again's middle, and the Log's link on the column's edge.
+ * Again's middle, and the link to Chat on the column's edge.
  */
 
 const { createElement } = await import("react");
@@ -139,16 +139,16 @@ describe("Recent rolls folds as a group (6.1 to 6.3)", () => {
     assert.match(markup, new RegExp(`<span id="${fold[1]}"[^>]*>Recent rolls</span>`), "named by the group's name alone");
     assert.equal([...markup.matchAll(/data-roll-row=/g)].length, 2);
     assert.doesNotMatch(markup, /Thorn 20 Longsword/, "an open group shows no summary");
-    assert.match(markup, /Older rolls are in the Log/);
+    assert.match(markup, /Older rolls are in Chat/);
   });
 
-  test("folded: no rows and no Log link drawn, and the newest roll as the fold's description", () => {
+  test("folded: no rows and no link to Chat drawn, and the newest roll as the fold's description", () => {
     const markup = render(log(), { folded: true });
     const fold = /<button type="button" data-group-fold=""[^>]*aria-describedby="([^"]+)" aria-expanded="false"/.exec(markup);
     assert.ok(fold, "the fold's disclosure, folded, described by its summary");
     assert.match(markup, new RegExp(`<span id="${fold[1]}"[^>]*>Thorn 20 Longsword</span>`));
     assert.doesNotMatch(markup, /data-roll-row=/);
-    assert.doesNotMatch(markup, /Older rolls are in the Log/);
+    assert.doesNotMatch(markup, /Older rolls are in Chat/);
   });
 
   test("with no rolls the empty line shows, and folded there is no description", () => {
@@ -223,9 +223,9 @@ describe("Recent rolls' rows (7.6)", () => {
     assert.match(markup, new RegExp(`<div style="display:grid;align-content:center;min-height:${theme.touch}px">Bree rolled in secret.</div>`));
   });
 
-  test("Older rolls are in the Log stands out by a quiet button's padding and border, so its words start on the column's edge", () => {
+  test("Older rolls are in Chat stands out by a quiet button's padding and border, so its words start on the column's edge", () => {
     const markup = render([]);
-    assert.match(markup, new RegExp(`margin-inline-start:-${theme.space(3) + theme.line.border}px">Older rolls are in the Log`));
+    assert.match(markup, new RegExp(`margin-inline-start:-${theme.space(3) + theme.line.border}px">Older rolls are in Chat`));
   });
 });
 

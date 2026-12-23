@@ -565,7 +565,7 @@ export const CORE_PARTS: readonly { line: string; names: readonly string[] }[] =
     names: ["Dice", "Roll requests", "Group saves", "Initiative", "Turns", "Turn cards", "Death saves", "Concentration", "Rests"],
   },
   { line: "Characters and Monsters panels, the party bar, Library, Scenes and the DM panel (less its Table display section).", names: ["Characters", "Monsters", "Party bar", "Library", "DM panel"] },
-  { line: "The Log, chat, whispers and handouts: the Log is where every hidden part still reports.", names: ["Log", "Chat", "Whispers", "Handouts"] },
+  { line: "Chat, whispers and handouts: Chat is where every hidden part still reports.", names: ["Chat", "Log", "Whispers", "Handouts"] },
   {
     line: "Joining, Members, kicking, DM devices and the player link, the X-card with Pause the game and Stop the sound, blackouts and View as a player.",
     names: ["Joining", "Members", "DM devices", "Player link", "X-card", "Blackouts", "View as a player"],

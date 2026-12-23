@@ -353,7 +353,7 @@
   "Time, Sound, Initiative, Log, Members / the Log / dm": {
     "button \"Show older\"": "core",
     "button \"Export\"": "core",
-    "input[checkbox] \"Chat only\"": "core",
+    "input[checkbox] \"Messages only\"": "core",
     "select \"Send to\" @log.send-to": "core",
     "input[text] \"Message\" @log.message": "core",
     "button \"Send\"": "core"
@@ -361,7 +361,7 @@
   "Time, Sound, Initiative, Log, Members / the Log / player": {
     "button \"Show older\"": "core",
     "button \"Export\"": "core",
-    "input[checkbox] \"Chat only\"": "core",
+    "input[checkbox] \"Messages only\"": "core",
     "select \"Send to\" @log.send-to": "core",
     "input[text] \"Message\" @log.message": "core",
     "button \"Send\"": "core"
@@ -1826,7 +1826,7 @@
     "button \"Dis, Disadvantage\" @dice.next.dis": "core",
     "button \"Secret, Hide from players\" @dice.next.secret": "core",
     "button \"Recent rolls\"": "core",
-    "button \"Older rolls are in the Log\"": "core"
+    "button \"Older rolls are in Chat\"": "core"
   },
   "Dice / the Dice panel / player": {
     "input[text] \"Dice formula\" @dice.formula": "core",
@@ -1859,7 +1859,7 @@
     "button \"CHA +0, Charisma check\"": "core",
     "button \"Skills\"": "core",
     "button \"Recent rolls\"": "core",
-    "button \"Older rolls are in the Log\"": "core"
+    "button \"Older rolls are in Chat\"": "core"
   },
   "Journal / a page in the editor, a clock running / dm": {
     "button \"Close Edit Town map\"": "core",
@@ -1945,7 +1945,7 @@
     "input[checkbox] \"Token\"": "core",
     "input[checkbox] \"Initiative\"": "core",
     "input[checkbox] \"Dice\"": "core",
-    "input[checkbox] \"Log\"": "core",
+    "input[checkbox] \"Chat\"": "core",
     "input[checkbox] \"Journal\"": "journal",
     "input[checkbox] \"Areas\"": "areas",
     "input[checkbox] \"DM\"": "core",
@@ -2009,7 +2009,7 @@
     "input[checkbox] \"Token\"": "core",
     "input[checkbox] \"Initiative\"": "core",
     "input[checkbox] \"Dice\"": "core",
-    "input[checkbox] \"Log\"": "core",
+    "input[checkbox] \"Chat\"": "core",
     "input[checkbox] \"Journal\"": "journal",
     "input[checkbox] \"Areas\"": "areas",
     "input[checkbox] \"Sound\"": "sound",

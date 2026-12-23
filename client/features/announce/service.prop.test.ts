@@ -68,7 +68,7 @@ test("the announcer's invariants hold over random play", () => {
     dev.moment();
     written += owed.length;
     const heals = dev.room.join(" ").split(" healed ").length - 1;
-    const counted = [...dev.room.join(" ").matchAll(/And (\d+) more in the Log\./g)].reduce((n, m) => n + Number(m[1]), 0);
+    const counted = [...dev.room.join(" ").matchAll(/And (\d+) more in Chat\./g)].reduce((n, m) => n + Number(m[1]), 0);
     assert.ok(heals <= written, `seed ${seed}: ONCE broke, ${heals} said of ${written}`);
     assert.equal(heals + counted, written, `seed ${seed}: ONCE broke, a line was lost`);
   }

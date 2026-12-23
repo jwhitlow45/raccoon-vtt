@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 
 /*
  * A tab that drew its icon alone first took its panel's title as its
- * `aria-label`, which replaced the badge's hidden words: "Log 2 unread" was
- * read as "Log" (ICONS2-ASTRA-03). A tab's name is its drawn title and then
+ * `aria-label`, which replaced the badge's hidden words: "Chat 2 unread" was
+ * read as "Chat" (ICONS2-ASTRA-03). A tab's name is its drawn title and then
  * the badge, whether the title stands beside its icon or under it.
  */
 
@@ -52,8 +52,8 @@ describe("a panel's tab, its icon over its name", () => {
   test("keeps the badge's unread count in its name, as the tab with its name beside the icon does", () => {
     const over = tab("log", true, 2);
     assert.doesNotMatch(over, /aria-label=/, "no label that would replace the badge's words");
-    assert.equal(spokenName(over), "Log 2 unread");
-    assert.equal(spokenName(tab("log", false, 2)), "Log 2 unread");
+    assert.equal(spokenName(over), "Chat 2 unread");
+    assert.equal(spokenName(tab("log", false, 2)), "Chat 2 unread");
   });
 
   test("keeps a badge's own label in its name", () => {

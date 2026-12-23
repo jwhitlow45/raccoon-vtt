@@ -650,13 +650,13 @@ function RoomPage() {
   useLayoutEffect(() => {
     if (!wide) ui.fitSplit(false);
   }, [wide, ui]);
-  // New chat and whispers mark the Log's button while it is not on screen.
+  // New messages and whispers mark Chat's button while it is not on screen.
   const unread = useLogUnread(wide ? sideShows("log") : sheet?.id === "log");
   // Others' rolls as toasts while the Dice panel is not on screen (docs/design/design-v1-dice.md 8.5), first in every screen this page draws, so its memory of the log lasts through them.
   const rollToasts = <RollToasts diceShown={wide ? sideShows("dice") : sheet?.id === "dice"} />;
   /** Whether a panel is on screen: in either pane of the side panel, or as the phone's sheet. */
   const onScreen = wide ? sideShows : (id: string) => sheet?.id === id;
-  // Clock lines as toasts while neither the Log nor Time is on screen (pages/timeSound.ts).
+  // Clock lines as toasts while neither Chat nor Time is on screen (pages/timeSound.ts).
   useClockToasts(clockLinesShown(onScreen));
   const journalUnread = useJournalUnread();
   // A PDF upload waiting on the DM badges the DM panel, and on a phone the Panels button too (docs/design/design-v1-pdf-handouts.md 4.1.1).

@@ -16,31 +16,31 @@ import { fitTabs, headerNamesOpen, keptOrder, MORE_CAP, moreLook, moreReserve, r
 type Font = { tab: Record<string, number>; more: Record<string, number> };
 
 const MACOS: Font = {
-  tab: { Token: 54.2, Initiative: 71.9, Dice: 44, Log: 44, Journal: 64.6, Areas: 53, DM: 44, Scenes: 63.3, Monsters: 77.3, Encounters: 90.6, Characters: 88.7, Outliner: 68.3, Library: 61.8, Menu: 51.4 },
-  more: { Token: 72.2, Initiative: 89.9, Dice: 62, Log: 56.8, Journal: 82.6, Areas: 71, DM: 54.6, Scenes: 81.3, Monsters: 95.3, Encounters: 108.6, Characters: 106.7, Outliner: 86.3, Library: 79.8, Menu: 69.4, More: 66.4 },
+  tab: { Token: 54.2, Initiative: 71.9, Dice: 44, Chat: 45.9, Journal: 64.6, Areas: 53, DM: 44, Scenes: 63.3, Monsters: 77.3, Encounters: 90.6, Characters: 88.7, Outliner: 68.3, Library: 61.8, Menu: 51.4 },
+  more: { Token: 72.2, Initiative: 89.9, Dice: 62, Chat: 63.9, Journal: 82.6, Areas: 71, DM: 54.6, Scenes: 81.3, Monsters: 95.3, Encounters: 108.6, Characters: 106.7, Outliner: 86.3, Library: 79.8, Menu: 69.4, More: 66.4 },
 };
 const SEGOE: Font = {
-  tab: { Token: 53.7, Initiative: 70.4, Dice: 44, Log: 44, Journal: 61.4, Areas: 49.9, DM: 44, Scenes: 57.7, Monsters: 74.1, Encounters: 85.4, Characters: 81.9, Outliner: 66.8, Library: 58.6, Menu: 51.2 },
-  more: { Token: 71.7, Initiative: 88.4, Dice: 60.1, Log: 55.9, Journal: 79.4, Areas: 67.9, DM: 55.3, Scenes: 75.7, Monsters: 92.1, Encounters: 103.4, Characters: 99.9, Outliner: 84.8, Library: 76.6, Menu: 69.2, More: 66.4 },
+  tab: { Token: 53.7, Initiative: 70.4, Dice: 44, Chat: 44, Journal: 61.4, Areas: 49.9, DM: 44, Scenes: 57.7, Monsters: 74.1, Encounters: 85.4, Characters: 81.9, Outliner: 66.8, Library: 58.6, Menu: 51.2 },
+  more: { Token: 71.7, Initiative: 88.4, Dice: 60.1, Chat: 61.6, Journal: 79.4, Areas: 67.9, DM: 55.3, Scenes: 75.7, Monsters: 92.1, Encounters: 103.4, Characters: 99.9, Outliner: 84.8, Library: 76.6, Menu: 69.2, More: 66.4 },
 };
 const DEJAVU: Font = {
-  tab: { Token: 59.7, Initiative: 85, Dice: 48.2, Log: 44, Journal: 69.9, Areas: 59, DM: 44, Scenes: 69.7, Monsters: 87.3, Encounters: 102.8, Characters: 99.8, Outliner: 78.5, Library: 70.1, Menu: 57.4 },
-  more: { Token: 77.7, Initiative: 103, Dice: 66.2, Log: 60.6, Journal: 87.9, Areas: 77, DM: 57.6, Scenes: 87.7, Monsters: 105.3, Encounters: 120.8, Characters: 117.8, Outliner: 96.5, Library: 88.1, Menu: 75.4, More: 72 },
+  tab: { Token: 59.7, Initiative: 85, Dice: 48.2, Chat: 50.4, Journal: 69.9, Areas: 59, DM: 44, Scenes: 69.7, Monsters: 87.3, Encounters: 102.8, Characters: 99.8, Outliner: 78.5, Library: 70.1, Menu: 57.4 },
+  more: { Token: 77.7, Initiative: 103, Dice: 66.2, Chat: 68.4, Journal: 87.9, Areas: 77, DM: 57.6, Scenes: 87.7, Monsters: 105.3, Encounters: 120.8, Characters: 117.8, Outliner: 96.5, Library: 88.1, Menu: 75.4, More: 72 },
 };
 const INTER: Font = {
-  tab: { Token: 55.2, Initiative: 71.6, Dice: 44.2, Log: 44, Journal: 65.2, Areas: 53.6, DM: 44, Scenes: 64.1, Monsters: 78, Encounters: 91.2, Characters: 88.9, Outliner: 68, Library: 61.8, Menu: 52.3 },
-  more: { Token: 73.2, Initiative: 89.6, Dice: 62.2, Log: 57.2, Journal: 83.2, Areas: 71.6, DM: 55, Scenes: 82.1, Monsters: 96, Encounters: 109.2, Characters: 106.9, Outliner: 86, Library: 79.8, Menu: 70.3, More: 67 },
+  tab: { Token: 55.2, Initiative: 71.6, Dice: 44.2, Chat: 45.9, Journal: 65.2, Areas: 53.6, DM: 44, Scenes: 64.1, Monsters: 78, Encounters: 91.2, Characters: 88.9, Outliner: 68, Library: 61.8, Menu: 52.3 },
+  more: { Token: 73.2, Initiative: 89.6, Dice: 62.2, Chat: 63.9, Journal: 83.2, Areas: 71.6, DM: 55, Scenes: 82.1, Monsters: 96, Encounters: 109.2, Characters: 106.9, Outliner: 86, Library: 79.8, Menu: 70.3, More: 67 },
 };
 /** DejaVu Sans with today's 8 px padding, which 3.4 replaces. */
 const DEJAVU_8: Font = {
-  tab: { Token: 63.7, Initiative: 89, Log: 46.6, Journal: 73.9, Areas: 63, DM: 44, Scenes: 73.7, Monsters: 91.3, Encounters: 106.8, Characters: 103.8, Outliner: 82.5, Library: 74.1, Menu: 61.4 },
-  more: { Token: 81.7, Initiative: 107, Log: 64.6, Journal: 91.9, Areas: 81, DM: 61.6, Scenes: 91.7, Monsters: 109.3, Encounters: 124.8, Characters: 121.8, Outliner: 100.5, Library: 92.1, Menu: 79.4, More: 76 },
+  tab: { Token: 63.7, Initiative: 89, Chat: 54.4, Journal: 73.9, Areas: 63, DM: 44, Scenes: 73.7, Monsters: 91.3, Encounters: 106.8, Characters: 103.8, Outliner: 82.5, Library: 74.1, Menu: 61.4 },
+  more: { Token: 81.7, Initiative: 107, Chat: 72.4, Journal: 91.9, Areas: 81, DM: 61.6, Scenes: 91.7, Monsters: 109.3, Encounters: 124.8, Characters: 121.8, Outliner: 100.5, Library: 92.1, Menu: 79.4, More: 76 },
 };
 
 const DM = [
   ["Token", "play"],
   ["Initiative", "play"],
-  ["Log", "play"],
+  ["Chat", "play"],
   ["Journal", "play"],
   ["Areas", "play"],
   ["DM", "play"],
@@ -139,12 +139,12 @@ describe("the measured fonts (3.2)", () => {
     return panels.flatMap(([t], i) => (moreLook(fit, w, i) === "beside" || i < fit.count ? [] : [t]));
   };
 
-  test("at 295 every font holds Token, Initiative and Log, for the DM and for players", () => {
+  test("at 295 every font holds Token, Initiative and Chat, for the DM and for players", () => {
     for (const [font, room] of [
-      [INTER, 118.2],
-      [MACOS, 118.9],
+      [INTER, 116.3],
+      [MACOS, 117],
       [SEGOE, 120.9],
-      [DEJAVU, 100.3],
+      [DEJAVU, 93.9],
     ] as const) {
       for (const panels of [DM, PLAYER]) {
         const fit = fitTabs(widths(font, panels, 295))!;
@@ -154,8 +154,8 @@ describe("the measured fonts (3.2)", () => {
     }
   });
 
-  test("DejaVu Sans has no room beside the icon for exactly Monsters, Encounters and Characters, and the other three have it for every name", () => {
-    assert.deepEqual(cutAt(DEJAVU, DM, 295), ["Monsters", "Encounters", "Characters"]);
+  test("DejaVu Sans has no room beside the icon for exactly Monsters, Encounters, Characters and Outliner, and the other three have it for every name", () => {
+    assert.deepEqual(cutAt(DEJAVU, DM, 295), ["Monsters", "Encounters", "Characters", "Outliner"]);
     assert.deepEqual(cutAt(DEJAVU, PLAYER, 295), ["Characters"], "a player's More holds only Characters of these");
     assert.deepEqual(cutAt(MACOS, DM, 295), []);
     assert.deepEqual(cutAt(SEGOE, DM, 295), []);
@@ -226,14 +226,14 @@ describe("each panel's icon in the row (docs/design/design-v1-icons-2.md 3.1)", 
     }
   });
 
-  test("a tab with its icon over its name is as wide as drawn and never under its 44 px target, and a 295 px row then holds Token, Initiative, Dice and Log where names beside held three, but for DejaVu Sans, whose Log joins at 300", () => {
+  test("a tab with its icon over its name is as wide as drawn and never under its 44 px target, and a 295 px row then holds Token, Initiative, Dice and Chat where names beside held three, but for DejaVu Sans, whose Chat joins at 300", () => {
     for (const font of [INTER, MACOS, SEGOE, DEJAVU]) {
       for (const panels of [DM_NOW, PLAYER_NOW]) {
         const w = widths(font, panels, 295);
         const drawn = widthsFor("stacked", named(w));
         assert.deepEqual(drawn.tabs.map((t) => t.rest), w.tabs.map((t) => Math.max(TAB_MIN, t.stacked)));
         assert.ok(drawn.tabs[1]!.rest > TAB_MIN, "Initiative is wider than the least");
-        assert.deepEqual(panels.slice(0, fitTabs({ ...drawn, room: font === DEJAVU ? 300 : 295 })!.count).map(([t]) => t), ["Token", "Initiative", "Dice", "Log"]);
+        assert.deepEqual(panels.slice(0, fitTabs({ ...drawn, room: font === DEJAVU ? 300 : 295 })!.count).map(([t]) => t), ["Token", "Initiative", "Dice", "Chat"]);
         assert.equal(fitTabs(w)!.count, 3, "the names alone");
         assert.ok(fitTabs(drawn)!.count >= 3, "never fewer than the names");
       }
@@ -309,17 +309,17 @@ describe("the panels a device keeps out of the row (docs/design/design-v1-qol.md
     }
   });
 
-  test("with Log, Journal and Areas left out, DM is the fourth tab of the 360 px side panel's row, and More holds them", () => {
+  test("with Chat, Journal and Areas left out, DM is the fourth tab of the 360 px side panel's row, and More holds them", () => {
     for (const font of [INTER, MACOS, SEGOE, DEJAVU]) {
       // DejaVu Sans, the widest font, needs 11 px more for a fourth tab.
-      const { ordered, w } = leaving(font, DM_NOW, ["Log", "Journal", "Areas"], font === DEJAVU ? 306 : 295);
+      const { ordered, w } = leaving(font, DM_NOW, ["Chat", "Journal", "Areas"], font === DEJAVU ? 306 : 295);
       assert.deepEqual(drawnRow(ordered, w), ["Token", "Initiative", "Dice", "DM"]);
     }
     // The same ticks at 640 px keep the registry's order among the kept panels, and nothing left out joins the row.
-    const { ordered, w } = leaving(INTER, DM_NOW, ["Log", "Journal", "Areas"], 640);
+    const { ordered, w } = leaving(INTER, DM_NOW, ["Chat", "Journal", "Areas"], 640);
     const row = drawnRow(ordered, w);
     assert.deepEqual(row.slice(0, 5), ["Token", "Initiative", "Dice", "DM", "Scenes"]);
-    assert.ok(!row.some((t) => ["Log", "Journal", "Areas"].includes(t)));
+    assert.ok(!row.some((t) => ["Chat", "Journal", "Areas"].includes(t)));
   });
 
   test("a panel left out keeps More in the row even where every kept panel fits, and More's room counts its name", () => {

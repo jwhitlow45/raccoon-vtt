@@ -147,7 +147,7 @@ const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 
 /** A row with no Again keeps a touch target's height, its words in its middle while they take one line. */
 const FLOOR: CSSProperties = { display: "grid", alignContent: "center", minHeight: theme.touch };
 
-/** A quiet button's side padding and its border, which "Older rolls are in the Log" stands outside the column by, so its words start on the column's edge (7.6). */
+/** A quiet button's side padding and its border, which "Older rolls are in Chat" stands outside the column by, so its words start on the column's edge (7.6). */
 const QUIET_INSET = theme.space(3) + theme.line.border;
 
 /**
@@ -349,7 +349,7 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
         )}
         <div>
           <Button size="sm" variant="quiet" onClick={() => ui.openPanel("log", here ? { from: here } : undefined)} style={{ marginInlineStart: -QUIET_INSET }}>
-            Older rolls are in the Log
+            Older rolls are in Chat
           </Button>
         </div>
       </Group>

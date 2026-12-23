@@ -13,7 +13,7 @@ const log: LogEntry[] = [
 ];
 const members = { dm: { id: "dm", name: "Dana" } as Member };
 
-describe("unread messages in the Log", () => {
+describe("unread messages in Chat", () => {
   test("count chat and whispers from others since the last one seen, never events or your own", () => {
     assert.equal(unreadCount(log, null, "pia"), 3);
     assert.equal(unreadCount(log, "11:0", "pia"), 2);

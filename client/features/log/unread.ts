@@ -4,7 +4,7 @@ import { cutText } from "#shared/storable.ts";
 import { personName } from "./format.ts";
 
 /**
- * What the Log says while it is closed (features section 16): a count of
+ * What Chat says while it is closed (features section 16): a count of
  * messages from others on its button, and a toast for a whisper to you,
  * which someone expects an answer to. Events (moves, turns, damage) count
  * for neither: the map and the strip already show them.

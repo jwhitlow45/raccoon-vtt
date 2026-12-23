@@ -65,7 +65,7 @@ export const TOGETHER_MS = 50;
  * that has gone, or a hit its Log no longer shows. A toast's own time.
  */
 export const KEPT_MS = 5_000;
-/** The most HP or life lines one utterance names before "And 4 more in the Log." */
+/** The most HP or life lines one utterance names before "And 4 more in Chat." */
 export const MAX_LINES = 3;
 /** The most moves one utterance names before "5 tokens moved." */
 export const MAX_MOVES = 3;

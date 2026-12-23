@@ -11,7 +11,7 @@ import { latestLogId, newWhispersTo, unreadCount, whisperToastText } from "./unr
 
 const EMPTY_LOG: LogEntry[] = [];
 
-/** The last entry this member saw in the Log on this device, so a reload keeps what is unread. */
+/** The last entry this member saw in Chat on this device, so a reload keeps what is unread. */
 function seenKey(roomId: string, memberId: string): string {
   return `rvtt.logSeen.${roomId}.${memberId}`;
 }
@@ -34,12 +34,12 @@ function writeSeen(key: string, id: string | null): void {
 }
 
 /**
- * The Log's unread count for the Room page's buttons, and a toast for each
- * whisper to this member that arrives while the Log is not showing
+ * Chat's unread count for the Room page's buttons, and a toast for each
+ * whisper to this member that arrives while Chat is not showing
  * (unread.ts), with Reply for an answer to whoever sent it, and to nobody
  * else. "View as a player" sends nothing, so there it has none.
- * `logVisible` is whether the Log is on screen now: a phone's Log sheet, or
- * the side panel's Log tab.
+ * `logVisible` is whether Chat is on screen now: a phone's Chat sheet, or
+ * the side panel's Chat tab.
  */
 export function useLogUnread(logVisible: boolean): number {
   const log = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
@@ -70,7 +70,7 @@ export function useLogUnread(logVisible: boolean): number {
     writeSeen(key, latest);
   }, [logVisible, key, seen, latest]);
 
-  // Only a new log toasts, never the Log closing or a member's rename, so
+  // Only a new log toasts, never Chat closing or a member's rename, so
   // the rest is read through a ref.
   const now = useRef({ me, logVisible, members, ui, slot, preview });
   now.current = { me, logVisible, members, ui, slot, preview };

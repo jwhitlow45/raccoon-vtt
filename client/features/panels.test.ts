@@ -8,19 +8,19 @@ describe("the panels' order and groups (docs/design/design-v1-layout-hierarchy.m
   const groups = (role: "dm" | "player", wide: boolean) => panelsFor(role, wide).map((p) => p.group);
 
   test("a DM's phone: the in-play panels first, then those that run the table, then those for preparing, then Menu", () => {
-    assert.deepEqual(titles("dm", false), ["Log", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
+    assert.deepEqual(titles("dm", false), ["Chat", "Token", "Initiative", "Party", "Dice", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
     assert.deepEqual(groups("dm", false), ["play", "play", "play", "play", "play", "play", "play", "table", "table", "table", "table", "prepare", "prepare", "prepare", "prepare", "prepare", "room"]);
   });
 
   test("a DM's side panel has no Party tab: the party bar sits atop it", () => {
-    assert.deepEqual(titles("dm", true), ["Token", "Initiative", "Dice", "Log", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
+    assert.deepEqual(titles("dm", true), ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas", "DM", "Scenes", "Sound", "Time", "Monsters", "Encounters", "Characters", "Outliner", "Library", "Menu"]);
   });
 
   // The panel of messages has a button of its own on a phone's toolbar where one fits, so where none does its tile leads the list, for both roles.
-  const first = (list: string[]) => ["Log", ...list.filter((title) => title !== "Log")];
+  const first = (list: string[]) => ["Chat", ...list.filter((title) => title !== "Chat")];
 
   test("a player's panels, the same on a phone and wide but for the messages, which lead a phone's list", () => {
-    const player = ["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
+    const player = ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
     assert.deepEqual(titles("player", false), first(player));
     assert.deepEqual(titles("player", true), player);
     assert.deepEqual(groups("player", false), ["play", "play", "play", "play", "prepare", "play", "play", "prepare", "prepare", "room"]);
@@ -28,7 +28,7 @@ describe("the panels' order and groups (docs/design/design-v1-layout-hierarchy.m
 
   // docs/design/design-v1-sound-layout.md 3.1 and 3.2: Sound before Time, each with its own rule for a player.
   test("Sound and Time are panels again, each a player's only while Room says its reason holds, and the DM's always", () => {
-    const wideList = ["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
+    const wideList = ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"];
     const sound = PANELS.find((p) => p.id === SOUND_PANEL)!;
     const time = PANELS.find((p) => p.id === TIME_PANEL)!;
     assert.deepEqual([SOUND_PANEL, TIME_PANEL], ["sound", "time"]);
@@ -39,9 +39,9 @@ describe("the panels' order and groups (docs/design/design-v1-layout-hierarchy.m
       const player = listed(wideList);
       assert.deepEqual(titles("player", wide), player);
       assert.deepEqual(panelsFor("player", wide, { clock: false, sound: false }).map((p) => p.title), player);
-      assert.deepEqual(panelsFor("player", wide, { clock: true }).map((p) => p.title), listed(["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Time", "Outliner", "Library", "Menu"]), "the clock alone lists Time, not Sound");
-      assert.deepEqual(panelsFor("player", wide, { sound: true }).map((p) => p.title), listed(["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Sound", "Outliner", "Library", "Menu"]), "sound alone lists Sound, not Time");
-      assert.deepEqual(panelsFor("player", wide, { clock: true, sound: true }).map((p) => p.title), listed(["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Menu"]));
+      assert.deepEqual(panelsFor("player", wide, { clock: true }).map((p) => p.title), listed(["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Time", "Outliner", "Library", "Menu"]), "the clock alone lists Time, not Sound");
+      assert.deepEqual(panelsFor("player", wide, { sound: true }).map((p) => p.title), listed(["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Sound", "Outliner", "Library", "Menu"]), "sound alone lists Sound, not Time");
+      assert.deepEqual(panelsFor("player", wide, { clock: true, sound: true }).map((p) => p.title), listed(["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Menu"]));
       for (const p of [sound, time]) {
         assert.equal(panelOffered(p, "player", wide), false);
         assert.equal(panelOffered(p, "dm", wide), true);
@@ -78,17 +78,17 @@ describe("the groups a tab row's gaps follow", () => {
   test("a player's ungrouped row keeps Sound, Time and Characters in In play's gaps", () => {
     const player = panelsFor("player", true, { clock: true, sound: true });
     assert.deepEqual(player.map((p) => [p.title, tabGroup(p, false)]), [
-      ["Token", "play"], ["Initiative", "play"], ["Dice", "play"], ["Log", "play"], ["Characters", "play"], ["Journal", "play"], ["Areas", "play"],
+      ["Token", "play"], ["Initiative", "play"], ["Dice", "play"], ["Chat", "play"], ["Characters", "play"], ["Journal", "play"], ["Areas", "play"],
       ["Sound", "play"], ["Time", "play"], ["Outliner", "prepare"], ["Library", "prepare"], ["Menu", "room"],
     ]);
   });
 
   // docs/design/design-v1-panel-tabs.md 4.1: a DM prepares characters, so theirs keep Prepare's place and gaps.
-  test("Characters follows the Log for a player alone, and stays with Prepare for a DM", () => {
+  test("Characters follows Chat for a player alone, and stays with Prepare for a DM", () => {
     const characters = PANELS.find((p) => p.id === "characters")!;
     assert.deepEqual([characters.order, characters.playerOrder, characters.group], [44, 17, "prepare"]);
     assert.equal(tabGroup(characters, true), "prepare");
-    assert.equal(titleAfter("player", "Log"), "Characters");
+    assert.equal(titleAfter("player", "Chat"), "Characters");
     assert.equal(titleAfter("dm", "Encounters"), "Characters");
     assert.deepEqual(PANELS.filter((p) => p.playerOrder !== undefined).map((p) => p.id), ["characters"]);
   });
@@ -104,7 +104,7 @@ describe("the panels in sections", () => {
 
   test("a DM's whole phone list: In play, Run the table and Prepare over their panels, and Menu after a line", () => {
     assert.deepEqual(shape(panelSections(panelsFor("dm", false), true)), [
-      ["In play", ["Log", "Token", "Initiative", "Party", "Dice", "Journal", "Areas"]],
+      ["In play", ["Chat", "Token", "Initiative", "Party", "Dice", "Journal", "Areas"]],
       ["Run the table", ["DM", "Scenes", "Sound", "Time"]],
       ["Prepare", ["Monsters", "Encounters", "Characters", "Outliner", "Library"]],
       ["---", ["Menu"]],
@@ -113,13 +113,13 @@ describe("the panels in sections", () => {
 
   test("a player never sees Run the table: Sound and Time stay after Areas, before Outliner, with no labels", () => {
     const list = panelsFor("player", false, { clock: true, sound: true });
-    assert.deepEqual(list.map((p) => p.title), ["Log", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Menu"]);
+    assert.deepEqual(list.map((p) => p.title), ["Chat", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Menu"]);
     assert.deepEqual(shape(panelSections(list, false)), [["", list.map((p) => p.title)]]);
     assert.ok(list.every((p) => p.group !== "table" || p.id === "sound" || p.id === "time"), "only Sound and Time reach a player from the table group");
   });
 
   test("a player's list has no labels and no line", () => {
-    assert.deepEqual(shape(panelSections(panelsFor("player", false), false)), [["", ["Log", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]]]);
+    assert.deepEqual(shape(panelSections(panelsFor("player", false), false)), [["", ["Chat", "Token", "Initiative", "Dice", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]]]);
     assert.deepEqual(panelSections([], false), []);
   });
 
@@ -140,24 +140,24 @@ describe("the panels in sections", () => {
       assert.equal(sections.at(-1)?.line, true, "Menu is last, after a line");
     }
     assert.deepEqual(shape(panelSections(dm.slice(3), true)), [
-      ["In play", ["Log", "Journal", "Areas"]],
+      ["In play", ["Chat", "Journal", "Areas"]],
       ["Run the table", ["DM", "Scenes", "Sound", "Time"]],
       ["Prepare", ["Monsters", "Encounters", "Characters", "Outliner", "Library"]],
       ["---", ["Menu"]],
     ], "a DM's More at 1280 x 800");
     assert.deepEqual(shape(panelSections(dm.slice(11), true)), [["Prepare", ["Encounters", "Characters", "Outliner", "Library"]], ["---", ["Menu"]]]);
-    assert.deepEqual(shape(panelSections(panelsFor("player", true).slice(3), false)), [["", ["Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]]], "a player's More");
+    assert.deepEqual(shape(panelSections(panelsFor("player", true).slice(3), false)), [["", ["Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]]], "a player's More");
   });
 
   // docs/design/design-v1-split-panel.md 3.3: the bar's "Panel below" lists every panel the role has from 900 px up, grouped as More's.
   test("every panel from 900 px up, as the split's Panel below lists them", () => {
     assert.deepEqual(shape(panelSections(panelsFor("dm", true), true)), [
-      ["In play", ["Token", "Initiative", "Dice", "Log", "Journal", "Areas"]],
+      ["In play", ["Token", "Initiative", "Dice", "Chat", "Journal", "Areas"]],
       ["Run the table", ["DM", "Scenes", "Sound", "Time"]],
       ["Prepare", ["Monsters", "Encounters", "Characters", "Outliner", "Library"]],
       ["---", ["Menu"]],
     ]);
-    assert.deepEqual(shape(panelSections(panelsFor("player", true), false)), [["", ["Token", "Initiative", "Dice", "Log", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]]]);
+    assert.deepEqual(shape(panelSections(panelsFor("player", true), false)), [["", ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Outliner", "Library", "Menu"]]]);
   });
 });
 
@@ -219,7 +219,7 @@ describe("a panel's scroll as it shows again", () => {
     const saved = scrollOf(box(300), "Journal\nlore");
     assert.deepEqual(restoreStep(saved, at(null, 2000)), { kind: "wait" }, "the page has yet to publish its header");
     assert.deepEqual(restoreStep(saved, at("Journal\nlore", 2000)), { kind: "set", top: 300, left: 0, held: true });
-    assert.deepEqual(restoreStep(undefined, at(null, 2000)), { kind: "done" }, "the Log's own start at its newest line stays");
+    assert.deepEqual(restoreStep(undefined, at(null, 2000)), { kind: "done" }, "Chat's own start at its newest line stays");
   });
 });
 
@@ -447,7 +447,7 @@ describe("a panel about another subject", () => {
     assert.deepEqual(restoreStep({ top: 200, left: 0, end: false, page: null, subject: "g1" }, { page: null, subject: "g2", scrollHeight: 3000, clientHeight: 300 }), { kind: "done" });
   });
 
-  test("Dice is about the selection too, since its options are the selected token's, and Log about nothing", () => {
+  test("Dice is about the selection too, since its options are the selected token's, and Chat about nothing", () => {
     assert.equal(panelSubject("dice", "g1"), "g1");
     assert.equal(panelSubject("token", "g1"), "g1");
     assert.equal(panelSubject("log", "g1"), null);

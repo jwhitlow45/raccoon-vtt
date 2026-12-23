@@ -52,7 +52,7 @@ export const PILL_HOST: CSSProperties = { position: "relative", isolation: "isol
  * its text's alone and the tab fit reads nothing new. It holds what sits
  * on the shape's corner or foot: a count's badge, the bottom panel's mark.
  * It comes last in its control (PILL_HOST), so a badge's hidden words
- * follow the title in the control's name: "Log 2 unread".
+ * follow the title in the control's name: "Chat 2 unread".
  */
 export function Pill(props: { look?: CSSProperties | null; children?: ReactNode }) {
   return (

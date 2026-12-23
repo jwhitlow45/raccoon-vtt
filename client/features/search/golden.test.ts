@@ -102,11 +102,11 @@ describe("golden queries, the DM's flows (design-v1-qol.md 2) and the rest of th
     assert.equal(row(rowsOf(dm, "party hp")[0]!), "setting:Players see the party's HP · Menu · Room settings · Players: On");
   });
 
-  test("new scene, the builder, a clock and a message: Scenes', Time's and the Log's own rows first", () => {
+  test("new scene, the builder, a clock and a message: Scenes', Time's and Chat's own rows first", () => {
     assert.equal(row(rowsOf(dm, "new scene")[0]!), "action:New scene · Scenes");
     assert.equal(row(rowsOf(dm, "open the builder")[0]!), "action:Open the builder · Scenes · Walls and movement");
     assert.equal(row(rowsOf(dm, "start clock")[0]!), "action:Start the clock · Time");
-    assert.deepEqual(first(rowsOf(dm, "chat"), 2), ["panel:Log", "action:Send a message · Log"]);
+    assert.deepEqual(first(rowsOf(dm, "chat"), 2), ["panel:Chat", "action:Send a message · Chat"]);
   });
 
   test("in a fight, end fight: End the fight first", () => {
@@ -163,10 +163,10 @@ describe("golden queries, a player (Pat, who plays Bree)", () => {
     assert.deepEqual(first(rowsOf(pat, "darkvision"), 1), ["field:Senses · Bree: Darkvision 60 ft."]);
   });
 
-  test("saves, notes and whisper: the Dice panel's, their character's and the Log's own rows", () => {
+  test("saves, notes and whisper: the Dice panel's, their character's and Chat's own rows", () => {
     assert.equal(row(rowsOf(pat, "saves")[0]!), "section:Saves and checks · Dice");
     assert.equal(row(rowsOf(pat, "notes")[0]!), "section:Notes · Bree");
-    assert.equal(row(rowsOf(pat, "whisper")[0]!), "action:Whisper to someone · Log");
+    assert.equal(row(rowsOf(pat, "whisper")[0]!), "action:Whisper to someone · Chat");
   });
 });
 
