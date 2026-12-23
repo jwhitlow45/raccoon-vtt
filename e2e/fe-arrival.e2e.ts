@@ -38,6 +38,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - fe10arrival-10: the notice and the Party row line up at every size, and
  *   on a small phone held sideways the notice ends over the toolbar beside
  *   the Scenes sheet and without it, cut short and opened with More.
+ * - fe10arrival-10b: on a small phone at 130%, over the Scenes sheet a
+ *   duplicate leaves open, all its buttons are in view at once.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 94. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -728,6 +730,42 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
       await ops.send({ t: "scene.delete", sceneId: copy });
     }
     assert.deepEqual(lines, []);
+  });
+
+  test("fe10arrival-10b. on a small phone at 130%, over the open Scenes sheet, More, Move players here and Not now are all whole and in reach without a swipe", async () => {
+    await source("Crypt under the hill");
+    await roomFor(7);
+    await phone.setViewportSize(SMALL);
+    await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
+    await openPage(phone, `${server.origin}/r/${run.roomId}`);
+    await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+    await phone.locator(".konvajs-content").first().waitFor();
+    const copy = await duplicate(phone, "Crypt under the hill");
+    await notice(phone).waitFor();
+    assert.equal(await phone.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').isVisible(), true, "the duplicate left the Scenes sheet open");
+    await phone.waitForTimeout(400);
+    await shots.take(phone, "fe-arrival-320-130-sheet");
+    const out = await notice(phone).evaluate((el) => {
+      type Rect = { left: number; right: number; top: number; bottom: number };
+      type Part = { textContent: string; getBoundingClientRect(): Rect; contains(n: unknown): boolean; querySelectorAll(s: string): Iterable<Part> };
+      const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } };
+      const box = (el as unknown as Part).getBoundingClientRect();
+      return [...(el as unknown as Part).querySelectorAll("button")].flatMap((b) => {
+        const r = b.getBoundingClientRect();
+        const inside = r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom + 0.5;
+        // Each corner, drawn in from the rounded edge, is the button's own: nothing cuts it or lies over it.
+        const shown = [r.top + 6, r.bottom - 6].every((y) => [r.left + 8, r.right - 8].every((x) => b.contains(g.document.elementFromPoint(x, y))));
+        return inside && shown ? [] : [`${b.textContent}: ${JSON.stringify(r)} in ${JSON.stringify(box)}`];
+      });
+    });
+    assert.deepEqual(out, []);
+    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["More", "Move players here", "Not now"]);
+    await act(phone, "Not now").click();
+    await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+    await phone.setViewportSize(PHONE);
+    await openPage(phone, `${server.origin}/r/${run.roomId}`);
+    await home(phone);
+    await ops.send({ t: "scene.delete", sceneId: copy });
   });
 
   test("fe10arrival-11. no console errors", () => {

@@ -259,13 +259,16 @@ describe("the notice after a scene is made", () => {
     assert.match(d.calls[0]!, /^notify Players not moved\. .* error$/);
   });
 
-  test("on a short screen it is one line with its buttons in the row", () => {
+  test("on a short screen its buttons keep one line, where Move players here gives way and Not now never does", () => {
     const d = draw(table());
     sceneMade(d.scope, "crypt");
     Object.assign(screen, { innerWidth: 844, innerHeight: 320 });
     const html = d.html();
-    assert.match(html, /white-space:nowrap/);
     assert.match(words(html), /MoreMove players hereNot now$/);
+    const [, group = "", main = "", leave = ""] = /<div style="([^"]*)"><button[^>]*style="([^"]*)"[^>]*><span[^>]*>Move players here<\/span><\/button><button[^>]*style="([^"]*)"[^>]*>Not now</.exec(html) ?? [];
+    assert.ok(group.includes("display:flex") && !group.includes("flex-wrap"), group);
+    assert.ok(main !== "" && !main.includes("flex:none"), main);
+    assert.ok(leave.includes("flex:none"), leave);
   });
 });
 

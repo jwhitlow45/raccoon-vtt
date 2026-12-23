@@ -48,8 +48,10 @@ export type { NoticeTone } from "./tones.ts";
  * Compact, a notice that `wraps` with no `lead` has long words and buttons
  * of its own to fit, so it has a shape of its own. More stands beside the
  * words, which take the two lines that fit in its height, and the action
- * goes under both where the line has no room for it, its buttons under one
- * another where they must. With More among them, three buttons beside a
+ * goes under both where the line has no room for it, its buttons on one
+ * line, a long label on two where it must. On two lines of buttons, Not now
+ * ran under the foot of an upright sheet's notices at 320 px and 130%
+ * (sheetCap.ts sheetNoticesCap). With More among them, three buttons beside a
  * small phone's sideways sheet took three rows under the words and stood
  * over the toolbar. Cut or opened, all of it is one box that scrolls in
  * NOTICE_ROOM, since a cap on the words alone cannot know how many rows
@@ -122,7 +124,7 @@ export function Notice(props: {
       )}
       {props.compact || props.action ? (
         // One group in both forms, so the action keeps its element, and More goes under the words with it but where it stands beside them.
-        <div style={{ display: "flex", gap: theme.space(2), ...(props.compact && !whole ? { flex: "0 1 auto", maxWidth: "100%", marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" } : props.wraps ? WRAPS : { flex: "none" }) }}>
+        <div style={{ display: "flex", gap: theme.space(2), ...(props.compact && !whole ? { flex: "0 1 auto", maxWidth: "100%", marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" } : whole ? SHARES : props.wraps ? WRAPS : { flex: "none" }) }}>
           {whole ? null : toggle}
           {props.action}
         </div>
@@ -133,6 +135,9 @@ export function Notice(props: {
 
 /** An action with its buttons under one another from the left where they must, their edges in line. */
 const WRAPS: CSSProperties = { flex: "0 1 auto", minWidth: 0, flexWrap: "wrap" };
+
+/** An action whose buttons share one line, which the caller lets shrink. */
+const SHARES: CSSProperties = { flex: "0 1 auto", minWidth: 0 };
 
 const LEAD: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };
 

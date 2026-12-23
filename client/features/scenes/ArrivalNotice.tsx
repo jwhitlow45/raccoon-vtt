@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { sightOf } from "#shared/keys.ts";
 import type { Character, Scene } from "#shared/model.ts";
@@ -188,6 +188,10 @@ export function ArrivalNotice() {
 
 /** The most a button takes of a short screen's one line, so a long name leaves room for the words and Not now. */
 const COMPACT_LABEL = 200;
+/** Side padding with which "Move players" and Not now share the 194 px an upright 320 px sheet leaves them at 130%. */
+const COMPACT_PADDING = `0 ${theme.space(2)}px`;
+/** A label's two lines in the button's own height. */
+const COMPACT_WORDS: CSSProperties = { minWidth: 0, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden", lineHeight: theme.leading.tight };
 
 /**
  * The notice as it draws. Its two buttons keep their elements as it turns
@@ -250,13 +254,13 @@ export function ArrivalBox(props: {
         // Refused from the press on, before the button shows that it waits.
         else if (!busy) props.onMove(shown.floor);
       })}
-      style={{ maxWidth: compact ? COMPACT_LABEL : "100%", overflowWrap: "anywhere" }}
+      style={{ maxWidth: compact ? COMPACT_LABEL : "100%", overflowWrap: compact ? "break-word" : "anywhere", ...(compact ? { padding: COMPACT_PADDING } : null) }}
     >
-      {compact ? <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{main}</span> : main}
+      {compact ? <span style={COMPACT_WORDS}>{main}</span> : main}
     </Button>
   );
   const leave = (
-    <Button key="leave" size="sm" aria-describedby={lineId} onKeyDown={held} onClick={press(props.onLeave)}>
+    <Button key="leave" size="sm" aria-describedby={lineId} onKeyDown={held} onClick={press(props.onLeave)} style={compact ? { flex: "none", padding: COMPACT_PADDING } : undefined}>
       {question === null ? "Not now" : "Cancel"}
     </Button>
   );
