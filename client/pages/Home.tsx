@@ -1,25 +1,21 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { Button } from "../components/Button.tsx";
-import { Checkbox } from "../components/Checkbox.tsx";
 import { Dialog } from "../components/Dialog.tsx";
-import { buttonLook } from "../components/looks.ts";
+import { Act, ActionRow, ChooseOne, FillIn, Fold, Go, GoRow, Leave, Line, Main, Remove, RemoveDialog, TickBox } from "../components/kinds/index.ts";
 import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
-import { Icon } from "../components/Icon.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { Help } from "../components/Panel.tsx";
 import { QrCode } from "../components/QrCode.tsx";
-import { Segmented } from "../components/Segmented.tsx";
+import { usePressGuard } from "../components/rowsInPlace.ts";
 import { besideCheck, CHECK_WAIT, useTurnstile } from "../components/Turnstile.tsx";
 import { entryFitNote } from "../features/device/fit.ts";
 import { setUiScale, UI_SCALES, uiScaleLabel, useChosenUiScale, useUiScale, type UiScale } from "../features/device/settings.ts";
-import { linkCopied } from "../features/dm/controls.tsx";
+import { SecretLink } from "../features/dm/controls.tsx";
 import { weakPasswordText } from "../features/dm/invite.ts";
 import { PlayerLinkShare } from "../features/dm/PlayerLinkShare.tsx";
 import { DOCS_PATH } from "../features/guide/docs.ts";
 import { ImportRoomCard } from "../features/settings/ImportRoomCard.tsx";
 import { api, ApiError, type LocalServerConfig } from "../lib/api.ts";
-import { copyText, SELECTED_NOTE, type CopyResult } from "../lib/clipboard.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { checkStanding, forgetRoom, readKnownRooms, refreshRoom, rememberRoom, takeHomeNotice, type KnownRoom, type RoomStanding } from "../lib/knownRooms.ts";
@@ -61,9 +57,9 @@ export function Home() {
       ) : null}
       <HomeCards local={local} onCreated={setCreated} />
       {/* Last and quiet: the written docs are for reading before or after a game, not part of joining or creating a room. */}
-      <Button variant="quiet" block onClick={() => navigate(DOCS_PATH)}>
-        Docs
-      </Button>
+      <Line>
+        <Go onClick={() => navigate(DOCS_PATH)}>Docs</Go>
+      </Line>
     </Page>
   );
 }
@@ -109,24 +105,9 @@ function OtherDevice(props: { hostPage: string | null }) {
           : "New rooms are made on the computer running RaccoonVTT. Join with the room's link, or its ID and password."}
       </p>
       {props.hostPage ? (
-        <a
-          href={props.hostPage}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            justifySelf: "start",
-            minHeight: theme.touch,
-            padding: `0 ${theme.space(3)}px`,
-            borderRadius: theme.radius.md,
-            fontSize: theme.font.body14,
-            fontWeight: theme.weight.strong,
-            textDecoration: "none",
-            ...buttonLook("secondary"),
-          }}
-        >
-          Open it
-        </a>
+        <Line>
+          <Go href={props.hostPage}>Open it</Go>
+        </Line>
       ) : null}
     </Card>
   );
@@ -182,9 +163,7 @@ function SizeButton() {
   const shown = useUiScale();
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        {`Interface size ${uiScaleLabel(shown)}`}
-      </Button>
+      <Act onClick={() => setOpen(true)}>{`Interface size ${uiScaleLabel(shown)}`}</Act>
       {open ? <SizeDialog onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -209,21 +188,19 @@ export function SizeDialog(props: { onClose(): void }) {
       width="sm"
       onClose={props.onClose}
       footer={
-        <Button variant="primary" style={{ flex: "1 1 auto" }} onClick={props.onClose}>
-          Done
-        </Button>
+        <ActionRow leave={<Leave onClick={props.onClose}>Done</Leave>} />
       }
     >
       <div style={{ display: "grid", gap: theme.space(2) }}>
         <Help>The size of words and buttons on this device, on these pages and in every room. In a room it is in Menu, then This device.</Help>
         <div style={{ display: "grid", gap: note ? theme.space(1) : 0, minWidth: 0 }}>
           {/* The size chosen stays checked where the screen shows a smaller one. */}
-          <Segmented<UiScale>
+          <ChooseOne<UiScale>
             label="Interface size"
-            even
+            fill
             describedBy={note ? noteId : undefined}
             value={chosen}
-            options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
+            choices={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
             onChange={setUiScale}
           />
           <div role="status">{note ? <Help id={noteId}>{note}</Help> : null}</div>
@@ -263,16 +240,29 @@ function YourRooms() {
     // Checked once when Home opens. Forgetting a room needs no new check.
   }, []);
 
+  // A room that leaves the list takes the next one up with it, under a finger that taps twice.
+  const guard = usePressGuard(rooms.map((room) => room.roomId));
+  // The row goes with the bin that had the focus, which then goes to the list's name, or to the page's with the last room.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const forgot = useRef(false);
+  useEffect(() => {
+    if (!forgot.current) return;
+    forgot.current = false;
+    if (heading.current) heading.current.focus();
+    else focusHeadingWhenDrawn();
+  }, [rooms]);
+
   if (rooms.length === 0) return null;
   return (
-    <Card title="Your rooms">
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
+    <Card title="Your rooms" titleRef={heading}>
+      <ul {...guard} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
         {rooms.map((room) => (
           <KnownRoomRow
             key={room.roomId}
             room={room}
             standing={standing[room.roomId] ?? null}
             onForget={() => {
+              forgot.current = true;
               forgetRoom(room.roomId);
               // Forgotten here, the room no longer buzzes this device (docs/design/design-v1-turn-alerts.md 4.9).
               if (room.role !== "dm") void forgetTurnAlerts(room.roomId);
@@ -308,32 +298,17 @@ export function knownRoomFacts(room: KnownRoom, standing: RoomStanding | null): 
 /** The question before a saved room leaves this device's list. Cancel and dismissing keep it, and Forget room closes the question and then forgets. */
 export function ForgetRoomDialog(props: { name: string; onClose(): void; onForget(): void }) {
   return (
-    <Dialog
-      title="Forget this room?"
-      phone="sheet"
-      width="sm"
-      onClose={props.onClose}
-      footer={
-        <>
-          <Button onClick={props.onClose} style={{ flex: "1 1 auto" }}>Cancel</Button>
-          <Button
-            variant="danger"
-            armed
-            style={{ flex: "1 1 auto" }}
-            onClick={() => {
-              props.onClose();
-              props.onForget();
-            }}
-          >
-            Forget room
-          </Button>
-        </>
-      }
+    <RemoveDialog
+      title={`Forget ${props.name}?`}
+      lost="It only leaves this device's list. The room itself stays."
+      onLeave={props.onClose}
+      onRemove={() => {
+        props.onClose();
+        props.onForget();
+      }}
     >
-      <p style={{ margin: 0, overflowWrap: "anywhere" }}>
-        Forgetting {props.name} only removes it from this device's list. The room itself stays.
-      </p>
-    </Dialog>
+      Forget room
+    </RemoveDialog>
   );
 }
 
@@ -342,37 +317,23 @@ export function KnownRoomRow(props: { room: KnownRoom; standing: RoomStanding | 
   const [forgetting, setForgetting] = useState(false);
   const { name, who, status } = knownRoomFacts(room, standing);
   return (
-    <li style={{ display: "flex", alignItems: "stretch", gap: theme.space(2) }}>
-      <button
-        type="button"
+    <li>
+      <GoRow
+        detail={
+          <>
+            <span style={{ fontFamily: theme.font.mono }}>{formatRoomId(room.roomId)}</span> · {who}
+            {status ? <span style={{ display: "block", color: standing?.kind === "out" ? theme.color.warning : undefined }}>{status}</span> : null}
+          </>
+        }
+        beside={
+          <Remove alone asks="step" onRemove={() => setForgetting(true)}>
+            {`Forget ${name}`}
+          </Remove>
+        }
         onClick={() => navigate(roomPath(room.roomId))}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          display: "grid",
-          gap: theme.space(0.5),
-          minHeight: theme.touch + theme.space(3),
-          padding: `${theme.space(2)}px ${theme.space(3)}px`,
-          borderRadius: theme.radius.md,
-          border: `${theme.line.border}px solid ${theme.color.border}`,
-          background: theme.color.surfaceRaised,
-          color: theme.color.text,
-          textAlign: "left",
-          font: "inherit",
-          cursor: "pointer",
-        }}
       >
-        <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, overflowWrap: "anywhere" }}>{name}</span>
-        <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
-          <span style={{ fontFamily: theme.font.mono }}>{formatRoomId(room.roomId)}</span> · {who}
-        </span>
-        {status ? (
-          <span style={{ fontSize: theme.font.small, color: standing?.kind === "out" ? theme.color.warning : theme.color.textMuted }}>{status}</span>
-        ) : null}
-      </button>
-      <Button variant="danger" size="sm" onClick={() => setForgetting(true)} aria-label={`Forget ${name} on this device`} style={{ alignSelf: "center" }}>
-        Forget
-      </Button>
+        {name}
+      </GoRow>
       {forgetting ? <ForgetRoomDialog name={name} onClose={() => setForgetting(false)} onForget={props.onForget} /> : null}
     </li>
   );
@@ -427,9 +388,13 @@ function JoinCard() {
           spellCheck={false}
           error={error}
         />
-        <Button type="submit" variant="primary" block disabled={input.trim() === ""}>
-          Join
-        </Button>
+        <ActionRow
+          main={
+            <Main submit disabled={input.trim() === ""}>
+              Join
+            </Main>
+          }
+        />
       </form>
     </Card>
   );
@@ -517,16 +482,20 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
           error={tooShort ? `At least ${MIN_PASSWORD} characters.` : null}
           wrapTrailing
           trailing={
-            <Button onClick={() => setPassword(generatePassphrase())} aria-label="New, suggest another password">
+            <FillIn onClick={() => setPassword(generatePassphrase())} aria-label="New, suggest another password">
               New
-            </Button>
+            </FillIn>
           }
         />
         {turnstile.widget}
         <ErrorText>{besideCheck(error, turnstile)}</ErrorText>
-        <Button type="submit" variant="primary" block busy={busy} disabled={!busy && turnstile.pending}>
-          {busy ? "Creating…" : "Create room"}
-        </Button>
+        <ActionRow
+          main={
+            <Main submit busy={busy} busyWords="Creating" disabled={!busy && turnstile.pending}>
+              Create room
+            </Main>
+          }
+        />
       </form>
     </Card>
   );
@@ -552,16 +521,9 @@ export function DmLinkReveal(props: { roomId: string; dmLink: string; password: 
   const { local } = useLocalConfig();
   const link = new URL(props.dmLink, origin).href;
   const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
   const [qrShown, setQrShown] = useState(false);
-  const shown = useRef<HTMLElement>(null);
-  const canShare = typeof navigator.share === "function";
   // This step takes the form's place, and the field or button that created the room went with it: focus starts at the step's name (D-261222-079).
   useLayoutEffect(() => focusHeadingWhenDrawn(), []);
-
-  async function copy() {
-    setCopied(await copyText(link, shown.current));
-  }
 
   return (
     <Page>
@@ -571,63 +533,17 @@ export function DmLinkReveal(props: { roomId: string; dmLink: string; password: 
         DM, so never share it with players. It shows only this once: keep it somewhere safe, like a password manager.
       </p>
       <Card>
-        <code
-          ref={shown}
-          style={{
-            display: "block",
-            padding: theme.space(3),
-            borderRadius: theme.radius.md,
-            background: theme.color.bg,
-            fontFamily: theme.font.mono,
-            fontSize: theme.font.body14,
-            wordBreak: "break-all",
-            userSelect: "all",
-          }}
-        >
-          {link}
-        </code>
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button icon="copy" onClick={() => void copy()}>
-            {copied === "copied" ? linkCopied("DM") : "Copy DM link"}
-          </Button>
-          {canShare ? (
-            <Button icon="share" onClick={() => void navigator.share({ title: "DM link", url: link }).catch(() => {})}>
-              Share DM link
-            </Button>
-          ) : null}
-        </div>
-        {copied === "selected" ? <Help>{SELECTED_NOTE}</Help> : null}
+        <SecretLink value={link} label="DM link" noun="DM" />
+        <Help>{lostLinkText(local)}</Help>
         {/* Folded away, so a player at the table scans the player link's code below, never this one. */}
-        <details onToggle={(e) => setQrShown(e.currentTarget.open)}>
-          {/*
-           * A disclosure is not a link, so it takes the text color, not the
-           * accent. A flex summary draws no marker of its own, and the
-           * chevron turns down while it is open.
-           */}
-          <summary
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: theme.space(2),
-              minHeight: theme.touch,
-              listStyle: "none",
-              cursor: "pointer",
-              color: theme.color.text,
-              fontSize: theme.font.body14,
-              fontWeight: theme.weight.strong,
-            }}
-          >
-            <Icon name={qrShown ? "chevronDown" : "chevronRight"} size="sm" />
-            Show a QR code for another DM device
-          </summary>
+        <Fold title="QR code for another DM device" open={qrShown} onToggle={() => setQrShown((was) => !was)}>
           <div style={{ display: "grid", justifyItems: "center", gap: theme.space(2) }}>
             <QrCode value={link} label="QR code of the DM link" />
             <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, textAlign: "center" }}>
               Scan this with another device of yours to make it a DM device too. Never show it to players.
             </span>
           </div>
-        </details>
-        <Help>{lostLinkText(local)}</Help>
+        </Fold>
       </Card>
       <Card title="Player link">
         <p style={{ margin: 0, color: theme.color.textMuted }}>
@@ -636,10 +552,14 @@ export function DmLinkReveal(props: { roomId: string; dmLink: string; password: 
         </p>
         <PlayerLinkShare roomId={props.roomId} password={props.password} />
       </Card>
-      <Checkbox label="I saved my DM link" checked={saved} onChange={setSaved} />
-      <Button variant="primary" block disabled={!saved} onClick={() => navigate(roomPath(props.roomId))}>
-        Continue to the room
-      </Button>
+      <TickBox label="I saved my DM link" checked={saved} onChange={setSaved} />
+      <ActionRow
+        main={
+          <Main disabled={!saved} onClick={() => navigate(roomPath(props.roomId))}>
+            Continue to the room
+          </Main>
+        }
+      />
     </Page>
   );
 }

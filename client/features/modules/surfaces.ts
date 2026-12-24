@@ -330,7 +330,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/admin/StorageCard.tsx", sites: 2, ...APP },
   { file: "client/main.tsx", sites: 1, ...APP },
   { file: "client/pages/Admin.tsx", sites: 9, ...APP },
-  { file: "client/pages/Home.tsx", sites: 40, ...APP },
+  { file: "client/pages/Home.tsx", sites: 38, ...APP },
   { file: "client/pages/Join.tsx", sites: 15, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
@@ -489,7 +489,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/xcard/XCardHost.tsx", sites: 5, ...MEMBERS },
   { file: "client/pages/AskToJoin.tsx", sites: 9, ...MEMBERS },
   { file: "client/pages/Claim.tsx", sites: 8, ...MEMBERS },
-  { file: "client/pages/DmLinkEntry.tsx", sites: 2, ...MEMBERS },
+  { file: "client/pages/DmLinkEntry.tsx", sites: 3, ...MEMBERS },
   // Search, Menu, This device, guide and About
   { file: "client/features/about/TokenIconsCredit.tsx", sites: 4, ...CHROME },
   { file: "client/features/device/ShortcutSheet.tsx", sites: 9, ...CHROME },

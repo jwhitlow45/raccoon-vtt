@@ -8,9 +8,8 @@ import { forgetRoom, readKnownRooms, type KnownRoom, type RoomStanding } from ".
 const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { DmLinkReveal, ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, joinTarget, knownRoomFacts, lostLinkText } = await import("./Home.tsx");
-const { Button } = await import("../components/Button.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
-const { Segmented } = await import("../components/Segmented.tsx");
+const { ActionRow, ChooseOne, RemoveDialog } = await import("../components/kinds/index.ts");
 const { chosenUiScale, fitUiScaleTo, setUiScale } = await import("../features/device/settings.ts");
 
 type Element = ReactElement<{ children?: ReactNode; style?: CSSProperties; onClick?(): void }>;
@@ -33,26 +32,23 @@ describe("forgetting a saved room from Home", () => {
       const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; writes++; } };
       // The row starts with its question closed, so a tap on the row or the page alone can never forget.
       const closed = renderToStaticMarkup(createElement(KnownRoomRow, { room, standing, onForget: () => forgetRoom(room.roomId, storage) }));
-      assert.doesNotMatch(closed, /Forget this room/);
-      assert.match(closed, />Forget</);
+      assert.doesNotMatch(closed, /only leaves this device/);
+      assert.match(closed, /<button[^>]*aria-label="Forget Tuesday/);
       assert.equal(writes, 0);
 
       let closes = 0;
-      const question = ForgetRoomDialog({ name: knownRoomFacts(room, standing).name, onClose: () => closes++, onForget: () => forgetRoom(room.roomId, storage) }) as ReactElement<Parameters<typeof Dialog>[0]>;
-      assert.equal(question.type, Dialog, "the question is the app's confirmation dialog");
-      assert.equal(question.props.title, "Forget this room?");
-      const words = renderToStaticMarkup(createElement("div", null, question.props.children));
-      assert.match(words, /Tuesday/);
-      assert.match(words, /only removes.*this device(?:'|&#x27;)s list/);
-      assert.match(words, /room itself stays/);
+      const { name } = knownRoomFacts(room, standing);
+      const question = ForgetRoomDialog({ name, onClose: () => closes++, onForget: () => forgetRoom(room.roomId, storage) }) as ReactElement<Parameters<typeof RemoveDialog>[0]>;
+      assert.equal(question.type, RemoveDialog, "the question is the app's own before a loss");
+      assert.equal(question.props.title, `Forget ${name}?`);
+      assert.equal(question.props.lost, "It only leaves this device's list. The room itself stays.");
+      assert.equal(question.props.children, "Forget room");
       assert.equal(writes, 0, "opening the question changes nothing");
-      const buttons = elements(question.props.footer);
-      buttons.find((el) => el.props.children === "Cancel")!.props.onClick!();
-      question.props.onClose();
-      assert.equal(closes, 2, "Cancel and dismissing both close the question");
+      question.props.onLeave();
+      assert.equal(closes, 1, "Cancel and dismissing close the question");
       assert.equal(writes, 0, "neither forgets the room");
-      buttons.find((el) => el.props.children === "Forget room")!.props.onClick!();
-      assert.equal(closes, 3, "Forget room closes the question");
+      question.props.onRemove();
+      assert.equal(closes, 2, "Forget room closes the question");
       assert.equal(writes, 1);
       assert.deepEqual(readKnownRooms(storage), [other], "only the confirmed room leaves this device's list");
     });
@@ -145,15 +141,17 @@ describe("the interface size on pages outside a room", () => {
       assert.ok(shown);
       assert.equal(shown.type, Dialog);
       const parts = elements(shown.props.children);
-      const sizes = parts.find((el) => el.type === Segmented)!.props as unknown as Parameters<typeof Segmented<number>>[0];
+      const sizes = parts.find((el) => el.type === ChooseOne)!.props as unknown as Parameters<typeof ChooseOne<number>>[0];
       assert.equal(sizes.label, "Interface size");
       assert.equal(sizes.value, 2);
-      assert.deepEqual(sizes.options.map((o) => o.label), ["85%", "100%", "115%", "130%", "150%", "200%"]);
+      assert.deepEqual(sizes.choices.map((o) => o.label), ["85%", "100%", "115%", "130%", "150%", "200%"]);
       assert.match(renderToStaticMarkup(createElement("div", null, shown.props.children)), /<div role="status"><\/div>/, "the status stands empty as the dialog opens, or its words go unheard");
       sizes.onChange(1.15);
       assert.equal(chosenUiScale(), 1.15);
-      const footer = elements((shown.props as { footer?: ReactNode }).footer);
-      footer.find((el) => el.props.children === "Done")!.props.onClick!();
+      const footer = (shown.props as { footer?: ReactElement<{ leave: Element }> }).footer;
+      assert.equal(footer?.type, ActionRow);
+      assert.equal(footer.props.leave.props.children, "Done");
+      footer.props.leave.props.onClick!();
       assert.equal(closes, 1);
     } finally {
       fitUiScaleTo(null);
@@ -226,11 +224,12 @@ describe("the DM link step", () => {
     assert.equal(lostLinkText({ shareOrigin: null, createHere: true, hostPage: null }), `${start}Rooms on this computer has New DM link.`);
   });
 
-  test("says this browser stays signed in, and the way back in the DM link's own card, after its QR code and before the player link", () => {
+  test("says this browser stays signed in, and the way back in the DM link's own card, under the link and before its folded QR code and the player link", () => {
     const markup = renderToStaticMarkup(createElement(DmLinkReveal, { roomId: "K7QH2MXA", dmLink: `/r/K7QH-2MXA#dm=${"k".repeat(43)}`, password: "barge-ski-lantern" }));
     assert.match(markup, />This device is signed in as the DM and stays signed in on this browser\. The DM link signs in any other device as DM, so never share it with players\. It shows only this once: keep it somewhere safe, like a password manager\.</);
-    const places = ["Show a QR code for another DM device", "Lost it later?", ">Player link<"].map((words) => markup.indexOf(words));
-    assert.ok(places[0]! > 0 && places[0]! < places[1]! && places[1]! < places[2]!, "the three stand out of order");
-    assert.match(markup.slice(places[1]!, places[2]!), /^[^<]*<\/p><\/section>/, "the line ends the DM link's card");
+    const places = ["Copy DM link", "Lost it later?", "QR code for another DM device", ">Player link<"].map((words) => markup.indexOf(words));
+    assert.ok(places[0]! > 0 && places.every((place, i) => i === 0 || places[i - 1]! < place), `they stand out of order: ${places}`);
+    assert.equal(markup.slice(places[0]!, places[2]!).includes("</section>"), false, "the line stands in the DM link's card");
+    assert.doesNotMatch(markup, /QR code of the DM link/, "folded, no player scans it by mistake");
   });
 });

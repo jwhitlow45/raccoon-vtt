@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { Button } from "../../components/Button.tsx";
 import { Card, ErrorText, Field } from "../../components/Field.tsx";
+import { ActFile, ActionRow, FillIn, Leave, Line, Main } from "../../components/kinds/index.ts";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { besideCheck, CHECK_WAIT, useTurnstile } from "../../components/Turnstile.tsx";
 import { api } from "../../lib/api.ts";
 import { rememberedName, rememberName } from "../../lib/device.ts";
 import { rememberRoom } from "../../lib/knownRooms.ts";
 import { theme } from "../../lib/theme.ts";
-import { FileButton } from "../dm/controls.tsx";
 import { passwordProblem } from "../dm/invite.ts";
 import { formatBytes, importErrorText, importFileProblem, soundsLeftOutText } from "./backup.ts";
 
@@ -35,6 +35,8 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
   const turnstile = useTurnstile();
   const fileProblem = file ? importFileProblem(file) : null;
   const pwProblem = password.length > 0 ? passwordProblem(password) : null;
+  // The form comes up where Import from a backup was, so the second tap of a double tap would open the file picker.
+  const guard = usePressGuard([`${open}`]);
 
   if (leftOut) {
     return (
@@ -42,9 +44,7 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
         <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
           {soundsLeftOutText(leftOut.count, leftOut.offered)}
         </p>
-        <Button block variant="primary" onClick={() => props.onImported(leftOut.created)}>
-          Show the DM link
-        </Button>
+        <ActionRow main={<Main onClick={() => props.onImported(leftOut.created)}>Show the DM link</Main>} />
       </Card>
     );
   }
@@ -53,10 +53,15 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
     return (
       <Card title="Import a room">
         <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>Restore a room from a backup file that a DM downloaded.</p>
-        {/* Full width, as every Home card's one action is. */}
-        <Button block onClick={() => setOpen(true)}>
-          Import from a backup
-        </Button>
+        <div {...guard}>
+          <ActionRow
+            main={
+              <Main solid={false} onClick={() => setOpen(true)}>
+                Import from a backup
+              </Main>
+            }
+          />
+        </div>
       </Card>
     );
   }
@@ -112,18 +117,21 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
 
   return (
     <Card title="Import a room">
-      <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
+      <form {...guard} onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
         <div style={{ display: "grid", gap: theme.space(1) }}>
           <span style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>Backup file</span>
-          <FileButton
-            label={file ? "Pick another file" : "Pick the backup file"}
-            accept=".zip,application/zip"
-            disabled={busy}
-            onFile={(picked) => {
-              setFile(picked);
-              setError(null);
-            }}
-          />
+          <Line>
+            <ActFile
+              accept=".zip,application/zip"
+              disabled={busy}
+              onFiles={([picked]) => {
+                setFile(picked ?? null);
+                setError(null);
+              }}
+            >
+              {file ? "Pick another file…" : "Pick the backup file…"}
+            </ActFile>
+          </Line>
           {file ? (
             <span style={{ fontSize: theme.font.small, color: fileProblem ? theme.color.dangerText : theme.color.textMuted }}>
               {fileProblem ?? `${file.name}, ${formatBytes(file.size)}`}
@@ -158,9 +166,9 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
           error={pwProblem}
           wrapTrailing
           trailing={
-            <Button onClick={() => setPassword(generatePassphrase())} aria-label="New, suggest another password">
+            <FillIn onClick={() => setPassword(generatePassphrase())} aria-label="New, suggest another password">
               New
-            </Button>
+            </FillIn>
           }
         />
         {turnstile.widget}
@@ -170,14 +178,18 @@ export function ImportRoomCard(props: { onImported(created: Created): void }) {
             {waiting ? "Waiting for the server…" : "Uploading and checking every image. A big backup takes a few minutes."}
           </p>
         ) : null}
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button type="submit" variant="primary" busy={busy} disabled={turnstile.pending || !file || fileProblem !== null}>
-            {busy ? "Importing…" : "Import room"}
-          </Button>
-          <Button onClick={() => setOpen(false)} disabled={busy}>
-            Cancel
-          </Button>
-        </div>
+        <ActionRow
+          main={
+            <Main submit busy={busy} busyWords="Importing" disabled={turnstile.pending || !file || fileProblem !== null}>
+              Import room
+            </Main>
+          }
+          leave={
+            <Leave onClick={() => setOpen(false)} disabled={busy}>
+              Cancel
+            </Leave>
+          }
+        />
       </form>
     </Card>
   );

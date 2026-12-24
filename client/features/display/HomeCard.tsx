@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Button } from "../../components/Button.tsx";
 import { Card } from "../../components/Field.tsx";
+import { ActionRow, Main } from "../../components/kinds/index.ts";
 import { navigate } from "../../lib/navigation.ts";
 import { theme } from "../../lib/theme.ts";
 import { displayPath, rememberedDisplayRoom } from "./remember.ts";
@@ -18,14 +18,14 @@ export function TableDisplayCard() {
         Show the map on a TV or big screen for everyone at the table, as the players see it. Open this page on that
         screen, then type the code the DM gives you.
       </p>
-      {roomId ? (
-        <Button variant="primary" block onClick={() => navigate(displayPath(roomId))}>
-          Open the table display
-        </Button>
-      ) : null}
-      <Button block onClick={() => navigate("/display")}>
-        Set up this screen
-      </Button>
+      {roomId ? <ActionRow main={<Main onClick={() => navigate(displayPath(roomId))}>Open the table display</Main>} /> : null}
+      <ActionRow
+        main={
+          <Main solid={false} onClick={() => navigate("/display")}>
+            Set up this screen
+          </Main>
+        }
+      />
     </Card>
   );
 }
