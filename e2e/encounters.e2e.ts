@@ -772,6 +772,9 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       await field.scrollIntoViewIfNeeded();
       const after = await field.boundingBox();
       assert.deepEqual([after?.x, after?.width], [before?.x, before?.width], "the scrollbar took its room from the page");
+      // Where a scrollbar lies over the page, as on a Mac, the widths prove nothing, so the rule itself is read too.
+      const gutter = await page.locator("[data-pane-body]").first().evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { scrollbarGutter: string } }).getComputedStyle(el).scrollbarGutter);
+      assert.equal(gutter, "stable", "the page keeps room for its scrollbar");
       await heads.nth(1).click();
       await openPage(page, `${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();

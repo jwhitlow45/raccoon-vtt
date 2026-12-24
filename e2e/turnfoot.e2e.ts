@@ -14,7 +14,7 @@ import { ConsoleWatch, openPage, OpSocket, Shots, sleep, SocketWatch, startServe
  * swaps the controls under the finger. It runs on the real server serving
  * the production build, on a 390 x 844 touch screen.
  * - turnfoot-1: Next and Previous keep one place through a whole round, whoever acts, in the foot at 100% and over the order at 130%, where the sheet is too short for a foot.
- * - turnfoot-2: a sheet that grows and shrinks past the foot's least height never shows two Next buttons nor none, in any frame.
+ * - turnfoot-2: a sheet that grows and shrinks past the foot's least height never shows two Next buttons nor none, nor a foot with less than 200 px of the order over it, in any frame.
  * - turnfoot-3: a double tap on a way to start, on End the fight and on Remove from the fight does the first tap's work alone.
  * - turnfoot-4: the folds say their state in their line, and a reload finds each as this device left it.
  * - turnfoot-5: at 320 px and 130% nothing in the panel runs out at the side, and Next takes a tap.
@@ -177,17 +177,20 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     }
   });
 
-  test("turnfoot-2. a sheet that grows and shrinks past the foot's least height never shows two Next buttons nor none, in any frame", async () => {
+  test("turnfoot-2. a sheet that grows and shrinks past the foot's least height never shows two Next buttons nor none, nor a foot with less than 200 px of the order over it, in any frame", async () => {
     await fight();
     await openAt({ ...PHONE, scale: 1 });
     await foot().waitFor();
     // Counted after each frame's layout and before its paint, which is what the eye gets.
     await dm.evaluate(() => {
-      const g = globalThis as unknown as { seen: string[]; document: { querySelectorAll(s: string): { length: number } }; requestAnimationFrame(f: () => void): void; MessageChannel: new () => { port1: { onmessage: () => void }; port2: { postMessage(m: unknown): void } } };
+      type Box = { clientHeight: number; closest(s: string): Box | null; getBoundingClientRect(): { height: number } };
+      const g = globalThis as unknown as { seen: string[]; document: { querySelectorAll(s: string): ArrayLike<Box> }; requestAnimationFrame(f: () => void): void; MessageChannel: new () => { port1: { onmessage: () => void }; port2: { postMessage(m: unknown): void } } };
       g.seen = [];
       const channel = new g.MessageChannel();
       channel.port1.onmessage = () => {
-        const seen = `${g.document.querySelectorAll("dialog [data-turn-foot]").length} foot, ${g.document.querySelectorAll("dialog [data-round-header]").length} header`;
+        const feet = g.document.querySelectorAll("dialog [data-turn-foot]");
+        const tight = feet[0] !== undefined && feet[0].closest("[data-pane-body]")!.clientHeight - feet[0].getBoundingClientRect().height < 200;
+        const seen = `${feet.length} foot${tight ? " with too little over it" : ""}, ${g.document.querySelectorAll("dialog [data-round-header]").length} header`;
         if (g.seen.at(-1) !== seen) g.seen.push(seen);
       };
       const frame = () => {
@@ -203,7 +206,7 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     }
     const seen = await dm.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
     assert.ok(seen.includes("0 foot, 1 header") && seen.includes("1 foot, 0 header"), `both forms showed: ${seen.join(" | ")}`);
-    assert.deepEqual([...new Set(seen)].sort(), ["0 foot, 1 header", "1 foot, 0 header"], "a frame showed the round twice or not at all");
+    assert.deepEqual([...new Set(seen)].sort(), ["0 foot, 1 header", "1 foot, 0 header"], "a frame showed the round twice, not at all, or in a foot that does not fit");
   });
 
   test("turnfoot-3. a double tap on a way to start, on End the fight and on Remove from the fight does the first tap's work alone", async () => {
