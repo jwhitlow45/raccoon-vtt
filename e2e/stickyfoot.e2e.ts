@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { dismissNextStep } from "./helpers/nextStep.ts";
 import { ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -208,6 +209,8 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     for (const text of ["The door grinds open.", "Something moves behind the pillars."]) await ops.send({ t: "log.chat", text });
     for (const scale of [1, 1.3]) {
       await setUp(pat, { width: 390, height: 844, scale });
+      // Pat has no character, and the notice that says so takes a row of the open sheet.
+      await dismissNextStep(pat);
       const sheet = await logSheet(pat);
       await waitFor("the chat in Pat's Log", async () => ((await sheet.getByText("Something moves behind the pillars.").count()) > 0 ? true : null));
       // At 130% two lines fill the resting sheet.
