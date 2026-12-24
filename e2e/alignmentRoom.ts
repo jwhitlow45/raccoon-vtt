@@ -3378,6 +3378,8 @@ async function openTrapSave(page: Page, trap: string): Promise<Locator | string>
     card = await findCard();
   }
   if (!card) return `no card showed for ${trap}'s springing`;
+  // On a computer the card comes open, so nothing above has waited until it takes a press.
+  await pressSettled();
   await card.getByRole("button", { name: "Save and damage", exact: true }).click();
   const host = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]').or(page.getByRole("tabpanel", { name: /Dice/ }));
   if (!(await shows(host.getByText(new RegExp(`^From ${trap}`)).first()))) return "Save and damage opened no group save page";
