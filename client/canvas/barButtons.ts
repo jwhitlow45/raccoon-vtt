@@ -77,69 +77,55 @@ export type BarButtonInput = {
 };
 
 /**
- * The bar's wrapping rows, ranked by use (3.1), each its own row in the
- * bar. The passing line holds the answers to the move just made or a door
- * just reached, which come and go with it, so it leads only while one of
- * them shows. The steady line starts with Conditions, Hidden and
- * Multi-select, which the default width keeps on one line
- * (docs/design/design-v1-token-window.md 3.2), so nothing that comes and goes
- * moves them: Roll, Uses for a creature with combat uses, Light and
- * Attach (after Get off on a carried token) follow, on the same line where
- * room is left.
- * Roll opens the Dice panel's options, whose Ask switch asks the player of
- * a creature a player plays, so the single bar has no Request a roll
- * (docs/design/design-v1-roll-options.md 4.5). The less-often row keeps the
- * destructive and setup buttons apart, so a quick tap meant for Conditions
- * or Hidden never lands on Delete. Each button shows only where it always
- * has. Details is in none: it sits in the read-more row with the summary
- * it expands.
+ * What the card holds under its hit points, in the order it stands
+ * (docs/design/controls-layout.md):
+ *
+ * - `passing`: the answers to the move just made or a door just reached.
+ *   They come and go with it.
+ * - `play`: what a turn needs, one row. Its first buttons never move,
+ *   whatever comes and goes after them.
+ * - `switches` and `deeds`: what is used a few times a night, behind More on
+ *   a wide window.
+ * - `away`: the one button that takes the creature off the map, on the last
+ *   line, away from all the others.
+ *
+ * Each shows only where it always has. Roll opens the Dice panel's options,
+ * whose Ask switch asks the player of a creature a player plays, so one
+ * token's card has no Request a roll. Stat block, Details and View as stand
+ * in the header's menu.
  */
-export function barButtons(input: BarButtonInput): { passing: BarButtonId[]; play: BarButtonId[]; less: BarButtonId[] } {
+export type BarRows = { passing: BarButtonId[]; play: BarButtonId[]; switches: BarButtonId[]; deeds: BarButtonId[]; away: "delete" | "dismiss" | null };
+
+export function barButtons(input: BarButtonInput): BarRows {
   const { dm, owner } = input;
+  const plays = dm || owner;
   const passing: BarButtonId[] = [];
   // First, before Undo move: a creature that just stepped onto stairs most likely takes them (docs/design/design-v1-floors.md phase 2, 6.2, D-261109-019).
   if (input.climb) passing.push("climb");
   if (input.undoMove) passing.push("undoMove");
-  if ((dm || owner) && input.movedThisTurn) passing.push("countLeg");
   if (!dm && owner && input.door) passing.push("door");
   const play: BarButtonId[] = [];
-  if (dm || owner) play.push("conditions");
+  if (plays) play.push("conditions");
+  // Held while the block loads, so Roll and Hide do not jump when it shows (docs/design/design-v1-combat-controls.md 6).
+  if (plays && input.uses !== undefined && input.uses !== "no") play.push("uses");
+  if (plays) play.push("roll");
   if (dm) play.push("hidden");
-  play.push("multiSelect");
-  // The group it selects then has its own Conditions, Roll and Save, so it leads the second line (docs/design/design-v1-qol.md 3, Q7).
-  if (dm && input.allOfKind) play.push("allOfKind");
-  // After Multi-select: any earlier, Roll would push Multi-select to a second line at the default width.
-  if (dm || owner) play.push("roll");
-  // After Roll, held while the block loads, so Light and Attach do not jump when it shows (docs/design/design-v1-combat-controls.md 6).
-  if ((dm || owner) && input.uses !== undefined && input.uses !== "no") play.push("uses");
-  if ((dm || owner) && input.light) play.push("light");
-  play.push(...input.attach);
-  // Last, outside the strip (REST_PLAY) and the passing line, so nothing that shows there moves (docs/design/design-v1-snap-off.md 4).
-  if (input.placeFreely) play.push("placeFreely");
-  if (input.snapToGrid) play.push("snapToGrid");
   // At the right end, where the thumb just acted, and after everything else, since it comes and goes with the turn (docs/design/design-v1-qol.md 3, Q6).
   if (!dm && owner && input.endTurn) play.push("endTurn");
-  const less: BarButtonId[] = [];
-  if (dm) less.push(...(input.floors ? (["moveToFloor"] as const) : []), "locked", "duplicate", "delete");
+  const switches: BarButtonId[] = ["multiSelect"];
+  if (input.placeFreely) switches.push("placeFreely");
+  if (plays && input.movedThisTurn) switches.push("countLeg");
+  if (dm) switches.push("locked");
+  const deeds: BarButtonId[] = [];
+  if (input.snapToGrid) deeds.push("snapToGrid");
+  if (plays && input.light) deeds.push("light");
+  deeds.push(...input.attach);
+  if (dm && input.floors) deeds.push("moveToFloor");
+  if (dm) deeds.push("duplicate");
+  // The group it selects then has its own Conditions, Roll and Save (docs/design/design-v1-qol.md 3, Q7).
+  if (dm && input.allOfKind) deeds.push("allOfKind");
   // The DM keeps Delete and gets no second button.
-  else if (owner && input.companion) less.push("dismiss");
-  return { passing, play, less };
-}
-
-/**
- * A row's buttons with Place freely and Snap to grid joined as one unit, so
- * they wrap together: each takes half a line where the two fit side by side,
- * and a line of its own where they do not. Either alone stays a plain button.
- */
-export type RowUnit = BarButtonId | { pair: readonly [BarButtonId, BarButtonId] };
-
-export function rowUnits(ids: readonly BarButtonId[]): RowUnit[] {
-  if (!ids.includes("placeFreely") || !ids.includes("snapToGrid")) return [...ids];
-  // End turn keeps the row's end after the pair.
-  const units: RowUnit[] = ids.filter((id) => id !== "placeFreely" && id !== "snapToGrid" && id !== "endTurn");
-  units.push({ pair: ["placeFreely", "snapToGrid"] });
-  if (ids.includes("endTurn")) units.push("endTurn");
-  return units;
+  return { passing, play, switches, deeds, away: dm ? "delete" : owner && input.companion ? "dismiss" : null };
 }
 
 /** A token that belongs to a character as its companion (docs/design/design-v1-combat-flow.md 3.6), whose owners who are not the DM dismiss it. */
@@ -152,12 +138,12 @@ export const SHORT_BAR_PX = 300;
 
 /**
  * Below this capacity a spanning bar is short: the room its full layout
- * takes to show Apply with no scroll. That is the frame's 61 px above its
+ * takes to show Damage with no scroll. That is the frame's 61 px above its
  * content, the vitals on two lines as a narrow phone wraps them (21 px
- * each, 4 apart) with the 8 px gap after them, and the HP entry's mode row
- * and field row, 44 px each and 4 apart: 207 px, rounded up.
+ * each, 4 apart) with the 12 px gap after them, and the Hit Points line and
+ * the row of the number and Damage, 44 px each and 4 apart.
  */
-export const SPAN_SHORT_BAR_PX = 210;
+export const SPAN_SHORT_BAR_PX = 211;
 
 /** What decides where a bar hangs: placeBar's input without the bar's own content. */
 export type BarRoom = Omit<Parameters<typeof placeBar>[0], "height">;
@@ -173,8 +159,8 @@ export type BarRoom = Omit<Parameters<typeof placeBar>[0], "height">;
  * On an upright phone the bar rests as a strip and expands up from it
  * (docs/design/design-v1-bar-compact.md 5.1), so its capacity is the expanded
  * bar's room on that screen (barDock.ts spanRoomAtWorst), the screen's
- * alone: a phone keeps one layout, and Apply one place in view, whichever
- * token is tapped. That room leaves the full layout's Apply out of view
+ * alone: a phone keeps one layout, and Damage one place in view, whichever
+ * token is tapped. That room leaves the full layout's Damage out of view
  * only on the smallest phones at a larger interface size, such as
  * 320 x 568 at 130%. The mode is the one the frame draws in (roomMode),
  * so a held strip keeps its layout as its free area shrinks, and the
@@ -195,7 +181,7 @@ export function barCapacity(room: BarRoom): number | null {
  * phone held sideways in the wide layout, every screen too short to dock or
  * span, a docked bar under tall alert cards while they stand there, and an
  * upright phone's bar where the expanded bar's room would leave its full
- * layout's Apply out of view, which now holds only on the smallest phones
+ * layout's Damage out of view, which now holds only on the smallest phones
  * at a larger interface size (docs/design/design-v1-bar-compact.md 9.1). It keeps
  * AC, HP and the HP entry at the top, and "More stats" holds the rest.
  */
@@ -222,7 +208,7 @@ function roomMode(room: BarRoom, free: Box): BarMode {
 export const REST_FIELD_MIN = 56;
 
 /** The passing actions, newest first, which take Roll's place in the strip while one applies (docs/design/design-v1-bar-compact.md 3.3). */
-const PASSING: readonly string[] = ["climb", "undoMove", "countLeg", "door"];
+const PASSING: readonly string[] = ["climb", "undoMove", "door"];
 
 /*
  * The order the quick row fills by, apart from the order it shows in
@@ -292,7 +278,7 @@ export const END_TURN_STACKED = "endTurnStacked";
 /** Drawn widths are fractions of a pixel, so a sum may land a hair over the room it fills exactly. */
 const FIT_SLACK = 0.01;
 
-/** The play row's buttons the strip offers (3.3). Light, Attach, Get off, Locked, Duplicate and Delete are rarer, one tap away behind Expand (3.4). */
+/** What the strip offers of the card's buttons besides the passing ones (3.3). The rest is rarer, one tap away behind Expand (3.4). */
 const REST_PLAY: readonly BarButtonId[] = ["conditions", "roll", "multiSelect", "uses", "hidden", "endTurn"];
 
 /**
@@ -305,7 +291,7 @@ const REST_PLAY: readonly BarButtonId[] = ["conditions", "roll", "multiSelect", 
  */
 export function restButtons(input: BarButtonInput & { lead: boolean }): string[] {
   const rows = barButtons(input);
-  const ids: string[] = [...rows.passing, ...rows.play.filter((id) => REST_PLAY.includes(id))];
+  const ids: string[] = [...rows.passing, ...[...rows.play, ...rows.switches].filter((id) => REST_PLAY.includes(id))];
   if (rows.passing.includes("climb")) ids.push(CLIMB_ICON);
   if (rows.play.includes("endTurn")) ids.push(END_TURN_STACKED);
   if (input.lead) ids.push("mode");
@@ -355,7 +341,7 @@ export type EntryStatus = {
   defenseWords?: readonly string[];
   /** The field holds text. */
   typed: boolean;
-  /** A Critical Hit that Apply will send (`crit && showCrit`). */
+  /** A Critical Hit that the next press sends (`crit && showCrit`). */
   crit: boolean;
   /** How many creatures the entry reaches, and the names of those it leaves out. */
   reach: number;

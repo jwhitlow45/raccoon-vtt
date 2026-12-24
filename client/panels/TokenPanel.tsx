@@ -6,7 +6,7 @@ import { coveredToken } from "#shared/players.ts";
 import type { ActorPatch, ClientOp, TokenPatch } from "#shared/protocol.ts";
 import type { NextSize } from "#shared/rules/resize.ts";
 import { isCompanion } from "../canvas/barButtons.ts";
-import { DismissButton } from "../canvas/TokenActionBar.tsx";
+import { DismissRow } from "../canvas/TokenActionBar.tsx";
 import { AttachButton } from "../features/attach/AttachButton.tsx";
 import { DetachButton, DetachNote, GroupLine, useAttachSlots, useDetach, type AttachFocus } from "../features/attach/BarParts.tsx";
 import { attachControls } from "../features/attach/detach.ts";
@@ -18,6 +18,7 @@ import { ReactionSection, reactionFor } from "../features/encounter/ReactionSect
 import { Button } from "../components/Button.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
+import { Line } from "../components/kinds/index.ts";
 import { Group } from "../components/Panel.tsx";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { tokenSizeLabel } from "../features/grid/words.ts";
@@ -467,22 +468,14 @@ function AttachControls(props: { token: Token }) {
   const { token } = props;
   const slots = useAttachSlots(token);
   const detach = useDetach(token, slots.includes("detach"));
-  const noteId = useId();
   return (
     <Section>
       <div data-attach-controls="" style={{ display: "grid", gap: theme.space(2) }}>
         <GroupLine token={token} focusTo={ATTACH_FOCUS} nameFocusTo={TO_NAME} />
         {slots.length > 0 ? (
-          // Each keeps its own width, as the panel's other buttons do: the bar's grow to share its play row.
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-            {slots.map((slot) => (
-              <span key={slot} style={{ display: "flex" }}>
-                {slot === "detach" ? <DetachButton token={token} detach={detach} noteId={noteId} focusTo={ATTACH_FOCUS} /> : <AttachButton token={token} />}
-              </span>
-            ))}
-          </div>
+          <Line>{slots.map((slot) => (slot === "detach" ? <DetachButton key={slot} token={token} detach={detach} focusTo={ATTACH_FOCUS} /> : <AttachButton key={slot} token={token} />))}</Line>
         ) : null}
-        {slots.includes("detach") ? <DetachNote detach={detach} id={noteId} /> : null}
+        {slots.includes("detach") ? <DetachNote detach={detach} /> : null}
       </div>
     </Section>
   );
@@ -515,9 +508,7 @@ function DismissSection(props: { tokenId: string; name: string }) {
   const handOff = useHandOffToNext();
   return (
     <Section title="Remove">
-      <div>
-        <DismissButton tokenId={props.tokenId} name={props.name} handOff={handOff} />
-      </div>
+      <DismissRow tokenId={props.tokenId} name={props.name} handOff={handOff} />
     </Section>
   );
 }

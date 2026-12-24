@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restStatus, rowUnits, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -9,137 +9,77 @@ const NOTHING: BarButtonInput = { dm: false, owner: false, undoMove: false, move
 const DM: BarButtonInput = { ...NOTHING, dm: true };
 const OWNER: BarButtonInput = { ...NOTHING, owner: true };
 
-describe("the bar's rows", () => {
-  test("Place freely and Snap to grid end the play row, after Attach, and never reach the strip or the passing line (docs/design/design-v1-snap-off.md 4)", () => {
-    const placing = { ...OWNER, attach: ["attach"] as const, placeFreely: true, snapToGrid: true, undoMove: true };
-    const rows = barButtons(placing);
-    assert.deepEqual(rows.play, ["conditions", "multiSelect", "roll", "attach", "placeFreely", "snapToGrid"]);
-    assert.deepEqual(rows.passing, ["undoMove"]);
-    const strip = restButtons({ ...placing, lead: true });
-    assert.ok(!strip.includes("placeFreely") && !strip.includes("snapToGrid"), strip.join());
-    assert.deepEqual(barButtons({ ...NOTHING, placeFreely: true }).play, ["multiSelect", "placeFreely"], "a player who may move any token");
+describe("the card's rows", () => {
+  const all = (rows: ReturnType<typeof barButtons>) => [...rows.passing, ...rows.play, ...rows.switches, ...rows.deeds, ...(rows.away ? [rows.away] : [])];
+
+  test("the DM on a monster: the row a turn needs, the switches, what is done once, and Delete by itself", () => {
+    assert.deepEqual(barButtons(DM), { passing: [], play: ["conditions", "roll", "hidden"], switches: ["multiSelect", "locked"], deeds: ["duplicate"], away: "delete" });
+    assert.deepEqual(barButtons({ ...DM, uses: "yes", undoMove: true, movedThisTurn: true, light: true, floors: true, allOfKind: true, attach: ["attach"], placeFreely: true, snapToGrid: true }), {
+      passing: ["undoMove"],
+      play: ["conditions", "uses", "roll", "hidden"],
+      switches: ["multiSelect", "placeFreely", "countLeg", "locked"],
+      deeds: ["snapToGrid", "light", "attach", "moveToFloor", "duplicate", "allOfKind"],
+      away: "delete",
+    });
   });
 
-  test("All of a kind after Multi-select for the DM alone, leading the second line, and never in the strip (docs/design/design-v1-qol.md 3, Q7)", () => {
-    assert.deepEqual(barButtons({ ...DM, allOfKind: true, uses: "yes" }).play, ["conditions", "hidden", "multiSelect", "allOfKind", "roll", "uses"]);
-    assert.deepEqual(barButtons({ ...DM, allOfKind: false }).play, ["conditions", "hidden", "multiSelect", "roll"], "a lone goblin");
-    assert.deepEqual(barButtons({ ...OWNER, allOfKind: true }).play, ["conditions", "multiSelect", "roll"], "a player's bar never shows it");
-    assert.ok(!restButtons({ ...DM, allOfKind: true, lead: true }).includes("allOfKind"), "the expanded bar's, not the strip's");
+  test("a player on their own character: Undo move and the door come and go, and nothing is locked, hidden, copied or deleted", () => {
+    assert.deepEqual(barButtons(OWNER), { passing: [], play: ["conditions", "roll"], switches: ["multiSelect"], deeds: [], away: null });
+    assert.deepEqual(barButtons({ ...OWNER, undoMove: true, movedThisTurn: true, door: true, light: true, floors: true, allOfKind: true }), {
+      passing: ["undoMove", "door"],
+      play: ["conditions", "roll"],
+      switches: ["multiSelect", "countLeg"],
+      deeds: ["light"],
+      away: null,
+    });
   });
 
-  test("End turn at the play row's end on a player's own bar, after Place freely and Snap to grid, and in the strip, never for the DM or on another's token (docs/design/design-v1-qol.md 3, Q6)", () => {
-    assert.deepEqual(barButtons({ ...OWNER, endTurn: true, light: true }).play, ["conditions", "multiSelect", "roll", "light", "endTurn"]);
-    const placing = barButtons({ ...OWNER, endTurn: true, placeFreely: true, snapToGrid: true });
-    assert.deepEqual(placing.play, ["conditions", "multiSelect", "roll", "placeFreely", "snapToGrid", "endTurn"]);
-    assert.deepEqual(rowUnits(placing.play), ["conditions", "multiSelect", "roll", { pair: ["placeFreely", "snapToGrid"] }, "endTurn"], "the pair wraps together, End turn after it");
+  test("a player on another's creature: Undo move when they could move it, and Multi-select, with no Roll", () => {
+    assert.deepEqual(barButtons(NOTHING), { passing: [], play: [], switches: ["multiSelect"], deeds: [], away: null });
+    assert.deepEqual(barButtons({ ...NOTHING, undoMove: true, movedThisTurn: true, door: true, light: true, companion: true, uses: "yes" }), { passing: ["undoMove"], play: [], switches: ["multiSelect"], deeds: [], away: null });
+    // A player who may move another's token may place it, attach it, or let it go, without owning it.
+    assert.deepEqual(barButtons({ ...NOTHING, placeFreely: true, attach: ["attach"] }), { passing: [], play: [], switches: ["multiSelect", "placeFreely"], deeds: ["attach"], away: null });
+  });
+
+  test("whatever comes and goes stands after the row a turn needs, so Conditions, Roll and Hide never move for it", () => {
+    for (const who of [DM, OWNER, NOTHING]) {
+      const rest = barButtons(who).play;
+      for (const extra of [{ undoMove: true, movedThisTurn: true, door: true, climb: true }, { companion: true, light: true }, { attach: ["detach", "attach"] as const, placeFreely: true, snapToGrid: true }]) assert.deepEqual(barButtons({ ...who, ...extra }).play, rest);
+    }
+  });
+
+  test("Uses holds its place while its block loads (docs/design/design-v1-combat-controls.md 6)", () => {
+    assert.deepEqual(barButtons({ ...OWNER, uses: "loading" }).play, ["conditions", "uses", "roll"]);
+    assert.deepEqual(barButtons({ ...DM, uses: "no" }).play, ["conditions", "roll", "hidden"]);
+  });
+
+  test("End turn ends the row on a player's own card, never the DM's or another's, and stands in the strip in both forms (docs/design/design-v1-qol.md 3, Q6)", () => {
+    assert.deepEqual(barButtons({ ...OWNER, uses: "yes", endTurn: true }).play, ["conditions", "uses", "roll", "endTurn"]);
     assert.ok(!barButtons({ ...DM, endTurn: true }).play.includes("endTurn"), "the DM's Next is on the turn chip and the band");
     assert.ok(!barButtons({ ...NOTHING, endTurn: true }).play.includes("endTurn"), "another player's token");
     assert.deepEqual(restButtons({ ...OWNER, endTurn: true, lead: true }).slice(-2), ["endTurn", "endTurnStacked"], "both forms, at the row's end");
     assert.ok(!restButtons({ ...OWNER, lead: true }).includes("endTurnStacked"));
   });
 
-  test("Uses after Roll for the DM and an owner on a creature with combat uses, held while its block loads (docs/design/design-v1-combat-controls.md 6)", () => {
-    assert.deepEqual(barButtons({ ...DM, uses: "yes", light: true }).play, ["conditions", "hidden", "multiSelect", "roll", "uses", "light"]);
-    assert.deepEqual(barButtons({ ...OWNER, uses: "loading" }).play, ["conditions", "multiSelect", "roll", "uses"]);
-    assert.deepEqual(barButtons({ ...DM, uses: "no" }).play, ["conditions", "hidden", "multiSelect", "roll"]);
-    assert.deepEqual(barButtons({ ...NOTHING, uses: "yes" }).play, ["multiSelect"], "another player's creature shows none");
-  });
-
-
-  test("the DM on a monster, alive or dead: the steady line with Roll after Multi-select, then the setup and destructive row, with no Move bar or Reset bar position", () => {
-    assert.deepEqual(barButtons(DM), {
-      passing: [],
-      play: ["conditions", "hidden", "multiSelect", "roll"],
-      less: ["locked", "duplicate", "delete"],
-    });
-    assert.deepEqual(barButtons({ ...DM, undoMove: true, movedThisTurn: true, light: true }), {
-      passing: ["undoMove", "countLeg"],
-      play: ["conditions", "hidden", "multiSelect", "roll", "light"],
-      less: ["locked", "duplicate", "delete"],
-    });
-  });
-
-  test("the DM on a scene with floors gets Move to floor first in the last row, and nobody else does (docs/design/design-v1-floors.md 7.4)", () => {
-    assert.deepEqual(barButtons({ ...DM, floors: true }).less, ["moveToFloor", "locked", "duplicate", "delete"]);
-    assert.deepEqual(barButtons({ ...DM, floors: false }).less, ["locked", "duplicate", "delete"]);
-    assert.deepEqual(barButtons({ ...OWNER, floors: true }).less, [], "an owner who is no DM never moves a creature between floors");
-    assert.deepEqual(barButtons({ ...OWNER, companion: true, floors: true }).less, ["dismiss"]);
-  });
-
-  test("the DM on a creature a player plays, such as a companion: Roll after Multi-select in Request a roll's place, and Delete, never Dismiss", () => {
-    const rows = barButtons({ ...DM, companion: true, light: true });
-    assert.deepEqual(rows.play, ["conditions", "hidden", "multiSelect", "roll", "light"]);
-    assert.equal([...rows.passing, ...rows.play, ...rows.less].includes("requestRoll" as never), false);
-    assert.deepEqual(rows.less, ["locked", "duplicate", "delete"]);
-  });
-
-  test("a player on their own character: Undo move, Doesn't count and the door on the passing line, then Conditions, Multi-select, Roll and Light, and no less-often row", () => {
-    assert.deepEqual(barButtons(OWNER), { passing: [], play: ["conditions", "multiSelect", "roll"], less: [] });
-    assert.deepEqual(barButtons({ ...OWNER, undoMove: true, movedThisTurn: true, door: true, light: true }), {
-      passing: ["undoMove", "countLeg", "door"],
-      play: ["conditions", "multiSelect", "roll", "light"],
-      less: [],
-    });
-  });
-
   test("Go up or Go down leads the passing line, before Undo move, for the DM, an owner and anyone the offer lets climb (docs/design/design-v1-floors.md phase 2, 6.2)", () => {
-    assert.deepEqual(barButtons({ ...OWNER, climb: true, undoMove: true, movedThisTurn: true, door: true }).passing, ["climb", "undoMove", "countLeg", "door"]);
+    assert.deepEqual(barButtons({ ...OWNER, climb: true, undoMove: true, door: true }).passing, ["climb", "undoMove", "door"]);
     assert.deepEqual(barButtons({ ...DM, climb: true }).passing, ["climb"]);
     // The offer reads the right to move the creature (floors/climb.ts), so a player the room lets move any token gets it too.
     assert.deepEqual(barButtons({ ...NOTHING, climb: true }).passing, ["climb"]);
-    assert.deepEqual(barButtons({ ...OWNER, undoMove: true }).passing, ["undoMove"], "and nothing off the stairs");
   });
 
-  test("Attach follows Light on the steady line, and Get off comes before it on a carried token (docs/design/design-v1-attach.md 4.1, 4.3)", () => {
-    assert.deepEqual(barButtons({ ...DM, light: true, attach: ["attach"] }).play, ["conditions", "hidden", "multiSelect", "roll", "light", "attach"]);
-    assert.deepEqual(barButtons({ ...OWNER, attach: ["detach"] }).play, ["conditions", "multiSelect", "roll", "detach"]);
-    assert.deepEqual(barButtons({ ...OWNER, attach: ["detach", "attach"] }).play, ["conditions", "multiSelect", "roll", "detach", "attach"]);
-    // A player who may move another's token may attach it, or let it go, without owning it.
-    assert.deepEqual(barButtons({ ...NOTHING, attach: ["attach"] }).play, ["multiSelect", "attach"]);
-    assert.equal(barButtons(DM).play.includes("attach"), false);
+  test("Get off comes before Attach on a carried token (docs/design/design-v1-attach.md 4.1, 4.3)", () => {
+    assert.deepEqual(barButtons({ ...OWNER, light: true, attach: ["detach", "attach"] }).deeds, ["light", "detach", "attach"]);
   });
 
-  test("a player on their companion: Dismiss in Delete's place", () => {
-    assert.deepEqual(barButtons({ ...OWNER, companion: true }).less, ["dismiss"]);
+  test("a player on their companion dismisses it where the DM deletes it, and the DM gets no second button", () => {
+    assert.equal(barButtons({ ...OWNER, companion: true }).away, "dismiss");
+    assert.equal(barButtons({ ...DM, companion: true }).away, "delete");
   });
 
-  test("a player on another's creature: Undo move when they could move it, and Multi-select, with no Roll", () => {
-    assert.deepEqual(barButtons(NOTHING), { passing: [], play: ["multiSelect"], less: [] });
-    assert.deepEqual(barButtons({ ...NOTHING, undoMove: true, movedThisTurn: true, door: true, light: true, companion: true }), {
-      passing: ["undoMove"],
-      play: ["multiSelect"],
-      less: [],
-    });
-  });
-
-  test("Conditions, Hidden and Multi-select lead the steady line for every viewer, and nothing that comes and goes joins it", () => {
-    const passingIds = ["undoMove", "countLeg", "door"];
-    for (const who of [DM, OWNER, NOTHING]) {
-      for (const extra of [{}, { undoMove: true, movedThisTurn: true, door: true }, { companion: true, light: true }]) {
-        const rows = barButtons({ ...who, ...extra });
-        const lead = rows.play.filter((id) => id === "conditions" || id === "hidden" || id === "multiSelect");
-        assert.deepEqual(rows.play.slice(0, lead.length), lead);
-        assert.equal(rows.play.some((id) => passingIds.includes(id)), false);
-      }
-    }
-  });
-
-  test("Roll comes right after Multi-select for the DM and an owner, on every creature, and never for anyone else", () => {
-    for (const extra of [{}, { companion: true }, { light: true, undoMove: true, movedThisTurn: true }]) {
-      for (const who of [DM, OWNER]) {
-        const play = barButtons({ ...who, ...extra }).play;
-        assert.equal(play[play.indexOf("multiSelect") + 1], "roll");
-      }
-      assert.equal(barButtons({ ...NOTHING, ...extra }).play.includes("roll"), false);
-    }
-  });
-
-  test("a door is offered only on a player's own token, and Details is in neither row", () => {
+  test("what the header's menu holds is in no row, and a door is a player's own token's", () => {
     assert.equal(barButtons({ ...DM, door: true }).passing.includes("door"), false);
-    for (const input of [DM, OWNER, NOTHING, { ...DM, undoMove: true, light: true, companion: true }]) {
-      const rows = barButtons(input);
-      assert.equal([...rows.passing, ...rows.play, ...rows.less].includes("details" as never), false);
-    }
+    for (const input of [DM, OWNER, NOTHING]) for (const id of ["details", "statBlock", "requestRoll"]) assert.equal(all(barButtons(input)).includes(id as never), false);
   });
 
   test("a companion is told by its field", () => {
@@ -198,9 +138,9 @@ describe("a short bar", () => {
     assert.equal(barShort({ ...desk800, resizable: true, size: { h: 299 } }), true);
     assert.equal(barCapacity({ ...desk800, resizable: true, size: { h: 300 } }), 300);
     assert.equal(barShort({ ...desk800, resizable: true, size: { h: 300 } }), false);
-    // The room, less the handle's 4 px at the top.
-    assert.equal(barCapacity({ ...desk800, resizable: true, size: { h: 4096 } }), 800 - 52 - 60 - 16 - 4);
-    assert.equal(barCapacity({ ...desk800, resizable: false, size: { h: 200 } }), 800 - 52 - 60 - 16);
+    // The room, less the row over a window at home, and less the handle's 4 px at its foot.
+    assert.equal(barCapacity({ ...desk800, resizable: true, size: { h: 4096 } }), 800 - 52 - 60 - 16 - 52 - 4);
+    assert.equal(barCapacity({ ...desk800, resizable: false, size: { h: 200 } }), 800 - 52 - 60 - 16 - 52);
     const small: BarRoom = { ...desk(246), layout: { width: 369, height: 246 }, viewport: { width: 369, height: 246 }, chrome: chrome({ side: 47, bottom: 21 }) };
     assert.equal(barCapacity({ ...small, resizable: true, size: { h: 40 } }), barCapacity(small));
   });
@@ -213,7 +153,7 @@ describe("a short bar", () => {
     assert.equal(barShort(desk(800, null)), false);
   });
 
-  test("a spanning bar is short or not by the screen alone, wherever its token stands, from the room a token mid-screen leaves, so Apply keeps one place in view", () => {
+  test("a spanning bar is short or not by the screen alone, wherever its token stands, from the room a token mid-screen leaves, so Damage keeps one place in view", () => {
     // Phones held upright, with a notch and a home bar, out of a fight and with the 48 px turn band.
     const cases = [
       { width: 390, height: 844, band: 0, short: false, label: "390 x 844" },
@@ -257,7 +197,7 @@ describe("a short bar", () => {
  * Appendix B.2). The lead is the toggle, Apply and their two 4 px gaps, its
  * field counted apart at its 56 px least: 174 in all.
  */
-const DRAWN = { mode: 118, crit: 51, roll: 51, useRoll: 65, uses: 60, details: 72, hidden: 98, conditions: 99, multiSelect: 108, countLeg: 121, undoMove: 44 } as const;
+const DRAWN = { mode: 118, crit: 51, roll: 51, useRoll: 65, uses: 60, details: 72, hidden: 98, conditions: 99, multiSelect: 108, door: 121, undoMove: 44 } as const;
 const GAP = 4;
 const FIELD_MIN = 56;
 /** The quick row's inner width at each phone (B.2). */
@@ -294,16 +234,16 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     assert.deepEqual(restFit(undo, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "undoMove"]);
     assert.deepEqual(restFit(undo, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "undoMove"]);
     // Doesn't count (121) does not fit Roll's place at 390, so Roll stays.
-    assert.deepEqual(restFit(pick("mode", "conditions", "countLeg", "roll"), INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
+    assert.deepEqual(restFit(pick("mode", "conditions", "door", "roll"), INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
     // Nothing fits after the lead at 320 x 568 at 130%: Undo move waits behind Expand.
     assert.deepEqual(restFit(undo, INNER.p320at130, GAP, FIELD_MIN), ["mode"]);
-    // Only the first passing action is offered the place: Doesn't count never stands in for an Undo move that does not fit.
-    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 103, countLeg: 40 }, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
+    // Only the first passing action is offered the place: the door never stands in for an Undo move that does not fit.
+    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 103, door: 40 }, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
     // With no Roll, as for a player on another's creature, the passing action still takes the place.
     assert.deepEqual(restFit(pick("undoMove", "multiSelect", "details"), INNER.p390, GAP, FIELD_MIN), ["undoMove", "multiSelect", "details"]);
     // Whatever passes, Conditions shows wherever it does without one.
     for (const room of Object.values(INNER)) {
-      for (const passing of ["undoMove", "countLeg"] as const) {
+      for (const passing of ["undoMove", "door"] as const) {
         const without = restFit(pick("mode", "crit", "conditions", "roll"), room, GAP, FIELD_MIN).includes("conditions");
         assert.equal(restFit(pick("mode", "crit", "conditions", passing, "roll"), room, GAP, FIELD_MIN).includes("conditions"), without, `${passing} at ${room}`);
       }
@@ -327,7 +267,7 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
     // At 440, Multi-select (108) does not fit the 66 px Roll leaves, and Uses (60) does.
     assert.deepEqual(restFit(pick("mode", "conditions", "roll", "multiSelect", "uses"), INNER.p440, GAP, FIELD_MIN), ["mode", "conditions", "roll", "uses"]);
     // The DM on the barrel at 375: Conditions, Doesn't count in Roll's place, then Hidden in the room Multi-select leaves.
-    assert.deepEqual(restFit({ ...pick("conditions", "roll", "multiSelect", "hidden", "details"), countLeg: 121 }, INNER.p375, GAP, FIELD_MIN), ["conditions", "countLeg", "hidden"]);
+    assert.deepEqual(restFit({ ...pick("conditions", "roll", "multiSelect", "hidden", "details"), door: 121 }, INNER.p375, GAP, FIELD_MIN), ["conditions", "door", "hidden"]);
   });
 
   test("the field counts at its 56 px least: at 72, Roll no longer fits at 375 (R14)", () => {
@@ -376,7 +316,7 @@ describe("a quick row candidate that draws nothing", () => {
   test("is left out, so an empty passing action never takes Roll's place", () => {
     // A door button with no door in reach, or Doesn't count on a resize's leg, draws nothing.
     assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), door: 0 }, INNER.p375, GAP, FIELD_MIN), ["mode", "conditions", "roll"]);
-    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), countLeg: 0, door: 60 }, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "door"]);
+    assert.deepEqual(restFit({ ...pick("mode", "conditions", "roll"), undoMove: 0, door: 60 }, INNER.p390, GAP, FIELD_MIN), ["mode", "conditions", "door"]);
     assert.deepEqual(restFit({ multiSelect: 0, details: 72 }, INNER.p390, GAP, FIELD_MIN), ["details"]);
     // The lead shows whatever its measure.
     assert.deepEqual(restFit({ mode: 0 }, INNER.p390, GAP, FIELD_MIN), ["mode"]);
@@ -439,7 +379,7 @@ describe("an upright phone's capacity follows the mode its frame draws in (docs/
 describe("the strip's candidates by role and token (docs/design/design-v1-bar-compact.md 3.3 and 9.4)", () => {
   test("the DM on a creature with HP: the lead, Conditions, Roll, Multi-select and Hidden, with the passing actions by Roll's place", () => {
     assert.deepEqual(restButtons({ ...DM, lead: true }), ["mode", "conditions", "roll", "multiSelect", "hidden"]);
-    assert.deepEqual(restButtons({ ...DM, lead: true, undoMove: true, movedThisTurn: true }), ["mode", "conditions", "undoMove", "countLeg", "roll", "multiSelect", "hidden"]);
+    assert.deepEqual(restButtons({ ...DM, lead: true, undoMove: true, movedThisTurn: true }), ["mode", "conditions", "undoMove", "roll", "multiSelect", "hidden"]);
   });
 
   test("an owner: the lead, Conditions, Roll and Multi-select, the door and Undo move by Roll's place, and Uses after Multi-select (D-261024-11)", () => {
@@ -665,18 +605,5 @@ describe("the strip's status line (docs/design/design-v1-bar-compact.md 3.3)", (
     // Where no cut of the dead name fits beside the names left out, they become a count, and the name keeps what then fits.
     const counted = status({ dead: { kind: "heal", name: LONG, dm: false }, left: ["Goblin Warrior 2"] }, { ...AT320, note: (t) => linesAt(t, 200) <= 2 }).sentence!.text;
     assert.equal(counted, "Healing does nothing while Aldr… is dead. Leaves out 1.");
-  });
-});
-
-describe("the placement pair (rowUnits)", () => {
-  test("Place freely and Snap to grid join as one unit at the row's end, the rest unchanged", () => {
-    assert.deepEqual(rowUnits(["conditions", "roll", "attach", "placeFreely", "snapToGrid"]), ["conditions", "roll", "attach", { pair: ["placeFreely", "snapToGrid"] }]);
-  });
-  test("an unplaced token's Place freely stays a plain button", () => {
-    assert.deepEqual(rowUnits(["multiSelect", "placeFreely"]), ["multiSelect", "placeFreely"]);
-  });
-  test("Snap to grid alone stays a plain button, and a row with neither is unchanged", () => {
-    assert.deepEqual(rowUnits(["snapToGrid"]), ["snapToGrid"]);
-    assert.deepEqual(rowUnits(["conditions", "roll"]), ["conditions", "roll"]);
   });
 });

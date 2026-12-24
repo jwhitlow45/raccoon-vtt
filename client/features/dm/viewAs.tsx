@@ -70,7 +70,7 @@ export function viewAsPlayers(view: Pick<RoomState, "characters" | "members"> | 
 }
 
 /** The players a token's View as offers this viewer: none for a player, or in a preview, which reads as a player. */
-function useTokenPlayers(token: Pick<Token, "ownerIds" | "actor" | "companion">): Member[] {
+export function useTokenPlayers(token: Pick<Token, "ownerIds" | "actor" | "companion">): Member[] {
   const dm = useRoomView((s) => s.you?.role === "dm");
   const members = useRoomView((s) => s.view?.members);
   const characters = useRoomView((s) => s.view?.characters);

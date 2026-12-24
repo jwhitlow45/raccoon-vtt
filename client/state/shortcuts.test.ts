@@ -1490,12 +1490,10 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
     ["redo", "client/features/builder/Options.tsx", "the builder's Redo"],
     ["search", "client/features/search/SearchSheet.tsx", "the top bar's Search, as its words or its icon"],
     ["tool:*", "client/pages/Room.tsx", "each tool's button, and its tile in Setup and the tool menu"],
-    ["elevation", "client/canvas/TokenActionBar.tsx", "a token's Down 5 feet"],
-    ["elevation", "client/canvas/TokenActionBar.tsx", "a token's Up 5 feet"],
-    ["elevation", "client/canvas/TokenActionBar.tsx", "a group's All down 5 feet"],
-    ["elevation", "client/canvas/TokenActionBar.tsx", "a group's All up 5 feet"],
-    ["hide", "client/canvas/TokenActionBar.tsx", "a token's Hidden"],
-    ["hide", "client/canvas/TokenActionBar.tsx", "a group's Hidden"],
+    // One call names both keys, for the two buttons of a Step.
+    ["elevation", "client/canvas/TokenActionBar.tsx", "a token's Down 5 feet and Up 5 feet"],
+    ["elevation", "client/canvas/TokenActionBar.tsx", "a group's All down 5 feet and All up 5 feet"],
+    ["hide", "client/canvas/TokenActionBar.tsx", "Hide and Show, a token's and a group's"],
     ["lock", "client/canvas/TokenActionBar.tsx", "a token's Locked"],
     ["lock", "client/canvas/TokenActionBar.tsx", "a group's Locked"],
     ["delete", "client/canvas/TokenActionBar.tsx", "Delete, a token's and a group's"],
@@ -1537,7 +1535,7 @@ describe("a control shows the key of the shortcut it does (D-261028-09)", () => 
   const calls = (source: string, id: string) =>
     id === "tool:*"
       ? source.split("hints(`tool:${").length - 1
-      : (source.match(new RegExp(`(?:useKeyHint|hints)\\("${escape(id)}"|shortcut=(?:"${escape(id)}"|\\{[^}]*"${escape(id)}"\\})`, "g")) ?? []).length;
+      : (source.match(new RegExp(`(?:useKeyHint|hints|keyed\\.(?:on|of|step))\\("${escape(id)}"|shortcut=(?:"${escape(id)}"|\\{[^}]*"${escape(id)}"\\})`, "g")) ?? []).length;
 
   test("every shortcut lists the controls that do it, or why none does", () => {
     const listed = new Set(CONTROLS.map(([id]) => id));

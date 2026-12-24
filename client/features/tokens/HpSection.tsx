@@ -7,7 +7,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
 import { NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Act, Acts, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
-import { Section as PanelSection } from "../../components/Panel.tsx";
+import { Section as PanelSection, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -726,6 +726,15 @@ export function HpHead(props: HpSectionProps) {
 }
 
 /**
+ * The line over the HP rows of a token's card, for whoever may mark the
+ * creature dead. For anyone else the numbers over the rows say what they are.
+ */
+export function HpCardHead(props: Pick<HpSectionProps, "access" | "token" | "actor" | "target"> & { describedBy?: string }) {
+  if (!props.actor?.hp || !changesLife(props)) return null;
+  return <SectionLabel action={<DeadOrBack {...props} />}>Hit Points</SectionLabel>;
+}
+
+/**
  * A number field with its short visible label beside it, one column of the
  * HP pair. The field keeps its own accessible name ("Temporary HP" under
  * the visible "Temp HP"). Its box gives up a few pixels before the label
@@ -922,9 +931,10 @@ function useLifePress(target: ActorTarget): { place: RefObject<HTMLSpanElement |
   const actions = useRoomActions();
   const place = useRef<HTMLSpanElement>(null);
   const press = (life: LifeState) => {
-    const section = place.current?.closest("section");
+    // The token card has no sections, and its place stays as the button in it changes.
+    const from = place.current?.closest("section") ?? place.current;
     actions.dispatch({ t: "actor.life", target, life });
-    if (section) handFocusTo(() => hpFocusSpot(section));
+    if (from) handFocusTo(() => hpFocusSpot(from));
   };
   return { place, press };
 }
@@ -934,17 +944,19 @@ function useLifePress(target: ActorTarget): { place: RefObject<HTMLSpanElement |
  * that says "Hit Points". It stands there in every state, so it is always
  * found in one place and never moves with what a roll offers under the HP.
  */
-function DeadOrBack(props: Pick<HpSectionProps, "actor" | "target">) {
+function DeadOrBack(props: Pick<HpSectionProps, "actor" | "target"> & { describedBy?: string }) {
   const { place, press } = useLifePress(props.target);
   const dead = props.actor?.life === "dead";
   // One takes the other's place, so the second tap of a double tap would take the first one back.
   const guard = usePressGuard([dead ? "Revive" : "Mark dead"]);
   return (
-    <span ref={place} data-dead-or-back="" {...guard} style={{ display: "flex", marginInlineStart: "auto" }}>
+    <span ref={place} data-dead-or-back="" data-line="" {...guard} style={{ display: "flex", marginInlineStart: "auto" }}>
       {dead ? (
-        <Act onClick={() => press("alive")}>Revive</Act>
+        <Act quiet icon="revive" aria-describedby={props.describedBy} onClick={() => press("alive")}>
+          Revive
+        </Act>
       ) : (
-        <Remove sign="dead" asks="undo" onRemove={() => press("dead")}>
+        <Remove quiet sign="dead" asks="undo" onRemove={() => press("dead")}>
           Mark dead
         </Remove>
       )}

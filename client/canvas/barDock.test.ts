@@ -45,6 +45,7 @@ import {
   sizeWords,
   writeSize,
   type BarSize,
+  type Spot,
   type Corner,
   type ResizePart,
   freeArea,
@@ -113,6 +114,8 @@ import {
 } from "./barDock.ts";
 import { clearBeforeFloor } from "./clearMap.ts";
 
+/** A window the viewer moved to the bottom right, which hangs from its foot and grows up. */
+const LOW: Spot = { corner: "br", x: 0, y: 0 };
 const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Multi-select's row standing on the toolbar: 44 px controls, 4 px padding and a 1 px top edge (docs/design/design-v1-tool-options.md 4.2). */
 const OPTIONS = 53;
@@ -251,7 +254,7 @@ describe("compact", () => {
     assert.deepEqual(summary(phone({ band: true, options: "merged", safe }), viewport), { overlay: 163, lane: "summary", bar: 111, width: 304 });
     // Docked, an alert's summary row leaves it the header and a row.
     const docked = shareLane({
-      hang: spotHang(DEFAULT_SPOT, free, { width: 304, height: 400 }),
+      hang: spotHang(LOW, free, { width: 304, height: 400 }),
       laneTop: free.top,
       laneHeight: free.height,
       column: { top: free.top, content: 200, first: 120 },
@@ -290,27 +293,27 @@ describe("the default width (docs/design/design-v1-token-window.md 3.3)", () => 
   test("every bar that does not span takes it: docked, compact and beside the lane", () => {
     const desk = { width: 1280, height: 800 };
     const chrome: Chrome = { ...DEFAULT_CHROME, top: 52, bottom: 60 };
-    const docked = placeBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, height: 300, column: null, width: 316 });
+    const docked = placeBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: LOW, height: 300, column: null, width: 316 });
     assert.equal(docked?.mode, "dock");
     assert.equal(docked?.hang.width, 316);
     assert.equal(docked!.hang.left + 316, freeArea({ width: 920, height: 800 }, chrome).left + freeArea({ width: 920, height: 800 }, chrome).width);
     const short = { width: 844, height: 200 };
-    const compact = placeBar({ layout: short, viewport: short, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, height: 300, column: null, width: 316 });
+    const compact = placeBar({ layout: short, viewport: short, chrome, foot: 0, anchor: null, spot: LOW, height: 300, column: null, width: 316 });
     assert.equal(compact?.mode, "compact");
     assert.equal(compact?.hang.width, 316);
     assert.equal(compactHang(short, short, chrome, 316).width, 316);
     // Beside the lane, at most the room left of it.
     const column = { top: 60, content: 700, first: 700 };
-    const beside = placeBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, height: 300, column, width: 316 });
+    const beside = placeBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: LOW, height: 300, column, width: 316 });
     assert.equal(beside?.lane, "beside");
     assert.equal(beside?.hang.width, 316);
     const narrow = { width: 600, height: 800 };
-    const squeezed = placeBar({ layout: desk, viewport: narrow, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, height: 300, column, width: 316 });
+    const squeezed = placeBar({ layout: desk, viewport: narrow, chrome, foot: 0, anchor: null, spot: LOW, height: 300, column, width: 316 });
     assert.equal(squeezed?.lane, "beside");
     assert.equal(squeezed?.hang.width, freeArea(narrow, chrome).width - LANE_WIDTH);
     // Without a measure yet, 304.
-    assert.equal(placeBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, height: 300, column: null })?.hang.width, BAR_WIDTH);
-    assert.equal(restingBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, spot: DEFAULT_SPOT, height: 300, column: null, width: 316 })?.box.width, 316);
+    assert.equal(placeBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: LOW, height: 300, column: null })?.hang.width, BAR_WIDTH);
+    assert.equal(restingBar({ layout: desk, viewport: { width: 920, height: 800 }, chrome, spot: LOW, height: 300, column: null, width: 316 })?.box.width, 316);
   });
 });
 
@@ -358,9 +361,10 @@ describe("the stored spot", () => {
     assert.deepEqual(releaseSpot(bar(908 - 304 - 100, 660 - 200 - 100), free), { corner: "br", x: 100, y: 100 });
   });
 
-  test("an edge within 24 px snaps to the free area's edge, so near the bottom right is the default again", () => {
+  test("an edge within 24 px snaps to the free area's edge, so near the top right is the default again", () => {
     assert.deepEqual(releaseSpot(bar(8 + 24, 60 + 25), free), { corner: "tl", x: 0, y: 25 });
-    const home = releaseSpot(bar(908 - 304 - 20, 660 - 200 - 10), free);
+    assert.deepEqual(releaseSpot(bar(908 - 304 - 20, 660 - 200 - 10), free), LOW);
+    const home = releaseSpot(bar(908 - 304 - 20, 60 + 70), free);
     assert.ok(isDefaultSpot(home));
     assert.equal(spotText(home), null);
   });
@@ -374,6 +378,19 @@ describe("the stored spot", () => {
     assert.equal(squeezed.left, 8 + 296);
     assert.equal(squeezed.at, 60 + 100);
     assert.deepEqual(spotHang(spot, free, size), { left: 508, width: 304, anchor: "top", at: 360, room: 300 });
+  });
+
+  test("at home a card hangs from its top, so what opens in it moves nothing above", () => {
+    const at = (height: number) => spotHang(DEFAULT_SPOT, free, { width: 304, height });
+    // One row lower than the free area's top: a folded turn card and the alerts' row stand there.
+    assert.deepEqual(at(300), { left: 908 - 304, width: 304, anchor: "top", at: 60 + 52, room: 548 });
+    assert.deepEqual(at(900), at(300));
+    assert.equal(spotHang(DEFAULT_SPOT, { ...free, height: 599 }, { width: 304, height: 300 }).at, 60, "a map with no height to spare");
+  });
+
+  test("a card the viewer hung from a top corner keeps that top as it grows, and scrolls", () => {
+    const at = (height: number) => spotHang({ corner: "tl", x: 0, y: 120 }, free, { width: 304, height }).at;
+    assert.deepEqual([464, 480, 700].map(at), [180, 180, 180]);
   });
 
   test("a bar in a bottom corner hangs by its bottom and grows upward, and one in a right corner follows the right edge", () => {
@@ -390,51 +407,51 @@ describe("the stored spot", () => {
   });
 
   test("a step of the grip's keys stores the nearest corner's spot, unsnapped, and clamped into the free area", () => {
-    // The default spot's box, then three steps left: 24 px from the right, still the bottom right corner.
+    // The bottom right's box, then three steps left: 24 px from the right, still the bottom right corner.
     const home = bar(908 - 304, 660 - 200);
-    assert.deepEqual(keySpot(home, free), DEFAULT_SPOT);
+    assert.deepEqual(keySpot(home, free), LOW);
     assert.deepEqual(keySpot({ ...home, left: home.left - 24 }, free), { corner: "br", x: 24, y: 0 });
     // An 8 px step off an edge stays off it: no 24 px snap.
     assert.deepEqual(keySpot({ ...home, top: home.top - 8 }, free), { corner: "br", x: 0, y: 8 });
     // Past the middle, the nearest corner changes, keeping the box where it is.
     assert.deepEqual(keySpot(bar(8 + 40, 60 + 30), free), { corner: "tl", x: 40, y: 30 });
     // A held key ends at the edge, never past it.
-    assert.deepEqual(keySpot(clampBox({ ...home, left: home.left + 64 }, free), free), DEFAULT_SPOT);
+    assert.deepEqual(keySpot(clampBox({ ...home, left: home.left + 64 }, free), free), LOW);
     assert.deepEqual(arrowStep("ArrowLeft", false), { dx: -8, dy: 0 });
     assert.deepEqual(arrowStep("ArrowUp", true), { dx: 0, dy: -64 });
     assert.deepEqual(arrowStep("ArrowDown", false), { dx: 0, dy: 8 });
     assert.deepEqual(arrowStep("ArrowRight", true), { dx: 64, dy: 0 });
     assert.equal(arrowStep("Enter", false), null);
     // A drop still snaps within 24 px.
-    assert.deepEqual(releaseSpot({ ...home, left: home.left - 24 }, free), DEFAULT_SPOT);
+    assert.deepEqual(releaseSpot({ ...home, left: home.left - 24 }, free), LOW);
   });
 
   test("the status names a corner, an edge and the gap along it, or both gaps", () => {
-    assert.equal(spotWords(DEFAULT_SPOT), "Window at bottom right");
+    assert.equal(spotWords(DEFAULT_SPOT), "Window at top right");
     assert.equal(spotWords({ corner: "tl", x: 0, y: 0 }), "Window at top left");
     assert.equal(spotWords({ corner: "br", x: 24, y: 0 }), "Window at the bottom edge, 24 pixels from the right");
     assert.equal(spotWords({ corner: "tl", x: 0, y: 40 }), "Window at the left edge, 40 pixels from the top");
     assert.equal(spotWords({ corner: "br", x: 120, y: 40 }), "Window 120 pixels from the right and 40 pixels from the bottom");
   });
 
-  test("a narrow window's header keeps one row: the badge moves to the vitals line first, then a touch device's grip becomes its dots, and narrower it folds (W5B-P-3)", () => {
-    assert.equal(headerRowMin("button", true), 265);
-    assert.equal(headerRowMin("button", false), 210);
-    assert.equal(headerRowMin("dots", false), 182);
+  test("a narrow window's header keeps one row: the badge moves to the vitals line first, then a touch device's grip becomes its dots, then the menu goes into the card, and narrower it folds (W5B-P-3)", () => {
+    assert.equal(headerRowMin("button", { menu: true, badge: true }), 313);
+    assert.equal(headerRowMin("button", { menu: true }), 258);
+    assert.equal(headerRowMin("dots", { menu: true }), 230);
     assert.equal(WINDOW_FOLD_BELOW, 182);
     const touch = (width: number) => headerLayout(width, false);
-    assert.deepEqual(touch(316), { grip: "button", badgeInHeader: true });
-    assert.deepEqual(touch(265), { grip: "button", badgeInHeader: true });
-    // 844 x 390 at 130% beside a sheet: 246 px. The grip stays a button, a badge goes under the name.
-    assert.deepEqual(touch(264), { grip: "button", badgeInHeader: false });
-    assert.deepEqual(touch(246), { grip: "button", badgeInHeader: false });
-    assert.deepEqual(touch(210), { grip: "button", badgeInHeader: false });
-    // 667 x 375 at 130%: 189 px. The dots, down to the fold.
-    assert.deepEqual(touch(209), { grip: "dots", badgeInHeader: false });
-    assert.deepEqual(touch(189), { grip: "dots", badgeInHeader: false });
-    assert.deepEqual(touch(182), { grip: "dots", badgeInHeader: false });
+    assert.deepEqual(touch(313), { grip: "button", menu: true, badge: true });
+    // The default window, 304 px: a badge stands under the name.
+    assert.deepEqual(touch(312), { grip: "button", menu: true, badge: false });
+    assert.deepEqual(touch(258), { grip: "button", menu: true, badge: false });
+    // 844 x 390 at 130% beside a sheet: 246 px.
+    assert.deepEqual(touch(257), { grip: "dots", menu: true, badge: false });
+    assert.deepEqual(touch(230), { grip: "dots", menu: true, badge: false });
+    // 667 x 375 at 130%: 189 px. The dots alone, down to the fold.
+    assert.deepEqual(touch(229), { grip: "dots", menu: false, badge: false });
+    assert.deepEqual(touch(182), { grip: "dots", menu: false, badge: false });
     // A computer keeps the grip a button, the keys' control.
-    assert.deepEqual(headerLayout(189, true), { grip: "button", badgeInHeader: false });
+    assert.deepEqual(headerLayout(189, true), { grip: "button", menu: false, badge: false });
   });
 });
 
@@ -481,7 +498,7 @@ describe("the window's size on a computer (docs/design/design-v1-token-window.md
 
   // 1280 x 800 with the side panel shown: a 920 px map, its free area 904 x 672 from (8, 60).
   const chrome: Chrome = { ...DEFAULT_CHROME, top: 52, bottom: 60 };
-  const base = { layout: { width: 1280, height: 800 }, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, column: null, width: 316 };
+  const base = { layout: { width: 1280, height: 800 }, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: LOW, column: null, width: 316 };
   const boxOf = (placed: ReturnType<typeof placeBar>, height: number) => hangBox(placed!.hang, height);
 
   test("a row that comes with a step goes over the stepper where the window grows upward, and under it where it draws from its top", () => {
@@ -594,7 +611,7 @@ describe("the window's size on a computer (docs/design/design-v1-token-window.md
     assert.deepEqual(release({ width: 400, height: 523 }), { w: 400, h: 523 });
     assert.equal(sizeText(release({ width: 320, height: 540 })), null, "both at their defaults: no key");
     const free = { left: 8, top: 60, width: 904, height: 672 };
-    assert.deepEqual(anchoredSpot({ left: 596, top: 384, width: 316, height: 348 }, free, "br"), DEFAULT_SPOT);
+    assert.deepEqual(anchoredSpot({ left: 596, top: 384, width: 316, height: 348 }, free, "br"), LOW);
     assert.deepEqual(anchoredSpot({ left: 400.4, top: 300, width: 316, height: 348 }, free, "br"), { corner: "br", x: 196, y: 84 }, "no snap");
     assert.deepEqual(anchoredSpot({ left: 20, top: 70, width: 316, height: 348 }, free, "tl"), { corner: "tl", x: 12, y: 10 });
   });
@@ -642,7 +659,7 @@ describe("the right lane", () => {
   const free: Box = { left: 8, top: 60, width: 904, height: 672 };
   const laneTop = free.top;
   const lane = { laneTop, laneHeight: free.height, laneLeft: laneLeft(free), besideRoom: free.width - 312, content: 900 };
-  const home: Hang = spotHang(DEFAULT_SPOT, free, { width: 304, height: 900 });
+  const home: Hang = spotHang(LOW, free, { width: 304, height: 900 });
 
   test("with no column there is no gap, and the bar takes the whole lane", () => {
     assert.deepEqual(shareLane({ ...lane, hang: home, column: null }), { lane: "none", hang: home });
@@ -694,7 +711,7 @@ describe("the right lane", () => {
     const chrome: Chrome = { top: 52, bottom: 60, controls: 60, toolbar: 60, safe: NONE, sheet: 0 };
     const phoneView = { width: 390, height: 844 };
     const at = (y: number, height: number, column: { top: number; content: number; first: number } | null, extra: Record<string, unknown> = {}) =>
-      placeBar({ layout: phoneView, viewport: phoneView, chrome, foot: 0, anchor: { x: 200, y }, spot: DEFAULT_SPOT, height, column, ...extra });
+      placeBar({ layout: phoneView, viewport: phoneView, chrome, foot: 0, anchor: { x: 200, y }, spot: LOW, height, column, ...extra });
     const check = { top: 60, content: 122, first: 122 };
     for (const y of [120, 300, 560, 700, 900]) {
       for (const height of [80, 200, 900]) {
@@ -719,7 +736,7 @@ describe("the right lane", () => {
     assert.equal(at(300, 200, null, { foot: 120, restFoot: 0 })?.hang.at, 776);
     // At 320 x 480 at 130% under a check's summary row, a held strip keeps its 94 px whatever the free area does.
     const tiny = { width: 246, height: 369 };
-    const cramped = placeBar({ layout: tiny, viewport: tiny, chrome: phone({ band: false, options: false, safe: { top: 44, side: 0, bottom: 34 } }), foot: 0, anchor: { x: 60, y: 230 }, spot: DEFAULT_SPOT, height: 400, column: { top: 104, content: 140, first: 140 }, heldMode: "span" });
+    const cramped = placeBar({ layout: tiny, viewport: tiny, chrome: phone({ band: false, options: false, safe: { top: 44, side: 0, bottom: 34 } }), foot: 0, anchor: { x: 60, y: 230 }, spot: LOW, height: 400, column: { top: 104, content: 140, first: 140 }, heldMode: "span" });
     assert.equal(cramped?.mode, "span");
     assert.equal(cramped?.lane, "summary");
     assert.equal(cramped?.hang.room, restHeight(369 - 96 - 94 - 16));
@@ -727,14 +744,14 @@ describe("the right lane", () => {
 
   test("beside at exactly 230 px left of the lane, and the summary row at 229", () => {
     const short: Box = { left: 8, top: 60, width: 312 + BESIDE_MIN, height: 200 };
-    const hang = spotHang(DEFAULT_SPOT, short, { width: 304, height: 400 });
+    const hang = spotHang(LOW, short, { width: 304, height: 400 });
     const column = { top: 60, content: 200, first: 150 };
     const beside = shareLane({ hang, laneTop: 60, laneHeight: 200, column, laneLeft: laneLeft(short), besideRoom: BESIDE_MIN, content: 400 });
     assert.equal(beside.lane, "beside");
     assert.deepEqual({ left: beside.hang.left, width: beside.hang.width, room: beside.hang.room }, { left: 8, width: 230, room: 200 });
     assert.equal(overlapsLane(beside.hang, short), false, "a bar beside the lane leaves the column the lane whole");
     const narrower: Box = { ...short, width: 312 + BESIDE_MIN - 1 };
-    const summary = shareLane({ hang: spotHang(DEFAULT_SPOT, narrower, { width: 304, height: 400 }), laneTop: 60, laneHeight: 200, column, laneLeft: laneLeft(narrower), besideRoom: BESIDE_MIN - 1, content: 400 });
+    const summary = shareLane({ hang: spotHang(LOW, narrower, { width: 304, height: 400 }), laneTop: 60, laneHeight: 200, column, laneLeft: laneLeft(narrower), besideRoom: BESIDE_MIN - 1, content: 400 });
     assert.equal(summary.lane, "summary");
     assert.equal(summary.hang.room, 200 - 52);
     assert.equal(columnRoom({ lane: "summary", columnTop: 60, bar: hangBox(summary.hang, 400) }), 44);
@@ -882,11 +899,11 @@ describe("fit and find keep clear of the bar", () => {
 
   test("a bar about to open rests at its spot with the height it last had, and an upright phone's at the foot as the strip or its expanded bar (docs/design/design-v1-bar-compact.md 4)", () => {
     const chrome: Chrome = { top: 52, bottom: 60, controls: 60, toolbar: 60, safe: NONE, sheet: 0 };
-    const rest = restingBar({ layout: { width: 1280, height: 800 }, viewport, chrome, spot: DEFAULT_SPOT, height: 250, column: null });
+    const rest = restingBar({ layout: { width: 1280, height: 800 }, viewport, chrome, spot: LOW, height: 250, column: null });
     assert.deepEqual(rest, { box: { left: 920 - 8 - 304, top: 800 - 60 - 8 - 250, width: 304, height: 250 }, laneLeft: lane, freeRight: 912, mode: "dock" });
     // 390 x 844: the free area runs from 60 to 776, so the strip stands from 662, whatever the height the bar last had.
     const phoneView = { width: 390, height: 844 };
-    const upright = { layout: phoneView, viewport: phoneView, chrome, spot: DEFAULT_SPOT, height: 250, column: null };
+    const upright = { layout: phoneView, viewport: phoneView, chrome, spot: LOW, height: 250, column: null };
     assert.deepEqual(restingBar(upright), { box: { left: 8, top: 662, width: 374, height: 114 }, laneLeft: 382 - 312, freeRight: 382, mode: "span" });
     assert.deepEqual(restingBar({ ...upright, state: "expanded", expandedHeight: 400 })?.box, { left: 8, top: 376, width: 374, height: 400 }, "expanded, as it stays while the bar is open");
     // A roll card standing at the foot lifts it, and one that yields to it leaves it on the toolbar.
@@ -899,7 +916,7 @@ describe("fit and find keep clear of the bar", () => {
     const chrome: Chrome = { top: 52, bottom: 60, controls: 60, toolbar: 60, safe: NONE, sheet: 0 };
     const map = { width: 820, height: 390 };
     const column = { top: 60, content: 150, first: 150 };
-    const input = { layout: { width: 1180, height: 390 }, viewport: map, chrome, spot: DEFAULT_SPOT, height: 300, foot: 0, column };
+    const input = { layout: { width: 1180, height: 390 }, viewport: map, chrome, spot: LOW, height: 300, foot: 0, column };
     const rest = restingBar(input);
     const drawn = placeBar({ ...input, anchor: { x: 400, y: 200 } });
     assert.ok(rest && drawn);
@@ -1684,7 +1701,7 @@ describe("an upright phone's resting strip (docs/design/design-v1-bar-compact.md
     assert.equal(mode(400, "span", { width: 844, height: 390 }), "dock", "held, then the screen turned");
     // placeBar keeps the held mode for the bar drawn and for the room a pan expects.
     const view = upright(140);
-    const placed = (heldMode: "span" | null) => placeBar({ layout: view, viewport: view, chrome: DEFAULT_CHROME, foot: 0, anchor: { x: 120, y: 120 }, spot: DEFAULT_SPOT, height: 200, column: null, heldMode })?.mode;
+    const placed = (heldMode: "span" | null) => placeBar({ layout: view, viewport: view, chrome: DEFAULT_CHROME, foot: 0, anchor: { x: 120, y: 120 }, spot: LOW, height: 200, column: null, heldMode })?.mode;
     assert.equal(placed("span"), "span");
     assert.equal(placed(null), "compact");
   });
@@ -1693,7 +1710,7 @@ describe("an upright phone's resting strip (docs/design/design-v1-bar-compact.md
     assert.deepEqual(restOrder(["details", "hidden", "uses", "multiSelect", "roll", "conditions", "useRoll", "crit", "mode"]), ["mode", "crit", "useRoll", "conditions", "roll", "multiSelect", "uses", "hidden", "details"]);
     // A passing action shares Roll's place, so it stands where Roll would.
     assert.deepEqual(restOrder(["multiSelect", "roll", "undoMove", "conditions"]), ["conditions", "undoMove", "roll", "multiSelect"]);
-    assert.deepEqual(restOrder(["roll", "door", "countLeg", "undoMove"]), ["undoMove", "countLeg", "door", "roll"]);
+    assert.deepEqual(restOrder(["roll", "door", "undoMove"]), ["undoMove", "door", "roll"]);
     // An id the strip does not know keeps its place after the known ones.
     assert.deepEqual(restOrder(["light", "mode", "attach", "conditions"]), ["mode", "conditions", "light", "attach"]);
     assert.deepEqual(restOrder([]), []);
@@ -1858,7 +1875,7 @@ describe("the bar while someone types with the keyboard up (docs/design/design.m
   const chrome = { top: 52, bottom: 81, controls: 81, toolbar: 81, safe: { top: 0, right: 47, bottom: 21, left: 47 }, sheet: 0 };
   /** An iPhone SE's 216 px number pad at 130%: 134 px show, and the toolbar's 81 px foot rises by 166 less 81. */
   const typing: Typing = { top: 0, bottom: 134, lift: 216 / 1.3 - 81, page: 300 };
-  const room = { layout: sideways, viewport: sideways, chrome, foot: 0, spot: DEFAULT_SPOT, height: 200, column: null };
+  const room = { layout: sideways, viewport: sideways, chrome, foot: 0, spot: LOW, height: 200, column: null };
 
   test("no keyboard leaves the chrome as it is", () => {
     assert.equal(placedChrome(chrome, null), chrome);

@@ -35,16 +35,17 @@ describe("FU39-B: token size controls name the hex footprint", () => {
     assert.match(render("panel", undefined), />Large<\/option>/);
   });
 
-  test("the bar's live size counts hexes while keeping room for the largest size", () => {
+  test("the card's live size counts hexes while keeping room for the largest size", () => {
+    // The Step draws every size on one spot and shows the first, so its slot is as wide as the widest.
+    const drawn = (html: string) => [...html.slice(html.indexOf('role="status"')).matchAll(/>([^<>]+)</g)].map((m) => m[1]);
     for (const shape of ["hexRows", "hexColumns"] as const) {
       for (const [size, words] of [["tiny", "Tiny (1 hex)"], ["large", "Large (3 hexes)"], ["huge", "Huge (7 hexes)"], ["gargantuan", "Gargantuan (12 hexes)"]] as const) {
-        const html = render("bar", shape, size);
-        const live = /<span aria-live="polite"[^>]*>([^<]*)<\/span>/.exec(html)?.[1]?.replace(/\s+/g, " ");
+        const [live, ...room] = drawn(render("bar", shape, size));
         assert.equal(live, words);
-        assert.match(html, /visibility:hidden[^>]*>Gargantuan\s+\(12 hexes\)<\/span>/);
+        assert.ok(room.includes("Gargantuan (12 hexes)"));
       }
     }
-    assert.match(render("bar", undefined), /aria-live="polite"[^>]*>Large<\/span>/);
+    assert.equal(drawn(render("bar", undefined))[0], "Large");
   });
 
   test("a locked token still names its hex footprint in both places", () => {

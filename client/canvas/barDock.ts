@@ -11,7 +11,7 @@ import { scopeSlot, type RoomScope } from "../state/scope.ts";
  * so every rule runs under node --test.
  *
  * On a screen 600 px or wider, or one wider than tall, the bar docks: it
- * keeps one spot in the map's free area, the bottom right unless the
+ * keeps one spot in the map's free area, the top right unless the
  * viewer moved it, so it never covers the tokens it acts on. A phone held
  * upright keeps the bar that spans the screen under its token. A screen
  * too short for either opens the bar as a taller overlay. The fight
@@ -260,7 +260,12 @@ export type Corner = "tl" | "tr" | "bl" | "br";
 export type Spot = { corner: Corner; x: number; y: number };
 
 export const SPOT_KEY = "rvtt.tokenBarSpot";
-export const DEFAULT_SPOT: Spot = Object.freeze({ corner: "br", x: 0, y: 0 });
+/**
+ * The top right: the window hangs from its top and grows down, so its hit
+ * points stay where they are whatever opens under them. Where the map is
+ * tall enough it stands one row lower (homeRow).
+ */
+export const DEFAULT_SPOT: Spot = Object.freeze({ corner: "tr", x: 0, y: 0 });
 const SPOT_MAX = 4096;
 const CORNERS: readonly Corner[] = ["br", "bl", "tl", "tr"];
 
@@ -281,7 +286,7 @@ export function parseSpot(raw: string | null): Spot {
 }
 
 export function isDefaultSpot(spot: Spot): boolean {
-  return spot.corner === "br" && spot.x === 0 && spot.y === 0;
+  return spot.corner === DEFAULT_SPOT.corner && spot.x === 0 && spot.y === 0;
 }
 
 /** What to store for a spot: null for the default, which is stored as no key. */
@@ -310,19 +315,37 @@ export function writeSpot(spot: Spot, storage?: Pick<Storage, "setItem" | "remov
   }
 }
 
+/** The free height from which a window at home leaves a row free over it. */
+const HOME_ROW_FROM = 600;
+/** The most a window hung from its top asks the map to keep under that top. Taller, it scrolls. */
+const TOP_KEEPS = 464;
+
+/**
+ * How far under the free area's top a window at home stands: under the row
+ * a folded turn card takes, and the one that stands for the alerts, so
+ * neither moves the window as it comes and goes. A lone turn card leaves the
+ * column where no room is left over the window (InitiativeStrip.tsx), and at
+ * the very top none ever would be.
+ */
+export function homeRow(freeHeight: number): number {
+  return freeHeight >= HOME_ROW_FROM ? SUMMARY_ROW + EDGE : 0;
+}
+
 /**
  * A docked bar's hang from its spot. The gaps are clamped to keep a bar of
  * this size inside the free area, and the spot itself is left alone, so
- * the bar returns to it once the room comes back.
+ * the bar returns to it once the room comes back. One hung from its top
+ * keeps that top as it grows, and scrolls once it has TOP_KEEPS.
  */
 export function spotHang(spot: Spot, free: Box, size: Size): Hang {
+  const hangs = spot.corner[0] === "t";
   const width = Math.max(0, Math.min(size.width, free.width));
-  const height = Math.max(0, Math.min(size.height, free.height));
+  const height = Math.max(0, Math.min(size.height, free.height, hangs ? TOP_KEEPS : Infinity));
   const x = clamp(spot.x, 0, Math.max(0, free.width - width));
-  const y = clamp(spot.y, 0, Math.max(0, free.height - height));
+  const y = isDefaultSpot(spot) ? homeRow(free.height) : clamp(spot.y, 0, Math.max(0, free.height - height));
   const left = spot.corner[1] === "l" ? free.left + x : free.left + free.width - x - width;
   const room = Math.max(0, free.height - y);
-  return spot.corner[0] === "t" ? { left, width, anchor: "top", at: free.top + y, room } : { left, width, anchor: "bottom", at: free.top + free.height - y, room };
+  return hangs ? { left, width, anchor: "top", at: free.top + y, room } : { left, width, anchor: "bottom", at: free.top + free.height - y, room };
 }
 
 /** A box dragged past the free area's edges, pulled back inside it. */
@@ -335,11 +358,12 @@ export function clampBox(box: Box, free: Box): Box {
 /**
  * The spot a dropped bar takes: the free area's corner nearest its
  * center, and its gaps from that corner, whole pixels. A gap within 24 px
- * snaps to 0, so a bar dropped near the bottom right is in its default
- * spot again. There is no grid.
+ * snaps to 0, and a bar dropped that near its home at the top right is in
+ * its default spot again. There is no grid.
  */
 export function releaseSpot(box: Box, free: Box): Spot {
-  return cornerSpot(box, free, SNAP_PX);
+  const spot = cornerSpot(box, free, SNAP_PX);
+  return spot.corner === DEFAULT_SPOT.corner && spot.x === 0 && Math.abs(spot.y - homeRow(free.height)) <= SNAP_PX ? DEFAULT_SPOT : spot;
 }
 
 /**
@@ -395,19 +419,20 @@ export function pixels(n: number): string {
 }
 
 /** What the status says once Reset brings the window home. */
-export const RESET_WORDS = "Window back at bottom right";
+export const RESET_WORDS = "Window back at top right";
 
 /*
  * A docked window narrower than the default width happens only beside a
  * phone's open sideways sheet, and its header follows the width it gets
  * (docs/design/design-v1-token-window.md 7.1). A header in two rows there left a
- * short window little more than its header, with Apply out of view (the
+ * short window little more than its header, with Damage out of view (the
  * build review's W5B-P-3), so the header keeps one row at every width the
  * window shows at. What gives way first is what the window keeps elsewhere:
  * an elevation badge moves to the end of the vitals line, under the name,
  * and the Elevation row still says it. Then, on a touch device, where no
  * arrow keys move the window, the grip gives way to its drawn dots, which
- * drag as the header does. Narrower than that row, the window folds into
+ * drag as the header does. Then the menu goes, and what it holds stands in
+ * the card's body. Narrower than that row, the window folds into
  * the sheet's header. Reset counts whether it shows or not, so moving the
  * window never changes the header. A computer's window is never narrower
  * than the default width, and should one be, its grip stays a button, the
@@ -416,20 +441,25 @@ export const RESET_WORDS = "Window back at bottom right";
 /** The grip as a button, and as the drawn dots a narrow window on a touch device keeps. */
 const GRIP_BUTTON = 44;
 const GRIP_DOTS = 16;
+/** The header's menu, and its gap. */
+const MENU = 44 + 4;
 /** A badge up to "↑120 ft", about 51 px, and its gap. */
 const BADGE = 51 + 4;
-/** One row with the grip, the name's 40 px floor, Reset and Close, three 4 px gaps and the frame's 26 px, and the badge where it shows. */
-export function headerRowMin(grip: "button" | "dots", badge: boolean): number {
-  return (grip === "button" ? GRIP_BUTTON : GRIP_DOTS) + 40 + 44 + 44 + 3 * 4 + 26 + (badge ? BADGE : 0);
+/** One row with the grip, the name's 40 px floor, Reset and Close, three 4 px gaps and the frame's 26 px, and the menu and the badge where they show. */
+export function headerRowMin(grip: "button" | "dots", shows: { menu?: boolean; badge?: boolean } = {}): number {
+  return (grip === "button" ? GRIP_BUTTON : GRIP_DOTS) + 40 + 44 + 44 + 3 * 4 + 26 + (shows.menu ? MENU : 0) + (shows.badge ? BADGE : 0);
 }
-/** Narrower than one row with the dots and no badge, the window folds into the sheet's header. */
-export const WINDOW_FOLD_BELOW = headerRowMin("dots", false);
+/** Narrower than one row with the dots, no menu and no badge, the window folds into the sheet's header. */
+export const WINDOW_FOLD_BELOW = headerRowMin("dots");
 
-/** A docked window's header at its width: whether its grip is a button or the dots, and whether an elevation badge stays in it. */
-export function headerLayout(width: number, finePointer: boolean): { grip: "button" | "dots"; badgeInHeader: boolean } {
+/** A window's header at its width: whether its grip is a button or the dots, whether it holds the menu, and whether an elevation badge stays in it. */
+export type HeaderLayout = { grip: "button" | "dots"; menu: boolean; badge: boolean };
+
+export function headerLayout(width: number, finePointer: boolean): HeaderLayout {
   return {
-    grip: finePointer || width >= headerRowMin("button", false) ? "button" : "dots",
-    badgeInHeader: width >= headerRowMin("button", true),
+    grip: finePointer || width >= headerRowMin("button", { menu: true }) ? "button" : "dots",
+    menu: width >= headerRowMin("dots", { menu: true }),
+    badge: width >= headerRowMin("button", { menu: true, badge: true }),
   };
 }
 
@@ -1061,11 +1091,11 @@ export function heldOrOpenMode(input: { layout: Size; free: Box; foot: number; c
 
 /*
  * The quick row's order on screen (3.3). "mode" is the HP entry's lead,
- * a token's or a group's: the mode toggle, the field and Apply. Roll's
+ * a token's or a group's: Heal, the field and Damage. Roll's
  * place holds a passing action or Roll, so they share one spot, and only
  * one of them is drawn (restFit).
  */
-const REST_DISPLAY: readonly string[] = ["mode", "crit", "useRoll", "conditions", "climb", "climbIcon", "undoMove", "countLeg", "door", "roll", "multiSelect", "uses", "hidden", "details"];
+const REST_DISPLAY: readonly string[] = ["mode", "crit", "useRoll", "conditions", "climb", "climbIcon", "undoMove", "door", "roll", "multiSelect", "uses", "hidden", "details"];
 
 /**
  * The quick row's candidates in the order they show, left to right (3.3).

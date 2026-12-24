@@ -36,6 +36,7 @@ const FOLDED: Folds = {
   notes: false,
   position: false,
   image: false,
+  "card.more": false,
   "other.statBlock": false,
   "other.combat": true,
   "other.notes": true,

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { MAX_LIGHT_FT, type Token, type TokenLight } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
+import { Open } from "../../components/kinds/index.ts";
 import { Input } from "../../components/Field.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { isComposing } from "../../lib/composing.ts";
@@ -34,19 +35,18 @@ export function LightChip(props: { token: Pick<Token, "id" | "sceneId" | "light"
   const set = (light: TokenLight | null) => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { light } });
   return (
     <>
-      {/* It stands only in the bar's play row, whose buttons grow to share their line (canvas/TokenActionBar.tsx ButtonRow). */}
-      <Button size="sm" pressed={open || lit} aria-label={lit ? `Light: ${lightText(token.light, feetPerCell)}` : undefined} title={lit ? `Light: ${lightText(token.light, feetPerCell)}` : "Light"} onClick={() => setOpen(!open)} style={{ flex: "1 1 auto" }}>
-        Light
-      </Button>
-      {open ? <LightChoices light={token.light} onChoose={set} reveal style={{ order: -1 }} /> : null}
+      <Open open={open} onClick={() => setOpen(!open)}>
+        {lit ? `Light: ${lightText(token.light, feetPerCell)}` : "Light"}
+      </Open>
+      {open ? <LightChoices light={token.light} onChoose={set} reveal style={{ order: 1 }} /> : null}
     </>
   );
 }
 
 /**
- * The choices, a row of their own. On the action bar `order` puts them
- * above the bar's buttons, where its Conditions open too, so the buttons
- * keep their places, and `reveal` scrolls a bar that has run out of room.
+ * The choices, a row of their own. On the token card `order` puts them
+ * under all of the row's buttons, so the buttons keep their places, and
+ * `reveal` scrolls a card that has run out of room.
  */
 export function LightChoices(props: { light: TokenLight | undefined; onChoose(light: TokenLight | null): void; reveal?: boolean; style?: CSSProperties }) {
   const { light } = props;

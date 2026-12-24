@@ -14,7 +14,9 @@ const SAID = "[data-hp-said]";
  * line out of the section, so then it is the band's line where the band
  * sticks and so shows. A band that scrolls away would pull the panel up from
  * the press, so there it is the heading "Hit Points" over the band, which
- * the same words describe.
+ * the same words describe. The token card has no sections: there it is the
+ * card itself, since its field would take the undo key from the room and open
+ * a phone's keyboard.
  */
 export function hpFocusSpot(node: Element): HTMLElement | null {
   const from = node as unknown as Spot;
@@ -22,5 +24,6 @@ export function hpFocusSpot(node: Element): HTMLElement | null {
   if (own) return own;
   const host = from.closest("[data-block-header-host]");
   const said = host?.querySelector(SAID) as Spot | null | undefined;
-  return host?.querySelector('[data-quick-band="sticks"]')?.querySelector<HTMLElement>(VITALS) ?? said?.closest("section")?.querySelector("h3") ?? null;
+  const card = from.closest('[role="dialog"][data-bar-mode]') as HTMLElement | null;
+  return host?.querySelector('[data-quick-band="sticks"]')?.querySelector<HTMLElement>(VITALS) ?? said?.closest("section")?.querySelector("h3") ?? card;
 }

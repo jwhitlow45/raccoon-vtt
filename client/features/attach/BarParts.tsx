@@ -1,7 +1,6 @@
 import { Fragment, useMemo } from "react";
 import type { Token } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { Act, Go, Line } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
@@ -46,48 +45,35 @@ export function useDetach(token: Token, shows: boolean): DetachState | null {
 /**
  * Get off, Put down or Let go, on a carried token's bar before its Attach
  * (4.3). Without a spot to get off to, Get off is unavailable but keeps its
- * focus and its place in the keys' order (`aria-disabled`), described by
- * the note under the play row (DetachNote), which stands on a row of its
- * own so no button in the row stretches to the note's width
- * (docs/design/design-v1-look-pass-2.md 2.7).
+ * focus and its place in the keys' order, with the reason as its
+ * description. The same words stand under its row (DetachNote), on a line
+ * of their own.
  */
-export function DetachButton(props: { token: Token; detach: DetachState | null; noteId: string; focusTo?: AttachFocus }) {
+export function DetachButton(props: { token: Token; detach: DetachState | null; focusTo?: AttachFocus }) {
   const actions = useRoomActions();
   const { detach } = props;
   const focusTo = props.focusTo ?? IN_BAR;
   if (!detach) return null;
   return (
-    <Button
-      size="sm"
-      aria-disabled={detach.stuck ? true : undefined}
-      aria-describedby={detach.stuck ? props.noteId : undefined}
+    <Act
+      why={detach.stuck ? NO_ROOM_TO_GET_OFF : undefined}
       onClick={(e) => {
-        if (detach.stuck) return;
         const scope = e.currentTarget.closest<HTMLElement>(focusTo.scope);
         actions.dispatch(detachOp(props.token.id, detach.place));
         // The button goes with the link it undid, so focus moves to the bar around it.
         handFocusOn(scope, focusTo.to);
       }}
-      // It stands only in the bar's play row, whose buttons grow to share their line (canvas/TokenActionBar.tsx ButtonRow).
-      style={{ flex: "1 1 auto", ...(detach.stuck ? { ...buttonLook("secondary", { disabled: true }), cursor: "default" } : null) }}
     >
       {DETACH_WORDS[detach.choice]}
-    </Button>
+    </Act>
   );
 }
 
-/** Why Get off is unavailable, under the bar's play row, for DetachButton to point at. */
-export function DetachNote(props: { detach: DetachState | null; id: string }) {
+/** Why Get off is unavailable, under its row. The button says the same to a screen reader. */
+export function DetachNote(props: { detach: DetachState | null }) {
   if (!props.detach?.stuck) return null;
-  return <Help id={props.id}>{NO_ROOM_TO_GET_OFF}</Help>;
+  return <Help>{NO_ROOM_TO_GET_OFF}</Help>;
 }
-
-/**
- * A button in the group line keeps to its cell: it may shrink to Button's
- * 44 px floor, and its words wrap, a single long word too, where a long
- * name would otherwise run past the window's edge.
- */
-const IN_CELL = { flex: "0 1 auto", maxWidth: "100%", overflowWrap: "anywhere" } as const;
 
 /** The words before a holder's tokens, what it carries and then what it drags. */
 const HOLDS: Record<"carrying" | "dragging", string> = { carrying: "Carrying", dragging: "Dragging" };
@@ -147,31 +133,35 @@ export function GroupLine(props: { token: Token; focusTo?: AttachFocus; nameFocu
   return (
     <div role="group" aria-label="Attached tokens" style={{ display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", alignItems: "baseline", gap: theme.space(1) }}>
       {line.holder ? (
-        <Button size="sm" onClick={(e) => press(e.currentTarget, () => ui.select(line.holder!.id, { opens: true }), nameFocusTo)} style={{ ...IN_CELL, gridColumn: "1 / -1", justifySelf: "start" }}>
-          {line.holder.text}
-        </Button>
+        <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+          <Line dense>
+            <Go onClick={(e) => press(e.currentTarget, () => ui.select(line.holder!.id, { opens: true }), nameFocusTo)}>{line.holder.text}</Go>
+          </Line>
+        </div>
       ) : null}
       {holds.map((h) => (
         <Fragment key={h.key}>
           <span aria-hidden data-hold-word={h.key} style={{ color: theme.color.textMuted }}>
             {HOLDS[h.key]}
           </span>
-          <div data-hold-names={h.key} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
+          <div data-hold-names={h.key} style={{ minWidth: 0 }}>
+            <Line dense>
             {h.tokens.map((c) => {
               const action = holderAction(c.token, labels);
               return (
                 <Fragment key={c.id}>
-                  <Button size="sm" aria-label={`${HOLDS[h.key]} ${c.name}`} onClick={(e) => press(e.currentTarget, () => ui.select(c.id, { opens: true }), nameFocusTo)} style={IN_CELL}>
+                  <Go aria-label={`${HOLDS[h.key]} ${c.name}`} onClick={(e) => press(e.currentTarget, () => ui.select(c.id, { opens: true }), nameFocusTo)}>
                     {c.name}
-                  </Button>
+                  </Go>
                   {action && detachAllowed(view, viewer, c.token) ? (
-                    <Button size="sm" aria-label={action.words} onClick={(e) => press(e.currentTarget, () => actions.dispatch(detachOp(c.id, null)))} style={IN_CELL}>
+                    <Act aria-label={action.words} onClick={(e) => press(e.currentTarget, () => actions.dispatch(detachOp(c.id, null)))}>
                       {DETACH_WORDS[action.choice]}
-                    </Button>
+                    </Act>
                   ) : null}
                 </Fragment>
               );
             })}
+            </Line>
           </div>
         </Fragment>
       ))}

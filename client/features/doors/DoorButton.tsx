@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Token } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { ownsToken } from "../tokens/access.ts";
 import { doorActions, doorsInReach, type DoorOnMap } from "./doors.ts";
@@ -36,10 +36,5 @@ export function DoorButton(props: { token: Token; door: DoorOnMap | null }) {
   // The token whose bar opened the door is the one that opens it (docs/design/design-v1-traps.md 5.3).
   const [choice] = doorActions(token.sceneId, door, "player", token.id);
   if (!choice) return null;
-  return (
-    // It stands only in the bar's passing row, whose buttons grow to share their line (canvas/TokenActionBar.tsx ButtonRow).
-    <Button size="sm" onClick={() => actions.dispatch(choice.op)} style={{ flex: "1 1 auto" }}>
-      {choice.label} door
-    </Button>
-  );
+  return <Act onClick={() => actions.dispatch(choice.op)}>{`${choice.label} door`}</Act>;
 }

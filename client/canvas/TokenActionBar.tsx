@@ -1,20 +1,23 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
-import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect, type Token } from "#shared/model.ts";
+import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect } from "#shared/model.ts";
 import { stopFootprint } from "#shared/rules/footprint.ts";
 import { tokenOpenness } from "#shared/players.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { reshapeLeg } from "#shared/rules/path.ts";
+import { SIX_SIZES } from "#shared/rules/resize.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { Button, ButtonGhost } from "../components/Button.tsx";
+import { Button } from "../components/Button.tsx";
 import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
-import { Icon, type IconName } from "../components/Icon.tsx";
+import { Icon } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
+import { Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../components/kinds/index.ts";
 import { ACCENT_FILL } from "../components/looks.ts";
-import { usePressInPlace } from "../components/pressInPlace.ts";
+import { Help } from "../components/Panel.tsx";
+import { useSwapGuard } from "../components/swapGuard.ts";
 import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
 import { GRIP_ATTR, PaneHeader, STICKY_HEADER_ATTR, type PaneHandle } from "../components/SheetHeader.tsx";
@@ -29,13 +32,15 @@ import { ReplaceConfirm } from "../features/dice/groupSave/ReplaceConfirm.tsx";
 import { useStartGroupSave, type StartInput } from "../features/dice/groupSave/start.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { tokenSizeLabel } from "../features/grid/words.ts";
-import { ViewAsButton } from "../features/dm/viewAs.tsx";
 import { useFightAhead, useRowFacts, useSend, useSortedEntries } from "../features/encounter/hooks.ts";
 import { useEndTurn } from "../features/encounter/InitiativeStrip.tsx";
 import { playersSee, turnStatus, type CreatureOf } from "../features/encounter/logic.ts";
 import { EndTurnPill } from "../features/encounter/parts.tsx";
 import { tokenAccess } from "../features/tokens/access.ts";
 import { AltImagesRow } from "../features/tokens/AltImages.tsx";
+import { AwayRow } from "../features/tokens/AwayRow.tsx";
+import { useKeyed, type Keyed } from "../features/tokens/keyed.ts";
+import { usePanelFolds } from "../features/tokens/panelFolds.ts";
 import { DoorButton, useDoorInReach } from "../features/doors/DoorButton.tsx";
 import { ClimbButton, ClimbNote, useClimbOffer } from "../features/floors/ClimbButton.tsx";
 import { GroundNotice, useBelowGround } from "../features/movement/GroundNotice.tsx";
@@ -49,14 +54,13 @@ import { WhatTheseDo } from "../features/help/WhatTheseDo.tsx";
 import { EffectIcon } from "../features/tokens/EffectIcon.tsx";
 import { DefenseLines, MoreStats, SavesLine, useLinkedBlock, VitalsLine } from "../features/tokens/StatSummary.tsx";
 import { openStatBlock } from "../features/tokens/statBlockOpen.ts";
-import { MOVE_TO_FLOOR, MOVE_TO_FLOOR_SHORT, MoveToFloorList, useOffersMoveToFloor } from "../features/tokens/MoveToFloor.tsx";
+import { MOVE_TO_FLOOR, MoveToFloorList, useOffersMoveToFloor } from "../features/tokens/MoveToFloor.tsx";
 import { shortSplit, vitals } from "../features/tokens/statSummary.ts";
 import { opensStatBlock, statBlockShown, tokenStatBlock } from "../features/monsters/statBlockLink.ts";
 import { visionOn } from "../features/vision/sightMode.ts";
 import {
   conditionLit,
   conditionOps,
-  deleteButtonWords,
   deleteManyOps,
   elevationOps,
   fightCandidates,
@@ -74,12 +78,12 @@ import { deadHealLine } from "../features/tokens/groupHp.ts";
 import { noteConditionUsed, recentConditions } from "../features/tokens/recentConditions.ts";
 import { GroupHpEntry } from "../features/tokens/GroupHpEntry.tsx";
 import { GroupMoreSheet } from "../features/tokens/GroupMoreSheet.tsx";
-import { DeathSaves, HpEntry, oneTarget } from "../features/tokens/HpSection.tsx";
+import { DeathSaves, HpCardHead, HpEntry, oneTarget } from "../features/tokens/HpSection.tsx";
 import { pathNow } from "../features/measure/movement.ts";
-import { customWords, stepSize } from "../features/tokens/resize.ts";
+import { customWords } from "../features/tokens/resize.ts";
 import { useDuplicate, type DuplicateFocus } from "../features/tokens/useDuplicate.ts";
 import { useResize } from "../features/tokens/useResize.ts";
-import { REVIVE_NOTE, ReviveButton, offersRevive } from "../features/tokens/Revive.tsx";
+import { REVIVE_NOTE, offersRevive } from "../features/tokens/Revive.tsx";
 import { barTokenIds, lastMoveSlot, offered, offersMarkUndo, offersUndo, undoOf } from "../features/tokens/undoMove.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { handFocusOn } from "../lib/handFocus.ts";
@@ -95,7 +99,7 @@ import { dockSlot, foldsUnderSheet, sideSheetRoom, usePublishBar } from "../page
 import { dispatchGesture } from "../state/actions.ts";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { fightAhead, placeFreelySlot } from "../state/store.ts";
-import { barKeysSlot, useKeyHints, withKey } from "../state/shortcuts.ts";
+import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
 import {
@@ -142,14 +146,16 @@ import {
   type BarSize,
   type Box,
   type Corner,
+  type HeaderLayout,
   type HeaderSummary,
   type ResizeLimits,
   type ResizePart,
   type RestState,
   type Spot,
 } from "./barDock.ts";
-import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, rowUnits, type BarButtonId } from "./barButtons.ts";
+import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId } from "./barButtons.ts";
 import { groupRestButtons, restButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { CARD_GAP, CardMenu, CardMore, CardWays } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import { NOTE_INSET } from "./barDock.ts";
 import { unitText, type VitalItem } from "../features/tokens/statSummary.ts";
@@ -160,64 +166,7 @@ import { labelsOf, useLabels } from "../state/labels.ts";
 
 const NO_CHARACTERS = {};
 
-/** A row of the bar's buttons, wrapping. An empty one takes no room (globals.css). */
-const BUTTON_ROW = { display: "flex", flexWrap: "wrap", gap: theme.space(1) } as const;
-
-/**
- * A button in one of the bar's rows grows to share its line
- * (docs/design/design-v1-polish.md R6), as the HP entry's Damage, Heal, Set and
- * Temp fill theirs, so the last of a row that wraps, such as Attach or
- * Delete, never stands alone at its own width. The buttons the bar takes
- * from other features (Attach, Get off, a door's, Light) stand only in
- * these rows, so they take this flex themselves.
- */
-const ROW_BUTTON_FLEX = "1 1 auto";
-
-/** Whether a button stands in one of the bar's rows (ButtonRow), and so grows to share its line. */
-const InButtonRow = createContext(false);
-
-/** Place freely and Snap to grid wrap as one unit that grows like a button (barButtons.ts rowUnits), so a line that fits only one of them gives each its own. */
-function placementUnits(ids: BarButtonId[], button: (id: BarButtonId) => ReactNode): ReactNode[] {
-  return rowUnits(ids).map((unit) =>
-    typeof unit === "string" ? (
-      button(unit)
-    ) : (
-      <span key="placement" data-placement-pair="" style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), flex: ROW_BUTTON_FLEX, minWidth: 0 }}>
-        {unit.pair.map(button)}
-      </span>
-    ),
-  );
-}
-
-function ButtonRow(props: { row: "passing" | "play" | "less"; children: ReactNode }) {
-  return (
-    <div data-bar-row={props.row} style={BUTTON_ROW}>
-      <InButtonRow.Provider value={true}>{props.children}</InButtonRow.Provider>
-    </div>
-  );
-}
-
-/**
- * Whether a row that comes with a step of the elevation stands over the
- * stepper. Settled as the row comes and held while it `stands`, since the
- * room it takes, or a drawer opened later, would else move it to the other
- * side and the stepper with it.
- */
-export function useStandsOver(stands: boolean, coming: FrameControls["comingRows"]): boolean {
-  const settled = useRef<FrameControls["comingRows"] | null>(null);
-  if (!stands) settled.current = null;
-  else if (!settled.current?.measured) settled.current = coming;
-  return settled.current?.over === true;
-}
-
 type Drawer = "conditions" | "uses" | "floor" | null;
-
-/**
- * Where focus goes once Revive leaves the bar: its frame, which announces
- * the bar, as the dock's Show does. The HP field would take Ctrl+Z from the
- * room's undo, which takes the Revive back, and open a phone's keyboard.
- */
-const REVIVE_FOCUS_IN_BAR = { scope: '[role="dialog"]', to: [":scope"] } as const;
 
 /** The bar's frame, which holds one token's or a group's bar at a time and takes focus from script. */
 const BAR_FRAME = '[role="dialog"][data-bar-mode]';
@@ -226,20 +175,24 @@ const BAR_FRAME = '[role="dialog"][data-bar-mode]';
 const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] };
 
 /**
- * The bar that opens under a tapped token (design section 14.3), in the
- * order docs/design/design-v1-token-panel.md 3.3 ranks by use: the header, the
- * stat summary's vitals (AC, HP, speed, Passive Perception), the HP entry
- * right after them, death saves, the effects, a linked block's saves and
- * defenses, then "Stat block" and Details beside the
- * summary they expand, elevation, other images, the Conditions drawer,
- * and the buttons in rows (barButtons.ts): the answers to the move just
- * made while they show, what play needs, then setup and Delete apart from
- * it. The answers go over the elevation stepper instead where the bar grows
+ * The card of a tapped token, in the order a turn uses it
+ * (docs/design/controls-layout.md): the header, whose menu holds Stat block,
+ * Details and View as, the stat summary's vitals (AC, HP, speed, Passive
+ * Perception), the HP entry right after them, death saves, one row with
+ * Conditions, Uses, Roll and Hide, what the creature has on it, the answers
+ * to the move just made while they show, a linked block's saves and
+ * defenses, what it rides or carries, and then behind More what a night
+ * needs a few times, with Delete on its last line.
+ *
+ * The vitals and the HP rows never move while the card stands: whatever
+ * opens does so under them, and they stay at the top while the rest scrolls
+ * (CardTop). Damage for two hits in a row is two taps on one spot.
+ *
+ * The answers go over the elevation stepper instead where the bar grows
  * upward, so a step that brings them leaves the stepper under the pointer
- * (barDock.ts rowsGoOver). On a short bar (barButtons.ts barShort) the vitals keep
- * to AC and HP, the HP entry puts its field and Apply first, and "More
- * stats" holds the rest, so Apply shows without a scroll on a phone held
- * sideways.
+ * (barDock.ts rowsGoOver). On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
+ * and "More stats" holds the rest, so the HP rows show without a scroll on a
+ * phone held sideways.
  *
  * It lists every effect with its full name, since the chips on the token
  * itself overflow into "+N".
@@ -315,10 +268,10 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const multiToggle = useMultiToggle(rest, multi);
   const attachSlots = useAttachSlots(token);
   const detach = useDetach(token, attachSlots.includes("detach"));
-  const detachNoteId = useId();
   const placing = useScoped(placeFreelySlot);
   const placingThis = useStore(placing, (s) => s.tokenId === token.id);
   const dockStore = useScoped(barDockSlot);
+  const { folds } = usePanelFolds();
 
   const access = useMemo(
     () =>
@@ -362,7 +315,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const duplicate = useDuplicate(token, DUPLICATE_FOCUS_IN_BAR);
   const offersFloors = useOffersMoveToFloor(useMemo(() => [token], [token]));
   const climb = useClimbOffer(token);
-  const climbNoteId = useId();
+  const keyed = useKeyed();
   const door = useDoorInReach(token);
   const below = useBelowGround(token);
 
@@ -396,9 +349,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   };
   const rows = barButtons(buttonInput);
   useConditionsKey(rows.play.includes("conditions") && !frame.folded, drawers.openByKey);
-  const steps = access.canEditToken("elevation");
-  const groundOver = useStandsOver(steps && below !== null, frame.comingRows);
-  const passingOver = useStandsOver(steps && rows.passing.some((id) => id !== "door" || door !== null), frame.comingRows);
+  const hiding = token.visibility === "dm";
+  // What a tap opens, shuts or swaps here moves what stands under it, so the second tap of a double tap does nothing there.
+  const guard = useSwapGuard([drawer, folds["card.more"], hiding, life, resting].join());
   const lead = access.hp !== "none" && !noHp;
   // The strip's quick row: the HP entry's lead and its own candidates, then these (docs/design/design-v1-bar-compact.md 3.3).
   const restIds = rest ? restButtons({ ...buttonInput, lead }).filter((id) => id !== "mode") : [];
@@ -407,28 +360,29 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       case "undoMove":
         return <UndoMoveButton key={id} tokenIds={undoIds} />;
       case "countLeg":
-        return <CountLegButton key={id} token={token} />;
+        return <CountLeg key={id} token={token} />;
       case "door":
         return <DoorButton key={id} token={token} door={door} />;
       case "climb":
-        return climb ? <ClimbButton key={id} token={token} offer={climb} noteId={climbNoteId} /> : null;
+        return climb ? <ClimbButton key={id} token={token} offer={climb} /> : null;
       case "conditions":
         return (
-          <BarButton key={id} ref={drawers.ref("play", id)} shortcut="conditions" pressed={drawer === "conditions"} onClick={() => drawers.toggle("conditions")}>
+          <Open key={id} ref={drawers.ref("play", id)} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.toggle("conditions")}>
             Conditions
-          </BarButton>
+          </Open>
         );
       case "roll":
         return (
-          <BarButton key={id} onClick={openRolls}>
+          <Go key={id} onClick={openRolls}>
             Roll
-          </BarButton>
+          </Go>
         );
-      // The group's bar takes this one's place, so focus goes to its frame once it is drawn, as Actions in the Multi-select bar sends it.
+      // The group's card takes this one's place, so focus goes to its frame once it is drawn, as Actions in the Multi-select bar sends it.
       case "allOfKind":
         return (
-          <BarButton
+          <Act
             key={id}
+            icon="group"
             onClick={() => {
               dockStore.setState({ focusFrame: true });
               ui.select(null);
@@ -436,104 +390,99 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             }}
           >
             {allOfKindText(kin.length, token.name)}
-          </BarButton>
+          </Act>
         );
       // Held while its block loads, then dropped if the block lists no use, so the buttons after it do not jump.
       case "uses":
         return (
-          // Found among the play row's words by its icon (docs/design/design-v1-icons-2.md 8). The strip's own Uses keeps its words alone, since an icon there would push a control off it, and Conditions keeps its words in both, since its icon took the row a line on a 320 px phone at 130%.
-          <BarButton key={id} ref={drawers.ref("play", id)} icon="uses" disabled={usesPresence === "loading"} pressed={drawer === "uses"} onClick={() => drawers.toggle("uses")}>
+          <Open key={id} ref={drawers.ref("play", id)} open={drawer === "uses"} disabled={usesPresence === "loading"} onClick={() => drawers.toggle("uses")}>
             Uses
-          </BarButton>
+          </Open>
         );
-      // Toggles named for the state they are in, lit while it holds, so a lit button never reads as the opposite.
       case "hidden":
         return (
-          <BarButton
+          <HideOrShow
             key={id}
-            icon="hidden"
-            iconOnly
-            shortcut="hide"
-            pressed={token.visibility === "dm"}
-            onClick={() => {
-              const showing = token.visibility === "dm";
-              const change: ClientOp = { t: "token.update", tokenId: token.id, patch: { visibility: showing ? "all" : "dm" } };
-              dispatchGesture(actions, showing ? [change, ...shownRowOps(fightAhead(room.getState()), [token.id])] : [change]);
+            hidden={hiding}
+            onChange={() => {
+              const change: ClientOp = { t: "token.update", tokenId: token.id, patch: { visibility: hiding ? "all" : "dm" } };
+              dispatchGesture(actions, hiding ? [change, ...shownRowOps(fightAhead(room.getState()), [token.id])] : [change]);
             }}
-          >
-            Hidden
-          </BarButton>
+          />
         );
       case "light":
         return <LightChip key={id} token={token} />;
       case "attach":
         return <AttachButton key={id} token={token} onOpen={frame.raiseAttach} />;
       case "detach":
-        return <DetachButton key={id} token={token} detach={detach} noteId={detachNoteId} />;
+        return <DetachButton key={id} token={token} detach={detach} />;
       // For the next drag of this token alone, then it turns itself off (canvas/Stage.tsx).
       case "placeFreely":
         return (
-          <BarButton key={id} pressed={placingThis} onClick={() => placing.setState({ tokenId: placingThis ? null : token.id })}>
+          <TurnOn key={id} on={placingThis} onChange={(on) => placing.setState({ tokenId: on ? token.id : null })}>
             Place freely
-          </BarButton>
+          </TurnOn>
         );
       // Not a move: nothing walks or pays, so it is a token update, which Undo move takes back.
       case "snapToGrid":
         return (
-          <BarButton key={id} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { drawnAt: null } })}>
+          <Act key={id} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { drawnAt: null } })}>
             Snap to grid
-          </BarButton>
+          </Act>
         );
       case "multiSelect":
         return (
-          <BarButton key={id} ref={multiToggle.ref} pressed={multi} onClick={multiToggle.toggle}>
+          <TurnOn key={id} ref={multiToggle.ref} on={multi} onChange={multiToggle.toggle}>
             Multi-select
-          </BarButton>
+          </TurnOn>
         );
       case "locked":
         return (
-          <BarButton key={id} icon="locked" iconOnly shortcut="lock" pressed={token.locked} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { locked: !token.locked } })}>
+          <TurnOn key={id} on={token.locked} keys={keyed.of("lock", "Locked")} onChange={(locked) => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { locked } })}>
             Locked
-          </BarButton>
+          </TurnOn>
         );
-      // Where the last row is short its words give way to "Floor…" (docs/design/design-v1-floors.md 7.4).
       case "moveToFloor":
         return (
-          <BarButton key={id} pressed={drawer === "floor"} onClick={() => setDrawer((d) => (d === "floor" ? null : "floor"))}>
-            {short ? MOVE_TO_FLOOR_SHORT : MOVE_TO_FLOOR}
-          </BarButton>
+          <Open key={id} open={drawer === "floor"} onClick={() => setDrawer((d) => (d === "floor" ? null : "floor"))}>
+            {MOVE_TO_FLOOR}
+          </Open>
         );
       case "duplicate":
         return (
-          <BarButton key={id} icon="duplicate" iconOnly onClick={duplicate}>
+          <Act key={id} icon="duplicate" onClick={duplicate}>
             Duplicate
-          </BarButton>
+          </Act>
         );
       case "delete":
         return (
-          <DeleteButton
+          <AwayRow
             key={id}
-            holdsRoom
-            onDelete={() => {
+            lost={"inline" in token.actor ? "Its HP, conditions and notes go with it." : "The character and its HP stay."}
+            question={`Delete ${displayName(token, labels)}?`}
+            shortcut="delete"
+            onRemove={() => {
               actions.dispatch({ t: "token.delete", tokenId: token.id });
               props.onClose();
             }}
-          />
+          >
+            Delete
+          </AwayRow>
         );
       // A companion's owners who are not the DM dismiss it in Delete's place (docs/design/design-v1-combat-flow.md 3.6.9).
       case "dismiss":
-        return <DismissButton key={id} tokenId={token.id} name={displayName(token, labels)} />;
-      // The turn strip's End turn shares its one wait (InitiativeStrip.tsx endTurnWaitSlot), so a press on either shows both busy and sends one Next. In a row it grows to share its line, its pill at the end, so it keeps the right end and never stands alone short of it.
+        return <DismissRow key={id} tokenId={token.id} name={displayName(token, labels)} />;
+      // The turn strip's End turn shares its one wait (InitiativeStrip.tsx endTurnWaitSlot), so a press on either shows both busy and sends one Next. It keeps the row's right end.
       case "endTurn":
         return (
-          <span key={id} style={{ display: "flex", justifyContent: "flex-end", flex: ROW_BUTTON_FLEX }}>
+          <span key={id} style={{ display: "flex", justifyContent: "flex-end", flex: "1 0 auto" }}>
             <EndTurnPill waiting={endTurn.waiting} onClick={endTurn.end} />
           </span>
         );
     }
   };
 
-  // The strip's own buttons. Conditions and Uses expand the bar with their drawer open, and Undo move draws as the undo arrow (3.3, 5.3, R13).
+  // The strip's own buttons. Conditions and Uses expand the card with their drawer open, and Undo move draws as the undo arrow (3.3, 5.3, R13).
   const restButton = (id: string): ReactNode => {
     switch (id) {
       case "undoMove":
@@ -541,12 +490,18 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       case "conditions":
       case "uses":
         return (
-          <BarButton ref={drawers.ref("rest", id)} shortcut={id === "uses" ? undefined : "conditions"} disabled={id === "uses" && usesPresence === "loading"} pressed={drawer === id} onClick={() => drawers.fromRest(id)}>
+          <Open ref={drawers.ref("rest", id)} open={drawer === id} disabled={id === "uses" && usesPresence === "loading"} {...(id === "conditions" ? keyed.on("conditions", "Conditions") : null)} onClick={() => drawers.fromRest(id)}>
             {id === "uses" ? "Uses" : "Conditions"}
-          </BarButton>
+          </Open>
+        );
+      case "multiSelect":
+        return (
+          <TurnOnInBar on={multi} onChange={multiToggle.toggle}>
+            Multi-select
+          </TurnOnInBar>
         );
       case "details":
-        return <BarButton onClick={props.onDetails}>Details</BarButton>;
+        return <Go onClick={props.onDetails}>Details</Go>;
       case END_TURN_STACKED:
         return <EndTurnPill waiting={endTurn.waiting} stack onClick={endTurn.end} />;
       case CLIMB_ICON:
@@ -570,14 +525,16 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   );
 
   const badgeText = badge ? <span style={{ flex: "none", color: theme.color.accentSoft, fontWeight: theme.weight.bold, fontVariantNumeric: "tabular-nums" }}>{badge} ft</span> : null;
-  // A window too narrow for the badge in its header's one row shows it under the name instead (docs/design/design-v1-token-window.md 7.1).
-  const badgeInHeader = frame.header.badgeInHeader;
-  const reviveButton = revive ? <ReviveButton target={target} describedBy={deadLineId} focusTo={REVIVE_FOCUS_IN_BAR} /> : undefined;
-  const deadNote = deadLine ? (
-    <div id={deadLineId} style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>
-      {deadLine}
-    </div>
-  ) : null;
+  // A card too narrow for the badge in its header's one row shows it under the name instead (docs/design/design-v1-token-window.md 7.1). The strip has no such line.
+  const badgeInHeader = resting || frame.header.badge;
+  const ways = { token, name: displayName(token, labels), onStatBlock: statBlock ? () => openStatBlock(scope, ui, token.id) : null, onDetails: props.onDetails };
+  const menu = !resting && frame.header.menu;
+  const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} />;
+  const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
+  const passing = rows.passing.filter((id) => !inStrip(id));
+  const play = rows.play.filter((id) => !inStrip(id));
+  const switches = rows.switches.filter((id) => !inStrip(id));
+  const elevates = access.canEditToken("elevation");
 
   const groundNotice = <GroundNotice token={token} />;
   const passingRow = (
@@ -590,39 +547,45 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   );
 
   return (
-    <>
+    <div style={{ display: "contents" }} {...guard}>
       <BarHeader
         // Two lines of the name at most: the frame's name holds all of it, and the token's plate shows it on the map.
         title={displayName(token, labels)}
         status={resting ? status.node : undefined}
         sentence={resting ? status.status.sentence : null}
         actions={badgeInHeader ? badgeText : null}
+        menu={menu ? <CardMenu {...ways} onOpen={frame.raiseViewAs} /> : null}
         onClose={props.onClose}
       />
       {resting ? status.probe : null}
-      {/* The strip's status line holds the vitals while it rests. The entry after them keeps its place either way, so its field carries over (5.3). */}
-      {resting ? null : <VitalsLine items={short ? split.line : items} afterTag={reviveButton} end={badgeInHeader ? undefined : badgeText} />}
-      {resting ? null : deadNote}
+      <CardTop resting={resting}>
+        {/* The strip's status line holds the vitals while it rests. The entry after them keeps its place either way, so its field carries over (5.3). */}
+        {resting ? null : <VitalsLine items={short ? split.line : items} end={badgeInHeader ? undefined : badgeText} />}
+        <CardGroup resting={resting}>
+          {resting ? null : hpHead}
+          {access.hp !== "none" && !noHp ? (
+            <HpEntry
+              targets={[oneTarget(target, access.hp, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
+              access={access.hp}
+              place="bar"
+              rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined}
+            />
+          ) : resting ? (
+            <RestRow items={restItems} onFit={setDrawn} />
+          ) : null}
+          {/* Under the rows, so a creature that dies moves none of them. */}
+          {resting ? null : deadNote}
+        </CardGroup>
+      </CardTop>
 
-      {access.hp !== "none" && !noHp ? (
-        <HpEntry
-          targets={[oneTarget(target, access.hp, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
-          access={access.hp}
-          place="bar"
-          rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined}
-        />
-      ) : resting ? (
-        <RestRow items={restItems} onFit={setDrawn} />
-      ) : null}
-
-      {/* The scrolling strip holds the rest of the bar under its quick row, in the expanded bar's order (5.4). */}
+      {/* The scrolling strip holds the rest of the card under its quick row, in the open card's order (5.4). */}
       {resting && !scrolls ? null : (
         <>
-          {scrolls && (reviveButton || deadNote) ? (
-            <div style={{ display: "grid", gap: theme.space(1) }}>
-              {reviveButton}
+          {scrolls && (hpHead || deadNote) ? (
+            <Together dense>
+              {hpHead}
               {deadNote}
-            </div>
+            </Together>
           ) : null}
           {life === "dying" && access.deathSaves && actor?.deathSaves ? (
             <DeathSaves
@@ -632,88 +595,136 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
               onChange={(ok, fail) => actions.dispatch({ t: "actor.deathSave", target, ok, fail })}
             />
           ) : null}
-          {effects.length > 0 ? (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-              {effects.map((effect) => (
-                <li
-                  key={effect.id}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: theme.space(1.5),
-                    padding: `${theme.space(0.5)}px ${theme.space(2)}px ${theme.space(0.5)}px ${theme.space(0.5)}px`,
-                    borderRadius: theme.radius.pill,
-                    background: theme.color.surfaceRaised,
-                    fontSize: theme.font.small,
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  <EffectIcon effect={effect} size={20} />
-                  {effectChip(effect).label}
-                  {effect.hiddenFromPlayers ? <span style={{ color: theme.color.textMuted }}>(hidden)</span> : null}
-                </li>
-              ))}
-            </ul>
+
+          {play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
+            <Together dense>
+              {play.length > 0 ? <Line dense>{play.map(button)}</Line> : null}
+              {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} onToggle={toggleEffect} {...drawers.grid} /> : null}
+              {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
+              {/* Under the row and what it opened: a condition put on or taken off there moves no button and no tile. */}
+              <OnIt effects={effects} hidden={hiding ? "Hidden from players" : null} />
+            </Together>
           ) : null}
+
+          {passing.length > 0 ? (
+            <Together dense>
+              <Line dense>{passing.map(button)}</Line>
+              {passing.includes("climb") ? <ClimbNote offer={climb} /> : null}
+            </Together>
+          ) : null}
+          <GroundNotice token={token} />
 
           {savesAndDefenses}
 
           {/* What it rides or carries, each a tap away, so a phone reaches a rider that hides its mount (docs/design/design-v1-attach.md 4.4). */}
           <GroupLine token={token} />
 
-          {/*
-            Stat block and Details both open the panel, so they sit with the summary they expand. The DM's View as a player
-            looks too, so it joins them, and on an upright phone's resting strip it waits in the expanded bar with the DM's
-            other buttons that the strip leaves out (D-261027-09).
-          */}
-          <div role="group" aria-label="Read more" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-            {statBlock ? <BarButton onClick={() => openStatBlock(scope, ui, token.id)}>Stat block</BarButton> : null}
-            {inStrip("details") ? null : <BarButton onClick={props.onDetails}>Details</BarButton>}
-            <ViewAsButton token={token} onOpen={frame.raiseViewAs} />
-          </div>
+          {menu ? null : <CardWays {...ways} />}
 
-          {passingOver ? passingRow : null}
-          {groundOver ? groundNotice : null}
-
-          {steps ? (
-            <StepperRow label="Elevation" term="elevation">
-              <BarButton label="Down 5 feet" shortcut="elevation" shortcutPart={1} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation: (token.elevation ?? 0) - 5 } })}>
-                −5
-              </BarButton>
-              <span style={{ minWidth: 56, textAlign: "center", fontWeight: theme.weight.bold }}>{token.elevation ?? 0} ft</span>
-              <BarButton label="Up 5 feet" shortcut="elevation" shortcutPart={0} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation: (token.elevation ?? 0) + 5 } })}>
-                +5
-              </BarButton>
-            </StepperRow>
-          ) : null}
-
-          {groundOver ? null : groundNotice}
-
-          {access.canEditToken("altImages") ? (
-            <AltImagesRow
-              token={token}
-              aspect={footprint(token).w / footprint(token).h}
-              onPatch={(patch) => actions.dispatch({ t: "token.update", tokenId: token.id, patch })}
-            />
-          ) : null}
-
-          {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} onToggle={toggleEffect} {...drawers.grid} /> : null}
-          {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
-
-          {passingOver ? null : passingRow}
-          <ButtonRow row="play">{placementUnits(rows.play.filter((id) => !inStrip(id)), button)}</ButtonRow>
-          {rows.play.includes("detach") ? <DetachNote detach={detach} id={detachNoteId} /> : null}
-          {/* Used a few times a campaign, so after the steady line, which it would push out of view on an upright phone, and before the less-used buttons (docs/design/design-v1-token-window.md 8.9). */}
-          {access.dm || (access.owner && !token.locked) ? <SizeRow token={token} owner={access.owner} canResize={access.resize} /> : null}
-          {rows.less.length > 0 ? (
-            <ButtonRow row="less">{rows.less.map(button)}</ButtonRow>
-          ) : null}
-          {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
-          {/* Not in the scrolling strip, which holds the play buttons and no reading. */}
-          {resting ? null : <WhatTheseDo terms={barTerms(rows.play, { elevation: access.canEditToken("elevation"), edits: access.full })} />}
+          {/* The DM's and an owner's list is long. On another's token it is two or three things, which stand open. */}
+          <CardMore folds={frame.rest === null && (access.dm || access.owner)} holds={elevates ? "Elevation, size, placement" : "Size, placement"}>
+            {elevates || access.dm || access.owner ? (
+              <Together dense>
+                {elevates ? (
+                  <StepperRow label="Elevation" term="elevation">
+                    <Step label="Elevation" value={token.elevation ?? 0} by={5} unit="ft" min={-MAX_FEET} max={MAX_FEET} keys={keyed.step("elevation", "Down 5 feet", "Up 5 feet")} onChange={(elevation) => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation } })} />
+                  </StepperRow>
+                ) : null}
+                {access.dm || (access.owner && !token.locked) ? <SizeRow token={token} owner={access.owner} canResize={access.resize} /> : null}
+                {access.canEditToken("altImages") ? (
+                  <AltImagesRow token={token} aspect={footprint(token).w / footprint(token).h} onPatch={(patch) => actions.dispatch({ t: "token.update", tokenId: token.id, patch })} />
+                ) : null}
+              </Together>
+            ) : null}
+            {switches.length > 0 ? <div>{switches.map(button)}</div> : null}
+            {rows.deeds.length > 0 ? (
+              <Together dense>
+                <Line dense>{rows.deeds.map(button)}</Line>
+                {rows.deeds.includes("detach") ? <DetachNote detach={detach} /> : null}
+                {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
+              </Together>
+            ) : null}
+            {/* Not in the scrolling strip, which holds what play needs and no reading. */}
+            {resting ? null : <WhatTheseDo terms={barTerms([...rows.switches, ...rows.deeds], { elevation: elevates, edits: access.full })} />}
+            {rows.away ? button(rows.away) : null}
+          </CardMore>
         </>
       )}
-    </>
+    </div>
+  );
+}
+
+/** The furthest a token stands above or below the ground (shared/protocol.ts). */
+const MAX_FEET = 100_000;
+
+/**
+ * The vitals and the HP rows at the top of an open card. They stay under
+ * the header while the rest scrolls, where the card is tall enough for both
+ * (FrameControls.pinTop), so they are in the same place at every moment. At
+ * rest the box is not there for the layout, and the HP field inside it keeps
+ * what was typed through Expand and Collapse.
+ */
+function CardTop(props: { resting: boolean; children: ReactNode }) {
+  const { pinTop } = useContext(FrameContext);
+  if (props.resting) return <div style={{ display: "contents" }}>{props.children}</div>;
+  const pinned: CSSProperties | null = pinTop === null ? null : { position: "sticky", top: pinTop, zIndex: 1, background: theme.color.surface, paddingBottom: theme.space(2), marginBottom: -theme.space(2) };
+  return (
+    <div {...(pinned ? { [CARD_TOP_ATTR]: "" } : null)} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), ...pinned }}>
+      {props.children}
+    </div>
+  );
+}
+
+/** Marks the card's top while it stays, so what scrolls into view keeps clear of it (BarFrame's measure). */
+const CARD_TOP_ATTR = "data-card-top";
+
+/** The line "Hit Points" over the rows that change them, close together, and no box at all while the strip rests. */
+function CardGroup(props: { resting: boolean; children: ReactNode }) {
+  return <div style={props.resting ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>{props.children}</div>;
+}
+
+/** What a token has on it, each by its full name, and that players do not see it. */
+function OnIt(props: { effects: readonly Effect[]; hidden: string | null }) {
+  if (props.effects.length === 0 && props.hidden === null) return null;
+  const tag: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: theme.space(1.5),
+    minHeight: 24,
+    padding: `0 ${theme.space(2)}px`,
+    borderRadius: theme.radius.pill,
+    background: theme.color.surfaceRaised,
+    fontSize: theme.font.small,
+    fontVariantNumeric: "tabular-nums",
+  };
+  return (
+    <ul aria-label="On it" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+      {props.hidden !== null ? <li style={tag}>{props.hidden}</li> : null}
+      {props.effects.map((effect) => (
+        <li key={effect.id} style={{ ...tag, paddingInlineStart: theme.space(0.5) }}>
+          <EffectIcon effect={effect} size={20} />
+          {effectChip(effect).label}
+          {effect.hiddenFromPlayers ? <span style={{ color: theme.color.textMuted }}>(hidden)</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Hide and Show say what a tap does, in one width. The tag "Hidden from players" says how it is. */
+const HIDE_OR_SHOW = [
+  { words: "Hide", players: "hide" },
+  { words: "Show", players: "show" },
+] as const;
+
+function HideOrShow(props: { hidden: boolean; onChange(): void }) {
+  const keyed = useKeyed();
+  const face = HIDE_OR_SHOW[props.hidden ? 1 : 0];
+  const name = props.hidden ? "Show to players" : "Hide from players";
+  return (
+    <Act players={face.players} faces={HIDE_OR_SHOW} aria-label={name} title={name} {...keyed.on("hide", name)} onClick={props.onChange}>
+      {face.words}
+    </Act>
   );
 }
 
@@ -721,8 +732,10 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
  * The bar for several selected tokens (features sections 5 and 10, and
  * docs/design/design-v1-dm-tools.md 3.5): who is in the group, one HP entry for
  * all of them, dragging any of them moves the group (lib/group.ts), and the
- * edits that make sense for a group: conditions and elevation, and for the
- * DM Hidden, Roll, Locked, Add to the fight, Delete and More. An action shows only
+ * edits that make sense for a group, in the order one token's card has
+ * them: conditions, and for the DM Roll, Hide, Save and Add to the fight, and
+ * behind More elevation, Multi-select, Locked and Delete. The header's dots
+ * hold what is set up for a group. An action shows only
  * when the viewer may apply it to every selected token, so nothing here is
  * refused. Each tap is one undo step.
  */
@@ -822,35 +835,33 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   // With nothing else to say, the status line names who is selected, as the line under the expanded bar's header does.
   const status = useRestStatus({ entry, idle: [names], critInRow: drawn === null || drawn.includes("crit"), active: resting });
 
+  const keyed = useKeyed();
+  const { folds } = usePanelFolds();
+  const allHidden = hidden === "all";
+  const guard = useSwapGuard([drawer, folds["card.more"], hidden, outOfFight > 0, resting].join());
   const hiddenButton = (
-    <BarButton
-      pressed={hidden === "all"}
-      half={hidden === "some"}
-      icon="hidden"
-      iconOnly
-      shortcut="hide"
-      onClick={() => {
+    <HideOrShow
+      key="hidden"
+      hidden={allHidden}
+      onChange={() => {
         const patch = flagPatch(tokens, "hidden");
         send([...updateManyOps(ids, patch), ...(patch.visibility === "all" ? shownRowOps(fight, ids) : [])]);
       }}
-    >
-      Hidden
-    </BarButton>
+    />
   );
-  const multiButton = (
-    <BarButton ref={multiToggle.ref} pressed={multi} onClick={multiToggle.toggle}>
-      Multi-select
-    </BarButton>
+  const rollButton = (
+    <Go key="roll" onClick={openRolls}>
+      Roll
+    </Go>
   );
-  const rollButton = <BarButton onClick={openRolls}>Roll</BarButton>;
   const groupSave = useGroupSaveStart(ids);
   const restItems: RestItem[] = restIds.map((id) => ({
     id,
     node:
       id === "conditions" ? (
-        <BarButton ref={drawers.ref("rest", id)} shortcut="conditions" pressed={drawer === "conditions"} onClick={() => drawers.fromRest("conditions")}>
+        <Open ref={drawers.ref("rest", id)} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.fromRest("conditions")}>
           Conditions
-        </BarButton>
+        </Open>
       ) : id === "undoMove" ? (
         <UndoMoveButton tokenIds={ids} arrow />
       ) : id === "roll" ? (
@@ -858,97 +869,136 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
       ) : id === "hidden" ? (
         hiddenButton
       ) : (
-        multiButton
+        <TurnOnInBar on={multi} onChange={multiToggle.toggle}>
+          Multi-select
+        </TurnOnInBar>
       ),
   }));
+  const menu = offers.dm ? (
+    <Open ref={moreButton} sign="dots" menu="dialog" open={more} onClick={() => setMore(true)}>
+      {`More for ${tokens.length} tokens`}
+    </Open>
+  ) : null;
+  const menuInHeader = !resting && frame.header.menu;
+  const count = (flag: (t: ViewToken) => boolean) => tokens.filter(flag).length;
 
   return (
-    <>
-      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} onClose={props.onClose} closeLabel="Deselect all" />
+    <div style={{ display: "contents" }} {...guard}>
+      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
       {resting ? status.probe : null}
-      {/* The names stand in the strip's status line while it rests, so they are hidden there, and the entry after them keeps its place. */}
-      <div hidden={resting} style={{ color: theme.color.textMuted, overflowWrap: "anywhere" }}>
-        {names}
-      </div>
-      {lead ? <GroupBarHp tokens={tokens} rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined} /> : resting ? (
-        <>
-          <GroupBarHp tokens={tokens} rest={{ resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry }} />
-          <RestRow items={restItems} onFit={setDrawn} />
-        </>
-      ) : (
-        <GroupBarHp tokens={tokens} />
-      )}
+      <CardTop resting={resting}>
+        {/* The names stand in the strip's status line while it rests, so they are hidden there, and the entry after them keeps its place. */}
+        <div hidden={resting} style={{ color: theme.color.textMuted, overflowWrap: "anywhere" }}>
+          {names}
+        </div>
+        {lead ? <GroupBarHp tokens={tokens} rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined} /> : resting ? (
+          <>
+            <GroupBarHp tokens={tokens} rest={{ resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry }} />
+            <RestRow items={restItems} onFit={setDrawn} />
+          </>
+        ) : (
+          <GroupBarHp tokens={tokens} />
+        )}
+      </CardTop>
       {resting && !scrolls ? null : (
         <>
-          {props.movable >= 2 ? (
-            <div style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>
-              {props.movable === tokens.length ? "Drag any of them to move them all." : `A drag moves the ${props.movable} of them you may move.`}
+          {offers.conditions || offers.dm ? (
+            <Together dense>
+              <Line dense>
+                {offers.conditions && !inStrip("conditions") ? (
+                  <Open ref={drawers.ref("play", "conditions")} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.toggle("conditions")}>
+                    Conditions
+                  </Open>
+                ) : null}
+                {offers.dm && !inStrip("roll") ? rollButton : null}
+                {offers.dm && !inStrip("hidden") ? hiddenButton : null}
+              </Line>
+              {drawer === "conditions" && offers.conditions ? (
+                <QuickConditions lit={(key) => conditionLit(creatures, key)} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />
+              ) : null}
+              <OnIt effects={[]} hidden={hidden === "none" ? null : allHidden ? "Hidden from players" : `${count((t) => t.visibility === "dm")} of ${tokens.length} hidden from players`} />
+            </Together>
+          ) : null}
+          {offers.dm ? (
+            <Together dense>
+              <Line dense>
+                <Go onClick={groupSave.start}>Save</Go>
+                {anyPlayed ? <Go onClick={() => openAsk(scope, { kind: "selection", tokenIds: ids })}>Request a roll</Go> : null}
+                {outOfFight > 0 ? (
+                  <Act icon="combat" busy={joinState === "loading"} busyWords="Loading their numbers" why={joinState === "failed" ? "The stat blocks did not load." : undefined} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf))}>
+                    {fight ? "Add to the fight" : "Start a fight"}
+                  </Act>
+                ) : null}
+              </Line>
+              {groupSave.confirm}
+              {outOfFight > 0 && joinState === "failed" ? <SrdLoadFailed what="The stat blocks" inline /> : null}
+            </Together>
+          ) : null}
+          {/* Under what play needs, so none of it moves as this comes and goes. */}
+          {inStrip("undoMove") || !offersUndo(undoOffer, ids) ? null : (
+            <Line dense>
+              <UndoMoveButton tokenIds={ids} />
+            </Line>
+          )}
+          {menu !== null && !menuInHeader ? <Line dense>{menu}</Line> : null}
+          <CardMore folds={frame.rest === null && offers.dm} holds={offers.elevation ? "Elevation, lock, delete" : "Lock, delete"}>
+            {offers.elevation ? (
+              <StepperRow label="Elevation" term="elevation">
+                <GroupSteps now={elevation} keys={keyed.step("elevation", "All down 5 feet", "All up 5 feet")} onStep={(by) => send(elevationOps(tokens, by))} />
+              </StepperRow>
+            ) : null}
+            <div>
+              {inStrip("multiSelect") ? null : (
+                <TurnOn ref={multiToggle.ref} on={multi} help={props.movable < 2 ? undefined : props.movable === tokens.length ? "Drag any of them to move them all." : `A drag moves the ${props.movable} of them you may move.`} onChange={multiToggle.toggle}>
+                  Multi-select
+                </TurnOn>
+              )}
+              {offers.dm ? (
+                <TurnOn on={locked === "all"} keys={keyed.of("lock", "Locked")} help={locked === "some" ? `${count((t) => t.locked)} of ${tokens.length} are locked.` : undefined} onChange={() => send(updateManyOps(ids, flagPatch(tokens, "locked")))}>
+                  Locked
+                </TurnOn>
+              ) : null}
             </div>
-          ) : null}
-          {offers.elevation ? (
-            <StepperRow label="Elevation" term="elevation">
-              <BarButton label="All down 5 feet" shortcut="elevation" shortcutPart={1} onClick={() => send(elevationOps(tokens, -5))}>
-                −5
-              </BarButton>
-              <span style={{ minWidth: 56, textAlign: "center", fontWeight: theme.weight.bold }}>{elevation === null ? "Mixed" : `${elevation} ft`}</span>
-              <BarButton label="All up 5 feet" shortcut="elevation" shortcutPart={0} onClick={() => send(elevationOps(tokens, 5))}>
-                +5
-              </BarButton>
-            </StepperRow>
-          ) : null}
-          {drawer === "conditions" && offers.conditions ? (
-            <QuickConditions lit={(key) => conditionLit(creatures, key)} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />
-          ) : null}
-          {/* Undo move on a line of its own while it shows, so the steady line below never moves (docs/design/design-v1-token-window.md 3.2). */}
-          <ButtonRow row="passing">{inStrip("undoMove") ? null : <UndoMoveButton tokenIds={ids} />}</ButtonRow>
-          <ButtonRow row="play">
-            {offers.conditions && !inStrip("conditions") ? (
-              <BarButton ref={drawers.ref("play", "conditions")} shortcut="conditions" pressed={drawer === "conditions"} onClick={() => drawers.toggle("conditions")}>
-                Conditions
-              </BarButton>
-            ) : null}
-            {offers.dm && !inStrip("hidden") ? hiddenButton : null}
-            {inStrip("multiSelect") ? null : multiButton}
-            {offers.dm && !inStrip("roll") ? rollButton : null}
-            {offers.dm ? <BarButton onClick={groupSave.start}>Save</BarButton> : null}
-            {offers.dm && anyPlayed ? <BarButton onClick={() => openAsk(scope, { kind: "selection", tokenIds: ids })}>Request a roll</BarButton> : null}
             {offers.dm ? (
-              <BarButton pressed={locked === "all"} half={locked === "some"} icon="locked" iconOnly shortcut="lock" onClick={() => send(updateManyOps(ids, flagPatch(tokens, "locked")))}>
-                Locked
-              </BarButton>
+              <AwayRow
+                lost="Their HP, conditions and notes go with them. Characters stay."
+                question={`Delete ${tokens.length} tokens?`}
+                shortcut="delete"
+                onRemove={() => {
+                  send(deleteManyOps(ids));
+                  props.onClose();
+                }}
+              >
+                Delete
+              </AwayRow>
             ) : null}
-            {offers.dm && outOfFight > 0 ? (
-              <BarButton busy={joinState === "loading"} disabled={joinState === "failed"} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf, openness, seen))}>
-                {fight ? "Add to the fight" : "Start a fight"}
-              </BarButton>
-            ) : null}
-            {/* The three icon buttons wrap as one, so a row that runs out never leaves Clear alone across a line of its own (LP32-POLISH i). */}
-            <span data-bar-ends="" style={{ display: "flex", flex: ROW_BUTTON_FLEX, flexWrap: "wrap", gap: theme.space(1) }}>
-              {offers.dm ? (
-                <BarButton ref={moreButton} icon="more" iconOnly always onClick={() => setMore(true)}>
-                  More
-                </BarButton>
-              ) : null}
-              {offers.dm ? (
-                <DeleteButton
-                  armedText={`Delete ${tokens.length} tokens?`}
-                  onDelete={() => {
-                    send(deleteManyOps(ids));
-                    props.onClose();
-                  }}
-                />
-              ) : null}
-              <BarButton icon="close" iconOnly always onClick={props.onClose}>
-                Clear
-              </BarButton>
-            </span>
-          </ButtonRow>
-          {groupSave.confirm}
-          {offers.dm && outOfFight > 0 && joinState === "failed" ? <SrdLoadFailed what="The stat blocks" inline /> : null}
+          </CardMore>
         </>
       )}
       {more ? <GroupMoreSheet tokens={tokens} opener={moreButton} onClose={() => setMore(false)} /> : null}
-    </>
+    </div>
+  );
+}
+
+/**
+ * Elevation for several creatures, each of which goes up or down from where
+ * it stands. Their one height stands between the two, or "Mixed", and since
+ * no typed number would mean that, there is no field.
+ */
+function GroupSteps(props: { now: number | null; keys: { down: Keyed; up: Keyed } | undefined; onStep(by: number): void }) {
+  const { keys } = props;
+  return (
+    <div {...KEY_REPEATS} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
+      <Act aria-label="All down 5 feet" title={keys?.down.title} aria-keyshortcuts={keys?.down.aria} onClick={() => props.onStep(-5)}>
+        {"\u22125"}
+      </Act>
+      <span role="status" style={{ minWidth: 56, textAlign: "center", fontWeight: theme.weight.bold, fontVariantNumeric: "tabular-nums" }}>
+        {props.now === null ? "Mixed" : `${props.now} ft`}
+      </span>
+      <Act aria-label="All up 5 feet" title={keys?.up.title} aria-keyshortcuts={keys?.up.aria} onClick={() => props.onStep(5)}>
+        +5
+      </Act>
+    </div>
   );
 }
 
@@ -1033,25 +1083,23 @@ function UndoMoveButton(props: { tokenIds: readonly string[]; arrow?: boolean })
     handFocusOn(pressed?.closest<HTMLElement>(BAR_FRAME), [":scope"]);
   };
   // The strip's is the undo arrow alone, named and tipped "Undo move" as the top bar's Undo is, so it fits Roll's place (docs/design/design-v1-bar-compact.md R13).
-  return props.arrow ? (
-    <BarButton icon="undo" iconOnly always disabled={blocked} onClick={undo}>
+  return (
+    <Act icon="undo" alone={props.arrow ? "boxed" : undefined} disabled={blocked} onClick={undo}>
       Undo move
-    </BarButton>
-  ) : (
-    <BarButton disabled={blocked} onClick={undo}>Undo move</BarButton>
+    </Act>
   );
 }
 
 /**
- * "Doesn't count" (features section 4), for the DM and the creature's
- * owners, on the active creature once it has moved this turn: its last
- * move, such as a shove, Misty Step or a teleport, stops counting against
- * its speed and the trail draws it faint. Lit while it does not count, and
- * a press on it lit counts it again. A player's own mark, while this
+ * "Last move uses no Speed" (features section 4), for the DM and the
+ * creature's owners, on the active creature once it has moved this turn: its
+ * last move, such as a shove, Misty Step or a teleport, stops counting against
+ * its speed and the trail draws it faint. On while it does not count, and
+ * turned off it counts again. A player's own mark, while this
  * device knows it is their newest change, is taken back with an undo
  * instead, so the move's own "Undo move" is offered again after it.
  */
-function CountLegButton(props: { token: ViewToken }) {
+function CountLeg(props: { token: ViewToken }) {
   const actions = useRoomActions();
   const role = useRoomView((s) => s.you?.role ?? "player");
   const encounter = useRoomView((s) => s.floorView?.encounter);
@@ -1066,16 +1114,16 @@ function CountLegButton(props: { token: ViewToken }) {
   // A resize's leg, or a squeeze's in place, is no move, so it has nothing to stop counting (docs/design/design-v1-token-window.md 8.7).
   if (!last || !before || reshapeLeg(before, last, stopFootprint(props.token))) return null;
   const off = last.uncounted === true;
-  const press = (event?: { detail: number }) => {
-    // The bar's undo waits for the server, and a second press meanwhile would act on a mark about to change.
+  const press = () => {
+    // The card's undo waits for the server, and a second press meanwhile would act on a mark about to change.
     if (undoing || historyBlocked || preview) return;
-    if (offer && offersMarkUndo(offer, props.token.id)) actions.undo({ ...undoOf(offer), control: "token-count-undo", detail: event?.detail });
+    if (offer && offersMarkUndo(offer, props.token.id)) actions.undo({ ...undoOf(offer), control: "token-count-undo" });
     else actions.dispatch({ t: "token.countLeg", tokenId: props.token.id, counts: off });
   };
   return (
-    <BarButton disabled={undoing || historyBlocked || preview} pressed={off} label="The last move doesn't count against Speed, for a shove or a teleport" onClick={press}>
-      Doesn't count
-    </BarButton>
+    <TurnOn on={off} help="For a shove or a teleport." disabled={undoing || historyBlocked || preview} onChange={press}>
+      Last move uses no Speed
+    </TurnOn>
   );
 }
 
@@ -1100,8 +1148,10 @@ type FrameControls = {
    * compact.
    */
   rest: { resting: boolean; scrolls: boolean; expand(): void; collapse(): void; words: boolean } | null;
-  /** The grip a button or its dots, and where an elevation badge goes, by the docked window's width (barDock.ts headerLayout). */
-  header: { grip: "button" | "dots"; badgeInHeader: boolean };
+  /** The grip a button or its dots, whether the header holds the menu, and where an elevation badge goes, by the card's width (barDock.ts headerLayout). */
+  header: HeaderLayout;
+  /** How far from the card's top its vitals and HP rows stay while the rest scrolls, or null where the card is too short for that. */
+  pinTop: number | null;
   /** The bar has under 300 px where it stands (barButtons.ts barShort), whatever its content. */
   short: boolean;
   /** Stands the bar over the notices while a popover of its own is open (docs/design/design-v1-tool-options.md 7.6). */
@@ -1123,12 +1173,12 @@ type FrameControls = {
  */
 type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null };
 
-/** The header wherever the window does not dock, or docks at its full width. */
-const WHOLE_HEADER: FrameControls["header"] = { grip: "button", badgeInHeader: true };
+/** The header outside a frame. */
+const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
 
 const NO_RAISE = () => {};
 
-const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
+const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -1154,7 +1204,7 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
 
 /**
  * The bar's header: the grip while it docks, its name on at most two
- * lines, the elevation badge, Reset while the window is away from its
+ * lines, the elevation badge, the menu's dots, Reset while the window is away from its
  * default, Expand or Collapse while it spans an upright phone, and Close.
  * Sticky while it docks or is expanded.
  *
@@ -1168,7 +1218,7 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  * where no spot is left for it over the band, stands left of that button
  * (3.5).
  */
-function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; actions?: ReactNode; onClose(): void; closeLabel?: string }) {
+function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
   const frame = useContext(FrameContext);
   const { place, rest, strip } = frame;
   const resting = rest?.resting === true;
@@ -1240,14 +1290,19 @@ function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSe
     </>
   );
   // Reset shows only while the window docks, and the size only while the bar spans, so the two never stand together.
-  const beforeClose = place?.moved ? (
-    <IconButton icon="windowHome" label={RESET_LABEL} onClick={place.reset} onFocus={() => place.onResetFocus(true)} onBlur={() => place.onResetFocus(false)} />
-  ) : sizeButton ? (
+  const beforeClose = (
     <>
-      {summary}
-      {sizeButton}
+      {props.menu}
+      {place?.moved ? (
+        <IconButton icon="windowHome" label={RESET_LABEL} onClick={place.reset} onFocus={() => place.onResetFocus(true)} onBlur={() => place.onResetFocus(false)} />
+      ) : (
+        <>
+          {summary}
+          {sizeButton}
+        </>
+      )}
     </>
-  ) : null;
+  );
   const handle = frame.handle && frame.header.grip === "dots" ? { ...frame.handle, grip: { ...frame.handle.grip, dots: true } } : frame.handle;
   const sentence = resting ? (props.sentence ?? null) : null;
   const status = resting && props.status !== undefined ? props.status : null;
@@ -1345,6 +1400,9 @@ function HeaderSummaryButton(props: { summary: HeaderSummary }) {
   );
 }
 
+/** The least room in which a card keeps its vitals and HP rows in place: their 232 px with the header, and as much again under them for the rest. */
+const PIN_ROOM = 464;
+
 /** How long the window's keys rest before its status speaks. */
 const KEYS_REST_MS = 500;
 
@@ -1358,7 +1416,7 @@ type Drag = { kind: "move" | ResizePart; pointerId: number; el: HTMLElement; x: 
 /**
  * Where a bar sits (docs/design/design-v1-bar-dock.md). From 600 layout px up, and
  * on a phone on its side, it docks in the map's free area as the token
- * window, at the bottom right unless the viewer moved it there by its
+ * window, at the top right unless the viewer moved it there by its
  * header, its grip or the grip's arrow keys, and this device remembers
  * the spot (`rvtt.tokenBarSpot`, barDock.ts). Reset in its header brings
  * it home (docs/design/design-v1-token-window.md 4). A
@@ -1458,7 +1516,7 @@ function BarFrame(props: {
   // The content has been measured, not taken from the last bar's height.
   const [contentMeasured, setContentMeasured] = useState(false);
   const [clipped, setClipped] = useState(false);
-  const [pad, setPad] = useState({ top: 0, bottom: 0 });
+  const [pad, setPad] = useState({ header: 0, top: 0, bottom: 0 });
   const [status, setStatus] = useState("");
   const statusSeq = useRef(0);
   const handleDescription = useId();
@@ -1505,8 +1563,9 @@ function BarFrame(props: {
   useHpDigits(barRef, folded);
   /*
    * The content's whole height, whether anything is cut off below, and the
-   * scroll padding that keeps a control scrolled into view clear of the
-   * sticky header above and the "Scroll for more" fade below (5.7).
+   * scroll padding that keeps a control scrolled into view clear of what
+   * stays above, the header and the HP rows, and the "Scroll for more" fade
+   * below (5.7).
    */
   const measure = () => {
     const scroller = scrollRef.current;
@@ -1523,8 +1582,9 @@ function BarFrame(props: {
     // The fade is the scroller's last child where it draws, a zero-height row whose one child is the drawn fade.
     const last = scroller.lastElementChild;
     const fade = cut && last instanceof HTMLElement && last.hasAttribute(SCROLL_FADE_ATTR) ? (last.firstElementChild as HTMLElement | null) : null;
-    const next = { top: header?.offsetHeight ?? 0, bottom: fade?.offsetHeight ?? 0 };
-    setPad((prev) => (prev.top === next.top && prev.bottom === next.bottom ? prev : next));
+    const headerHeight = header?.offsetHeight ?? 0;
+    const next = { header: headerHeight, top: headerHeight + (content.querySelector<HTMLElement>(`[${CARD_TOP_ATTR}]`)?.offsetHeight ?? 0), bottom: fade?.offsetHeight ?? 0 };
+    setPad((prev) => (prev.header === next.header && prev.top === next.top && prev.bottom === next.bottom ? prev : next));
   };
   // One wrapper holds every section, so a section that opens after the bar does (the conditions drawer, death saves) resizes it too.
   useLayoutEffect(() => {
@@ -1862,7 +1922,9 @@ function BarFrame(props: {
       : null;
   // Read from where the bar stands at rest, never from its content or a drag under way, so the short layout, an opened "More stats" and a resize never flip it mid-gesture.
   const short = barShort({ layout, viewport: props.viewport, chrome, foot, restFoot, anchor: props.anchor, spot, column, width, size, resizable: finePointer, heldMode, cardAt });
-  const header = mode === "dock" ? headerLayout(placed.hang.width, finePointer) : WHOLE_HEADER;
+  const header = headerLayout(placed.hang.width, finePointer);
+  const scrollsWhole = mode === "compact" || scrolls;
+  const pinTop = scrollsWhole || placed.hang.room < PIN_ROOM ? null : pad.header;
   const rest: FrameControls["rest"] = mode === "span" ? { resting: restState === "rest", scrolls, expand, collapse, words: placed.hang.width >= EXPAND_WORDS_MIN } : null;
   /*
    * The scrolling strip (5.4): Scroll for more brings the row at its foot
@@ -1884,7 +1946,7 @@ function BarFrame(props: {
           summary: headerSummary,
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).
@@ -1965,7 +2027,7 @@ function BarFrame(props: {
               display: "grid",
               // One column no wider than the bar: an auto column grows to its widest unbreakable child, such as a long name, and pushes the buttons out of view.
               gridTemplateColumns: "minmax(0, 1fr)",
-              gap: pads ? pads.gap : theme.space(2),
+              gap: pads ? pads.gap : CARD_GAP,
             }}
           >
             {props.children}
@@ -2037,8 +2099,8 @@ function useHpDigits(barRef: RefObject<HTMLDivElement | null>, folded: boolean):
  * the digit there. A browser that types nothing into a field focused during
  * the key's own event gets the digit here once the event is done, by an input
  * event as typing sends one, so the entry's own state takes it and hpDraft is
- * never touched. Enter then applies, and once the field has emptied, which
- * Apply taking the change does, focus goes back to where it was, so N, H and
+ * never touched. Enter then sends it, and once the field has emptied, which
+ * the change being taken does, focus goes back to where it was, so N, H and
  * the next digit work again, and a last press on the map stands as before
  * (holdMapPress), so the bar still closes to the map. A refused change keeps
  * its text and focus. An entry started any other way keeps the field's Enter
@@ -2055,7 +2117,7 @@ function startHpEntry(field: HTMLInputElement, digit: string): void {
    * The browser's typing comes as an input event. Without one by the time
    * the key's event is done, or by the next key in the field, whichever
    * comes first (a test's or a fast typist's Enter can come before a
-   * timer), the digit goes in here. Never after: a field that Apply just
+   * timer), the digit goes in here. Never after: a field that a press just
    * emptied must not get the digit back.
    */
   let open = true;
@@ -2205,7 +2267,7 @@ export function ScrollForMore(props: { inset?: number; edge?: "top" | "foot" }) 
  * with the map for everyone, carries no SRD text.
  */
 function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Effect["key"]): void } & GridKeys) {
-  // In a window shrunk short the drawer opens above the rows, out of sight without this (docs/design/design-v1-token-window.md 5.7).
+  // In a window shrunk short the drawer opens under the row, out of sight without this (docs/design/design-v1-token-window.md 5.7).
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest" });
@@ -2317,218 +2379,83 @@ function useConditionsKey(offered: boolean, open: () => void): void {
 
 /**
  * Dismiss, for a companion's owners who are not the DM, in Delete's place
- * (docs/design/design-v1-combat-flow.md 3.6.9): armed as Delete is, and busy until
- * the server answers, since it can take a row out of the fight and pass a
- * turn on. The token, and with it this bar, goes when it does.
+ * (docs/design/design-v1-combat-flow.md 3.6.9): it asks as Delete does, and
+ * is busy until the server answers, since it can take a row out of the fight
+ * and pass a turn on. The token, and with it this card, goes when it does.
  *
  * The Token panel, which stays, passes `handOff`, told of the confirming
  * press while the button still stands, to hand focus on once it has gone
- * (D-261024-47). A refusal leaves the button, and focus on it.
+ * (D-261024-47). A refusal leaves the question, and focus on it.
  */
-export function DismissButton(props: { tokenId: string; name: string; handOff?(button: HTMLElement): void }) {
-  const inRow = useContext(InButtonRow);
-  const [armed, setArmed] = useState(false);
+export function DismissRow(props: { tokenId: string; name: string; handOff?(from: HTMLElement): void }) {
   const { send, waiting } = useSend();
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [armed]);
-  const text = armed ? `Dismiss ${props.name}?` : "Dismiss";
   return (
-    <Button
-      size="sm"
-      variant="danger"
-      armed={armed}
+    <AwayRow
+      sign="door"
+      lost="It leaves the map and the fight."
+      question={`Dismiss ${props.name}?`}
       busy={waiting}
-      aria-label={text}
-      onClick={(e) => {
-        if (!armed) {
-          setArmed(true);
-          return;
-        }
-        setArmed(false);
-        props.handOff?.(e.currentTarget);
+      busyWords="Dismissing"
+      onRemove={(row) => {
+        if (row) props.handOff?.(row);
         send({ t: "token.delete", tokenId: props.tokenId });
       }}
-      style={{ flex: inRow ? ROW_BUTTON_FLEX : "none" }}
     >
-      {text}
-    </Button>
+      Dismiss
+    </AwayRow>
   );
 }
 
 /**
- * Delete, armed by its first tap. `holdsRoom` gives it a slot as wide as
- * its armed form, the trash can at the slot's start, so arming grows it
- * over the slot and never wraps it to another line, where the second tap,
- * aimed at the trash can, would land on nothing (docs/design/design-v1-icons.md
- * 3.1 rule 6). The single token's bar takes it: on a tablet or a phone
- * held sideways, Locked and Duplicate with their words leave room for the
- * trash can alone. The group bar's Clear follows its Delete, so a slot
- * there would leave a gap before it. In a bar row the button fills its
- * slot, which grows to share its line (ButtonRow), so arming changes only
- * its words.
- */
-function DeleteButton(props: { onDelete(): void; armedText?: string; holdsRoom?: boolean }) {
-  const inRow = useContext(InButtonRow);
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [armed]);
-  const words = deleteButtonWords(armed, props.armedText);
-  const button = (
-    <BarButton
-      danger
-      armed={armed}
-      icon="delete"
-      // A trash can is read at once on any screen (docs/design/design-v1-icons.md 2), so Delete is its icon alone until armed, when "Sure?" shows beside it.
-      iconOnly={!armed}
-      always={!armed}
-      label={words.label}
-      // Armed, it waits for a second tap, which no key stands for, so only the first tap's Delete names the keys.
-      shortcut={armed ? undefined : "delete"}
-      onClick={() => {
-        if (armed) props.onDelete();
-        else setArmed(true);
-      }}
-    >
-      {words.text}
-    </BarButton>
-  );
-  if (!props.holdsRoom) return button;
-  return (
-    <span style={{ display: "inline-grid", flex: inRow ? ROW_BUTTON_FLEX : "none" }}>
-      <ButtonGhost size="sm" icon="delete" style={{ gridArea: "1 / 1" }}>
-        {deleteButtonWords(true, props.armedText).text}
-      </ButtonGhost>
-      <span style={{ gridArea: "1 / 1", display: "flex" }}>{button}</span>
-    </span>
-  );
-}
-
-/**
- * The creature's size on the map (docs/design/design-v1-token-window.md 8.9): a
- * stepper as Elevation is, one size a press, Reduce and Enlarge being one
- * size, with the size between the buttons in a slot as wide as
- * "Gargantuan", with hex counts on a second line, so the buttons never move under the thumb. A Custom size
+ * The creature's size on the map (docs/design/design-v1-token-window.md 8.9): one
+ * size a press, Reduce and Enlarge being one size, in a slot as wide as
+ * "Gargantuan", so the buttons never move under the thumb. A Custom size
  * is shown, set by the DM in Stats. A refusal is the room's toast, and the
- * size stays. Focus stays on the button pressed, or moves to the other one
- * where a press reaches Tiny or Gargantuan and disables it.
+ * size stays.
  */
 export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: boolean }) {
   const { token } = props;
   const resize = useResize();
   const gridShape = useRoomView((s) => s.floorView?.scenes[token.sceneId]?.gridShape);
-  const smaller = useRef<HTMLButtonElement>(null);
-  const larger = useRef<HTMLButtonElement>(null);
   if (token.size === "custom" || !props.canResize) {
     return (
-      <StepperRow label="Size" group>
-        <span style={{ fontWeight: theme.weight.bold, overflowWrap: "anywhere" }}>{token.size === "custom" ? customWords(token, props.owner) : tokenSizeLabel(token.size, gridShape)}</span>
+      <StepperRow label="Size">
+        <span style={{ minHeight: theme.touch, display: "flex", alignItems: "center", fontWeight: theme.weight.bold, overflowWrap: "anywhere" }}>{token.size === "custom" ? customWords(token, props.owner) : tokenSizeLabel(token.size, gridShape)}</span>
       </StepperRow>
     );
   }
-  const down = stepSize(token.size, -1);
-  const up = stepSize(token.size, 1);
-  const press = (to: Exclude<Token["size"], "custom">, by: 1 | -1) => {
-    // The button pressed is disabled once the size reaches an end, so focus moves to the other, before the render that disables it.
-    if (resize(token, { size: to }) === null && stepSize(to, by) === null) (by === 1 ? smaller : larger).current?.focus();
-  };
   return (
-    <StepperRow label="Size" group>
-      <BarButton ref={smaller} label="One size smaller" icon="minus" iconOnly always disabled={down === null} onClick={() => down && press(down, -1)} />
-      <span style={{ display: "inline-grid", textAlign: "center", whiteSpace: "pre-line", fontWeight: theme.weight.bold }}>
-        <span aria-hidden style={{ gridArea: "1 / 1", visibility: "hidden" }}>
-          {tokenSizeLabel("gargantuan", gridShape).replace(" (", "\n(")}
-        </span>
-        <span aria-live="polite" style={{ gridArea: "1 / 1" }}>
-          {tokenSizeLabel(token.size, gridShape).replace(" (", "\n(")}
-        </span>
-      </span>
-      <BarButton ref={larger} label="One size larger" icon="plus" iconOnly always disabled={up === null} onClick={() => up && press(up, 1)} />
+    <StepperRow label="Size">
+      <Step
+        label="Size"
+        value={SIX_SIZES.indexOf(token.size)}
+        min={0}
+        max={SIX_SIZES.length - 1}
+        words={(at) => tokenSizeLabel(SIX_SIZES[at] ?? "medium", gridShape)}
+        onChange={(at) => {
+          const size = SIX_SIZES[at];
+          if (size !== undefined) resize(token, { size });
+        }}
+      />
     </StepperRow>
   );
 }
 
 /**
- * A label and its stepper, such as Elevation's −5 and +5, on one line, or
- * the stepper under the label, right-aligned, where the window is too
- * narrow for both, as beside a phone's sideways sheet or on the narrowest
- * phone's spanning bar (docs/design/design-v1-token-window.md 8.9). One rule keeps
- * every stepper row inside the window at any width and font. With `term`
- * the label opens what the word means, and is as tall as a button: its press
+ * A label and its step on one line, or the step under the label,
+ * right-aligned, where the window is too narrow for both, as beside a
+ * phone's sideways sheet or on the narrowest phone's spanning card
+ * (docs/design/design-v1-token-window.md 8.9). With `term` the label opens
+ * what the word means, and is as tall as a button: its press
  * reaches past its line, which would lie over the button above it where the
  * stepper wraps.
  */
-function StepperRow(props: { label: string; term?: TermId; children: ReactNode; group?: boolean }) {
+function StepperRow(props: { label: string; term?: TermId; children: ReactNode }) {
   return (
-    <div role={props.group ? "group" : undefined} aria-label={props.group ? props.label : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
       <span style={{ flex: "1 1 auto", color: theme.color.textMuted, ...(props.term ? { display: "flex", alignItems: "center", minHeight: theme.touch } : null) }}>{props.term ? <Term term={props.term} word={props.label} /> : props.label}</span>
-      <div {...KEY_REPEATS} style={{ flex: "none", marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(1), fontVariantNumeric: "tabular-nums" }}>{props.children}</div>
+      <div style={{ flex: "none", maxWidth: "100%", marginInlineStart: "auto" }}>{props.children}</div>
     </div>
-  );
-}
-
-/**
- * The bar's small buttons (components/Button.tsx, `sm`). `half` is a
- * toggle that holds for some of a group and not all, such as Hidden for
- * two of three tokens: `aria-pressed="mixed"` and a dashed accent edge, so
- * it never reads as on or off by color alone.
- */
-function BarButton(props: {
-  ref?: Ref<HTMLButtonElement>;
-  onClick(event?: { detail: number }): void;
-  /** The words, which an icon alone keeps as its name. An icon alone named by `label` needs none. */
-  children?: ReactNode;
-  label?: string;
-  pressed?: boolean;
-  half?: boolean;
-  danger?: boolean;
-  armed?: boolean;
-  grow?: boolean;
-  disabled?: boolean;
-  /** Waiting: it shows so and ignores taps (components/Button.tsx). */
-  busy?: boolean;
-  /** Drawn before the words (docs/design/design-v1-icons.md 4). */
-  icon?: IconName;
-  /** The icon alone, its words its name and tooltip, where a mouse can hover. A touch screen keeps the words. */
-  iconOnly?: boolean;
-  /** The icon alone on every screen: only for an icon read at once without hover, such as the trash can. */
-  always?: boolean;
-  /** The shortcut it does (state/shortcuts.ts keyHint), whose key its tooltip adds to its name and `aria-keyshortcuts` holds, and `shortcutPart` the one key of two it does, as Up 5 feet's Page Up. */
-  shortcut?: string;
-  shortcutPart?: number;
-}) {
-  const inRow = useContext(InButtonRow);
-  const hints = useKeyHints();
-  const keys = props.shortcut === undefined ? null : hints(props.shortcut, props.shortcutPart);
-  const named = props.label ?? (typeof props.children === "string" ? props.children : undefined);
-  return (
-    <Button
-      ref={props.ref}
-      size="sm"
-      variant={props.danger ? "danger" : "secondary"}
-      disabled={props.disabled}
-      busy={props.busy}
-      armed={props.armed}
-      pressed={props.half ? undefined : props.pressed}
-      aria-pressed={props.half ? "mixed" : props.pressed}
-      aria-label={props.label}
-      aria-keyshortcuts={keys?.aria}
-      title={keys && named !== undefined ? withKey(named, keys) : props.label}
-      icon={props.icon}
-      iconOnly={props.iconOnly ? (props.always ? "always" : "fine") : undefined}
-      onClick={props.onClick}
-      style={{
-        flex: inRow ? ROW_BUTTON_FLEX : props.grow ? "1 0 auto" : "none",
-        ...(props.half ? { background: theme.color.surfaceRaised, border: `${theme.line.border}px dashed ${theme.color.accent}`, color: theme.color.text, ...ACCENT_FILL } : null),
-      }}
-    >
-      {props.children}
-    </Button>
   );
 }
 
@@ -2564,7 +2491,7 @@ const STATUS_LINE_PX = 18;
  * that changes while a sentence holds the title is still read, and the
  * choice never flips back and forth.
  *
- * The note goes as the field empties, Apply succeeds (which empties it)
+ * The note goes as the field empties, a change is taken (which empties it)
  * or focus leaves the strip, and comes back as focus returns or the
  * sentence changes (3.3). The title's line shows the vitals meanwhile,
  * as it does under the note, and the field keeps the entry's whole

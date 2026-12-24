@@ -35,6 +35,7 @@ export const FOLD_KEYS = [
   "notes",
   "position",
   "image",
+  "card.more",
   "other.statBlock",
   "other.combat",
   "other.notes",
@@ -77,6 +78,8 @@ export function foldDefaults(layout: Size): Folds {
     notes: false,
     position: false,
     image: false,
+    // The token card's seldom used rest (canvas/CardParts.tsx).
+    "card.more": false,
     "other.statBlock": wide,
     "other.combat": true,
     "other.notes": true,

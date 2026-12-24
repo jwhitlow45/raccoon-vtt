@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Token } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -35,9 +35,7 @@ export function GroundNotice(props: { token: Token }) {
     <div role="note" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2) }}>
       <Note style={{ flex: "1 1 160px" }}>{belowGroundText(below.depth)}</Note>
       {below.mayStand ? (
-        <Button size="sm" onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation: below.ground } })}>
-          Stand on it
-        </Button>
+        <Act onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation: below.ground } })}>Stand on it</Act>
       ) : null}
     </div>
   );

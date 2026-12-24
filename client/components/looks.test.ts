@@ -107,7 +107,6 @@ describe("tiles that cannot be rendered under node", () => {
     assert.match(icons, /\.\.\.\(props\.selected && !disabled \? ACCENT_FILL : null\),/);
     const bar = readFileSync(new URL("../canvas/TokenActionBar.tsx", import.meta.url), "utf8");
     assert.match(bar, /\.\.\.\(active \|\| some \? ACCENT_FILL : null\),/);
-    assert.match(bar, /border: `\$\{theme\.line\.border\}px dashed \$\{theme\.color\.accent\}`, color: theme\.color\.text, \.\.\.ACCENT_FILL/, "the half-chosen button's dashed edge too");
   });
 });
 
@@ -121,9 +120,8 @@ describe("other controls with an accent fill or edge", () => {
     assert.ok(!box(true, { "aria-disabled": true }).includes("--rvtt-focus"));
   });
 
-  test("the shape radios, the panel edge's grip under keys and the pressed Edit rooms button on the board", () => {
+  test("the panel edge's grip under keys and the pressed Edit rooms button on the board", () => {
     const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
-    assert.match(read("../features/pcstats/ShapePicker.tsx"), /\.\.\.\(props\.value === o\.value \? ACCENT_FILL : null\)/);
     assert.match(read("../pages/PanelEdge.tsx"), /borderColor: theme\.color\.accent, \.\.\.ACCENT_FILL \}/);
     const generate = read("../features/dungeon/GenerateDialog.tsx");
     assert.match(generate, /const editOnBoard = picked !== null && !locked && facts\.length > 0 \? \{ \.\.\.ON_BOARD_STYLE, \.\.\.ACCENT_EDGE_STYLE \} : ON_BOARD_STYLE;/);

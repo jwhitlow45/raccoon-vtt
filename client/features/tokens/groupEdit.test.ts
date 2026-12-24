@@ -13,7 +13,6 @@ import { wearing } from "../models/session.ts";
 import {
   conditionLit,
   conditionOps,
-  deleteButtonWords,
   deleteManyOps,
   elevationOps,
   fightCandidates,
@@ -214,12 +213,6 @@ describe("the group's other edits", () => {
     const gone = applyAll(started, deleteManyOps(["g1", "g2"]));
     assert.equal(gone.tokens.g1, undefined);
     assert.deepEqual(gone.encounter?.entries.length, 0);
-  });
-
-  test("the group's armed Delete is named by the question it shows (LP5-ROLLS-12)", () => {
-    assert.deepEqual(deleteButtonWords(false, "Delete 3 tokens?"), { text: "Delete", label: "Delete" });
-    assert.deepEqual(deleteButtonWords(true, "Delete 3 tokens?"), { text: "Delete 3 tokens?", label: "Delete 3 tokens?" });
-    assert.deepEqual(deleteButtonWords(true), { text: "Sure?", label: "Tap again to delete" }, "one token's bar keeps its plain name for the second tap");
   });
 
   test("objects caught in the selection stay out of the fight, and only objects left out offer nothing to add (LP5-ROLLS-7)", () => {

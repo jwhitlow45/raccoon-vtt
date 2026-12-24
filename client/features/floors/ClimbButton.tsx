@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import { useStore } from "zustand";
 import type { Token, Viewer } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";
-import { buttonLook } from "../../components/looks.ts";
 import { Help } from "../../components/Panel.tsx";
 import { handFocusWhenFound } from "../../lib/handFocus.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -44,11 +43,11 @@ export function useClimbOffer(token: Token): ClimbOffer | null {
  * spinner after the room's usual 200 ms, and takes no second press until
  * the server answers. The device then follows the creature by phase 1's
  * rules, and focus goes to the other way's button where the press left
- * it on this one. Off, it keeps its place dim, names its reason by
- * `aria-describedby` (`noteId`, ClimbNote) and says it again on a press,
- * for the strip, which has no room for the note.
+ * it on this one. Off, it keeps its place dim, with its reason as its
+ * description, and says it on a press too, for the strip, which has no
+ * room for the note (ClimbNote).
  */
-export function ClimbButton(props: { token: Token; offer: ClimbOffer; compact?: boolean; noteId?: string }) {
+export function ClimbButton(props: { token: Token; offer: ClimbOffer; compact?: boolean }) {
   const { token, offer } = props;
   const store = useRoomStore();
   const actions = useRoomActions();
@@ -72,32 +71,32 @@ export function ClimbButton(props: { token: Token; offer: ClimbOffer; compact?: 
     handFocusWhenFound(() => [...document.querySelectorAll<HTMLElement>(`[${CLIMB_ATTR}="${other}"]`)].find((el) => el.checkVisibility({ visibilityProperty: true })) ?? null);
   };
   return (
-    <Button
-      // A new element for each way, so the hand-off finds the other way's button rather than this one renamed.
-      key={offer.dir}
-      size="sm"
-      icon={offer.kind !== "opening" ? "stairwell" : offer.dir === "up" ? "arrowUp" : "arrowDown"}
-      iconOnly={props.compact ? "always" : undefined}
-      busy={late}
-      aria-busy={waiting ? true : undefined}
-      aria-label={climbName(offer.dir, offer.kind, offer.floor)}
-      aria-keyshortcuts={key?.aria}
-      aria-disabled={off ? true : undefined}
-      aria-describedby={off ? props.noteId : undefined}
-      title={climbTip(offer.dir, offer.kind, key?.text ?? null, offer.floor)}
-      {...{ [CLIMB_ATTR]: offer.dir }}
-      onClick={press}
-      // In the passing row it grows to share its line, as the row's buttons do (canvas/TokenActionBar.tsx ButtonRow). The strip's icon keeps its 44 px.
-      style={{ flex: props.compact ? "none" : "1 1 auto", ...(off ? { ...buttonLook("secondary", { disabled: true }), cursor: "default" } : null) }}
-    >
-      {climbWords(offer.dir, offer.kind)}
-    </Button>
+    // Off, the button itself is deaf, and a press on it still says why.
+    <span style={{ display: "flex", minWidth: 0 }} onClick={off ? press : undefined}>
+      <Act
+        // A new element for each way, so the hand-off finds the other way's button rather than this one renamed.
+        key={offer.dir}
+        icon={offer.kind !== "opening" ? "stairwell" : offer.dir === "up" ? "arrowUp" : "arrowDown"}
+        alone={props.compact ? "boxed" : undefined}
+        busy={late}
+        busyWords={offer.dir === "up" ? "Going up" : "Going down"}
+        aria-busy={waiting ? true : undefined}
+        aria-label={climbName(offer.dir, offer.kind, offer.floor)}
+        aria-keyshortcuts={key?.aria}
+        why={offer.off !== null ? climbOffReason(offer.off, offer.kind) : undefined}
+        title={climbTip(offer.dir, offer.kind, key?.text ?? null, offer.floor)}
+        {...{ [CLIMB_ATTR]: offer.dir }}
+        onClick={press}
+      >
+        {climbWords(offer.dir, offer.kind)}
+      </Act>
+    </span>
   );
 }
 
-/** Why Go up or Go down is off, on a dim line under the bar's passing row (6.1), for ClimbButton to point at. */
-export function ClimbNote(props: { offer: ClimbOffer | null; id: string }) {
+/** Why Go up or Go down is off, on a dim line under the card's passing row (6.1). The button says the same to a screen reader. */
+export function ClimbNote(props: { offer: ClimbOffer | null }) {
   const off = props.offer?.off;
   if (off === undefined || off === null) return null;
-  return <Help id={props.id}>{climbOffReason(off, props.offer!.kind)}</Help>;
+  return <Help>{climbOffReason(off, props.offer!.kind)}</Help>;
 }

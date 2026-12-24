@@ -1,14 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Token } from "#shared/model.ts";
 import { SCROLL_FOR_MORE_PX } from "../../canvas/TokenActionBar.tsx";
-import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
+import { ActionRow, ChooseOne, Main, Open, Together } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { menuAction } from "../../components/menuKeys.ts";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { Popover, usePopover, type PopoverSide, type Rect } from "../../components/Popover.tsx";
 import { Row, RowChevron } from "../../components/Row.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
 import { Portrait } from "../encounter/parts.tsx";
@@ -50,20 +50,17 @@ function AttachPopover(props: { token: Token; onOpen?(open: boolean): void }) {
   const { onClick, ...anchor } = handle.anchorProps;
   return (
     <>
-      <Button
-        size="sm"
+      <Open
         {...anchor}
-        expanded={open}
+        open={open}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setSide(r.top + r.height / 2 > window.innerHeight / 2 ? "above" : "below");
           onClick(e);
         }}
-        // It stands only in the bar's play row, whose buttons grow to share their line (canvas/TokenActionBar.tsx ButtonRow).
-        style={{ flex: "1 1 auto" }}
       >
         Attach
-      </Button>
+      </Open>
       <Popover handle={handle} side={side} bound={viewportBound} title={`Attach ${displayName(props.token, labels)}`}>
         <AttachList token={props.token} capped onDone={() => handle.close("pick")} />
       </Popover>
@@ -77,9 +74,9 @@ function AttachSheet(props: { token: Token }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button ref={opener} size="sm" aria-haspopup="dialog" expanded={open} onClick={() => setOpen(true)} style={{ flex: "1 1 auto" }}>
+      <Open ref={opener} menu="dialog" open={open} onClick={() => setOpen(true)}>
         Attach
-      </Button>
+      </Open>
       {open ? (
         <SheetDialog title={`Attach ${displayName(props.token, labels)}`} opener={opener} onClose={() => setOpen(false)} width={theme.layout.dialog.sm}>
           <AttachList token={props.token} onDone={() => setOpen(false)} />
@@ -127,6 +124,9 @@ export function AttachList(props: { token: Token; capped?: boolean; onDone(): vo
   const busy = useDelayed(pending !== null);
   const listRef = useRef<HTMLDivElement>(null);
   const fartherId = useId();
+  const steerId = useId();
+  // A row that opened its question moves the rows under it, and a second tap on the row would shut it again.
+  const guard = useSwapGuard(riding ?? "");
   /*
    * A pop-up keeps the size it opened with (components/Popover.tsx), so a
    * Ride row near its foot opens its question and its Ride past the box,
@@ -218,18 +218,18 @@ export function AttachList(props: { token: Token; capped?: boolean; onDone(): vo
         />
         {open ? (
           // The margin keeps Ride clear of the fade that says "Scroll for more" where more rows follow.
-          <div ref={askRef} style={{ display: "grid", gap: theme.space(1), paddingLeft: theme.space(2), scrollMarginBottom: SCROLL_FOR_MORE_PX }}>
-            <Segmented<"controlled" | "independent">
-              label={`How ${holderName(row)} moves`}
-              value={steer}
-              options={STEER_OPTIONS}
-              onChange={setSteer}
-              even
-              description={steerWords(steer === "controlled", holderName(row), displayName(view?.tokens[row.carriedId] ?? props.token, labels))}
-            />
-            <Button size="sm" variant="primary" busy={rowBusy && busy} onClick={() => send(row, steer === "controlled")} style={{ justifySelf: "start" }}>
-              Ride
-            </Button>
+          <div ref={askRef} style={{ paddingLeft: theme.space(2), scrollMarginBottom: SCROLL_FOR_MORE_PX }}>
+            <Together>
+              <ChooseOne label={`How ${holderName(row)} moves`} describedBy={steerId} value={steer} choices={STEER_OPTIONS} onChange={setSteer} fill />
+              <Help id={steerId}>{steerWords(steer === "controlled", holderName(row), displayName(view?.tokens[row.carriedId] ?? props.token, labels))}</Help>
+              <ActionRow
+                main={
+                  <Main busy={rowBusy && busy} busyWords="Getting on" onClick={() => send(row, steer === "controlled")}>
+                    Ride
+                  </Main>
+                }
+              />
+            </Together>
           </div>
         ) : null}
       </div>
@@ -237,7 +237,7 @@ export function AttachList(props: { token: Token; capped?: boolean; onDone(): vo
   };
 
   return (
-    <div ref={listRef} onKeyDown={onKeyDown} style={{ display: "grid", gap: theme.space(1), ...(props.capped ? { minWidth: 240, ...cap } : null) }}>
+    <div ref={listRef} onKeyDown={onKeyDown} {...guard} style={{ display: "grid", gap: theme.space(1), ...(props.capped ? { minWidth: 240, ...cap } : null) }}>
       {near.map(renderRow)}
       {far.length > 0 ? (
         <div role="group" aria-labelledby={fartherId} style={{ display: "grid", gap: theme.space(2), marginTop: near.length > 0 ? theme.space(2) : 0 }}>

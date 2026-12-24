@@ -2,7 +2,10 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { barCapacity } from "./barButtons.ts";
-import { COLUMN_FADE, DEFAULT_CHROME, DEFAULT_SPOT, EDGE, columnFacts, laneChoice, paneLaneBox, placeBar, restingBar, toastTop, type Chrome, type ColumnFacts } from "./barDock.ts";
+import { COLUMN_FADE, DEFAULT_CHROME, EDGE, columnFacts, laneChoice, paneLaneBox, placeBar, restingBar, toastTop, type Chrome, type ColumnFacts, type Spot } from "./barDock.ts";
+
+/** A window the viewer moved to the bottom right. */
+const LOW: Spot = { corner: "br", x: 0, y: 0 };
 
 /*
  * A turn card in the alerts column (docs/design/design-v1-combat-controls.md 4.2
@@ -72,7 +75,7 @@ describe("a turn card in the column: toasts keep under it, the bar and panes ski
       [{ width: 390, height: 844 }, { width: 390, height: 844 }],
       [{ width: 844, height: 390 }, { width: 844, height: 390 }],
     ] as const) {
-      const at = { layout, viewport, chrome, foot: 0, spot: DEFAULT_SPOT, height: 300, width: 316 };
+      const at = { layout, viewport, chrome, foot: 0, spot: LOW, height: 300, width: 316 };
       assert.deepEqual(placeBar({ ...at, anchor: null, column: lone }), placeBar({ ...at, anchor: null, column: null }), `docked at ${layout.width}`);
       assert.deepEqual(placeBar({ ...at, anchor: { x: 195, y: 400 }, tokenHeight: 40, column: lone }), placeBar({ ...at, anchor: { x: 195, y: 400 }, tokenHeight: 40, column: null }), `by its token at ${layout.width}`);
       assert.deepEqual(restingBar({ ...at, column: lone }), restingBar({ ...at, column: null }));

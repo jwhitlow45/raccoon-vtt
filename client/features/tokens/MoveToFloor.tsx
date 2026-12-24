@@ -7,9 +7,8 @@ import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
 import { floorChoices, sendMoveToFloor } from "./moveToFloor.ts";
 import { useLabels } from "../../state/labels.ts";
 
-/** The words of the action bar's button and the More sheet's section: the bar says "Floor…" where its row is short. */
+/** The words of the card's button and the More sheet's section. */
 export const MOVE_TO_FLOOR = "Move to floor…";
-export const MOVE_TO_FLOOR_SHORT = "Floor…";
 export const MOVING_TO_FLOOR = "Moving…";
 
 /** Whether the creatures stand on a scene with more than one floor, which is when Move to floor is offered. */

@@ -1,4 +1,4 @@
-import { Button } from "../../components/Button.tsx";
+import { Open } from "../../components/kinds/index.ts";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { POPOVER_TEXT } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -36,9 +36,9 @@ export function WhatTheseDo(props: { terms: readonly TermId[] }) {
   return (
     <div style={{ display: "flex" }}>
       {/* Its name says whose buttons, since the Ruler's row has one too. */}
-      <Button variant="quiet" size="sm" {...handle.anchorProps} expanded={handle.open} aria-label={`${WHAT_THESE_DO}, token buttons`}>
+      <Open {...handle.anchorProps} open={handle.open} aria-label={`${WHAT_THESE_DO}, token buttons`}>
         {WHAT_THESE_DO}
-      </Button>
+      </Open>
       <Popover handle={handle} side="above" flip bound={frame.bound} title={WHAT_THESE_DO}>
         <Meanings terms={props.terms} />
       </Popover>

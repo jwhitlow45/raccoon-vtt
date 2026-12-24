@@ -70,7 +70,8 @@ describe("the bar's group line", () => {
     assert.match(markup, /^<div role="group" aria-label="Attached tokens" style="[^"]*align-items:baseline/);
     const found = buttons(markup);
     assert.equal(found.length, 5);
-    for (const b of found) assert.match(b.attrs, /style="[^"]*flex:0 1 auto;max-width:100%;overflow-wrap:anywhere/, `${b.text} may run past its cell`);
+    // How wide a Go may grow is its line's rule (globals.css [data-line]).
+    for (const b of found) assert.match(b.attrs, /style="[^"]*overflow-wrap:break-word/, `${b.text} may run past its cell`);
   });
 
   test("a rider's line names its mount as the panel does", () => {
@@ -83,22 +84,23 @@ describe("the bar's group line", () => {
 describe("Get off with no room to get off", () => {
   const stuck = { choice: "getOff" as const, place: null, stuck: true };
 
-  test("is aria-disabled, never natively disabled, and described by its note, which is a line of its own", () => {
+  test("is off but keeps its focus, says why as its description, and the same words stand on a line of their own", () => {
     const view = stable();
-    const button = render(view, createElement(DetachButton, { token: view.tokens.bree!, detach: stuck, noteId: "why" }));
-    assert.match(button, /^<button[^>]*>Get off<\/button>$/, "the button alone, with no note inside its slot");
+    const button = render(view, createElement(DetachButton, { token: view.tokens.bree!, detach: stuck }));
+    assert.match(button, />Get off</);
     assert.match(button, /aria-disabled="true"/);
-    assert.match(button, /aria-describedby="why"/);
+    const why = /aria-describedby="([^"]+)"/.exec(button)?.[1];
+    assert.ok(why && button.includes(`id="${why}"`) && button.includes("No room to get off."), button);
     assert.doesNotMatch(button, /\sdisabled=""/);
-    const note = render(view, createElement(DetachNote, { detach: stuck, id: "why" }));
-    assert.match(note, /^<p id="why"[^>]*>No room to get off.<\/p>$/);
+    const note = render(view, createElement(DetachNote, { detach: stuck }));
+    assert.match(note, /^<p[^>]*>No room to get off.<\/p>$/);
   });
 
   test("with a spot, Get off is a plain button and there is no note", () => {
     const view = stable();
     const free = { choice: "getOff" as const, place: { x: 4, y: 5, elevation: 0 }, stuck: false };
-    const button = render(view, createElement(DetachButton, { token: view.tokens.bree!, detach: free, noteId: "why" }));
+    const button = render(view, createElement(DetachButton, { token: view.tokens.bree!, detach: free }));
     assert.doesNotMatch(button, /aria-disabled|aria-describedby/);
-    assert.equal(render(view, createElement(DetachNote, { detach: free, id: "why" })), "");
+    assert.equal(render(view, createElement(DetachNote, { detach: free })), "");
   });
 });

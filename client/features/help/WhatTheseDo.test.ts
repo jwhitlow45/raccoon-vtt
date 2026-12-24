@@ -34,7 +34,7 @@ describe("What these do", () => {
   });
 
   test("the token window's and the Ruler's have names of their own, each starting with the words it shows", () => {
-    assert.match(draw(WhatTheseDo, ["elevation"]), /<button [^>]*aria-haspopup="dialog"[^>]*aria-label="What these do, token buttons"[^>]*>What these do<\/button>/);
+    assert.match(draw(WhatTheseDo, ["elevation"]), /<button [^>]*aria-haspopup="dialog"[^>]*aria-label="What these do, token buttons"[^>]*>.*What these do/);
     assert.doesNotMatch(draw(WhatTheseDoChip, ["keep"]), /token buttons/);
   });
 

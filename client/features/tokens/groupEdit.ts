@@ -224,17 +224,6 @@ export function sharedImage(tokens: readonly Pick<Token, "image">[]): { same: bo
   return { same, image: same ? first : undefined };
 }
 
-/**
- * A two-tap Delete's words, as shown and as named. Armed with a question of
- * its own, "Delete 3 tokens?", the question is its name too, so a screen
- * reader hears what the button shows (LP5-ROLLS-12). The single token's bar
- * asks only "Sure?", so its armed name says what the second tap does.
- */
-export function deleteButtonWords(armed: boolean, armedText?: string): { text: string; label: string } {
-  if (!armed) return { text: "Delete", label: "Delete" };
-  return armedText !== undefined ? { text: armedText, label: armedText } : { text: "Sure?", label: pointerWords("Tap again to delete") };
-}
-
 /** Each token its own creature, each row by its own ids: what a list read without the room's tokens can tell. */
 const BY_IDS: CreatureOf = (entry) => creatureKey({ tokens: {} }, entry);
 const ALIKE = () => 0;
