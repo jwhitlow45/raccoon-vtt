@@ -7,6 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressOption, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressFast } from "./helpers/pace.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 
@@ -928,7 +929,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await openSideTab(dm, "Monsters");
     await dm.getByRole("tabpanel").getByRole("searchbox", { name: "Search monsters" }).fill("goblin");
     await dm.getByRole("tabpanel").getByRole("button", { name: /^Goblin/ }).first().click();
-    for (let i = 0; i < 2; i++) await dm.getByRole("tabpanel").getByRole("button", { name: "How many plus 1", exact: true }).click();
+    await pressFast(dm.getByRole("tabpanel").getByRole("button", { name: "How many plus 1", exact: true }), 2);
     await dm.getByRole("tabpanel").getByRole("button", { name: "Place 3 on the map", exact: true }).click();
     const waiting = optionsOf(dm, "Add token").getByText(/Click the map to place 3 × Goblin/);
     await waiting.first().waitFor();

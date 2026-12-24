@@ -6,7 +6,8 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
-import { ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, readCamera, sceneGroupFold, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { pressFast } from "./helpers/pace.ts";
 
 /**
  * The second half of a double tap presses nothing in what its first half
@@ -33,6 +34,19 @@ import { ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Sh
  *   takes its row unopened.
  * - DO12: a press half a second after one's own counts, though a slow page
  *   drew the first one's change late.
+ * - DO13: a tap half a second after the one that opened a sheet counts on
+ *   what came up under the finger.
+ * - DO14: Add in Initiative before a fight adds one creature and leaves
+ *   Multi-select off.
+ * - DO15: Apply in a group save applies once, and its outcome stays.
+ * - DO16: Apply in the bar over the map hurts once and leaves Multi-select
+ *   off.
+ * - DO17: Finish in the party's Long Rest rests once and leaves its card shut.
+ * - DO18: a drag or a pinch that starts where a sheet has just closed moves
+ *   the map, though a tap there does nothing.
+ * - DO19: a second tap beside the first presses nothing that has only just
+ *   come up there.
+ * - DO20: quick presses all count on a stepper and on the dice.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -50,6 +64,8 @@ const TALL = { width: 390, height: 844 };
 const SMALL = { width: 320, height: 568 };
 /** From one tap of a double tap to the next. */
 const TAPS_APART_S = 0.25;
+/** From the finger's coming down to its going up. */
+const HELD_S = 0.05;
 /** Past the half second in which a second press may be a double tap's other half (client/lib/pressAgain.ts). */
 const SETTLED_MS = 700;
 
@@ -97,11 +113,18 @@ async function sessionOf(page: Page): Promise<CDPSession> {
   return cdp;
 }
 
+/** Waits for a time that a touch is about to carry, as none comes from the future: the page would have drawn a press's change before the press. */
+async function reached(page: Page, seconds: number): Promise<void> {
+  await page.waitForTimeout(Math.max(0, seconds * 1000 - Date.now()));
+}
+
 /** Touches the screen as a finger does, each touch with a time of its own, so a slow machine's double tap is still a double tap. */
 async function touch(page: Page, at: Spot, seconds: number): Promise<void> {
   const cdp = await sessionOf(page);
+  await reached(page, seconds);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 1 }], timestamp: seconds });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: seconds + 0.05 });
+  await reached(page, seconds + HELD_S);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: seconds + HELD_S });
 }
 
 /** Notes the clicks that reach the page from here on, by the words of what they press. */
@@ -415,11 +438,13 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await touch(dm, over, Date.now() / 1000);
     await waitFor("the goblin to be picked", async () => ((await picked()) === 1 ? true : null), 5_000);
 
-    const dialog = await openSetTime();
     const backdrop = { x: 195, y: 180 };
+    await goblinUnder(backdrop);
+    const dialog = await openSetTime();
     assert.match(await standsAt(dm, backdrop), /^ @ Set the date and time$/, "the dialog's backdrop lies there");
-    assert.deepEqual(await tapSpotTwice(dm, backdrop, / @ the map$/), ["nothing"], "the map heard the second tap");
+    await tapSpotTwice(dm, backdrop, / @ the map$/);
     await dialog.waitFor({ state: "detached" });
+    assert.equal(await picked(), 0, "the goblin under the backdrop was picked");
   });
 
   test("do-9. two taps on a row of the Menu open its page, and two on Back go back one page", async () => {
@@ -494,10 +519,166 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     const first = Date.now() / 1000;
     await touch(dm, spot, first);
     await waitFor("Mark dead under the finger", async () => (/^Mark dead/.test(await standsAt(dm, spot)) ? true : null), 3_000);
-    // 510 ms from one finger up to the next down.
-    await touch(dm, spot, first + 0.56);
+    await touch(dm, spot, first + HELD_S + 0.51);
     await waitFor("the second press to count", () => (life() === "dead" ? true : null), 3_000);
     await ops.send({ t: "actor.life", target: { characterId: run.thorn }, life: "alive" });
+  });
+
+  test("do-13. a tap more than half a second after the one that opened a sheet counts on what came up under it", async () => {
+    await at(dm, { width: 320, height: 568 }, 1.3);
+    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }));
+    const row = await middleOf(dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Scenes/ }));
+    await dm.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await touch(dm, row, first);
+    const fold = sceneGroupFold(dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]'), "Fog and vision");
+    const under = await middleOf(fold);
+    assert.ok(Math.hypot(under.x - row.x, under.y - row.y) < 44, "the group comes up under the finger, else this step shows nothing");
+    assert.equal(await fold.getAttribute("aria-expanded"), "false");
+    await touch(dm, under, first + HELD_S + 0.51);
+    await waitFor("the group to open", async () => ((await fold.getAttribute("aria-expanded")) === "true" ? true : null));
+  });
+
+  test("do-14. two taps on Add Thorn before the fight add Thorn once and leave Multi-select off", async () => {
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin, value: 5 }] });
+    await at(ana, TALL, 1);
+    const sheet = await openSheet(ana, "Initiative");
+    await tapTwice(ana, sheet.getByRole("button", { name: "Add Thorn", exact: true }), /^Multi-select/);
+    assert.equal(Object.values(state().encounter?.entries ?? {}).length, 2, "Thorn is in the fight once");
+    assert.equal(await sheet.getByRole("switch", { name: "Multi-select", exact: true }).getAttribute("aria-checked"), "false", "and no row is being picked");
+    await ops.send({ t: "encounter.end" });
+  });
+
+  test("do-15. two taps on a group save's Apply apply once and leave the outcome on its page", async () => {
+    const orcs = [uuidv7(), uuidv7()];
+    for (const [i, id] of orcs.entries()) {
+      await ops.send({ t: "token.create", token: { id, sceneId: run.scene, kind: "monster", name: `Orc ${i + 1}`, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...actor(40), effects: [], srdId: "goblin-warrior" } }, x: 12 + 2 * i, y: 3 } });
+    }
+    await at(dm, TALL, 1);
+    const spots: Spot[] = [];
+    for (const i of [0, 1]) spots.push(await pagePoint(dm, { w: 0, h: 0 }, { x: 12.5 + 2 * i, y: 3.5 }));
+    await touch(dm, spots[0]!, Date.now() / 1000);
+    const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
+    await bar.waitFor();
+    await multiSelect(bar);
+    await dm.waitForTimeout(SETTLED_MS);
+    await touch(dm, await pagePoint(dm, { w: 0, h: 0 }, { x: 14.5, y: 3.5 }), Date.now() / 1000);
+    await bar.getByText("2 selected").first().waitFor();
+    await tap(await barControl(bar, "Save"));
+    const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+    await sheet.waitFor();
+    const dc = sheet.getByLabel("DC", { exact: true });
+    await dc.fill("13");
+    await dc.press("Enter");
+    await sheet.getByLabel("Damage", { exact: true }).fill("2d6 fire");
+    await tap(sheet.getByRole("button", { name: "Roll 2 saves and damage", exact: true }));
+    const heard = await tapTwice(dm, sheet.getByRole("button", { name: /^Apply: / }), /^Done/);
+    assert.deepEqual(heard.filter((words) => words === "Done"), [], "Done hears nothing");
+    await sheet.getByText("Applied to 2. Undo takes it all back.").waitFor();
+    assert.equal(await sheet.getByRole("button", { name: "Done", exact: true }).count(), 1, "and it still stands to be read");
+    for (const id of orcs) await ops.send({ t: "token.delete", tokenId: id });
+  });
+
+  test("do-16. two taps on a player's Apply in the bar over the map hurt an ogre once and leave Multi-select off", async () => {
+    const ogre = uuidv7();
+    await ops.send({ t: "token.create", token: { id: ogre, sceneId: run.scene, kind: "monster", name: "Ogre", size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...actor(40), effects: [] } }, x: 12, y: 3 } });
+    await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
+    const cookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const hers = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    await hers.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d4+4", label: "Longsword damage, Slashing", creature: { tokenId: run.thornToken } }] });
+    hers.close();
+    await at(ana, TALL, 1);
+    await tapCell(ana, { w: 0, h: 0 }, { x: 12, y: 3 });
+    const bar = ana.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
+    await bar.waitFor();
+    // The rolled amount's Use goes with the hit, and the wider Multi-select takes its place.
+    await tap(bar.getByRole("button", { name: /^Use / }).first());
+    await tapTwice(ana, bar.getByRole("button", { name: "Apply", exact: true }), /^Multi-select/);
+    const hurt = state().tokens[ogre]!.actor;
+    assert.ok("inline" in hurt && hurt.inline.hp.cur >= 32 && hurt.inline.hp.cur <= 35, "one hit");
+    assert.equal(await bar.getByRole("button", { name: "Multi-select", exact: true }).getAttribute("aria-pressed"), "false");
+    await ops.send({ t: "room.update", settings: { playersApplyDamage: false } });
+    await ops.send({ t: "token.delete", tokenId: ogre });
+  });
+
+  test("do-17. two taps on Finish in the party's Long Rest rest once and leave its card shut", async () => {
+    // A list longer than its sheet, which scrolls up as the card at its end goes.
+    const others = ["Bree", "Cade", "Dorn", "Elia", "Finn"].map((name) => ({ name, id: uuidv7() }));
+    for (const { id, name } of others) await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: { ...actor(20), effects: [] } } });
+    await at(dm, TALL, 1);
+    const sheet = await openSheet(dm, "Characters");
+    const open = sheet.getByRole("button", { name: "Long Rest for the party", exact: true });
+    await tap(open);
+    const finish = sheet.getByRole("button", { name: "Finish the Long Rest", exact: true });
+    await finish.evaluate((el) => {
+      const scroller = (el as unknown as { closest(s: string): { scrollTop: number; scrollHeight: number } | null }).closest("[data-pane-body]");
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    await tapTwice(dm, finish, /^Long Rest for the party/);
+    assert.equal(thorn().actor.hp.cur, thorn().actor.hp.max, "the party rested");
+    assert.equal(await open.count(), 1, "and its card is shut");
+    for (const { id } of others) await ops.send({ t: "character.delete", characterId: id });
+  });
+
+  test("do-18. a drag or a pinch that starts where a sheet has just closed moves the map", async () => {
+    await at(dm, TALL, 1);
+    const cdp = await sessionOf(dm);
+    for (const fingers of [1, 2]) {
+      const sheet = await openSheet(dm, "Dice");
+      const spot = await middleOf(sheet.getByRole("button", { name: "Close Dice" }));
+      await dm.waitForTimeout(SETTLED_MS);
+      const first = Date.now() / 1000;
+      await touch(dm, spot, first);
+      await waitFor("the map there", async () => (/ @ the map$/.test(await standsAt(dm, spot)) ? true : null));
+      // The map moves by itself as the sheet that covered it goes.
+      await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 });
+      const before = (await readCamera(dm))!;
+      const points = (by: number) => [{ x: spot.x - by, y: spot.y, id: 1 }, ...(fingers === 2 ? [{ x: spot.x - 150 + by, y: spot.y, id: 2 }] : [])];
+      const start = first + HELD_S + TAPS_APART_S;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(0).slice(0, 1), timestamp: start });
+      if (fingers === 2) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(0), timestamp: start + 0.02 });
+      for (const step of [1, 2, 3, 4]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(12 * step), timestamp: start + 0.03 + 0.02 * step });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.2 });
+      await dm.waitForTimeout(300);
+      const after = (await readCamera(dm))!;
+      if (fingers === 1) assert.ok(before.x - after.x > 30, `the map went with the finger: from ${before.x} to ${after.x}`);
+      else assert.ok(after.scale < before.scale * 0.9, `the map shrank with the fingers: from ${before.scale} to ${after.scale}`);
+    }
+  });
+
+  test("do-19. a second tap 40 px beside the first presses nothing in the options that the first brought up there", async () => {
+    await at(dm, TALL, 1);
+    const ruler = dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Ruler/ });
+    const spot = await middleOf(ruler);
+    const beside = { x: spot.x, y: spot.y - 42 };
+    await dm.waitForTimeout(SETTLED_MS);
+    await hearClicks(dm);
+    const first = Date.now() / 1000;
+    await touch(dm, spot, first);
+    await waitFor("the ruler's Shared above it", async () => (/^Shared/.test(await standsAt(dm, beside)) ? true : null), 5_000);
+    assert.match(await standsAt(dm, spot), /^Ruler/, "the opener is still under the first tap");
+    await touch(dm, beside, first + HELD_S + TAPS_APART_S);
+    await dm.waitForTimeout(800);
+    assert.deepEqual(await dm.evaluate<string[]>("window.e2eClicks"), ["Ruler"]);
+    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
+  });
+
+  test("do-20. quick presses all count on a stepper, on the dice, and on one die after another", async () => {
+    await at(dm, TALL, 1);
+    const encounters = await openSheet(dm, "Encounters");
+    await tap(encounters.getByText("Crypt", { exact: true }).first());
+    await dm.waitForTimeout(SETTLED_MS);
+    const many = encounters.getByRole("spinbutton", { name: /^How many Goblin Warrior/ }).or(encounters.getByLabel("How many Goblin Warrior", { exact: true })).first();
+    const from = Number(await many.inputValue());
+    await pressFast(encounters.getByRole("button", { name: "How many Goblin Warrior plus 1", exact: true }), 3);
+    await waitFor("three more", async () => (Number(await many.inputValue()) === from + 3 ? true : null), 3_000);
+
+    await at(dm, TALL, 1);
+    const dice = await openSheet(dm, "Dice");
+    await dm.waitForTimeout(SETTLED_MS);
+    await pressFast(dice.getByRole("button", { name: "Add a d6", exact: true }), 3);
+    await pressFast(dice.getByRole("button", { name: "Add a d8", exact: true }), 1);
+    await waitFor("the dice", async () => ((await dice.getByLabel("Dice formula", { exact: true }).inputValue()).replaceAll(" ", "") === "3d6+1d8" ? true : null), 3_000);
   });
 
   test("do-99. nothing was logged to the console", () => {

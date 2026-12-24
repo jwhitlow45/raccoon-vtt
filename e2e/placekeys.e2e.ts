@@ -13,6 +13,7 @@ import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
 import { cellName } from "../client/lib/cellWords.ts";
 import { K } from "../client/lib/view.ts";
 import { ConsoleWatch, mapCanvasBox, OpSocket, openSideTab, pagePoint, pickTool, pressOption, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { pressFast } from "./helpers/pace.ts";
 
 /**
  * Placing things on the map by keys alone: the placement marker
@@ -224,7 +225,7 @@ async function goblinCard(count: number, hidden = false): Promise<Locator> {
   await dm.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
   await dm.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
   const place = dm.getByRole("button", { name: count === 1 ? "Place on the map" : `Place ${count} on the map`, exact: true });
-  for (let i = 1; i < count; i++) await dm.getByRole("button", { name: "How many plus 1", exact: true }).click();
+  if (count > 1) await pressFast(dm.getByRole("button", { name: "How many plus 1", exact: true }), count - 1);
   await place.waitFor();
   const box = dm.getByRole("checkbox", { name: /^Hidden from players/ });
   if ((await box.isChecked()) !== hidden) await box.click();

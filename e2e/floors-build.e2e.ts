@@ -10,6 +10,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorRoot } from "../client/features/floors/ids.ts";
 import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { pressFast } from "./helpers/pace.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -211,8 +212,7 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     assert.equal(upper.floor?.height, 10);
     await page.getByRole("button", { name: "Raise Upper floor by 5 feet" }).click();
     await waitFor("Upper floor 15 ft", () => (floorNamed("Upper floor")?.floor?.height === 15 ? true : null));
-    await page.getByRole("button", { name: "Lower Upper floor by 5 feet" }).click();
-    await page.getByRole("button", { name: "Lower Upper floor by 5 feet" }).click();
+    await pressFast(page.getByRole("button", { name: "Lower Upper floor by 5 feet" }), 2);
     await waitFor("Upper floor 5 ft", () => (floorNamed("Upper floor")?.floor?.height === 5 ? true : null));
     assert.equal(await page.getByRole("button", { name: "Lower Upper floor by 5 feet" }).isDisabled(), true, "5 ft is the least");
     await page.getByRole("button", { name: "Raise Upper floor by 5 feet" }).click();

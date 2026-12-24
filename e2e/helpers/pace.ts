@@ -7,9 +7,11 @@ import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * takes for the second half of a double tap and refuses
  * (client/lib/doubleTap.ts). So a locator's press near the one before, or
  * its Enter or Space soon after another, waits out the rest of the half
- * second. A step that means a double tap presses the page itself
+ * second. That would hide a quick press the page should have taken, so a
+ * step on what people press quickly, a stepper or a die, uses `pressFast`.
+ * One that means a double tap presses the page itself
  * (`page.touchscreen`, `page.mouse`, `page.keyboard`), which this leaves
- * alone.
+ * alone too.
  */
 
 /** Within a finger's reach of the last press, for a mouse too. */
@@ -17,6 +19,23 @@ const NEAR_PX = 44;
 
 /** Past the half second, with room for the time the next press takes to reach the page. */
 const APART_MS = PRESS_AGAIN_MS + 50;
+
+/** From one quick press to the next. */
+const FAST_MS = 120;
+
+/** Presses a control several times as quickly as a person can, by finger where the page has one. Every press must count. */
+export async function pressFast(control: Locator, times: number): Promise<void> {
+  const page = control.page();
+  await control.scrollIntoViewIfNeeded();
+  const box = await control.boundingBox();
+  if (!box) throw new Error("A control pressed quickly is not on screen.");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const byFinger = await page.evaluate<boolean>("navigator.maxTouchPoints > 0");
+  for (let i = 0; i < times; i++) {
+    if (i > 0) await page.waitForTimeout(FAST_MS);
+    await (byFinger ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  }
+}
 
 type Spot = { x: number; y: number };
 type LastPress = (Spot & { ago: number; byKey: boolean }) | null;
