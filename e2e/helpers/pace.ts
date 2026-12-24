@@ -7,12 +7,14 @@ import { NEAR_PX, PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * takes for the second half of a double tap and refuses
  * (client/lib/doubleTap.ts). So a control's press near the one before, or
  * its Enter or Space soon after another, waits out the rest of the half
- * second, and so does another press of the same button, which may have grown
- * past the first's reach as it asked "Tap again to delete"
- * (client/components/useAnswers.ts). So do `page.keyboard.press` and the
- * first `page.keyboard.down` of a key that is held. Any other key between
- * counts as it does on the page: the press after a digit, Tab or Escape is
- * meant, and goes at once. A field that a script fills had no key.
+ * second. So does another press of a button pressed that short a time ago,
+ * whatever came between: it may have grown past the first's reach as it asked
+ * "Tap again to delete" (client/components/useAnswers.ts), and React may have
+ * made an editor's Save into the Discard that Escape put there. So do
+ * `page.keyboard.press` and the first `page.keyboard.down` of a key that is
+ * held. Any other key between counts as it does on the page: the press after
+ * a digit, Tab or Escape is meant, and goes at once. A field that a script
+ * fills had no key.
  *
  * That would hide a quick press the page should have taken, so a step on
  * what people press quickly, a stepper or a die, uses `pressFast` or
@@ -89,10 +91,19 @@ function paceLocators(page: Page): void {
 
 /** Has a page note its presses. In words, since the page has none of this file's names. */
 const NOTES_PRESSES = `(() => {
-  const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown", button: e.target.closest?.("button") ?? null }; };
+  let button = null;
+  const own = () => {
+    if (button) button.e2ePressedAt = window.e2eButtonPressedAt = performance.now();
+  };
+  const note = (e) => {
+    window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown" };
+    button = e.target.closest?.("button") ?? null;
+    own();
+  };
   // The page counts from when a press is let go, which on a busy computer comes a good while after it.
   const letGo = () => {
     if (window.e2eLastPress) window.e2eLastPress.at = performance.now();
+    own();
   };
   window.addEventListener("pointerdown", note, true);
   window.addEventListener("pointerup", letGo, true);
@@ -156,7 +167,7 @@ export async function pacePresses(page: Page): Promise<void> {
 
 /** The page's last press, where the next one may come too soon after it. A page that is going somewhere else has none to keep apart from. */
 async function pressJustNow(page: Page): Promise<LastPress> {
-  const last = await page.evaluate<LastPress>("window.e2eLastPress ? { ...window.e2eLastPress, button: undefined, ago: performance.now() - window.e2eLastPress.at } : null").catch(() => null);
+  const last = await page.evaluate<LastPress>("window.e2eLastPress ? { ...window.e2eLastPress, ago: performance.now() - window.e2eLastPress.at } : null").catch(() => null);
   return last !== null && last.ago < APART_MS ? last : null;
 }
 
@@ -164,21 +175,26 @@ async function pressJustNow(page: Page): Promise<LastPress> {
 async function keyWaitsItsTurn(page: Page, key: string): Promise<void> {
   if (!/(^|\+)(Enter|Space| )$/.test(key)) return;
   const last = await pressJustNow(page);
-  if (last !== null) await page.waitForTimeout(APART_MS - last.ago);
+  if (last !== null) return page.waitForTimeout(APART_MS - last.ago);
+  const own = await page.evaluate<number | null>("document.activeElement?.e2ePressedAt ? performance.now() - document.activeElement.e2ePressedAt : null").catch(() => null);
+  if (own !== null && own < APART_MS) await page.waitForTimeout(APART_MS - own);
 }
 
-/** Whether the page's last press was of the button that this is or stands in. Runs in the page. */
-function isLastPressed(el: unknown): boolean {
-  return (globalThis as unknown as { e2eLastPress: { button: { contains(el: unknown): boolean } | null } | null }).e2eLastPress?.button?.contains(el) === true;
+/** How long ago the button that this is or stands in was pressed, or null. Runs in the page. */
+function sincePressed(el: unknown): number | null {
+  const at = (el as { closest(selector: string): { e2ePressedAt?: number } | null }).closest("button")?.e2ePressedAt;
+  return at === undefined ? null : performance.now() - at;
 }
 
 /** Waits before a press by a finger or mouse at `position` in the control, else at its middle. */
 async function waitItsTurn(page: Page, control: Pressed, position?: Spot): Promise<void> {
+  // Asked of the page first, so that most presses wait for no control that is still on its way.
+  if (await page.evaluate<boolean>(`performance.now() - (window.e2eButtonPressedAt ?? -Infinity) < ${APART_MS}`).catch(() => false)) {
+    const own = await (control as Locator).evaluate(sincePressed, undefined, { timeout: APART_MS }).catch(() => null);
+    if (own !== null && own < APART_MS) return page.waitForTimeout(APART_MS - own);
+  }
   const last = await pressJustNow(page);
-  if (last === null) return;
-  const again = await (control as Locator).evaluate(isLastPressed, undefined, { timeout: APART_MS }).catch(() => false);
-  if (again) return page.waitForTimeout(APART_MS - last.ago);
-  if (last.byKey) return;
+  if (last === null || last.byKey) return;
   // Where the press will land, once it has scrolled there as a press does. One that never comes up fails in the press itself, which says so.
   await control.scrollIntoViewIfNeeded({ timeout: APART_MS }).catch(() => undefined);
   const box = await control.boundingBox({ timeout: APART_MS }).catch(() => null);
