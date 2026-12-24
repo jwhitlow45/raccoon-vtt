@@ -275,6 +275,19 @@ export const CLIMB_ICON = "climbIcon";
 /** End turn's narrow form in the strip, its words on two lines (docs/design/design-v1-qol.md 3, Q6), offered beside its one-line form, at most one of them drawn. */
 export const END_TURN_STACKED = "endTurnStacked";
 
+/**
+ * What the strip's header offers, beside Expand, of what the quick row had
+ * no room for: Go up, Go down or Undo move as its icon, so on a phone of
+ * 375 or 390 px each stays one tap away. Only the first that applies, as
+ * in the row, and nothing before the row's first fit (`drawn` null).
+ */
+export function restHeadButton(ids: readonly string[], drawn: readonly string[] | null): string | null {
+  const id = PASSING.find((at) => ids.includes(at));
+  if (drawn === null || id === undefined || id === "door") return null;
+  if (drawn.includes(id) || (id === "climb" && drawn.includes(CLIMB_ICON))) return null;
+  return id === "climb" ? CLIMB_ICON : id;
+}
+
 /** Drawn widths are fractions of a pixel, so a sum may land a hair over the room it fills exactly. */
 const FIT_SLACK = 0.01;
 

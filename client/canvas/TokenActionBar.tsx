@@ -155,7 +155,7 @@ import {
   type Spot,
 } from "./barDock.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId } from "./barButtons.ts";
-import { groupRestButtons, restButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { groupRestButtons, restButtons, restHeadButton, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import { NOTE_INSET } from "./barDock.ts";
@@ -488,7 +488,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const restButton = (id: string): ReactNode => {
     switch (id) {
       case "undoMove":
-        return <UndoMoveButton tokenIds={undoIds} arrow />;
+        return <UndoMoveButton tokenIds={undoIds} arrow="boxed" />;
       case "conditions":
       case "uses":
         return (
@@ -507,12 +507,13 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       case END_TURN_STACKED:
         return <EndTurnPill waiting={endTurn.waiting} stack onClick={endTurn.end} />;
       case CLIMB_ICON:
-        return climb ? <ClimbButton token={token} offer={climb} compact /> : null;
+        return climb ? <ClimbButton token={token} offer={climb} icon="boxed" /> : null;
       default:
         return button(id as BarButtonId);
     }
   };
   const restItems: RestItem[] = restIds.map((id) => ({ id, node: restButton(id) }));
+  const headId = frame.strip?.roomy && !scrolls ? restHeadButton(restIds, drawn) : null;
   // What the quick row drew is out of the scrolling strip's rows below it. Before its first fit, every candidate counts as drawn. End turn drawn in either form is drawn.
   const inStrip = (id: string) => scrolls && (drawn ?? restIds).some((at) => at === id || (id === "endTurn" && at === END_TURN_STACKED) || (id === "climb" && at === CLIMB_ICON));
   const status = useRestStatus({ entry: lead ? entry : QUIET_ENTRY, idle: vitalsWords(split.line), critInRow: drawn === null || drawn.includes("crit"), active: resting });
@@ -556,6 +557,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         title={displayName(token, labels)}
         status={resting ? status.node : undefined}
         sentence={resting ? status.status.sentence : null}
+        passing={headId === "undoMove" ? <UndoMoveButton tokenIds={undoIds} arrow="bare" /> : headId !== null && climb ? <ClimbButton token={token} offer={climb} icon="bare" /> : null}
         actions={badgeInHeader ? badgeText : null}
         menu={menu ? <CardMenu {...ways} onOpen={frame.raiseViewAs} /> : null}
         onClose={props.onClose}
@@ -916,7 +918,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
           Conditions
         </Open>
       ) : id === "undoMove" ? (
-        <UndoMoveButton tokenIds={ids} arrow />
+        <UndoMoveButton tokenIds={ids} arrow="boxed" />
       ) : id === "roll" ? (
         rollButton
       ) : id === "hidden" ? (
@@ -937,7 +939,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
 
   return (
     <div style={{ display: "contents" }} {...guard}>
-      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
+      <BarHeader title={`${tokens.length} selected`} status={resting ? status.node : undefined} sentence={resting ? status.status.sentence : null} passing={frame.strip?.roomy && !scrolls && restHeadButton(restIds, drawn) !== null ? <UndoMoveButton tokenIds={ids} arrow="bare" /> : null} menu={menuInHeader ? menu : null} onClose={props.onClose} closeLabel="Deselect all" />
       {resting ? status.probe : null}
       <CardTop resting={resting}>
         {/* The names stand in the strip's status line while it rests, so they are hidden there, and the entry after them keeps its place. */}
@@ -1132,7 +1134,7 @@ function GroupBarHp(props: { tokens: readonly ViewToken[]; rest?: HpRest }) {
  * it undid, or that the move is no longer the newest step when another
  * device changed the stack meanwhile.
  */
-function UndoMoveButton(props: { tokenIds: readonly string[]; arrow?: boolean }) {
+function UndoMoveButton(props: { tokenIds: readonly string[]; arrow?: "boxed" | "bare" }) {
   const actions = useRoomActions();
   const offer = useStore(useScoped(lastMoveSlot), offered);
   const unavailable = useRoomView((s) => s.connection !== "open" || !!s.history?.pending);
@@ -1145,9 +1147,9 @@ function UndoMoveButton(props: { tokenIds: readonly string[]; arrow?: boolean })
     actions.undo({ ...undoOf(offer), control: "token-undo", detail: event?.detail });
     handFocusOn(pressed?.closest<HTMLElement>(BAR_FRAME), [":scope"]);
   };
-  // The strip's is the undo arrow alone, named and tipped "Undo move" as the top bar's Undo is, so it fits Roll's place (docs/design/design-v1-bar-compact.md R13).
+  // The strip's is the undo arrow alone, named and tipped "Undo move" as the top bar's Undo is, so it fits Roll's place (docs/design/design-v1-bar-compact.md R13) or the header, where it is plain as the buttons beside it.
   return (
-    <Act icon="undo" alone={props.arrow ? "boxed" : undefined} disabled={blocked} onClick={undo}>
+    <Act icon="undo" alone={props.arrow} disabled={blocked} onClick={undo}>
       Undo move
     </Act>
   );
@@ -1232,9 +1234,10 @@ type FrameControls = {
  * What the strip's header needs of its frame (docs/design/design-v1-bar-compact.md
  * 3.5 and 5.4): Scroll for more and the way back to the top in the
  * scrolling strip, and the alerts' summary row while it stands in the
- * header for want of a spot over the band.
+ * header for want of a spot over the band. `roomy` is a strip wide enough
+ * for one more button in its header.
  */
-type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null };
+type StripControls = { scrollMore(): void; toTop(): void; summary: HeaderSummary | null; roomy: boolean };
 
 /** The header outside a frame. */
 const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
@@ -1254,6 +1257,13 @@ const FrameContext = createContext<FrameControls>({ handle: null, sticky: false,
  * to a phone at 85%, such as 390 x 844 (443 px).
  */
 const EXPAND_WORDS_MIN = 431;
+
+/**
+ * The strip's width, in layout px, from which its header has room for Go up,
+ * Go down or Undo move beside Expand: a 375 px phone's 359 with some to
+ * spare. The title keeps 176 px, so "AC 14 · HP 104/127 Bloodied" shows whole.
+ */
+const PASSING_MIN = 340;
 
 /** Reset's name and tooltip, on every device. */
 const RESET_LABEL = "Reset window position and size";
@@ -1279,9 +1289,10 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  * Where Expand is not offered the header scrolls with the strip, and
  * Scroll for more takes Expand's place (5.4). The alerts' summary row,
  * where no spot is left for it over the band, stands left of that button
- * (3.5).
+ * (3.5), and else what passes and the quick row had no room for
+ * (barButtons.ts restHeadButton).
  */
-function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
+function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSentence | null; passing?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
   const frame = useContext(FrameContext);
   const { place, rest, strip } = frame;
   const resting = rest?.resting === true;
@@ -1360,7 +1371,7 @@ function BarHeader(props: { title: string; status?: ReactNode; sentence?: RestSe
         <IconButton icon="windowHome" label={RESET_LABEL} onClick={place.reset} onFocus={() => place.onResetFocus(true)} onBlur={() => place.onResetFocus(false)} />
       ) : (
         <>
-          {summary}
+          {summary ?? (resting ? props.passing : null)}
           {sizeButton}
         </>
       )}
@@ -2007,6 +2018,7 @@ function BarFrame(props: {
           },
           toTop,
           summary: headerSummary,
+          roomy: placed.hang.width >= PASSING_MIN,
         }
       : null;
   const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
@@ -2079,7 +2091,8 @@ function BarFrame(props: {
           borderRadius: theme.radius.lg - theme.line.border,
           scrollbarWidth: "thin",
           scrollPaddingTop: pad.top,
-          scrollPaddingBottom: pad.bottom,
+          // At least the foot's own room, so a button scrolled to at either end of its row stands clear of the round corners.
+          scrollPaddingBottom: Math.max(pad.bottom, theme.space(3)),
         }}
       >
         <FrameContext.Provider value={controls}>

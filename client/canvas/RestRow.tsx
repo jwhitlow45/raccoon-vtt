@@ -63,17 +63,20 @@ export function RestRow(props: { items: readonly RestItem[]; onFit?(shown: reado
     for (const el of row.querySelectorAll<HTMLElement>(":scope > [data-rest-item]")) {
       const id = el.dataset.restItem;
       if (id === undefined) continue;
-      const width = el.getBoundingClientRect().width;
       if (id !== "mode") {
-        widths[id] = width;
+        widths[id] = el.getBoundingClientRect().width;
         continue;
       }
-      // The lead counts without its field, which the fit gives its least. Drawn squeezed, as on the first render where every
-      // candidate is drawn, its parts overflow its box at the field's least, so its scroll width is its natural one, and the
-      // fit never reads a squeezed lead as room for more.
+      // The lead counts without its field, which the fit gives its least. It is measured as wide as it asks to be: drawn
+      // squeezed, as on the first render where every candidate is drawn, its buttons break their words and give way, and
+      // the fit would read that as room for more.
       const field = el.querySelector<HTMLElement>("[data-rest-field]") ?? el.querySelector<HTMLElement>("input");
-      const natural = el.scrollWidth > el.clientWidth + 1 ? el.scrollWidth * scale : width;
-      widths[id] = Math.max(0, natural - (field?.getBoundingClientRect().width ?? 0));
+      const { flex, width } = el.style;
+      el.style.flex = "none";
+      el.style.width = "max-content";
+      widths[id] = Math.max(0, el.getBoundingClientRect().width - (field?.getBoundingClientRect().width ?? 0));
+      el.style.flex = flex;
+      el.style.width = width;
     }
     const fit = restFit(widths, rowWidth, theme.space(1) * scale, REST_FIELD_MIN * scale);
     setShown((prev) => (prev !== null && prev.length === fit.length && prev.every((id, i) => id === fit[i]) ? prev : fit));

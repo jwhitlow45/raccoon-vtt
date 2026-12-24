@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restHeadButton, restStatus, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -248,6 +248,28 @@ describe("the resting strip's quick row (docs/design/design-v1-bar-compact.md 3.
         assert.equal(restFit(pick("mode", "crit", "conditions", passing, "roll"), room, GAP, FIELD_MIN).includes("conditions"), without, `${passing} at ${room}`);
       }
     }
+  });
+
+  test("a passing action the quick row has no room for stands in the header as its icon, so it stays one tap away", () => {
+    // The lead with Heal and Damage in words (146), Conditions with its chevron (123) and Roll with its own (73), as drawn.
+    const drawn = { mode: 146, conditions: 123, undoMove: 44, roll: 73 };
+    const ids = Object.keys(drawn);
+    for (const room of [INNER.p390, INNER.p375]) {
+      const shown = restFit(drawn, room, GAP, FIELD_MIN);
+      assert.deepEqual(shown, ["mode", "conditions"], `${room}`);
+      assert.equal(restHeadButton(ids, shown), "undoMove", `${room}`);
+    }
+    const wide = restFit(drawn, INNER.p440, GAP, FIELD_MIN);
+    assert.deepEqual(wide, ["mode", "conditions", "undoMove"]);
+    assert.equal(restHeadButton(ids, wide), null, "in the row already");
+    // Go up comes first, as its icon, and neither of its forms in the row leaves it to the header too.
+    assert.equal(restHeadButton(["mode", "climb", CLIMB_ICON, "undoMove"], ["mode"]), CLIMB_ICON);
+    assert.equal(restHeadButton(["mode", "climb", CLIMB_ICON, "undoMove"], ["mode", CLIMB_ICON]), null);
+    assert.equal(restHeadButton(["mode", "climb", CLIMB_ICON], ["mode", "climb"]), null);
+    // The door has no icon that says enough, and nothing comes and goes before the row's first fit.
+    assert.equal(restHeadButton(["mode", "door"], ["mode"]), null);
+    assert.equal(restHeadButton(["mode", "undoMove"], null), null);
+    assert.equal(restHeadButton(["mode", "roll"], ["mode"]), null);
   });
 
   test("Go up takes Roll's place with its words where they fit, else as its icon alone, and at 320 x 568 at 130% waits behind Expand (docs/design/design-v1-floors.md phase 2, 6.2, Appendix)", () => {

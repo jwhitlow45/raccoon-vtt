@@ -37,8 +37,8 @@ export function useClimbOffer(token: Token): ClimbOffer | null {
 /**
  * Go up or Go down (6.2, 6.4), and Fly up or Fly down through an opening
  * (phase 4, 5) with an arrow for its icon in place of the stairwell: in
- * the bar's passing row with its words, or in the strip as its icon alone
- * (`compact`). A press sends the climb
+ * the bar's passing row with its words, or in the strip as its icon alone:
+ * "boxed" in its quick row, "bare" in its header. A press sends the climb
  * through the Room's one wait (climb.ts), shows busy at once and the
  * spinner after the room's usual 200 ms, and takes no second press until
  * the server answers. The device then follows the creature by phase 1's
@@ -47,7 +47,7 @@ export function useClimbOffer(token: Token): ClimbOffer | null {
  * description, and says it on a press too, for the strip, which has no
  * room for the note (ClimbNote).
  */
-export function ClimbButton(props: { token: Token; offer: ClimbOffer; compact?: boolean }) {
+export function ClimbButton(props: { token: Token; offer: ClimbOffer; icon?: "boxed" | "bare" }) {
   const { token, offer } = props;
   const store = useRoomStore();
   const actions = useRoomActions();
@@ -77,7 +77,7 @@ export function ClimbButton(props: { token: Token; offer: ClimbOffer; compact?: 
         // A new element for each way, so the hand-off finds the other way's button rather than this one renamed.
         key={offer.dir}
         icon={offer.kind !== "opening" ? "stairwell" : offer.dir === "up" ? "arrowUp" : "arrowDown"}
-        alone={props.compact ? "boxed" : undefined}
+        alone={props.icon}
         busy={late}
         busyWords={offer.dir === "up" ? "Going up" : "Going down"}
         aria-busy={waiting ? true : undefined}
