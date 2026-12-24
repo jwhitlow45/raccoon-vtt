@@ -602,7 +602,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
         <section data-hp-line="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2), rowGap: theme.space(1) }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2) }}>
             {/* The numbers beside it say the HP to the eye, so the heading says them only to a screen reader. */}
-            <span style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", minHeight: theme.touch, marginBottom: -theme.space(1) }}>
+            <span style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", boxSizing: "border-box", minHeight: theme.touch - theme.space(1), paddingTop: theme.space(1) }}>
               <SectionLabel describedBy={spokenId}>Hit Points</SectionLabel>
             </span>
             <span id={spokenId} data-hp-said="" hidden>

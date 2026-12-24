@@ -604,6 +604,8 @@ select:disabled {
     display: flex !important;
     flex-wrap: wrap;
     align-items: center !important;
+    /* The break below is a line too, so each part brings its own gap. */
+    row-gap: 0 !important;
   }
   [data-hp-line]::after {
     content: "";
@@ -614,12 +616,14 @@ select:disabled {
     display: contents !important;
   }
   [data-hp-line] > :first-child > :not(:first-child) {
+    margin-top: 4px;
     order: 3;
   }
   [data-hp-line] > [data-dead-or-back] {
     order: 1;
   }
   [data-hp-line] > [data-band-slots] {
+    margin-top: 4px;
     order: 4;
   }
 }
