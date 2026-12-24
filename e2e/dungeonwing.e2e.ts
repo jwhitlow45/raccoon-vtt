@@ -770,13 +770,10 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       await open({ width: 320, height: 568 }, "1.3");
       lines.push(...alignmentLines(await measureAlignment(bar), "the empty row at 320 x 568 at 1.3"));
       await shots.take(page, "dgw-10-empty-320-13");
-      // The pill cuts the line here, and a tap shows it whole.
-      await page.locator('[data-options-line="shown"]').getByRole("button").click();
-      const whole = page.locator('[data-options-line="open"]');
-      await whole.waitFor();
-      assert.equal((await whole.innerText()).replace(/\s+/g, " ").trim(), WING_NO_WALL);
-      await shots.take(page, "dgw-10-empty-320-13-whole");
-      await whole.getByRole("button").click();
+      // The line wraps whole here too, where one that is cut would be a button that shows the rest.
+      const shown = page.locator('[data-options-line="shown"]');
+      assert.equal((await shown.innerText()).replace(/\s+/g, " ").trim(), WING_NO_WALL);
+      assert.equal(await shown.getByRole("button").count(), 0, "the line is cut");
 
       await open(PHONE, "2");
       lines.push(...alignmentLines(await measureAlignment(bar), "the empty row at 390 x 844 at 2"));
