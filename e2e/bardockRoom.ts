@@ -342,7 +342,7 @@ export function computerSweepTest(SWEEP: readonly { width: number; height: numbe
         const apply = await rectOf(frame.getByRole("button", { name: "Apply", exact: true }));
         if (top !== 0 || field.top < view.top - 0.5 || apply.bottom > view.bottom + 0.5) misses.push(`${label}: the smallest window has the HP field or Apply out of view`);
       }
-      for (const button of ["One size smaller", "One size larger"]) {
+      for (const button of ["Size minus", "Size plus"]) {
         const b = frame.getByRole("group", { name: "Size", exact: true }).getByRole("button", { name: button });
         if ((await b.count()) === 0) continue;
         if (await b.isDisabled()) continue;

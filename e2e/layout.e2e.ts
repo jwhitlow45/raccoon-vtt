@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { mapCanvasBox, ConsoleWatch, forgetChecks, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, forgetChecks, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server, barControl } from "./harness.ts";
 import { theme } from "../client/lib/theme.ts";
 import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -792,7 +792,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     await bar.getByRole("button", { name: "Multi-select", exact: true }).tap();
     await options(phone, "Select").waitFor();
-    await bar.getByRole("button", { name: "Details", exact: true }).tap();
+    await (await barControl(bar, "Details")).tap();
     await sheet(phone, "Token").waitFor();
     await sheet(phone, "Token").getByRole("button", { name: "Hide Token" }).tap();
     await waitFor("the Token sheet hidden", async () => ((await sheetOpen(phone, "Token")) ? null : true));
@@ -1262,7 +1262,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
 
     await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
-    await bar.getByRole("button", { name: "Details", exact: true }).tap();
+    await (await barControl(bar, "Details")).tap();
     await modal("Token", false);
     const stats = sheet(phone, "Token").getByRole("button", { name: "Stats", exact: true });
     if ((await stats.getAttribute("aria-expanded")) === "false") await stats.tap();
@@ -1914,7 +1914,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await desk.mouse.click(p.x, p.y);
     const bar = desk.getByRole("dialog", { name: "Goblin 1 actions" });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar, "Details")).click();
     await side.waitFor();
     assert.deepEqual(await focused(desk), { tag: "button", role: "tab", name: "Token" });
     assert.equal(await desk.getByRole("tab", { name: "Token", exact: true }).getAttribute("aria-selected"), "true");

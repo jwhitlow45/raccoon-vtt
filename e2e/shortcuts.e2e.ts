@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressOption, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressOption, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
@@ -1175,7 +1175,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     const search = dm.getByRole("searchbox", { name: "Search the scene" }).or(dm.getByRole("textbox", { name: "Search the scene" }));
     assert.deepEqual({ placeholder: await search.getAttribute("placeholder"), keys: await search.getAttribute("aria-keyshortcuts") }, { placeholder: "Search the scene (/)", keys: "/" });
 
-    // A token's bar: Hidden, Locked and Delete name H, L and the Delete keys, and keep their names.
+    // A token's card: Hide, Locked and Delete name H, L and the Delete keys, and keep their names.
     const tokenId = uuidv7();
     const goblin = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 0, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
     await cycle.ops!.send({ t: "token.create", token: { id: tokenId, sceneId: cycle.sceneId, kind: "monster", name: "Hint Goblin", size: "medium", x: 14, y: 10, disposition: "hostile", visibility: "all", actor: { inline: goblin } } });
@@ -1184,15 +1184,15 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     const tokenBar = dm.getByRole("dialog", { name: "Hint Goblin actions" });
     await tokenBar.waitFor();
     const barKey = async (name: string) => {
-      const button = tokenBar.getByRole("button", { name, exact: true }).first();
+      const button = await barControl(tokenBar, name);
       await button.waitFor();
       return { keys: await button.getAttribute("aria-keyshortcuts"), tip: await tipOf(button) };
     };
-    assert.deepEqual(await barKey("Hidden"), { keys: "H", tip: "Hidden (H)" });
+    assert.deepEqual(await barKey("Hide from players"), { keys: "H", tip: "Hide from players (H)" });
     assert.deepEqual(await barKey("Locked"), { keys: "L", tip: "Locked (L)" });
     assert.deepEqual(await barKey("Delete"), { keys: "Delete Backspace", tip: "Delete (Delete, Backspace)" });
-    await tokenBar.getByRole("button", { name: "Hidden", exact: true }).first().hover();
-    await dm.locator('[role="tooltip"]:popover-open', { hasText: "Hidden (H)" }).waitFor();
+    await tokenBar.getByRole("button", { name: "Hide from players", exact: true }).first().hover();
+    await dm.locator('[role="tooltip"]:popover-open', { hasText: "Hide from players (H)" }).waitFor();
     await shots.take(dm, "fl1-a-dm-hidden-tooltip");
     await dm.mouse.move(0, 0);
     await cycle.ops!.send({ t: "token.delete", tokenId });

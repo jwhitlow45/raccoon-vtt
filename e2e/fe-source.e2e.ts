@@ -116,11 +116,6 @@ async function rileyLog(): Promise<Locator> {
   return riley.getByRole("region", { name: "Chat" });
 }
 
-/** The bar's whole HP entry set to Heal. The resting strip shows Use only where it fits its row, so the bar is expanded first. */
-async function healMode(bar: Locator): Promise<void> {
-  await expandBar(bar);
-  await bar.getByRole("radio", { name: "Heal" }).check({ force: true });
-}
 
 async function closeRileyLog(): Promise<void> {
   const close = riley.getByRole("button", { name: "Close Chat" });
@@ -314,12 +309,13 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     await tapCell(riley, run.bounds, run.morgan);
     const bar = riley.getByRole("dialog", { name: "Morgan actions" });
     await bar.waitFor();
-    await healMode(bar);
+    await expandBar(bar);
+    // The resting strip shows an amount only where it fits its row, so the bar is expanded first.
     const use = bar.getByRole("button", { name: new RegExp(`^Use ${cure.total} \\(`) });
     await use.first().tap();
     const before = morganHp();
     const seen = hpEntries(rileySocket.state?.log).length;
-    await bar.getByRole("button", { name: "Apply", exact: true }).tap();
+    await bar.getByRole("button", { name: "Heal", exact: true }).tap();
     const line = await nextHp(rileySocket, seen, "Morgan's heal on Riley's socket");
     assert.deepEqual(line.data.source, { by: run.rileyId, rolled: true, creatures: [{ tokenId: run.thistle.id }] });
     const now = Math.min(HP, before + cure.total);
@@ -328,13 +324,13 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
 
     // The chip filled, then the amount edited: the entry cites nothing.
     await ops.send({ t: "actor.hp", target: { tokenId: run.morgan.id }, change: { kind: "set", cur: 10 } });
-    await healMode(bar);
+    await expandBar(bar);
     const again = await roll(ops, "all", [{ formula: "1d8+3", label: "Cure Wounds healing", creature: { tokenId: run.thistle.id } }]);
     await bar.getByRole("button", { name: new RegExp(`^Use ${again.total} \\(`) }).first().tap();
     const field = bar.getByLabel("HP change");
     await field.fill("3");
     const typed = hpEntries(rileySocket.state?.log).length;
-    await bar.getByRole("button", { name: "Apply", exact: true }).tap();
+    await bar.getByRole("button", { name: "Heal", exact: true }).tap();
     const edited = await nextHp(rileySocket, typed, "the typed heal on Riley's socket");
     assert.deepEqual(edited.data.source, { by: run.rileyId });
     await row(await rileyLog(), new RegExp(`^Riley healed Morgan for 3 HP, 13/${HP} now\\.$`), "Riley's Log");

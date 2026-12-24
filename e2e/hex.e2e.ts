@@ -570,8 +570,8 @@ async function hexSizeControls(page: Page, tokenId: string, at: string, shot: st
   await waitFor("FU39-B's Large hex count", async () => (await words()) === "Large (3 hexes)" || null);
   const off = alignmentLines(await measureAlignment(group), `FU39-B hex Size stepper at ${at}`);
   await shots.take(page, `fu39b-size-large-${shot}`);
-  const smaller = group.getByRole("button", { name: "One size smaller" });
-  const larger = group.getByRole("button", { name: "One size larger" });
+  const smaller = group.getByRole("button", { name: "Size minus" });
+  const larger = group.getByRole("button", { name: "Size plus" });
   const before = { smaller: await smaller.boundingBox(), larger: await larger.boundingBox() };
   assert.ok(before.smaller && before.larger);
   for (const [size, label] of [["huge", "Huge (7 hexes)"], ["gargantuan", "Gargantuan (12 hexes)"]] as const) {

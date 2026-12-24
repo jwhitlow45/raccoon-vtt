@@ -402,7 +402,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await b.waitFor();
     await b.getByText(/STR −4/).waitFor();
     await shots.take(ana, "companions-owl-bar");
-    await b.getByRole("button", { name: "Stat block", exact: true }).click();
+    await (await barControl(b, "Stat block")).click();
     const panel = tokenPanel(ana);
     await panel.getByText("Stat blocks from the System Reference Document 5.2.1").first().waitFor();
     await panel.getByRole("button", { name: "Copy to Bree's stat blocks and edit" }).waitFor();
@@ -439,7 +439,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await ana.getByRole("textbox", { name: "AC" }).fill("10");
     await ana.getByRole("button", { name: "Add and place" }).click();
     await waitFor("Hoot", () => companionOf("Hoot"));
-    await bar(ana, "Hoot").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar(ana, "Hoot"), "Details")).click();
     const panel = tokenPanel(ana);
     await panel.getByRole("button", { name: "Attach a stat block" }).click();
     const dialog = ana.getByRole("dialog", { name: "Attach a stat block" });
@@ -500,7 +500,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await bar(ana, "Hoot").getByText("Cold", { exact: false }).first().waitFor();
     await bar(ana, "Hoot").getByText(/STR −2/).waitFor();
     await shots.take(ana, "companions-block-bar");
-    await bar(ana, "Hoot").getByRole("button", { name: "Stat block", exact: true }).click();
+    await (await barControl(bar(ana, "Hoot"), "Stat block")).click();
     await panel.getByRole("button", { name: "Detach", exact: true }).click();
     await waitFor("no link", () => (inline("Hoot")?.blockId === undefined ? true : null));
     assert.equal(inline("Hoot")!.ac, 11);
@@ -551,7 +551,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await openSideTab(dm, "Characters");
     await dm.getByRole("tabpanel", { name: "Characters" }).getByRole("button", { name: /^Bree/ }).first().click();
     await dm.getByRole("button", { name: /^Moon Hound\. Show it on the map/ }).click();
-    await bar(dm, "Moon Hound").getByRole("button", { name: "Stat block", exact: true }).click();
+    await (await barControl(bar(dm, "Moon Hound"), "Stat block")).click();
     const dmPanel = tokenPanel(dm);
     await dmPanel.getByText("Bree's players do not see this block: it is one of this room's own monsters.", { exact: false }).waitFor();
     assert.equal(await dmPanel.getByRole("button", { name: /^Copy to/ }).count(), 0, "no way to copy it");
@@ -562,7 +562,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     assert.equal(await dmPicker.getByText("This room").count(), 0, "no room monster in the companion picker");
     await dm.keyboard.press("Escape");
     await showCompanion(ana, "Moon Hound");
-    await bar(ana, "Moon Hound").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar(ana, "Moon Hound"), "Details")).click();
     await tokenPanel(ana).getByRole("button", { name: "Attach a stat block" }).waitFor();
     assert.equal(await tokenPanel(ana).getByText("Moonlit Coat").count(), 0);
     await shots.take(ana, "companions-player-room-monster");
@@ -659,7 +659,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     // A DM's list of characters starts folded.
     if (!(await row.isVisible())) await dm.getByRole("tabpanel", { name: "Characters" }).getByRole("button", { name: /^Bree/ }).first().click();
     await row.click();
-    await bar(dm, "Owl").getByRole("button", { name: "Stat block", exact: true }).click();
+    await (await barControl(bar(dm, "Owl"), "Stat block")).click();
     await tokenPanel(dm).getByRole("button", { name: "Copy to Bree's stat blocks and edit" }).click();
     const editor = dm.getByRole("dialog", { name: "New stat block for Bree" });
     assert.equal(await editor.getByRole("textbox", { name: "Name", exact: true }).inputValue(), "Owl");
@@ -730,7 +730,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await ana.getByRole("button", { name: "Back to Bree" }).click();
     await ana.getByText("Stat block deleted · On Bree's turn, listed").waitFor();
     await showCompanion(ana, "Hoot");
-    await bar(ana, "Hoot").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar(ana, "Hoot"), "Details")).click();
     await tokenPanel(ana).getByText("This companion's stat block was deleted.").waitFor();
     assert.equal(inline("Hoot")!.ac, ac);
     await shots.take(ana, "companions-deleted-block");
@@ -744,7 +744,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       });
     const lands = (on: string, what: string) => waitFor(what, async () => ((await focused()) === on ? true : null), 5_000).catch(async () => assert.fail(`${what}: focus is on "${await focused()}"`));
     await showCompanion(ana, "Hoot");
-    await bar(ana, "Hoot").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar(ana, "Hoot"), "Details")).click();
     const panel = tokenPanel(ana);
     const line = panel.locator("[data-kind-line]");
     assert.match((await line.textContent()) ?? "", /^Companion of Bree · \w+ \([\d.]+ ft\)$/, "the kind line says what Hoot is, then its size");
@@ -929,7 +929,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await ana.locator(`[data-opener="companion:${run.bree.characterId}"]`).click();
       await name.fill("Moss");
       // Hoot's panel, then its link to Bree's page: an open from outside the form, which holds typing, so it asks first.
-      await bar(ana, "Hoot").getByRole("button", { name: "Details", exact: true }).click();
+      await (await barControl(bar(ana, "Hoot"), "Details")).click();
       await tokenPanel(ana).locator("[data-kind-line]").getByRole("button", { name: "Companion of Bree" }).click();
       await asks.first().waitFor();
       await name.fill("Mossy");
@@ -1014,7 +1014,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     };
     // Attach, from Hoot's panel: New, then Paste. Each saved block goes straight to its numbers step.
     await showCompanion(ana, "Hoot");
-    await bar(ana, "Hoot").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar(ana, "Hoot"), "Details")).click();
     const panel = tokenPanel(ana);
     await panel.getByRole("button", { name: "Attach a stat block" }).click();
     await ana.getByRole("dialog", { name: "Attach a stat block" }).getByRole("button", { name: "New stat block" }).click();
@@ -1061,7 +1061,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
   test("8c. while a block's save or an attach waits, what was sent holds still: the fields and the numbers step's choices", async () => {
     const cass = await charactersCompanion("Cass", "Pip", { x: 14, y: 11 }, ["Lamp Moth"]);
     await showCompanion(ana, "Pip", cass.characterId);
-    await bar(ana, "Pip").getByRole("button", { name: "Stat block", exact: true }).click();
+    await (await barControl(bar(ana, "Pip"), "Stat block")).click();
     const section = ana.locator("[data-stat-block]");
     await section.getByRole("button", { name: "Edit", exact: true }).click();
     const editor = ana.getByRole("dialog", { name: "Edit Lamp Moth" });
@@ -1103,7 +1103,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     const [lamp, reed] = cass.blockIds as [string, string];
     const editFromPanel = async (companion: string, characterId: string, block: string) => {
       await showCompanion(ana, companion, characterId);
-      await bar(ana, companion).getByRole("button", { name: "Stat block", exact: true }).click();
+      await (await barControl(bar(ana, companion), "Stat block")).click();
       await ana.locator("[data-stat-block]").getByRole("button", { name: "Edit", exact: true }).click();
       return ana.getByRole("dialog", { name: `Edit ${block}` });
     };

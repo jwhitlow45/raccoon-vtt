@@ -468,31 +468,24 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     await deselect(dm);
   });
 
-  test("pe1-1. a placed goblin's bar on a computer: Place freely and Snap to grid wrap as one unit onto a line of their own, each half of it, under Roll and Attach, every label on one line (docs/design/design-v1-polish-pass.md 3.5)", async () => {
+  test("pe1-1. a placed goblin's bar on a computer: Place freely is a line with its switch at the end, and Snap to grid stands with the token's other buttons, every label on one line", async () => {
     const goblinBar = await select(dm, "Goblin", { x: 10, y: 3 }, true);
     await expandBar(goblinBar);
-    const row = goblinBar.locator('[data-bar-row="play"]');
-    const pair = row.locator("[data-placement-pair]");
-    assert.equal(await pair.count(), 1, "the two are one unit of the play row");
-    const unit = await buttonLines(pair);
-    assert.deepEqual(unit.map((b) => b.words), ["Place freely", "Snap to grid"], "Place freely first, as the Tab order has it");
-    const [place, snap] = unit as [(typeof unit)[0], (typeof unit)[0]];
-    const buttons = await buttonLines(row);
-    const before = buttons.filter((b) => !unit.some((u) => u.words === b.words));
-    const line = (await row.boundingBox())!;
+    const place = await barControl(goblinBar, "Place freely");
+    const snap = await barControl(goblinBar, "Snap to grid");
+    assert.equal(await place.getAttribute("role"), "switch");
+    const row = goblinBar.locator('[data-bar-row="deeds"]');
     await shots.take(dm, "pe1-1-bar-pair");
-    assert.ok(Math.abs(place.t - snap.t) <= 1, `the two share a line: tops ${place.t} and ${snap.t}`);
-    assert.ok(before.length > 0 && before.every((b) => b.t < place.t - 1), `the row's other buttons stand on the lines above: ${JSON.stringify(before)}`);
-    // Alone on its line the unit fills it, and its two buttons grow from their words to share it, so each is within 2 px of half the line the gap leaves.
-    assert.ok(Math.abs(place.l - line.x) <= 1 && Math.abs(snap.r - (line.x + line.width)) <= 1, `the pair spans its line: ${place.l} to ${snap.r} in ${line.x} to ${line.x + line.width}`);
-    const half = (snap.r - place.l - (snap.l - place.r)) / 2;
-    assert.ok(Math.abs(place.r - place.l - half) <= 2 && Math.abs(snap.r - snap.l - half) <= 2, `each half of the line: ${place.r - place.l} and ${snap.r - snap.l} of ${half * 2}`);
-    assert.deepEqual(buttons.filter((b) => b.lines !== 1).map((b) => `${b.words}: ${b.lines} lines`), [], "every label on one line");
-    assert.deepEqual(alignmentLines(await measureAlignment(row), "pe1-1 play row"), []);
+    assert.equal(await row.getByRole("button", { name: "Snap to grid", exact: true }).count(), 1, "Snap to grid left the token's buttons");
+    const [placeBox, snapBox, body] = [(await place.boundingBox())!, (await snap.boundingBox())!, (await row.boundingBox())!];
+    assert.ok(placeBox.y + placeBox.height <= snapBox.y, `the switch stands over the buttons: ${JSON.stringify([placeBox, snapBox])}`);
+    assert.ok(Math.abs(placeBox.x + placeBox.width - (body.x + body.width)) <= 1, `the switch stands at its line's end: ${JSON.stringify([placeBox, body])}`);
+    assert.deepEqual((await buttonLines(row)).filter((b) => b.lines !== 1).map((b) => `${b.words}: ${b.lines} lines`), [], "every label on one line");
+    assert.deepEqual(alignmentLines(await measureAlignment(row), "pe1-1 buttons"), []);
     await deselect(dm);
   });
 
-  test("pe1-2. the DM's bar on the smallest phone at 130%: Place freely and Snap to grid take a line each, and every button's label stays on one line (docs/design/design-v1-polish-pass.md 3.5)", async () => {
+  test("pe1-2. the DM's bar on the smallest phone at 130%: Place freely and Snap to grid are there, and every button's label stays on one line", async () => {
     // The DM's own session in a phone's touch context, at the interface size it keeps per device.
     const context = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await dmContext.storageState() });
     const watch = new ConsoleWatch("dm-phone");
@@ -507,13 +500,12 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
       await pressFit(page);
       const goblinBar = await select(page, "Goblin", { x: 10, y: 3 }, true);
       await expandBar(goblinBar);
-      const pair = goblinBar.locator('[data-bar-row="play"] [data-placement-pair]');
-      await pair.scrollIntoViewIfNeeded();
-      const unit = await buttonLines(pair);
+      const place = await barControl(goblinBar, "Place freely");
+      const snap = await barControl(goblinBar, "Snap to grid");
+      await snap.scrollIntoViewIfNeeded();
       const all = await buttonLines(goblinBar);
       await shots.take(page, "pe1-2-bar-320-130");
-      assert.deepEqual(unit.map((b) => b.words), ["Place freely", "Snap to grid"]);
-      assert.ok(unit[1]!.t > unit[0]!.t + 1, `each on a line of its own: tops ${unit[0]!.t} and ${unit[1]!.t}`);
+      assert.ok((await snap.boundingBox())!.y > (await place.boundingBox())!.y, "Snap to grid stands over the switch");
       assert.ok(all.length >= 4, `the bar's worded buttons were read: ${JSON.stringify(all.map((b) => b.words))}`);
       assert.deepEqual(all.filter((b) => b.lines !== 1).map((b) => `${b.words}: ${b.lines} lines`), [], "every label on one line");
       assert.deepEqual(watch.errors, [], "the phone page logged no errors");
@@ -522,11 +514,11 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     }
   });
 
-  test("so-7. Pat on a phone taps Place freely in Bree's bar: it reads pressed, the next drag places her, and the button is off after it", async () => {
+  test("so-7. Pat on a phone taps Place freely in Bree's bar: it reads on, the next drag places her, and the switch is off after it", async () => {
     const breeBar = await select(pat, "Bree", { x: 3, y: 5 });
     const toggle = await barControl(breeBar, "Place freely");
     await toggle.tap();
-    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
     const from = await pagePoint(pat, BOUNDS, { x: 3.5, y: 5.5 });
     const to = await pagePoint(pat, BOUNDS, { x: 6.5 + OFF.x, y: 5.5 + OFF.y });
     await touchSwipe(patCdp, from, to, { steps: 14, everyMs: 20 });
@@ -537,7 +529,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     const again = bar(pat, "Bree", true);
     await again.waitFor();
     const after = await barControl(again, "Place freely");
-    assert.equal(await after.getAttribute("aria-pressed"), "false", "the toggle turned itself off");
+    assert.equal(await after.getAttribute("aria-checked"), "false", "the toggle turned itself off");
     // The next drag is ordinary: she lands on the grid.
     const next = await pagePoint(pat, BOUNDS, { x: 6.75, y: 5.25 });
     const far = await pagePoint(pat, BOUNDS, { x: 8.5, y: 6.5 });
@@ -550,11 +542,11 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     const breeBar = await select(pat, "Bree", { x: 8, y: 6 });
     const toggle = await barControl(breeBar, "Place freely");
     await toggle.tap();
-    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
     await toggle.tap();
-    assert.equal(await toggle.getAttribute("aria-pressed"), "false", "a second tap cancels");
+    assert.equal(await toggle.getAttribute("aria-checked"), "false", "a second tap cancels");
     await toggle.tap();
-    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
     // Dragging the pony turns Bree's one-shot off, and the pony is not placed.
     const from = await pagePoint(pat, BOUNDS, { x: 3.5, y: 8.5 });
     const to = await pagePoint(pat, BOUNDS, { x: 4.5, y: 8.5 });
@@ -562,7 +554,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     const pony = await waitFor("the pony moved", () => (token(patSocket, run.pony)?.x === 4 ? token(patSocket, run.pony) : null));
     assert.equal(pony.nudge, undefined, "another token's drag is ordinary");
     const breeAgain = await select(pat, "Bree", { x: 8, y: 6 });
-    assert.equal(await (await barControl(breeAgain, "Place freely")).getAttribute("aria-pressed"), "false", "Bree's toggle is off");
+    assert.equal(await (await barControl(breeAgain, "Place freely")).getAttribute("aria-checked"), "false", "Bree's toggle is off");
     await deselect(pat);
   });
 

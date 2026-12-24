@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, Touches, waitFor, type Server } from "./harness.ts";
+import { barControl, namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, Touches, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -582,7 +582,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
 
     const p = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
     await dm.mouse.click(p.x, p.y);
-    await dm.getByRole("dialog", { name: "Goblin actions" }).getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(dm.getByRole("dialog", { name: "Goblin actions" }), "Details")).click();
     await tablist(dm).getByRole("tab", { name: "Token", exact: true, selected: true }).waitFor();
     await unmoved("Details");
     await dm.keyboard.press("Escape");

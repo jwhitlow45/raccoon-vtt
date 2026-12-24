@@ -1237,7 +1237,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const b = bar(dm, "Goblin 12");
     await b.waitFor();
     await b.getByRole("textbox", { name: "HP change" }).fill("7");
-    await b.getByRole("button", { name: "Apply" }).click();
+    await b.getByRole("button", { name: "Damage", exact: true }).click();
     await waitFor("the goblin dead", () => (goblinState(11)?.life === "dead" ? true : null));
     await b.getByText("Revive brings it back with 1 HP.").waitFor();
     await shots.take(dm, "combat-dead-bar");
@@ -1262,7 +1262,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await outlinerRow(dm.getByRole("tabpanel", { name: "Outliner" }), /^Chest/).click();
     const chest = bar(dm, "Chest");
     await chest.waitFor();
-    await chest.getByRole("button", { name: "Details" }).click();
+    await (await barControl(chest, "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Chest" }).waitFor();
     assert.ok(await panel.getByRole("textbox", { name: "HP change" }).isVisible(), "a chest keeps its HP");
@@ -1270,7 +1270,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await shots.take(dm, "combat-chest-panel");
   });
 
-  test("8. healing brings back the dead at the healed HP, +5 under Damage counts as a heal, and with the setting off the entry says so before sending", async () => {
+  test("8. healing brings back the dead at the healed HP, a typed +5 counts as a heal with Damage off, and with the setting off the entry says so before sending", async () => {
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openTracker(dm);
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "dead" });
@@ -1278,27 +1278,26 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await (await rowButton(dm, "Goblin 12")).click();
     const b = bar(dm, "Goblin 12");
     await b.waitFor();
-    await b.getByRole("radio", { name: "Damage" }).check();
     await b.getByRole("textbox", { name: "HP change" }).fill("+5");
     await b.getByText("Brings back 1 dead creature.").waitFor();
+    assert.ok(await b.getByRole("button", { name: "Damage", exact: true }).isDisabled(), "Damage takes a +5");
     await shots.take(dm, "combat-heal-count");
-    await b.getByRole("button", { name: "Apply" }).click();
+    await b.getByRole("button", { name: "Heal", exact: true }).click();
     await waitFor("the goblin back at 5", () => (goblinState(11)?.life === "alive" && goblinState(11)?.hp.cur === 5 ? true : null));
     await waitFor("the log says it is back", () => dmSocket.state?.log.some((e) => e.data?.type === "life" && e.data.life === "alive" && e.data.tokenId === run.goblins[11]) || null);
     // Off: kill it again, and the lines say healing does nothing.
     await ops.send({ t: "room.update", settings: { healRevives: false } });
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "dead" });
     await waitFor("dead again", () => (goblinState(11)?.life === "dead" ? true : null));
-    await b.getByRole("radio", { name: "Heal" }).check();
-    await b.getByText("Healing does nothing while Goblin 12 is dead. Revive Goblin 12 first.").waitFor();
     await b.getByRole("textbox", { name: "HP change" }).fill("5");
-    await b.getByRole("button", { name: "Apply" }).click();
+    await b.getByText("Healing does nothing while Goblin 12 is dead. Revive Goblin 12 first.").waitFor();
+    await b.getByRole("button", { name: "Heal", exact: true }).click();
     await dm.waitForTimeout(400);
     assert.equal(goblinState(11)?.life, "dead", "a heal leaves it dead");
     await b.getByRole("textbox", { name: "HP change" }).fill("=4");
     await b.getByText("Goblin 12 stays dead at the new HP. Only Revive brings Goblin 12 back.").waitFor();
     await shots.take(dm, "combat-heal-off");
-    await b.getByRole("button", { name: "Apply" }).click();
+    await b.getByRole("button", { name: "Set HP", exact: true }).click();
     await waitFor("dead at 4", () => (goblinState(11)?.life === "dead" && goblinState(11)?.hp.cur === 4 ? true : null));
     await ops.send({ t: "room.update", settings: { healRevives: true } });
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[11]! }, life: "alive" });
@@ -1316,7 +1315,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await b.getByText("You can only deal damage to or heal this creature.").waitFor();
     assert.equal(await b.getByText("Set HP to 12").count(), 0, "the summary promises a set");
     assert.equal(await b.getByText("Brings back 1 dead creature.").count(), 0, "a line promises what a set would do");
-    assert.ok(await b.getByRole("button", { name: "Apply" }).isDisabled(), "Apply waits for something Ana may send");
+    for (const name of ["Damage", "Heal"]) assert.ok(await b.getByRole("button", { name, exact: true }).isDisabled(), `${name} waits for something Ana may send`);
+    assert.equal(await b.getByRole("button", { name: "Set HP", exact: true }).count(), 0, "Set HP is offered to Ana");
     await shots.take(ana, "combat-relative-set-refused");
     await field.fill("+5");
     await b.getByText("Brings back 1 dead creature.").waitFor();
@@ -1526,7 +1526,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await dm.getByRole("button", { name: "Wildfire Spirit, acts on Bree's turn. Show it on the map with its actions." }).click();
     const b = bar(dm, "Wildfire Spirit");
     await b.waitFor();
-    await b.getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(b, "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-modal="true"]');
     await sheet.waitFor();
     const panel = sheet.getByRole("region", { name: "Token" });
@@ -1658,7 +1658,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await setUp(dm, dmCdp, view);
       await openTracker(dm);
       await (await rowButton(dm, goblin)).click();
-      await bar(dm, goblin).getByRole("button", { name: "Details", exact: true }).click();
+      await (await barControl(bar(dm, goblin), "Details")).click();
       await dm.getByRole("heading", { name: goblin }).first().waitFor();
       await openFold(dm.locator("body"), "Token settings");
       await dm.getByRole("button", { name: "Make a companion", exact: true }).click();
@@ -1741,7 +1741,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // Make a companion on the chest: the first field, the opener again on Cancel, and done its section's label.
     await openSideTab(dm, "Outliner");
     await outlinerRow(dm.getByRole("tabpanel", { name: "Outliner" }), /^Chest/).click();
-    await bar(dm, "Chest").getByRole("button", { name: "Details" }).click();
+    await (await barControl(bar(dm, "Chest"), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Chest" }).waitFor();
     await openFold(panel, "Token settings");
@@ -1777,7 +1777,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // Revive in the panel's life controls: to its HP line, and Mark dead the same.
     await dead();
     await (await rowButton(dm, goblin)).click();
-    await b.getByRole("button", { name: "Details" }).click();
+    await (await barControl(b, "Details")).click();
     await panel.getByRole("heading", { name: goblin }).waitFor();
     await press(dm, panel.getByRole("button", { name: "Revive" }));
     await lands(dm, /^div HP line$/, "Revive in the panel");
@@ -1866,7 +1866,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
 
     await hide();
     await pick();
-    await bar(dm, "Goblin 3").getByRole("button", { name: "Hidden", exact: true }).click();
+    await bar(dm, "Goblin 3").getByRole("button", { name: "Show to players", exact: true }).click();
     await shown([pair[0]!], "the bar");
 
     await hide();
@@ -1884,10 +1884,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
 
     await hide();
     await pick();
-    await bar(dm, "Goblin 3").getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(bar(dm, "Goblin 3"), "Multi-select")).click();
     await tapCell(dm, run.bounds, { x: 15, y: 2 });
     const group = dm.getByRole("dialog", { name: "2 selected tokens" });
-    await group.getByRole("button", { name: "Hidden", exact: true }).click();
+    await group.getByRole("button", { name: "Show to players", exact: true }).click();
     await shown(pair, "a group's bar");
     await shots.take(dm, "combat-hidden-off-rows-shown");
     await dm.keyboard.press("Escape");
@@ -2563,7 +2563,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       return total;
     };
     const use = (place: Locator, total: number) => place.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first();
-    const apply = (place: Locator) => place.getByRole("button", { name: "Apply", exact: true }).first();
+    const apply = (place: Locator) => place.getByRole("button", { name: "Damage", exact: true }).first();
     const value = (place: Locator) => place.getByRole("textbox", { name: "HP change" }).first().inputValue();
     const down = (by: number) => waitFor(`Bree down by ${by}`, () => (breeHp() === Math.max(0, max - by) ? true : null));
 

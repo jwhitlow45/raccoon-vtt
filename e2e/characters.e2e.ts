@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Deleting characters (features section 15), on the real server serving
@@ -411,7 +411,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
   test("4. offline for longer than a frame-by-frame hand-off waits, the delete stays busy; once answered it takes every token, the companion and the row, the DM's panel lets go, the DM's log says so, and focus moves on", async () => {
     // The DM has Bree's token open in its panel.
     await tapCell(dm, run.bounds, { x: 5, y: 5 });
-    await dm.getByRole("dialog", { name: "Bree actions" }).getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(dm.getByRole("dialog", { name: "Bree actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Bree" }).waitFor();
 

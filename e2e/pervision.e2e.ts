@@ -14,7 +14,7 @@ import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -972,7 +972,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
             off.push(...alignmentLines(await measureAlignment(bar), `Thorn's bar at ${at}`));
             off.push(...alignmentLines(await measureAlignment(readMore), `Thorn's Read more at ${at}`));
             await shots.take(page, `viewas-bar-${size.name}-${Math.round(scale * 100)}`);
-            await bar.getByRole("button", { name: "Details", exact: true }).first().click();
+            await (await barControl(bar, "Details")).click();
             const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("button", { name: "View as Ana", exact: true }) });
             await header.waitFor();
             off.push(...actionsRowWrong(`Thorn's panel at ${at}`, await headerLayout(header), ["View as Ana"]));
@@ -1159,7 +1159,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           await readMore.getByRole("button", { name: `View as ${LONG_NAME}`, exact: true }).scrollIntoViewIfNeeded();
           wrong.push(...alignmentLines(await measureAlignment(readMore), `the wagon's Read more at ${at}`), ...(await spills(readMore, `the wagon's Read more at ${at}`)));
           await shots.take(page, `viewas-long-bar-${size.name}-${Math.round(scale * 100)}`);
-          await wagon.getByRole("button", { name: "Details", exact: true }).first().click();
+          await (await barControl(wagon, "Details")).click();
           const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("button", { name: `View as ${LONG_NAME}`, exact: true }) });
           await header.waitFor();
           wrong.push(...alignmentLines(await measureAlignment(header), `the wagon's panel header at ${at}`), ...(await spills(header, `the wagon's panel header at ${at}`)));

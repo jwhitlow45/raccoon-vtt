@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, expandBar, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -315,7 +315,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
 
     await dm.keyboard.press("Escape");
     const bar = await windowOf(dm, "Goblin", run.goblin);
-    await bar.getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(bar, "Details")).click();
     const token = dm.getByRole("tabpanel", { name: "Token", exact: true });
     await openGroup(token, "Combat");
     const rings = token.getByRole("button", { name: "Range rings", exact: true });

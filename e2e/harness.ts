@@ -635,7 +635,7 @@ export async function pickTool(page: Page, label: string, within?: Locator): Pro
  * bar it may be under More, which this unfolds, or in the menu of the
  * header's dots, which this opens and whose line it then gives.
  */
-export async function barControl(bar: Locator, name: string | RegExp, role: "button" | "checkbox" | "textbox" | "spinbutton" | "combobox" = "button"): Promise<Locator> {
+export async function barControl(bar: Locator, name: string | RegExp, role: "button" | "checkbox" | "textbox" | "spinbutton" | "combobox" | "group" = "button"): Promise<Locator> {
   const exact = typeof name === "string";
   // What stays on or off is a switch, and a button to whoever looks for one here.
   const named = bar.getByRole(role, { name, exact });
@@ -644,8 +644,10 @@ export async function barControl(bar: Locator, name: string | RegExp, role: "but
   if (await there()) return control;
   await expandBar(bar);
   if (await there()) return control;
+  // The token's other pages are in the header's menu, never under More.
+  const page = exact && /^(Details|Stat block|View as )/.test(name);
   const more = bar.locator('button[data-kind="openLine"][aria-expanded="false"]').filter({ hasText: /^More/ });
-  if ((await more.count()) > 0) {
+  if (!page && (await more.count()) > 0) {
     await more.click();
     if (await there()) return control;
   }

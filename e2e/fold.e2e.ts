@@ -886,25 +886,28 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     });
   });
 
-  test("14. with a token selected, ArrowRight on the bar's HP modes chooses Heal and leaves the token where it stands", async () => {
+  test("14. with a token selected, arrows in the bar's HP field move its caret and leave the token where it stands", async () => {
     await setUp(dm, dmCdp, { width: 1280, height: 800, scale: 1 });
     const p = await pagePoint(dm, run.bounds, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     const bar = dm.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
-    const modes = bar.getByRole("radiogroup", { name: "What the number does" });
+    const field = bar.getByRole("textbox", { name: "HP change" });
     const where = () => {
       const t = dmSocket.state?.tokens[run.thorn.id];
       return t ? { x: t.x, y: t.y } : null;
     };
     const before = where();
     assert.ok(before, "Thorn is not in the DM's view");
-    await modes.getByRole("radio", { name: "Damage" }).focus();
-    await dm.keyboard.press("ArrowRight");
-    assert.equal(await modes.getByRole("radio", { name: "Heal" }).isChecked(), true, "the arrow did not choose the next mode");
+    await field.click();
+    await dm.keyboard.type("12");
+    await dm.keyboard.press("ArrowLeft");
+    await dm.keyboard.type("7");
+    assert.equal(await field.inputValue(), "172", "the arrow did not move the caret");
     // A nudge would reach the server's state at once: give it the time it would take.
     await dm.waitForTimeout(400);
     assert.deepEqual(where(), before, "the arrow moved the token");
+    await field.fill("");
     await dm.keyboard.press("Escape");
   });
 

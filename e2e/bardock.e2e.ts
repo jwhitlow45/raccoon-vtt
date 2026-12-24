@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type CDPSession, type Locator, type Page } from "playwright-core";
-import { dragCells, openSideTab, pagePoint, touchSwipe, waitFor } from "./harness.ts";
+import { barControl, dragCells, openSideTab, pagePoint, touchSwipe, waitFor } from "./harness.ts";
 import {
   actor,
   assertNoConsoleErrors,
@@ -643,7 +643,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
 
     // One token in the group: Details, then Escape leaves the token panel showing it and the mode on.
     await barFrame(dm).getByRole("button", { name: "Multi-select", exact: true }).click();
-    await barFrame(dm).getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(barFrame(dm), "Details")).click();
     await barFrame(dm).waitFor({ state: "detached" });
     await dm.getByRole("tab", { name: "Token", selected: true }).waitFor();
     await dm.keyboard.press("Escape");

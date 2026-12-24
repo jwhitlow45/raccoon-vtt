@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, leaveNewScene, sceneGroup } from "./harness.ts";
+import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, leaveNewScene, sceneGroup, barControl } from "./harness.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 
@@ -492,7 +492,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const p = await pagePoint(dm, run.bounds, { x: goblin()!.x + 0.5, y: goblin()!.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     const bar = dm.getByRole("dialog", { name: "Goblin actions" });
-    await bar.getByRole("button", { name: "Details" }).click();
+    await (await barControl(bar, "Details")).click();
     await bar.waitFor({ state: "detached" });
     await waitFor("the Token tab focused", async () => {
       const f = await focused(dm);
@@ -732,7 +732,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     assert.deepEqual(await dm.evaluate(() => JSON.parse((globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.recentConditions") ?? "null")), ["restrained", "poisoned", "prone"]);
 
     // The same three first in the Token panel's picker: the list is this device's, not the bar's.
-    await bar.getByRole("button", { name: "Details" }).click();
+    await (await barControl(bar, "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     const add = panel.getByRole("button", { name: "Add", exact: true }).first();
     await add.click();
@@ -749,10 +749,10 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await group.getByText("2 selected").waitFor();
     await dm.keyboard.press("c");
     await firstCell("Restrained");
-    assert.equal(await group.getByRole("button", { name: "Conditions", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(await group.getByRole("button", { name: "Conditions", exact: true }).getAttribute("aria-expanded"), "true");
     await dm.keyboard.press("Escape");
     await waitFor("the group's drawer closed back on Conditions", async () => ((await activeField(dm)).label === "Conditions" ? true : null));
-    await group.getByRole("button", { name: "Clear", exact: true }).click();
+    await group.getByRole("button", { name: "Deselect all", exact: true }).click();
     await waitFor("nothing selected", async () => ((await dm.locator('[role="dialog"][data-bar-mode]').count()) === 0 ? true : null));
     // With nothing selected C does nothing.
     await dm.keyboard.press("c");
@@ -784,7 +784,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       assert.fail(`Save opened no group save page for the four: the side panel reads ${((await dm.locator("aside").first().textContent()) ?? "").slice(0, 400)}`);
     }
     await shots.take(dm, "qe-5-group-save");
-    await group.getByRole("button", { name: "Clear", exact: true }).click();
+    await group.getByRole("button", { name: "Deselect all", exact: true }).click();
 
     for (const [t, name] of [
       [qe.snik, "Snik"],

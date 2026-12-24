@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { barControl, namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * Two panels in the side panel (docs/design/design-v1-split-panel.md 12.2), on
@@ -558,7 +558,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await openSideTab(dm, "Initiative");
     await scrollPane(topPane(dm, "Initiative"), 150);
     await tapGoblin(dm);
-    await tokenBar(dm, "Goblin 1").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(tokenBar(dm, "Goblin 1"), "Details")).click();
     await topPane(dm, "Token").waitFor();
     await dm.getByRole("button", { name: /Open the tracker\.$/ }).first().click();
     await topPane(dm, "Initiative").waitFor();
@@ -570,7 +570,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     const details = async (name: string, cell: { x: number; y: number }) => {
       const p = await pagePoint(dm, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
       await dm.mouse.click(p.x, p.y);
-      await tokenBar(dm, name).getByRole("button", { name: "Details", exact: true }).click();
+      await (await barControl(tokenBar(dm, name), "Details")).click();
       await topPane(dm, "Token").getByRole("heading", { name }).first().waitFor();
     };
     // Away by its tab, the token kept selected: Escape would let go of it, and Token would then be about no token.
@@ -679,7 +679,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
     await bottomPane(dm, "Chat").waitFor();
     await tapGoblin(dm);
-    await tokenBar(dm, "Goblin 1").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(tokenBar(dm, "Goblin 1"), "Details")).click();
     await bottomPane(dm, "Token").waitFor();
     await focusOn(belowName(dm, "Token"), "Details sends focus to the bar's name");
     await dm.keyboard.press("Escape");
@@ -908,7 +908,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await sidePanel(dm).waitFor({ state: "hidden" });
     await view(dm, dmCdp, { width: 1280, height: 380 });
     await tapGoblin(dm);
-    await tokenBar(dm, "Goblin 1").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(tokenBar(dm, "Goblin 1"), "Details")).click();
     await topPane(dm, "Token").waitFor();
     assert.equal(await bar(dm).isVisible(), false, "too short for two: Token on top, in sight");
     await focusOn(tab(dm, "Token"), "focus on the Token tab");
@@ -919,7 +919,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await hidePanels(dm).click();
     await sidePanel(dm).waitFor({ state: "hidden" });
     await tapGoblin(dm);
-    await tokenBar(dm, "Goblin 1").getByRole("button", { name: "Details", exact: true }).click();
+    await (await barControl(tokenBar(dm, "Goblin 1"), "Details")).click();
     await bottomPane(dm, "Token").waitFor();
     assert.equal(await topPane(dm, "Initiative").count(), 1, "at 1280 x 800 Token goes below");
     await focusOn(belowName(dm, "Token"), "focus on the bar's name");

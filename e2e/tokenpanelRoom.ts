@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Route } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldPart, openGroup } from "./helpers/groups.ts";
 import { barControl, ConsoleWatch, openPage, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
@@ -238,7 +238,7 @@ export function tokenPanel(page: Page): Locator {
   return page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
 }
 
-/** A token's panel from a tap on it and Details in its bar, Combat open. */
+/** A token's panel from a tap on it and Details in its bar. */
 export async function panelOf(page: Page, at: { x: number; y: number }, name: string): Promise<Locator> {
   await page.keyboard.press("Escape");
   await tapToken(page, at);
@@ -247,7 +247,6 @@ export async function panelOf(page: Page, at: { x: number; y: number }, name: st
   await (await barControl(b, "Details")).click();
   const panel = tokenPanel(page);
   await panel.getByRole("heading", { name }).first().waitFor();
-  await openGroup(panel, "Combat");
   return panel;
 }
 
@@ -426,51 +425,47 @@ export function pastLineEnd(lines: Locator, at: string): Promise<string[]> {
   );
 }
 
-/** A panel's group by the name on its fold (components/Panel.tsx Group). */
+/** A panel's part by the name on the line that folds it. */
 export function groupIn(scope: Locator, name: string): Locator {
-  return scope.locator("[data-panel-group]").filter({ has: scope.page().getByRole("button", { name, exact: true }) });
+  return foldPart(scope, name);
 }
 
-/** The headings of Combat's sections, in order. */
-export function combatSections(panel: Locator): Promise<string[]> {
-  return groupIn(panel, "Combat").evaluate((el) => Array.from((el as unknown as El).querySelectorAll("h4")).map((h) => (h.textContent ?? "").trim()));
+/** The names of a panel's parts in order, each by its heading's first line, since a shut one says its value after it. */
+export async function partNames(panel: Locator): Promise<string[]> {
+  return (await panel.locator("h3, h4").allInnerTexts()).map((words) => words.trim().split("\n")[0]!.trim().toLowerCase());
 }
 
-/** A folded group's row and its summary: the row's height, the summary's words, its width and the width its words need, whether they are cut, and its 4em floor (docs/design/design-v1-icons-2.md 3.3). */
-export function foldedSummary(panel: Locator, name: string): Promise<{ text: string; width: number; needs: number; cut: boolean; floor: number; row: number }> {
-  return panel.getByRole("button", { name, exact: true }).evaluate((el) => {
-    type Q = El & { querySelector(s: string): El | null };
-    const button = el as unknown as Q;
-    const summary = button.querySelector("[id$='-summary']");
-    if (!summary) throw new Error("no summary on the folded row");
-    const fontSize = parseFloat((globalThis as unknown as { getComputedStyle(e: El): { fontSize: string } }).getComputedStyle(summary).fontSize);
-    return { text: summary.textContent ?? "", width: summary.clientWidth, needs: summary.scrollWidth, cut: summary.scrollWidth > summary.clientWidth + 1, floor: fontSize * 4, row: button.getBoundingClientRect().height };
-  });
+/** The switch that says a creature's Reaction is spent, on a line of its own over the stat block. */
+export function reactionIn(panel: Locator): Locator {
+  return panel.getByRole("switch", { name: "Reaction used", exact: true });
 }
 
-/**
- * Whether the HP field comes before the mode buttons in the page, the order
- * Tab and a screen reader follow: in the short layout, which draws the
- * field first (docs/design/design-v1-token-window.md 5.8, W5B-P-5).
- */
-export function fieldBeforeModes(b: Locator): Promise<boolean> {
+/** That the line reads: when it clears is its description, with no words under it. */
+export async function reactionSays(panel: Locator, when: string): Promise<void> {
+  const used = reactionIn(panel);
+  assert.equal(await used.getAttribute("title"), when);
+  assert.equal(await used.evaluate((el) => (el as unknown as { ownerDocument: { getElementById(id: string): { textContent: string | null } | null }; getAttribute(n: string): string | null }).ownerDocument.getElementById((el as unknown as { getAttribute(n: string): string | null }).getAttribute("aria-describedby") ?? "")?.textContent), when);
+}
+
+/** The HP entry's parts in the page's order, which Tab and a screen reader follow: the number, then what it does. */
+export function entryOrder(b: Locator): Promise<string[]> {
   return b.evaluate((el) => {
-    type N = { querySelector(s: string): N | null; compareDocumentPosition(o: N): number };
-    const root = el as unknown as N;
-    const field = root.querySelector('input[aria-label="HP change"]');
-    const modes = root.querySelector('[role="radiogroup"][aria-label="What the number does"]');
-    // DOCUMENT_POSITION_FOLLOWING: the modes follow the field.
-    return field !== null && modes !== null && (field.compareDocumentPosition(modes) & 4) !== 0;
+    type N = { tagName: string; textContent: string | null; getAttribute(n: string): string | null; querySelector(s: string): N | null };
+    const rows = (el as unknown as { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<N> } | null }).querySelector("[data-hp-rows]");
+    return Array.from(rows?.querySelectorAll('input[aria-label="HP change"], button') ?? []).map((n) => n.getAttribute("aria-label") ?? (n.querySelector("[data-words]") ?? n).textContent ?? "");
   });
 }
 
-/** Apply shows whole inside the bar's box with the bar at its top, so an HP change needs no scroll. */
-export async function applyInView(b: Locator, label: string): Promise<void> {
+/** What whoever may change every part of a creature's HP reads there. */
+export const ENTRY = ["HP change", "Damage", "Heal", "Temp HP", "Set HP"];
+
+/** The HP entry's two rows show whole inside the bar's box with the bar at its top, so an HP change needs no scroll. */
+export async function entryInView(b: Locator, label: string): Promise<void> {
   // The window scrolls inside its frame, in its scroller (docs/design/design-v1-token-window.md 5.7).
   assert.equal(await b.locator("[data-bar-scroll]").evaluate((el) => (el as unknown as El).scrollTop), 0, `${label}: the bar opened scrolled`);
   const frame = await rectOf(b);
-  const apply = await rectOf(b.getByRole("button", { name: "Apply", exact: true }));
-  assert.ok(apply.top >= frame.top && apply.bottom <= frame.bottom + 1, `${label}: Apply is out of the bar's view: ${JSON.stringify({ apply, frame })}`);
+  const rows = await rectOf(b.locator("[data-hp-rows]"));
+  assert.ok(rows.top >= frame.top && rows.bottom <= frame.bottom + 1, `${label}: the HP entry is out of the bar's view: ${JSON.stringify({ rows, frame })}`);
 }
 
 export async function rectOf(locator: Locator): Promise<Rect> {
@@ -509,15 +504,16 @@ export function labelUnderFade(b: Locator, name: string): Promise<{ label: numbe
   }, name);
 }
 
-/** Size stands under the steady line in every layout, so it never pushes Conditions or Multi-select down (the project owner's answer to W5B-P-2). */
+/** Size stands under More, below what a turn needs, so it never pushes Conditions down (the project owner's answer to W5B-P-2). */
 export async function steadyAboveSize(b: Locator, label: string): Promise<void> {
+  const size = await rectOf(await barControl(b, "Size", "group"));
   const steady = await rectOf(b.locator('[data-bar-row="play"]'));
-  const size = await rectOf(b.getByRole("group", { name: "Size", exact: true }));
-  assert.ok(steady.bottom <= size.top + 1, `${label}: Size stands above Conditions and Multi-select`);
+  assert.ok(steady.bottom <= size.top + 1, `${label}: Size stands above Conditions`);
 }
 
 /** Range rings in one block (docs/design/design-v1-token-panel.md 3.8): circle presets with their digits centered, and the field for another distance ending their row. */
 export async function ringsCompact(panel: Locator, where: string): Promise<void> {
+  await openGroup(panel, "Position");
   const group = panel.getByRole("group", { name: "Range rings in feet", exact: true });
   const chips = await group.getByRole("button").evaluateAll((els) =>
     els.map((el) => {
@@ -557,6 +553,9 @@ export async function ringsCompact(panel: Locator, where: string): Promise<void>
  * labels stand beside or above alike, the way the doc's size table says for this width.
  */
 export async function hpPairSideBySide(panel: Locator, where: string, labels: "beside" | "above"): Promise<void> {
+  // The two fields stand behind the pencil at the HP line.
+  const pencil = panel.getByRole("button", { name: "Edit Max HP and Temp HP", exact: true });
+  if ((await pencil.getAttribute("aria-expanded")) === "false") await pencil.click();
   const maxHp = await rectOf(panel.getByRole("textbox", { name: "Max HP", exact: true }));
   const tempHp = await rectOf(panel.getByRole("textbox", { name: "Temporary HP", exact: true }));
   assert.ok(Math.abs(maxHp.top - tempHp.top) <= 2, `${where}: Max HP and Temp HP share a line`);

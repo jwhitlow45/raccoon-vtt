@@ -236,7 +236,7 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
         const steadyBox = await frame.locator('[data-bar-row="play"]').boundingBox();
         const sizeBox = await frame.getByRole("group", { name: "Size", exact: true }).boundingBox();
         if (!steadyBox || !sizeBox || steadyBox.y + steadyBox.height > sizeBox.y + 1) await miss(`${label}: Size stands above Conditions and Multi-select`);
-        for (const name of ["One size smaller", "One size larger"]) {
+        for (const name of ["Size minus", "Size plus"]) {
           const b = frame.getByRole("group", { name: "Size", exact: true }).getByRole("button", { name });
           if ((await b.count()) === 0 || (await b.isDisabled())) continue;
           await b.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "nearest" }));
