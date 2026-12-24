@@ -290,8 +290,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
       const open = dm.locator("dialog[data-rvtt-sheet]").filter({ visible: true });
       await open.first().waitFor();
       // Escape on the landed choice, not a text field, closes the sheet once the focus-escape lane's row 5 lands. Its Close by Enter takes the same return.
-      await open.first().getByRole("button", { name: /^Close / }).first().focus();
-      await dm.keyboard.press("Enter");
+      await open.first().getByRole("button", { name: /^Close / }).first().press("Enter");
       await waitFor("the sheet closed", async () => ((await open.count()) === 0 ? true : null));
     };
     await dm.locator(":root").evaluate((node) => ((node as unknown as { ownerDocument: { activeElement: { blur(): void } | null } }).ownerDocument.activeElement?.blur()));

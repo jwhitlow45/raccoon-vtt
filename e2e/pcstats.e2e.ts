@@ -206,9 +206,8 @@ function focusedOn(page: Page): Promise<string> {
 }
 
 /** A keyboard's press: focus on the control, then Enter. */
-async function pressKey(page: Page, target: Locator): Promise<void> {
-  await target.focus();
-  await page.keyboard.press("Enter");
+async function pressKey(target: Locator): Promise<void> {
+  await target.press("Enter");
 }
 
 /** Waits for the keyboard's focus to match `want`, and fails with where it is instead. */
@@ -947,7 +946,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
     const conditions = conditionsIn(panel);
     const poisoned = () => (anaSocket.state?.characters[run.bree.characterId]?.actor.effects ?? []).some((e) => e.key === "poisoned");
-    const press = (target: Locator) => pressKey(ana, target);
+    const press = (target: Locator) => pressKey(target);
     const focusOn = (want: RegExp, after: string) => focusLands(ana, want, after);
 
     await press(conditions.getByRole("button", { name: "Add", exact: true }));
@@ -981,7 +980,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await waitFor("the shape or its question", async () => (breeActor()?.wildShape || (await choice.count()) > 0 ? true : null));
     if (!breeActor()?.wildShape) await choice.getByRole("button", { name: "Take the shape", exact: true }).click();
     await waitFor("Bree's shape", () => (breeActor()?.wildShape ? true : null));
-    await pressKey(ana, panel.getByRole("button", { name: "End the shape" }));
+    await pressKey(panel.getByRole("button", { name: "End the shape" }));
     await waitFor("the shape ended", () => (breeActor()?.srdId === undefined ? true : null));
     await focusLands(ana, /^fold Stat block/, "End the shape");
   });
@@ -994,9 +993,9 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     // A failure leaves Bree as the next step expects her, without Blinded (LP22-OPUS-6).
     try {
       const conditions = await breeConditions(ana);
-      await pressKey(ana, conditions.locator("[data-effect-row]").filter({ hasText: "Blinded" }));
+      await pressKey(conditions.locator("[data-effect-row]").filter({ hasText: "Blinded" }));
       await focusLands(ana, /^Back$/, "the row opened its form");
-      await pressKey(ana, conditions.getByRole("button", { name: "Back", exact: true }));
+      await pressKey(conditions.getByRole("button", { name: "Back", exact: true }));
       await focusLands(ana, /^Blinded/, "Back");
     } finally {
       await ops.send({ t: "actor.effect.remove", target: { characterId: run.bree.characterId }, effectId });
@@ -1037,11 +1036,11 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await ops.send({ t: "actor.effect.add", target: { characterId }, effect: { id: effectId, key: "readied", duration: { mode: "turnStart", of: { entryId } } } });
       const conditions = await breeConditions(ana);
       const row = conditions.locator("[data-effect-row]").filter({ hasText: "Readied" });
-      await pressKey(ana, row);
-      await pressKey(ana, conditions.getByRole("button", { name: "Save", exact: true }));
+      await pressKey(row);
+      await pressKey(conditions.getByRole("button", { name: "Save", exact: true }));
       await focusLands(ana, /^Readied/, "Save");
-      await pressKey(ana, row);
-      await pressKey(ana, conditions.getByRole("button", { name: "It fired: Reaction used", exact: true }));
+      await pressKey(row);
+      await pressKey(conditions.getByRole("button", { name: "It fired: Reaction used", exact: true }));
       await waitFor("Readied off Bree", () => (readied() ? null : true));
       await focusLands(ana, /^Add$/, "It fired");
     } finally {
@@ -1062,19 +1061,19 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
     const conditions = conditionsIn(page);
     const frightened = () => (anaSocket.state?.characters[run.bree.characterId]?.actor.effects ?? []).some((e) => e.key === "frightened");
-    await pressKey(ana, conditions.getByRole("button", { name: "Add", exact: true }));
-    await pressKey(ana, conditionTile(conditions, "Frightened"));
+    await pressKey(conditions.getByRole("button", { name: "Add", exact: true }));
+    await pressKey(conditionTile(conditions, "Frightened"));
     await focusLands(ana, /^Back$/, "Frightened's tile opened its form");
-    await pressKey(ana, conditions.getByRole("button", { name: "Add", exact: true }));
+    await pressKey(conditions.getByRole("button", { name: "Add", exact: true }));
     await waitFor("Frightened on Bree", () => (frightened() ? true : null));
     await focusLands(ana, /^Add$/, "the form's Add");
     const row = conditions.locator("[data-effect-row]").filter({ hasText: "Frightened" });
-    await pressKey(ana, row);
+    await pressKey(row);
     await focusLands(ana, /^Back$/, "the row opened its form");
-    await pressKey(ana, conditions.getByRole("button", { name: "Back", exact: true }));
+    await pressKey(conditions.getByRole("button", { name: "Back", exact: true }));
     await focusLands(ana, /^Frightened/, "Back");
-    await pressKey(ana, row);
-    await pressKey(ana, conditions.getByRole("button", { name: "Remove", exact: true }));
+    await pressKey(row);
+    await pressKey(conditions.getByRole("button", { name: "Remove", exact: true }));
     await waitFor("Frightened off Bree", () => (frightened() ? null : true));
     await focusLands(ana, /^Add$/, "Remove");
   });
@@ -1084,13 +1083,13 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await showBree(ana);
     const breeActor = () => anaSocket.state?.characters[run.bree.characterId]?.actor;
-    await pressKey(ana, panel.getByRole("button", { name: /shapes?, take a shape$|^Take a shape$/ }).first());
+    await pressKey(panel.getByRole("button", { name: /shapes?, take a shape$|^Take a shape$/ }).first());
     const picker = ana.getByRole("dialog", { name: "Take a shape" });
     await picker.getByRole("searchbox", { name: "Search creatures" }).fill("brown bear");
-    await pressKey(ana, picker.getByRole("button", { name: /Brown Bear/ }).first());
+    await pressKey(picker.getByRole("button", { name: /Brown Bear/ }).first());
     const choice = ana.getByRole("dialog", { name: "Take the shape of Brown Bear" });
     await choice.getByRole("radio", { name: /^Polymorph or another shape/ }).check();
-    await pressKey(ana, choice.getByRole("button", { name: "Take the shape", exact: true }));
+    await pressKey(choice.getByRole("button", { name: "Take the shape", exact: true }));
     await waitFor("Bree in another shape", () => (breeActor()?.srdId !== undefined && !breeActor()?.wildShape ? true : null));
     // In another shape the button is hidden until End the shape.
     assert.equal(await panel.getByRole("button", { name: /take a shape$/i }).count(), 0);
@@ -1117,21 +1116,21 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       const fold = panel.getByRole("button", { name: "Stat block", exact: true });
       if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
 
-      await pressKey(dm, panel.getByRole("button", { name: "Take a shape", exact: true }));
+      await pressKey(panel.getByRole("button", { name: "Take a shape", exact: true }));
       const picker = dm.getByRole("dialog", { name: "Take a shape" });
       await picker.getByRole("searchbox", { name: "Search creatures" }).fill("wolf");
-      await pressKey(dm, picker.getByRole("button", { name: /^Wolf/ }).first());
-      await pressKey(dm, dm.getByRole("dialog", { name: "Take the shape of Wolf" }).getByRole("button", { name: "Take the shape", exact: true }));
+      await pressKey(picker.getByRole("button", { name: /^Wolf/ }).first());
+      await pressKey(dm.getByRole("dialog", { name: "Take the shape of Wolf" }).getByRole("button", { name: "Take the shape", exact: true }));
       await waitFor("Cal in Wild Shape", () => (calOf()?.actor.wildShape ? true : null));
       await focusLands(dm, /^fold Stat block/, "Take the shape");
-      await pressKey(dm, panel.getByRole("button", { name: "End the shape" }));
+      await pressKey(panel.getByRole("button", { name: "End the shape" }));
       await waitFor("the shape ended", () => (calOf()?.actor.srdId === undefined ? true : null));
       await focusLands(dm, /^fold Stat block/, "End the shape");
 
-      await pressKey(dm, panel.getByRole("button", { name: "Add a stat block" }));
+      await pressKey(panel.getByRole("button", { name: "Add a stat block" }));
       const sheet = dm.getByRole("dialog", { name: "Cal's stat block" });
       await sheet.getByLabel("Level", { exact: true }).fill("3");
-      await pressKey(dm, sheet.getByRole("button", { name: "Save", exact: true }));
+      await pressKey(sheet.getByRole("button", { name: "Save", exact: true }));
       await sheet.waitFor({ state: "detached" });
       await waitFor("Cal's block", () => calOf()?.stats);
       // React keeps the button and gives it Edit's words, so the editor hands focus back to it.
