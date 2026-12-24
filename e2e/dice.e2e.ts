@@ -2396,7 +2396,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
 
       const before = diceLines(dmSocket).length;
-      for (const [text, words] of [["1d20+5 attack + 1d4 bless", "Not understood: attack + 1d4 bless"], ["2d6 fire + 1d8 cld", "Not understood: cld"]] as const) {
+      for (const [text, words] of [["1d20+5 attack + 1d4 bless", "Not understood: attack + 1d4 bless"], ["2d6 fire + 1d8 cld", "Not understood: cld"], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
         await field(page).fill(text);
         await field(page).press("Enter");
         await note.getByRole("alert").waitFor();
@@ -2406,6 +2406,16 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       }
       await shots.take(page, "qe-2d-not-understood");
       assert.equal(diceLines(dmSocket).length, before, "nothing rolled");
+
+      const save = (await rollWithEnter(page, dmSocket, "1d20+3 save vs 8d6 fire")).rolls;
+      assert.deepEqual(save.map((r) => [r.formula, r.label, r.type]), [["1d20+3", "save vs 8d6 fire", undefined]], "dice that only say what the save is for");
+      await last.getByText("save vs 8d6 fire", { exact: true }).waitFor();
+
+      const named = (await rollWithEnter(page, dmSocket, "1d10 force + 1d6 necrotic hex")).rolls;
+      assert.deepEqual(named.map((r) => [r.formula, r.label, r.type]), [["1d10", "Force and Necrotic damage (hex), Force", "force"], ["1d6", "Force and Necrotic damage (hex), Necrotic", "necrotic"]], "a word after a type names its dice");
+      const [force, necrotic] = named.map((r) => r.total) as [number, number];
+      await last.getByRole("button", { name: `Apply ${force} Force damage + ${necrotic} Necrotic damage to Thorn`, exact: true }).waitFor();
+      await shots.take(page, "qe-2d-named-part");
 
       const plain = (await rollWithEnter(page, dmSocket, "2d6+3 Fire dmg")).rolls[0]!;
       assert.equal(plain.type, "fire");

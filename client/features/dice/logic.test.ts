@@ -222,7 +222,17 @@ describe("the field", () => {
       ["1d20 save -2", "save -2"],
       ["2d6 fire + 1d8cold", "+ 1d8cold"],
       ["2d6 fire - 1d8 cold", "cold"],
-      ["2d6 fire + 3 cold goblins", "goblins"],
+      ["2d6 fire + 1d8 cld damage", "cld damage"],
+      ["2d6 fire + 1d8 radient", "radient"],
+      ["2d6 fire + 1d8 fire and cold", "and cold"],
+      ["2d6 fire + 1d4 rounds", "rounds"],
+      ["2d6 fire, 3 fire giants", "giants"],
+      ["2d6 fire - 1d4 snap cold", "snap cold"],
+      ["2d6 necrotic + 1d8 healing", "healing"],
+      ["2d6 fire Fireball 8d6 fire", "Fireball 8d6 fire"],
+      ["1d8+4 slashing +1 longsword", "+1 longsword"],
+      ["1d20 to hit + 1d8 cold", "to hit + 1d8 cold"],
+      ["2d6 fire blade - 2 (cover)", "blade - 2 (cover)"],
       ["1d20+5 and 1d8", "and 1d8"],
       ["1d20 fire + 1d8 cold", "fire + 1d8 cold"],
       ["2d6 1d8", "1d8"],
@@ -232,13 +242,144 @@ describe("the field", () => {
       assert.deepEqual(typed, { ok: false, error: `Not understood: ${words}` }, text);
       assert.deepEqual(readingOf(text), typed, text);
     }
-    for (const text of ["2d6 fire + 3 cold", "2d6 fire and 3 cold", "2d6 fire 3 cold"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Needs dice: 3 Cold" }, text);
+    for (const text of ["2d6 fire + 3 cold", "2d6 fire and 3 cold", "2d6 fire 3 cold", "2d6 fire + 3 cold goblins", "2d6 fire burn, 3 cold"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Needs dice: 3 Cold" }, text);
     assert.deepEqual(typedRolls("2d6 fire + 1d8 cold adv"), { ok: false, error: "Adv or Dis needs one d20." });
+    assert.deepEqual(typedRolls("1d8+3 longsword + 1d6 fire"), { ok: false, error: "Needs a type: longsword" }, "the longsword's own is not the fire after it");
     assert.deepEqual(typedRolls("60d6 fire + 60d6 fire"), { ok: false, error: "Roll 1 to 100 dice, as 1d20+5." });
   });
 
+  test("words after a part's dice name it: its type is the one they hold, else the one before", () => {
+    assert.deepEqual(severalFor("2d6+4 piercing + 2d6 sneak attack"), { rolls: ["2d6+4+2d6 piercing"], labels: ["piercing (sneak attack)"], reading: "2d6+4+2d6, piercing (sneak attack): 8 to 28" });
+    assert.deepEqual(severalFor("1d10 force + 1d6 necrotic hex"), {
+      rolls: ["1d10 force", "1d6 necrotic"],
+      labels: ["Force and Necrotic damage (hex), Force", "Force and Necrotic damage (hex), Necrotic"],
+      reading: "1d10 Force + 1d6 Necrotic: 2 to 16",
+    });
+    for (const [text, ...rolls] of [
+      ["1d8+3 slashing longsword + 1d6 fire", "1d8+3 slashing", "1d6 fire"],
+      ["1d8+3 longsword slashing + 1d6 fire", "1d8+3 slashing", "1d6 fire"],
+      ["1d8+4 slashing Longsword +2 + 1d6 fire", "1d8+4 slashing", "1d6 fire"],
+      ["2d6 piercing with 2d6 sneak attack and 1d6 hex necrotic", "2d6+2d6 piercing", "1d6 necrotic"],
+      ["2d6 piercing with a d8 from Hex", "2d6+1d8 piercing"],
+      ["1d8 slashing + 1d6 Hold Person", "1d8+1d6 slashing"],
+      ["1d8 slashing + 1d6 fine blade", "1d8+1d6 slashing"],
+      ["1d8 slashing d8 fire", "1d8 slashing", "1d8 fire"],
+      ["2d6 fire (hot)+3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
+      ["2d6 fire - 1d4 bane", "2d6-1d4 fire"],
+      ["2d6 fire + 3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
+      ["2d6 fire (hot) and 3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
+      ["2d6 fire, 3 + 1d8 cold", "2d6+3 fire", "1d8 cold"],
+      ["2d6 fire plus 3", "2d6+3 fire"],
+      ["2d6 fire - 1 + 1d8 cold", "2d6-1 fire", "1d8 cold"],
+      ["2d6 fire burn + 2", "2d6+2 fire"],
+      ["2d6 fire burn +5", "2d6+5 fire"],
+      ["2d6 fire burn - 2", "2d6-2 fire"],
+      ["2d6 fire burn - 2 + 1d8 cold", "2d6-2 fire", "1d8 cold"],
+      ["2d6 fire 3 targets + 1d8 cold", "2d6 fire", "1d8 cold"],
+      ["2d6 slashing + 1d6 smite for 1d4 rounds", "2d6+1d6 slashing"],
+    ] as const) assert.deepEqual(severalFor(text).rolls, rolls, text);
+    assert.equal(severalFor("2d6 fire (blade) + 1d8 cold hex").labels[0], "Fire and Cold damage (blade, hex), Fire");
+    assert.equal(severalFor("2d6 fire, burning (hot) + 1d4 bless").labels[0], "fire (burning (hot), bless)");
+    assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
+  });
+
+  test("whatever parts are typed, every die and number is rolled once or none is", () => {
+    let seed = 7;
+    const pick = <T,>(from: readonly T[]): T => {
+      seed = (seed * 48271) % 2147483647;
+      return from[seed % from.length]!;
+    };
+    const dice = (formula: string) => (formula.match(/[+-]?(?:\d*d\d+|\d+)/g) ?? []).map((term) => term.replace(/^\+/, "").replace(/^d/, "1d")).sort();
+    let read = 0;
+    for (let i = 0; i < 4000; i++) {
+      const terms = [pick(["2d6", "1d8+3", "1d10-1"])];
+      let text = `${terms[0]} ${pick(["fire", "slashing damage", "cold dmg"])}${pick(["", " blade", " Longsword +1", " (hot)"])}`;
+      for (let n = 1 + (i % 3); n > 0; n--) {
+        const join = pick([" + ", "+", ", ", " and ", " plus ", " with ", " with a "]);
+        // After a name, a tight "+3" is the name's.
+        const part = pick(["1d6", "d4", "2d8+2", "3d4", ...(join === "+" ? [] : ["3 + 1d6"])]);
+        terms.push(...part.split(" + "));
+        text += `${join}${part}${pick([" acid", " thunder damage", "", " necrotic hex", " hex necrotic", " sneak attack", " cld", " dX", " for 1d4 rounds", " + dX", " or 1d6"])}`;
+      }
+      const typed = typedRolls(text);
+      if (!typed.ok) continue;
+      read++;
+      assert.deepEqual(typed.rolls.flatMap((r) => dice(r.formula)).sort(), terms.flatMap(dice).sort(), text);
+    }
+    assert.ok(read > 1000, `${read} of 4000 were read`);
+  });
+
+  test("dice that only say what the roll is for stay its name, and the roll is whole", () => {
+    for (const text of [
+      "1d100 on the d100 table",
+      "1d100 d% wild magic table",
+      "1d20+5 d20 table lookup",
+      "1d4 on the d20 chaos table",
+      "1d10+2 hit die d10",
+      "1d6 Bardic Inspiration d6",
+      "1d20+3 save vs 8d6 fire",
+      "1d20+3 save vs. the 8d6+4 fire breath",
+      "1d20+3 save vs Fireball 8d6",
+      "1d20+3 save vs 4d6 fire and 4d6 cold",
+      "1d20+3 DEX save or take 8d6 fire",
+      "1d20+3 DEX save for half of 8d6 fire",
+      "1d20+2 concentration against 2d6 fire damage",
+      "1d8+3 Longsword or 1d10+3 two-handed",
+      "1d10 instead of 1d8",
+      "1d6 goblins in 1d4 hours",
+      "1d20 AC 15 - 17",
+    ]) {
+      const [formula] = text.split(" ");
+      assert.deepEqual(sentFor(text), { formula, label: text.slice(formula!.length + 1), sources: [] }, text);
+    }
+    assert.equal(sentFor("2d6 poison damage for 1d4 rounds").type, "poison");
+  });
+
+  test("dice somebody expects to be added refuse the roll, whatever words join them", () => {
+    for (const text of [
+      "1d6 Bless + 1d4",
+      "1d6 Bless + d6",
+      "1d20+5 attack, d20 bless",
+      "1d20+5 attack and d20",
+      "1d20+5 with a d20 from Luck",
+      "1d20+5 Bless d4",
+      "1d20+5 d20",
+      "1d20+5 Longsword 1d8+3 slashing",
+      "1d20+5 attack vs goblin 1d8+3",
+      "1d20+5 grapple vs 1d20+3",
+      "1d20+5 grapple vs d20+3",
+      "1d6 vs 1d6",
+      "1d6+3 Shortsword 1d6 Sneak Attack",
+      "1d6 goblins, 1d4 wolves",
+      "1d20+3 save for Bob with 1d4 bless",
+      "1d20+3 save vs 8d6 fire + 1d4 bless",
+      "1d20+3 save vs 8d6 + 1d4 bless",
+      "1d20+3 save vs 8d6 fire + 2",
+      "1d20 save DC 15 - 2",
+      "1d20 save DC 15 -2",
+    ]) {
+      const typed = typedRolls(text);
+      assert.ok(!typed.ok && typed.error.startsWith("Not understood: "), text);
+    }
+    assert.deepEqual(severalFor("2d6 fire d6 cold").rolls, ["2d6 fire", "1d6 cold"], "a die of the size rolled still reads as a part");
+  });
+
+  test("dice with a slip in them, joined to the roll, refuse it", () => {
+    for (const [text, words] of [
+      ["2d6 fire + dX cold", "+ dX cold"],
+      ["2d6 fire + 1dx cold", "+ 1dx cold"],
+      ["2d6 fire + d cold", "+ d cold"],
+      ["2d6 fire + ld8 cold", "+ ld8 cold"],
+      ["2d6 fire and 2dd8 cold", "and 2dd8 cold"],
+      ["2d6 fire, 3d cold", ", 3d cold"],
+      ["2d6 fire - xd6", "- xd6"],
+      ["1d20+5 attack + dX", "attack + dX"],
+    ] as const) assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${words}` }, text);
+    for (const text of ["2d6 fire + burn", "2d6 fire and damage", "1d20+5 STR + DEX", "1d20+5 1st and 2nd attack", "1d20 fu44a-d"]) assert.ok(typedRolls(text).ok, text);
+  });
+
   test("words that only look like more stay the roll's name", () => {
-    for (const text of ["1d20+6 Longsword +1", "1d8+4 slashing Longsword +2", "1d20+5 Longsword (1d8+3 slashing)", "1d20+5 Stealth - 2 goblins", "2d6 Fire Bolt 2nd level", "2d6 fire 3 targets", "1d20+5 save DC 15", "1d20 AC 15-17", "1d6 x2", "1d20 fu44a closed", "1d6 ra-1", "4d6 Fire and cold"]) {
+    for (const text of ["1d20+6 Longsword +1", "1d8+4 slashing Longsword +2", "1d20+5 Longsword (1d8+3 slashing)", "1d20+5 Stealth - 2 goblins", "1d20+5 ward, 3 cold goblins", "2d6 Fire Bolt 2nd level", "2d6 fire 3 targets", "1d20+5 save DC 15", "1d20 AC 15-17", "1d6 x2", "1d20 fu44a closed", "1d6 ra-1", "4d6 Fire and cold"]) {
       const typed = typedRolls(text);
       assert.ok(typed.ok && typed.rolls.length === 1, text);
       assert.equal(typed.rolls[0]!.label, text.slice(text.indexOf(" ") + 1), text);
