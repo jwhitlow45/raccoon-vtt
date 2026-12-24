@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { Button } from "../../components/Button.tsx";
+import { ActionRow, Leave, Main } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { theme } from "../../lib/theme.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
@@ -9,6 +9,7 @@ import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
 import { DEFAULT_TOOL } from "../../state/types.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { CompactRow } from "./ArrivalNotice.tsx";
 import { viewFromCamera } from "./create.ts";
 import { currentStageCamera } from "./stageCamera.ts";
 
@@ -60,27 +61,19 @@ export function FrameViewBar() {
     stop();
   };
   const words = "Frame the map as players should first see it, then save.";
-  const buttons = (
-    <>
-      <Button size="sm" onClick={stop}>
-        Cancel
-      </Button>
-      <Button size="sm" variant="primary" onClick={save}>
-        Save view
-      </Button>
-    </>
-  );
+  const leave = <Leave onClick={stop}>Cancel</Leave>;
+  const main = <Main onClick={save}>Save view</Main>;
   return inModal(
     <div role="group" aria-label="Starting view" style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>
       {compact ? (
-        <Notice float compact action={buttons}>
+        <Notice float compact action={<CompactRow leave={leave} main={main} />}>
           {words}
         </Notice>
       ) : (
         <Notice float>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-            <span style={{ flex: "1 1 100%" }}>{words}</span>
-            {buttons}
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+            {words}
+            <ActionRow leave={leave} main={main} />
           </div>
         </Notice>
       )}

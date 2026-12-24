@@ -12,7 +12,7 @@ import { RoomScope, RoomScopeProvider } from "../../state/scope.ts";
 import { SCENE_LOAD_IDLE, type SceneLoad } from "../../state/sceneLoad.ts";
 import type { OnAnswer, ReloadHold } from "../../state/types.ts";
 import { RoomProvider } from "../../state/view.ts";
-import { words, type Drawn } from "../party/table.testutil.ts";
+import { words as allWords, type Drawn } from "../party/table.testutil.ts";
 import { describePending, placementSlot } from "../tokens/placement.ts";
 import { arrivalRoomSlot, arrivalSlot, dismissArrival, movePressed, sceneMade } from "./arrival.ts";
 
@@ -40,6 +40,18 @@ const { ArrivalBox, ArrivalNotice, keepArrival } = await import("./ArrivalNotice
  * already holds a scene made or a move taken (arrival.test.ts keeps the
  * record's own rules).
  */
+
+/** The words in some markup without those a kind draws unseen to keep a button's room (client/components/kinds/Press.tsx). */
+function words(html: string): string {
+  const unseen = /<span aria-hidden="true"[^>]*visibility:hidden/.exec(html);
+  if (unseen === null) return allWords(html);
+  let depth = 0;
+  for (const tag of html.slice(unseen.index).matchAll(/<(\/?)span\b/g)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) return words(html.slice(0, unseen.index) + html.slice(unseen.index + tag.index));
+  }
+  throw new Error("a span with no end");
+}
 
 const REAL_WINDOW = Object.getOwnPropertyDescriptor(globalThis, "window");
 const screen = { innerWidth: 390, innerHeight: 844 };
@@ -97,18 +109,17 @@ function draw(first: RoomState, scope = new RoomScope(), sceneId: string | null 
       const el = node as (Drawn & { $$typeof?: unknown }) | null;
       if (el === null || typeof el !== "object" || el.$$typeof === undefined) return;
       const name = typeof el.type === "function" ? el.type.name : "";
-      if (name === "Button") out.push(el);
+      if (name === "Main" || name === "Leave") out.push(el);
       if (name === "ArrivalBox") walk((el.type as (props: unknown) => unknown)(el.props));
-      walk(el.props.children);
-      walk(el.props.action);
+      for (const part of ["children", "action", "leave", "main"]) walk(el.props[part]);
     };
     walk(tree);
     return out;
   };
-  const tap = (drawn: readonly Drawn[], label: string, detail = 1) => {
+  const tap = (drawn: readonly Drawn[], label: string) => {
     const button = drawn.find((b) => b.props.children === label);
     assert.ok(button, `${label} is drawn`);
-    (button.props.onClick as (e: unknown) => void)({ detail });
+    (button.props.onClick as (e: unknown) => void)({ detail: 1 });
   };
   const buttons = () => {
     let out: Drawn[] = [];
@@ -122,7 +133,7 @@ function draw(first: RoomState, scope = new RoomScope(), sceneId: string | null 
     for (const run of effects) run();
     return out;
   };
-  const press = (label: string, detail = 1) => tap(buttons(), label, detail);
+  const press = (label: string) => tap(buttons(), label);
   /** The notice after some steps, a button's words or a change of the room, each on what the one before it left. A state set while it draws draws it again, so what a press asked still stands. */
   const after = (...steps: readonly (string | (() => void))[]) => {
     const left = [...steps];
@@ -151,12 +162,12 @@ describe("the notice after a scene is made", () => {
     assert.equal(d.html(), "", "nothing to say");
     sceneMade(d.scope, "crypt");
     const html = d.html();
-    assert.match(words(html), /^Only you see Crypt level 1\. Players are on Battle mat\.Move players here/);
+    assert.match(words(html), /^Only you see Crypt level 1\. Players are on Battle mat\.Not nowMove players here/);
     assert.match(html, /<strong>Crypt level 1<\/strong>/);
     const line = /<span id="([^"]+)"/.exec(html)?.[1];
     assert.equal([...html.matchAll(/aria-describedby="([^"]+)"/g)].filter((m) => m[1] === line).length, 2);
-    assert.doesNotMatch(html, /role="(status|alert)"|aria-live/);
-    assert.deepEqual(d.buttons().map((b) => b.props.children), ["Move players here", "Not now"]);
+    assert.doesNotMatch(html.replaceAll(/<span role="status"[^>]*><\/span>/g, ""), /role="(status|alert)"|aria-live/, "but for what its button says while it waits");
+    assert.deepEqual(d.buttons().map((b) => b.props.children), ["Not now", "Move players here"]);
   });
 
   test("Move sends the move quietly, once, and the notice waits busy", () => {
@@ -169,27 +180,21 @@ describe("the notice after a scene is made", () => {
     assert.deepEqual(d.scope.get(arrivalSlot).getState().out.map((m) => [m.sceneId, m.live]), [["crypt", true]]);
   });
 
-  test("the second click of a double click presses nothing", () => {
-    const d = draw(table());
-    sceneMade(d.scope, "crypt");
-    d.press("Move players here", 2);
-    d.press("Not now", 2);
-    assert.equal(d.sent.length, 0);
-    assert.ok(d.scope.get(arrivalSlot).getState().made);
-  });
-
   test("a held Enter presses neither button again", () => {
-    const d = draw(table());
-    sceneMade(d.scope, "crypt");
-    assert.equal(d.buttons().length, 2);
-    for (const button of d.buttons()) {
-      const stopped = (repeat: boolean) => {
-        let prevented = false;
-        (button.props.onKeyDown as (e: unknown) => void)({ key: "Enter", repeat, preventDefault: () => (prevented = true) });
-        return prevented;
-      };
-      assert.deepEqual([stopped(false), stopped(true)], [false, true]);
-    }
+    const shown = { t: "made", scene: table().scenes.crypt!, floor: table().scenes.crypt!, playersOn: null, blackout: false, busy: false, coDm: false } as const;
+    let root: Drawn | undefined;
+    renderToStaticMarkup(
+      createElement(function Probe() {
+        root = ArrivalBox({ shown, question: null, refused: null, moving: false, compact: false, onMove: () => {}, onPlace: () => {}, onLeave: () => {} }) as unknown as Drawn;
+        return null;
+      }),
+    );
+    const stopped = (key: string, repeat: boolean) => {
+      let prevented = false;
+      (root!.props.onKeyDown as (e: unknown) => void)({ key, repeat, preventDefault: () => (prevented = true) });
+      return prevented;
+    };
+    assert.deepEqual([stopped("Enter", false), stopped("Enter", true), stopped("Tab", true)], [false, true, false]);
   });
 
   test("a scene that warns sends nothing at the first press", () => {
@@ -239,7 +244,7 @@ describe("the notice after a scene is made", () => {
       const asks = make();
       assert.match(asks.after("Move players here"), /^No party creature on this scene can see\. .*CancelMove players anyway$/);
       const other = make();
-      assert.match(other.after("Move players here", other.look("crypt")), /^Only you see Crypt level 1\..*Move players hereNot now$/);
+      assert.match(other.after("Move players here", other.look("crypt")), /^Only you see Crypt level 1\..*Not nowMove players here$/);
       const own = make();
       assert.match(own.after("Move players here", own.look("crypt"), "Move players here"), ground);
       const sure = make();
@@ -260,16 +265,14 @@ describe("the notice after a scene is made", () => {
     assert.match(d.calls[0]!, /^notify Players not moved\. .* error$/);
   });
 
-  test("on a short screen its buttons keep one line, where Move players here gives way and Not now never does", () => {
+  test("on a short screen it has the same two in the same order beside its words, and one character's long name stays in the words", () => {
     const d = draw(table());
     sceneMade(d.scope, "crypt");
     Object.assign(screen, { innerWidth: 844, innerHeight: 320 });
-    const html = d.html();
-    assert.match(words(html), /MoreMove players hereNot now$/);
-    const [, group = "", main = "", leave = ""] = /<div style="([^"]*)"><button[^>]*style="([^"]*)"[^>]*><span[^>]*>Move players here<\/span><\/button><button[^>]*style="([^"]*)"[^>]*>Not now</.exec(html) ?? [];
-    assert.ok(group.includes("display:flex") && !group.includes("flex-wrap"), group);
-    assert.ok(main !== "" && !main.includes("flex:none"), main);
-    assert.ok(leave.includes("flex:none"), leave);
+    assert.match(words(d.html()), /MoreNot nowMove players here$/);
+    const there = draw(table((s) => (delete s.characters.bree, void (s.meta = { ...s.meta, playerSceneId: "crypt" }))));
+    movePressed(there.scope, "crypt")(true);
+    assert.match(words(there.html()), /Thistle has no token here\.MoreNot nowPlace their token$/);
   });
 });
 
@@ -290,18 +293,17 @@ describe("the notice as its move goes", () => {
       }),
     );
 
-  test("a warning takes the line's place, with Cancel where Move players here was", () => {
+  test("a warning takes the line's place, and the two buttons keep their order", () => {
     assert.match(words(box({ question: "Players will see this whole map at once." })), /^Players will see this whole map at once\.CancelMove players anyway$/);
   });
 
   test("a refusal stands before the line and keeps the buttons", () => {
-    assert.match(words(box({ refused: "Players not moved. That scene was deleted." })), /^Players not moved\. That scene was deleted\. Only you see Crypt level 1\..*Move players hereNot now$/);
+    assert.match(words(box({ refused: "Players not moved. That scene was deleted." })), /^Players not moved\. That scene was deleted\. Only you see Crypt level 1\..*Not nowMove players here$/);
   });
 
   test("busy shows only once the wait is long enough to say so", () => {
-    assert.match(words(box({}, true)), /Move players hereNot now$/);
+    assert.match(words(box({}, true)), /Not nowMove players here$/);
     const html = box({ moving: true }, true);
-    assert.match(words(html), /Moving players…/);
     assert.match(html, /aria-busy="true"/);
   });
 });
@@ -320,7 +322,7 @@ describe("the notice once the players are there", () => {
 
   test("Place starts Add token with the whole party, closes a phone's sheet and ends the notice", () => {
     const d = moved();
-    assert.match(words(d.html()), /^Players are on Crypt level 1\. (Thistle and Bree|Bree and Thistle) have no token here\.Place their tokensNot now$/);
+    assert.match(words(d.html()), /^Players are on Crypt level 1\. (Thistle and Bree|Bree and Thistle) have no token here\.Not nowPlace their tokens$/);
     d.press("Place their tokens");
     const { pending } = d.scope.get(placementSlot).store.getState();
     assert.equal(describePending(pending, null).split(" and ").sort().join(), "Bree,Thistle");

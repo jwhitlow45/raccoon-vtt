@@ -865,6 +865,8 @@ export async function openSceneMenu(page: Page, name: string): Promise<Locator> 
   await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
   const menu = page.getByRole("menu", { name: `More for ${name}`, exact: true });
   await menu.waitFor();
+  // Where the screen is so low that the menu covers its button, it takes no tap for a moment (components/Menu.tsx).
+  await pastSecondTap(page);
   return menu;
 }
 

@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { useStore, type StoreApi } from "zustand";
 import { sightOf } from "#shared/keys.ts";
 import type { Character, Scene } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { ActionRow, Leave, Line, Main } from "../../components/kinds/index.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { Notice, showInSheet } from "../../components/Notice.tsx";
 import { useAnswers } from "../../components/useAnswers.ts";
@@ -24,7 +24,7 @@ import { howStarted } from "../placing/start.ts";
 import { focusOnceDrawn, startPlacing } from "../tokens/placement.ts";
 import { arrivalLine, arrivalNow, arrivalRoomChanged, arrivalRoomSlot, arrivalShown, arrivalSlot, arrivalWords, dismissArrival, madeStands, partyPending, placeLabel, type ArrivalShown } from "./arrival.ts";
 import { nobodyThereHeard } from "./blackForPlayers.ts";
-import { moveQuestion, MOVING_PLAYERS } from "./movePlayers.ts";
+import { moveQuestion } from "./movePlayers.ts";
 import { useMovePlayers } from "./useMovePlayers.ts";
 
 /**
@@ -191,6 +191,7 @@ export function ArrivalNotice() {
       refused={refused?.gen === gen ? refused.words : null}
       moving={moving}
       compact={height < SHORT_LANDSCAPE_MAX}
+      narrow={width < NARROW}
       onMove={(floor) => move(floor, question !== null)}
       onPlace={place}
       onLeave={() => {
@@ -206,18 +207,19 @@ export function ArrivalNotice() {
   );
 }
 
-/** The most a button takes of a short screen's one line, so a long name leaves room for the words and Not now. */
-const COMPACT_LABEL = 200;
-/** Side padding with which "Move players" and Not now share the 194 px an upright 320 px sheet leaves them at 130%. */
-const COMPACT_PADDING = `0 ${theme.space(2)}px`;
-/** A label's two lines in the button's own height. */
-const COMPACT_WORDS: CSSProperties = { minWidth: 0, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden", lineHeight: theme.leading.tight };
+/** For one character on a short screen's one line, which has no room for a long name. The notice's words have it. */
+const PLACE_SHORT = "Place their token";
+/** Beside Not now on a small phone at 130%, whose line has no room for more. */
+const MOVE_SHORT = "Move here";
+/** Narrower than this, a short screen's line has room for the short words only. */
+const NARROW = 360;
 
 /**
  * The notice as it draws. Its two buttons keep their elements as it turns
  * from the scene made to the question and to the placement, so focus stays
  * on them. A press that outlasts such a turn therefore never presses again
- * what its button became.
+ * what its button became: not the second tap of a double tap, nor a key held
+ * down.
  */
 export function ArrivalBox(props: {
   shown: NonNullable<ArrivalShown>;
@@ -227,6 +229,7 @@ export function ArrivalBox(props: {
   /** The move has been out past the shared indicator's delay. */
   moving: boolean;
   compact: boolean;
+  narrow?: boolean;
   /** With the floor on screen, where the move starts the players. */
   onMove(floor: Scene): void;
   onPlace(missing: readonly Character[], e: MouseEvent): void;
@@ -234,6 +237,7 @@ export function ArrivalBox(props: {
   onLeave(): void;
 }) {
   const { shown, question, refused, compact } = props;
+  const turn = question === null ? shown.t : "asks";
   const lineId = useId();
   const root = useRef<HTMLDivElement>(null);
   // However it goes, focus that was on it goes to its home, the very short sheet's title, else to the map, never to the page.
@@ -255,41 +259,33 @@ export function ArrivalBox(props: {
   }, [question, refused, shown.t]);
 
   const busy = shown.t === "made" && shown.busy;
-  // Focus stays on the move as it turns into Move anyway, so Enter pressed twice would answer unread.
-  const answers = useAnswers(question !== null);
-  const press = (act: (e: MouseEvent) => void) => (e: MouseEvent) => {
-    // The second click of a double click is no answer to what the first one brought up.
-    if (e.detail < 2) act(e);
-  };
   const held = (e: KeyboardEvent) => {
     if (e.repeat && e.key === "Enter") e.preventDefault();
   };
-  const main = props.moving ? MOVING_PLAYERS : question !== null ? CHIP_WORDS.moveAnyway : shown.t === "made" ? CHIP_WORDS.movePlayers : placeLabel(shown.missing);
-  const act = (
-    <Button
-      key="act"
-      size="sm"
-      variant="primary"
+  // Focus stays on the move as it turns into Move anyway, so Enter pressed twice would answer unread.
+  const answers = useAnswers(question !== null);
+  const act = question !== null ? CHIP_WORDS.moveAnyway : shown.t === "made" ? CHIP_WORDS.movePlayers : placeLabel(shown.missing);
+  const short = shown.t === "arrived" ? (shown.missing.length === 1 ? PLACE_SHORT : act) : props.narrow ? MOVE_SHORT : act;
+  const main = (
+    <Main
       busy={props.moving}
+      busyWords={compact && props.narrow ? "Moving" : "Moving players"}
       aria-describedby={lineId}
-      onKeyDown={held}
-      onClick={press((e) => {
+      aria-label={compact && short !== act && !props.moving ? act : undefined}
+      onClick={(e) => {
         if (shown.t === "arrived") props.onPlace(shown.missing, e);
         // Refused from the press on, before the button shows that it waits.
         else if (!busy && answers(e.timeStamp)) props.onMove(shown.floor);
-      })}
-      style={{ maxWidth: compact ? COMPACT_LABEL : "100%", overflowWrap: compact ? "break-word" : "anywhere", ...(compact ? { padding: COMPACT_PADDING } : null) }}
+      }}
     >
-      {compact ? <span style={COMPACT_WORDS}>{main}</span> : main}
-    </Button>
+      {compact ? short : act}
+    </Main>
   );
   const leave = (
-    <Button key="leave" size="sm" aria-describedby={lineId} onKeyDown={held} onClick={press(props.onLeave)} style={compact ? { flex: "none", padding: COMPACT_PADDING } : undefined}>
+    <Leave aria-describedby={lineId} onClick={props.onLeave}>
       {question === null ? "Not now" : "Cancel"}
-    </Button>
+    </Leave>
   );
-  // Cancel stands where Move players here was, as in the Scenes list, so a second tap there answers nothing. Their keys keep each button's element as they change places.
-  const buttons = question === null ? [act, leave] : [leave, act];
   const { lead, name, rest } = arrivalWords(shown);
   const words: ReactNode = (
     <span id={lineId} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
@@ -306,17 +302,27 @@ export function ArrivalBox(props: {
     </span>
   );
   return (
-    <div ref={root} data-rvtt-arrival={question === null ? shown.t : "asks"} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
-      <Notice float wraps compact={compact} action={compact ? buttons : undefined}>
+    <div ref={root} data-rvtt-arrival={turn} onKeyDown={held} data-shows={turn} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
+      <Notice float wraps compact={compact} action={compact ? <CompactRow leave={leave} main={main} /> : undefined}>
         {compact ? (
           words
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
             {words}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>{buttons}</div>
+            <ActionRow leave={leave} main={main} />
           </div>
         )}
       </Notice>
     </div>
+  );
+}
+
+/** The way out and the action beside a compact notice's words, in the order a row of actions has everywhere. */
+export function CompactRow(props: { leave: ReactElement; main: ReactElement }) {
+  return (
+    <Line dense>
+      {props.leave}
+      {props.main}
+    </Line>
   );
 }

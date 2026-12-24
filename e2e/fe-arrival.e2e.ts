@@ -91,7 +91,7 @@ const run = {
   bree: uuidv7(),
 };
 
-type El = { getAttribute(n: string): string | null; textContent: string | null };
+type El = { getAttribute(n: string): string | null; textContent: string | null; querySelector(s: string): El | null };
 type Doc = { activeElement: El | null; body: unknown };
 
 function state(): RoomState {
@@ -104,6 +104,8 @@ function actor(hp: number) {
 
 const notice = (page: Page) => page.locator("[data-rvtt-arrival]").filter({ visible: true });
 const act = (page: Page, name: string) => notice(page).getByRole("button", { name, exact: true });
+/** Waits until a tap on a spot where the notice just changed is no second half of a double tap (client/lib/pressAgain.ts). */
+const past = (page: Page) => page.waitForTimeout(600);
 
 /** The notice's words without its buttons. */
 async function noticeSays(page: Page, want: string | RegExp): Promise<void> {
@@ -141,14 +143,14 @@ async function heard(page: Page, want: RegExp): Promise<void> {
   }, 5_000).catch(() => assert.fail(`the voice said ${JSON.stringify(all)}, not ${want}`));
 }
 
-/** Waits for focus on `want`, by its label, else its words. */
+/** Waits for focus on `want`, by its label, else the words it shows: it may keep the room of others, unseen. */
 async function focusIs(page: Page, want: string, what: string): Promise<void> {
   let last = "";
   await waitFor(what, async () => {
     last = await page.evaluate(() => {
       const d = (globalThis as unknown as { document: Doc }).document;
       const a = d.activeElement;
-      return !a || a === d.body ? "page" : (a.getAttribute("aria-label") ?? a.textContent?.trim() ?? "");
+      return !a || a === d.body ? "page" : (a.getAttribute("aria-label") ?? (a.querySelector("[data-words]") ?? a).textContent?.trim() ?? "");
     });
     return last === want || null;
   }, 5_000).catch(() => assert.fail(`${what}: focus is on ${JSON.stringify(last)}`));
@@ -379,7 +381,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     const sent = moves(phoneSocket);
     const copy = await duplicate(phone, "Crypt");
     await noticeSays(phone, "Only you see Crypt (copy). Players are on Battle mat.");
-    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["Move players here", "Not now"]);
+    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["Not now", "Move players here"]);
     await heard(phone, /Only you see Crypt \(copy\)\. Players are on Battle mat\./);
     await shots.take(phone, "fe-arrival-made");
     await noNotice(desk, "on the DM's other device, which made nothing");
@@ -405,10 +407,9 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     wire.held = [];
     await act(phone, "Move players here").focus();
     await phone.keyboard.press("Enter");
-    await waitFor("Moving players…", async () => (await act(phone, "Moving players…").count()) === 1 || null);
-    assert.equal(await act(phone, "Moving players…").getAttribute("aria-busy"), "true");
+    await waitFor("the button to say that it waits", async () => (await act(phone, "Move players here").getAttribute("aria-busy")) === "true" || null);
     await phone.keyboard.press("Enter");
-    await focusIs(phone, "Moving players…", "focus while the move is out");
+    await focusIs(phone, "Move players here", "focus while the move is out");
     await noticeSays(phone, "Only you see Cave (copy). Players are on Battle mat.");
     await playersOn(copy);
     release();
@@ -446,8 +447,10 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     const copy = await duplicate(phone, "Cellar");
     await act(phone, "Move players here").click();
     // Nobody there sees yet, so the move asks first.
+    await past(phone);
     await act(phone, "Move players anyway").click();
     await playersOn(copy);
+    await past(phone);
     await act(phone, "Place their tokens").click();
     await noNotice(phone, "once the placing starts");
     // The square right of the tapped one is the first the second character tries, and the wall stands between them.
@@ -512,7 +515,16 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await act(phone, "Cancel").click();
     await noticeSays(phone, made);
     assert.equal(moves(phoneSocket), sent, "the question sent nothing");
-    await act(phone, "Move players here").click();
+    // Its answer stands where the button was, so the second tap of a double tap lands on it.
+    await past(phone);
+    const spot = (await act(phone, "Move players here").boundingBox())!;
+    for (const wait of [120, 400]) {
+      await phone.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2);
+      await phone.waitForTimeout(wait);
+    }
+    await noticeSays(phone, "Fog is off here, so players will see the whole scene.");
+    assert.equal(moves(phoneSocket), sent, "a double tap answered its own question");
+    await past(phone);
     await act(phone, "Move players anyway").click();
     await noticeSays(phone, /^Players are on Vault \(copy\)\. .* have no token here\. .* Players see black until you end the blackout\.$/);
     assert.equal(state().meta.playerSceneId, copy);
@@ -723,6 +735,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
         await readable(`${screen}, asking`);
         await overToolbar(`${screen}, asking, cut short`);
         await act(phone, "Cancel").click();
+        await past(phone);
       }
       await act(phone, "Not now").click();
       await phone.setViewportSize(PHONE);
@@ -747,11 +760,12 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await shots.take(phone, "fe-arrival-320-130-sheet");
     const out = await notice(phone).evaluate((el) => {
       type Rect = { left: number; right: number; top: number; bottom: number };
-      type Part = { textContent: string; getBoundingClientRect(): Rect; contains(n: unknown): boolean; querySelectorAll(s: string): Iterable<Part> };
+      type Part = { textContent: string; dataset: Record<string, string | undefined>; getBoundingClientRect(): Rect; contains(n: unknown): boolean; querySelectorAll(s: string): Iterable<Part> };
       const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } };
       const box = (el as unknown as Part).getBoundingClientRect();
       return [...(el as unknown as Part).querySelectorAll("button")].flatMap((b) => {
-        const r = b.getBoundingClientRect();
+        // The tap area of words without a box reaches past them, over the notice's padding.
+        const r = (b.dataset.kind === "leave" ? [...b.querySelectorAll("[data-words]")][0]! : b).getBoundingClientRect();
         const inside = r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom + 0.5;
         // Each corner, drawn in from the rounded edge, is the button's own: nothing cuts it or lies over it.
         const shown = [r.top + 6, r.bottom - 6].every((y) => [r.left + 8, r.right - 8].every((x) => b.contains(g.document.elementFromPoint(x, y))));
@@ -759,7 +773,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
       });
     });
     assert.deepEqual(out, []);
-    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["More", "Move players here", "Not now"]);
+    assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["More", "Not now", "Move here"]);
     await act(phone, "Not now").click();
     await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
     await phone.setViewportSize(PHONE);
