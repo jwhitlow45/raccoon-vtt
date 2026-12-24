@@ -2091,8 +2091,8 @@ function BarFrame(props: {
           borderRadius: theme.radius.lg - theme.line.border,
           scrollbarWidth: "thin",
           scrollPaddingTop: pad.top,
-          // At least the foot's own room, so a button scrolled to at either end of its row stands clear of the round corners.
-          scrollPaddingBottom: Math.max(pad.bottom, theme.space(3)),
+          // At least the foot's own room, so a button scrolled to at either end of its row stands clear of the round corners. Over a keyboard a field and its buttons need all there is.
+          scrollPaddingBottom: typing !== null ? pad.bottom : Math.max(pad.bottom, theme.space(3)),
         }}
       >
         <FrameContext.Provider value={controls}>
