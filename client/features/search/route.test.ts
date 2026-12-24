@@ -423,6 +423,10 @@ describe("where a route lands (Room's focus kind anchor)", () => {
     assert.deepEqual(landing({ panel: "scenes", page }, { container: box({ [mark]: row }), subpage: "Rename" }), { t: "wait" });
     assert.deepEqual(landing({ panel: "scenes", page }, { container: box({ [mark]: row }), subpage: null }), { t: "land", el: row });
     assert.deepEqual(landing({ panel: "scenes", page, anchor: "scenes.light.level" }, { container: box({ [mark]: row, [anchor("scenes.light.level")]: control }), subpage: null }), { t: "land", el: control });
+    // New scene is a page of its own, and a control of the first page waits until that one is back.
+    const drawn = box({ [anchor("scenes.new.map")]: control, [anchor("scenes.light.level")]: control });
+    assert.deepEqual([null, "new"].map((subpage) => landing({ panel: "scenes", page: "new", anchor: "scenes.new.map" }, { container: drawn, subpage }).t), ["wait", "land"]);
+    assert.deepEqual([null, "new"].map((subpage) => landing({ panel: "scenes", anchor: "scenes.light.level" }, { container: drawn, subpage }).t), ["land", "wait"]);
   });
 
   test("Sound's view must show before its control lands, on Sound's first page", () => {

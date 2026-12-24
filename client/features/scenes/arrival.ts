@@ -15,7 +15,7 @@ import { moduleShown } from "../modules/gate.ts";
 import { placeOnGround } from "../movement/ground.ts";
 import { partyBarCharacters } from "../party/party.ts";
 import type { Placed } from "../placing/placers.ts";
-import { openAt } from "../search/route.ts";
+import { NEW_SCENE_PAGE, openAt } from "../search/route.ts";
 import { characterToken, occupiedBoxes, sizeFootprint, type Point } from "../tokens/factory.ts";
 import type { Pending } from "../tokens/placement.ts";
 import { onSceneFloors } from "../tokens/playerCharacters.ts";
@@ -491,14 +491,13 @@ export type NewSceneKind = "mat" | "map" | "builder" | "dungeon";
  * Opens Scenes at New scene with the kind picked, as a press on its button
  * would. While the form uploads or makes a scene it only opens, since a
  * pick would end that work, and a full room has no kinds to pick, so it
- * goes to the group, whose line says why. False for a kind whose part is
+ * goes to the line that says why. False for a kind whose part is
  * hidden on this device.
  */
 export function openNewScene(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, kind: NewSceneKind): boolean {
   if ((kind === "builder" || kind === "dungeon") && !moduleShown(kind, "dm")) return false;
   const view = scope.get(arrivalRoomSlot).room?.read().view;
-  const at = { panel: "scenes", section: "new" };
-  if (view && Object.keys(view.scenes).length >= LIMITS.scenesPerRoom) return openAt(scope, ui, { ...at, anchor: "scenes.new" });
+  if (view && Object.keys(view.scenes).length >= LIMITS.scenesPerRoom) return openAt(scope, ui, { panel: "scenes", anchor: "scenes.new" });
   const busy = scope.get(roomPasteSlot).getState().busy.scene;
-  return openAt(scope, ui, { ...at, anchor: `scenes.new.${kind}`, ...(busy ? {} : { press: true }) });
+  return openAt(scope, ui, { panel: "scenes", page: NEW_SCENE_PAGE, anchor: `scenes.new.${kind}`, ...(busy ? {} : { press: true }) });
 }

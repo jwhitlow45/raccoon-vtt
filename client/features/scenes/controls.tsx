@@ -45,6 +45,9 @@ export function Select<T extends string>(props: {
 
 const inputStyle = (disabled: boolean): CSSProperties => ({ ...fieldStyle({ disabled }), padding: `0 ${theme.space(2)}px` });
 
+/** How wide a number's field is unless its place asks for another width, in px. */
+export const NUMBER_WIDTH = 64;
+
 /** A whole number typed in, kept as text while editing so a field can be cleared and retyped. */
 export function NumberInput(props: { label: string; value: number; min: number; max: number; onChange(value: number): void; width?: number }) {
   const [text, setText] = useState(String(props.value));
@@ -64,6 +67,7 @@ export function NumberInput(props: { label: string; value: number; min: number; 
   return (
     <input
       aria-label={props.label}
+      {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
       inputMode="numeric"
       value={text}
       {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
@@ -78,7 +82,7 @@ export function NumberInput(props: { label: string; value: number; min: number; 
         drop.onKeyDown(e);
         if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
       }}
-      style={{ ...inputStyle(disabled), width: props.width ?? 64, textAlign: "center" }}
+      style={{ ...inputStyle(disabled), width: props.width ?? NUMBER_WIDTH, textAlign: "center" }}
     />
   );
 }

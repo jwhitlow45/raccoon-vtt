@@ -43,7 +43,7 @@ export const SCENE_GROUP_ICONS: Readonly<Record<SceneGroup, IconName>> = {
   scene: "scenes",
 };
 
-/** A group's fold for its `Group`, New scene's included, kept up to date with every tap and reveal. */
+/** A group's fold for its `Group`, kept up to date with every tap and reveal. */
 export function useSceneFolds(): (section: ScenesSection) => { open: boolean; onToggle(): void } {
   return useFolds(scenesFoldsSlot);
 }

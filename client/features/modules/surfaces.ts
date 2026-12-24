@@ -125,7 +125,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/scenes/SceneSoundSettings.tsx", sites: 1, ...SCENE_SETTINGS },
   { file: "client/features/weather/WeatherSettings.tsx", sites: 11, ...SCENE_SETTINGS },
   // New scene
-  { file: "client/features/scenes/NewScene.tsx", sites: 23, ...NEW_SCENE },
+  { file: "client/features/scenes/NewScene.tsx", sites: 25, ...NEW_SCENE },
   // Builder options
   { file: "client/features/builder/Options.tsx", sites: 30, ...BUILDER_OPTIONS },
   // Time, Sound, Initiative, Log, Members
@@ -305,6 +305,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/components/Swatches.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/Switch.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/Term.tsx", sites: 1, ...LIBRARY },
+  { file: "client/components/HeaderDots.tsx", sites: 3, ...LIBRARY },
   { file: "client/components/kinds/ActFile.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/kinds/Actions.tsx", sites: 7, ...LIBRARY },
   { file: "client/components/kinds/Choices.tsx", sites: 4, ...LIBRARY },
@@ -360,7 +361,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/scenes/SceneMenu.tsx", sites: 26, ...MAP },
   { file: "client/features/scenes/SceneSheet.tsx", sites: 3, ...MAP },
   { file: "client/features/uvtt/FloorsImportDialog.tsx", sites: 8, ...MAP },
-  { file: "client/features/uvtt/ImportDialog.tsx", sites: 16, ...MAP },
+  { file: "client/features/uvtt/ImportDialog.tsx", sites: 15, ...MAP },
   { file: "client/features/uvtt/UvttImport.tsx", sites: 5, ...MAP },
   { file: "client/features/vision/CopySettings.tsx", sites: 8, ...MAP },
   { file: "client/features/vision/LightChip.tsx", sites: 10, ...MAP },
@@ -431,7 +432,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/tokens/MonsterFilters.tsx", sites: 36, ...CHARACTERS_CORE },
   { file: "client/features/tokens/MonstersPanel.tsx", sites: 22, ...CHARACTERS_CORE },
   { file: "client/panels/LibraryPanel.tsx", sites: 6, ...CHARACTERS_CORE },
-  { file: "client/panels/ScenesPanel.tsx", sites: 5, ...CHARACTERS_CORE },
+  { file: "client/panels/ScenesPanel.tsx", sites: 4, ...CHARACTERS_CORE },
   // Dice and roll requests
   { file: "client/features/dice/AbilityMenu.tsx", sites: 2, ...DICE_CORE },
   { file: "client/features/dice/ApplyTo.tsx", sites: 2, ...DICE_CORE },
@@ -596,6 +597,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/components/Swatches.tsx#Swatches",
   "client/components/Switch.tsx#Switch",
   "client/components/Term.tsx#Term",
+  "client/components/HeaderDots.tsx#HeaderDots",
   "client/components/kinds/ActFile.tsx#ActFile",
   "client/components/kinds/Actions.tsx#Act",
   "client/components/kinds/Actions.tsx#Add",
@@ -1379,7 +1381,6 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/traps/TrapTool.tsx#TrapOptions",
   "client/features/turnAlerts/TurnAlertsGroup.tsx#TurnAlertsGroup",
   "client/features/uvtt/FloorsImportDialog.tsx#FloorsImportDialog",
-  "client/features/uvtt/ImportDialog.tsx#FilePicker",
   "client/features/uvtt/ImportDialog.tsx#ImportDialog",
   "client/features/uvtt/ImportDialog.tsx#LightsLead",
   "client/features/uvtt/ImportDialog.tsx#Options",

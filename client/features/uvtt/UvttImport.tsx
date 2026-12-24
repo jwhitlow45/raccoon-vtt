@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
+import { ActFile, Line, Together } from "../../components/kinds/index.ts";
 import { Help, Note } from "../../components/Panel.tsx";
-import { theme } from "../../lib/theme.ts";
 import { FloorsImportDialog } from "./FloorsImportDialog.tsx";
 import { fileError } from "./floorsImport.ts";
-import { FilePicker, ImportDialog, type ImportTarget } from "./ImportDialog.tsx";
+import { ImportDialog, uvttAccept, type ImportTarget } from "./ImportDialog.tsx";
 import { fileSizeProblem, thisDevice, type Device } from "./limits.ts";
 import { entryShown } from "./rules.ts";
 
@@ -21,38 +21,34 @@ import { entryShown } from "./rules.ts";
 /** Under New scene's file picker, which takes several files for a scene of several floors. */
 export const SEVERAL_HINT = "Pick several files to make one scene with a floor for each.";
 
-function Entry(props: { label: string; hint: string; target: ImportTarget; full?: boolean; several?: boolean }) {
+function Entry(props: { label: string; hint: string; target: ImportTarget; full?: boolean; several?: boolean; onMade?(): void }) {
   const [picked, setPicked] = useState<{ file: File; device: Device } | null>(null);
   const [many, setMany] = useState<{ files: File[]; device: Device } | null>(null);
   const [tooBig, setTooBig] = useState<string | null>(null);
   const device = thisDevice();
   const shown = entryShown(props.full ?? false, picked !== null || many !== null);
   if (!shown.picker && !shown.dialog) return null;
+  const pickOne = (file: File) => {
+    // A phone checks the size before reading a byte: a file too big for its memory could end the tab.
+    const problem = fileSizeProblem(file.size, device);
+    setTooBig(problem);
+    if (!problem) setPicked({ file, device });
+  };
+  const pickMany = (files: File[]) => {
+    // Each file is read alone, so each is held to a phone's limit, named where one passes it.
+    const big = files.map((f) => ({ f, problem: fileSizeProblem(f.size, device) })).find((x) => x.problem !== null);
+    setTooBig(big ? fileError(big.f.name, big.problem!) : null);
+    if (!big) setMany({ files, device });
+  };
   return (
-    <div style={{ display: "grid", gap: theme.space(1) }}>
+    <>
       {shown.picker ? (
-        <>
-          <FilePicker
-            label={props.label}
-            device={device}
-            disabled={picked !== null || many !== null}
-            onFile={(file) => {
-              // A phone checks the size before reading a byte: a file too big for its memory could end the tab.
-              const problem = fileSizeProblem(file.size, device);
-              setTooBig(problem);
-              if (!problem) setPicked({ file, device });
-            }}
-            {...(props.several
-              ? {
-                  onFiles: (files: File[]) => {
-                    // Each file is read alone, so each is held to a phone's limit, named where one passes it.
-                    const big = files.map((f) => ({ f, problem: fileSizeProblem(f.size, device) })).find((x) => x.problem !== null);
-                    setTooBig(big ? fileError(big.f.name, big.problem!) : null);
-                    if (!big) setMany({ files, device });
-                  },
-                }
-              : {})}
-          />
+        <Together>
+          <Line>
+            <ActFile accept={uvttAccept(device)} multiple={props.several} disabled={picked !== null || many !== null} onFiles={(files) => (files.length > 1 ? pickMany([...files]) : pickOne(files[0]!))}>
+              {props.label}
+            </ActFile>
+          </Line>
           {/* One hint under the picker, as the scene phases' picker has: a second would line up with the first, an edge the picker's padded words miss. */}
           <Help>
             <span>{props.hint}</span>
@@ -68,23 +64,24 @@ function Entry(props: { label: string; hint: string; target: ImportTarget; full?
               <Note>{tooBig}</Note>
             </div>
           ) : null}
-        </>
+        </Together>
       ) : null}
-      {picked && shown.dialog ? <ImportDialog file={picked.file} device={picked.device} target={props.target} onClose={() => setPicked(null)} /> : null}
-      {many && shown.dialog ? <FloorsImportDialog files={many.files} device={many.device} onClose={() => setMany(null)} /> : null}
-    </div>
+      {picked && shown.dialog ? <ImportDialog file={picked.file} device={picked.device} target={props.target} onMade={props.onMade} onClose={() => setPicked(null)} /> : null}
+      {many && shown.dialog ? <FloorsImportDialog files={many.files} device={many.device} onMade={props.onMade} onClose={() => setMany(null)} /> : null}
+    </>
   );
 }
 
-/** "From a Universal VTT file" under New scene, while the room has room for another scene. */
-export function UvttNewScene(props: { sceneCount: number }) {
+/** New scene's VTT file way, while the room has room for another scene. `onMade` tells of a scene made while its dialog was open. */
+export function UvttNewScene(props: { sceneCount: number; onMade(): void }) {
   return (
     <Entry
-      label="From a Universal VTT file"
+      label="Choose files"
       hint="A map from Dungeondraft, Dungeon Alchemist, Arkenforge or DungeonFog (.dd2vtt, .uvtt or .df2vtt), with its walls, doors and lights."
       target={{ kind: "scene" }}
       full={props.sceneCount >= LIMITS.scenesPerRoom}
       several
+      onMade={props.onMade}
     />
   );
 }

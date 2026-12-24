@@ -21,7 +21,7 @@ import { buildIndex, searchRole, VIEW_ANCHORS } from "./index.ts";
 import { modulesFor } from "../modules/registry.ts";
 import { showEntries } from "../modules/search.ts";
 import type { FeatureChoices } from "../modules/store.ts";
-import { MENU_PAGES, recordId, routeFolds } from "./route.ts";
+import { MENU_PAGES, NEW_SCENE_PAGE, recordId, routeFolds } from "./route.ts";
 import { DM_VIEW, keysOf, newSceneAnchors, PAT_VIEW, seededRoom, towerRoom, towerView, viewOf } from "./search.testutil.ts";
 
 /*
@@ -137,7 +137,7 @@ describe("the catalogs' entries (design-v1-qol.md 5, What keeps it current)", ()
         if (r.page !== undefined) {
           if (r.panel === "menu") assert.ok((MENU_PAGES as readonly string[]).includes(r.page), name);
           else if (r.panel === "sound") assert.ok(r.page === "now" || r.page === "library", name);
-          else assert.ok(r.panel === "scenes" && recordId("scene", r.page) !== null, name);
+          else assert.ok(r.panel === "scenes" && (r.page === NEW_SCENE_PAGE || recordId("scene", r.page) !== null), name);
         }
         if (r.section !== undefined) assert.ok(routeFolds(r.panel, r.page).includes(r.section), name);
         if (r.anchor !== undefined) assert.ok(isSearchId(r.anchor), name);
@@ -536,7 +536,7 @@ describe("what the rest of the panels offer and say now (design-v1-qol.md 5, The
 
   test("New map image presses New scene's Map image, and a full room, whose floors count, leaves New scene alone", () => {
     const entry = DM_CATALOG.entries.find((e) => e.id === "action:scenes.new.map")!;
-    assert.deepEqual([entry.title, entry.where, entry.act], ["New map image", "Scenes · New scene", { t: "open", route: { panel: "scenes", section: "new", anchor: "scenes.new.map", press: true } }]);
+    assert.deepEqual([entry.title, entry.where, entry.act], ["New map image", "Scenes · New scene", { t: "open", route: { panel: "scenes", page: "new", anchor: "scenes.new.map", press: true } }]);
     const room = seededRoom();
     const floors = LIMITS.scenesPerRoom - Object.keys(room.scenes).length;
     for (let i = 0; i < floors; i++) {

@@ -276,6 +276,9 @@ export type Landing = { t: "wait" } | { t: "panel" } | { t: "land"; el: HTMLElem
 const WAIT: Landing = { t: "wait" };
 const PANEL: Landing = { t: "panel" };
 
+/** New scene's page in the Scenes panel, as a route names it and as its header's id. */
+export const NEW_SCENE_PAGE = "new";
+
 /** Panels whose subpages the route turns, each subpage's header id the page as the route names it. */
 const SUBPAGED = new Set(["menu", "characters", "journal"]);
 
@@ -299,7 +302,7 @@ function pageShown(panel: string, page: string): PageShown | null {
     const key = monsterPageKey(page);
     return key === null ? null : { t: "subpage", id: key };
   }
-  if (SUBPAGED.has(panel)) return { t: "subpage", id: page };
+  if (SUBPAGED.has(panel) || (panel === "scenes" && page === NEW_SCENE_PAGE)) return { t: "subpage", id: page };
   if (panel === "scenes" && recordId("scene", page) !== null) return { t: "mark", selector: `[${SEARCH_PAGE_ATTR}="${page}"]`, row: true };
   const view = panel === SOUND_PANEL ? soundView(page) : null;
   // Sound's first page marks the view it shows (SoundPanel.tsx DmSoundFirstPage).
@@ -328,7 +331,7 @@ export function landing(request: Pick<SearchRoute, "panel" | "page" | "anchor">,
     const mark = container.querySelector<HTMLElement>(shown.selector);
     if (!mark) return WAIT;
     if (shown.row) row = mark;
-  } else if (request.page === undefined && request.anchor !== undefined && SUBPAGED.has(request.panel) && view.subpage !== null) return WAIT;
+  } else if (request.page === undefined && request.anchor !== undefined && (SUBPAGED.has(request.panel) || request.panel === "scenes") && view.subpage !== null) return WAIT;
   if (request.anchor !== undefined) {
     const el = container.querySelector<HTMLElement>(searchSelector(request.anchor));
     return el ? { t: "land", el } : WAIT;

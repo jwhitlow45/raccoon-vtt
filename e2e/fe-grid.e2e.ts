@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, openSceneGroup, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * Line up grid's Done (steps `fe10grid-`), on the real server serving the
@@ -146,7 +146,7 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
     await makeMap(file);
     await dm.getByRole("button", { name: "Panels", exact: true }).tap();
     await dm.getByRole("button", { name: "Scenes", exact: true }).tap();
-    await openSceneGroup(dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]'), "New scene");
+    await openNewScene(dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]'));
     await dm.getByRole("radio", { name: "Map image", exact: true }).tap();
     await dm.locator('input[type="file"][accept="image/*"]').first().setInputFiles(file);
     await dm.getByRole("button", { name: "Upload and create" }).tap();

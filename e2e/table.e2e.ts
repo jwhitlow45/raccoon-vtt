@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
-import { ConsoleWatch, dragWorld, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
 import { imageAssetId } from "../shared/imageRef.ts";
 
 /**
@@ -150,7 +150,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     await makeCrypt(file);
     await openPanel(dm, "Scenes");
     // A phone starts New scene folded once the room has a scene (docs/design/design-v1-panel-groups.md 6.2).
-    await openSceneGroup(dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]'), "New scene");
+    await openNewScene(dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]'));
     await dm.getByRole("radio", { name: "Map image", exact: true }).tap();
     await dm.locator('input[type="file"][accept="image/*"]').first().setInputFiles(file);
     await dm.getByRole("button", { name: "Upload and create" }).tap();

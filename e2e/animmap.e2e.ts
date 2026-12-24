@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 
@@ -601,7 +601,7 @@ describe("animated maps", { concurrency: false }, () => {
     const VIDEO_PICK_HELP = AMD_WORDS.pickHelp;
     const known = new Set(Object.keys(dmSocket.state!.scenes));
     const panel = await amd.scenes();
-    const form = await openSceneGroup(panel, "New scene");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
     await form.getByRole("textbox", { name: "Scene name" }).fill("Lagoon");
     await form.getByText(VIDEO_PICK_HELP, { exact: true }).waitFor();
@@ -676,7 +676,7 @@ describe("animated maps", { concurrency: false }, () => {
   test("am-9. a video the DM's device or the server refuses says why in 4.5's words, and leaves nothing behind", async () => {
     const before = (await amd.assets()).length;
     const panel = await amd.scenes();
-    const form = await openSceneGroup(panel, "New scene");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
     const input = form.locator(VIDEO_PICKER).first();
     const puts: string[] = [];
@@ -724,7 +724,7 @@ describe("animated maps", { concurrency: false }, () => {
     assert.deepEqual(top, ["ftyp", "mdat", "moov"], "moov after the media");
     await assert.rejects(checkVideoBytes(mov), (err: { code?: string }) => err.code === "video_hevc", "the server refuses the same bytes as video_hevc");
     const before = (await amd.assets()).length;
-    const form = await openSceneGroup(await amd.scenes(), "New scene");
+    const form = await openNewScene(await amd.scenes());
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
     const puts: string[] = [];
     const watch = (r: { method(): string; url(): string }) => {
@@ -1499,7 +1499,7 @@ describe("animated maps", { concurrency: false }, () => {
     async addAndCheck(label: string, file: string, as: { name: string; mimeType: string }, facts: { turn?: 90 | 180 | 270; mirror?: true; displayWidthPx?: number; container: "mp4" | "webm" }, drawn: [number, number], upright: boolean) {
       const known = new Set(Object.keys(amrSocket.state!.scenes));
       const panel = await amd.scenes(adm);
-      const form = await openSceneGroup(panel, "New scene");
+      const form = await openNewScene(panel);
       await form.getByRole("radio", { name: "Map image", exact: true }).click();
       const sceneName = `Turned ${label}`;
       await form.getByRole("textbox", { name: "Scene name" }).fill(sceneName);
@@ -1648,7 +1648,7 @@ describe("animated maps", { concurrency: false }, () => {
   test("amr-6. a video whose clap crops its picture is refused in 4.4's words, and leaves nothing behind", async () => {
     const before = (await amd.assets()).length;
     const panel = await amd.scenes(adm);
-    const form = await openSceneGroup(panel, "New scene");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
     const allowed = amrConsole.allow;
     amrConsole.allow = [...allowed, /status of 422 .*kind=video&name=cropped\.mp4/];
@@ -1665,7 +1665,7 @@ describe("animated maps", { concurrency: false }, () => {
   });
 
   test("amr-7. an iPhone's Most Compatible MOV, picked as video/quicktime, is stored as an MP4 and shows upright at 360 × 640", async () => {
-    const form = await openSceneGroup(await amd.scenes(adm), "New scene");
+    const form = await openNewScene(await amd.scenes(adm));
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
     const accept = await form.locator(VIDEO_PICKER).first().getAttribute("accept");
     assert.ok(accept?.includes("video/quicktime") && accept.includes(".mov"), `the picker takes a MOV: ${accept}`);

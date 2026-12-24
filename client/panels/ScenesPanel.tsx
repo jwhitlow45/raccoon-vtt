@@ -1,14 +1,20 @@
 import { useCallback, useMemo, useState } from "react";
+import { useStore } from "zustand";
+import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
-import { Group } from "../components/Panel.tsx";
-import type { PanelProps } from "../features/panels.ts";
+import { Add, Line } from "../components/kinds/index.ts";
+import { Loading } from "../components/Loading.tsx";
+import { Help } from "../components/Panel.tsx";
+import { useSwapGuard } from "../components/swapGuard.ts";
+import { roomPasteSlot } from "../features/images/roomPaste.ts";
+import { usePanelHeader, type PanelProps } from "../features/panels.ts";
+import { SCENES_FULL } from "../features/scenes/floorSource.ts";
 import { NewScene } from "../features/scenes/NewScene.tsx";
 import { SceneList } from "../features/scenes/SceneList.tsx";
 import { SceneSettings } from "../features/scenes/SceneSettings.tsx";
-import { useSceneFolds } from "../features/scenes/settingsFolds.ts";
-import { recordId, useRouteRequest } from "../features/search/route.ts";
-import { UvttNewScene } from "../features/uvtt/UvttImport.tsx";
+import { NEW_SCENE_PAGE, recordId, useRouteRequest } from "../features/search/route.ts";
+import { useScoped } from "../state/scope.ts";
 import { useRoomView } from "../state/view.ts";
 
 /**
@@ -17,22 +23,24 @@ import { useRoomView } from "../state/view.ts";
  * Players never load this panel. Their projection holds only the player
  * scene, so there is nothing for them to pick.
  *
- * It is a run of sections and groups (components/Panel.tsx): all scenes,
- * then New scene, a group that folds as the settings' setup groups do,
- * folded on a phone and open from 900 px, and open while the room has no
- * scene (lib/folds.ts SCENES_FOLDS), then the scene on screen's settings.
- * New scene wears no icon, since none of the set reads as a new scene and
- * `plus` read as an Add button, so it keeps the icon's space and its name
- * lines up with the groups under it (docs/design/design-v1-panel-groups.md
- * 6.2). It stays mounted while folded, so a map upload in its form, or a
- * picture a paste hands it, is never cut short.
+ * All scenes come first, with New scene at the end of them, then the
+ * settings of the scene on screen. New scene is a page of its own, so its
+ * form never stands over the settings of a scene that is there already. A
+ * room with no scene opens on it. The form stays mounted while its page is
+ * away, so a map upload in it, or a picture a paste hands it, is never cut
+ * short.
  */
 export default function ScenesPanel(props: PanelProps) {
   const scenes = useRoomView((s) => s.view?.scenes);
   const startId = useRoomView((s) => s.view?.meta.playerSceneId ?? null);
   const shownId = useRoomView((s) => s.sceneId);
   const role = useRoomView((s) => s.you?.role ?? "player");
-  const fold = useSceneFolds();
+  /** Whether New scene's page shows. Null until the room is here, whose scenes decide what the panel opens on. */
+  const [making, setMaking] = useState<boolean | null>(null);
+  if (making === null && scenes && role === "dm") setMaking(Object.keys(scenes).length === 0);
+  usePanelHeader(role === "dm" && making ? { title: "New scene", parent: "Scenes", id: NEW_SCENE_PAGE, onBack: () => setMaking(false), backTo: [NEW_SCENE] } : null);
+  const guard = useSwapGuard(making ? "new" : "scenes");
+  const uploading = useStore(useScoped(roomPasteSlot), (s) => s.busy.scene);
   /*
    * A scene is one row, by its main floor (docs/design/design-v1-floors.md 7.1,
    * D-261107-225): "you are here" and "players here" hold on any floor of
@@ -69,17 +77,44 @@ export default function ScenesPanel(props: PanelProps) {
     const id = recordId("scene", request.page);
     setShownFolder((id !== null ? scenes?.[id]?.folder : undefined) ?? null);
     if (request.anchor?.startsWith("scenes.floor.")) setFloorsAsk((n) => n + 1);
+    // Any other page or control is on the first one.
+    if (request.anchor !== undefined || request.page !== undefined) setMaking(request.page === NEW_SCENE_PAGE);
   });
   if (role !== "dm") return null;
   const current = shownId ? scenes?.[shownId] : undefined;
+  const full = sceneCount >= LIMITS.scenesPerRoom;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <SceneList scenes={list} viewingId={viewingId} playerSceneId={playerSceneId} moveTarget={moveTarget} shownFolder={shownFolder} onShownFolderTap={() => setShownFolder(null)} />
-      <Group label="New scene" reserve="icon" search="scenes.new" {...fold("new")} keep>
-        <NewScene sceneCount={sceneCount} close={props.close} />
-        <UvttNewScene sceneCount={sceneCount} />
-      </Group>
-      {current ? <SceneSettings key={viewingId ?? current.id} scene={current} others={list.filter((s) => s.id !== viewingId)} close={props.close} floorsAsk={floorsAsk} /> : null}
+    <div {...guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+      {making ? null : (
+        <SceneList
+          scenes={list}
+          viewingId={viewingId}
+          playerSceneId={playerSceneId}
+          moveTarget={moveTarget}
+          shownFolder={shownFolder}
+          onShownFolderTap={() => setShownFolder(null)}
+          end={
+            full ? (
+              // It takes the button's place and its anchor, for the search and the next step's notice, which lead there. Only one of the two is ever drawn.
+              <div {...{ "data-search": "scenes.new" }} tabIndex={-1}>
+                <Help>{SCENES_FULL}</Help>
+              </div>
+            ) : (
+              <Line>
+                <Add search="scenes.new" data-opener={NEW_SCENE} onClick={() => setMaking(true)}>
+                  New scene
+                </Add>
+                {uploading ? <Loading small text="Uploading a map…" /> : null}
+              </Line>
+            )
+          }
+        />
+      )}
+      <NewScene shown={making === true} sceneCount={sceneCount} close={props.close} onShow={() => setMaking(true)} onLeave={() => setMaking(false)} />
+      {current && !making ? <SceneSettings key={viewingId ?? current.id} scene={current} others={list.filter((s) => s.id !== viewingId)} close={props.close} floorsAsk={floorsAsk} /> : null}
     </div>
   );
 }
+
+/** New scene's button, where focus goes back to from its page. */
+const NEW_SCENE = "new-scene";

@@ -5,6 +5,7 @@ import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
 import { ErrorText, Field } from "../../components/Field.tsx";
+import { ActFile } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { Help, Note } from "../../components/Panel.tsx";
@@ -105,6 +106,8 @@ export function ImportDialog(props: {
   onClose(): void;
   /** A floor's import ended complete with the dialog open: the Floors group opens the floor's page on its name. */
   onFloor?(floorId: string): void;
+  /** A scene's import ended complete with the dialog open, and the scene is on screen. */
+  onMade?(): void;
 }) {
   const actions = useRoomActions();
   const store = useRoomStore();
@@ -298,6 +301,7 @@ export function ImportDialog(props: {
     }
     if (outcome.checked) ui.notify(text, tone);
     if (floor) props.onFloor?.(id);
+    else props.onMade?.();
     props.onClose();
   };
 
@@ -398,7 +402,9 @@ export function ImportDialog(props: {
             <ErrorText>{step.error}</ErrorText>
             <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
               {step.back && read ? <Button onClick={() => setStep({ k: "summary" })}>Back</Button> : null}
-              <FilePicker label="Choose another file" device={props.device} onFile={pickAnother} />
+              <ActFile accept={uvttAccept(props.device)} onFiles={(files) => pickAnother(files[0]!)}>
+                Choose another file
+              </ActFile>
             </div>
           </>
         ) : null}
@@ -654,47 +660,10 @@ export function Options(props: {
 }
 
 /**
- * A button that opens the file picker. A computer's picker offers only the
- * three extensions. A phone's or an iPad's gets no filter, since iOS greys
- * out files of a type it does not know. With `onFiles` it takes several
- * files, as New scene does for a scene of several floors
- * (docs/design/design-v1-floors.md phase 4, 9.5), and hands over every
- * file picked.
+ * What a file picker offers for a Universal VTT file. A computer's offers
+ * only the three extensions. A phone's or an iPad's gets no filter, since
+ * iOS greys out files of a type it does not know.
  */
-export function FilePicker(props: { label: string; device: Device; disabled?: boolean; onFile(file: File): void; onFiles?(files: File[]): void }) {
-  return (
-    <label
-      style={{
-        position: "relative",
-        display: "inline-grid",
-        placeItems: "center",
-        justifySelf: "start",
-        minHeight: theme.touch,
-        padding: `0 ${theme.space(3)}px`,
-        borderRadius: theme.radius.md,
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        cursor: props.disabled ? "default" : "pointer",
-        ...buttonLook("secondary", { disabled: props.disabled }),
-      }}
-    >
-      {props.label}
-      <input
-        type="file"
-        accept={props.device === "computer" ? EXTENSIONS.join(",") : undefined}
-        aria-label={props.label}
-        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
-        title=""
-        disabled={props.disabled}
-        multiple={props.onFiles !== undefined}
-        style={{ position: "absolute", inset: 0, width: "100%", opacity: 0, cursor: props.disabled ? "default" : "pointer" }}
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? []);
-          e.target.value = "";
-          if (files.length > 1 && props.onFiles) props.onFiles(files);
-          else if (files[0]) props.onFile(files[0]);
-        }}
-      />
-    </label>
-  );
+export function uvttAccept(device: Device): string | undefined {
+  return device === "computer" ? EXTENSIONS.join(",") : undefined;
 }

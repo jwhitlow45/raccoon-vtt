@@ -205,6 +205,8 @@ export function readDrawing(html: string, surface: string, inner: readonly Inner
     if (menuShow) lines.set("menu", [...(lines.get("menu") ?? []), textOf(node)]);
     const wayBack = inside(node, "data-hidden-here") || menuShow;
     const anchor = node.attrs["data-search"];
+    // A copy that only keeps room for a control is nobody's to use (scenes/NewScene.tsx SameRoom).
+    if (inside(node, "data-spare-room")) continue;
     if (controlKind(node) === null) {
       if (anchor !== undefined) anchors.push({ id: anchor, owner: ownerAt(node), within: partsAround(node), wayBack });
       continue;
@@ -598,7 +600,7 @@ export const FIXTURES: readonly Fixture[] = [
     name: "Builder picked",
     roles: ["dm"],
     homes: [{ home: "newScene" }],
-    draw: pressed(NewScene, { sceneCount: 2, close: noop }, (tree) => {
+    draw: pressed(NewScene, { sceneCount: 2, close: noop, shown: true, onShow: noop, onLeave: noop }, (tree) => {
       const kinds = findIn(tree, (p) => p.label === "Kind of scene");
       (kinds?.onChange as ((k: string) => void) | undefined)?.("builder");
     }),
@@ -608,7 +610,7 @@ export const FIXTURES: readonly Fixture[] = [
     name: "Dungeon picked",
     roles: ["dm"],
     homes: [{ home: "newScene" }],
-    draw: pressed(NewScene, { sceneCount: 2, close: noop }, (tree) => {
+    draw: pressed(NewScene, { sceneCount: 2, close: noop, shown: true, onShow: noop, onLeave: noop }, (tree) => {
       const kinds = findIn(tree, (p) => p.label === "Kind of scene");
       (kinds?.onChange as ((k: string) => void) | undefined)?.("dungeon");
     }),

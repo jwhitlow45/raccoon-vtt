@@ -50,6 +50,8 @@ export function SceneList(props: {
   /** A folder open for now, whatever this device keeps, for the search's route to a scene in it (features/search/route.ts). A tap on its header ends that. */
   shownFolder?: string | null;
   onShownFolderTap?(): void;
+  /** What stands at the end of the list: New scene, where the new one will appear. */
+  end?: ReactNode;
 }) {
   const { scenes, viewingId, playerSceneId } = props;
   const actions = useRoomActions();
@@ -262,6 +264,7 @@ export function SceneList(props: {
           </div>
         );
       })}
+      {props.end}
     </Section>
   );
 }

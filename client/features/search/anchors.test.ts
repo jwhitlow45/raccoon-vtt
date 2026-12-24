@@ -253,9 +253,10 @@ describe("each entry's control draws its anchor (design-v1-qol.md 5, What keeps 
   const all = known();
 
   test("Kind of scene draws the anchor of each kind New scene's route picks, on the kind's own radio", () => {
-    const markup = draw(viewOf(fullRoom(), DM), ScenesPanel as never, PANEL);
+    // New scene's page is the panel's first in a room with no scene.
+    const markup = draw(viewOf({ ...fullRoom(), scenes: {} }, DM), ScenesPanel as never, PANEL);
     const kinds = ["Battle mat", "Map image", "Builder", "Dungeon"];
-    newSceneAnchors().forEach((anchor, i) => assert.match(markup, new RegExp(`<input type="radio"[^>]*data-search="${anchor}"[^>]*/>${kinds[i]}</label>`)));
+    newSceneAnchors().forEach((anchor, i) => assert.match(markup, new RegExp(`<input type="radio"[^>]*data-search="${anchor}"[^>]*/>(?:<[^>]+>)*${kinds[i]}<`)));
   });
 
   for (const role of ["dm", "player"] as const) {

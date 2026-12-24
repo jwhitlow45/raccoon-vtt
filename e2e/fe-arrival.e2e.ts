@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -573,8 +573,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
   test("fe10arrival-8. a Universal VTT import ends with the notice", async () => {
     const file = path.join(work, "Small_hall.dd2vtt");
     await writeUvtt(file);
-    await openSceneGroup(await scenesOf(desk), "New scene");
-    await desk.getByLabel("From a Universal VTT file").setInputFiles(file);
+    await (await newSceneFromVtt(await scenesOf(desk))).setInputFiles(file);
     const dialog = desk.getByRole("dialog", { name: "Import a Universal VTT map" });
     await dialog.getByRole("button", { name: "Create scene", exact: true }).click();
     await dialog.waitFor({ state: "detached", timeout: 60_000 });
@@ -584,7 +583,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
   });
 
   test("fe10arrival-9. a Battle mat from New scene ends with the notice", async () => {
-    const form = await openSceneGroup(await openSheet("Scenes"), "New scene");
+    const form = await openNewScene(await openSheet("Scenes"));
     await form.getByRole("radio", { name: "Battle mat", exact: true }).click();
     await form.getByRole("textbox", { name: "Scene name" }).fill("Clearing");
     await form.getByRole("button", { name: "Create", exact: true }).click();
@@ -594,7 +593,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
   });
 
   test("fe10arrival-9b. a scene made while the connection is down opens once it is back, with the notice and no word of a deleted scene", async () => {
-    const form = await openSceneGroup(await openSheet("Scenes"), "New scene");
+    const form = await openNewScene(await openSheet("Scenes"));
     await form.getByRole("radio", { name: "Battle mat", exact: true }).click();
     await form.getByRole("textbox", { name: "Scene name" }).fill("Made offline");
     wire.down = true;

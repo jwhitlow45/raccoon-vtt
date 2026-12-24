@@ -23,7 +23,7 @@ import { theme } from "./theme.ts";
  *    that header.
  * 2. The device's own tap, stored per surface.
  * 3. The start, at the layout width of the page's first read. A start
- *    may read the room, as New scene's does (open with no scene): read as
+ *    may read the room, such as open while it has no scene: read as
  *    the panel opens and held until it closes, and held only once the room's
  *    snapshot is in (D-261102-765, D-261102-767).
  * Storage that cannot be read opens every section, so a setting is never
@@ -236,25 +236,23 @@ export const dmPanelFoldsSlot = foldsSlot(DM_PANEL_FOLDS);
  * order and a new key reads as the start), Light and weather (`light`), Scene sound (`sound`), Fog and vision
  * (`players`, What players see's key, so a device's fold of it carries
  * over), Map and grid (`map`), Walls and movement (`walls`) and Size and
- * view (`scene`), and New scene. All scenes, the scene's name and Export
- * never fold.
+ * view (`scene`). All scenes, the scene's name and Export never fold.
  */
-export const SCENES_SECTIONS = ["light", "sound", "players", "map", "walls", "scene", "new", "floors"] as const;
+export const SCENES_SECTIONS = ["light", "sound", "players", "map", "walls", "scene", "floors"] as const;
 export type ScenesSection = (typeof SCENES_SECTIONS)[number];
 
 /**
  * The key the scene settings' folds have always had, so a device's folds
  * carry over. Light and weather is the one group used in play, so it opens
  * everywhere (D-261102-862). Fog and vision is setup now that Light has
- * left it: in play the DM changes fog with the Fog tool. New scene starts
- * open while the room has no scene to set up.
+ * left it: in play the DM changes fog with the Fog tool.
  */
 export const SCENES_FOLDS: FoldSurface<ScenesSection> = {
   key: "rvtt.sceneSettingsFolds",
   sections: SCENES_SECTIONS,
-  starts: (width, room) => {
+  starts: (width) => {
     const wide = wideAt(width);
-    return { light: true, sound: wide, players: wide, map: wide, walls: wide, scene: wide, new: wide || !room.scenes, floors: wide };
+    return { light: true, sound: wide, players: wide, map: wide, walls: wide, scene: wide, floors: wide };
   },
 };
 export const scenesFoldsSlot = foldsSlot(SCENES_FOLDS);

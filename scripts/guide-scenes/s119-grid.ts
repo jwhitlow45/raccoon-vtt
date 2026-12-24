@@ -18,11 +18,12 @@ export default async (c: any) => {
   await c.harness.pickTool(dm, "Select");
   await c.harness.openSideTab(dm, "Scenes");
   await dm.waitForTimeout(400);
+  await c.harness.openNewScene(dm);
   const choice = dm.getByText("Map image", { exact: true }).nth(0);
   await choice.scrollIntoViewIfNeeded();
   await choice.click();
   await dm.waitForTimeout(400);
-  await dm.getByPlaceholder("Name from the file").fill("Forest clearing");
+  await dm.getByRole("textbox", { name: "Scene name" }).fill("Forest clearing");
   const chooser = dm.waitForEvent("filechooser");
   await dm.getByRole("button", { name: "Choose a map image" }).click();
   await (await chooser).setFiles(`${c.WORK}/forest-clearing.png`);

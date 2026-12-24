@@ -13,7 +13,7 @@ import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -1545,7 +1545,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
         let field: Locator;
         if (who === "dm") {
           await openSideTab(page, "Scenes");
-          const form = await openSceneGroup(page.getByRole("tabpanel", { name: sideTabName("Scenes") }), "New scene");
+          const form = await openNewScene(page.getByRole("tabpanel", { name: sideTabName("Scenes") }));
           await form.getByRole("radio", { name: /^Battle mat/ }).check();
           field = form.getByRole("textbox", { name: "Scene name", exact: true });
         } else {

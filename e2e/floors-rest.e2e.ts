@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
-import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -143,8 +143,7 @@ async function newFight(page: Page): Promise<Locator> {
 
 /** New scene's Universal VTT picker, given `files` at once. */
 async function pickFiles(page: Page, files: string[]): Promise<void> {
-  const group = await openSceneGroup(await panel(page, "Scenes"), "New scene");
-  await group.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(files);
+  await (await newSceneFromVtt(await panel(page, "Scenes"))).setInputFiles(files);
 }
 
 /** Reads a stored zip's entries by its central directory, each entry's bytes as stored. */

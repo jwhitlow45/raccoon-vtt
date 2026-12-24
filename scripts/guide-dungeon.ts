@@ -23,7 +23,7 @@ import path from "node:path";
 import { chromium, type Page } from "playwright-core";
 import sharp from "sharp";
 import { versionChar } from "../client/features/dungeon/seed.ts";
-import { openSideTab, ROOT, sideTabName, startServer, waitFor } from "../e2e/harness.ts";
+import { openSideTab, ROOT, sideTabName, startServer, waitFor, openNewScene } from "../e2e/harness.ts";
 
 const PORT = Number(process.env.GUIDE_PORT ?? 3197);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -70,10 +70,10 @@ try {
 
   await openSideTab(dm, "Scenes");
   const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  const form = panel.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
+  const form = await openNewScene(panel);
   await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByRole("textbox", { name: "Scene name" }).fill("Sunken halls");
-  await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+  await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).click();
 
   const dialog = dm.getByRole("dialog", { name: "Generate a dungeon" });
   const seed = dialog.getByRole("textbox", { name: "Seed", exact: true });

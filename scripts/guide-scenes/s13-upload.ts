@@ -1,6 +1,7 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  await dm.getByPlaceholder("Name from the file").fill("Forest road");
+  await (await c.harness.openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
+  await dm.getByRole("textbox", { name: "Scene name" }).fill("Forest road");
   const chooser = dm.waitForEvent("filechooser");
   await dm.getByRole("button", { name: "Choose a map image" }).click();
   const fc = await chooser;

@@ -6,7 +6,7 @@ import { Dialog } from "../../components/Dialog.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Row } from "../../components/Row.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { dmPanelFoldsSlot, scenesFoldsSlot } from "../../lib/folds.ts";
+import { dmPanelFoldsSlot } from "../../lib/folds.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
@@ -148,8 +148,7 @@ function UsePastedImage(props: { offer: Offer; onClose(): void; onToken(tokenId:
     }
     props.onClose();
     if (id === "scene") {
-      // As Handouts below: New scene opens before the panel does, so a folded New scene shows the Map image form the picture goes to (D-261102-761).
-      scope.get(scenesFoldsSlot).reveal("new");
+      // The panel turns to New scene's page itself as its form takes the picture (scenes/NewScene.tsx).
       ui.openPanel("scenes");
     } else if (id === "handout") {
       /*

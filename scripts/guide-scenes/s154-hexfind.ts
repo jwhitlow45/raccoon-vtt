@@ -10,10 +10,11 @@ export default async (c: any) => {
   if (await panels.count()) await panels.first().click();
   await dm.waitForTimeout(800);
   await c.harness.openSideTab(dm, "Scenes");
-  await panelScroll(dm, "New scene", 8);
+  await c.harness.openNewScene(dm);
+  await panelScroll(dm, "Kind of scene", 8);
   if ((await kind("Map image").getAttribute("aria-checked")) !== "true") await kind("Map image").click();
   await dm.waitForTimeout(300);
-  await dm.getByPlaceholder("Name from the file").fill("Meadow ruins");
+  await dm.getByRole("textbox", { name: "Scene name" }).fill("Meadow ruins");
   const squares = dm.getByRole("radio", { name: "Squares", exact: true }).first();
   const shape = await squares.getAttribute("aria-checked");
   const chooser = dm.waitForEvent("filechooser");

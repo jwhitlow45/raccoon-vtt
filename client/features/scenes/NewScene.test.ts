@@ -14,8 +14,8 @@ import type { Left, NewSceneKind } from "./arrival.ts";
 import { SCENES_FULL } from "./floorSource.ts";
 
 /*
- * The new scene form: a choice in it moves nothing under it, the Dungeon
- * kind opens Generate a dungeon with what the form holds, and every scene
+ * New scene's page: a pick on it moves nothing under it, the Dungeon
+ * way opens Generate a dungeon with what the form holds, and every scene
  * it makes is recorded for the arrival notice.
  */
 
@@ -29,15 +29,15 @@ const { NewScene } = await import("./NewScene.tsx");
 
 type Props = Record<string, unknown>;
 
-/** Every element of a tree a component returned, through element children alone, so a component inside is read by its props. */
+/** Every element of a tree a component returned, through element children and a row of actions' own parts, so a component inside is read by its props. */
 function* elements(node: ReactNode): Generator<ReactElement<Props>> {
   if (Array.isArray(node)) for (const child of node) yield* elements(child);
   if (!isValidElement<Props>(node)) return;
   yield node;
-  yield* elements(node.props.children as ReactNode);
+  for (const part of [node.props.children, node.props.main, node.props.leave]) yield* elements(part as ReactNode);
 }
 
-type Step = (form: Form, props: { sceneCount: number }) => void;
+type Step = (form: Form, props: { sceneCount: number; shown: boolean }) => void;
 
 class Form {
   readonly tree: ReactNode;
@@ -58,12 +58,13 @@ class Form {
     return this.find((p) => p.children === words && typeof p.onClick === "function") as { onClick(): void } | undefined;
   }
   get dialog(): (Props & { onMade(id: string, left?: Left | null): void; onClose(made: boolean): void }) | undefined {
-    return this.find((p) => typeof p.onMade === "function") as never;
+    return this.find((p) => typeof p.onMade === "function" && typeof p.onClose === "function") as never;
   }
 }
 
 const kindOfScene = (p: Props) => p.label === "Kind of scene";
-const pick = (kind: NewSceneKind): Step => (form) => (form.get("Kind of scene", kindOfScene).onChange as (k: NewSceneKind) => void)(kind);
+type Way = NewSceneKind | "vtt";
+const pick = (way: Way): Step => (form) => (form.get("Kind of scene", kindOfScene).onChange as (k: Way) => void)(way);
 const grid = (shape: ShapeChoice): Step => (form) => (form.get("Grid", (p) => p.name === "Grid").onChange as (s: ShapeChoice) => void)(shape);
 const press = (words: string): Step => (form) => {
   const button = form.button(words);
@@ -78,7 +79,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
   const did: string[] = [];
   const sent: ClientOp[] = [];
   const told: (OnRemint | undefined)[] = [];
-  const props = { sceneCount: Object.keys(view.scenes).length, close: () => void did.push("closed") };
+  const props = { sceneCount: Object.keys(view.scenes).length, close: () => void did.push("closed"), shown: true, onShow: () => void did.push("page"), onLeave: () => void did.push("left") };
   const store = createStore(() => ({ view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
   let ids = 0;
   const around = (child: ReactElement) =>
@@ -108,68 +109,100 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
 const SHAPES: readonly ShapeChoice[] = ["squares", "hexRows", "hexColumns"];
 const KINDS: readonly NewSceneKind[] = ["mat", "map", "builder", "dungeon"];
 
-/** The words drawn, unseen ones too, with each tag a break, in no order: the same words in the same boxes take the same room. */
-const words = (html: string) =>
-  html
-    .replaceAll(/<[^>]*>/g, "|")
-    .split("|")
-    .filter((w) => w !== "")
-    .sort();
+/** The words in the place of what a way needs, which stands before the Name: shown or unseen, in no order, once each. */
+const held = (html: string) => {
+  const place = html.slice(0, html.indexOf(">Name<"));
+  const from = place.lastIndexOf('<div style="display:grid;grid-template-columns:minmax(0, 1fr)"><div style="grid-area:1 / 1');
+  assert.ok(from >= 0, "the place that keeps its room");
+  return [...new Set(place.slice(from).replaceAll(/<[^>]*>/g, "|").split("|").filter((w) => w !== ""))].sort();
+};
 
-describe("a choice in the new scene form moves nothing under it", () => {
-  test("each kind draws the same lines on squares and on hexes, but for the size's own label", () => {
-    for (const kind of KINDS) {
-      const drawn = SHAPES.map((shape) => words(newScene([pick(kind), grid(shape)]).html()).map((w) => (w === "Size in 5 ft steps" ? "Squares" : w)));
-      assert.deepEqual(drawn[1], drawn[0], `${kind} on hex rows`);
-      assert.deepEqual(drawn[2], drawn[0], `${kind} on hex columns`);
+describe("a pick on New scene's page moves nothing under it", () => {
+  test("what a way needs keeps the room of every way's on every grid, so Name, Grid, Players see and the foot stay put", () => {
+    const drawn = KINDS.flatMap((way) => SHAPES.map((shape) => ({ way, shape, words: held(newScene([pick(way), grid(shape)]).html()) })));
+    const all = drawn[0]!.words;
+    for (const line of ["Size in squares", "Size in 5 ft steps", "Color", "Choose a map image", "Paste an image", "Without a name, the scene takes the file's."]) assert.ok(all.includes(line), line);
+    for (const { way, shape, words } of drawn) {
+      // The two builder ways start at another size, which one line says in other numbers.
+      const same = (list: readonly string[]) => list.map((w) => w.replaceAll(/\d+/g, "0")).sort();
+      assert.deepEqual(same(words), same(all), `${way} on ${shape}`);
     }
   });
 
-  test("the grid's own words show, and the other two lie unseen in the same place", () => {
+  test("only what shows can be reached: every unseen wording is inert and hidden from a screen reader", () => {
+    const html = newScene([pick("mat")]).html();
+    const unseen = [...html.matchAll(/<div data-spare-room=""([^>]*)>/g)].map((m) => m[1]!);
+    assert.ok(unseen.length >= 3);
+    for (const attributes of unseen) assert.match(attributes, /aria-hidden="true" inert=""[^>]*visibility:hidden/);
+  });
+
+  test("the size says what it holds on the grid picked, and a size of one square says so", () => {
     const shown = { squares: "Holds 30 squares across and 20 down.", hexRows: "Holds 30 hexes across and 22 rows down.", hexColumns: "Holds 34 columns across and 20 hexes down." };
-    for (const shape of SHAPES) {
-      const html = newScene([pick("mat"), grid(shape)]).html();
-      const unseen = [...html.matchAll(/<div aria-hidden="true" style="grid-area:1 \/ 1;min-width:0;visibility:hidden"><p[^>]*>([^<]*)<\/p><\/div>/g)].map((m) => m[1]);
-      assert.deepEqual(unseen, SHAPES.filter((s) => s !== shape).map((s) => shown[s]));
-      assert.match(html, new RegExp(`<div style="display:grid"><p style="[^"]*grid-area:1 / 1[^"]*">${shown[shape].replace(".", "\\.")}</p><div aria-hidden`));
+    const seen = (html: string) => html.slice(0, html.indexOf('aria-hidden="true" inert'));
+    for (const shape of SHAPES) assert.ok(seen(newScene([pick("mat"), grid(shape)]).html()).includes(shown[shape]), shape);
+    const one: Step = (form) => (form.get("Squares across", (p) => p.label === "Squares across").onChange as (n: number) => void)(1);
+    assert.match(newScene([pick("mat"), one]).html(), />Holds 1 square across and 20 down\.</);
+  });
+
+  test("what only one way has to say stands under Players see", () => {
+    for (const [way, line] of [["map", "Starter maps are drawn on squares."], ["builder", "On hexes the builder draws wall lines"], ["dungeon", "On hexes the builder draws wall lines"]] as const) {
+      const html = newScene([pick(way)]).html();
+      assert.ok(html.indexOf("Players see") < html.indexOf(line), way);
     }
+    assert.doesNotMatch(newScene([pick("mat")]).html(), /On hexes the builder|Starter maps/);
   });
 
   test("a map file's help is laid once for both hex grids, which it words alike", () => {
     for (const shape of SHAPES) {
-      const html = newScene([pick("map"), grid(shape)]).html();
-      const wordings = html.split("sets the scale for ").slice(1).map((part) => part.slice(0, part.indexOf(".")));
+      const wordings = newScene([pick("map"), grid(shape)]).html().split("sets the scale for ").slice(1).map((part) => part.slice(0, part.indexOf(".")));
       const squares = "30 by 20 squares";
       const hexes = "30 hexes across and 20 down";
       assert.deepEqual(wordings, shape === "squares" ? [squares, hexes] : [hexes, squares], shape);
     }
   });
+});
 
-  test("a size of one square says so", () => {
-    const one: Step = (form) => {
-      (form.get("Squares across", (p) => p.label === "Squares across").onChange as (n: number) => void)(1);
-    };
-    assert.match(newScene([pick("mat"), one]).html(), />Holds 1 square across and 20 down\.</);
+describe("the ways", () => {
+  const value = (form: Form) => form.get("Kind of scene", kindOfScene).value;
+  const seen: Step = (form) => (form.get("Players see", (p) => p.wallless !== undefined).onChange as (v: string) => void)("explore");
+
+  test("a battle mat is ready as the page opens, so a new one takes Create alone", () => {
+    const { form, sent } = newScene([press("Create")]);
+    assert.equal(value(form), "mat");
+    assert.equal(sent.length, 1);
   });
 
-  test("the Grid row says on every grid what a kind leaves out on hexes", () => {
-    const help = (kind: NewSceneKind) => newScene([pick(kind)]).form.get("Grid", (p) => p.name === "Grid").help;
-    assert.equal(help("mat"), undefined);
-    assert.equal(help("map"), "Starter maps are drawn on squares.");
-    assert.match(String(help("builder")), /^On hexes the builder draws wall lines/);
-    assert.equal(help("dungeon"), help("builder"));
+  test("the name, Players see and the grid survive a change of the way, a Universal VTT file's too", () => {
+    const { form } = newScene([typeName("Crypt"), seen, grid("hexRows"), pick("map"), pick("vtt"), pick("builder")]);
+    assert.equal(form.get("Scene name", (p) => p["aria-label"] === "Scene name").value, "Crypt");
+    assert.equal(form.get("Players see", (p) => p.wallless !== undefined).value, "explore");
+    assert.equal(form.get("Grid", (p) => p.name === "Grid").value, "hexRows");
+  });
+
+  test("a Universal VTT file has its picker and Cancel alone, and no field that the file brings itself", () => {
+    const { form } = newScene([pick("vtt")]);
+    assert.equal(form.find((p) => p["aria-label"] === "Scene name"), undefined);
+    assert.equal(form.find((p) => p.name === "Grid"), undefined);
+    assert.equal(form.button("Create"), undefined);
+    assert.ok(form.button("Cancel"));
+    assert.match(newScene([pick("vtt")]).html(), /Choose files/);
+  });
+
+  test("Cancel clears the form and leaves", () => {
+    const run = newScene([pick("builder"), typeName("Crypt"), grid("hexRows"), press("Cancel")]);
+    assert.deepEqual([run.did, run.sent], [["left"], []]);
+    assert.deepEqual([value(run.form), run.form.get("Scene name", (p) => p["aria-label"] === "Scene name").value, run.form.get("Grid", (p) => p.name === "Grid").value], ["mat", "", "squares"]);
   });
 });
 
-describe("the Dungeon kind", () => {
+describe("the Dungeon way", () => {
   test("holds a name, Players see and Grid, and Generate a dungeon opens the dialog with them, on Custom at 40 by 30", () => {
     const start = newScene([pick("dungeon")]);
     assert.equal(start.form.find((p) => p.label === "Squares across"), undefined, "the size is the dialog's");
     assert.equal(start.form.button("Create"), undefined);
-    assert.equal(start.form.get("Scene name", (p) => p["aria-label"] === "Scene name").placeholder, "Dungeon");
     for (const shape of SHAPES) {
       const seen: Step = (form) => (form.get("Players see", (p) => p.wallless === false).onChange as (v: string) => void)("explore");
-      const { dialog } = newScene([pick("dungeon"), typeName("Crypt"), seen, grid(shape), press("Generate a dungeon")]).form;
+      const { dialog } = newScene([pick("dungeon"), typeName("Crypt"), seen, grid(shape), press("Generate a dungeon…")]).form;
       assert.ok(dialog);
       assert.deepEqual([dialog.name, dialog.form, dialog.grid, dialog.intent], ["Crypt", { w: 40, h: 30 }, shape, { value: "explore" }]);
     }
@@ -189,32 +222,32 @@ describe("the Dungeon kind", () => {
   test("Builder's form no longer generates", () => {
     const { form } = newScene([pick("builder")]);
     assert.ok(form.button("Create"));
-    assert.equal(form.button("Generate a dungeon"), undefined);
+    assert.equal(form.button("Generate a dungeon…"), undefined);
   });
 
   test("a finished dungeon is recorded, shown with the builder in hand, and the form starts over", () => {
-    const done = newScene([pick("dungeon"), press("Generate a dungeon"), (form) => form.dialog!.onMade("d1")]);
-    assert.deepEqual(done.did, ["shows d1", "tool build", "closed"]);
+    const done = newScene([pick("dungeon"), press("Generate a dungeon…"), (form) => form.dialog!.onMade("d1")]);
+    assert.deepEqual(done.did, ["shows d1", "left", "tool build", "closed"]);
     assert.equal(done.made(), "d1");
     assert.equal(done.form.dialog, undefined);
-    assert.equal(done.form.get("Kind of scene", kindOfScene).value, null);
+    assert.equal(done.form.get("Kind of scene", kindOfScene).value, "mat");
   });
 
   test("a finished dungeon keeps the companions its dialog read before the scene opened", () => {
     const left: Left = { on: "Battle mat", names: [{ character: "Thistle", companion: "Wolf" }] };
-    assert.deepEqual(newScene([pick("dungeon"), press("Generate a dungeon"), (form) => form.dialog!.onMade("d1", left)]).left(), left);
+    assert.deepEqual(newScene([pick("dungeon"), press("Generate a dungeon…"), (form) => form.dialog!.onMade("d1", left)]).left(), left);
   });
 
   test("the dialog stays while its own Make takes the room's last scene, and still shows the dungeon", () => {
     const make: Step = (form, props) => {
       props.sceneCount = LIMITS.scenesPerRoom;
-      press("Generate a dungeon")(form, props);
+      press("Generate a dungeon…")(form, props);
     };
     const { form } = newScene([pick("dungeon"), make]);
     assert.ok(form.dialog, "the dialog waits for its answers");
     assert.equal(form.find(kindOfScene), undefined);
     assert.ok(form.find((p) => p.children === SCENES_FULL), "the form gives way to why");
-    assert.deepEqual(newScene([pick("dungeon"), make, (f) => f.dialog!.onMade("d1")]).did, ["shows d1", "tool build", "closed"]);
+    assert.deepEqual(newScene([pick("dungeon"), make, (f) => f.dialog!.onMade("d1")]).did, ["shows d1", "left", "tool build", "closed"]);
   });
 
   describe("with its part hidden on this device", () => {
@@ -226,11 +259,12 @@ describe("the Dungeon kind", () => {
 
     beforeEach(() => void Object.assign(globalThis, { localStorage: { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) } }));
 
-    test("the kind goes, and a form left on it, with Map builder's hiding too", () => {
-      const kinds = (form: Form) => (form.get("Kind of scene", kindOfScene).options as { value: string }[]).map((o) => o.value);
-      for (const [part, left] of [["dungeon", ["mat", "map", "builder"]], ["builder", ["mat", "map"]]] as const) {
+    test("the way goes, and a form left on it waits for another pick, with Map builder's hiding too", () => {
+      const kinds = (form: Form) => (form.get("Kind of scene", kindOfScene).choices as { value: string }[]).map((o) => o.value);
+      for (const [part, left] of [["dungeon", ["mat", "map", "builder", "vtt"]], ["builder", ["mat", "map", "vtt"]]] as const) {
         const { form } = newScene([pick("dungeon"), (f, props) => (setModuleShown(part, "dm", false), pick("dungeon")(f, props))]);
         assert.deepEqual(kinds(form), left);
+        assert.equal(form.get("Kind of scene", kindOfScene).value, null);
         assert.equal(form.find((p) => p["aria-label"] === "Scene name"), undefined);
         setModuleShown(part, "dm", true);
       }
@@ -248,9 +282,9 @@ describe("the Dungeon kind", () => {
           setModuleShown(part, "dm", true);
           pick("dungeon")(form, props);
         };
-        assert.equal(newScene([pick("dungeon"), press("Generate a dungeon"), hide]).form.dialog, undefined, part);
+        assert.equal(newScene([pick("dungeon"), press("Generate a dungeon…"), hide]).form.dialog, undefined, part);
         setModuleShown(part, "dm", true);
-        assert.equal(newScene([pick("dungeon"), press("Generate a dungeon"), hide, show]).form.dialog, undefined, `${part} shown again`);
+        assert.equal(newScene([pick("dungeon"), press("Generate a dungeon…"), hide, show]).form.dialog, undefined, `${part} shown again`);
       }
     });
   });
@@ -258,7 +292,7 @@ describe("the Dungeon kind", () => {
 
 describe("every scene the form makes", () => {
   test("is shown once and recorded, a battle mat and a builder scene on the grid picked", () => {
-    for (const [kind, tool] of [["mat", []], ["builder", ["tool build", "closed"]]] as const) {
+    for (const [kind, tool] of [["mat", ["left"]], ["builder", ["left", "tool build", "closed"]]] as const) {
       const run = newScene([pick(kind), grid("hexRows"), press("Create")]);
       const op = run.sent[0] as Extract<ClientOp, { t: "scene.create" }>;
       assert.deepEqual([run.sent.length, op.t, op.scene.gridShape], [1, "scene.create", "hexRows"], kind);

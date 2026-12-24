@@ -72,7 +72,7 @@ type PairSection = "start" | "play";
 
 /*
  * Two sections for the store's own rules, which every surface shares: a
- * `start` that reads the room as New scene's does, open while the room has
+ * `start` that reads the room, open while the room has
  * no scene, and a `play` section open everywhere. Ambiance's surface, which
  * these tests used, went with its panel (docs/design/design-v1-sound-layout.md
  * 3.3).
@@ -91,16 +91,14 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
     assert.deepEqual(DM_PANEL_FOLDS.starts(900, CLOCK), { handouts: true, screens: true, check: true, link: true, display: true });
   });
 
-  test("Scenes (scenes-reorg 3): Light and weather open everywhere, Scene sound, Fog and vision and the setup groups by the width, New scene too and open while the room has no scene", () => {
+  test("Scenes (scenes-reorg 3): Light and weather open everywhere, Scene sound, Fog and vision and the setup groups by the width", () => {
     for (const width of [320, 390, 899]) {
-      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: false, players: false, map: false, walls: false, scene: false, new: false, floors: false }, `${width}`);
+      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: false, players: false, map: false, walls: false, scene: false, floors: false }, `${width}`);
     }
     for (const width of [900, 1440]) {
-      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: true, players: true, map: true, walls: true, scene: true, new: true, floors: true }, `${width}`);
+      assert.deepEqual(SCENES_FOLDS.starts(width, CLOCK), { light: true, sound: true, players: true, map: true, walls: true, scene: true, floors: true }, `${width}`);
     }
-    assert.equal(SCENES_FOLDS.starts(390, NO_SCENE).new, true);
-    assert.equal(SCENES_FOLDS.starts(390, NO_SCENE).map, false, "only New scene reads the room");
-    assert.equal(SCENES_FOLDS.starts(390, NO_SCENE).light, true);
+    assert.deepEqual(SCENES_FOLDS.starts(390, NO_SCENE), SCENES_FOLDS.starts(390, SCENES), "a room with no scene starts them alike");
   });
 
   test("This device: every section is setup, folded at 899 and open at 900", () => {
@@ -134,7 +132,7 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
       [SOUND_FOLDS.key, DM_PANEL_FOLDS.key, SCENES_FOLDS.key, THIS_DEVICE_FOLDS.key],
       ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.sceneSettingsFolds", "rvtt.thisDeviceFolds"],
     );
-    assert.deepEqual(SCENES_SECTIONS, ["light", "sound", "players", "map", "walls", "scene", "new", "floors"]);
+    assert.deepEqual(SCENES_SECTIONS, ["light", "sound", "players", "map", "walls", "scene", "floors"]);
     const exported = Object.keys(await import("./folds.ts"));
     assert.deepEqual(
       exported.filter((name) => /ambiance/i.test(name)),
@@ -287,13 +285,12 @@ describe("what a device remembers (6.1)", () => {
     assert.equal(now.sound, false, "Scene sound is setup");
   });
 
-  test("a scene tap keeps the scene settings' stored values beside New scene's", () => {
-    const s = storage({ [SCENES_FOLDS.key]: JSON.stringify({ map: true, walls: false }) });
+  test("a scene tap keeps the scene settings' stored values, and drops the one New scene had as a fold", () => {
+    const s = storage({ [SCENES_FOLDS.key]: JSON.stringify({ map: true, walls: false, new: true }) });
     const folds = createFolds(SCENES_FOLDS, s);
-    folds.tap("new", false);
     folds.tap("light", false);
     folds.tap("sound", true);
-    assert.deepEqual(s.json(SCENES_FOLDS.key), { light: false, sound: true, map: true, walls: false, new: false });
+    assert.deepEqual(s.json(SCENES_FOLDS.key), { light: false, sound: true, map: true, walls: false });
   });
 });
 
@@ -367,66 +364,66 @@ describe("reveals (6.1)", () => {
 });
 
 describe("starts that read the room (6.1, D-261102-765, D-261102-767)", () => {
-  test("the room's last scene deleted on another device while Scenes is open opens nothing until it closes", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
+  test("the room's last scene deleted on another device while the panel is open opens nothing until it closes", () => {
+    const folds = createFolds(PAIR, storage());
     folds.follow(true, SCENES);
     folds.follow(true, NO_SCENE);
-    assert.equal(folds.get(390, NO_SCENE).new, false);
+    assert.equal(folds.get(390, NO_SCENE).start, false);
     folds.follow(false, NO_SCENE);
     folds.follow(true, NO_SCENE);
-    assert.equal(folds.get(390, NO_SCENE).new, true);
+    assert.equal(folds.get(390, NO_SCENE).start, true);
   });
 
-  test("the hold lives in the store, so a remount across 900 px, which reads it anew at another width, keeps New scene open", () => {
+  test("the hold lives in the store, so a remount across 900 px, which reads it anew at another width, keeps it open", () => {
     const scope = new RoomScope();
-    const store = scope.get(scenesFoldsSlot);
+    const store = scope.get(pairFoldsSlot);
     store.follow(true, NO_SCENE);
-    assert.equal(store.get(390, NO_SCENE).new, true);
+    assert.equal(store.get(390, NO_SCENE).start, true);
     store.follow(true, SCENES);
-    assert.equal(scope.get(scenesFoldsSlot).get(1440, SCENES).new, true, "the other tree reads the same store");
+    assert.equal(scope.get(pairFoldsSlot).get(1440, SCENES).start, true, "the other tree reads the same store");
   });
 
-  test("a panel open as the page loads follows the room live until the snapshot, then holds: scenes in the snapshot fold New scene", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
+  test("a panel open as the page loads follows the room live until the snapshot, then holds: scenes in the snapshot fold the start", () => {
+    const folds = createFolds(PAIR, storage());
     folds.follow(true, null);
-    assert.equal(folds.get(390, NO_SCENE).new, true, "before the snapshot, the start read live");
+    assert.equal(folds.get(390, NO_SCENE).start, true, "before the snapshot, the start read live");
     folds.follow(true, SCENES);
-    assert.equal(folds.get(390, SCENES).new, false, "the snapshot's scenes fold it");
+    assert.equal(folds.get(390, SCENES).start, false, "the snapshot's scenes fold it");
     folds.follow(true, NO_SCENE);
-    assert.equal(folds.get(390, NO_SCENE).new, false, "held from the snapshot on");
+    assert.equal(folds.get(390, NO_SCENE).start, false, "held from the snapshot on");
   });
 
-  test("Scenes open on a phone as the page loads, the room has scenes: New scene folded", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
+  test("a panel open as the page loads in a room with scenes: the start folded", () => {
+    const folds = createFolds(PAIR, storage());
     folds.follow(true, null);
     folds.follow(true, CLOCK);
-    assert.equal(folds.get(390, CLOCK).new, false);
+    assert.equal(folds.get(390, CLOCK).start, false);
   });
 
-  test("a room with no scene: New scene open, and still open once the first scene is made until Scenes closes", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
+  test("a room with no scene: the start open, and still open once the first scene is made until the panel closes", () => {
+    const folds = createFolds(PAIR, storage());
     folds.follow(true, NO_SCENE);
-    assert.equal(folds.get(390, NO_SCENE).new, true);
+    assert.equal(folds.get(390, NO_SCENE).start, true);
     folds.follow(true, CLOCK);
-    assert.equal(folds.get(390, CLOCK).new, true);
+    assert.equal(folds.get(390, CLOCK).start, true);
     folds.follow(false, CLOCK);
     folds.follow(true, CLOCK);
-    assert.equal(folds.get(390, CLOCK).new, false);
+    assert.equal(folds.get(390, CLOCK).start, false);
   });
 
-  test("a room with no scene, New scene folded by hand, Scenes closed and reopened: still folded", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
+  test("a room with no scene, the start folded by hand, the panel closed and reopened: still folded", () => {
+    const folds = createFolds(PAIR, storage());
     folds.follow(true, NO_SCENE);
-    folds.tap("new", false);
+    folds.tap("start", false);
     folds.follow(false, NO_SCENE);
     folds.follow(true, NO_SCENE);
-    assert.equal(folds.get(390, NO_SCENE).new, false);
+    assert.equal(folds.get(390, NO_SCENE).start, false);
   });
 
   test("with the panel closed, a start reads the room live", () => {
-    const folds = createFolds(SCENES_FOLDS, storage());
-    assert.equal(folds.get(390, NO_SCENE).new, true);
-    assert.equal(folds.get(390, SCENES).new, false);
+    const folds = createFolds(PAIR, storage());
+    assert.equal(folds.get(390, NO_SCENE).start, true);
+    assert.equal(folds.get(390, SCENES).start, false);
   });
 });
 

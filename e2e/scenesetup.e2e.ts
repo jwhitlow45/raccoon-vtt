@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
-import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pickOption, pickTool, reopenRoom, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pickOption, pickTool, reopenRoom, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { historyOf, playControl, setupHistory } from "./helpers/undoScope.ts";
@@ -239,7 +239,7 @@ async function view(sceneId: string, page: Page = dm): Promise<void> {
 async function newScene(kind: "Battle mat" | "Map image", name: string, opts: { see?: string; file?: string; shot?: string } = {}): Promise<Scene> {
   const known = new Set(scenes(dmSocket.state).map((s) => s.id));
   const panel = await scenesPanel(dm);
-  const form = await openSceneGroup(panel, "New scene");
+  const form = await openNewScene(panel);
   await form.getByRole("radio", { name: kind, exact: true }).click();
   await form.getByRole("textbox", { name: "Scene name" }).fill(name);
   if (opts.see) await playersSee(form).getByRole("radio", { name: opts.see, exact: true }).check();
@@ -310,7 +310,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     assert.deepEqual(seeOf(run.matId), { fog: false, vision: false, light: "bright", perPlayer: false });
 
     // A new mat starts on the room's Explore.
-    const form = await openSceneGroup(panel, "New scene");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Battle mat", exact: true }).click();
     assert.equal(await checked(playersSee(form)), "explore");
     assert.equal(await form.getByText(STEPS_DOWN).count(), 0, "a mat steps nothing down");
@@ -322,7 +322,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
 
     // A new map image starts on Reveal by hand, whose card says why. Explore's warns, and Like Arena's, which copies Explore. A pick changes no words and moves nothing.
     panel = await scenesPanel(dm);
-    const mapForm = await openSceneGroup(panel, "New scene");
+    const mapForm = await openNewScene(panel);
     await mapForm.getByRole("radio", { name: "Map image", exact: true }).click();
     const group = playersSee(mapForm);
     assert.equal(await checked(group), "reveal");
@@ -457,7 +457,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await waitFor("Crypt in the DM's state", () => sceneOf(run.cryptId));
     await view(run.cryptId);
     const panel = await scenesPanel(dm);
-    const form = await openSceneGroup(panel, "New scene");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Map image", exact: true }).click();
     // Crypt is on Explore, and a new map image has no walls.
     assert.equal(await cardHelp(playersSee(form), "Like Crypt"), `Explore, Dark, Per player, players' moves not blocked. ${WALLLESS}`);
@@ -474,7 +474,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     // A Universal VTT import: Players see in place of Start under fog, on the room's Explore, and Like brings Crypt's light.
     await view(run.cryptId);
     const uvttPanel = await scenesPanel(dm);
-    await uvttPanel.getByLabel("From a Universal VTT file").setInputFiles(await uvttFile());
+    await (await newSceneFromVtt(uvttPanel)).setInputFiles(await uvttFile());
     const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
     const group = playersSee(dialog);
     await group.waitFor({ timeout: 30_000 });
@@ -655,7 +655,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const upload = async (name: string, step: (id: string) => Promise<void>): Promise<Scene> => {
       const id = await source(name);
       await view(id);
-      const form = await openSceneGroup(await scenesPanel(dm), "New scene");
+      const form = await openNewScene(await scenesPanel(dm));
       await form.getByRole("radio", { name: "Map image", exact: true }).click();
       await form.getByRole("textbox", { name: "Scene name" }).fill(`${name} copy`);
       await playersSee(form).getByRole("radio", { name: `Like ${name}`, exact: true }).check();
@@ -677,7 +677,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const starter = async (name: string, step: (id: string) => Promise<void>): Promise<Scene> => {
       const id = await source(name);
       await view(id);
-      const form = await openSceneGroup(await scenesPanel(dm), "New scene");
+      const form = await openNewScene(await scenesPanel(dm));
       await form.getByRole("radio", { name: "Map image", exact: true }).click();
       await playersSee(form).getByRole("radio", { name: `Like ${name}`, exact: true }).check();
       await form.getByRole("button", { name: "From starter packs" }).click();
@@ -701,7 +701,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     const imported = async (name: string, step: (id: string) => Promise<void>): Promise<Scene> => {
       const id = await source(name);
       await view(id);
-      await (await scenesPanel(dm)).getByLabel("From a Universal VTT file").setInputFiles(file);
+      await (await newSceneFromVtt(await scenesPanel(dm))).setInputFiles(file);
       const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
       const group = playersSee(dialog);
       await group.waitFor({ timeout: 30_000 });
@@ -1123,15 +1123,14 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await measure("what-players-see", what);
             await page.keyboard.press("Escape");
             // The new scene form's Players see on a map image, with Like.
-            const form = await openSceneGroup(panel, "New scene");
+            const form = await openNewScene(panel);
             await form.getByRole("radio", { name: "Map image", exact: true }).click();
             await playersSee(form).getByRole("radio", { name: "Explore", exact: true }).check();
             await measure("new-scene-players-see", playersSee(form).locator("xpath=../.."));
-            await form.getByRole("button", { name: "Cancel", exact: true }).click();
             // The Builder kind on squares and on hex rows, and DG-C: the Dungeon kind on both, where DG3 has Generate a dungeon on too.
             await form.getByRole("radio", { name: "Builder", exact: true }).check();
             await form.getByText("Holds 40 squares across and 30 down.", { exact: true }).waitFor();
-            assert.equal(await form.getByRole("button", { name: "Generate a dungeon", exact: true }).count(), 0, `${screen}: Builder makes an empty scene alone`);
+            assert.equal(await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).count(), 0, `${screen}: Builder makes an empty scene alone`);
             await measure("new-scene-builder", form);
             await form.getByRole("radio", { name: "Hex rows", exact: true }).check();
             await form.getByText(/^Holds \d+ hexes across/).filter({ visible: true }).waitFor();
@@ -1139,11 +1138,12 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
             for (const grid of ["Hex rows", "Squares"]) {
               await form.getByRole("radio", { name: grid, exact: true }).check();
-              assert.equal(await form.getByRole("button", { name: "Generate a dungeon", exact: true }).isDisabled(), false, `${screen}: DG3: Generate a dungeon is on on ${grid}`);
+              assert.equal(await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).isDisabled(), false, `${screen}: DG3: Generate a dungeon is on on ${grid}`);
               await measure(`new-scene-dungeon-${grid.toLowerCase().replace(" ", "-")}`, form);
             }
             await form.getByRole("button", { name: "Cancel", exact: true }).click();
             // The copy sheet.
+            await openSceneGroup(panel, "Fog and vision");
             await what.getByRole("button", { name: "Copy to other scenes…" }).click();
             const sheet = page.getByRole("dialog", { name: "Copy Arena's settings to…" });
             await sheet.waitFor();
@@ -1152,7 +1152,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await page.keyboard.press("Escape");
             await sheet.waitFor({ state: "detached" });
             // The Universal VTT dialog's Players see.
-            await (await scenesPanel(page)).getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(uvtt);
+            await (await newSceneFromVtt(await scenesPanel(page))).setInputFiles(uvtt);
             const dialog = page.getByRole("dialog", { name: "Import a Universal VTT map" });
             await playersSee(dialog).waitFor({ timeout: 30_000 });
             await measure("uvtt-players-see", playersSee(dialog).locator("xpath=../.."));

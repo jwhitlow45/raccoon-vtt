@@ -72,7 +72,7 @@ describe("a scene with floors in the Scenes panel", () => {
   test("players here holds for the scene when they start on any of its floors, and Move players stays on the other scene", () => {
     const html = draw(world("r"), "g");
     // The scene's row, by its main floor, though they start on Roof. The Floors group below marks Roof apart.
-    const list = html.slice(0, html.indexOf("New scene"));
+    const list = html.slice(0, html.indexOf(">New scene<"));
     assert.equal((list.match(/>Players here</g) ?? []).length, 1);
     assert.equal((html.match(/aria-label="Move players to Cave"/g) ?? []).length, 1);
     assert.doesNotMatch(html, /aria-label="Move players to Tower"/);
@@ -122,12 +122,30 @@ describe("a room at its limit of scenes", () => {
     state.meta = { ...state.meta, playerSceneId: "s0" };
     return state;
   }
-  const offers = (html: string) => ({ kinds: html.includes('aria-label="Kind of scene"'), vtt: html.includes("From a Universal VTT file"), full: html.includes(SCENES_FULL) });
+  const offers = (html: string) => ({ add: />New scene</.test(html), full: html.includes(SCENES_FULL) });
 
-  test("20 scenes whose floors fill the room take no new one, by New scene or a Universal VTT file, and say why", () => {
+  test("20 scenes whose floors fill the room take no new one, and say why in the button's place", () => {
     const full = draw(rows(LIMITS.scenesPerRoom), "s0");
     assert.equal((full.match(/data-search-page="scene:/g) ?? []).length, 20);
-    assert.deepEqual(offers(full), { kinds: false, vtt: false, full: true });
-    assert.deepEqual(offers(draw(rows(LIMITS.scenesPerRoom - 1), "s0")), { kinds: true, vtt: true, full: false });
+    assert.deepEqual(offers(full), { add: false, full: true });
+    assert.match(full, new RegExp(`<div data-search="scenes\\.new"[^>]*>(?:<[^>]+>)*${SCENES_FULL}`), "where the search goes");
+    assert.deepEqual(offers(draw(rows(LIMITS.scenesPerRoom - 1), "s0")), { add: true, full: false });
+  });
+});
+
+describe("New scene, a page of its own", () => {
+  test("its button stands at the end of the list, and its form is away while the scene on screen has its settings there", () => {
+    const html = draw(world("g"), "g");
+    const at = (part: string) => html.indexOf(part);
+    assert.ok(at('data-search-page="scene:cave"') < at('data-search="scenes.new"') && at('data-search="scenes.new"') < at('data-floors="group"'), "list, New scene, settings");
+    assert.doesNotMatch(html, /Kind of scene/);
+    assert.match(html, /<div hidden=""[^>]*>[\s\S]*?Choose files/, "a Universal VTT file's way stays mounted, since its dialog may be making a scene");
+  });
+
+  test("a room with no scene opens on it, with neither a list nor settings", () => {
+    const empty = { ...world("g"), scenes: {} } as RoomState;
+    const html = draw(empty, "g");
+    assert.match(html, /aria-label="Kind of scene"/);
+    assert.doesNotMatch(html, /All scenes|data-search="scenes\.new"|data-floors/);
   });
 });

@@ -32,7 +32,7 @@ import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { versionChar } from "../client/features/dungeon/seed.ts";
-import { OpSocket, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, startServer, waitFor } from "../e2e/harness.ts";
+import { OpSocket, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, startServer, waitFor, openNewScene } from "../e2e/harness.ts";
 
 const PORT = Number(process.env.GUIDE_PORT ?? 3197);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -141,11 +141,11 @@ async function settled(dialog: Locator): Promise<string> {
 async function openDialog(page: Page, grid: "Squares" | "Hex rows", name: string, seed: string): Promise<Locator> {
   await openSideTab(page, "Scenes");
   const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  const form = panel.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
+  const form = await openNewScene(panel);
   await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: grid, exact: true }).check();
   await form.getByRole("textbox", { name: "Scene name" }).fill(name);
-  await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+  await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Generate a dungeon" });
   await dialog.getByRole("textbox", { name: "Seed", exact: true }).fill(seed);
   await dialog.getByRole("img", { name: /^Preview of the dungeon: / }).waitFor({ timeout: 30_000 });

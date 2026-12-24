@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 import sharp from "sharp";
 import { drawMap } from "../client/features/grid/synthetic.ts";
-import { ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, type Server, leaveNewScene, openNewScene } from "./harness.ts";
 
 /**
  * Pasting images (docs/design/design-v1-paste.md 8.2): the real server serving the
@@ -261,7 +261,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
   test("pa-1. a map pasted into New scene's Map image is picked, named for the time, uploaded once, and its grid found", async () => {
     await openSideTab(dm, "Scenes");
     const scenes = dm.getByRole("tabpanel", { name: "Scenes" });
-    await scenes.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(scenes)).getByRole("radio", { name: "Map image", exact: true }).click();
     assert.equal(await paste(dm, { files: [gridded] }), true, "the paste was not taken");
     const picked = scenes.getByText(PASTED);
     await picked.waitFor();
@@ -277,7 +277,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     });
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await scenes.getByRole("button", { name: "Upload and create" }).click();
-    await scenes.getByRole("button", { name: "Uploading…" }).waitFor();
+    await scenes.getByRole("button", { name: "Uploading" }).waitFor();
     assert.equal(await paste(dm, { files: [await swatch([200, 40, 40], "second.png")] }), true, "a paste during the upload passed to another entry");
     assert.equal(await scenes.getByText("second.png").count(), 0, "a second paste replaced the picked map");
     release();
@@ -539,7 +539,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await pickTool(page, "Select");
     await openSideTab(page, "Scenes");
     const scenes = page.getByRole("tabpanel", { name: "Scenes" });
-    await scenes.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(scenes)).getByRole("radio", { name: "Map image", exact: true }).click();
     await scenes.getByRole("button", { name: "Paste an image" }).first().waitFor();
     await page.waitForTimeout(300);
     assert.equal(await readsOf(page), 0, "read on opening an entry or switching tabs");
@@ -605,7 +605,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
 
     // New scene's Map image, left for Battle mat while its read waits: the answer picks nothing.
     await openSideTab(dm, "Scenes");
-    await scenes.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(scenes)).getByRole("radio", { name: "Map image", exact: true }).click();
     await scenes.getByRole("button", { name: "Paste an image" }).first().click();
     await scenes.getByRole("radio", { name: "Battle mat", exact: true }).click();
     await releaseRead(dm);
@@ -736,16 +736,10 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     assert.deepEqual(await stored(), { handouts: true });
   });
 
-  test("pg-1. with New scene stored folded and Scenes closed, New scene in the offer opens New scene by itself with the picture on Map image, writing no fold", async () => {
-    // The DM folds New scene, as on a computer it starts open, then leaves Scenes for another panel.
+  test("pg-1. with Scenes closed, New scene in the offer opens the New scene page by itself with the picture on Map image", async () => {
     await openSideTab(dm, "Scenes");
     const panel = dm.getByRole("tabpanel", { name: "Scenes" });
-    const fold = panel.getByRole("heading", { name: "New scene", exact: true }).getByRole("button", { name: "New scene", exact: true });
-    if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
-    await waitFor("New scene folded", async () => ((await fold.getAttribute("aria-expanded")) === "false" ? true : null));
-    const stored = () => dm.evaluate(() => JSON.parse(localStorage.getItem("rvtt.sceneSettingsFolds") ?? "null") as { new?: boolean } | null);
-    assert.equal((await stored())?.new, false);
-    const kept = await stored();
+    await leaveNewScene(panel);
     await openSideTab(dm, "DM");
     await pickTool(dm, "Select");
     await blur(dm);
@@ -754,18 +748,15 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     const sheet = dm.getByRole("dialog", { name: "Use the pasted image" });
     await sheet.getByRole("button", { name: "New scene", exact: true }).click();
     await sheet.waitFor({ state: "detached" });
-    // Never opened here: the paste reveals it (docs/design/design-v1-panel-groups.md 6.1, D-261102-761).
     await panel.waitFor();
-    assert.equal(await fold.getAttribute("aria-expanded"), "true", "New scene opened by itself");
-    await panel.getByText(PASTED).waitFor();
-    assert.equal(await panel.getByRole("radio", { name: "Map image", exact: true }).isChecked(), true, "the picture went to Map image");
-    assert.deepEqual(await stored(), kept, "a reveal writes nothing");
+    // The page shows already, so this presses nothing.
+    const page = await openNewScene(panel);
+    await page.getByText(PASTED).waitFor();
+    assert.equal(await page.getByRole("radio", { name: "Map image", exact: true }).isChecked(), true, "the picture went to Map image");
     await shots.take(dm, "pg-1-new-scene-revealed");
-    await panel.getByRole("button", { name: "Cancel", exact: true }).first().click();
-    // Open again for good: the DM's tap ends the reveal, and the next one stores New scene open.
-    await fold.click();
-    if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-    assert.equal((await stored())?.new, true);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.waitFor({ state: "detached" });
+    await panel.getByRole("button", { name: "New scene", exact: true }).waitFor();
   });
 
   test("pa-12. no page errors along the way", () => {

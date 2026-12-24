@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import sharp from "sharp";
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, showCells, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, showCells, Shots, SocketWatch, startServer, tapCell, waitFor, type Server, openNewScene } from "./harness.ts";
 
 /**
  * The Stage 3 smoke run (design section 18): the real server serving the
@@ -205,7 +205,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     const file = path.join(work, MAP.file);
     await makeMap(file);
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
     await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
     await dm.getByRole("button", { name: "Upload and create" }).click();
     const created = await waitFor(

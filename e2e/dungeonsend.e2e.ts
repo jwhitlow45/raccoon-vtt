@@ -9,7 +9,7 @@ import { createInitialState } from "../shared/initial.ts";
 import type { Member, RoomState } from "../shared/model.ts";
 import { clientOpSchema, type Op } from "../shared/protocol.ts";
 import { applyOp } from "../shared/reducer.ts";
-import { ConsoleWatch, openSceneGroup, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * Make's send past the server's burst (dungeon generator phase 2, section
@@ -177,10 +177,10 @@ async function statusText(dialog: Locator): Promise<string> {
 
 /** New scene's Dungeon form, then Generate a dungeon, with the hand plan's preview standing: a new seed asks the worker once its answers are rewritten. */
 async function openHandDialog(name: string): Promise<Locator> {
-  const form = await openSceneGroup(await scenesPanel(dm), "New scene");
+  const form = await openNewScene(await scenesPanel(dm));
   await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByLabel("Scene name").fill(name);
-  await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+  await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).click();
   const dialog = dialogOf(dm);
   await dialog.waitFor();
   await waitFor("the dungeon worker rewritten", () => (dm.workers().length > 0 ? true : null), 30_000);

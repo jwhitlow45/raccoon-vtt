@@ -571,7 +571,7 @@ describe("New scene opened at a kind", () => {
   function routed(scope: RoomScope) {
     const asks: RouteRequest[] = [];
     scope.get(routeSlot).room = { offers: () => true, ask: (r) => asks.push(r) };
-    return () => asks.map(({ panel, section, anchor, press }) => ({ panel, section, anchor, press }));
+    return () => asks.map(({ panel, page, anchor, press }) => ({ panel, page, anchor, press }));
   }
   const items = new Map<string, string>();
   beforeEach(() => {
@@ -583,7 +583,7 @@ describe("New scene opened at a kind", () => {
     Reflect.deleteProperty(globalThis, "localStorage");
   });
 
-  test("presses the kind, only shows it while the form works, and goes to the group in a full room", () => {
+  test("presses the kind, only shows it while the form works, and goes to the line that says why in a full room", () => {
     const d = dm(table());
     const asks = routed(d.scope);
     assert.equal(openNewScene(d.scope, ui, "map"), true);
@@ -594,9 +594,9 @@ describe("New scene opened at a kind", () => {
     });
     openNewScene(d.scope, ui, "map");
     assert.deepEqual(asks(), [
-      { panel: "scenes", section: "new", anchor: "scenes.new.map", press: true },
-      { panel: "scenes", section: "new", anchor: "scenes.new.map", press: undefined },
-      { panel: "scenes", section: "new", anchor: "scenes.new", press: undefined },
+      { panel: "scenes", page: "new", anchor: "scenes.new.map", press: true },
+      { panel: "scenes", page: "new", anchor: "scenes.new.map", press: undefined },
+      { panel: "scenes", page: undefined, anchor: "scenes.new", press: undefined },
     ]);
   });
 

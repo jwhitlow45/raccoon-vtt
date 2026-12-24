@@ -13,7 +13,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { retainedGrid, starterMapScene } from "../client/features/starter/mapScene.ts";
 import { PALETTES } from "../client/lib/theme.ts";
-import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
@@ -249,9 +249,10 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const file = path.join(work, UVTT.file);
     await writeUvtt(file);
     await openSideTab(dm, "Scenes");
+    const picker = await newSceneFromVtt(dm);
     // LP23-B-IMPORT-1: the entry names every exporter the import reads, Arkenforge's outline doors included (FEATURES.md).
     await dm.getByText("A map from Dungeondraft, Dungeon Alchemist, Arkenforge or DungeonFog (.dd2vtt, .uvtt or .df2vtt), with its walls, doors and lights.", { exact: true }).waitFor();
-    await dm.getByLabel("From a Universal VTT file").setInputFiles(file);
+    await picker.setInputFiles(file);
     const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
     await dialog.getByText("11 × 9 squares, 500 × 400 pixels.").waitFor({ timeout: 30_000 });
     await dialog.getByText("27 walls (26 on the grid, 1 free), 1 door, 1 window, 1 light.").waitFor();
@@ -518,7 +519,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const upload = async (file: string) => {
       const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
       await openSideTab(dm, "Scenes");
-      await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+      await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
       await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
       await dm.getByRole("button", { name: "Upload and create" }).click();
       const scene = await waitFor("the new map scene", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 30_000);
@@ -692,7 +693,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await dm.getByRole("button", { name: "Select", exact: true }).click();
     await dm.getByRole("toolbar", { name: "Line up grid options" }).waitFor({ state: "detached" });
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
     await dm.getByRole("button", { name: "From starter packs" }).click();
     const dialog = dm.getByRole("dialog", { name: "Starter maps" });
     await chooseStarterWork(dialog, found, "browse", false);
@@ -756,8 +757,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
   async function makeMat(name: string): Promise<string> {
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("radio", { name: "Battle mat", exact: true }).click();
-    await dm.getByPlaceholder("Battle mat").fill(name);
+    await (await openNewScene(dm)).getByRole("textbox", { name: "Scene name" }).fill(name);
     await dm.getByRole("button", { name: "Create", exact: true }).click();
     const made = await waitFor(`the scene ${name}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.name === name && !known.has(s.id)));
     await waitFor("the DM on it", () => dmSocket.you?.sceneId === made.id || null);
@@ -859,7 +859,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const file = path.join(work, "Lamplit_vault.dd2vtt");
     await writeUvtt(file, { ambient: "ff1a1a24", lights: [{ x: 2.5, y: 2.5 }, { x: 5.5, y: 4.5 }, { x: 7.5, y: 5.5 }, { x: 30, y: 30 }] });
     await openSideTab(dm, "Scenes");
-    await dm.getByLabel("From a Universal VTT file").setInputFiles(file);
+    await (await newSceneFromVtt(dm)).setInputFiles(file);
     const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
     const dark = "This map brings 3 lights. The scene starts dark with party vision on, so they light it for the party.";
     await dialog.getByText(dark, { exact: true }).waitFor({ timeout: 30_000 });
@@ -934,7 +934,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
             await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Scenes/ }).click();
           }
           const panel = onTabs ? page.getByRole("tabpanel", { name: sideTabName("Scenes") }) : page.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]');
-          await panel.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(file);
+          await (await newSceneFromVtt(panel)).setInputFiles(file);
           const dialog = page.getByRole("dialog", { name: "Import a Universal VTT map" });
           const lead = dialog.getByText(/^This map brings 3 lights\./);
           await lead.waitFor({ timeout: 30_000 });
@@ -956,7 +956,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const dark = "This map brings 3 lights. The scene starts dark with party vision on, so they light it for the party.";
     const why = "The map's own lights light it for the party.";
     await openSideTab(dm, "Scenes");
-    await dm.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(file);
+    await (await newSceneFromVtt(dm)).setInputFiles(file);
     const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
     await dialog.getByText(dark, { exact: true }).waitFor({ timeout: 30_000 });
     await dialog.getByText(why, { exact: true }).waitFor();
@@ -1041,7 +1041,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     // A new scene from the field finds its lines. Use default then puts the first guess back, so the scene stands off them.
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
     await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(field);
     await dm.getByRole("button", { name: "Upload and create" }).click();
     const made = await waitFor("the new map scene", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 30_000);
@@ -1128,7 +1128,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
     await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(field);
     await dm.getByRole("button", { name: "Upload and create" }).click();
     const made = await waitFor("the new map scene", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 30_000);
@@ -1384,7 +1384,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const raw = uvttFile({ size: { x: 160, y: 70 }, ppg: 7, image: image.toString("base64"), objects, lights: [{ at: { x: 5, y: 5 }, range: 4 }] });
     writeFileSync(file, JSON.stringify({ ...raw, environment: { baked_lighting: false, ambient_light: "ff202020" } }));
     await openSideTab(dm, "Scenes");
-    await dm.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(file);
+    await (await newSceneFromVtt(dm)).setInputFiles(file);
     const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map", exact: true });
     try {
       await dialog.getByText(/more than a scene holds/).waitFor({ timeout: 30_000 });
@@ -1418,7 +1418,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     try {
       const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
       await openSideTab(dm, "Scenes");
-      await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+      await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
       await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
       await dm.getByRole("button", { name: "Upload and create" }).click();
       const scene = await waitFor("the new map scene", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 60_000);

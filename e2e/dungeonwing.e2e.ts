@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import type { RoomState } from "../shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * Add a wing in the Map builder (docs/design: dungeon generator phase 3,
@@ -834,9 +834,9 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await shots.take(dm, "dgw-11-made");
 
     await openSideTab(dm, "Scenes");
-    const form = await openSceneGroup(dm.getByRole("tabpanel", { name: sideTabName("Scenes") }), "New scene");
+    const form = await openNewScene(dm.getByRole("tabpanel", { name: sideTabName("Scenes") }));
     await form.getByRole("radio", { name: "Dungeon", exact: true }).click();
-    await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+    await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).click();
     const second = await make("the form's dungeon");
     assert.equal(state().scenes[second]?.suggestedView, undefined);
   });

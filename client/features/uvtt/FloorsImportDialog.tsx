@@ -59,7 +59,7 @@ const STATUS = "Each file becomes a floor, the first the lowest.";
 
 const GROW = { flex: "1 1 auto" } as const;
 
-export function FloorsImportDialog(props: { files: readonly File[]; device: Device; onClose(): void }) {
+export function FloorsImportDialog(props: { files: readonly File[]; device: Device; onClose(): void; /** The scene is made and on screen, with the dialog still open. */ onMade?(): void }) {
   const actions = useRoomActions();
   const store = useRoomStore();
   const ui = useRoomUi();
@@ -158,7 +158,9 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
     // The ops' own "Saved. To undo it, open Setup history in the Menu." toast would stand beside this one, which says it too.
     if (outcome.k === "complete" && !outcome.checked) for (const t of store.getState().toasts) if (t.text === SETUP_SAVED) ui.dismissToast(t.id);
     ui.notify(text, tone);
-    if (mounted.current) props.onClose();
+    if (!mounted.current) return;
+    props.onMade?.();
+    props.onClose();
   };
 
   const make = async () => {

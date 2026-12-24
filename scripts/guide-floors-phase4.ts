@@ -28,7 +28,7 @@ import path from "node:path";
 import { chromium, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
-import { dragCells, expandBar, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor } from "../e2e/harness.ts";
+import { dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, newSceneFromVtt } from "../e2e/harness.ts";
 
 const PORT = Number(process.env.GUIDE_PORT ?? 3197);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -356,8 +356,7 @@ try {
     writeFileSync(file, JSON.stringify(raw));
     files.push(file);
   }
-  const group = await openSceneGroup(scenes, "New scene");
-  await group.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(files);
+  await (await newSceneFromVtt(scenes)).setInputFiles(files);
   const dialog = dm.getByRole("dialog", { name: "New scene from 3 files", exact: true });
   await dialog.waitFor();
   await dialog.getByRole("textbox", { name: "Scene name", exact: true }).fill("Crypt");

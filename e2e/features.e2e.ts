@@ -693,7 +693,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await toolbar(dm).getByRole("button", { name: /^Setup tools/ }).click();
       await setup.getByRole("menuitem", { name: "New map image", exact: true }).click();
       const scenes = dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]');
-      await scenes.getByPlaceholder("Name from the file", { exact: true }).waitFor();
+      await scenes.getByText("Without a name, the scene takes the file's.", { exact: true }).waitFor();
       assert.equal(await scenes.getByRole("radio", { name: "Map image", exact: true }).isChecked(), true);
       await scenes.getByRole("button", { name: "Cancel", exact: true }).first().click();
     } finally {

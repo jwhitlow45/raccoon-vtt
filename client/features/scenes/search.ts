@@ -2,6 +2,7 @@ import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { action, inside, section, setting, type Place } from "../search/catalog/write.ts";
 import type { CatalogEntry, SearchContext } from "../search/catalog/types.ts";
+import { NEW_SCENE_PAGE } from "../search/route.ts";
 import { serverSound } from "../sound/engine/store.ts";
 import { lightChoiceOf, lightChoices } from "../vision/settings.ts";
 import { SCENE_GROUP_LABELS } from "./settingsFolds.ts";
@@ -18,7 +19,7 @@ import { SCENE_GROUP_LABELS } from "./settingsFolds.ts";
  */
 
 const SCENES: Place = { panel: "scenes", where: "Scenes", icon: "scenes" };
-const NEW = inside(SCENES, "New scene", "new");
+const NEW: Place = { ...inside(SCENES, "New scene"), page: NEW_SCENE_PAGE };
 const FLOORS = inside(SCENES, SCENE_GROUP_LABELS.floors, "floors");
 const LIGHT = inside(SCENES, SCENE_GROUP_LABELS.light, "light");
 const SOUND = inside(SCENES, SCENE_GROUP_LABELS.sound, "sound");
@@ -43,7 +44,7 @@ const onFloor = (ctx: SearchContext) => viewing(ctx)?.floor !== undefined;
 const hasRoom = (ctx: SearchContext) => Object.keys(ctx.state.view?.scenes ?? {}).length < LIMITS.scenesPerRoom;
 
 export const SCENES_ENTRIES: readonly CatalogEntry[] = [
-  action(at(NEW), "scenes.new", "New scene", { names: ["add a scene", "add a map", "upload a map"], press: false }),
+  action(SCENES, "scenes.new", "New scene", { names: ["add a scene", "add a map", "upload a map"] }),
   // Best bets, or Floors' "Map" and the scene in view's own map come first. Pressing Map image is safe while it uploads: it is the kind picked already. A full room draws no kinds, and New scene says why.
   action(NEW, "scenes.new.map", "New map image", { bets: ["map", "add a map", "add map", "add map image", "map image", "new map", "upload a map"], when: hasRoom }),
   setting(SCENES, "scenes.name", "Scene name", { names: ["rename the scene"], when: shown }),

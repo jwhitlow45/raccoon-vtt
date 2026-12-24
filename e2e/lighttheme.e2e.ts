@@ -11,7 +11,7 @@ import { PALETTES } from "../client/lib/theme.ts";
 import { lightOnly, normal, parseColor, partColors, ratio, sweepContrast, sweepRing, type Sweep } from "./helpers/contrast.ts";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { openGroup } from "./helpers/groups.ts";
-import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * The light theme (docs/design/design-v1-light-theme.md 13): the
@@ -1201,9 +1201,9 @@ async function dungeonDialog(page: Page, at: string, kind: "computer" | "phone",
   try {
     const panel = await openPanel(page, "Scenes");
     // A phone folds New scene once the room has a scene (docs/design/design-v1-panel-groups.md 6.2).
-    const form = await openSceneGroup(panel, "New scene");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
-    await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+    await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Generate a dungeon" });
     const picture = dialog.getByRole("img", { name: /^Preview of the dungeon/ });
     await picture.waitFor({ timeout: 30_000 });

@@ -20,7 +20,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import { SKILLS } from "../shared/rules/skills.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monsters.ts";
 import { trapPreset } from "../shared/srd/traps.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
@@ -1723,14 +1723,12 @@ async function dungeonScreens(sweep: Sweep, page: Page, size: Size, scale: numbe
   try {
     await escapeAll(page);
     const panel = await openPanelOf(page, "Scenes");
-    // Setup, so folded on a phone while the room has scenes (docs/design/design-v1-panel-groups.md 6.2).
-    await openGroup(panel, "New scene");
-    const form = panel.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
+    const form = await openNewScene(panel);
     await form.getByRole("radio", { name: "Builder", exact: true }).check();
     await form.getByRole("button", { name: "Create", exact: true }).scrollIntoViewIfNeeded();
     await sweep.measure(page, "new-scene-builder", form);
     await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
-    const generate = form.getByRole("button", { name: "Generate a dungeon", exact: true });
+    const generate = form.getByRole("button", { name: "Generate a dungeon…", exact: true });
     await generate.scrollIntoViewIfNeeded();
     await sweep.measure(page, "new-scene-dungeon", form);
     await generate.click();
@@ -8828,7 +8826,7 @@ export function panelGroupTests(): void {
     withinSnapshotBudget("pg-b");
   });
 
-  test(`pg-c. Scenes with nothing stored, New scene folded on a phone, and Fog and vision folded with its No walls tag, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
+  test(`pg-c. Scenes with nothing stored, and Fog and vision folded with its No walls tag, dark and light, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     const cave = await caveScene();
     const lines: string[] = [];
@@ -8844,9 +8842,6 @@ export function panelGroupTests(): void {
           const panel = await openDmPanel(page, "Scenes");
           // The DM's own scene is kept over a reload, so the cave is shown once per page kind.
           if (dmSocket.you?.sceneId !== cave) await viewScene(panel, cave);
-          const wide = at.size.width / at.scale >= 900;
-          const fresh = sceneGroupFold(panel, "New scene");
-          if ((await fresh.getAttribute("aria-expanded")) !== String(wide)) sweep.lines.push(`${sweep.at} pg-scenes: New scene starts ${wide ? "folded" : "open"}`);
           // Scenes' groups show their whole summaries, as the DM panel's and This device's do (docs/design/design-v1-polish-pass.md 3.1), so they are held to it too.
           await groups(sweep, page, "pg-scenes-start", panel, panel.locator("[data-panel-group] > div:first-child"));
           const fog = sceneGroupFold(panel, "Fog and vision");
@@ -9185,9 +9180,9 @@ export function sceneSettingsTests(): void {
         const panel = await openDmPanel(page, "Scenes");
         const name = panel.getByRole("textbox", { name: "Scene name" }).last();
         await name.waitFor();
-        // Light and weather opens everywhere, the rest only from 900 px of layout, which 1440 at 130% still is, and New scene too while the room has scenes (docs/design/design-v1-scenes-reorg.md 3).
+        // Light and weather opens everywhere, the rest only from 900 px of layout, which 1440 at 130% still is (docs/design/design-v1-scenes-reorg.md 3).
         const wide = at.size.width / at.scale >= 900;
-        for (const group of ["New scene", ...SCENE_GROUP_NAMES]) {
+        for (const group of SCENE_GROUP_NAMES) {
           const open = (await sceneGroupFold(panel, group).getAttribute("aria-expanded")) === "true";
           if (open !== (group === "Light and weather" || wide)) sweep.lines.push(`${sweep.at} scene-settings: ${group} starts ${open ? "open" : "folded"}`);
         }
@@ -9308,7 +9303,7 @@ export function sceneSettingsTests(): void {
           image: keep.toString("base64"),
         };
         const scenes = await openDmPanel(page, "Scenes");
-        await scenes.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles({ name: "Sunken_keep.dd2vtt", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(uvtt)) });
+        await (await newSceneFromVtt(scenes)).setInputFiles({ name: "Sunken_keep.dd2vtt", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(uvtt)) });
         const importer = page.getByRole("dialog", { name: "Import a Universal VTT map" });
         await importer.getByRole("radiogroup", { name: "Players see", exact: true }).waitFor({ timeout: 30_000 });
         await importer.getByText("Portals that don't block light import as", { exact: true }).waitFor();
@@ -9455,8 +9450,7 @@ function hiddenHomesTests(): void {
           const scenes = await openDmPanel(page, "Scenes");
           const settings = line(scenes, "Show Floors");
           await measureLine("ftc-scene-settings", settings, settings, "the scene settings held no line with Floors hidden");
-          await openGroup(scenes, "New scene");
-          const form = scenes.getByRole("heading", { name: "New scene", exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
+          const form = await openNewScene(scenes);
           await measureLine("ftc-new-scene", line(form, "Show Dungeon generator and Map builder"), form, "New scene held no line with Map builder and Dungeon generator hidden");
           await closeSheets(page);
           await escapeAll(page);

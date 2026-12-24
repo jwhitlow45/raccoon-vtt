@@ -19,7 +19,7 @@ import { HEX_LIMITS, NEW_SCENES_HELP } from "../client/features/grid/words.ts";
 import { fileHexReason } from "../client/features/scenes/floorWords.ts";
 import { calibrationFromHexFind } from "../client/features/grid/calibrate.ts";
 import { drawMap } from "../client/features/grid/synthetic.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragWorld, expandBar, openSceneGroup, openSideTab, sceneGroup, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragWorld, expandBar, openSceneGroup, openSideTab, sceneGroup, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
@@ -1060,7 +1060,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     const panel = await openScenes(dm);
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     const grid = panel.getByRole("radiogroup", { name: "Grid", exact: true });
-    await openSceneGroup(panel, "New scene");
+    await openNewScene(panel);
     await panel.getByRole("radio", { name: "Builder", exact: true }).click();
     assert.equal(await grid.getByRole("radio", { name: "Squares" }).isChecked(), true, "a builder scene starts on squares");
     await grid.getByRole("radio", { name: "Hex rows" }).check();
@@ -1073,11 +1073,10 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await panel.getByText("sets the scale for 30 hexes across and 20 down. Otherwise a grid drawn on the map is looked for, and you check it or line up the hexes next.", { exact: false }).waitFor();
     await panel.getByRole("radio", { name: "Battle mat", exact: true }).click();
     assert.equal(await grid.getByRole("radio", { name: "Hex rows" }).isChecked(), true, "a battle mat starts on the room's hex rows");
-    // The form's and, below it, the hex scene on screen's.
     await panel.getByText("Size in 5 ft steps", { exact: true }).first().waitFor();
     await panel.getByText("Holds 30 hexes across and 22 rows down.", { exact: true }).first().waitFor();
     await shots.take(dm, "hx4-new-scene-hex");
-    await panel.getByPlaceholder("Battle mat").fill("Hex camp");
+    await panel.getByRole("textbox", { name: "Scene name" }).fill("Hex camp");
     await panel.getByRole("button", { name: "Create", exact: true }).click();
     const made = await waitFor("the new mat", () => Object.values(dmSocket.state?.scenes ?? {}).find((sc) => sc?.name === "Hex camp" && !known.has(sc.id)));
     assert.equal(made.gridShape, "hexRows");
@@ -1222,8 +1221,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           off.push(...alignmentLines(await measureAlignment(sceneGroup(panel, "Map and grid")), `a hex scene's Map and grid at ${at}`));
           off.push(...alignmentLines(await measureAlignment(sceneGroup(panel, "Size and view")), `a hex scene's Size and view group at ${at}`));
           await shots.take(page, `hx4-scene-settings-${size.name}-${scale * 100}`);
-          // A phone starts New scene folded once the room has a scene (docs/design/design-v1-panel-groups.md 6.2).
-          await openSceneGroup(panel, "New scene");
+          await openNewScene(panel);
           await panel.getByRole("radio", { name: "Builder", exact: true }).click();
           const grid = panel.getByRole("radiogroup", { name: "Grid", exact: true });
           await grid.getByRole("radio", { name: "Hex rows" }).check();
@@ -1290,7 +1288,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           off.push(...alignmentLines(await measureAlignment(shape.locator("xpath=..")), `Grid shape at ${at}`));
           await shots.take(page, `dp-2a-grid-shape-${size.name}-${scale * 100}`);
 
-          await openSceneGroup(panel, "New scene");
+          await openNewScene(panel);
           const kinds = panel.getByRole("radiogroup", { name: "Kind of scene", exact: true });
           await kinds.scrollIntoViewIfNeeded();
           wrong.push(...(await evenLines(kinds, 4, kindsEach, `Kind of scene at ${at}`)));
@@ -2238,7 +2236,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     const file = await hx9cMap("Hex fen", "rows", 64, 31);
     const panel = await openScenes(dm);
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
-    await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
     assert.equal(await panel.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Squares" }).isChecked(), true, "the form starts on the room's squares");
     await panel.getByText("A name like", { exact: false }).first().waitFor();
     await panel.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
@@ -2448,7 +2446,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await sharp({ create: { width: 858, height: 495, channels: 3, background: "#546843" } }).png().toFile(second);
     await pickTool(dm, "Select");
     const panel = await openScenes(dm);
-    await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
     await panel.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: "Hex rows", exact: true }).check();
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await panel.getByRole("button", { name: "Choose a map image" }).setInputFiles(first);
@@ -2477,7 +2475,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await sharp({ create: { width: 1400, height: 980, channels: 3, background: "#436855" } }).png().toFile(second);
     await pickTool(dm, "Select");
     const panel = await openScenes(dm);
-    await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await panel.getByRole("button", { name: "Choose a map image" }).setInputFiles(first);
     await panel.getByRole("button", { name: "Upload and create" }).click();

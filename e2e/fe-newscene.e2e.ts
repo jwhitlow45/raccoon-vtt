@@ -6,18 +6,21 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState, Scene } from "#shared/model.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
- * The New scene form (steps `fe10new-`), on the real server serving the
+ * New scene's page (steps `fe10new-`), on the real server serving the
  * production build, for a DM in a new room, which starts new scenes on
  * Explore:
  *
  * - 1: at 1440 x 900, 390 x 844 and 320 x 568, at 100%, 130% and 200%, every
  *   Players see card and every Grid choice of each of the four kinds leaves
- *   every control of the form where it was, Create included. "Dungeon" stays
- *   in one piece in Kind of scene, and each form lines up.
+ *   every control of the form where it was, Create included, and a change of
+ *   the way leaves the ways, Name, Grid, Players see and the foot. "Dungeon"
+ *   stays in one piece in Kind of scene, and each form lines up.
+ * - 1b: a second tap that lands where New scene, Cancel or Create stood does
+ *   nothing. Back keeps the form as it is, and Cancel clears it.
  * - 2: a search for "map" or "add a map" has New map image first, which picks
  *   Map image and puts focus on it, on an idle form and while a map uploads,
  *   whose upload goes on.
@@ -45,6 +48,9 @@ const SIZES = [WIDE, { width: 390, height: 844 }, { width: 320, height: 568 }];
 const SCALES = [1, 1.3, 2];
 const KINDS = ["Battle mat", "Map image", "Builder", "Dungeon"] as const;
 const GRIDS = ["Hex rows", "Hex columns", "Squares"] as const;
+/** At the page's end the foot stands in the page, where its place need not be a whole pixel as a kept one's is. */
+const FOOT_ROUNDS = 1;
+const FOOT = /^(Cancel|Create|Upload and create|Generate a dungeon)/;
 const MAP_UPLOAD = /\/api\/rooms\/[^/]+\/assets\?kind=map/;
 const NEW_MAP_IMAGE = "action:scenes.new.map";
 
@@ -77,11 +83,11 @@ async function reopenAt(size: { width: number; height: number }, scale: number):
   await dm.locator(".konvajs-content").first().waitFor();
 }
 
-/** New scene's group, open, in the Scenes panel beside the map or in its sheet, whichever this layout has. */
+/** New scene's page in the Scenes panel beside the map or in its sheet, whichever this layout has. */
 async function newSceneForm(): Promise<Locator> {
   if (await dm.getByRole("tablist", { name: "Panels" }).isVisible()) {
     await openSideTab(dm, "Scenes");
-    return openSceneGroup(dm.getByRole("tabpanel", { name: sideTabName("Scenes") }), "New scene");
+    return openNewScene(dm.getByRole("tabpanel", { name: sideTabName("Scenes") }));
   }
   const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]');
   if (!(await sheet.isVisible())) {
@@ -89,18 +95,23 @@ async function newSceneForm(): Promise<Locator> {
     await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Scenes( ?\d+ unread)?$/ }).click();
     await sheet.waitFor();
   }
-  return openSceneGroup(sheet, "New scene");
+  return openNewScene(sheet);
 }
 
-/** Where every control of the form stands under Kind of scene, top and height, in page pixels. */
+/** Where every control of the form stands, top and height, in page pixels: under Kind of scene, and the foot's on the screen. */
 function places(form: Locator): Promise<{ words: string; top: number; height: number }[]> {
   return form.evaluate((node) => {
     const root = node as unknown as El;
     const [kinds] = root.querySelectorAll('[role="radiogroup"][aria-label="Kind of scene"]');
     const from = kinds!.getBoundingClientRect().top;
-    return [...root.querySelectorAll('label, button, input:not([type="radio"]):not([type="file"])')].map((el) => {
+    const [foot] = root.querySelectorAll("[data-foot]");
+    const stays = (node as unknown as { ownerDocument: { defaultView: { getComputedStyle(el: unknown): { position: string } } } }).ownerDocument.defaultView.getComputedStyle(foot).position === "sticky";
+    const inFoot = new Set(stays ? foot!.querySelectorAll("button") : []);
+    return [...root.querySelectorAll('label, button, input:not([type="radio"]):not([type="file"])')].flatMap((el) => {
       const box = el.getBoundingClientRect();
-      return { words: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40), top: box.top - from, height: box.height };
+      if (box.height === 0) return [];
+      // A foot that stays in view stands on the screen as the page scrolls under it.
+      return [{ words: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40), top: inFoot.has(el) ? box.top : box.top - from, height: box.height }];
     });
   });
 }
@@ -114,6 +125,23 @@ async function settled(form: Locator): Promise<Awaited<ReturnType<typeof places>
     last = JSON.stringify(now);
     if (!same) await dm.waitForTimeout(300);
     return same ? now : null;
+  });
+}
+
+/** Where what every way has stands: the rows under Kind of scene by their place on the page's sheet, the foot by its place on the screen. */
+function sharedPlaces(form: Locator): Promise<Record<string, number>> {
+  return form.evaluate((node) => {
+    const root = node as unknown as El;
+    const one = (selector: string) => [...root.querySelectorAll(selector)][0]!.getBoundingClientRect().top;
+    const from = one('[role="radiogroup"][aria-label="Kind of scene"]');
+    const win = (node as unknown as { ownerDocument: { defaultView: { getComputedStyle(el: unknown): { position: string } } } }).ownerDocument.defaultView;
+    // Where too little of the page would be left over it, the foot ends the page.
+    const stays = win.getComputedStyle([...root.querySelectorAll("[data-foot]")][0]).position === "sticky";
+    const out: Record<string, number> = stays ? { foot: one("[data-foot]") } : {};
+    for (const [what, selector] of [["Name", 'input[aria-label="Scene name"]'], ["Grid", 'input[value="hexRows"]'], ["Players see", '[role="radiogroup"]:has(input[value="reveal"])']] as const) {
+      if ([...root.querySelectorAll(selector)].length > 0) out[what] = one(selector) - from;
+    }
+    return out;
   });
 }
 
@@ -139,14 +167,14 @@ async function onMapImage(form: Locator): Promise<void> {
   const radio = kindRadio(form, "Map image");
   await waitFor("focus on Map image", async () => (await radio.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === (el as unknown))) || null, 8_000);
   assert.equal(await radio.isChecked(), true, "Map image is picked");
-  await form.getByPlaceholder("Name from the file", { exact: true }).waitFor();
+  await form.getByRole("button", { name: "Paste an image" }).waitFor();
 }
 
 /** Whether Map builder is the tool in hand, by its own button or by Setup's where the bar folds it in. */
 const builderOn = (): Promise<boolean> =>
   dm.locator('nav[aria-label="Tools"] button[data-active="true"]').evaluateAll((els) => els.some((el) => ((el as unknown as El).getAttribute("aria-label") ?? (el as unknown as El).textContent ?? "").includes("Map builder")));
 
-describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
+describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
@@ -198,19 +226,24 @@ describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
         await reopenAt(size, scale);
         const form = await newSceneForm();
         const at = `${size.width}x${size.height}@${scale * 100}`;
+        let shared: Awaited<ReturnType<typeof sharedPlaces>> | null = null;
         for (const kind of KINDS) {
           await kindRadio(form, kind).check();
           const see = form.getByRole("radiogroup", { name: "Players see", exact: true });
           const cards = await see.getByRole("radio").count();
           assert.equal(cards, 4, `${at} ${kind}: three choices and Like`);
           const start = await settled(form);
+          // What every way has stands where it stood, and a way's own needs change in their own room.
+          const now = await sharedPlaces(form);
+          shared ??= now;
+          for (const [what, top] of Object.entries(now)) if (Math.abs(top - shared[what]!) > (what === "foot" ? FOOT_ROUNDS : 0.25)) moved.push(`${at} ${kind}: ${what} by ${(top - shared[what]!).toFixed(2)} px`);
           assert.ok(start.some((c) => c.words.startsWith(kind === "Dungeon" ? "Generate a dungeon" : kind === "Map image" ? "Upload and create" : "Create")), `${at} ${kind}: ${start.map((c) => c.words).join(", ")}`);
           const hold = async (choice: string) => {
             const now = await places(form);
             assert.equal(now.length, start.length, `${at} ${kind}, ${choice}: a control came or went`);
             now.forEach((c, i) => {
               const by = Math.max(Math.abs(c.top - start[i]!.top), Math.abs(c.height - start[i]!.height));
-              if (by > 0.25) moved.push(`${at} ${kind}, ${choice}: ${c.words} by ${by.toFixed(2)} px`);
+              if (by > FOOT_ROUNDS || (by > 0.25 && !FOOT.test(c.words))) moved.push(`${at} ${kind}, ${choice}: ${c.words} by ${by.toFixed(2)} px`);
             });
           };
           for (let i = 0; i < cards; i++) {
@@ -230,19 +263,80 @@ describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
         // One line box for the word, so "Dungeon" is never broken inside.
         const rows = await kindOf(form)
           .locator("label")
-          .last()
+          .filter({ hasText: "Dungeon" })
           .evaluate((node) => {
-            const label = node as unknown as { ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): Iterable<{ top: number; width: number }> } } };
+            type Words = { nodeValue: string | null };
+            const label = node as unknown as { ownerDocument: { createTreeWalker(n: unknown, what: number): { nextNode(): Words | null }; createRange(): { selectNodeContents(n: unknown): void; getClientRects(): Iterable<{ top: number; width: number }> } } };
             const range = label.ownerDocument.createRange();
-            range.selectNodeContents((node as unknown as { lastChild: unknown }).lastChild);
+            const words = label.ownerDocument.createTreeWalker(node, 4);
+            for (let w = words.nextNode(); w; w = words.nextNode()) if (w.nodeValue?.includes("Dungeon")) range.selectNodeContents(w);
             return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
           });
         assert.equal(rows, 1, `${at}: Dungeon stands on one line`);
+        // A file that makes the scene leaves the fields out, and the foot still stands where the last way had it.
+        const foot = (await sharedPlaces(form)).foot;
+        await form.getByRole("radio", { name: "VTT file", exact: true }).check();
+        const after = (await sharedPlaces(form)).foot;
+        if (foot !== undefined && after !== undefined && Math.abs(after - foot) > FOOT_ROUNDS) moved.push(`${at} VTT file: foot by ${(after - foot).toFixed(2)} px`);
+        const found = alignmentLines(await measureAlignment(form), `${at} VTT file`);
+        if (found.length > 0 || (scale === 1 && size.width !== 320)) await shots.take(dm, `fe10new-${size.width}-${scale * 100}-vtt-file`);
+        lines.push(...found);
         await form.getByRole("button", { name: "Cancel", exact: true }).click();
       }
     }
     assert.deepEqual(moved, []);
     assert.deepEqual(lines, []);
+  });
+
+  test("fe10new-1b. a second tap where New scene, Cancel or Create stood does nothing, Back keeps the form, and Cancel clears it", async () => {
+    const twice = async (at: Locator) => {
+      const box = (await at.boundingBox())!;
+      const point = [box.x + box.width / 2, box.y + box.height / 2] as const;
+      await dm.mouse.click(...point);
+      // Slow enough for the page to have changed, as a second tap finds it.
+      await dm.waitForTimeout(120);
+      await dm.mouse.click(...point);
+    };
+    for (const size of [WIDE, { width: 390, height: 844 }]) {
+      const at = `${size.width} px`;
+      await reopenAt(size, 1);
+      let form = await newSceneForm();
+      const add = dm.getByRole("button", { name: "New scene", exact: true });
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await add.waitFor();
+      const before = scenes().length;
+      await add.scrollIntoViewIfNeeded();
+      await twice(add);
+      await form.waitFor();
+      assert.equal(await kindRadio(form, "Battle mat").isChecked(), true, `${at}: opened as it is, whatever stood under the second tap`);
+      assert.deepEqual([scenes().length, await dm.getByRole("dialog").filter({ visible: true }).count()], [before, size === WIDE ? 0 : 1], `${at}: nothing else opened`);
+
+      await form.getByRole("textbox", { name: "Scene name" }).fill("Kept");
+      await kindRadio(form, "Builder").check();
+      await dm.getByRole("button", { name: "Back to Scenes", exact: true }).filter({ visible: true }).click();
+      await add.waitFor();
+      await waitFor("focus on New scene", async () => (await add.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === (el as unknown))) || null, 2_000);
+      await dm.waitForTimeout(600);
+      form = await newSceneForm();
+      assert.equal(await form.getByRole("textbox", { name: "Scene name" }).inputValue(), "Kept", `${at}: Back keeps the form`);
+      assert.equal(await kindRadio(form, "Builder").isChecked(), true);
+
+      const shown = dmSocket.you?.sceneId;
+      await dm.waitForTimeout(600);
+      await twice(form.getByRole("button", { name: "Cancel", exact: true }));
+      await add.waitFor();
+      await dm.waitForTimeout(300);
+      assert.deepEqual([scenes().length, dmSocket.you?.sceneId, await form.count()], [before, shown, 0], `${at}: Cancel's second tap reached the list`);
+      form = await newSceneForm();
+      assert.equal(await form.getByRole("textbox", { name: "Scene name" }).inputValue(), "", `${at}: Cancel clears the form`);
+
+      await dm.waitForTimeout(600);
+      await twice(form.getByRole("button", { name: "Create", exact: true }));
+      await waitFor("the new mat", () => scenes().length > before || null);
+      await dm.waitForTimeout(500);
+      assert.equal(scenes().length, before + 1, `${at}: one scene from two taps`);
+      assert.equal(await dm.getByRole("alert").filter({ visible: true }).count(), 0, `${at}: no question about the players`);
+    }
   });
 
   test("fe10new-2. a search for map or add a map picks Map image, on an idle form and while a map uploads, whose upload goes on", async () => {
@@ -323,7 +417,7 @@ describe("fe-newscene: the New scene form", { timeout: 900_000 }, () => {
       const name = `Crypt on ${grid.toLowerCase()}`;
       await form.getByRole("textbox", { name: "Scene name", exact: true }).fill(name);
       await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: grid, exact: true }).check();
-      await form.getByRole("button", { name: "Generate a dungeon", exact: true }).click();
+      await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).click();
       const dialog = dm.getByRole("dialog", { name: "Generate a dungeon" });
       await dialog.getByRole("radio", { name: "Small", exact: true }).check();
       const known = new Set(scenes().map((s) => s.id));

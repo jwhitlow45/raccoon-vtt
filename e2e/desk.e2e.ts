@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt } from "./harness.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 
@@ -194,7 +194,7 @@ function imageSize(json: Record<string, unknown>): { w: number; h: number } {
 /** The import dialog's counts line for a file picked in New scene. */
 async function importCounts(file: string): Promise<{ dialog: Locator; counts: string }> {
   await openSideTab(dm, "Scenes");
-  await dm.getByRole("tabpanel").getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(file);
+  await (await newSceneFromVtt(dm.getByRole("tabpanel"))).setInputFiles(file);
   const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
   const line = dialog.getByText(/^\d+ walls? \(/);
   await line.waitFor({ timeout: 30_000 });
@@ -382,7 +382,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const file = path.join(work, "Desk_keep.dd2vtt");
     await writeUvtt(file);
     await openSideTab(dm, "Scenes");
-    const picker = dm.getByRole("tabpanel").getByLabel("From a Universal VTT file");
+    const picker = await newSceneFromVtt(dm.getByRole("tabpanel"));
     await picker.focus();
     await picker.setInputFiles(file);
     const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
@@ -390,7 +390,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await dialog.getByRole("textbox", { name: "Scene name" }).waitFor();
     await dm.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    await waitFor("focus back on the file picker", async () => (await focused(dm)).name === "From a Universal VTT file", 2_000);
+    await waitFor("focus back on the file picker", async () => (await focused(dm)).name === "Choose files", 2_000);
   });
 
   test("6. a scene menu's steps keep focus in the dialog, on the step it shows", async () => {

@@ -7,6 +7,7 @@ export default async (c: any) => {
   if (await dm.getByRole("dialog", { name: "Starter maps" }).count()) await dm.keyboard.press("Escape");
   await c.harness.openSideTab(dm, "Scenes");
   await dm.waitForTimeout(400);
+  await c.harness.openNewScene(dm);
   const choice = dm.getByText("Map image", { exact: true }).nth(0);
   await choice.scrollIntoViewIfNeeded();
   await choice.click();

@@ -14,6 +14,7 @@ import type { RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import { theme } from "../client/lib/theme.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
 import { paceBrowser, paceContext, pacePresses } from "./helpers/pace.ts";
 
@@ -810,7 +811,7 @@ const SIDE_TAB_TRY_MS = 5_000;
 /** The narrowest page that can show the side panel: 900 px of layout at the smallest interface size, 85% (features/device/settings.ts UI_SCALES). */
 const SIDE_PANEL_MIN_WINDOW = Math.ceil(theme.layout.wideMinWidth * 0.85);
 
-/** A group of the scene settings page, its header's fold (docs/design/design-v1-scenes-reorg.md 3): one of SCENE_GROUP_NAMES (helpers/sceneGroups.ts), or New scene. */
+/** A group of the scene settings page, its header's fold (docs/design/design-v1-scenes-reorg.md 3): one of SCENE_GROUP_NAMES (helpers/sceneGroups.ts). */
 export function sceneGroupFold(panel: Locator, name: string): Locator {
   return panel.getByRole("heading", { name, exact: true }).getByRole("button", { name, exact: true });
 }
@@ -826,10 +827,47 @@ export function sceneGroup(panel: Locator, name: string): Locator {
  * stays as it was left on that device.
  */
 export async function openSceneGroup(panel: Locator, name: string): Promise<Locator> {
+  await leaveNewScene(panel);
   const fold = sceneGroupFold(panel, name);
   await fold.waitFor();
   if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   return sceneGroup(panel, name);
+}
+
+/** New scene's page, which takes the Scenes panel's place. */
+const newScenePage = (panel: Page | Locator): Locator => panel.locator("[data-new-scene]");
+
+/** Opens New scene's page in the Scenes panel, where it does not show yet, and returns it. A room with no scene opens on it. */
+export async function openNewScene(panel: Page | Locator): Promise<Locator> {
+  const form = newScenePage(panel);
+  const add = panel.getByRole("button", { name: "New scene", exact: true });
+  await form.or(add).first().waitFor();
+  if (!(await form.isVisible())) {
+    await add.click();
+    await form.waitFor();
+    await pastSecondTap(panel);
+  }
+  return form;
+}
+
+/** The first page of the Scenes panel, back from New scene's where that shows. What the DM filled in there stays. */
+export async function leaveNewScene(panel: Page | Locator): Promise<void> {
+  if (!(await newScenePage(panel).isVisible())) return;
+  await ("page" in panel ? panel.page() : panel).getByRole("button", { name: "Back to Scenes", exact: true }).filter({ visible: true }).click();
+  await newScenePage(panel).waitFor({ state: "detached" });
+  await pastSecondTap(panel);
+}
+
+/** A page that swapped under a tap takes no second one on the same spot for a moment (components/swapGuard.ts), and a run is faster than a hand. */
+async function pastSecondTap(panel: Page | Locator): Promise<void> {
+  await ("page" in panel ? panel.page() : panel).waitForTimeout(PRESS_AGAIN_MS);
+}
+
+/** The file input of New scene's VTT file, the page opened first. */
+export async function newSceneFromVtt(panel: Page | Locator): Promise<Locator> {
+  const form = await openNewScene(panel);
+  await form.getByRole("radio", { name: "VTT file", exact: true }).click();
+  return form.getByLabel("Choose files", { exact: true });
 }
 
 /** The map stage's camera, read from Konva, which puts itself on the page as a global. */

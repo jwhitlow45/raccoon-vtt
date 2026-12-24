@@ -22,7 +22,7 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
   await c.harness.openSideTab(dm, "Scenes");
-  await dm.getByLabel("From a Universal VTT file", { exact: true }).setInputFiles(path);
+  await (await c.harness.newSceneFromVtt(dm)).setInputFiles(path);
   const dialog = dm.getByRole("dialog", { name: "Import a Universal VTT map" });
   await dialog.getByText(/^This map brings 4 lights/).first().waitFor({ timeout: 30000 });
   await dm.waitForTimeout(800);

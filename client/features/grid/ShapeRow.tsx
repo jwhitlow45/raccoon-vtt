@@ -20,6 +20,8 @@ import { SHAPE_CHOICES, storedShape, type ShapeChoice } from "./words.ts";
 export function ShapeRow(props: {
   name: string;
   help?: string;
+  /** Another line about the choice as a whole, which its screen draws elsewhere. */
+  describedBy?: string;
   value: ShapeChoice;
   refused?: Partial<Record<ShapeChoice, string>>;
   disabled?: boolean;
@@ -36,7 +38,7 @@ export function ShapeRow(props: {
           <Segmented<ShapeChoice>
             labelledBy={ids.nameId}
             search={props.search}
-            describedBy={[ids.helpId, reasons.length > 0 ? reasonId : null].filter(Boolean).join(" ")}
+            describedBy={[ids.helpId, props.describedBy, reasons.length > 0 ? reasonId : null].filter(Boolean).join(" ")}
             value={props.value}
             disabled={props.disabled}
             even

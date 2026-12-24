@@ -35,10 +35,11 @@ export default async (c: any) => {
   };
   const newHexMap = async (name: string, file: string) => {
     await c.harness.openSideTab(dm, "Scenes");
-    await panelScroll(dm, "New scene", 8);
+    await c.harness.openNewScene(dm);
+    await panelScroll(dm, "Kind of scene", 8);
     if ((await kind("Map image").getAttribute("aria-checked")) !== "true") await kind("Map image").click();
     await dm.waitForTimeout(300);
-    await dm.getByPlaceholder("Name from the file").fill(name);
+    await dm.getByRole("textbox", { name: "Scene name" }).fill(name);
     await dm.getByRole("radio", { name: "Hex rows", exact: true }).first().click();
     const chooser = dm.waitForEvent("filechooser");
     await dm.getByRole("button", { name: "Choose a map image" }).click();
