@@ -56,6 +56,7 @@ import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type Tur
 import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
 import { PartyDock } from "../features/party/PartyDock.tsx";
 import { HandoutPopup } from "../features/handouts/HandoutPopup.tsx";
+import { GridHold } from "../features/grid/hold.ts";
 import { HandoutHold } from "../features/handouts/hold.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
@@ -388,6 +389,7 @@ export function Room() {
       <SetupSheetsHost />
       {/* Beside it too, so what a closed panel keeps still holds the page's own reload. */}
       <EncounterHold />
+      <GridHold />
       <HandoutHold />
       <CharacterFormHold />
       <PlaylistHold />

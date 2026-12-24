@@ -41,6 +41,7 @@ const { pdfJobSlot } = await import("../features/handouts/pdf/job.ts");
 const { usePdfJobRoom } = await import("../features/handouts/pdf/live.ts");
 const { stepRuns } = await import("../features/sound/upload/words.ts");
 const { EncounterHold, keptEncounterSlot } = await import("../features/encounters/kept.ts");
+const { GridHold } = await import("../features/grid/hold.ts");
 const { EMPTY_DRAFT, handoutDraftSlot } = await import("../features/handouts/draft.ts");
 const { HandoutHold, handoutUploadSlot } = await import("../features/handouts/hold.ts");
 const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
@@ -90,8 +91,9 @@ function commit(caught: readonly Effect[], draws = 1): () => void {
 }
 
 /** Mounts what `Form` draws in a room, and gives what holds that room's reload now and the unmount. */
-function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player" | null; characters?: Record<string, object>; draws?: number } = {}) {
+function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player" | null; characters?: Record<string, object>; draws?: number; tool?: string } = {}) {
   const room = newRoom();
+  if (as.tool) room.ui.setTool(as.tool);
   room.store.setState({ you: as.role === null ? null : { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {}, tokens: {}, log: [], meta: { settings: {} } } } as never);
   room.store.getInitialState = room.store.getState;
   effects = [];
@@ -203,6 +205,13 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { open: true, title: "The old map" }), { role: "player" }), null, "a DM made a player has no such form");
     assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft(""), opener: null })), null);
     assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft("", "a"), opener: null }), { role: "player" }), null);
+  });
+
+  test("Line up grid holds while it is open, and another tool or a player's page holds nothing", () => {
+    const held = (tool: string, role: "dm" | "player" = "dm") => mount(() => createElement(GridHold), undefined, { tool, role }).held() ?? null;
+    assert.deepEqual(held("grid"), { until: "finish lining up the grid" });
+    assert.equal(held("select"), null);
+    assert.equal(held("grid", "player"), null);
   });
 
   test("an encounter left unsaved holds nothing while Encounters is hidden in Features and is there again after, and one a DM made a player left is let go", () => {

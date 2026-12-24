@@ -9,11 +9,12 @@ import { character, room, scene, token } from "#shared/testutil.ts";
 import { FakeClock } from "../../state/testing.ts";
 import { Announcer, announcerSlot, TOGETHER_MS } from "../announce/service.ts";
 import { RoomScope, RoomScopeProvider } from "../../state/scope.ts";
-import type { OnAnswer } from "../../state/types.ts";
+import { SCENE_LOAD_IDLE, type SceneLoad } from "../../state/sceneLoad.ts";
+import type { OnAnswer, ReloadHeld } from "../../state/types.ts";
 import { RoomProvider } from "../../state/view.ts";
 import { words, type Drawn } from "../party/table.testutil.ts";
 import { placementSlot } from "../tokens/placement.ts";
-import { arrivalRoomSlot, arrivalSlot, movePressed, sceneMade } from "./arrival.ts";
+import { arrivalRoomSlot, arrivalSlot, dismissArrival, movePressed, sceneMade } from "./arrival.ts";
 
 // Server rendering runs no effects, so the notice's own are caught as they render and run by the test, as React runs them after a commit.
 const captureKey = Symbol.for("arrival-notice-effects");
@@ -209,7 +210,7 @@ describe("the notice after a scene is made", () => {
 
     test("Move sends the players to that floor", () => {
       const d = draw(lofty({}, { fogEnabled: true }), undefined, "loft");
-      keepArrival(d.scope, d.store as never, { notify: () => {} });
+      keepArrival(d.scope, d.store as never, { notify: () => {}, holdReload: () => {} });
       sceneMade(d.scope, "crypt");
       assert.match(words(d.html()), /^Only you see Crypt level 1\. /);
       d.press("Move players here");
@@ -221,7 +222,7 @@ describe("the notice after a scene is made", () => {
       const scope = new RoomScope();
       const said = hear(scope);
       const d = draw(lofty({ fogEnabled: true }, { fogEnabled: true, vision: { on: true, light: "dark" } }), scope, "loft");
-      keepArrival(scope, d.store as never, { notify: () => {} });
+      keepArrival(scope, d.store as never, { notify: () => {}, holdReload: () => {} });
       sceneMade(scope, "crypt");
       d.press("Move players here");
       assert.equal(d.sent.length, 0);
@@ -336,7 +337,7 @@ describe("the notice once the players are there", () => {
 });
 
 describe("the record kept in step with the DM's room", () => {
-  type Held = { view: RoomState; confirmed: RoomState; sceneId: string | null; toasts?: number };
+  type Held = { view: RoomState; confirmed: RoomState; sceneId: string | null; sceneLoad?: SceneLoad; toasts?: number };
   const kept = (first: RoomState, sceneId = "crypt") => {
     const scope = new RoomScope();
     const said = hear(scope);
@@ -351,7 +352,9 @@ describe("the record kept in step with the DM's room", () => {
         return () => (stop(), void (listening -= 1));
       },
     };
-    const end = keepArrival(scope, heard as never, { notify: (text: string) => void toasts.push(text) });
+    const holds = new Map<symbol, ReloadHeld>();
+    const holdReload = (key: symbol, what: ReloadHeld | null) => void (what === null ? holds.delete(key) : holds.set(key, what));
+    const end = keepArrival(scope, heard as never, { notify: (text: string) => void toasts.push(text), holdReload });
     return {
       scope,
       store,
@@ -359,6 +362,7 @@ describe("the record kept in step with the DM's room", () => {
       end,
       listening: () => listening,
       record: () => scope.get(arrivalSlot).getState(),
+      held: () => [...holds.values()],
       said,
     };
   };
@@ -436,6 +440,45 @@ describe("the record kept in step with the DM's room", () => {
     assert.deepEqual(d.said(), []);
   });
 
+  test("the page's own reload waits for the scene made here, on its way and then with its notice, until Not now, the move or another scene", () => {
+    const wait = [{ until: "move the players to your new scene or press Not now" }];
+    /** Made from the players' scene, asked for and not here yet. */
+    const made = () => {
+      const d = kept(table(), "mat");
+      d.store.setState({ sceneLoad: { requested: "crypt", slow: false } });
+      assert.deepEqual(d.held(), []);
+      sceneMade(d.scope, "crypt");
+      assert.deepEqual(d.held(), wait, "on its way");
+      return d;
+    };
+    const open = () => {
+      const d = made();
+      d.store.setState({ sceneId: "crypt", sceneLoad: SCENE_LOAD_IDLE });
+      assert.deepEqual(d.held(), wait, "open with its notice");
+      return d;
+    };
+    const over = (d: ReturnType<typeof made>, how: string) => assert.deepEqual(d.held(), [], how);
+
+    const answered = open();
+    dismissArrival(answered.scope);
+    over(answered, "Not now");
+    const moved = open();
+    moved.store.setState({ view: table(there), confirmed: table(there) });
+    over(moved, "the players came");
+    const left = open();
+    left.store.setState({ sceneId: "mat" });
+    over(left, "left");
+    const refused = made();
+    refused.store.setState({ view: table((s) => delete s.scenes.crypt) });
+    over(refused, "the server refused the scene");
+    const elsewhere = made();
+    elsewhere.store.setState({ sceneLoad: SCENE_LOAD_IDLE });
+    over(elsewhere, "it never opened, so there is no notice to answer");
+    const gone = open();
+    gone.end();
+    over(gone, "the page went");
+  });
+
   test("it stops with the page", () => {
     const d = kept(table());
     sceneMade(d.scope, "crypt");
@@ -457,7 +500,7 @@ describe("what the notice says aloud, a moment after it shows", () => {
     const scope = new RoomScope();
     const said = hear(scope);
     const d = draw(table(over), scope);
-    keepArrival(scope, d.store as never, { notify: () => {} });
+    keepArrival(scope, d.store as never, { notify: () => {}, holdReload: () => {} });
     sceneMade(scope, "crypt");
     d.buttons();
     return { ...d, said, room: (next: (s: RoomState) => void) => d.store.setState({ view: table(next), confirmed: table(next) }) };

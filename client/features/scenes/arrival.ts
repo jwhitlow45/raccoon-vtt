@@ -370,6 +370,18 @@ export function arrivalShown(record: ArrivalRecord, view: RoomState, confirmed: 
   return missing.length === 0 ? null : { t: "arrived", scene, missing, left: leftSentence(view, record.moved), blackout };
 }
 
+/**
+ * Whether a scene made here stands with its notice, or is still on its way
+ * to the screen, for the page's own reload to wait for (ArrivalNotice.tsx
+ * keepArrival): a reload opens the players' scene again. A scene the server
+ * refused, or one left before it opened, shows no notice to answer.
+ */
+export function madeStands(record: ArrivalRecord, s: Pick<RoomView, "view" | "sceneId" | "sceneLoad">): boolean {
+  const id = record.made?.sceneId;
+  if (id === undefined || !s.view || ownEntry(s.view.scenes, id) === undefined) return false;
+  return shownScene(s.view, s.sceneId) === id || s.sceneLoad?.requested === id;
+}
+
 /** Whether a DM besides this one is in the room, online or not. Two devices of one DM are one member. */
 function hasCoDm(view: Pick<RoomState, "members">): boolean {
   return Object.values(view.members).filter((m) => m?.kind === "dm").length > 1;

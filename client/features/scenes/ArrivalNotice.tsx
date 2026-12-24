@@ -11,6 +11,7 @@ import { CHIP_WORDS } from "../../pages/chipWords.ts";
 import { moveWords } from "../../pages/chipMenus.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useRoomScope, useScoped, type RoomScope } from "../../state/scope.ts";
+import { followReloadHold } from "../../state/reloadHold.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useIsDisplay, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -20,7 +21,7 @@ import { usePreview } from "../dm/previewContext.ts";
 import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { howStarted } from "../placing/start.ts";
 import { focusOnceDrawn, startPlacing } from "../tokens/placement.ts";
-import { arrivalLine, arrivalNow, arrivalRoomChanged, arrivalRoomSlot, arrivalShown, arrivalSlot, arrivalWords, dismissArrival, partyPending, placeLabel, type ArrivalShown } from "./arrival.ts";
+import { arrivalLine, arrivalNow, arrivalRoomChanged, arrivalRoomSlot, arrivalShown, arrivalSlot, arrivalWords, dismissArrival, madeStands, partyPending, placeLabel, type ArrivalShown } from "./arrival.ts";
 import { moveQuestion, MOVING_PLAYERS } from "./movePlayers.ts";
 import { useMovePlayers } from "./useMovePlayers.ts";
 
@@ -41,6 +42,9 @@ function askedNow(scope: RoomScope, gen: number, floorId: string): string | null
   return moveQuestion(shown.floor, { viewingId: s.sceneId, sight: sightOf(s.view) });
 }
 
+/** What the page's own reload waits for while the notice of a scene made here stands, by its two buttons (pages/UpdateNotice.tsx). */
+const MADE_UNTIL = "move the players to your new scene or press Not now";
+
 /**
  * Keeps the record of scenes made and moves pressed (arrival.ts) in step
  * with the DM's room, until what it returns is called. It listens to the
@@ -48,7 +52,7 @@ function askedNow(scope: RoomScope, gen: number, floorId: string): string | null
  * the same breath as the change it brought, and the record must have heard
  * of the change first.
  */
-export function keepArrival(scope: RoomScope, store: Pick<StoreApi<RoomView>, "getState" | "subscribe">, ui: Pick<RoomUi, "notify">): () => void {
+export function keepArrival(scope: RoomScope, store: Pick<StoreApi<RoomView>, "getState" | "subscribe">, ui: Pick<RoomUi, "notify" | "holdReload">): () => void {
   const slot = scope.get(arrivalRoomSlot);
   /** The last arrival said, since players moved on and back within a moment are said to be there once. */
   let last = 0;
@@ -64,7 +68,18 @@ export function keepArrival(scope: RoomScope, store: Pick<StoreApi<RoomView>, "g
   const stop = store.subscribe((s, was) => {
     if (s.view !== was.view || s.sceneId !== was.sceneId || s.confirmed !== was.confirmed) arrivalRoomChanged(scope);
   });
+  // Beside the notice and not in it: the hold is up before New scene lets go of its form, so the page never says it reloads in between.
+  const records = scope.get(arrivalSlot);
+  const both = {
+    getState: () => ({ record: records.getState(), room: store.getState() }),
+    subscribe: (heard: () => void) => {
+      const ends = [records.subscribe(heard), store.subscribe(heard)];
+      return () => ends.forEach((end) => end());
+    },
+  };
+  const letGo = followReloadHold(ui, both, (s) => madeStands(s.record, s.room), { until: MADE_UNTIL });
   return () => {
+    letGo();
     stop();
     slot.room = null;
   };
