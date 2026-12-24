@@ -33,6 +33,7 @@ import {
   keepsDragSlot,
   lineTarget,
   openChecks,
+  type HeldRoom,
   roundHeaderForm,
   rowAc,
   turnOp,
@@ -551,12 +552,15 @@ describe("log prompts", () => {
   test("a check for a borrowed creature on another scene waits until its concentration ends, the creature is gone or the DM shows the scene", () => {
     const lent = token("lent", { kind: "npc", sceneId: "s2", ownerIds: ["p2"], actor: { inline: actor({ hp: { cur: 40, max: 40, temp: 0 }, effects: [effect("conc", { key: "concentrating" })] }) } });
     const hurt = apply(room({ tokens: { lent } }), { t: "actor.hp", target: { tokenId: "lent" }, change: { kind: "damage", amount: 4 } }, DM);
-    const held = (state: RoomState, sceneId: string) => projectState(state, DM, { sceneId }) as unknown as RoomState;
+    const held = (state: RoomState, sceneId: string): HeldRoom => {
+      const view = projectState(state, DM, { sceneId }) as unknown as RoomState;
+      return { sceneId, view, log: view.log };
+    };
     const away = held(hurt, "s1");
-    assert.equal(away.tokens.lent, undefined);
+    assert.equal(away.view.tokens.lent, undefined);
     const prompts = away.log.flatMap((line) => concentrationPrompt(line) ?? []);
     assert.equal(prompts.length, 1);
-    const open = (view: RoomState, role: "dm" | "player" = "dm") => openChecks(prompts, role, view, view.log).length;
+    const open = (now: HeldRoom, role: "dm" | "player" = "dm", was = now) => openChecks(prompts, role, now, was).length;
     assert.equal(open(away), 1, "the card stays");
     assert.equal(open(held(hurt, "s2")), 1, "and on its scene");
     assert.equal(open(away, "player"), 0, "a player answers for what their copy holds");
@@ -567,7 +571,36 @@ describe("log prompts", () => {
     const going = after({ t: "token.delete", tokenId: "lent" });
     assert.deepEqual(held(going, "s1").log.flatMap((line) => concentrationPrompt(line) ?? []), [], "a check for a creature that is gone asks nobody");
     assert.equal(open(held(after({ t: "actor.hp", target, change: { kind: "damage", amount: 1 } }), "s1")), 1, "another hit ends nothing");
-    assert.equal(open(held(after({ t: "token.update", ...target, patch: { sceneId: "s1" } }), "s2")), 1, "nor does its move to another scene");
+    assert.equal(open(held(after({ t: "token.update", ...target, patch: { sceneId: "s1" } }), "s2"), "dm", held(hurt, "s2")), 1, "nor does its move to another scene");
+    // The log keeps its newest lines alone, so a check can outlast its own.
+    const later = ({ sceneId, view }: HeldRoom): HeldRoom => ({ sceneId, view, log: [] });
+    const [here, gone] = [later(held(hurt, "s2")), later(held(going, "s2"))];
+    assert.equal(open(here), 1, "a check whose line has left the log");
+    assert.equal(open(gone, "dm", here), 0, "goes with its creature");
+    assert.equal(open(later(away), "dm", here), 1, "and waits as the DM shows another scene");
+    assert.equal(open(later(away)), 1);
+  });
+
+  test("a character's check outlives its token, whether damage and the deletion come together or apart, and goes with the character", () => {
+    const thorn = character("thorn", { ownerIds: [], actor: actor({ effects: [effect("conc", { key: "concentrating" })] }) });
+    const before = room({ characters: { thorn }, tokens: { hood: token("hood", { kind: "npc", sceneId: "s2", actor: { ref: "thorn" } }) } });
+    const hurt = apply(before, { t: "actor.hp", target: { tokenId: "hood" }, change: { kind: "damage", amount: 4 } }, DM);
+    const deleted = apply(hurt, { t: "token.delete", tokenId: "hood" }, DM, 9);
+    for (const sceneId of ["s1", "s2"]) {
+      const held = (state: RoomState): HeldRoom => {
+        const view = projectState(state, DM, { sceneId }) as unknown as RoomState;
+        return { sceneId, view, log: view.log };
+      };
+      const asked = ({ log }: HeldRoom) => log.flatMap((line) => concentrationPrompt(line) ?? []);
+      // Together, the device first reads the line once the token is gone.
+      const together = held(deleted);
+      assert.equal(asked(together).length, 1, `together, the DM on ${sceneId}`);
+      assert.equal(openChecks(asked(together), "dm", together, held(before)).length, 1);
+      assert.equal(openChecks(asked(held(hurt)), "dm", together, held(hurt)).length, 1, `apart, the DM on ${sceneId}`);
+      const gone = held(apply(deleted, { t: "character.delete", characterId: "thorn" }, DM, 10));
+      assert.deepEqual(asked(gone), []);
+      assert.equal(openChecks(asked(together), "dm", gone, together).length, 0, "the character deleted too");
+    }
   });
 
   test("the DM answers a check its players do not read, and one while the players' screens are paused", () => {

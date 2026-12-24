@@ -772,19 +772,26 @@ function endsConcentration(entry: LogEntry, tokenId: string): boolean {
   return data?.type === "effect" && data.key === "concentrating" && (data.action === "remove" || data.action === "expire") && data.tokenId === tokenId;
 }
 
+/** What a device holds while its concentration cards wait: its scene, the creatures and characters in its copy, and its log. */
+export type HeldRoom = { sceneId: string | null; view: TrackerView; log: readonly LogEntry[] };
+
 /**
  * The checks still to answer. One is moot once its creature stops
  * concentrating, whoever ended that. The DM's copy lacks the creatures of
  * other scenes, so there a check waits until the log says that the
  * concentration ended or the creature is gone, or until the DM shows the
- * creature's scene and reads the creature itself.
+ * creature's scene and reads the creature itself. A check whose own line
+ * has left the log can't say that, so it goes with a creature that `was`
+ * on the DM's scene and no longer is.
  */
-export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" | "player", view: TrackerView, log: readonly LogEntry[]): ConcentrationPrompt[] {
+export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" | "player", now: HeldRoom, was: HeldRoom): ConcentrationPrompt[] {
+  const { view, log } = now;
   return prompts.filter(({ about, logId }) => {
     const held = entryActor(view, lineTarget(view, about));
     if (held) return held.effects.some((e) => e.key === "concentrating");
     const tokenId = about.tokenId;
     if (role !== "dm" || tokenId === undefined) return false;
+    if (was.sceneId === now.sceneId && was.view.tokens[tokenId] && !log.some((entry) => entry.id === logId)) return false;
     return log.every((entry) => (entry.id === logId ? concentrationPrompt(entry) !== null : compareLogIds(entry.id, logId) < 0 || !endsConcentration(entry, tokenId)));
   });
 }

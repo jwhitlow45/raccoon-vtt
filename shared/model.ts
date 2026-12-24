@@ -3151,7 +3151,7 @@ export type LogEvent =
    * `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later.
    * `asks` says whose device offers a check from change format 74: a player's who plays the creature ("pc"), or the DM's
    * ("dm"). Settled as it is written, since the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
-   * `gone` says there that the room no longer holds the check's token. Never stored: a copy says how the room stands.
+   * `gone` says there that the room no longer holds the check's token, nor a character it played. Never stored: a copy says how the room stands.
    */
   | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true })
   /**

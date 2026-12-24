@@ -5192,18 +5192,20 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   return data === entry.data && whole ? entry : { ...line, data };
 }
 
-/* The DM's copy of a check whose token is gone, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
+/* The DM's copy of a check whose creature is gone, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
 const goneChecks = new WeakMap<LogEntry, LogEntry>();
 
 /**
  * A line as the DM reads it: as stored, but a concentration check whose
- * token left the room says so (LogEvent `gone`), since the DM's copy lacks
- * the tokens of other scenes and their card would wait for one of them.
- * The token's write projects its lines again (dependents).
+ * creature left the room says so (LogEvent `gone`), since the DM's copy
+ * lacks the tokens of other scenes and their card would wait for one of
+ * them. A character outlives its tokens, so its check stands until it goes
+ * too. Either one's write projects its lines again (dependents).
  */
 function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   const { data } = entry;
   if (data?.type !== "concentration" || data.asks === undefined || data.tokenId === undefined || ownEntry(ctx.state.tokens, data.tokenId)) return entry;
+  if (data.characterId !== undefined && ownEntry(ctx.state.characters, data.characterId)) return entry;
   let out = goneChecks.get(entry);
   if (!out) goneChecks.set(entry, (out = { ...entry, data: { ...data, gone: true } }));
   return out;

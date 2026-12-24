@@ -56,6 +56,7 @@ import {
   trackerWords,
   whoseTurn,
   type ConcentrationPrompt,
+  type HeldRoom,
   type TurnMark,
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
@@ -1880,12 +1881,17 @@ function useLogAlerts() {
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
   }, [log, confirmedSeq, you]);
 
+  const sceneId = useRoomView((s) => s.sceneId);
+  const held = useRef<HeldRoom | null>(null);
   useEffect(() => {
+    const now = { sceneId, view: facts.view, log: log ?? [] };
+    const was = held.current ?? now;
+    held.current = now;
     setPrompts((list) => {
-      const kept = openChecks(list, you.role, facts.view, log ?? []);
+      const kept = openChecks(list, you.role, now, was);
       return kept.length === list.length ? list : kept;
     });
-  }, [facts.view, log, you]);
+  }, [facts.view, sceneId, log, you]);
 
   useEffect(() => {
     if (notices.length === 0) return;
