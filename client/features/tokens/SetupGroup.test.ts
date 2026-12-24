@@ -143,6 +143,19 @@ describe("First steps on a character's page", () => {
     assert.equal(b.scope.get(panelFoldsSlot).get({ width: 390, height: 844 })["page.setup"], false);
   });
 
+  test("a page opened with a stat block keeps the rest of them to one line, over the block, and the step that adds the block leaves them open", async () => {
+    const stats = block();
+    const came = await bree({ stats });
+    assert.equal(came.fold()!.getAttribute("aria-expanded"), "false");
+    assert.match(came.fold()!.textContent, /^First steps\d of 4 done$/);
+    await leave();
+    const added = await bree();
+    await openFrom(added, "statBlock");
+    await added.saved({ stats });
+    await added.close();
+    assert.equal(added.fold()!.getAttribute("aria-expanded"), "true");
+  });
+
   test("a step's button and the same one further down the page are marked as one action, of this character", async () => {
     const b = await bree();
     const named = (words: string) => ([...b.page().querySelectorAll("button")] as PageElement[]).filter((el) => el.textContent === words).map((el) => el.getAttribute("data-rvtt-action"));

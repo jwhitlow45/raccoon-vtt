@@ -4,6 +4,7 @@ import type { Character } from "#shared/model.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { opensKeyboard, type FocusTarget } from "../../lib/keyboardField.ts";
 import { coveredTop } from "../../lib/reveal.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { effectiveZoom } from "../device/layout.ts";
 import { useRollHeaderHeight } from "../dice/BlockHeader.tsx";
@@ -29,6 +30,9 @@ const RING = theme.space(1);
 
 /** What the band covers, on its parent. globals.css hands it to the band's later siblings as `--quick-band`. */
 const COVERS = "--quick-band-covers";
+
+/** The color of the line under the band while the sheet runs under it. */
+const LINE = "--quick-band-line";
 
 /** The band's place as last measured. `top` is where it sticks, and `most` its greatest height, null where its content needs none. */
 type Place = { sticks: boolean; top: number; most: number | null };
@@ -59,12 +63,13 @@ const RESTING: Place = { sticks: false, top: 0, most: null };
 export function QuickBand(props: HpSectionProps & { character?: Character | undefined }) {
   const { character, ...hp } = props;
   const slots = useModule("spellSlots");
-  const { box, place, settle, touch, answered } = useBandPlace();
+  const { box, rest, place, settle, touch, answered } = useBandPlace();
   const { sticks, top, most } = place;
   return (
     <>
       <HpHead {...hp} />
       {sticks ? <div aria-hidden style={{ ...SURFACE, position: "sticky", top: `calc(-1 * ${PAD_TOP})`, height: PAD_TOP, marginBottom: `calc(-1 * ${PAD_TOP})`, zIndex: BAND_Z }} /> : null}
+      <div ref={rest} aria-hidden />
       <div
         ref={box}
         data-quick-band={sticks ? "sticks" : ""}
@@ -77,9 +82,9 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
           position: sticks ? "sticky" : "relative",
           top: sticks ? top : undefined,
           zIndex: sticks ? BAND_Z : undefined,
-          borderBottom: `${theme.line.border}px solid ${theme.color.border}`,
-          // On the next section's own line, so the two read as one.
-          marginBottom: -theme.line.border,
+          // Open parts stand apart by space alone, so the line shows only while the sheet runs under the band (useBandPlace).
+          borderBottom: `${theme.line.border}px solid var(${LINE}, transparent)`,
+          marginBottom: GAPS.sections - FOOT - theme.line.border,
         }}
       >
         <div
@@ -141,8 +146,10 @@ const CLEAR = theme.space(2);
  * `answered` for the server's answer to an amount sent, which takes the used amount
  * from its line however long after the press.
  */
-function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place; settle(): void; touch(): void; answered(): void } {
+function useBandPlace(): { box: { current: HTMLDivElement | null }; rest: { current: HTMLDivElement | null }; place: Place; settle(): void; touch(): void; answered(): void } {
   const box = useRef<HTMLDivElement | null>(null);
+  /** Where the band stands while nothing runs under it. */
+  const rest = useRef<HTMLDivElement | null>(null);
   const [place, setPlace] = useState(RESTING);
   const hold = useRef<BandHold | null>(null);
   const told = useRef(false);
@@ -176,6 +183,15 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     cover();
     fit.current();
   }, [cover]);
+
+  /** Draws the line under the band while it stands lower than its own place, as the sheet then runs under it. */
+  const underline = useCallback(() => {
+    const el = box.current;
+    if (!el || !rest.current) return;
+    const stuck = el.getBoundingClientRect().top > rest.current.getBoundingClientRect().top + 0.5;
+    if (stuck) el.style.setProperty(LINE, theme.color.border);
+    else el.style.removeProperty(LINE);
+  }, []);
 
   /**
    * Keeps the panel still as the band's height changes (bandSticks.ts
@@ -264,6 +280,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
       flushSync(now);
       follow(el, scroller);
       cover();
+      underline();
     });
     observer.observe(scroller);
     observer.observe(el);
@@ -276,6 +293,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     // A scroll heard while the band's new height waits to be told may be made for it, so it counts as part of the change.
     const onScroll = () => {
       if (el.offsetHeight === painted.current?.whole) seen.current = scroller.scrollTop;
+      underline();
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("focusin", onFocusIn);
@@ -318,7 +336,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
       parent?.style.removeProperty(COVERS);
       told.current = false;
     };
-  }, [header, cover, follow]);
+  }, [header, cover, follow, underline]);
 
   const touch = useCallback(() => {
     claimed.current = Date.now();
@@ -326,5 +344,5 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
   const answered = useCallback(() => {
     if (claimed.current !== null) claimed.current = Date.now();
   }, []);
-  return { box, place, settle, touch, answered };
+  return { box, rest, place, settle, touch, answered };
 }

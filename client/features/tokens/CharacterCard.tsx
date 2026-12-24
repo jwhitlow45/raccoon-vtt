@@ -105,6 +105,9 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   const resourcesShown = useModule("classResources");
   const steps = useSetupSteps(character);
   const fold = useFold();
+  // As the page opened, so the step that adds the block leaves the list open under it.
+  const [opened, setOpened] = useState({ id: character.id, withBlock: character.stats !== undefined });
+  if (opened.id !== character.id) setOpened({ id: character.id, withBlock: character.stats !== undefined });
   const update = (patch: CharacterPatch) => actions.dispatch({ t: "character.update", characterId: character.id, patch });
   const patchActor = (patch: ActorPatch) => update({ actor: patch });
   /** The page's head and Stats each hold the name, and both rename the character with its tokens that go by it. */
@@ -160,7 +163,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
       case "band":
         return <QuickBand key={id} {...hitPoints} character={character} />;
       case "setup":
-        return <SetupGroup key={id} character={character} steps={steps} fold={fold("page.setup")} />;
+        return <SetupGroup key={id} character={character} steps={steps} fold={fold(opened.withBlock ? "page.setupRest" : "page.setup")} />;
       case "statBlock":
         // The one fold the page shares with the token panel: the `own` relation's, as every viewer of the page plays or runs the character.
         return <PcStatBlock key={id} search="character.stat-block" character={character} roll={blockRoll} fold={fold("statBlock")} />;

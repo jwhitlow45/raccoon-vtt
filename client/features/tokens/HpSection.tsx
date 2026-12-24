@@ -18,6 +18,8 @@ import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
 import { keyboardFocus } from "../../lib/inputModality.ts";
+import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
+import { nearInScrollBox } from "../../lib/reveal.ts";
 import { hpDisplay, hpLabel, hpText, type HpView } from "../../lib/tokenView.ts";
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
@@ -525,7 +527,7 @@ function useHpFields(target: ActorTarget): { open: boolean; toggle(): void; show
 function EditHp(props: { target: ActorTarget }) {
   const fields = useHpFields(props.target);
   return (
-    <span style={{ alignSelf: "center", marginInlineStart: -theme.space(2) }}>
+    <span style={{ marginInlineStart: -theme.space(2) }}>
       <Act alone="bare" icon="edit" aria-expanded={fields.open} onClick={fields.toggle}>
         Edit Max HP and Temp HP
       </Act>
@@ -537,10 +539,13 @@ function EditHp(props: { target: ActorTarget }) {
 function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; style?: CSSProperties; end?: boolean; edit?: ReactNode }) {
   const { hp, life } = props;
   return (
-    <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums", ...props.style }}>
-      <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
-      <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
-      {hp.temp > 0 ? <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>+{hp.temp} temp</span> : null}
+    <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums", ...props.style }}>
+      {/* The numbers share a baseline, and the pencil and the badge center on them. */}
+      <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", minWidth: 0 }}>
+        <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
+        <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
+        {hp.temp > 0 ? <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>+{hp.temp} temp</span> : null}
+      </span>
       {props.edit}
       {props.end ? <span style={{ flex: 1 }} /> : null}
       <LifeBadge life={life} label={hpLabel({ hp, life })} />
@@ -725,7 +730,7 @@ export function HpHead(props: HpSectionProps) {
   const hp = props.actor?.hp;
   if (!hp || !entryTarget(props)) return null;
   return (
-    <PanelSection label="Hit Points" action={changesLife(props) ? <DeadOrBack {...props} /> : undefined} describedBy={spokenId} style={{ paddingBottom: 0 }}>
+    <PanelSection label="Hit Points" action={changesLife(props) ? <DeadOrBack {...props} /> : undefined} describedBy={spokenId} divider={false} style={{ paddingTop: GAPS.sections - theme.space(4), paddingBottom: 0 }}>
       <span id={spokenId} data-hp-said="" hidden>
         {vitalsWords(hp, props.actor?.life ?? "alive")}
       </span>
