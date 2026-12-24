@@ -2372,7 +2372,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     assert.deepEqual(faults, [], "the menu over a scrolled panel");
   });
 
-  test("lk1-again. at 320 x 568 at 130% the sticky line's Again opens a menu that stands whole over its button, a second tap on its first choice within 350 ms picks nothing and leaves it open, and a tap on a choice after that rolls once (D-261101-313)", async () => {
+  test("lk1-again. at 320 x 568 at 130% the sticky line's Again opens a menu that stands whole over its button, a second tap on its first choice 100 ms after a press let go before the hold's half second picks nothing and leaves it open, a tap on a choice after that rolls once, and one 100 ms after a longer hold does too (D-261101-313)", async () => {
     const size = { width: 320, height: 568 };
     const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     const faults: string[] = [];
@@ -2380,6 +2380,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await diceFoldsOpen(context);
       await context.addCookies(await patContext.cookies(server.origin));
       await context.addInitScript((s) => localStorage.setItem("rvtt.uiScale", String(s)), 1.3);
+      // Notes every press before the page's own guard can stop it.
+      await context.addInitScript(`for (const type of ["pointerdown", "pointerup"]) window.addEventListener(type, (e) => window.lk1Presses?.push({ type, at: e.timeStamp, on: e.target.closest?.("button, [role=menuitem]")?.textContent.trim() ?? "" }), true);`);
       const page = await context.newPage();
       const cdp = await context.newCDPSession(page);
       const sent = new OpsSent();
@@ -2396,59 +2398,43 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await oneRoll(sent, from, "the first roll");
       const again = sheet.locator("[data-dice-last]").getByRole("button", { name: "Again", exact: true });
       await again.waitFor();
-      // Page-clock marks, so the step proves its second tap came inside the guard's window and not only that nothing rolled.
-      await page.evaluate(() => {
-        type W = { __opened: number | null; __downs: number[]; performance: { now(): number }; requestAnimationFrame(f: () => void): void; document: { addEventListener(t: string, f: () => void, c: boolean): void; querySelector(s: string): unknown } };
-        const w = globalThis as unknown as W;
-        const look = () => {
-          if (w.__opened === null && w.document.querySelector("[data-rvtt-popover]")) w.__opened = w.performance.now();
-          w.requestAnimationFrame(look);
-        };
-        w.__opened = null;
-        w.__downs = [];
-        look();
-        w.document.addEventListener("pointerdown", () => w.__downs.push(w.performance.now()), true);
-      });
       const menu = page.getByRole("menu", { name: /^Roll options for Again$/ });
-      const marked = () => page.evaluate(() => {
-        const w = globalThis as unknown as { __opened: number | null; __downs: number[] };
-        return { opened: w.__opened, down: w.__downs[w.__downs.length - 1] ?? null };
-      });
+      const choice = menu.getByRole("menuitem", { name: "Roll with Advantage" });
+      /**
+       * A press on Again's foot let go `heldMs` after it began, and a tap on the first choice 100 ms later. The events carry
+       * these times themselves, so a slow runner changes nothing. The menu opens once the page's own half second is
+       * over, so a shorter press is one whose release a busy page hears late. The tap is sent past the 350 ms in which
+       * the menu takes no press itself (Menu.tsx COVER_GUARD_MS), so what answers it is the page's guard.
+       */
+      const holdThenTap = async (heldMs: number): Promise<void> => {
+        const { x } = await middle(again);
+        const foot = await again.boundingBox();
+        assert.ok(foot, "setup: Again has a box");
+        // At the button's foot, which the menu covers: from its middle the first choice is out of the finger's reach.
+        const on = { x, y: foot.y + foot.height - 4 };
+        const t0 = Date.now() / 1000;
+        const touch = (type: "touchStart" | "touchEnd", ms: number, touchPoints: TouchAt[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: touchPoints.map(({ x, y }) => ({ x, y, id: 1 })), timestamp: t0 + ms / 1000 });
+        await touch("touchStart", 0, [on]);
+        await menu.waitFor();
+        const row = await choice.boundingBox();
+        assert.ok(row, "setup: the menu has Roll with Advantage while the finger is down");
+        // Where the choice comes closest to the finger, as the second half of a double tap would land.
+        const tap = { x: Math.min(Math.max(on.x, row.x + 4), row.x + row.width - 4), y: Math.min(Math.max(on.y, row.y + 4), row.y + row.height - 4) };
+        assert.ok(Math.hypot(tap.x - on.x, tap.y - on.y) < 40, `setup: the choice is ${Math.hypot(tap.x - on.x, tap.y - on.y)} px from the finger, past its reach`);
+        await sleep(Math.max(400, t0 * 1000 + heldMs - Date.now()));
+        await page.evaluate("window.lk1Presses = []");
+        await touch("touchEnd", heldMs, []);
+        await touch("touchStart", heldMs + 100, [tap]);
+        await touch("touchEnd", heldMs + 140, []);
+        const heard = await page.evaluate<{ type: string; at: number; on: string }[]>("window.lk1Presses");
+        assert.deepEqual(heard.map((h) => [h.type, h.on.replace(/(?<=^Roll with Advantage).*/, "")]), [["pointerup", "Again"], ["pointerdown", "Roll with Advantage"], ["pointerup", "Roll with Advantage"]], "the page heard the release and a tap on the choice");
+        assert.ok(Math.abs(heard[1]!.at - heard[0]!.at - 100) < 2, `the tap came ${heard[1]!.at - heard[0]!.at} ms after the release`);
+      };
       from = sent.ops.length;
-      // The hold fires at 500 ms. The finger lifts just after and a new one lands on the first choice with no wait between. The slid box covers only the foot of Again's own box, so Again's middle stays the button and a press there is the source press that closes the menu (dpf1-5), not a choice. A slow runner may let the window pass, so a late try is closed and made again.
-      let at = { x: 0, y: 0 };
-      let lateness = Infinity;
-      for (let attempt = 0; attempt < 4 && !(lateness < 300); attempt++) {
-        if (attempt > 0) {
-          if (await menu.isVisible().catch(() => false)) {
-            await page.keyboard.press("Escape");
-            await menu.waitFor({ state: "detached" });
-          }
-          await page.evaluate(() => {
-            const w = globalThis as unknown as { __opened: number | null; __downs: number[] };
-            w.__opened = null;
-            w.__downs = [];
-          });
-          await sleep(QUIET_MS);
-        }
-        at = await middle(again);
-        const first = new Touches(cdp);
-        await first.start([at]);
-        await sleep(540);
-        const row = await menu.getByRole("menuitem", { name: "Roll with Advantage" }).boundingBox();
-        if (!row) throw new Error("setup: the menu has no Roll with Advantage after the hold");
-        const aimed = { x: row.x + row.width / 2, y: row.y + row.height / 2 };
-        await first.end([], 0);
-        const second = new Touches(cdp);
-        await second.start([aimed], 0);
-        await second.end([], 20);
-        const marks = await marked();
-        lateness = marks.opened !== null && marks.down !== null ? marks.down - marks.opened : Infinity;
-      }
-      if (!(lateness < 300)) throw new Error(`setup: the second tap never landed within 300 ms of the menu showing (last: ${Math.round(lateness)} ms)`);
+      await holdThenTap(450);
       await sleep(QUIET_MS);
-      if (sent.rolls(from).length > 0) throw new Error(`the second tap within the window sent ${JSON.stringify(sent.rolls(from))}`);
-      if (!(await menu.isVisible())) throw new Error("the second tap within the window closed the menu");
+      if (sent.rolls(from).length > 0) throw new Error(`the second tap of a double tap sent ${JSON.stringify(sent.rolls(from))}`);
+      if (!(await menu.isVisible())) throw new Error("the second tap of a double tap closed the menu");
       const title = (await page.locator("[data-rvtt-popover]").evaluate((el) => (el as unknown as { innerText: string }).innerText.split("\n")[0] ?? "")).trim();
       faults.push(...(await menuFaults(again, "320 x 568 at 130%, Again", title, true, "either")));
       const box = await page.locator("[data-rvtt-popover]").boundingBox();
@@ -2464,6 +2450,16 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       if (sent.rolls(from).length !== 1) faults.push(`a tap on Roll with Advantage after the window sent ${sent.rolls(from).length} rolls`);
       else assert.deepEqual(sentMode(sent.rolls(from)[0]!), { cancelled: false, t: "dice.roll", mode: "adv", to: "all" });
       if (await menu.isVisible().catch(() => false)) faults.push("the menu stayed open after a pick");
+
+      // What a hold opened has been in view under the finger, so a quick pick from it is meant.
+      await sleep(600);
+      from = sent.ops.length;
+      await holdThenTap(900);
+      await waitFor("the quick pick's roll", () => sent.rolls(from).length > 0 || null);
+      await sleep(QUIET_MS);
+      if (sent.rolls(from).length !== 1) faults.push(`a tap on Roll with Advantage right after a hold sent ${sent.rolls(from).length} rolls`);
+      else assert.deepEqual(sentMode(sent.rolls(from)[0]!), { cancelled: false, t: "dice.roll", mode: "adv", to: "all" });
+      if (await menu.isVisible().catch(() => false)) faults.push("the menu stayed open after a quick pick");
     } finally {
       await context.close();
     }

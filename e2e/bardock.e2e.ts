@@ -1468,16 +1468,18 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       });
       const pressed = wentDown.then(async (went) => {
         await dm.evaluate(() => {
-          type Heard = { timeStamp: number };
-          const g = globalThis as unknown as { heardAt?: number; addEventListener(type: string, f: (e: Heard) => void, how: object): void };
-          g.addEventListener("click", (e) => (g.heardAt = e.timeStamp), { capture: true, once: true });
+          type Heard = { timeStamp: number; target: { closest(selector: string): { textContent: string | null } | null } };
+          const g = globalThis as unknown as { heardClick?: { at: number; on: string | null }; addEventListener(type: string, f: (e: Heard) => void, how: object): void };
+          g.addEventListener("click", (e) => (g.heardClick = { at: e.timeStamp, on: e.target.closest("[data-toast] button")?.textContent ?? null }), { capture: true, once: true });
         });
         await dm.mouse.click(went.x, went.y);
-        return { by: went.by, after: ((await dm.evaluate("heardAt")) as number) - went.at };
+        const heard = await dm.evaluate<{ at: number; on: string | null }>("heardClick");
+        return { by: went.by, on: heard.on, after: heard.at - went.at };
       });
       await asks();
       const press = await pressed;
       assert.ok(press.by > 0, "the toast went down");
+      assert.equal(press.on, "Ask for the save", "the press landed on the toast's own button");
       assert.ok(press.after < UNSEEN_MS, `the press came ${press.after} ms after that, too late to show anything`);
       assert.equal(await checks.count(), 2, "a second card");
       const lower = await rectOf(button);
