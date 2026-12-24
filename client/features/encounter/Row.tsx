@@ -228,11 +228,6 @@ export function EntryRow(props: {
                       </Tag>
                     ) : null,
                     entry.reactionUsed ? <span>Reaction used</span> : null,
-                    entry.inLair ? (
-                      <Tag tone="muted" dense>
-                        Lair
-                      </Tag>
-                    ) : null,
                     companionOf !== undefined ? (
                       // A character's name of any length: cut, so the row's other tags keep their room.
                       <Tag tone="muted" dense cut={160} title={`Companion of ${companionOf}`}>
@@ -258,7 +253,13 @@ export function EntryRow(props: {
                       {link.controlled}
                     </span>
                   ) : null,
+                  // Lair is what a legendary creature's counts are higher by, so the tag leads them, and on a narrow line the three wrap together.
                   linePart("legendary", [
+                    entry.inLair ? (
+                      <Tag tone="muted" dense>
+                        Lair
+                      </Tag>
+                    ) : null,
                     legendary && legendary.actionsMax > 0 ? (
                       <Tag tone="turn" dense>
                         LA {legendary.actionsMax - legendary.actionsUsed}/{legendary.actionsMax}

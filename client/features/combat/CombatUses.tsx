@@ -261,7 +261,7 @@ function usesFocusTarget(near: Record<"list" | "card" | "drawer" | "frame" | "gr
   return (
     reachable(list?.querySelector<HTMLElement>(`[data-use-key="${CSS.escape(key)}"] button`)) ??
     reachable(list?.querySelector<HTMLElement>("button")) ??
-    (reopened ? reachable(document.querySelector<HTMLElement>(reopened)?.querySelector<HTMLElement>("button")) : null) ??
+    (reopened ? reachable(document.querySelector<HTMLElement>(reopened)?.querySelector<HTMLElement>("[data-main] button")) : null) ??
     reachable(near.card) ??
     reachable(reachable(near.drawer)?.querySelector<HTMLElement>("button")) ??
     reachable(near.drawer) ??
