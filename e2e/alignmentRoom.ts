@@ -384,8 +384,8 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   "alerts-overlay": { phones: 1, wide: 4, large: 4 },
   "toast-under-card": { phones: 6, wide: 1, large: 3 },
   "toast-hint": { phones: 6, wide: 6, large: 4 },
-  // At 1180 x 820 at 200% the options have a row of their own, which draws Straight and Walking whole, so no chip stands for them there.
-  "ruler-measure-chip": { phones: 4, wide: 2, large: 1 },
+  // At 1180 x 820 at 200% the options have a row of their own, which draws Straight and Walking whole, so no chip stands for them there. At 1440 x 900 at 200% they share the toolbar's row with Chat's own button, and both wait under More options (ruler-kept-list).
+  "ruler-measure-chip": { phones: 4, wide: 2, large: 0 },
   // At every size, since a fitted map gives up the room round it before it gives up its names (canvas/Stage.tsx fitScene).
   "board points at Poisoned Needle": { phones: 6, wide: 6, large: 4 },
   "board points at Hidden Pit": { phones: 6, wide: 6, large: 4 },
