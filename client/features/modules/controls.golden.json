@@ -297,27 +297,12 @@
     "button \"Goblin 1. Show it on the map with its actions\"": "core",
     "button \"Goblin 1 Initiative 12, click to type it\"": "core",
     "button \"Goblin 1 options\"": "core",
-    "button \"End the fight\" @tracker.end": "core",
-    "input[radio] \"One per kind\"": "core",
-    "input[radio] \"One each\"": "core",
-    "input[radio] \"One for all\"": "core",
-    "input[checkbox] \"Re-roll monsters that have a value\"": "core",
-    "button \"Auto Initiative (0)\"": "core",
-    "button \"Type several values\" @tracker.initiative.values": "core",
-    "button[role=switch] \"Monsters use Initiative scores\" @tracker.initiative.scores": "core",
-    "button \"Selected token\"": "core",
-    "button \"Everyone here (4)\"": "core",
-    "button \"Visible to players (3)\"": "core",
     "button[role=switch] \"Multi-select\"": "core",
-    "input[radio] \"Off\"": "core",
-    "input[radio] \"30 seconds\"": "core",
-    "input[radio] \"1 minute\"": "core",
-    "input[radio] \"2 minutes\"": "core",
-    "input[radio] \"3 minutes\"": "core",
-    "input[radio] \"5 minutes\"": "core",
-    "input[radio] \"10 minutes\"": "core",
-    "button[role=switch] \"Turn sound\"": "core",
-    "button[role=switch] \"Camera follows the turn\" @tracker.device.follow": "core"
+    "button \"End the fight\" @tracker.end": "core",
+    "button \"Add creatures\"": "core",
+    "button \"Initiative values\"": "core",
+    "button \"HP changes\"": "core",
+    "button \"Fight settings\"": "core"
   },
   "Time, Sound, Initiative, Log, Members / Initiative in a fight / player": {
     "button \"End turn\"": "core",
@@ -329,6 +314,7 @@
     "button \"Goblin 1. Show it on the map with its actions\"": "core",
     "button \"Goblin 1 Initiative 12\"": "core",
     "button[role=switch] \"Multi-select\"": "core",
+    "button \"HP changes\"": "core",
     "button[role=switch] \"Turn sound\"": "core"
   },
   "Time, Sound, Initiative, Log, Members / the turn card, full / player": {
@@ -842,7 +828,7 @@
     "button \"Type a roll for a d6 Hit Point Die\"": "core",
     "button \"Restore a d6 Hit Point Die\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Finish the Short Rest Finish the Short Rest\"": "core"
+    "button \"Finish the Short Rest\"": "core"
   },
   "Characters / Bree's Rest with the Short Rest card open / player": {
     "input[radio] \"Short Rest\" @character.rest.short": "core",
@@ -854,17 +840,17 @@
     "button \"Type a roll for a d6 Hit Point Die\"": "core",
     "button \"Restore a d6 Hit Point Die\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Finish the Short Rest Finish the Short Rest\"": "core"
+    "button \"Finish the Short Rest\"": "core"
   },
   "Characters / Re-sync from D&D Beyond, getting it / dm": {
     "button \"Close Re-sync Bree\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Get it Get it\"": "core"
+    "button \"Get it\"": "core"
   },
   "Characters / Re-sync from D&D Beyond, getting it / player": {
     "button \"Close Re-sync Bree\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Get it Get it\"": "core"
+    "button \"Get it\"": "core"
   },
   "Token panel / Bree's token / dm": {
     "button \"Bree, rename\"": "core",
@@ -1130,7 +1116,7 @@
     "input[radio] \"A creature\"": "companions",
     "input[radio] \"An effect\"": "companions",
     "select \"Turn\"": "companions",
-    "button \"Stop being a companion Stop being a companion\"": "companions",
+    "button \"Stop being a companion\"": "companions",
     "button \"Owners\"": "core",
     "button \"Delete…\"": "core"
   },
@@ -1303,13 +1289,13 @@
     "button \"Change image…\"": "core",
     "button \"Crop…\"": "core",
     "button \"3D model…\"": "isometric",
-    "button \"Remove Remove Remove?\"": "core"
+    "button \"Remove\"": "core"
   },
   "Token panel / a picture carrying a 3D model / player": {
     "button \"Change image…\"": "core",
     "button \"Crop…\"": "core",
     "button \"3D model…\"": "isometric",
-    "button \"Remove Remove Remove?\"": "core"
+    "button \"Remove\"": "core"
   },
   "Token panel / a goblin's Make a companion open / dm": {
     "button \"Make a companion…\"": "companions"
@@ -1575,7 +1561,7 @@
     "button \"Add a spell\"": "core",
     "button \"Add a roll\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Save Save\"": "core"
+    "button \"Save\"": "core"
   },
   "Dialogs and sheets / the stat block editor at Fill from / player": {
     "button \"Close Bree's stat block\"": "core",
@@ -1649,7 +1635,7 @@
     "button \"Add a spell\"": "core",
     "button \"Add a roll\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Save Save\"": "core"
+    "button \"Save\"": "core"
   },
   "Dialogs and sheets / the paste dialog with an image / dm": {
     "button \"Close Use the pasted image\"": "core",
