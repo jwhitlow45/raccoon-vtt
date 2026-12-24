@@ -2324,6 +2324,42 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
+  test("qe-2c. a typed roll that names a damage type and not the word damage has its chip under Apply to and in an HP entry, and a d20's has neither", async () => {
+    const { page } = qeDesk();
+    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
+    const last = page.locator("[data-dice-last]");
+    await tapCell(page, bounds, { x: 6, y: qe.row });
+    const win = page.getByRole("dialog", { name: "Goblin A actions" });
+    await win.waitFor();
+    const use = win.getByRole("button", { name: /^Use \d+ \((fire|cold)\)$/ });
+    const typed = async (text: string): Promise<number> => {
+      const { rolls } = await rollWithEnter(page, dmSocket, text);
+      await last.getByText(String(rolls[0]!.total), { exact: true }).waitFor();
+      return rolls[0]!.total;
+    };
+    try {
+      await typed("1d20+3 cold");
+      await page.waitForTimeout(300);
+      assert.deepEqual([await last.locator("[data-apply-to]").count(), await use.count()], [0, 0], "a d20's roll offers itself as damage");
+
+      let hp = hpOf(qe.goblinA);
+      const first = await typed("2d6+3 fire");
+      await chipsReady(last);
+      assert.deepEqual(await chipNames(last), ["Goblin A"]);
+      await last.getByRole("button", { name: `Apply ${first} Fire damage to Goblin A`, exact: true }).click();
+      await waitFor("Goblin A hurt by the chip", () => (hpOf(qe.goblinA) === hp - first ? true : null));
+
+      hp = hpOf(qe.goblinA);
+      const second = await typed("2d6+3 fire");
+      await win.getByRole("button", { name: `Use ${second} (fire)`, exact: true }).click();
+      await shots.take(page, "qe-2c-typed-fire");
+      await win.getByRole("button", { name: "Apply", exact: true }).first().click();
+      await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === hp - second ? true : null));
+    } finally {
+      await ops!.send({ t: "actor.hp", target: { tokenId: qe.goblinA }, change: { kind: "set", cur: 30 } });
+    }
+  });
+
   test("qe-3. Pat's Longsword damage toasts on the DM's computer with Apply to naming Thorn's enemies nearest first, the hidden Lurker among them: held on the wire, the toast stays with its chip busy and the others off, and a tap on its words closes nothing; taken, it closes with Goblin A's HP down by the roll; refused, it stays and says why (QOL audit Q2)", async () => {
     const { page, wire } = qeDesk();
     // Toasts come while the Dice panel is not on screen.
