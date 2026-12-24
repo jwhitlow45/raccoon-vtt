@@ -273,6 +273,67 @@ describe("three editors on one stat block", () => {
   });
 });
 
+/** Every value of a block but its rolls, by name: what one person changes and another must not lose. */
+const valuesOf = ({ rolls: _rolls, adjust: { saves: savesBy, skills: skillsBy, ...adjust }, abilities, saves, skills, defenses, ...single }: PcStats): Map<string, unknown> =>
+  new Map(Object.entries({ abilities, adjust, savesBy, skillsBy, skills, defenses, single, saves: Object.fromEntries(saves.map((k) => [k, true])) }).flatMap(([part, values]) => Object.entries(values ?? {}).map(([name, value]) => [`${part} ${name}`, value] as const)));
+
+describe("two editors whose Saves cross", () => {
+  /** A block with some of every value, few enough names that two people often mean the same one. */
+  const block: fc.Arbitrary<PcStats> = fc.record({
+    wis: fc.integer({ min: 14, max: 16 }),
+    cha: fc.integer({ min: 14, max: 16 }),
+    saves: fc.subarray(["dex", "wis"] as const),
+    skills: fc.record({ perception: fc.constantFrom("prof" as const, "expert" as const), arcana: fc.constant("prof" as const) }, { requiredKeys: [] }),
+    defenses: fc.record({ fire: fc.constantFrom("resistant" as const, "immune" as const), cold: fc.constant("immune" as const) }, { requiredKeys: [] }),
+    adjust: fc.record({ init: fc.integer({ min: 1, max: 2 }), dex: fc.constant(1), wis: fc.constant(2), arcana: fc.constant(3) }, { requiredKeys: [] }),
+    alert: fc.boolean(),
+  }).map(({ wis, cha, saves, skills, defenses, adjust: { init, dex, wis: wisSave, arcana }, alert }) => ({
+    ...(structuredClone(EMPTY_PC_STATS) as PcStats),
+    abilities: { ...EMPTY_PC_STATS.abilities, wis, cha },
+    saves: [...saves],
+    skills: { ...skills },
+    defenses: { ...defenses },
+    adjust: { ...(init ? { init } : {}), ...(dex || wisSave ? { saves: { ...(dex ? { dex } : {}), ...(wisSave ? { wis: wisSave } : {}) } } : {}), ...(arcana ? { skills: { arcana } } : {}) },
+    ...(alert ? { alert: true as const } : {}),
+  }));
+
+  test("each keeps what they changed, and the later Save has what both did", () => {
+    const reached = { crossed: 0, kept: 0, both: 0, removed: 0 };
+    holds(
+      fc.property(block, block, block, (start, dms, theirs) => {
+        const table = new UndoTable(room({ characters: { bree: character("bree", { name: "Bree", ownerIds: [P1.memberId], stats: start }) } }));
+        const save = (draft: PcStats) => {
+          const live = table.state.characters.bree!;
+          const patch = savePatch({ stats: start, level: undefined }, true, { stats: draft, level: undefined }, live);
+          const expect = patch ? saveExpect(patch, live, undefined) : undefined;
+          return patch && ({ t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } satisfies Op);
+        };
+        const [first, second] = [save(dms), save(theirs)];
+        if (first) assert.equal(table.play(DM, first), "ok");
+        if (second) {
+          const allowed = canApply(second, P1, table.state, { canUseAsset: () => true });
+          if (!allowed.ok) {
+            assert.equal(allowed.message, CHARACTER_CHANGED);
+            assert.equal(changedMeanwhile(second.expect, table.state.characters.bree), "again");
+            reached.crossed++;
+          }
+          assert.equal(table.play(P1, allowed.ok ? second : save(theirs)!), "ok");
+        }
+        const [was, dm, player, now] = [start, dms, theirs, table.state.characters.bree!.stats!].map(valuesOf) as [Map<string, unknown>, Map<string, unknown>, Map<string, unknown>, Map<string, unknown>];
+        for (const name of new Set([...was.keys(), ...dm.keys(), ...player.keys(), ...now.keys()])) {
+          const [byDm, byPlayer] = [dm, player].map((mine) => mine.get(name) !== was.get(name));
+          assert.deepEqual(now.get(name), (byPlayer ? player : byDm ? dm : was).get(name), name);
+          if (byDm && !byPlayer) reached.kept++;
+          if (byDm && byPlayer) reached.both++;
+          if ((byDm || byPlayer) && !now.has(name)) reached.removed++;
+        }
+      }),
+      1000,
+    );
+    for (const [path, count] of Object.entries(reached)) assert.ok(count > 0, `the run reached ${path}`);
+  });
+});
+
 /*
  * "Whose value is this", for the DM and a player who import, re-sync, save
  * and type in any order, with a Save on its way and no connection now and
@@ -296,7 +357,7 @@ describe("three editors on one stat block", () => {
  *
  * The numbers are a score and a weapon in the block, and AC and maximum HP
  * beside it, which are typed on the character and not in the editor. One
- * score alone, since the six are saved as one part and the later Save's win.
+ * score alone, since a Save puts each on by itself (draft.test.ts).
  */
 
 const MOST = { dex: 30, sword: 99, ac: 60, hpMax: 900 };

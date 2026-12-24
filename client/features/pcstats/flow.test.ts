@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { PcStats } from "#shared/model.ts";
+import type { PcStatsPatch } from "#shared/protocol.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
 import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
@@ -9,7 +10,7 @@ import { newRoll, openDraft } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
 import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { levelUps, resourcesAfter } from "#shared/rules/classResources.ts";
-import { expectHash } from "#shared/permissions.ts";
+import { expectHash, expectOf } from "#shared/permissions.ts";
 import { hash12 } from "#shared/rules/pcSync.ts";
 import { goneDroppedLine } from "./resync.ts";
 import { alsoLine } from "./resync.ts";
@@ -403,20 +404,23 @@ describe("what a Save expects, and what its refusal as changed means", () => {
   const bree = { stats: { ...BLOCK, rolls: [roll] }, resources: [], name: "Bree", actor: actor() };
   const [rolls, resources] = [expectHash(bree, "stats.rolls"), expectHash(bree, "resources")];
 
-  test("the live rolls whenever it writes them, with the class resources it was planned from", () => {
+  test("each live part its own went in over whenever it writes them, with the class resources it was planned from", () => {
     assert.deepEqual(saveExpect({ stats: { rolls: [] } }, bree, undefined), { "stats.rolls": rolls });
     assert.deepEqual(saveExpect({ stats: { rolls: [] } }, bree, { resources }), { "stats.rolls": rolls, resources });
-    assert.deepEqual(saveExpect({ stats: { saves: [] } }, bree, { resources }), { resources });
-    assert.equal(saveExpect({ stats: { saves: [] }, level: 2 }, bree, undefined), undefined);
+    const parts = ["stats.abilities", "stats.saves", "stats.skills", "stats.adjust", "stats.defenses"] as const;
+    assert.deepEqual(saveExpect({ stats: { ...BLOCK, rolls: undefined } as PcStatsPatch }, bree, { resources }), { ...expectOf(bree, parts), resources });
+    assert.deepEqual(saveExpect({ stats: { alert: true } }, bree, { resources }), { resources });
+    assert.equal(saveExpect({ stats: { alert: true, spellAbility: null }, level: 2 }, bree, undefined), undefined, "a single value goes as it is");
     assert.equal(saveExpect({ stats: { rolls: [] } }, undefined, undefined), undefined, "a character out of view has none to go by");
   });
 
-  test("rolls that changed send it again, and class resources that changed are looked over first", () => {
+  test("a block that changed sends it again, and class resources that changed are looked over first", () => {
     const other = { ...bree, stats: { ...bree.stats, rolls: [] } };
     const spent = { ...other, resources: [{ id: "r", name: "Rage", max: 3, used: 1, reset: "long" as const }] };
     const both = { "stats.rolls": rolls, resources };
     assert.equal(changedMeanwhile({ "stats.rolls": rolls }, other), "again");
     assert.equal(changedMeanwhile(both, other), "again");
+    assert.equal(changedMeanwhile(expectOf(bree, ["stats.skills"]), { ...bree, stats: { ...bree.stats, skills: { arcana: "expert" } } }), "again");
     assert.equal(changedMeanwhile(both, spent), "resources");
     assert.equal(changedMeanwhile(both, bree), "resources", "the review shows whatever it was");
     for (const [expect, live] of [[{ "stats.rolls": rolls }, bree], [{ "stats.rolls": rolls }, undefined], [undefined, other]] as const) assert.equal(changedMeanwhile(expect, live), null, "told, never sent round and round");

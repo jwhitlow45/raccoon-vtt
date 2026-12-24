@@ -1,6 +1,6 @@
 import { parseFormula } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
-import type { AbilityKey, Character, DdbSync, PcDice, PcRoll, PcStats, SkillKey } from "#shared/model.ts";
+import { ABILITY_KEYS, type AbilityKey, type Character, type DdbSync, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
 import { rekeySync } from "#shared/rules/pcSync.ts";
@@ -106,6 +106,38 @@ export function statsPatch(base: PcStats, draft: PcStats): PcStatsPatch {
   return patch as PcStatsPatch;
 }
 
+/** The parts that hold a value under each of several names, such as a score for each ability. */
+const KEYED = ["abilities", "skills", "adjust", "defenses"] as const satisfies readonly (keyof PcStats)[];
+
+type Keyed = Readonly<Record<string, unknown>>;
+const isKeyed = (value: unknown): value is Keyed => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * A part a Save leaves, name by name: the character's as it is now
+ * (`live`), with only the values the draft changed, added or took away of
+ * the ones it opened with. Every other value stays as someone else left
+ * it, and one changed on both sides reads as this Save has it. The
+ * adjustments hold two such parts of their own, the saves' and the
+ * skills', which go in the same way and are left out once empty.
+ */
+export function mergeKeys(opened: Keyed, draft: Keyed, live: Keyed): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...live };
+  for (const key of new Set([...Object.keys(opened), ...Object.keys(draft)])) {
+    const [was, mine] = [opened[key], draft[key]];
+    if (stableStringify(was) === stableStringify(mine)) continue;
+    const inner = isKeyed(was) || isKeyed(mine);
+    const value = inner ? mergeKeys((was ?? {}) as Keyed, (mine ?? {}) as Keyed, (out[key] ?? {}) as Keyed) : mine;
+    if (value === undefined || (inner && Object.keys(value as Keyed).length === 0)) delete out[key];
+    else out[key] = value;
+  }
+  return out;
+}
+
+/** The proficient saves a Save leaves, as mergeKeys leaves a part: each ability is on the list or off it. */
+export function mergeSaves(opened: readonly AbilityKey[], draft: readonly AbilityKey[], live: readonly AbilityKey[]): AbilityKey[] {
+  return ABILITY_KEYS.filter((key) => (opened.includes(key) === draft.includes(key) ? live : draft).includes(key));
+}
+
 const sameRoll = (a: PcRoll | undefined, b: PcRoll): boolean => a !== undefined && stableStringify(a) === stableStringify(b);
 
 /** What a roll holds, without its id. */
@@ -157,21 +189,25 @@ function storedAs(opened: readonly PcRoll[], draft: readonly PcRoll[], live: rea
  * The one `character.update` a Save sends (7.2): the parts that differ from
  * the block the editor opened with, so a part another device changed
  * meanwhile is kept unless this draft changed it too, and the level when it
- * changed. The rolls, a part that several people add to, go in over the
- * ones `live` holds now (mergeRolls). They go even when that leaves them as
- * they are, so a Save that counts on a roll being there or gone is refused
- * when that changes on its way (flow.ts saveExpect). The proficient saves
- * are a list too, with no ids to tell its entries by, so they go whole. A
- * D&D Beyond fill's `record` goes along, naming each roll by the id it is
+ * changed. The server replaces a part whole, so one that holds several
+ * values goes in over what `live` holds of it now, with only this draft's
+ * changes on it (mergeRolls, mergeKeys, mergeSaves). Such a part goes even
+ * when that leaves it as it is, so a Save that counts on a roll or a value
+ * being there or gone is refused when that changes on its way (flow.ts
+ * saveExpect). A D&D Beyond fill's `record` goes along, naming each roll by the id it is
  * stored under. A character without a block always gets one, the empty
  * block if nothing was typed. Null when there is nothing to send.
  */
 export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats">, record: DdbSyncPatch | null = null): CharacterPatch | null {
   const patch: CharacterPatch = {};
   const stats = statsPatch(opened.stats, draft.stats);
-  const now = live?.stats?.rolls ?? [];
-  if (stats.rolls && live) stats.rolls = mergeRolls(opened.stats.rolls, stats.rolls, now);
-  if (record) patch.ddbSync = rekeySync(record, storedAs(opened.stats.rolls, draft.stats.rolls, now));
+  const now = live?.stats ?? (EMPTY_PC_STATS as PcStats);
+  if (live) {
+    for (const part of KEYED) if (stats[part]) (stats as Record<string, unknown>)[part] = mergeKeys(opened.stats[part], draft.stats[part], now[part]);
+    if (stats.saves) stats.saves = mergeSaves(opened.stats.saves, draft.stats.saves, now.saves);
+    if (stats.rolls) stats.rolls = mergeRolls(opened.stats.rolls, draft.stats.rolls, now.rolls);
+  }
+  if (record) patch.ddbSync = rekeySync(record, storedAs(opened.stats.rolls, draft.stats.rolls, now.rolls));
   if (!had || Object.keys(stats).length > 0) patch.stats = stats;
   if (opened.level !== draft.level) patch.level = draft.level ?? null;
   return Object.keys(patch).length > 0 ? patch : null;

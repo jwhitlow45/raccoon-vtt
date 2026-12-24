@@ -245,9 +245,9 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
 
   /** The character as the room last sent it, whole for anyone who may edit it. The view may add Saves of this page still on their way. */
   const roomsCopy = () => store.getState().confirmed?.characters[props.characterId] as Character | undefined;
-  /** The Save's one op: the parts that differ from the block as it opened, its rolls over the ones there now, and what a fill set beside it, against the character as it is now. */
+  /** The Save's one op: the parts that differ from the block as it opened, over what is there now, and what a fill set beside it, against the character as it is now. */
   const sendSave = (state: FlowState, again?: true) => {
-    // One refused goes over the room's copy: the view may still hold another Save of the block that was made over the same old rolls.
+    // One refused goes over the room's copy: the view may still hold another Save of the block that was made over the same old block.
     const seen = store.getState().view?.characters[props.characterId];
     const live = again ? roomsCopy() : seen;
     const held = state.resources;

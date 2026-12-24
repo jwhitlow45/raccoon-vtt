@@ -3,10 +3,10 @@ import { describe, test } from "node:test";
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { PcRoll, PcStats } from "#shared/model.ts";
-import type { DdbSyncPatch } from "#shared/protocol.ts";
+import { pcStatsPatchSchema, type DdbSyncPatch } from "#shared/protocol.ts";
 import { hash12 } from "#shared/rules/pcSync.ts";
-import { EMPTY_PC_STATS, pcDerived } from "#shared/rules/pcStats.ts";
-import { draftDirty, draftProblems, editedRoll, lateSaveText, mergeRolls, newRoll, openDraft, rollsOver, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft } from "./draft.ts";
+import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived } from "#shared/rules/pcStats.ts";
+import { draftDirty, draftProblems, editedRoll, lateSaveText, mergeKeys, mergeRolls, mergeSaves, newRoll, openDraft, rollsOver, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft } from "./draft.ts";
 import { rollReading, rollTitle } from "./reading.ts";
 
 /** The stat block editor's draft (docs/design/design-v1-pc-stats.md 7.2). */
@@ -85,6 +85,62 @@ describe("the patch a Save sends", () => {
     assert.deepEqual(savePatch(opened, had, opened), { stats: {} });
     assert.equal(draftDirty(opened, opened), false);
     assert.deepEqual(savePatch(opened, had, { ...opened, stats: { ...opened.stats, saves: ["str"] } }), { stats: { saves: ["str"] } });
+  });
+});
+
+describe("a Save's scores, proficiencies, adjustments and defenses over the ones there now", () => {
+  /** What the character holds once a Save of `draft`, opened on `opened`, lands over `live`. */
+  const landed = (opened: PcStats, draft: PcStats, live: PcStats | undefined): PcStats => {
+    const patch = savePatch({ stats: opened, level: 5 }, true, { stats: draft, level: 5 }, live ? { stats: live } : {});
+    assert.ok(pcStatsPatchSchema.safeParse(patch!.stats).success, "the server takes it");
+    return applyPcStatsPatch(live ?? stats(), patch!.stats!);
+  };
+  const scores = (over: Partial<PcStats["abilities"]>) => ({ ...EMPTY_PC_STATS.abilities, ...over });
+
+  test("the DM's Wisdom 15 and Perception stay when the player, who opened before, saves Charisma and Arcana", () => {
+    const opened = stats({ abilities: scores({ wis: 12, cha: 14 }), skills: { stealth: "expert" } });
+    const dms = landed(opened, { ...opened, abilities: scores({ wis: 15, cha: 14 }), skills: { stealth: "expert", perception: "prof" } }, opened);
+    const both = landed(opened, { ...opened, abilities: scores({ wis: 12, cha: 16 }), skills: { stealth: "expert", arcana: "prof" } }, dms);
+    assert.deepEqual(both.abilities, scores({ wis: 15, cha: 16 }));
+    assert.deepEqual(both.skills, { stealth: "expert", perception: "prof", arcana: "prof" });
+  });
+
+  test("one removal and one addition both hold, whichever is saved first", () => {
+    const opened = stats({ saves: ["dex", "wis"], skills: { stealth: "prof" }, defenses: { fire: "resistant" }, adjust: { saves: { dex: 1 }, init: 2 } });
+    const less = { ...opened, saves: ["wis" as const], skills: {}, defenses: {}, adjust: {} };
+    const more: PcStats = { ...opened, saves: ["dex", "con", "wis"], skills: { stealth: "prof", arcana: "expert" }, defenses: { fire: "resistant", cold: "immune" }, adjust: { saves: { dex: 1, con: 3 }, init: 2, passive: 5 } };
+    const want = { saves: ["con", "wis"], skills: { arcana: "expert" }, defenses: { cold: "immune" }, adjust: { saves: { con: 3 }, passive: 5 } };
+    for (const [first, second] of [[less, more], [more, less]] as const) {
+      const { saves, skills, defenses, adjust } = landed(opened, second, landed(opened, first, opened));
+      assert.deepEqual({ saves, skills, defenses, adjust }, want);
+    }
+  });
+
+  test("a value changed on both sides reads as the later Save has it, a removal too", () => {
+    const opened = stats({ abilities: scores({ wis: 12 }), skills: { stealth: "prof" } });
+    const live = stats({ abilities: scores({ wis: 15 }), skills: { stealth: "expert" } });
+    const after = landed(opened, { ...opened, abilities: scores({ wis: 17 }), skills: {} }, live);
+    assert.deepEqual([after.abilities.wis, after.skills], [17, {}]);
+    assert.deepEqual(mergeKeys({ a: 1 }, { a: 2 }, {}), { a: 2 }, "one changed here and taken away there comes back");
+    assert.deepEqual(mergeKeys({ a: 1 }, { a: 1, b: 2 }, {}), { b: 2 }, "one untouched here stays gone");
+    assert.deepEqual(mergeSaves(["dex"], ["dex", "wis"], ["str"]), ["str", "wis"]);
+  });
+
+  test("the last adjustment of a kind takes its empty list with it, and only where nobody added another", () => {
+    const opened = stats({ adjust: { skills: { arcana: 2 } } });
+    const cleared = { ...opened, adjust: {} };
+    assert.deepEqual(landed(opened, cleared, opened).adjust, {});
+    assert.deepEqual(landed(opened, cleared, stats({ adjust: { skills: { arcana: 2, stealth: 1 } } })).adjust, { skills: { stealth: 1 } });
+  });
+
+  test("single values go alone, and two people adding a first block keep both", () => {
+    const opened = stats();
+    const after = landed(opened, { ...opened, alert: true, skills: { arcana: "prof" } }, stats({ spellAbility: "wis", critOn: 19, abilities: scores({ wis: 15 }) }));
+    assert.deepEqual([after.alert, after.spellAbility, after.critOn, after.abilities.wis, after.skills], [true, "wis", 19, 15, { arcana: "prof" }]);
+    const first = openDraft({});
+    const patch = savePatch(first.draft, first.had, { ...first.draft, stats: stats({ abilities: scores({ cha: 16 }) }) }, { stats: stats({ abilities: scores({ wis: 15 }) }) });
+    assert.deepEqual(patch, { stats: { abilities: scores({ wis: 15, cha: 16 }) } });
+    assert.deepEqual(landed(stats({ skills: { stealth: "prof" } }), stats({ skills: { stealth: "prof", arcana: "prof" } }), undefined).skills, { arcana: "prof" }, "the block taken away: only this draft's");
   });
 });
 

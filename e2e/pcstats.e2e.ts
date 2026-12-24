@@ -463,6 +463,36 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.locator(".konvajs-content").first().waitFor();
   });
 
+  test("2c. the DM and Ana have Bree's editor open at once: the DM's Wisdom and Perception stay when Ana saves Charisma and Arcana after", async () => {
+    const before = anaSocket.state!.characters[run.bree.characterId]!.stats!;
+    const [dms, anas] = [editor(dm), editor(ana)];
+    for (const [page, sheet] of [[dm, dms], [ana, anas]] as const) {
+      await (await showBree(page)).getByRole("button", { name: "Edit", exact: true }).click();
+      await sheet.waitFor();
+    }
+    await dms.getByLabel("Wisdom score").fill("15");
+    await dms.getByLabel("Perception proficiency").selectOption("prof");
+    await dms.getByRole("button", { name: "Save", exact: true }).click();
+    await dms.waitFor({ state: "detached" });
+    await waitFor("the DM's Wisdom on Ana's page", () => (anaSocket.state?.characters[run.bree.characterId]?.stats?.abilities.wis === 15 ? true : null));
+
+    await anas.getByLabel("Charisma score").fill("16");
+    await anas.getByLabel("Arcana proficiency").selectOption("prof");
+    await anas.getByRole("button", { name: "Save", exact: true }).click();
+    await anas.waitFor({ state: "detached" });
+    const after = await waitFor("Ana's Charisma on the DM's page", () => {
+      const stats = dmSocket.state?.characters[run.bree.characterId]?.stats;
+      return stats?.abilities.cha === 16 ? stats : null;
+    });
+    assert.deepEqual(after.abilities, { ...before.abilities, wis: 15, cha: 16 });
+    assert.deepEqual(after.skills, { ...before.skills, perception: "prof", arcana: "prof" });
+    await shots.take(dm, "pcstats-two-editors");
+
+    // Back to Ana's first block, which the later steps read.
+    await ops.send({ t: "character.update", characterId: run.bree.characterId, patch: { stats: before } });
+    await waitFor("Bree's block as before", () => (anaSocket.state?.characters[run.bree.characterId]?.stats?.abilities.wis === before.abilities.wis ? true : null));
+  });
+
   test("3. a level change moves every proficient number", async () => {
     const panel = await showBree(ana);
     await panel.getByRole("button", { name: "Edit", exact: true }).click();

@@ -1,7 +1,7 @@
 import type { Character, DdbSync, PcStats } from "#shared/model.ts";
-import { expectHash, type ExpectSubject } from "#shared/permissions.ts";
+import { expectHash, expectOf, type ExpectSubject } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
-import { MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPatch } from "#shared/protocol.ts";
+import { MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPatch, type ExpectPart } from "#shared/protocol.ts";
 import { resourcesAfter, type ResourceSent } from "#shared/rules/classResources.ts";
 import type { FillMerge, PcFill } from "#shared/rules/pcFill.ts";
 import { mergeFill } from "#shared/rules/pcFill.ts";
@@ -18,8 +18,8 @@ import { alsoSet, pendingCharacter, type AlsoKey, type AlsoLine, type AlsoSet } 
  * editor's own fields change the draft through `edit`, a fill's "Use it"
  * through `use`, and nothing else does. A Save sends one op and nothing
  * more until its answer, and no Save starts once the editor closed. One the
- * server refused because rolls changed as it was on its way goes `again`
- * over the new ones, with the editor open or closed, since closing never
+ * server refused because the block changed as it was on its way goes `again`
+ * over the new one, with the editor open or closed, since closing never
  * waits on a Save.
  *
  * D&D Beyond's "Get it" is one request at a time: a newer Get it, Back or
@@ -222,23 +222,26 @@ export function resourcesSave(held: HeldResources | null, rest: CharacterPatch):
   return { ...(resources ? { resources } : {}), expect: { resources: held.expect } };
 }
 
-/** What a Save expects: the class resources it was planned from, and the live rolls its own went in over (draft.ts mergeRolls), whenever it writes them. */
+/** The block's parts a Save sends made over the live ones (draft.ts savePatch), which must still be there when it lands. */
+const OVER_LIVE = ["abilities", "saves", "skills", "adjust", "defenses", "rolls"] as const satisfies readonly (keyof PcStats)[];
+
+/** What a Save expects: the class resources it was planned from, and each live part its own went in over, whenever it writes them. */
 export function saveExpect(patch: CharacterPatch, live: ExpectSubject | undefined, resources: { resources: string } | undefined): CharacterExpect | undefined {
-  const rolls = live && patch.stats?.rolls !== undefined ? { "stats.rolls": expectHash(live, "stats.rolls") } : undefined;
-  return resources || rolls ? { ...resources, ...rolls } : undefined;
+  const parts = live ? OVER_LIVE.filter((part) => patch.stats?.[part] !== undefined) : [];
+  return resources || parts.length > 0 ? { ...resources, ...(live ? expectOf(live, parts.map((part) => `stats.${part}` as const)) : {}) } : undefined;
 }
 
 /**
  * What to do about a Save refused because the character changed, told from
  * what it expected and the character now: `resources` are reviewed again
- * (6.2 c), and a Save whose rolls alone moved goes `again`. Null when
+ * (6.2 c), and a Save the block alone moved under goes `again`. Null when
  * neither shows a change, so the refusal is told.
  */
 export function changedMeanwhile(expect: CharacterExpect | undefined, live: ExpectSubject | undefined): "resources" | "again" | null {
   if (!expect) return null;
-  const moved = (part: "resources" | "stats.rolls") => live !== undefined && expect[part] !== undefined && expectHash(live, part) !== expect[part];
+  const moved = (part: ExpectPart) => live !== undefined && expect[part] !== undefined && expectHash(live, part) !== expect[part];
   if (moved("resources")) return "resources";
-  if (moved("stats.rolls")) return "again";
+  if (OVER_LIVE.some((part) => moved(`stats.${part}`))) return "again";
   return expect.resources !== undefined ? "resources" : null;
 }
 
@@ -279,7 +282,7 @@ export type FlowEvent =
   | { t: "save" }
   /** A Save's answer. `stale` when the server refused it because the class resources changed elsewhere. */
   | { t: "saved"; answer: "taken" | "refused" | "unknown"; stale?: boolean }
-  /** The Save was refused because rolls changed as it was on its way: it goes again over the new ones. */
+  /** The Save was refused because the block changed as it was on its way: it goes again over the new one. */
   | { t: "again" }
   | { t: "close" }
   | { t: "get" }
