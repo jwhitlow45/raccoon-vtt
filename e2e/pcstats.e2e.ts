@@ -187,7 +187,7 @@ async function openKnownFormsStep(page: Page): Promise<Locator> {
   await page.locator(".konvajs-content").first().waitFor();
   const panel = await showBree(page);
   await panel.getByRole("button", { name: "Take a shape" }).click();
-  await page.getByRole("dialog", { name: "Take a shape" }).getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("dialog", { name: "Take a shape" }).getByRole("button", { name: "Change…", exact: true }).click();
   const step = page.getByRole("dialog", { name: "Bree's known forms" });
   await step.waitFor();
   return step;
@@ -665,7 +665,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     const picker = ana.getByRole("dialog", { name: "Take a shape" });
     // Druid level 4 was the last picked on this device, in 4b.
     assert.equal(await picker.getByLabel("Druid level").inputValue(), "4");
-    await picker.getByRole("button", { name: "Change", exact: true }).click();
+    await picker.getByRole("button", { name: "Change…", exact: true }).click();
     const step = ana.getByRole("dialog", { name: "Bree's known forms" });
     const row = (name: RegExp) => step.getByRole("button", { name }).first();
     const rowKeys = () => step.locator("li[data-form] > button").evaluateAll((els) => els.map((el) => el.parentElement?.dataset.form ?? ""));
@@ -711,13 +711,13 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await step.getByRole("button", { name: /^Wolf / }).first().click();
       await waitFor("the refusal held back", () => (ana2.held() > 0 ? true : null));
       await step.getByRole("button", { name: "Back to the creatures" }).click();
-      await picker.getByRole("button", { name: "Change", exact: true }).waitFor();
+      await picker.getByRole("button", { name: "Change…", exact: true }).waitFor();
       ana2.release();
       // The server's words, as a toast would say them.
       await picker.getByRole("alert").getByText(/^Not saved\. /).waitFor();
       await picker.getByRole("button", { name: "Wild Shape as Wolf", exact: true }).waitFor();
       await shots.take(page, "pcstats-known-forms-refused");
-      await picker.getByRole("button", { name: "Change", exact: true }).click();
+      await picker.getByRole("button", { name: "Change…", exact: true }).click();
       // This device remembers no level, so the step starts at Bree's level 9.
       await step.getByText("2 of 8 known forms at Druid level 9.").waitFor();
       assert.equal(await step.getByRole("alert").count(), 0, "Change clears the refusal");
@@ -835,18 +835,18 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await step.waitFor({ state: "detached" });
     };
 
-    await open("Change");
+    await open("Change…");
     await shots.take(ana, "pcstats-lp2-3b-change-step");
     // Back leads to the picker, and the druid is still in her shape.
     await step.getByRole("button", { name: "Back to the creatures" }).click();
     await step.waitFor({ state: "detached" });
     await picker.waitFor();
     stillWolf();
-    await open("Change");
+    await open("Change…");
     await close();
     stillWolf();
 
-    await open("Change");
+    await open("Change…");
     const row = (name: RegExp) => step.getByRole("button", { name }).first();
     for (const name of [/^Black Bear /, /^Wolf /]) {
       if ((await row(name).getAttribute("aria-pressed")) === "true") await row(name).click();
@@ -856,18 +856,18 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await close();
     stillWolf();
     await openPicker();
-    await picker.getByRole("button", { name: "Choose known forms", exact: true }).waitFor();
-    assert.equal(await picker.getByRole("button", { name: "Change", exact: true }).count(), 0);
+    await picker.getByRole("button", { name: "Choose known forms…", exact: true }).waitFor();
+    assert.equal(await picker.getByRole("button", { name: "Change…", exact: true }).count(), 0);
     await shots.take(ana, "pcstats-lp2-3b-choose-known-forms");
 
-    await open("Choose known forms");
+    await open("Choose known forms…");
     await row(/^Black Bear /).click();
     await row(/^Wolf /).click();
     await waitFor("the two forms back", () => (breeForms().length === 2 ? true : null));
     await close();
     stillWolf();
     await openPicker();
-    await picker.getByRole("button", { name: "Change", exact: true }).waitFor();
+    await picker.getByRole("button", { name: "Change…", exact: true }).waitFor();
     await ana.keyboard.press("Escape");
     await picker.waitFor({ state: "detached" });
     await panel.getByRole("button", { name: "End the shape" }).click();

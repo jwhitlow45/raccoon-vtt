@@ -1012,6 +1012,8 @@ async function measureWindow(sweep: Sweep, page: Page, screen: string, bar: Loca
     await sweep.measure(page, `${screen}-more`, bar);
   }
   await sweep.measure(page, `${screen}-group-line`, bar.getByRole("group", { name: "Attached tokens" }), { optional: !groupLine });
+  // Back at its top, since a header's place is read against the box it scrolls over.
+  await bar.locator("[data-bar-scroll]").evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
   const places = await headerPlaces(bar);
   if (places.length !== 1) await sweep.missing(page, `${screen}-header-place`, `read ${places.length} header places, not 1`);
   headers.push(...places);
@@ -2801,6 +2803,7 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   const steps = (panel: Locator) => panel.locator("[data-setup-group]");
   await steps(scope).getByRole("button", { name: "Add your classes", exact: true }).waitFor();
   await sweep.measure(page, "cs-first-steps", steps(scope));
+  await openGroup(scope, "Uses and rest");
   await resourcesSection(scope).getByRole("button", { name: "Add a class resource" }).click();
   const add = resourceSheet(page, "Add a class resource");
   await add.getByText("Choose a class to see its resources at its level.", { exact: true }).waitFor();
@@ -6922,7 +6925,7 @@ async function shapeScrollbarScreen(sweep: Sweep, page: Page, size: Size, scale:
   if (await fold.getAttribute("aria-expanded") === "false") await fold.click();
   await panel.getByRole("button", { name: "Take a shape…", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Take a shape", exact: true });
-  await picker.getByRole("button", { name: "Choose known forms", exact: true }).waitFor();
+  await picker.getByRole("button", { name: "Choose known forms…", exact: true }).waitFor();
   // Adopt the test sheet because the app's CSP rejects inline style elements.
   const classic = await page.evaluateHandle(() => {
     type Sheet = { replaceSync(css: string): void };
