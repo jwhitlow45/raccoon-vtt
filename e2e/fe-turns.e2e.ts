@@ -5,9 +5,9 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, TURN_BOX, trackerFold } from "./harness.ts";
+import { previewAs, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
-import { previewAs } from "./helpers/groups.ts";
 
 /**
  * The tracker's End the fight and New fight, and a player's notice that
@@ -255,6 +255,8 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await waitFor("focus on End the fight, asking", async () => ((await focused()) === ENDS ? true : null));
     assert.ok(await form.isVisible(), "the search closed the form");
     assert.ok(dmSocket.state?.encounter, "the search ended the fight");
+    // All of this may take a script less than the half second in which the form takes no press after the one that opened it.
+    await pressSettled();
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await form.waitFor({ state: "detached" });
   });
@@ -375,7 +377,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await tapCell(dm, BOUNDS, { x: 8, y: 9 });
     await openSideTab(dm, "Token");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Token") });
-    await panel.getByRole("button", { name: "Position", exact: true }).click();
+    await openGroup(panel, "Position");
     const up = panel.getByRole("button", { name: "Elevation plus 5", exact: true });
     await up.focus();
     await hold(5);
