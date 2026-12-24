@@ -278,8 +278,9 @@ dialog[data-rvtt-sheet]:not([open]) {
   scroll-margin-bottom: calc(-1 * var(--rvtt-foot, 0px));
 }
 /* An Add closes the list over it: its tap area comes 4 px closer than the
-   rows are to each other, and its letters still stand 16 px under them. */
-[data-together] > [data-line]:has(> [data-kind="add"]:only-child) {
+   rows are to each other, and its letters still stand 16 px under them. In
+   an empty list no row is over it. */
+[data-together] > [data-line]:not(:first-child):has(> [data-kind="add"]:only-child) {
   margin-top: -4px;
 }
 /* A bin after another control of a line stands as clear of it, and the

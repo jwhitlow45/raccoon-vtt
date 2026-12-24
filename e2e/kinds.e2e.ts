@@ -371,10 +371,10 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         const step = await box(row("A number and a bin").getByRole("group", { name: "How many" }));
         near(`${where}: a bin stands clear of a number`, (await box(bin)).x - step.x - step.width, 16);
         near(`${where}: a bin's sign ends its line`, (await box(bin.locator("svg"))).x + (await box(bin.locator("svg"))).width, end);
-        const between = row("A bin between words without a box");
-        const [add, middle, go] = [await box(between.getByRole("button", { name: "Note" })), await box(between.getByRole("button", { name: "Delete the list" })), await box(between.getByRole("button", { name: "Journal" }))];
-        near(`${where}: a bin stands clear of words before it`, middle.x - add.x - add.width, 16);
-        near(`${where}: and words after it of the bin`, go.x - middle.x - middle.width, 16);
+        const quietly = async (name: string) => box(row("A bin beside words without a box").getByRole("button", { name }));
+        const [add, after, before, go] = [await quietly("Note"), await quietly("Delete the list"), await quietly("Delete the entry"), await quietly("Journal")];
+        near(`${where}: a bin stands clear of words before it`, after.x - add.x - add.width, 16);
+        near(`${where}: and words after it of the bin`, go.x - before.x - before.width, 16);
         const away = await box(row("With a remove").getByRole("button", { name: "Delete" }));
         near(`${where}: a remove stands at the far end`, right ? away.x : away.x + away.width, right ? edges.x : end);
         const deed = row("A question").getByRole("button", { name: "Delete the scene" });
@@ -536,6 +536,10 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(label.y - turn.y - turn.height, 16);
     assert.equal((await box(second)).y - field.y - field.height, 17, "16 px and the line");
     assert.equal(await page.locator(`[id="${await first.getAttribute("aria-controls")}"]`).count(), 1);
+
+    const empty = figure("Open, a line", "With an empty list");
+    const [title, add] = [await box(empty.getByRole("button", { name: "Notes" })), await box(empty.getByRole("button", { name: "Note", exact: true }))];
+    assert.equal(add.y - title.y - title.height, 4, "an Add alone in it too");
 
     await second.tap();
     const kept = folds.getByRole("textbox", { name: "Words with it" });

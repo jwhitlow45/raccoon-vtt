@@ -700,7 +700,24 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
     ],
   },
-  { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [["Open", <LiveOpenLine open />], ["Off", <LiveOpenLine disabled />], ["Two parts that fold", <LiveFolds />]] },
+  { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [
+      ["Open", <LiveOpenLine open />],
+      ["Off", <LiveOpenLine disabled />],
+      ["Two parts that fold", <LiveFolds />],
+      [
+        "With an empty list",
+        <div style={{ paddingInline: theme.space(4) }}>
+          <Fold title="Notes" open onToggle={nothing}>
+            <Together>
+              <Line>
+                <Add onClick={nothing}>Note</Add>
+              </Line>
+            </Together>
+          </Fold>
+        </div>,
+      ],
+    ],
+  },
   {
     name: "Go",
     does: "takes you to something else",
@@ -1052,14 +1069,21 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     </Line>,
   ],
   [
-    "A bin between words without a box",
-    <Line>
-      <Add onClick={nothing}>Note</Add>
-      <Remove onRemove={nothing} alone>
-        Delete the list
-      </Remove>
-      <Go onClick={nothing}>Journal</Go>
-    </Line>,
+    "A bin beside words without a box",
+    <Together>
+      <Line>
+        <Add onClick={nothing}>Note</Add>
+        <Remove onRemove={nothing} alone>
+          Delete the list
+        </Remove>
+      </Line>
+      <Line>
+        <Remove onRemove={nothing} alone>
+          Delete the entry
+        </Remove>
+        <Go onClick={nothing}>Journal</Go>
+      </Line>
+    </Together>,
   ],
   [
     "A value and what helps it",
