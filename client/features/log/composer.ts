@@ -23,11 +23,13 @@ type Members = Readonly<Record<string, Member | undefined>>;
 /**
  * Words for whoever `to` names, the "To" picker's pick (shared/logText.ts
  * targetKey), and the very people that was, by id, as the first word was
- * typed or the pick was made, whichever came last: null for everyone. A
- * group such as the DM may be other people by the time the words go out, and
- * they never reach one of those without a new pick (`receiver`).
+ * typed or the pick was made, whichever came last: null for everyone, and
+ * undefined until there is a word. A group such as the DM may be other
+ * people by the time the words go out, and they never reach one of those
+ * without a new pick (`receiver`). An emptied field keeps them, since Undo
+ * brings its words back.
  */
-type Draft = { readonly text: string; readonly to: string; readonly readers: readonly string[] | null };
+type Draft = { readonly text: string; readonly to: string; readonly readers: readonly string[] | null | undefined };
 
 /** A message to whoever is picked. */
 export type MessageLayer = Draft & { readonly kind: "message" };
@@ -60,7 +62,7 @@ export type ComposerState = {
   readonly over: readonly (ReplyLayer | ReturnedLayer)[];
 };
 
-export const EMPTY_COMPOSER: ComposerState = { writer: null, message: { kind: "message", text: "", to: "all", readers: null }, over: [] };
+export const EMPTY_COMPOSER: ComposerState = { writer: null, message: { kind: "message", text: "", to: "all", readers: undefined }, over: [] };
 
 /** A layer's own name, which its field carries too: each is a field of its own, so the browser's undo never brings one's words into another. */
 export function layerKey(layer: ComposerLayer): string {
@@ -151,18 +153,18 @@ function hasWords(layer: ComposerLayer): boolean {
   return layer.text.trim() !== "";
 }
 
-/** `text` typed in the field of the layer `key`. Its first word settles who a draft is for. */
+/** `text` typed in the field of the layer `key`. Its first word settles who a draft is for, until it is sent or somebody is picked. */
 export function typed(state: ComposerState, key: string, text: string, members: Members): ComposerState {
-  const draft = <T extends MessageLayer | ReturnedLayer>(layer: T): T => ({ ...layer, text, ...(hasWords(layer) ? {} : { readers: peopleFor(layer.to, members, state.writer ?? "") }) });
+  const draft = <T extends MessageLayer | ReturnedLayer>(layer: T): T => ({ ...layer, text, ...(layer.readers === undefined && text.trim() !== "" ? { readers: peopleFor(layer.to, members, state.writer ?? "") } : {}) });
   if (key === layerKey(state.message)) return { ...state, message: draft(state.message) };
   return { ...state, over: state.over.map((layer) => (layerKey(layer) !== key ? layer : layer.kind === "reply" ? { ...layer, text } : draft(layer))) };
 }
 
-/** Another pick of who gets the layer `key`, which has a picker of its own unless it is an answer. */
+/** Another pick of who gets the layer `key`, which has a picker of its own unless it is an answer. With no word in it yet, the first one settles who that is. */
 export function addressed(state: ComposerState, key: string, to: string, members: Members): ComposerState {
-  const pick = { to, readers: peopleFor(to, members, state.writer ?? "") };
-  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, ...pick } };
-  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? { ...layer, ...pick } : layer)) };
+  const pick = <T extends MessageLayer | ReturnedLayer>(layer: T): T => ({ ...layer, to, readers: layer.readers === undefined ? undefined : peopleFor(to, members, state.writer ?? "") });
+  if (key === layerKey(state.message)) return { ...state, message: pick(state.message) };
+  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? pick(layer) : layer)) };
 }
 
 /** `layer` on top of all. One it covers goes if it is empty, so that what was written before that is what comes back once this one ends. */
@@ -212,12 +214,12 @@ export function ended(state: ComposerState, key: string): ComposerState {
  */
 export function sentFrom(state: ComposerState, key: string): ComposerState {
   const layer = state.over.find((l) => layerKey(l) === key);
-  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, text: "" } };
+  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, text: "", readers: undefined } };
   if (layer?.kind !== "returned") return { ...state, over: state.over.map((l) => (l === layer ? { ...layer, text: "" } : l)) };
   const rest = ended(state, key);
   if (layer.answers && layer.to === memberKey(layer.answers.memberId)) return replying(rest, layer.answers.memberId, layer.answers.name);
   const next = topLayer(rest);
-  return next.kind === "message" && !hasWords(next) ? { ...rest, message: { ...next, to: layer.to, readers: layer.readers } } : rest;
+  return next.kind === "message" && !hasWords(next) ? { ...rest, message: { ...next, to: layer.to, readers: undefined } } : rest;
 }
 
 /** The names of those answered as the room has them now. One who left keeps the last. */

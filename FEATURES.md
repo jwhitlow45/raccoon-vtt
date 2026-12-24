@@ -2088,7 +2088,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - It shows where the toolbar has room for it beside every tool: for a player on most phones and for a DM on a phone held sideways. Elsewhere Chat is the first in the Panels list, and Panels counts its messages.
   - On a computer, Chat is a tab of the side panel, and its tab counts them.
 - Whisper to the DM or to one player. Only the sender and the recipients see a whisper.
-  - A whisper to the DM is only for those who were the DM as you typed its first word or picked them, whichever came last. Once somebody else is a DM too, Send waits and **To** stands empty with the reason until you pick again, and each of those it was for can be picked by name.
+  - A whisper to the DM is only for those who were the DM as you typed its first word or picked them, whichever came last, also when you clear the field and Undo brings the words back. Once somebody else is a DM too, Send waits and **To** stands empty with the reason until you pick again, and each of those it was for can be picked by name.
   - A whisper reads "Whisper to the DM" when every DM of the room got it, and names who got it when only some did.
   - People who share a name get a number, "Alex" and "Alex 2", the same one everywhere in Chat, in Members and in an exported file. So does a player called The DM or Everyone, who is never taken for the whole group.
 - While Chat is closed, a whisper to you shows a short notice with **Reply**, which opens Chat with an answer to the person who sent it, and to nobody else. In Chat, each whisper to you has the same **Reply** at the end of its line. A co-DM's whisper is answered to that DM alone.
