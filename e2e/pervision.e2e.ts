@@ -1524,8 +1524,9 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
   });
 
   test("va-7. a page with something typed in a form waits for the update and says so, on the DM's side panel and on a player's phone, and clearing it or Reload now reloads once", async () => {
-    const waits = "RaccoonVTT was updated. This page reloads once you send or clear what you typed.";
+    const words = { dm: "what you typed", player: "your message in Chat" };
     for (const who of ["dm", "player"] as const) {
+      const waits = `RaccoonVTT was updated. This page reloads once you send or clear ${words[who]}.`;
       const page = await (who === "dm" ? dmContext : benContext).newPage();
       const watch = new ConsoleWatch(`${who} page with a form`);
       watch.attach(page);
