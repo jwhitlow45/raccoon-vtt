@@ -1,6 +1,6 @@
 import { pointerWords } from "../lib/pointerWords.ts";
 import type { OwnIcon } from "../components/kinds/signs.ts";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Actor, Character, CreatureSize, HpVisibility, Token, TokenKind } from "#shared/model.ts";
 import { coveredToken } from "#shared/players.ts";
 import type { ActorPatch, ClientOp, TokenPatch } from "#shared/protocol.ts";
@@ -65,6 +65,7 @@ import { dispatchGesture } from "../state/actions.ts";
 import { useRoomScope } from "../state/scope.ts";
 import { fightAhead } from "../state/store.ts";
 import { handFocusOn, handFocusWhenFound } from "../lib/handFocus.ts";
+import { nearestHome } from "../lib/opener.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
 const SIZE_OPTIONS: { value: CreatureSize; label: string }[] = [
@@ -498,7 +499,8 @@ function useHandOffToNext(): (from: HTMLElement) => void {
   return useCallback(
     (from: HTMLElement) => {
       const scope = from.closest<HTMLElement>(PANEL_BOX);
-      handFocusWhenFound(() => (scope?.isConnected ? scope.querySelector<HTMLElement>(store.getState().local.selectedIds.length > 0 ? CREATURE_HEADING : EMPTY_LINE) : null) ?? null);
+      const find = () => (scope?.isConnected ? scope.querySelector<HTMLElement>(store.getState().local.selectedIds.length > 0 ? CREATURE_HEADING : EMPTY_LINE) : null) ?? null;
+      handFocusWhenFound(find, undefined, nearestHome(from));
     },
     [store],
   );

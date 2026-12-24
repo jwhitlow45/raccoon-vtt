@@ -74,9 +74,11 @@ export function handFocusTo(find: () => Focusable | null, env: HandOffEnv = brow
  * go of it, and only then does the panel show what it shows next. Once the
  * control has gone, `find` is asked a frame at a time, until it names the
  * control to focus or `HAND_OFF_WAIT_MS` runs out. It returns null while
- * the page is still settling. Nothing moves once focus went somewhere else.
+ * the page is still settling. Nothing moves once focus went somewhere else,
+ * but for `passing`: a question that goes with the control hands its focus
+ * back by itself, and where its opener went too that is the panel's tab.
  */
-export function handFocusWhenFound(find: () => Focusable | null, env: HandOffEnv = browser()): void {
+export function handFocusWhenFound(find: () => Focusable | null, env: HandOffEnv = browser(), passing: Focusable | null = null): void {
   const { doc } = env;
   const pressed = pressedControl(doc);
   if (pressed === null) return;
@@ -88,7 +90,7 @@ export function handFocusWhenFound(find: () => Focusable | null, env: HandOffEnv
       return;
     }
     const active = doc.activeElement;
-    if (active !== null && active !== doc.body) return;
+    if (active !== null && active !== doc.body && (active as unknown) !== passing) return;
     const found = find();
     if (found) found.focus();
     else env.schedule(step);

@@ -191,6 +191,20 @@ describe("the hand-off that waits for the page to settle once the control has go
     assert.equal(p.active(), "heading");
   });
 
+  test("the question's own way back to the panel's tab is only passing", () => {
+    const p = page(["dismiss", "tab", "heading"], "dismiss");
+    let settled = false;
+    const tab = p.scope.querySelector("tab");
+    handFocusWhenFound(() => (settled ? p.scope.querySelector("heading") : null), p.env, tab);
+    p.remove("dismiss");
+    tab!.focus();
+    p.frame();
+    assert.equal(p.active(), "tab");
+    settled = true;
+    p.frame();
+    assert.equal(p.active(), "heading");
+  });
+
   test("nothing moves while the control stays, when it never had focus, when focus went elsewhere, or when nothing turns up before the wait runs out", () => {
     const stays = page(["dismiss", "heading"], "dismiss");
     handFocusWhenFound(() => stays.scope.querySelector("heading"), stays.env);
