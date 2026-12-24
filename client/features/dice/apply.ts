@@ -373,23 +373,23 @@ function tellLost(applies: StoreApi<Applies>, key: string, to: ApplyTarget, at: 
  * entry's own path (groupHp.ts sendHpEntry), so its defenses count as in
  * the entry and a critical hit on a creature at 0 HP counts as the entry's
  * ticked Crit. Resolves null once the server took it, or the words of why
- * not. A press on a creature it already landed on does nothing and
- * resolves null, as taken. A press while the roll is on its way to that
- * creature, or while another chip of the roll waits, sends nothing and
- * says so, so a toast's chip keeps its toast rather than closing it with
- * nothing applied. One whose last answer was lost says that first, and
+ * not. A press on a creature it already landed on, while the roll is on its
+ * way to that creature, or while another chip of the roll waits, sends
+ * nothing and says so, so a toast's chip keeps its toast rather than
+ * closing it with nothing applied. One whose last answer was lost says that first, and
  * the press after it sends (`at`, on the page's clock, tells a double tap
  * from a second press).
  */
 export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget, at: number = performance.now()): Promise<string | null> {
   const key = chipKey(chip);
   const was = rollApplied(env.applies, key);
-  if (hasLanded(was, to.holder)) return Promise.resolve(null);
+  const { view, you } = env.room();
+  const landed = was.applied.find((a) => a.holder === to.holder);
+  if (landed) return Promise.resolve(appliedAlready(view ? nameToday(landed, view, labelsOf({ view, you })) : landed.name));
   if (was.busy !== null || onItsWay(was, to.holder)) return Promise.resolve(APPLY_BUSY);
   if (justTold(was, to.holder, at)) return Promise.resolve(lostWords(to.name));
   const told = tellLost(env.applies, key, to, at);
   if (told !== null) return Promise.resolve(told);
-  const { view, you } = env.room();
   const token = view?.tokens[to.tokenId];
   if (!view || !you || !token) return Promise.resolve(APPLY_GONE);
   const parsed = parseHpInput(String(chip.amount), "damage", chip);
@@ -505,9 +505,14 @@ export function toastChips(env: ApplyEnv, lines: readonly LogEntry[], at: { scen
   const chip = rollChip(lines);
   if (!view || !you || you.role !== "dm" || !chip) return [];
   const applied = new Set(rollApplied(env.applies, chipKey(chip)).applied.map((a) => a.holder));
-  return applyTargets({ labels: labelsOf({ view, you }), view, you, sceneId: at.sceneId, origin: rollOrigin(lines), selected: at.selected, leave: applied }).map((to) => ({
-    label: to.name,
-    name: chipName(chip, to.name, true),
-    send: () => applyNow(env, chip, to),
-  }));
+  return applyTargets({ labels: labelsOf({ view, you }), view, you, sceneId: at.sceneId, origin: rollOrigin(lines), selected: at.selected, leave: applied }).map((to) => {
+    // The second half of a double tap gets the first's answer, so the toast goes on saying it and nothing is sent.
+    let last: { at: number; answer: Promise<string | null> } | null = null;
+    const send = () => {
+      const now = performance.now();
+      if (last === null || now - last.at >= PRESS_AGAIN_MS) last = { at: now, answer: applyNow(env, chip, to, now) };
+      return last.answer;
+    };
+    return { label: to.name, name: chipName(chip, to.name, true), send };
+  });
 }

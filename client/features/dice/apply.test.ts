@@ -637,7 +637,7 @@ describe("toastChips, a toast's chips on the DM's device", () => {
     assert.deepEqual(toastChips(env, [diceLine("9:1", "t", [{ formula: "1d20+4", faces: [12], total: 16, label: "Scimitar", tokenId: "g1" }])], { sceneId: "s1", selected: [] }), []);
   });
 
-  test("the roll lands from the row, then its line leaves the live log: the toast's chip still sends nothing, and another creature's is still that roll", async () => {
+  test("the roll lands from the row, then its line leaves the live log: the toast's chip still sends nothing and says so, and another creature's is still that roll", async () => {
     const lines = [slash("p1", { tokenId: "thorn" })];
     const { env, sent } = harness({ ...table(), log: lines });
     const [first, second] = toastChips(env, lines, { sceneId: "s1", selected: [] });
@@ -645,12 +645,65 @@ describe("toastChips, a toast's chips on the DM's device", () => {
     pressChip(env, chip, { tokenId: "g1", holder: "token:g1", name: "Goblin Warrior 1" }, () => assert.fail("the DM's chip fills nothing"), 1_000);
     sent[0]!.onAnswer!("taken");
     env.room().view.log = [];
-    assert.equal(await first!.send(), null);
+    assert.equal(await first!.send(), "Already applied to Goblin Warrior 1. Type the amount in its HP entry to apply it again.");
     assert.equal(sent.length, 1);
     const other = second!.send();
     sent[1]!.onAnswer!("taken");
     assert.equal(await other, null);
     assert.deepEqual(rollApplied(env.applies, chip.roll!).applied.map((a) => a.holder), ["token:g1", "token:g2"]);
+  });
+
+  test("a toast's chip for a creature an HP entry already applied the roll to says so and keeps the toast, by its name today, and another creature's chip still sends and closes it", async (t) => {
+    const { hpTargets } = await import("../tokens/groupHp.ts");
+    let now = 1_000;
+    t.mock.method(performance, "now", () => now);
+    const lines = [slash("p1", { tokenId: "thorn" })];
+    const h = harness(table());
+    const room = createRoomStore({ roomId: "room", you: { memberId: "dm1", role: "dm" }, clientId: "device" });
+    try {
+      room.ui.notify("Bree rolled 6 for Scimitar damage.", "info", undefined, { label: "Apply to", buttons: toastChips(h.env, lines, { sceneId: "s1", selected: [] }) }, true);
+      const toast = () => room.store.getState().toasts[0];
+      const id = toast()!.id;
+      const press = async (index: number, at: number) => {
+        now = at;
+        room.ui.pressToast!(id, index);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+      room.ui.toastsDrawn([id]);
+      const view = h.env.room().view;
+      sendFilledEntry(h.env, hpTargets([view.tokens.g1!], { role: "dm", memberId: "dm1", characters: view.characters, playersApplyDamage: false, labels: labelsOf({ view, you: h.env.room().you }) }), { kind: "damage", amount: 6 }, false, rollChip(lines)!);
+      h.sent[0]!.onAnswer!("taken");
+      view.tokens.g1 = { ...view.tokens.g1!, name: "Snag", number: undefined } as Token;
+      h.env.room = () => ({ view: { ...view }, you: { memberId: "dm1", role: "dm" } });
+      await press(0, 1_000);
+      assert.deepEqual([toast()?.said, toast()?.busy, h.sent.length], ["Already applied to Snag. Type the amount in its HP entry to apply it again.", undefined, 1]);
+      await press(1, 1_100);
+      h.sent[1]!.onAnswer!("taken");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual([toast(), h.sent.length], [undefined, 2]);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  test("the second half of a double tap on a toast's chip, once the first half was refused or turned away, neither sends nor changes what the toast says", async (t) => {
+    let now = 1_000;
+    t.mock.method(performance, "now", () => now);
+    const lines = [slash("p1", { tokenId: "thorn" })];
+    const { env, sent } = harness(table());
+    const [g1, g2] = toastChips(env, lines, { sceneId: "s1", selected: [] });
+    const first = g1!.send();
+    assert.equal(await g2!.send(), APPLY_BUSY);
+    sent[0]!.onAnswer!("refused", { code: "invalid", message: "that creature is gone", text: "" });
+    const words = await first;
+    assert.equal(words, "That creature is gone.");
+    now += PRESS_AGAIN_MS - 1;
+    const again = [g1!.send(), g2!.send()];
+    assert.equal(sent.length, 1);
+    assert.deepEqual(await Promise.all(again), [words, APPLY_BUSY]);
+    now += 1;
+    void g2!.send();
+    assert.equal(sent.length, 2, "a press after that time is a press");
   });
 
   test("a toast's chip pressed while the Dice panel's chip of the roll waits says so, sends nothing and keeps the toast", async () => {
