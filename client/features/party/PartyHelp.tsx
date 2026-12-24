@@ -1,7 +1,7 @@
 import type { Character, Member } from "#shared/model.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { markNames, markOpens } from "./markOpens.ts";
+import { markNames, markOpens, ownedApart } from "./markOpens.ts";
 
 /** What putting the character in the party shows players for good: a name they don't know yet, then the floors it opens (markOpens.ts). It follows the room, so another DM's move shows in it at once. */
 export function useMarkWarnings(character: Character): string[] {
@@ -10,18 +10,18 @@ export function useMarkWarnings(character: Character): string[] {
   return [names, opens].filter((line) => line !== null);
 }
 
-/** A token a player owns lends its sight to its owners alone there (shared/rules/vision.ts lendsTo), until its Shares sight with the party is on (TokenSight.tsx). */
-const OWNED_APART = "On a Per player scene, a token a player owns shares its sight by its own switch.";
+/** Said only where one of the character's tokens has it (ownedApart), since with it the row is taller than a small phone's sheet at a large text size. */
+const OWNED_APART = " A token a player owns shares its sight by its own switch.";
 
 /**
  * What the switch does, naming the DMs who own the character, since it is
  * the party's while they do. Short, so with a short name the row fits a
  * small phone's sheet at a large text size.
  */
-function partyWords(name: string, dms: readonly Pick<Member, "name">[]): string {
-  if (dms.length === 0) return `On, players know ${name} by name, always see it and share its sight. ${OWNED_APART} Off, players know only its token, by its own name and picture. What it showed them stays shown.`;
+function partyWords(name: string, dms: readonly Pick<Member, "name">[], apart: string): string {
+  if (dms.length === 0) return `On, players know ${name} by name, always see it and share its sight.${apart} Off, they know only its token, by its own name and picture. What it showed stays shown.`;
   const own = `${dms.map((m) => `${m.name} (DM)`).join(" and ")} ${dms.length === 1 ? "owns" : "own"} it`;
-  return `Players know ${name} by name while ${own}. On, they also always see it and share its sight. ${OWNED_APART} What it shows them stays shown.`;
+  return `Players know ${name} by name while ${own}. On, they also always see it and share its sight.${apart} What it shows them stays shown.`;
 }
 
 /**
@@ -36,6 +36,7 @@ function partyWords(name: string, dms: readonly Pick<Member, "name">[]): string 
 export function PartyHelp(props: { character: Character; dms: readonly Pick<Member, "name">[] }) {
   const { character, dms } = props;
   const warnings = useMarkWarnings(character);
+  const apart = useRoomView((s) => (s.view !== null && ownedApart(s.view, character) ? OWNED_APART : ""));
   return (
     // A name may be one unbroken word as long as the protocol allows.
     <span style={{ overflowWrap: "anywhere" }}>
@@ -45,7 +46,7 @@ export function PartyHelp(props: { character: Character; dms: readonly Pick<Memb
           {`${line} `}
         </span>
       ))}
-      {partyWords(character.name, dms)}
+      {partyWords(character.name, dms, apart)}
     </span>
   );
 }

@@ -38,7 +38,7 @@ describe("In the party on a character's page", () => {
     const view = tower();
     const html = group(view);
     assert.match(words(html), /In the party/);
-    assert.match(words(html), /On, players know Thorn by name, always see it and share its sight\. On a Per player scene, a token a player owns shares its sight by its own switch\. Off, players know only its token, by its own name and picture\. What it showed them stays shown\./);
+    assert.match(words(html), /On, players know Thorn by name, always see it and share its sight\. Off, they know only its token, by its own name and picture\. What it showed stays shown\./);
     assert.equal(pageSwitch(view)?.checked, false);
     assert.equal(pageSwitch(tower((s) => (s.characters.thorn!.party = true)))?.checked, true);
   });
@@ -60,9 +60,23 @@ describe("In the party on a character's page", () => {
         ),
         SWITCH,
       );
-    assert.match(owned(["dm2"]), /^Players know Thorn by name while Sam \(DM\) owns it\. On, they also always see it and share its sight\. On a Per player scene, a token a player owns shares its sight by its own switch\. What it shows them stays shown\.$/);
+    assert.match(owned(["dm2"]), /^Players know Thorn by name while Sam \(DM\) owns it\. On, they also always see it and share its sight\. What it shows them stays shown\.$/);
     assert.match(owned(["dm2", "dm3"]), /^Players know Thorn by name while Sam \(DM\) and Kim \(DM\) own it\. /);
     assert.doesNotMatch(owned(["gone"]), /while/, "an owner who left the room keeps nothing in the party");
+  });
+
+  test("a token a player owns on a Per player scene keeps its own switch, which the words then say", () => {
+    const lent = (perPlayer: boolean) =>
+      words(
+        group(
+          tower((s) => {
+            if (perPlayer) s.scenes.g!.vision = { on: true, light: "dark", perPlayer: true };
+            s.tokens.t1 = stands("t1", "g", { ownerIds: ["ana"] });
+          }),
+        ),
+      );
+    assert.match(lent(true), /share its sight\. A token a player owns shares its sight by its own switch\. Off, /);
+    assert.match(lent(false), /share its sight\. Off, /);
   });
 
   test("the player boxes warn as the switch does, until the character is in the party", () => {

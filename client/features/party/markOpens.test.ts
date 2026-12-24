@@ -6,7 +6,7 @@ import { ownEntry } from "#shared/records.ts";
 import { apply, character, member, room, scene, token } from "#shared/testutil.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import type { Pending } from "../tokens/placement.ts";
-import { markNames, markOpens, placingOpens } from "./markOpens.ts";
+import { markNames, markOpens, ownedApart, placingOpens } from "./markOpens.ts";
 
 /*
  * What the DM is told before a character opens a floor to players
@@ -201,5 +201,22 @@ describe("before Add token places one of the party", () => {
     const state = tower(marked);
     assert.equal(placingOpens({ ...state, openFloors: { ...state.openFloors, a: { sceneId: "a", rev: 0 } } }, holds("thorn", "Thorn"), "a"), null);
     assert.equal(placingOpens(tower(), holds("thorn", "Thorn"), "a"), null);
+  });
+});
+
+describe("whose sight In the party does not share", () => {
+  const at = (over: Partial<Token>, perPlayer = true) =>
+    tower((s) => {
+      s.scenes.g!.vision = { on: true, light: "dark", ...(perPlayer ? { perPlayer: true as const } : {}) };
+      s.tokens.t1 = token("t1", { sceneId: "g", actor: { ref: "thorn" }, ...over });
+    });
+  const apart = (view: RoomState) => ownedApart(view, view.characters.thorn!);
+
+  test("a token a player owns on a Per player scene, until its own switch is on", () => {
+    assert.equal(apart(at({ ownerIds: ["p1"] })), true);
+    assert.equal(apart(at({ ownerIds: ["p1"], partyVision: true })), false);
+    assert.equal(apart(at({ ownerIds: ["p1"] }, false)), false, "the whole party shares its sight there");
+    for (const ownerIds of [[], ["dm1"], ["gone"]]) assert.equal(apart(at({ ownerIds })), false, ownerIds.join() || "nobody");
+    assert.equal(apart(at({ ownerIds: ["p1"], actor: { ref: "bree" } })), false, "another character's");
   });
 });

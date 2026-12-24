@@ -9,6 +9,7 @@ import type { RoomState } from "#shared/model.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { rowPast } from "./helpers/rowPast.ts";
 
 /**
  * A character in the party before a player plays it
@@ -313,7 +314,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     await tv.waitForTimeout(500);
     await shots.take(tv, "fe-party-display-lit");
     const control = await partySwitch("Thorn");
-    assert.match(await descriptionOf(control), /^On, players know Thorn by name, always see it and share its sight\. .*What it showed them stays shown\.$/);
+    assert.match(await descriptionOf(control), /^On, players know Thorn by name, always see it and share its sight\. .*What it showed stays shown\.$/);
     await control.click();
     await waitFor("Thorn out of the party", () => !inParty(run.thorn) || null);
     for (const socket of [tvSocket, anaSocket]) {
@@ -360,6 +361,8 @@ describe("fe-party: a character in the party before a player plays it", { timeou
       const control = await partySwitch("Wren");
       await control.scrollIntoViewIfNeeded();
       await measure(control.locator("xpath=ancestor::*[@data-panel-group][1]"), `the page's Players, ${at}`);
+      const over = await rowPast(control);
+      if (over > 0) lines.push(`the page's Players, ${at}: the switch's row is ${over} px taller than what the panel shows`);
       await shots.take(dm, `fe-party-page-${size.width}-${Math.round(scale * 100)}`);
       const panel = await characterList();
       const row = panel.getByRole("button", { name: /^Thorn/ }).filter({ hasText: "no player yet · in the party" });

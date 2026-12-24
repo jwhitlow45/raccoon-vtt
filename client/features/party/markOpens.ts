@@ -1,5 +1,6 @@
 import type { Character, RoomState, Scene } from "#shared/model.ts";
-import { partysCharacter } from "#shared/players.ts";
+import { anyPlayer, partysCharacter } from "#shared/players.ts";
+import { perPlayerScene } from "#shared/project.ts";
 import { ownEntry } from "#shared/records.ts";
 import { floorsOf, onPlayersScene, openFloor, startFloor } from "#shared/rules/floors.ts";
 import { describePending, type Pending } from "../tokens/placement.ts";
@@ -67,6 +68,17 @@ export function markNames(view: Pick<RoomState, "tokens" | "members">, character
   // Two names at most, so the line stays short enough to read whole on a phone.
   const now = others.size > 2 ? "its tokens" : [...others].join(" and ");
   return `Players then know ${now} as ${own}.`;
+}
+
+/**
+ * Whether In the party leaves the sight of one of the character's tokens
+ * apart: on a Per player scene a token a player owns lends its sight to its
+ * owners alone (shared/rules/vision.ts lendsTo), until its Shares sight
+ * with the party is on. A DM's device holds the tokens of the scene it
+ * shows alone, so one on another scene goes unsaid.
+ */
+export function ownedApart(view: Pick<RoomState, "tokens" | "members" | "scenes">, character: Pick<Character, "id">): boolean {
+  return Object.values(view.tokens).some((t) => t !== undefined && "ref" in t.actor && t.actor.ref === character.id && t.partyVision !== true && anyPlayer(view, t.ownerIds) && perPlayerScene(ownEntry(view.scenes, t.sceneId)));
 }
 
 /** The characters the next tap of Add token would place. An encounter's batch names none, as its monsters open nothing. */

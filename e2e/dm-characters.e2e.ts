@@ -9,6 +9,7 @@ import type { EdgeFeature, RoomState } from "#shared/model.ts";
 import { barControl, ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { rowPast } from "./helpers/rowPast.ts";
 
 /**
  * A character the DM keeps out of the party
@@ -91,7 +92,6 @@ const FACE = "Harbor master";
 const SAILOR = "Sailor";
 
 type El = { textContent: string | null; scrollWidth: number; clientWidth: number; getAttribute(n: string): string | null };
-type Box = { parentElement: Box | null; scrollHeight: number; clientHeight: number; getBoundingClientRect(): { height: number } };
 type Doc = { activeElement: El | null; body: unknown; getElementById(id: string): El | null };
 
 const state = (): RoomState => seats.dm.socket.state as RoomState;
@@ -392,11 +392,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
         await measure(dm, players, place, at);
         // With a warning in it, or a long name, the row may be taller, and the warning stands first.
         if (name === "Ilse") {
-          const over = await control.evaluate((el) => {
-            let at = (el as unknown as Box).parentElement;
-            while (at && !(at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test((globalThis as unknown as { getComputedStyle(b: Box): { overflowY: string } }).getComputedStyle(at).overflowY))) at = at.parentElement;
-            return at ? Math.ceil((el as unknown as Box).getBoundingClientRect().height - at.getBoundingClientRect().height) : 0;
-          });
+          const over = await rowPast(control);
           if (over > 0) lines.push(`${place}, ${at}: the switch's row is ${over} px taller than what the panel shows`);
         }
       }
@@ -424,7 +420,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     const { page: dm } = seats.dm;
     const { page: pat } = seats.pat;
     const control = (scope: Locator) => scope.getByRole("switch", { name: /^In the party/ });
-    const SAYS = /^Players then know Harbor master as Korvath the Spy\. On, players know Korvath the Spy by name, .* Off, players know only its token, by its own name and picture\. /;
+    const SAYS = /^Players then know Harbor master as Korvath the Spy\. On, players know Korvath the Spy by name, .* Off, they know only its token, by its own name and picture\. /;
     assert.match(await descriptionOf(control(await group(await characterPage(dm, SPY), "Players"))), SAYS);
     const token = await tokenPanel(THERE, FACE);
     assert.match(await descriptionOf(control(await group(token, "Position"))), SAYS);
