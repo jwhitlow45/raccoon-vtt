@@ -5,6 +5,9 @@ import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
+import type { DamageType } from "#shared/rules/damage.ts";
+import { parseParts } from "#shared/rules/typedDamage.ts";
+import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
  * What the Dice panel reads from the log (docs/design/design-v1-dice.md 8.3 and
@@ -179,6 +182,43 @@ export function readingOf(text: string): { ok: true; text: string; range: string
   const label = parsed.label !== undefined ? `, ${parsed.label}` : "";
   const range = `: ${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`;
   return { ok: true, text: `${formatFormula(formula, mode)}${label}${range}`, range };
+}
+
+/** The damage type a word names after an amount in the HP entry, by the entry's own reading (parseParts), or undefined. */
+function typeWord(word: string): DamageType | undefined {
+  const read = parseParts(`1 ${word}`);
+  return read.ok ? read.parts[0]?.type : undefined;
+}
+
+/**
+ * The damage type the words after a typed formula name: "slashing damage",
+ * or "fire" alone. It has to stand last or right before "damage", since a
+ * name can hold one too ("Cold Iron Dagger damage"). Words that name two
+ * types give none.
+ */
+function wordsType(label: string): DamageType | undefined {
+  const words = label.match(/[\p{L}-]+/gu) ?? [];
+  const named = words.map(typeWord);
+  const at = named.findIndex((type, i) => type !== undefined && (i === words.length - 1 || words[i + 1]!.toLowerCase() === "damage"));
+  const type = named[at];
+  return named.every((other) => other === undefined || other === type) ? type : undefined;
+}
+
+/**
+ * The roll a typed formula sends. Its words are the only ones a damage type
+ * is ever read from, here and once, and the roll carries it from then on, so
+ * a creature's defenses count as for "10 slashing" in the HP entry. An
+ * attack's or a sheet's roll is named by whoever wrote it, and "Sphere of
+ * Force damage" says nothing of its type.
+ */
+export function typedRoll(parsed: Extract<ReturnType<typeof parseRollText>, { ok: true }>): PanelRoll {
+  const roll: PanelRoll = { formula: formatFormula(parsed.formula), sources: parsed.sources };
+  if (parsed.label === undefined) return roll;
+  roll.label = parsed.label;
+  // "1d20+5 save vs fire" is no damage, and a roll with a type takes no Advantage when it is repeated (modeRepeat).
+  const type = acceptsRollMode(roll.formula) && !/\bdamage\b/i.test(parsed.label) ? undefined : wordsType(parsed.label);
+  if (type) roll.type = type;
+  return roll;
 }
 
 /**

@@ -212,6 +212,12 @@ describe("damage, critical hits and results", () => {
     ]);
   });
 
+  test("an attack saved without a damage type sends none, whatever type its name ends in", () => {
+    for (const name of ["Sphere of Force", "Fire", "Breath of Cold"]) {
+      assert.deepEqual(damageRolls({ ...rapier, name, damage: [{ formula: "3d6" }] }, { on: new Set(), critical: false }), [{ formula: "3d6", label: `${name} damage` }]);
+    }
+  });
+
   test("each roll carries its damage type on its line, whatever its label is cut to, and an untyped part carries none (docs/design/design-v1-combat-controls.md 3.4)", () => {
     const long: NamedRoll = { ...rapier, name: "A blade whose name runs on far past what a dice label can hold whole", damage: [rapier.damage[0]!, { formula: "2d6" }] };
     const rolls = damageRolls(long, { on: new Set(), critical: false });

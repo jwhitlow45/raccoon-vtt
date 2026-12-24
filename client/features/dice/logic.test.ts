@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { parseRollText } from "#shared/dice/formula.ts";
 import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
-import { answerVerdict, askedFormula, askedRoll, collapseBare, findRolls, headerRoll, readingOf, recentRolls, stepHistory, withHistory, type RecentRow } from "./logic.ts";
+import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
+import { answerVerdict, askedFormula, askedRoll, collapseBare, findRolls, headerRoll, readingOf, recentRolls, stepHistory, typedRoll, withHistory, type RecentRow } from "./logic.ts";
+import { parseHpInput } from "../tokens/hpInput.ts";
 import type { ReceiptLookup } from "../../lib/api.ts";
 import { ReceiptTracker, refusalWords } from "./useReceipt.ts";
 
@@ -129,6 +132,36 @@ describe("the field", () => {
     assert.ok(colon?.ok);
     assert.equal(colon.range, ": 1 to 6");
     assert.equal(colon.text, "1d6, note: hot: 1 to 6");
+  });
+
+  const sentFor = (text: string) => {
+    const parsed = parseRollText(text);
+    assert.ok(parsed.ok, text);
+    return typedRoll(parsed);
+  };
+
+  test("a typed roll goes with the damage type its words name, as the HP entry reads it after an amount", () => {
+    for (const type of DAMAGE_TYPES) {
+      const entry = parseHpInput(`16 ${type}`, "damage");
+      assert.ok(entry.ok && entry.change.kind === "damage");
+      for (const words of [type, `${type} damage`, `${type.toUpperCase()} Damage`, `${type} damage to the ogre`, `Longsword damage, ${type}`, `damage from ${type}`]) {
+        assert.deepEqual(sentFor(`4d6 ${words}`), { formula: "4d6", label: words, type: entry.change.parts![0]!.type, sources: [] });
+      }
+    }
+  });
+
+  test("words with two types, an unknown one, or a type only in a name send none, and neither does a roll without words", () => {
+    for (const words of ["fire and cold damage", "Fire Bolt cold damage", "slashng damage", "Cold Iron Dagger damage", "damage", "Fire Bolt damage", "campfire damage", "non-fire damage"]) {
+      const { type, label } = sentFor(`4d6 ${words}`);
+      assert.deepEqual([label, type], [words, undefined]);
+    }
+    assert.deepEqual(sentFor("4d6"), { formula: "4d6", sources: [] });
+  });
+
+  test("a check or save whose words end in a type is no damage, so repeating it still takes Advantage", () => {
+    assert.equal(sentFor("1d20+5 save vs fire").type, undefined);
+    assert.equal(sentFor("1d20+5 save vs fire adv").type, undefined);
+    assert.equal(sentFor("1d20 fire damage").type, "fire");
   });
 
   test("Again sends the formula as asked, the mode beside it", () => {

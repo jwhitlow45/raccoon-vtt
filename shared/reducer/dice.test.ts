@@ -3,6 +3,9 @@ import { describe, test } from "node:test";
 import type { DiceResult, LogEvent, RoomState } from "../model.ts";
 import { opSchema, type Op, type OpOf } from "../protocol.ts";
 import { applyOp } from "../reducer.ts";
+import { resolveDiceOp } from "../dice/resolve.ts";
+import { diceLineText } from "../logText.ts";
+import { canApply } from "../permissions.ts";
 import { DM, P1, apply, character, comparable, env, refused, reveal, room, scene, token } from "../testutil.ts";
 
 const TAG = "0192f0a8-6c1e-7a4b-9c3d-2e1f0a9b8c7d";
@@ -47,6 +50,21 @@ describe("sys.dice (docs/design/design-v1-dice.md 5.1)", () => {
     assert.equal(entry.id, "7:0");
     assert.equal(entry.kind, "event");
     assert.deepEqual(entry.data, { type: "dice", tag: TAG, batch: BATCH, by: "p1", to: "all", rolls: [{ formula: "2d6+3", faces: [4, 6], total: 13, label: "Longsword" }] });
+  });
+
+  test("a player's typed roll with a damage type is taken as the DM's is, and its line keeps the type and names it once", () => {
+    const op = asked({ rolls: [{ formula: "4d6", label: "slashing damage", type: "slashing" }] });
+    assert.ok(opSchema.safeParse(op).success);
+    for (const who of [P1, DM]) {
+      const state = room();
+      assert.deepEqual(canApply(op, who, state, { canUseAsset: () => true }), { ok: true });
+      const resolved = resolveDiceOp(op, state, { batch: BATCH, draw: () => 4 });
+      assert.ok(resolved.ok);
+      const after = apply(state, resolved.op, who, 7);
+      const line = diceLine(after);
+      assert.deepEqual(line.rolls, [{ formula: "4d6", faces: [4, 4, 4, 4], total: 16, label: "slashing damage", type: "slashing" }]);
+      assert.match(diceLineText(line, after), /rolled slashing damage: 4d6 \(4, 4, 4, 4\) = 16\.$/);
+    }
   });
 
   test("each roll keeps its creature, its critical range, a mode and cancelled, and a token's roll is marked seen only where non-owners saw it", () => {

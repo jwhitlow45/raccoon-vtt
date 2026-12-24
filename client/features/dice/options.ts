@@ -2,7 +2,7 @@ import { pointerWords } from "../../lib/pointerWords.ts";
 import { testOf, type D20Test, type DamagePart, type NamedRoll } from "#shared/dice/bonus.ts";
 import { d20Formula, formatFormula, parseFormula } from "#shared/dice/formula.ts";
 import { DAMAGE_TYPES, damageTypeName, type DamageType } from "#shared/rules/damage.ts";
-import { nonnegativeDamageParts, parseParts, type PartAmount } from "#shared/rules/typedDamage.ts";
+import { nonnegativeDamageParts, type PartAmount } from "#shared/rules/typedDamage.ts";
 import type { DayUse, LimitedUse, RechargeUse } from "#shared/dice/uses.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -594,7 +594,7 @@ export type HpChip = {
   amount: number;
   text: string;
   critical: boolean;
-  /** Each rolled part stays separate so defenses round each one as in a save. A part without a type takes the one its label names (labelType). */
+  /** Each rolled part stays separate so defenses round each one as in a save. Missing types are never inferred from labels. */
   parts?: PartAmount[];
   breakdown?: DamageSummaryLines;
 };
@@ -605,27 +605,6 @@ const HEAL_LABEL = /\bhealing\b/i;
 /** The words of a line's first label without its damage type: "Rapier damage and Sneak Attack". */
 function chipWhat(roll: DiceRoll): string {
   return (roll.label ?? "").replace(/, [a-z]+$/i, "");
-}
-
-/** The damage type a word names after an amount in the HP entry, by the entry's own reading (parseParts), or undefined. */
-function typeWord(word: string): DamageType | undefined {
-  const read = parseParts(`1 ${word}`);
-  return read.ok ? read.parts[0]?.type : undefined;
-}
-
-/**
- * The damage type a roll's label names, for a roll that carries none, such
- * as a typed "4d6 slashing damage", so a creature's defenses count as for
- * "10 slashing" in the HP entry. It has to stand last or right before
- * "damage", since a name can hold one too ("Cold Iron Dagger damage"). A
- * label that names two types gives none.
- */
-function labelType(label: string | undefined): DamageType | undefined {
-  const words = (label ?? "").match(/[\p{L}-]+/gu) ?? [];
-  const named = words.map(typeWord);
-  const at = named.findIndex((type, i) => type !== undefined && (i === words.length - 1 || words[i + 1]!.toLowerCase() === "damage"));
-  const type = named[at];
-  return named.every((other) => other === undefined || other === type) ? type : undefined;
 }
 
 /**
@@ -663,10 +642,7 @@ export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "
     const rolls = lines.flatMap((l) => l.data.rolls);
     let chip: HpChip | null = null;
     if (!ids.some((id) => opts.applied.has(id))) {
-      const damageParts = kind === "damage" ? nonnegativeDamageParts(rolls.map((r): PartAmount => {
-        const type = r.type ?? labelType(r.label);
-        return { amount: r.total, ...(type ? { type } : {}) };
-      })) : undefined;
+      const damageParts = kind === "damage" ? nonnegativeDamageParts(rolls.map((r): PartAmount => ({ amount: r.total, ...(r.type ? { type: r.type } : {}) }))) : undefined;
       const parts = damageParts?.some((part) => part.type !== undefined) ? damageParts : undefined;
       const breakdown = damageParts && (damageParts.length > 1 || parts) ? damageSummary(damageParts) : undefined;
       const amount = damageParts ? damageParts.reduce((n, part) => n + part.amount, 0) : rolls.reduce((n, r) => n + r.total, 0);

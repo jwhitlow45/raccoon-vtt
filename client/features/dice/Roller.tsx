@@ -21,7 +21,7 @@ import { ADV_NAME, DIS_NAME } from "./modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
-import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
+import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, typedRoll, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeOverride } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
 import { critical } from "./options.ts";
@@ -536,7 +536,7 @@ export function Roller() {
       setError(parsed.error);
       return;
     }
-    const tag = panel.roll([{ formula: formatFormula(parsed.formula), ...(parsed.label !== undefined ? { label: parsed.label } : {}), sources: parsed.sources }], { origin: throws.origin(), override });
+    const tag = panel.roll([typedRoll(parsed)], { origin: throws.origin(), override });
     if (tag === null) return;
     setSent(tag);
     const next = withHistory(history, text);

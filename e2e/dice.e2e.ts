@@ -917,6 +917,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const theirs = await waitFor("the DM's line", () => diceLines(dmSocket.state?.log).find((l) => l.data.tag === mine.tag)?.data ?? null);
     assert.deepEqual(theirs.rolls[0]?.faces, mine.rolls[0]?.faces);
     assert.equal(theirs.rolls[0]?.total, mine.rolls[0]?.total);
+    assert.equal(theirs.rolls[0]?.type, "fire", "a player's typed roll carries the damage type its words name");
     const total = mine.rolls[0]!.total;
     await dm.locator("[data-toast]").getByText(`Pat rolled ${total} for fire.`).waitFor();
     await shots.take(dm, "dice-toast-on-dm");
@@ -2242,7 +2243,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
-  test("qe-2b. a typed roll's label gives its damage type, so its chip halves it on Thorn, who resists it; a double tap whose answer comes between its halves reads as one press; and a chip turned away while another waits keeps its words once that one lands", async () => {
+  test("qe-2b. a typed roll carries the damage type its words name, so its chip halves it on Thorn, who resists it; a double tap whose answer comes between its halves reads as one press; and a chip turned away while another waits keeps its words once that one lands", async () => {
     const { page, wire } = qeDesk();
     const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
     const last = page.locator("[data-dice-last]");
@@ -2252,6 +2253,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const typed = async (text: string): Promise<number> => {
       await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
       const { rolls } = await rollWithEnter(page, dmSocket, text);
+      assert.equal(rolls[0]!.type, "slashing");
       await last.getByText(String(rolls[0]!.total), { exact: true }).waitFor();
       await chipsReady(last);
       return rolls[0]!.total;

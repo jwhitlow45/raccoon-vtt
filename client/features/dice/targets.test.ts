@@ -339,8 +339,10 @@ describe("rollChip: what a chip carries, the HP entry's Use's own", () => {
   test("a bare typed formula is damage by hand. A d20, healing, any other label or nothing at all is not", () => {
     const typed = rollChip([line("9:0", [{ formula: "2d6+3", faces: [2, 4], total: 9 }])])!;
     assert.deepEqual([typed.amount, chipWords(typed), typed.parts], [9, "9 damage", undefined]);
-    const slashing = rollChip([line("9:0", [{ formula: "4d6", faces: [4, 4, 4, 4], total: 16, label: "slashing damage" }])])!;
+    const slashing = rollChip([line("9:0", [{ formula: "4d6", faces: [4, 4, 4, 4], total: 16, label: "slashing damage", type: "slashing" }])])!;
     assert.equal(chipName(slashing, "Thorn", true), "Apply 16 Slashing damage to Thorn");
+    const sphere = rollChip([line("9:0", [{ formula: "3d6", faces: [4, 4, 4], total: 12, label: "Sphere of Force damage" }])])!;
+    assert.deepEqual([chipName(sphere, "Thorn", true), sphere.parts], ["Apply 12 damage to Thorn", undefined]);
     assert.equal(rollChip([line("9:0", [{ formula: "1d20+5", faces: [12], total: 17 }])]), null);
     assert.equal(rollChip([line("9:0", [{ formula: "2d4+2", faces: [3, 3], total: 8, label: "Potion healing" }])]), null);
     assert.equal(rollChip([line("9:0", [{ formula: "1d6", faces: [5], total: 5, label: "Fire Breath recharge" }])]), null);
