@@ -93,6 +93,8 @@ const panelsButton = (page: Page): Locator => toolbar(page).getByRole("button", 
 const sheetOf = (page: Page, name = CHAT): Locator => page.locator(`dialog[data-rvtt-sheet][aria-label="${name}"]`);
 /** The panel's own content, in a sheet or the side panel. */
 const field = (page: Page): Locator => page.locator('form input[enterkeyhint="send"]').filter({ visible: true });
+/** What is being written, with who gets it. */
+const form = (page: Page): Locator => page.locator("form").filter({ has: page.locator('input[enterkeyhint="send"]'), visible: true });
 const toastOf = (page: Page, words: string): Locator => page.locator("[data-toast]").filter({ hasText: words });
 
 /** The first tile of a phone's list of panels, by its name. Leaves the list closed. */
@@ -114,20 +116,30 @@ const stripFits = (page: Page): Promise<boolean> =>
     return [nav as unknown as El, ...Array.from((nav as unknown as El).querySelectorAll("*"))].every((el) => el.clientWidth === 0 || el.scrollWidth <= el.clientWidth + 1 || el.clientWidth < 44);
   });
 
-/** Whether the last line holds `words` and shows whole, over the field being written in. */
-async function atNewest(page: Page, words: string): Promise<true | null> {
-  const last = page.locator("li[data-log-id]").filter({ visible: true }).last();
-  if (!((await last.textContent()) ?? "").includes(words)) return null;
-  const row = await last.boundingBox();
-  const foot = await page.locator("form").filter({ has: field(page) }).boundingBox();
-  const body = await page.locator("[data-pane-body]").filter({ has: field(page) }).last().boundingBox();
-  if (!row || !foot || !body) return null;
-  return row.y >= body.y - 1 && row.y + row.height <= foot.y + 1 ? true : null;
+/** Waits until the last line holds `words` and shows whole, over the field being written in. */
+async function newest(page: Page, words: string): Promise<void> {
+  let last = "";
+  try {
+    await waitFor(`"${words}" in view`, async () => {
+      const line = page.locator("li[data-log-id]").filter({ visible: true }).last();
+      if ((await line.count()) === 0) return null;
+      const text = (await line.textContent()) ?? "";
+      const row = await line.boundingBox();
+      const foot = await form(page).boundingBox();
+      const body = await page.locator("[data-pane-body]").filter({ has: field(page) }).last().boundingBox();
+      last = JSON.stringify({ text, row, foot, body });
+      if (!row || !foot || !body || !text.includes(words)) return null;
+      return row.y >= body.y - 1 && row.y + row.height <= foot.y + 1 ? true : null;
+    });
+  } catch (err) {
+    await shots.take(page, "chat-failed-newest");
+    throw new Error(`the last line stands at ${last}`, { cause: err });
+  }
 }
 
 async function scrollUp(page: Page): Promise<void> {
   await page.locator("[data-pane-body]").filter({ has: field(page) }).last().evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
-  await waitFor("the newest line out of view", async () => ((await page.locator("li[data-log-id]").filter({ visible: true }).last().boundingBox())!.y > (await page.locator("form").filter({ has: field(page) }).boundingBox())!.y ? true : null));
+  await waitFor("the newest line out of view", async () => ((await page.locator("li[data-log-id]").filter({ visible: true }).last().boundingBox())!.y > (await form(page).boundingBox())!.y ? true : null));
 }
 
 const focused = (locator: Locator): Promise<boolean> => locator.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
@@ -188,7 +200,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await chatButton(page).tap();
     await sheetOf(page).waitFor();
     await waitFor("the button pressed and its count gone", async () => ((await chatButton(page).getAttribute("aria-pressed")) === "true" && !/unread/.test((await chatButton(page).textContent()) ?? "") ? true : null));
-    await waitFor("the message in view", () => atNewest(page, "Welcome, all."));
+    await newest(page, "Welcome, all.");
     await shots.take(page, "chat-1-open-upright");
     await chatButton(page).tap();
     await sheetOf(page).waitFor({ state: "detached" });
@@ -234,13 +246,13 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     for (let i = 1; i <= 40; i++) await ops.send({ t: "log.chat", text: `Line ${i} of a long evening.` });
     const { page } = pat;
     await chatButton(page).tap();
-    await waitFor("the newest line", () => atNewest(page, "Line 40 "));
+    await newest(page, "Line 40 ");
     await scrollUp(page);
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
     await sheetOf(page).waitFor({ state: "detached" });
     for (const n of [41, 42]) await ops.send({ t: "log.chat", text: `Line ${n} of a long evening.` });
     await chatButton(page).tap();
-    await waitFor("the newest line again", () => atNewest(page, "Line 42 "));
+    await newest(page, "Line 42 ");
 
     // On its side the sheet can be hidden, which keeps the panel.
     await page.setViewportSize(SIDEWAYS);
@@ -250,18 +262,18 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await waitFor("the sheet hidden", async () => ((await field(page).count()) === 0 ? true : null));
     await ops.send({ t: "log.chat", text: "Line 43 of a long evening." });
     await panelsButton(page).tap();
-    await waitFor("the newest line from a hidden sheet", () => atNewest(page, "Line 43 "));
+    await newest(page, "Line 43 ");
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
     await page.setViewportSize(UPRIGHT);
 
     const desk = dana.page;
     await openSideTab(desk, CHAT);
-    await waitFor("the newest line in the side panel", () => atNewest(desk, "Line 43 "));
+    await newest(desk, "Line 43 ");
     await scrollUp(desk);
     await openSideTab(desk, "Dice");
     await ops.send({ t: "log.chat", text: "Line 44 of a long evening." });
     await openSideTab(desk, CHAT);
-    await waitFor("the newest line after another tab", () => atNewest(desk, "Line 44 "));
+    await newest(desk, "Line 44 ");
   });
 
   test("chat-6a. a player's Reply to one DM of two never reaches the other, and a second line goes where the first did", async () => {
@@ -279,7 +291,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.equal(await field(page).inputValue(), "");
     await sheetOf(page).getByText("Replying to Dana. Only Dana gets it.", { exact: true }).waitFor();
     assert.equal(await sheetOf(page).getByRole("combobox", { name: "Send to" }).count(), 0);
-    assert.deepEqual(alignmentLines(await measureAlignment(page.locator("form").filter({ has: field(page) })), "a reply at 390 x 844"), []);
+    assert.deepEqual(alignmentLines(await measureAlignment(form(page)), "a reply at 390 x 844"), []);
     await shots.take(page, "chat-6-reply-upright");
     await page.keyboard.type("Through his teeth");
     await page.keyboard.press("Enter");
@@ -308,7 +320,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await waitFor("focus in the reply's field", async () => ((await focused(field(page))) ? true : null));
     assert.equal(await field(page).inputValue(), "");
     await page.getByText("Your message to Everyone is set aside.", { exact: true }).waitFor();
-    assert.deepEqual(alignmentLines(await measureAlignment(page.locator("form").filter({ has: field(page) })), "a reply over a message at 1440 x 900"), []);
+    assert.deepEqual(alignmentLines(await measureAlignment(form(page)), "a reply over a message at 1440 x 900"), []);
     await shots.take(page, "chat-6-set-aside-desk");
     await page.keyboard.type("Roll Sleight of Hand");
     await page.keyboard.press("Enter");
