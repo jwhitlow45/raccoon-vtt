@@ -1,5 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
-import { GAPS } from "../../lib/kindLooks.ts";
+import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { OpenLine } from "./Open.tsx";
 import type { OwnIcon } from "./signs.ts";
@@ -64,8 +64,8 @@ export function Fold(props: { title: string; open: boolean; onToggle(): void; va
         {props.title}
       </OpenLine>
       {open || keep ? (
-        // A display of ours would win over the browser's rule for `hidden`.
-        <div id={body} hidden={!open} style={open ? { ...column(GAPS.groups), paddingBottom: GAPS.groups } : undefined}>
+        // The header taps, so its first control stands clear of it as any two do. A display of ours would win over the browser's rule for `hidden`.
+        <div id={body} hidden={!open} style={open ? { ...column(GAPS.groups), paddingTop: KIND_SIZES.between, paddingBottom: GAPS.groups } : undefined}>
           {props.children}
         </div>
       ) : null}

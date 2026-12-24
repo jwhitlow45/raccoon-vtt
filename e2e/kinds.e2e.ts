@@ -527,7 +527,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     await first.tap();
     const [turn, field] = [await box(folds.getByRole("switch")), await box(folds.getByRole("textbox"))];
     const label = await box(folds.getByText("Name of the screen"));
-    assert.equal(turn.y - (await box(first)).y - (await box(first)).height, 0, "the header's own height is the room under it");
+    assert.equal(turn.y - (await box(first)).y - (await box(first)).height, 4, "the first control under the header, which taps too");
     assert.equal(label.y - turn.y - turn.height, 16);
     assert.equal((await box(second)).y - field.y - field.height, 17, "16 px and the line");
     assert.equal(await page.locator(`[id="${await first.getAttribute("aria-controls")}"]`).count(), 1);
