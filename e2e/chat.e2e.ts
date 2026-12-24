@@ -14,7 +14,10 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-1: a player's upright phone has a button for messages beside Panels, with the count on it and none on Panels, and the toolbar never scrolls for it. Where it doesn't fit, its tile leads the list of panels.
  * - chat-2: it opens at the newest line, however far up it was left, after another tab, and from a hidden sheet.
  * - chat-6: Reply on a whisper's toast answers whoever sent it and nobody else, with what was being written set aside and brought back.
+ * - chat-6c: with Chat open the same Reply stands on the whisper's own line.
+ * - chat-6d: a whisper to someone who left before it arrived comes back with what happened, never over newer words, and goes nowhere by itself.
  * - chat-7: what is being written lasts through closing, a blackout and a turn across 900 px, and a reload drops it and finds none of it on the device.
+ * - chat-7b: focus on that button goes to the side panel, or to its button, where the layout gets wide and takes the button away.
  * - chat-8: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
@@ -344,6 +347,81 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.equal(holds(pat, "Roll Sleight of Hand"), false, "the reply reached another player");
   });
 
+  test("chat-6c. with Chat open no notice comes, and a whisper's own line has the Reply", async () => {
+    const { page } = pat;
+    await chatButton(page).tap();
+    await ops.send({ t: "log.whisper", to: [pat.id], text: "Look behind the door." });
+    const line = page.locator("li[data-log-id]").filter({ hasText: "Look behind the door." });
+    const button = line.getByRole("button", { name: "Reply to Dana", exact: true });
+    await button.waitFor();
+    assert.equal(await page.locator("[data-toast]").filter({ hasText: "Look behind the door." }).count(), 0);
+    const box = (await button.boundingBox())!;
+    assert.ok(box.width >= 44 && box.height >= 44, `${box.width} x ${box.height} px to tap`);
+    const row = (await line.boundingBox())!;
+    assert.ok(row.height < 80, `the line grew to ${row.height} px for its button`);
+    // What is said to everyone, and Pat's own whispers above it, have none.
+    for (const words of ["Done whispering?", "Through his teeth"]) assert.equal(await page.locator("li[data-log-id]").filter({ hasText: words }).getByRole("button").count(), 0, words);
+    assert.deepEqual(alignmentLines(await measureAlignment(line), "a whisper's line at 390 x 844"), []);
+    await shots.take(page, "chat-6-line-reply-upright");
+    await button.tap();
+    await waitFor("focus in the reply's field", async () => ((await focused(field(page))) ? true : null));
+    assert.equal(await field(page).getAttribute("aria-label"), "Reply to Dana");
+    await page.keyboard.type("Nothing there");
+    await page.keyboard.press("Enter");
+    await waitFor("the reply at Dana's", () => (holds(dana, "Nothing there") ? true : null));
+    // No person is this quick: a press so soon after the reply came up would be the second of a double tap, and does nothing.
+    await page.waitForTimeout(600);
+    await sheetOf(page).getByRole("button", { name: "End reply to Dana" }).tap();
+    await sheetOf(page).getByRole("combobox", { name: "Send to" }).waitFor();
+  });
+
+  test("chat-6d. a whisper to someone who left before it arrived waits, named, over newer words, and goes to nobody until someone else is picked", async () => {
+    const { page } = pat;
+    const robinId = await joinPlayer(await newContext({ viewport: DESK }), "Robin", "#e5484d");
+    const to = sheetOf(page).getByRole("combobox", { name: "Send to" });
+    await waitFor("Robin among the choices", async () => ((await to.locator(`option[value="m:${robinId}"]`).count()) === 1 ? true : null));
+    await to.selectOption(`m:${robinId}`);
+    await field(page).fill("The key is under the mat");
+    const watch = consoles.find((c) => c.label === "Pat")!;
+    // The page's socket logs each failed reconnect while it is offline.
+    watch.allow = [/ERR_INTERNET_DISCONNECTED/];
+    await pat.context.setOffline(true);
+    try {
+      await waitFor("Pat's page to see it is offline", async () => ((await page.getByRole("status", { name: "Connected" }).count()) === 0 ? true : null), 20_000).catch(() => undefined);
+      await field(page).press("Enter");
+      await to.selectOption("all");
+      await field(page).fill("Good evening");
+      const removed = await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${robinId}`, { headers: { Origin: server.origin } });
+      assert.ok(removed.ok(), `removing Robin answered ${removed.status()}`);
+    } finally {
+      await pat.context.setOffline(false);
+    }
+    await page.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+    const said = "Your whisper to Robin was not sent. They left the room.";
+    await sheetOf(page).getByText(said, { exact: true }).waitFor();
+    watch.allow = [];
+    assert.equal(await field(page).inputValue(), "Good evening", "newer words were covered");
+    assert.deepEqual(alignmentLines(await measureAlignment(form(page)), "a whisper that waits at 390 x 844"), []);
+    await shots.take(page, "chat-6-not-sent-waits-upright");
+    await sheetOf(page).getByRole("button", { name: "Put back your whisper to Robin", exact: true }).tap();
+    await waitFor("the words put back", async () => ((await field(page).inputValue()) === "The key is under the mat" ? true : null));
+    assert.equal(await sheetOf(page).getByRole("button", { name: "Send", exact: true }).isDisabled(), true);
+    assert.deepEqual(alignmentLines(await measureAlignment(form(page)), "a whisper put back at 390 x 844"), []);
+    await shots.take(page, "chat-6-not-sent-back-upright");
+    await to.selectOption(`m:${leeId}`);
+    // A person's pace, as above.
+    await page.waitForTimeout(600);
+    await field(page).press("Enter");
+    await page.locator("li[data-log-id]").filter({ hasText: "The key is under the mat" }).getByText("Whisper to Lee", { exact: true }).waitFor();
+    await waitFor("the newer words back", async () => ((await field(page).inputValue()) === "Good evening" ? true : null));
+    assert.equal(await focused(field(page)), false, "what is typed next would join them");
+    await leeOps.send({ t: "log.chat", text: "Found it." });
+    await waitFor("the public line at Jake's", () => (holds(jake, "Found it.") ? true : null));
+    assert.equal(holds(jake, "The key is under the mat"), false, "a DM read a whisper to another player");
+    await field(page).fill("");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
   test("chat-7. what is being written lasts through a close, a blackout and a turn across 900 px, and a reload drops it with nothing left on the device", async () => {
     const { page } = pat;
     const same = async (what: string) => {
@@ -382,6 +460,27 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.equal(await field(page).inputValue(), "");
     assert.equal(await sheetOf(page).getByRole("combobox", { name: "Send to" }).inputValue(), "all");
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-7b. focus on the button is never lost as the side panel comes and goes at 900 px", async () => {
+    const { page } = pat;
+    const held = () => page.evaluate(() => {
+      const el = (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null; tagName: string; textContent: string | null } | null } }).document.activeElement;
+      return el === null || el.tagName === "BODY" ? null : `${el.getAttribute("role") ?? el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? el.textContent}`;
+    });
+    for (const [narrow, wide] of [
+      [{ width: 880, height: 900 }, { width: 920, height: 900 }],
+      [{ width: 412, height: 915 }, { width: 915, height: 412 }],
+    ] as const) {
+      await page.setViewportSize(narrow);
+      await chatButton(page).focus();
+      assert.equal(await focused(chatButton(page)), true);
+      await page.setViewportSize(wide);
+      await waitFor("the button gone", async () => ((await chatButton(page).count()) === 0 ? true : null));
+      const got = await waitFor(`focus kept at ${wide.width} x ${wide.height}`, held).catch(() => null);
+      assert.match(got ?? "the page", /^(tab |button Panels)/, `at ${wide.width} x ${wide.height}`);
+    }
+    await page.setViewportSize({ width: 412, height: 915 });
   });
 
   test("chat-8. no page logged an error", () => {
