@@ -4398,6 +4398,26 @@ const CASES = `
     <div style="position: sticky; bottom: calc(-1 * var(--pane-pad-bottom)); margin-bottom: calc(-1 * var(--pane-pad-bottom)); padding-top: 8px; padding-bottom: calc(8px + var(--pane-pad-bottom)); background: #444; display: grid"><button>Apply</button></div>
   </div>
 </div>
+<div data-case="foot-scrolls-uneven" style="height: 220px; overflow-y: auto; padding: 4px 12px 16px; --pane-pad-bottom: 16px">
+  <div style="display: grid; gap: 12px">
+    <button>First row</button>
+    <button>Second row</button>
+    <button>Third row</button>
+    <button>Fourth row</button>
+    <button>Fifth row</button>
+    <div style="margin-bottom: calc(-1 * var(--pane-pad-bottom)); padding-top: 4px; padding-bottom: calc(8px + var(--pane-pad-bottom)); background: #444; display: grid"><button>Apply</button></div>
+  </div>
+</div>
+<div data-case="foot-scrolls-even" style="height: 220px; overflow-y: auto; padding: 4px 12px 16px; --pane-pad-bottom: 16px">
+  <div style="display: grid; gap: 12px">
+    <button>First row</button>
+    <button>Second row</button>
+    <button>Third row</button>
+    <button>Fourth row</button>
+    <button>Fifth row</button>
+    <div style="margin-bottom: calc(-1 * var(--pane-pad-bottom)); padding-top: 8px; padding-bottom: calc(8px + var(--pane-pad-bottom)); background: #444; display: grid"><button>Apply</button></div>
+  </div>
+</div>
 <div data-case="row-heights">
   <div style="display: flex; align-items: center; gap: 4px"><button>Tall</button><button style="height: 40px">Short</button></div>
 </div>
@@ -5153,6 +5173,8 @@ export function helperTest(): void {
       // A pane's sticky foot, stuck over the rows that scroll under it, is judged without the pane's inset it takes back, and stands in no row with those rows (review LP17-HP-1).
       await caught("foot-uneven", "pad");
       await passes("foot-even");
+      await caught("foot-scrolls-uneven", "pad");
+      await passes("foot-scrolls-even");
       await caught("row-heights", "row-height");
       await passes("row-even-heights");
       // A mixed row is judged by the alignment most of its parts take.

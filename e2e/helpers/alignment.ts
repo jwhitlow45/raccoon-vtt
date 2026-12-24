@@ -1483,8 +1483,9 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
       const b = boxes(el);
       const height = b.border.b - b.border.t;
       const band = el.matches(opts.stickyHeader);
-      // A pane's sticky foot takes the pane's bottom padding back with a negative margin and gives it back as its own (components/Sheet.tsx stickyPaneFoot), so its fill meets the pane's edge. That much of its padding is the pane's inset, which every other part keeps from the edge too, so the foot's room is judged without it. A part that gives nothing back, such as the quick band on its next section's line (features/tokens/QuickBand.tsx), keeps its box.
-      const inset = cs.position === "sticky" ? Math.min(Math.max(0, -num(cs, "margin-bottom")) * zoomOf(el), b.pad.b) : 0;
+      // A pane's sticky foot takes the pane's bottom padding back with a negative margin and gives it back as its own (components/Sheet.tsx stickyPaneFoot), so its fill meets the pane's edge. That much of its padding is the pane's inset, which every other part keeps from the edge too, so the foot's room is judged without it. One that scrolls with its rows, as Chat's in a pane too short to stick in, takes back just that padding too. A part that gives nothing back, such as the quick band on its next section's line (features/tokens/QuickBand.tsx), keeps its box.
+      const takesBack = cs.position === "sticky" || (num(cs, "margin-bottom") < 0 && Math.abs(num(cs, "margin-bottom") + num(cs, "--pane-pad-bottom")) < 0.5);
+      const inset = takesBack ? Math.min(Math.max(0, -num(cs, "margin-bottom")) * zoomOf(el), b.pad.b) : 0;
       b.inner.b -= inset;
       b.pad.b -= inset;
       // A dialog's pinned foot, stuck to the bottom, takes the gap above it back the same way and gives it back as padding, so its fill covers what scrolls under it from that gap down (components/Dialog.tsx PINNED_FOOT). That much of its padding above is the gap's, which every part keeps from the one above it too. A part stuck to the top pulls itself up for its own reasons, and keeps its padding.
