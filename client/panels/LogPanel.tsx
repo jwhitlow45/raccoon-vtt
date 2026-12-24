@@ -19,7 +19,7 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
+import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, sameReaders, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -579,25 +579,26 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
     return () => slot.setState({ shown: false });
   }, [slot, shown]);
 
-  // The field of one layer goes as another's comes up. Focus goes along where the new one is empty or holds what was just sent, for the same people. Words from before get none, so nothing typed next lands in them.
-  const drawn = useRef(key);
+  // The field of one layer goes as another's comes up. Focus goes along only to one for the same people, so nothing typed next, and no Enter, reaches anyone else.
+  const drawn = useRef(layer);
   const passed = useRef(false);
-  if (drawn.current !== key) {
-    drawn.current = key;
+  const along = useRef(false);
+  if (layerKey(drawn.current) !== key) {
     passed.current = inputRef.current !== null && inputRef.current === document.activeElement;
+    along.current = sameReaders(drawn.current, layer, members, me);
   }
-  const along = returned !== null || layer.text.trim() === "";
+  drawn.current = layer;
   useLayoutEffect(() => {
     const field = passed.current && !focusNext ? inputRef.current : null;
     passed.current = false;
     if (!field) return;
-    if (!along) {
+    if (!along.current) {
       leaveField(field);
       return;
     }
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
-  }, [key, along, focusNext, inputRef]);
+  }, [key, focusNext, inputRef]);
 
   // Asked for from outside, as Reply on a whisper's toast does, and taken once the field is on screen (features/outliner does the same for its search).
   useEffect(() => {

@@ -412,6 +412,27 @@ describe("words the room did not take", () => {
     await settled();
   };
 
+  test("sent again to someone else, they never leave focus in older words for everyone that came back too", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.open(true);
+    p.field().focus();
+    await type("Good evening");
+    await p.send();
+    await p.gone();
+    assertFocus(p.field());
+    await p.run(action);
+    await type("He lies");
+    await p.send();
+    await p.gone();
+    await pick(p, "m:alex");
+    p.field().focus();
+    await p.send();
+    assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["alex"], text: "He lies" });
+    assert.equal(p.field().value, "Good evening");
+    assertFocus(p.home());
+  });
+
   test("for the DM, once somebody else is one: To stands empty, with why, until it is picked again", async () => {
     const p = await pats();
     await p.open(true);

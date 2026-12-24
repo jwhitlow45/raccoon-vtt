@@ -111,6 +111,11 @@ function samePeople(a: readonly string[] | null, b: readonly string[] | null): b
   return a.length === b.length && a.every((id) => b.includes(id));
 }
 
+/** Whether what is typed in either layer is for the same people. */
+export function sameReaders(a: ComposerLayer, b: ComposerLayer, members: Members, me: string): boolean {
+  return samePeople(readersOf(a, members, me), readersOf(b, members, me));
+}
+
 /**
  * Who gets a layer's words as its picker stands, or why nobody does until
  * someone is picked. A message to the DM goes to whoever that is as it goes
