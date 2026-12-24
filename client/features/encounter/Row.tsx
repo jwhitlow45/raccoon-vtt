@@ -209,8 +209,8 @@ export function EntryRow(props: {
               <DescribedItems
                 items={[
                   linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
-                  reminder ? <RollBadge kind={reminder} /> : null,
                   wordsPart("state", [
+                    reminder ? <RollBadge kind={reminder} /> : null,
                     dm && entry.hidden ? <StateWord>Hidden</StateWord> : null,
                     secret ? <StateWord title={SECRET_ROW.help}>{SECRET_ROW.label}</StateWord> : null,
                     readied ? <StateWord tone="turn">Readied</StateWord> : null,
