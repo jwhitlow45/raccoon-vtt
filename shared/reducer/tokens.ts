@@ -815,11 +815,11 @@ export function tokenMoveMany(tx: Tx, op: OpOf<"token.moveMany">): void {
   placeCarried(tx, along, judged);
 }
 
-/** The refusal of "Doesn't count" on a resize's leg or a squeeze's in place, which is no move and counts no movement. */
+/** The refusal of "Last move uses no Speed" on a resize's leg or a squeeze's in place, which is no move and counts no movement. */
 export const RESHAPE_NOT_A_MOVE = "its last change was to its size or squeeze, not a move";
 
 /**
- * "Doesn't count" (features section 4): the last leg of the active
+ * "Last move uses no Speed" (features section 4): the last leg of the active
  * creature's path this turn stops counting against its speed, or counts
  * again. A shove, Misty Step or a teleport moves a creature without using
  * its movement. Only the last leg, the move just made, since the button

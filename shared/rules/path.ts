@@ -71,7 +71,7 @@ export function oneSize(a: Pick<PathStop, "footprint">, b: Pick<PathStop, "footp
  * than moved it (docs/design/design-v1-token-window.md 8.7): a resize, whose ends
  * differ in size wherever it left the creature, or a squeeze taken or left
  * where the creature stands. Neither is movement, so the reducer never
- * counts such a leg and "Doesn't count" has nothing to mark on it. A move
+ * counts such a leg and "Last move uses no Speed" has nothing to mark on it. A move
  * into or out of a squeeze goes somewhere, and is a move. `now` is the
  * footprint now, which a stop without one was made at.
  */

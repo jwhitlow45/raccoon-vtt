@@ -777,7 +777,7 @@ export function chunksNeeded(view: ReachView, moverId: string): { rolls: boolean
  * there is nothing to scan: no mover, no scene or no path. Each leg's `id`
  * here is the index of its end stop in `path.stops`, which the caller maps
  * to the leg's occurrence id. A leg provokes unless it does not count
- * (Teleport, "Doesn't count", and a resize or a squeeze where the creature
+ * (Teleport, "Last move uses no Speed", and a resize or a squeeze where the creature
  * stands, which the reducer stores as not counting) or was carried. A
  * creature whose Reaction is used is left out
  * unless its block grants more. A player's projection already holds only

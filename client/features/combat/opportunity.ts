@@ -35,7 +35,7 @@ export { SHOWN_KEY };
  * room, the view or the turn it belongs to does. A join keeps its parts'
  * jobs, and its result is theirs together. Every leg scans with no creature
  * skipped, and the turn takes each creature's first leave of a leg that
- * provokes, so "Doesn't count" on a leg hands a creature's row to its next
+ * provokes, so "Last move uses no Speed" on a leg hands a creature's row to its next
  * leave, and pressing it back brings the row back.
  */
 
@@ -175,7 +175,7 @@ function occurrences(record: LegRecord): number[] {
  * inside a join kept as it was while that part was a leg of its own. The
  * reducer's join counts unless both legs were uncounted, and is carried
  * only when both were (path.ts withStop), so its own mark would make a
- * Teleport, a "Doesn't count" or a carried part provoke once joined with a
+ * Teleport, a "Last move uses no Speed" or a carried part provoke once joined with a
  * walked one. A join made inside one update was never a leg, so it has no
  * mark and leaves its parts to theirs.
  */
@@ -345,7 +345,7 @@ export class LegJobs {
         return;
       }
       job.known = new Map(built.input.reactors.map((r) => [r.id, r.known]));
-      // Scanned as if it provokes: whether it does is read from the path now, so "Doesn't count" pressed and pressed back keeps its rows.
+      // Scanned as if it provokes: whether it does is read from the path now, so "Last move uses no Speed" pressed and pressed back keeps its rows.
       job.run = reachScan(built.input, { ...leg, id: job.id, provokes: true }, new Set(), this.#deps.slice ?? SLICE_WORK);
     }
     this.#timer = this.#deps.later(() => {

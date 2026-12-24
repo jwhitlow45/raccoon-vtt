@@ -1580,7 +1580,7 @@ export type PathStop = {
   /**
    * DM only, always with `uncounted`: the leg is one its holder's move took
    * it along (docs/design/design-v1-attach.md 7.2), drawn on the holder's trail
-   * instead. "Doesn't count" pressed on it counts it and drops the mark.
+   * instead. "Last move uses no Speed" pressed on it counts it and drops the mark.
    */
   carried?: true;
 };

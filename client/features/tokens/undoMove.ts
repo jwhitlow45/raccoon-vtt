@@ -28,9 +28,9 @@ import type { PendingOp, RoomView } from "../../state/types.ts";
  * but say so.
  *
  * Marking the last move as not counting, or as counting again (the bar's
- * "Doesn't count"), is a step of the same kind, so it goes on top as an
+ * "Last move uses no Speed"), is a step of the same kind, so it goes on top as an
  * offer with `mark`. While it is on top the bar offers no "Undo move",
- * and pressing "Doesn't count" again takes the mark back, which brings
+ * and pressing "Last move uses no Speed" again takes the mark back, which brings
  * the move's own offer back.
  */
 export type Offer = { tokenIds: readonly string[]; ns: readonly number[]; group?: string; mark?: true };
@@ -136,7 +136,7 @@ export function offersUndo(offer: Offer | null, tokenIds: readonly string[]): bo
   return offer !== null && offer.mark !== true && tokenIds.some((id) => offer.tokenIds.includes(id));
 }
 
-/** Whether the bar's "Doesn't count" takes back this device's own mark of the token's last move, rather than marking it anew. */
+/** Whether the bar's "Last move uses no Speed" takes back this device's own mark of the token's last move, rather than marking it anew. */
 export function offersMarkUndo(offer: Offer | null, tokenId: string): boolean {
   return offer?.mark === true && offer.tokenIds.includes(tokenId);
 }

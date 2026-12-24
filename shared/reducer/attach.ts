@@ -210,7 +210,7 @@ function chainUnseen(tx: Tx, mountId: string, turn: TurnStart & { seq: number })
 
 /**
  * What getting on a ride costs (7.3): half the rider's Speed on its own
- * turn, whatever the leg. "Doesn't count" can take it back as any leg. A
+ * turn, whatever the leg. "Last move uses no Speed" can take it back as any leg. A
  * rider already on that mount pays nothing: it only changes Controlled or
  * Independent, or its seat, and mounts nothing.
  */
