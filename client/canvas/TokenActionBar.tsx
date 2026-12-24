@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Children, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect } from "#shared/model.ts";
@@ -598,7 +598,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
 
           {play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
             <Together dense>
-              {play.length > 0 ? <Line dense>{play.map(button)}</Line> : null}
+              {play.length > 0 ? <PlayRow opens={play.filter(opensHere).map(button)} rest={play.filter((id) => !opensHere(id)).map(button)} /> : null}
               {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} onToggle={toggleEffect} {...drawers.grid} /> : null}
               {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
               {/* Under the row and what it opened: a condition put on or taken off there moves no button and no tile. */}
@@ -607,10 +607,12 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           ) : null}
 
           {passing.length > 0 ? (
-            <Together dense>
-              <Line dense>{passing.map(button)}</Line>
-              {passing.includes("climb") ? <ClimbNote offer={climb} /> : null}
-            </Together>
+            <div data-bar-row="passing">
+              <Together dense>
+                <Line dense>{passing.map(button)}</Line>
+                {passing.includes("climb") ? <ClimbNote offer={climb} /> : null}
+              </Together>
+            </div>
           ) : null}
           <GroundNotice token={token} />
 
@@ -639,7 +641,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             {switches.length > 0 ? <div>{switches.map(button)}</div> : null}
             {rows.deeds.length > 0 ? (
               <Together dense>
-                <Line dense>{rows.deeds.map(button)}</Line>
+                <div data-bar-row="deeds">
+                  <Line dense>{rows.deeds.map(button)}</Line>
+                </div>
                 {rows.deeds.includes("detach") ? <DetachNote detach={detach} /> : null}
                 {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
               </Together>
@@ -681,6 +685,25 @@ const CARD_TOP_ATTR = "data-card-top";
 /** The line "Hit Points" over the rows that change them, close together, and no box at all while the strip rests. */
 function CardGroup(props: { resting: boolean; children: ReactNode }) {
   return <div style={props.resting ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>{props.children}</div>;
+}
+
+/** What opens a drawer under the row. */
+const opensHere = (id: BarButtonId) => id === "conditions" || id === "uses";
+
+/**
+ * What a turn needs, as two groups: what opens under the row, and what goes
+ * or acts. A card too narrow for all of them puts the second group on a
+ * line of its own, so no button is left alone there.
+ */
+function PlayRow(props: { opens: ReactNode; rest: ReactNode }) {
+  return (
+    <div data-bar-row="play">
+      <Line dense>
+        {Children.count(props.opens) > 0 ? <Line dense>{props.opens}</Line> : null}
+        {Children.count(props.rest) > 0 ? <Line dense>{props.rest}</Line> : null}
+      </Line>
+    </div>
+  );
 }
 
 /** What a token has on it, each by its full name, and that players do not see it. */
@@ -904,15 +927,23 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
         <>
           {offers.conditions || offers.dm ? (
             <Together dense>
-              <Line dense>
-                {offers.conditions && !inStrip("conditions") ? (
-                  <Open ref={drawers.ref("play", "conditions")} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.toggle("conditions")}>
-                    Conditions
-                  </Open>
-                ) : null}
-                {offers.dm && !inStrip("roll") ? rollButton : null}
-                {offers.dm && !inStrip("hidden") ? hiddenButton : null}
-              </Line>
+              <PlayRow
+                opens={
+                  offers.conditions && !inStrip("conditions") ? (
+                    <Open ref={drawers.ref("play", "conditions")} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.toggle("conditions")}>
+                      Conditions
+                    </Open>
+                  ) : null
+                }
+                rest={
+                  offers.dm && !(inStrip("roll") && inStrip("hidden")) ? (
+                    <>
+                      {inStrip("roll") ? null : rollButton}
+                      {inStrip("hidden") ? null : hiddenButton}
+                    </>
+                  ) : null
+                }
+              />
               {drawer === "conditions" && offers.conditions ? (
                 <QuickConditions lit={(key) => conditionLit(creatures, key)} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />
               ) : null}
@@ -922,8 +953,10 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
           {offers.dm ? (
             <Together dense>
               <Line dense>
-                <Go onClick={groupSave.start}>Save</Go>
-                {anyPlayed ? <Go onClick={() => openAsk(scope, { kind: "selection", tokenIds: ids })}>Request a roll</Go> : null}
+                <Line dense>
+                  <Go onClick={groupSave.start}>Save</Go>
+                  {anyPlayed ? <Go onClick={() => openAsk(scope, { kind: "selection", tokenIds: ids })}>Request a roll</Go> : null}
+                </Line>
                 {outOfFight > 0 ? (
                   <Act icon="combat" busy={joinState === "loading"} busyWords="Loading their numbers" why={joinState === "failed" ? "The stat blocks did not load." : undefined} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf))}>
                     {fight ? "Add to the fight" : "Start a fight"}

@@ -803,10 +803,9 @@ select:disabled {
 
 /* A row of the token window's buttons whose buttons all draw nothing, such
    as the passing line on a player's token with no door in reach, takes no
-   room and no gap (canvas/TokenActionBar.tsx). Its inline flex display
-   would otherwise win over this rule. */
-[data-bar-row]:empty {
-  display: none !important;
+   room and no gap (canvas/TokenActionBar.tsx). */
+[data-bar-row]:not(:has(button)) {
+  display: none;
 }
 
 /* Options that share a row evenly (components/Segmented.tsx `even`), such

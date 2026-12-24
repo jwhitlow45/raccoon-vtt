@@ -540,13 +540,15 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
   const { hp, life } = props;
   return (
     <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums", ...props.style }}>
-      {/* The numbers share a baseline, and the pencil and the badge center on them. */}
-      <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", minWidth: 0 }}>
-        <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
-        <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
-        {hp.temp > 0 ? <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>+{hp.temp} temp</span> : null}
+      <span style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
+        {/* The numbers share a baseline, and the pencil centers on them and stays beside them. */}
+        <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", minWidth: 0 }}>
+          <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
+          <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
+          {hp.temp > 0 ? <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>+{hp.temp} temp</span> : null}
+        </span>
+        {props.edit}
       </span>
-      {props.edit}
       {props.end ? <span style={{ flex: 1 }} /> : null}
       <LifeBadge life={life} label={hpLabel({ hp, life })} />
     </div>
