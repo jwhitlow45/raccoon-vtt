@@ -1255,6 +1255,9 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     for (const name of ["Add beside Conditions", "Add a class resource"] as const) {
       await setUp(pat, view);
       const sheet = await thornsSheet(pat);
+      // At its resting height the sheet ends over the button that stands farther down. Over a keyboard it scrolls there instead.
+      if (!up) await sheet.getByRole("button", { name: "Expand sheet" }).tap();
+      if (!up) await waitFor("a full sheet", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
       const conditions = sheet.locator("section").filter({ has: pat.getByRole("heading", { name: "Conditions", exact: true }) }).last();
       const [button, opened] =
         name === "Add a class resource"
@@ -1266,7 +1269,11 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       try {
         if (up) await openKeys(pat, view);
         await max.fill("60");
+        // As the keyboard opens the sheet moves and scrolls the field back into view, which would undo a scroll made before that.
+        await settledBox(max, "Max HP over the keyboard");
         await max.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+        // With the field at the top, the button farther down may still stand behind the keyboard, which a scroll to the nearest edge doesn't count.
+        if ((await shownWhole(button)) !== null) await button.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "center" }));
         const at = await settledBox(button, `${name} while Max HP is typed`);
         assert.equal(await shownWhole(button), null, `${name} shows under the field`);
         // By its place, as a finger does: the tap of a locator would find the button again after it moved.
