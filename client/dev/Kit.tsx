@@ -24,6 +24,7 @@ import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
 import { accentFor, accentVars, boardAccentVars } from "../lib/accent.ts";
 import { holdScheme, scheme as pageScheme } from "../lib/scheme.ts";
 import { MEMBER_COLORS, theme, type Scheme } from "../lib/theme.ts";
+import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
 import { Kinds } from "./Kinds.tsx";
 
 /**
@@ -602,15 +603,19 @@ function Folding() {
   const [reserve, setReserve] = useState(false);
   const [folded, setFolded] = useState(true);
   const [remote, setRemote] = useState<Remote>({ n: 0, page: null });
+  // The page's menu is a popover, of which a room holds one open at a time.
+  const [scope] = useState(() => new RoomScope());
   return (
     <Card title="Sheets and folding">
       <Switch label="Reserve room for the dock" help="Keeps 56 px above the sheet, as the dock does on a phone." checked={reserve} onChange={setReserve} />
       <div style={{ position: "relative", height: 420, overflow: "hidden", borderRadius: theme.radius.md, background: theme.color.fog, border: `${theme.line.border}px solid ${theme.color.border}` }}>
-        <Sheet title="Menu" mode="bottom" headerWidth={360} inset={{ top: 0, bottom: 0 }} reserveTop={reserve ? 56 : 0} subpage={header} onClose={() => {}}>
-          <PanelHeaderHost onHeader={setHeader}>
-            <KitMenu remote={remote} />
-          </PanelHeaderHost>
-        </Sheet>
+        <RoomScopeProvider scope={scope}>
+          <Sheet title="Menu" mode="bottom" headerWidth={360} inset={{ top: 0, bottom: 0 }} reserveTop={reserve ? 56 : 0} subpage={header} onClose={() => {}}>
+            <PanelHeaderHost onHeader={setHeader}>
+              <KitMenu remote={remote} />
+            </PanelHeaderHost>
+          </Sheet>
+        </RoomScopeProvider>
       </div>
       <Wrap>
         <Button size="sm" onClick={() => setRemote((r) => ({ n: r.n + 1, page: "settings" }))}>
@@ -640,9 +645,10 @@ const ENCOUNTER_NAMES = ["Goblin ambush", "Bandit camp", "Owlbear den"];
 
 /**
  * A panel with subpages of every kind useSubpageFocus meets: plain ones,
- * one that renames itself as its name is typed and can switch to another
- * (it passes an `id`), two rows with one name, and rows marked with an
- * `opener` id that move or go away while their subpage is open.
+ * one that renames itself as its name is typed, can switch to another (it
+ * passes an `id`) and has a menu in its header, two rows with one name, and
+ * rows marked with an `opener` id that move or go away while their subpage
+ * is open.
  */
 function KitMenu(props: { remote: Remote }) {
   const [page, setPage] = useState<KitPage>(null);
@@ -675,6 +681,14 @@ function KitMenu(props: { remote: Remote }) {
             armed: asking ? "Discard changes?" : null,
             // With unsaved changes the first tap asks, and the second leaves (3.3).
             onBack: () => (dirty && !asking ? setAsking(true) : leave.current()),
+            menu: {
+              label: "More for this encounter",
+              items: [
+                { id: "rename", kind: "act", title: "Name it Owlbear den", icon: "edit" },
+                { id: "delete", kind: "remove", title: "Delete encounter" },
+              ],
+              onPick: (id) => (id === "delete" ? leave.current() : setEncounter({ ...encounter, name: "Owlbear den" })),
+            },
           }
         : page && "notes" in page
           ? { title: `Notes ${page.notes}`, parent: "Menu", onBack: leave.current }

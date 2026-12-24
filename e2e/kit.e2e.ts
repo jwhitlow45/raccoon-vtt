@@ -5,7 +5,7 @@ import { accentFor } from "../client/lib/accent.ts";
 import { PALETTES, theme } from "../client/lib/theme.ts";
 import { sweepContrast } from "./helpers/contrast.ts";
 import { startKit, type Kit } from "./helpers/kitServer.ts";
-import { ConsoleWatch, Shots } from "./harness.ts";
+import { ConsoleWatch, Shots, touchSwipe } from "./harness.ts";
 
 /**
  * The shared components on the dev-only kit page (client/dev/Kit.tsx,
@@ -563,5 +563,40 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     } finally {
       await page.emulateMedia({ forcedColors: "none", colorScheme: null });
     }
+  });
+
+  test("24. a page's dots stand between its title and Close, a drag on their menu is no drag on the sheet, and its Remove leaves the focus on the row that opened the page", async () => {
+    type Box = { x: number; y: number; width: number; height: number };
+    const box = async (l: Locator) => (await l.boundingBox()) as Box;
+    const sheet = page.locator('section[aria-label="Menu"]');
+    const dots = page.getByRole("button", { name: "More for this encounter" });
+    const menu = page.getByRole("menu", { name: "More for this encounter" });
+    const remove = menu.getByRole("menuitem", { name: /^Delete encounter\??$/ });
+    assert.equal(await dots.count(), 0, "a page with no menu has none");
+    await sheet.getByRole("button", { name: "Encounter editor" }).focus();
+    await page.keyboard.press("Enter");
+    const [title, at, close] = await Promise.all([sheet.getByRole("heading", { level: 2 }), dots, sheet.getByRole("button", { name: "Close Menu" })].map(box));
+    assert.ok(title!.x + title!.width + 4 <= at!.x + 0.5 && at!.x + at!.width + 4 <= close!.x + 0.5, "4 px between each two");
+    assert.ok(at!.width >= 44 && at!.height >= 44);
+
+    await dots.click();
+    assert.equal(await menu.getByRole("menuitem").count(), 2);
+    const [before, line] = [await box(sheet), await box(remove)];
+    const cdp = await page.context().newCDPSession(page);
+    await touchSwipe(cdp, { x: line.x + 40, y: line.y + 20 }, { x: line.x + 40, y: line.y + 160 });
+    assert.deepEqual([await box(sheet), await menu.count()], [before, 1]);
+
+    await menu.getByRole("menuitem", { name: "Name it Owlbear den" }).click();
+    await sheet.getByRole("heading", { name: "Owlbear den" }).waitFor();
+    assert.deepEqual([await menu.count(), (await focused()).name], [0, "More for this encounter"], "the page renamed itself and kept its dots");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    assert.equal(await remove.textContent().then((words) => words?.includes("?")), true, "it asks first");
+    await page.waitForTimeout(550);
+    await page.keyboard.press("Enter");
+    await sheet.getByRole("heading", { name: "Menu" }).waitFor();
+    assert.deepEqual([await dots.count(), (await focused()).name], [0, "Encounter editor"]);
+    assert.deepEqual(consoleWatch.errors, []);
   });
 });
