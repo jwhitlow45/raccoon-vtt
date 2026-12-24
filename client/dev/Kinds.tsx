@@ -809,6 +809,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         </GoRow>,
       ],
       [
+        "You are here, busy",
+        <GoRow here onClick={nothing} busy busyWords="Opening" detail="12 of 17 HP">
+          Mara
+        </GoRow>,
+      ],
+      [
         "Two more beside it",
         <GoRow
           onClick={nothing}

@@ -5,7 +5,7 @@ import { useHeld } from "../Held.tsx";
 import { Icon, type IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { LOOKS, lookless, wear } from "./look.ts";
+import { atWork, LOOKS, lookless, wear } from "./look.ts";
 import { Said } from "./Said.tsx";
 import { signHang } from "./signs.ts";
 
@@ -142,7 +142,7 @@ export function Press(
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
   const whyId = useId();
-  const shownState: KindState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? "busy" : state;
+  const shownState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? atWork(state === "chosen") : state;
   const { style, ...marks } = wear(kind, shownState);
   const name = rest["aria-label"] ?? alone?.name;
   const tooltip = useTooltip(title ?? name ?? "", { describes: addsWords(title, name) });

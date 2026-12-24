@@ -61,7 +61,7 @@ const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   "Fill in": [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Step: [["Live", "Hover", "Pressed", "Focus", "At its limit", "Off"]],
   "Open, a line": [["Live", "Hover", "Pressed", "Focus", "Open", "Off"]],
-  "Go, a row": [["Live", "Hover", "Pressed", "Focus", "You are here", "Busy"]],
+  "Go, a row": [["Live", "Hover", "Pressed", "Focus", "You are here", "Busy", "You are here, busy"]],
   "Turn on": [["Live", "Hover", "Pressed", "Focus"], ["On", "Busy"], ["Off for now", "On, and off for now"]],
   Type: [["Live", "Hover", "Pressed", "Focus"]],
 };

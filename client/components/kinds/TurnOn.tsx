@@ -4,7 +4,7 @@ import { useHeld } from "../Held.tsx";
 import type { IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { SwitchTrack } from "../Switch.tsx";
-import { PARTS, wear } from "./look.ts";
+import { atWork, PARTS, wear } from "./look.ts";
 import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import type { IconPair, OwnIcon } from "./signs.ts";
@@ -30,7 +30,7 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
   const disabled = useHeld(props.disabled);
   const inert = !disabled && why !== undefined;
   const off = disabled || inert;
-  const { style, ...marks } = wear("turnOn", off ? (on ? "offChosen" : "off") : busy ? "busy" : on ? "chosen" : "rest");
+  const { style, ...marks } = wear("turnOn", off ? (on ? "offChosen" : "off") : busy ? atWork(on) : on ? "chosen" : "rest");
   const help = why ?? props.help;
   return (
     <>

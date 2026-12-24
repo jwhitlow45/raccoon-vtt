@@ -5,7 +5,7 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
-import { BIN_CLEAR, wear } from "./look.ts";
+import { atWork, BIN_CLEAR, wear } from "./look.ts";
 import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
@@ -110,7 +110,7 @@ export function GoRow(props: Busy & {
   const off = held || inert;
   const { busy, here, line, out } = props;
   const arrow = out ? SIGNS.out : SIGNS.goes;
-  const { style, ...marks } = wear(line ? "goLine" : "goRow", off ? "off" : busy ? "busy" : here ? "chosen" : "rest");
+  const { style, ...marks } = wear(line ? "goLine" : "goRow", off ? "off" : busy ? atWork(here === true) : here ? "chosen" : "rest");
   const detail = props.why ?? props.detail;
   const quiet = off ? theme.color.textDisabled : theme.color.textMuted;
   const fill = (

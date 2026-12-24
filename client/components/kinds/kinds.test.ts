@@ -69,6 +69,19 @@ describe("a control that can be busy", () => {
     }
   });
 
+  test("keeps the look of being chosen, and only takes no tap", () => {
+    for (const [what, node] of [
+      ["GoRow", (own: object) => h(GoRow, { here: true, onClick: go, children: "Mara", ...own })],
+      ["TurnOn", (own: object) => h(TurnOn, { on: true, onChange: go, children: "Turn sound", ...own })],
+      ["TurnOnInBar", (own: object) => h(TurnOnInBar, { on: true, icons: { on: "volume", off: "muted" }, onChange: go, children: "Sound", ...own })],
+    ] as const) {
+      const [rest, busy] = [false, true].map((busy) => tagOf(html(node({ busy, busyWords: "Waiting" })))) as [string, string];
+      const look = (tag: string) => ["background-color", "border-color", "color", "box-shadow"].map((name) => new RegExp(`[";]${name}:([^;"]*)`).exec(tag)?.[1]);
+      assert.deepEqual(look(busy), look(rest), what);
+      assert.ok(busy.includes("data-chosen") && busy.includes("cursor:default") && rest.includes("cursor:pointer"), what);
+    }
+  });
+
   test("keeps the room of every face it is given, each with a spinner's room if it may be busy, and says only what stands", () => {
     const faces = [{ words: "Save" }, { words: "Saved" }, { words: "Place on the map", players: "show" }] as const;
     // What is laid out, each as its signs and its words, whichever of them shows.

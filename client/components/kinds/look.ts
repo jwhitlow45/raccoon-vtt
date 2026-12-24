@@ -40,6 +40,12 @@ function under(name: "hover" | "press", look: StateLook): Record<string, string>
   };
 }
 
+/** Work under way changes nothing of what a control says: one that is chosen looks chosen, and only takes no tap. */
+type Worn = KindState | "chosenBusy";
+
+/** The state of one that can be both at work and chosen. */
+export const atWork = (chosen: boolean): Worn => (chosen ? "chosenBusy" : "busy");
+
 /**
  * What an element of a kind wears in a state: spread it on the element.
  *
@@ -51,8 +57,8 @@ function under(name: "hover" | "press", look: StateLook): Record<string, string>
  * are for forced colors, which take fills and shadows away and draw every
  * edge.
  */
-export function wear(name: KindName, state: KindState = "rest", look: KindLook = LOOKS[name]): { "data-kind": KindName; "data-taps"?: ""; "data-chosen"?: ""; "data-off"?: ""; "data-flat"?: ""; style: CSSProperties } {
-  const { backgroundColor, borderColor, color, boxShadow, outlineColor } = look[state];
+export function wear(name: KindName, state: Worn = "rest", look: KindLook = LOOKS[name]): { "data-kind": KindName; "data-taps"?: ""; "data-chosen"?: ""; "data-off"?: ""; "data-flat"?: ""; style: CSSProperties } {
+  const { backgroundColor, borderColor, color, boxShadow, outlineColor } = look[state === "chosenBusy" ? "chosen" : state];
   const inside = look.focus.outlineOffset !== undefined && look.focus.outlineOffset < 0;
   // A ring's halo on the board takes the place of an element's shadow, and repeats this one line from --rvtt-edge (looks.ts EDGE_SHADOW).
   const line = boxShadow?.startsWith(LINE_INSIDE) ? { "--rvtt-edge": boxShadow.slice(LINE_INSIDE.length), boxShadow: EDGE_SHADOW } : boxShadow ? { boxShadow } : null;
@@ -64,10 +70,10 @@ export function wear(name: KindName, state: KindState = "rest", look: KindLook =
   return {
     "data-kind": name,
     ...(state === "rest" ? { "data-taps": "" } : null),
-    ...(state === "chosen" || state === "offChosen" ? { "data-chosen": "" } : null),
+    ...(state === "chosen" || state === "chosenBusy" || state === "offChosen" ? { "data-chosen": "" } : null),
     ...(state === "off" || state === "offChosen" ? { "data-off": "" } : null),
     ...(borderColor === "transparent" && isFlat(look) ? { "data-flat": "" } : null),
-    style: { ...look.box, backgroundColor, borderColor, color, ...line, fontFamily: theme.font.body, cursor: TAPS.includes(state) ? "pointer" : "default", ...vars },
+    style: { ...look.box, backgroundColor, borderColor, color, ...line, fontFamily: theme.font.body, cursor: TAPS.some((s) => s === state) ? "pointer" : "default", ...vars },
   };
 }
 
