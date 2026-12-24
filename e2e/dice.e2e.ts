@@ -1757,6 +1757,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     try {
       await context.addCookies(await playerContext.cookies(server.origin));
       const page = await context.newPage();
+      new ConsoleWatch("pat-held").attach(page);
       const route = { hold: false, held: 0 };
       await page.routeWebSocket(/\/ws\?room=/, (ws) => {
         const upstream = ws.connectToServer();
@@ -1975,6 +1976,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       // The DM's computer at 1440 x 900, Thorn picked on the map.
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();
+      new ConsoleWatch("dm-pick").attach(page);
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
@@ -2062,6 +2064,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     try {
       await context.addCookies(await playerContext.cookies(server.origin));
       const page = await context.newPage();
+      new ConsoleWatch("pat-lost").attach(page);
       const route: { spoil: boolean; hold: boolean; held: number; socket: { close(): Promise<void> } | null } = { spoil: false, hold: false, held: 0, socket: null };
       await page.routeWebSocket(/\/ws\?room=/, (ws) => {
         const upstream = ws.connectToServer();
@@ -2127,6 +2130,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     try {
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();
+      new ConsoleWatch("dm-hidden").attach(page);
       const wire: { hold: boolean; held: string[]; up: WebSocketRoute | null } = { hold: false, held: [], up: null };
       await page.routeWebSocket(/\/ws\?room=/, (ws) => {
         const upstream = ws.connectToServer();

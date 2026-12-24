@@ -2667,6 +2667,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       // Dice below, with room for thrown dice and none for a pinned roll with its chips.
       await context.addInitScript(() => localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "tracker", below: "dice", share: 760 } })));
       const page = await context.newPage();
+      new ConsoleWatch("dm-card").attach(page);
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await selectWarrior(page);
@@ -3185,6 +3186,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     try {
       await context.addCookies(await dmContext.cookies(server.origin));
       const page = await context.newPage();
+      new ConsoleWatch("snag-card").attach(page);
       const wire = await routedSocket(page);
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -3245,6 +3247,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await dm.reload();
     await quiet(dm, "the reload");
     const tab = await dmContext.newPage();
+    new ConsoleWatch("dm-tab").attach(tab);
     try {
       await tab.setViewportSize(DESK);
       await openPage(tab, `${server.origin}/r/${run.roomId}`);
