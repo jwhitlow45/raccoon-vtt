@@ -336,7 +336,7 @@ describe("time spans on effects", () => {
     await conditions(patPanel).getByText("Lasts 1 hour", { exact: true }).waitFor();
 
     const patSection = conditions(patPanel);
-    await patSection.getByRole("button", { name: "Add", exact: true }).click();
+    await patSection.getByRole("button", { name: "Add a condition", exact: true }).click();
     await patSection.getByRole("button", { name: /Hasted/ }).first().click();
     const options = await patSection.getByRole("combobox", { name: "Duration", exact: true }).locator("option").allInnerTexts();
     assert.deepEqual(options, ["No duration", "Start of X's next turn", "End of X's next turn", "N rounds"], "no time span while the clock is hidden");
@@ -471,7 +471,7 @@ describe("time spans on effects", () => {
     const found = () => effectsOf(dmSocket, run.bree).find((e) => e.key === "frightened");
     const panel = await openCard(dm, run.bree);
     const section = conditions(panel);
-    await section.getByRole("button", { name: "Add", exact: true }).click();
+    await section.getByRole("button", { name: "Add a condition", exact: true }).click();
     await section.getByRole("button", { name: "Close", exact: true }).waitFor();
     assert.equal(await section.getByRole("button", { name: "Done", exact: true }).count(), 0, "the picker offers no Done, which adds nothing");
     // By keyboard, so the hand-off runs: Back leaves focus on the tile the form was opened from, not on Close.
@@ -498,7 +498,7 @@ describe("time spans on effects", () => {
 
   test("fe1-cond-1b. a condition that is in Recent and in its grid gives keyboard focus back to the tile it was opened from", async () => {
     const section = conditions(await openCard(dm, run.bree));
-    await section.getByRole("button", { name: "Add", exact: true }).click();
+    await section.getByRole("button", { name: "Add a condition", exact: true }).click();
     // fe1-cond-1 added Frightened on this device, so it is drawn twice: in Recent first, then in Conditions.
     const tiles = section.getByRole("button", { name: /Frightened/ });
     await section.getByRole("group", { name: "Recent", exact: true }).getByRole("button", { name: /Frightened/ }).waitFor();

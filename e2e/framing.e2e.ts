@@ -5,7 +5,7 @@ import type { Page } from "playwright-core";
 import { MAX_SCALE } from "../client/lib/camera.ts";
 import { isometric, toView } from "../client/lib/view.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
-import { mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
+import { barControl, mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { assertNoConsoleErrors, barFrame, browser, closeAll, createRoom, dm, dmSocket, openBrowsers, ops, player, rectOf, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 
@@ -637,7 +637,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     assert.ok(second.x > lent.x, `not one shift on top of the other: ${JSON.stringify({ lent, second })}`);
     assert.deepEqual(await tap({ x: goblins[1]!.x, y: goblins[1]!.y }), fitted, "a token that shows needs none");
     await tap(edge);
-    await bar.getByRole("button", { name: "Multi-select" }).click();
+    await (await barControl(bar, "Multi-select")).click();
     await dm.waitForTimeout(400);
     // Its own line of options takes some height, which a fitted map makes room for.
     near((await readCamera(dm))!.scale, fitted.scale, 1, "Multi-select starts on the fitted map");
@@ -655,7 +655,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await dm.waitForTimeout(400);
     const raised = (await readCamera(dm))!;
     assert.ok(raised.y < upright.y - 20, `the expanded bar moved the map up: ${JSON.stringify({ upright, raised })}`);
-    await bar.getByRole("button", { name: "Multi-select", exact: true }).first().click();
+    await (await barControl(bar, "Multi-select")).click();
     await dm.waitForTimeout(500);
     assert.deepEqual(await readCamera(dm), raised, "Multi-select under the strip");
     await dm.keyboard.press("Escape");

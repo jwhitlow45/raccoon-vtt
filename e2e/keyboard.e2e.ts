@@ -8,6 +8,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, ConsoleWatch, OpSocket, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { hpPencil, openHpFields } from "./helpers/groups.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 
 /**
@@ -1248,7 +1249,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
-  test("kb-24. at 320 x 568 at 130% with the page resized for the keyboard, a tap on the token bar's Apply after a number applies it", async () => {
+  test("kb-24. at 320 x 568 at 130% with the page resized for the keyboard, a tap on the token bar's Damage after a number deals it", async () => {
     const view: View = { width: 320, height: 568, scale: 1.3, keyboard: 260, native: true };
     await setUp(pat, view);
     const hpNow = () => dmSocket.state!.characters[run.thorn]!.actor.hp.cur;
@@ -1260,8 +1261,8 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await openKeys(pat, view);
       await hp.fill("5");
       const form = bar.locator("form").filter({ has: pat.getByRole("textbox", { name: "HP change" }) }).first();
-      await form.getByRole("button", { name: "Apply", exact: true }).tap();
-      await waitFor("the damage in the DM's copy", () => (hpNow() === before - 5 ? true : null), 10_000).catch(() => assert.fail(`Thorn has ${hpNow()} HP, not ${before - 5}: the tap missed Apply`));
+      await form.getByRole("button", { name: "Damage", exact: true }).tap();
+      await waitFor("the damage in the DM's copy", () => (hpNow() === before - 5 ? true : null), 10_000).catch(() => assert.fail(`Thorn has ${hpNow()} HP, not ${before - 5}: the tap missed Damage`));
     } finally {
       await closeKeys(pat, view);
     }
@@ -1269,26 +1270,26 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await waitFor("Thorn's HP back", () => (hpNow() === before ? true : null));
   });
 
-  test("kb-25. at 320 x 568, a tap on Heal in the sheet after a name of two lines is typed turns Heal on, though the name takes a line more", async () => {
+  test("kb-25. at 320 x 568, a tap on the pencil beside the HP in the sheet after a name of two lines is typed opens the fields under it, though the name takes a line more", async () => {
     const view: View = { width: 320, height: 568, scale: 1, keyboard: 216 };
     await setUp(pat, view);
     const sheet = await thornsSheet(pat);
-    const heal = sheet.getByRole("radio", { name: "Heal", exact: true }).first();
+    const pencil = hpPencil(sheet);
+    if ((await pencil.getAttribute("aria-expanded")) === "true") await pencil.tap();
     await sheet.getByRole("button", { name: "Thorn, rename" }).first().tap();
     const name = sheet.getByRole("textbox", { name: /^(Character|Token) name$/ }).first();
     try {
       await name.fill("Thorn of the Long and Winding River Valley Beyond");
-      const at = await settledBox(heal, "Heal while the name is typed");
-      // By its place, as a finger does: the tap of a locator would find Heal again after it moved.
+      const at = await settledBox(pencil, "the pencil while the name is typed");
+      // By its place, as a finger does: the tap of a locator would find the pencil again after it moved.
       await pat.touchscreen.tap((at.left + at.right) / 2, (at.top + at.bottom) / 2);
       await name.waitFor({ state: "detached" });
-      assert.equal(await heal.isChecked(), true, "the tap missed Heal");
-      assert.ok(Math.abs((await box(heal)).top - at.top) > 5, "the name took another line once the tap was done");
+      assert.equal(await pencil.getAttribute("aria-expanded"), "true", "the tap missed the pencil");
+      assert.ok(Math.abs((await box(pencil)).top - at.top) > 5, "the name took another line once the tap was done");
     } finally {
       await ops.send({ t: "character.update", characterId: run.thorn, patch: { name: "Thorn" } });
       await ops.send({ t: "token.update", tokenId: run.thornToken, patch: { name: "Thorn" } });
       await sheet.getByRole("button", { name: "Thorn, rename" }).first().waitFor();
-      await sheet.getByRole("radio", { name: "Damage", exact: true }).first().tap();
     }
   });
 
@@ -1299,7 +1300,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       return `${cur} of ${max}`;
     };
     const before = hpNow();
-    for (const name of ["Add beside Conditions", "Add a class resource"] as const) {
+    for (const name of ["Add a condition", "Add a class resource"] as const) {
       await setUp(pat, view);
       const sheet = await thornsSheet(pat);
       // At its resting height the sheet ends over the button that stands farther down. Over a keyboard it scrolls there instead.
@@ -1309,7 +1310,8 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       const [button, opened] =
         name === "Add a class resource"
           ? [sheet.getByRole("button", { name, exact: true }), pat.getByRole("dialog", { name, exact: true })]
-          : [conditions.getByRole("button", { name: "Add", exact: true }), conditions.getByRole("button", { name: "Close", exact: true })];
+          : [conditions.getByRole("button", { name: "Add a condition", exact: true }), conditions.getByRole("button", { name: "Close", exact: true })];
+      await openHpFields(sheet);
       const max = sheet.getByRole("textbox", { name: "Max HP", exact: true });
       const question = sheet.getByRole("group", { name: "Max HP 60", includeHidden: true });
       await max.tap();
@@ -1347,6 +1349,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const conditions = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "Conditions", exact: true }) }).last();
     const thorn = () => dmSocket.state!.characters[run.thorn]!.actor;
     const { cur, max: most } = thorn().hp;
+    await openHpFields(panel);
     const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
     const question = panel.getByRole("group", { name: "Max HP 60" });
     /** Types a higher Max HP, then holds the mouse down on `button` for a while. */
@@ -1364,7 +1367,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await dm.mouse.up();
     };
     try {
-      await pressUnder(conditions.getByRole("button", { name: "Add", exact: true }));
+      await pressUnder(conditions.getByRole("button", { name: "Add a condition", exact: true }));
       await conditions.getByRole("button", { name: "Close", exact: true }).waitFor({ timeout: 5_000 });
       await question.waitFor();
       assert.deepEqual([thorn().hp.cur, thorn().hp.max], [cur, most], "the press that opened the question never answers it");
@@ -1385,6 +1388,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await tapCell(dm, run.bounds, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
+    await openHpFields(panel);
     const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
     const question = panel.getByRole("group", { name: "Max HP 60" });
     try {
@@ -1412,6 +1416,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await tapCell(dm, run.bounds, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
+    await openHpFields(panel);
     const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
     const question = panel.getByRole("group", { name: "Max HP 60" });
     const before = await max.inputValue();

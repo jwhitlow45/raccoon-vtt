@@ -11,7 +11,7 @@ import { PALETTES } from "../client/lib/theme.ts";
 import { lightOnly, normal, parseColor, partColors, ratio, sweepContrast, sweepRing, type Sweep } from "./helpers/contrast.ts";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { foldLine, openGroup, previewAs, SHUT } from "./helpers/groups.ts";
-import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
+import { barControl, mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * The light theme (docs/design/design-v1-light-theme.md 13): the
@@ -1019,11 +1019,11 @@ async function sweepRoom(page: Page, size: { width: number; height: number }, sc
   await shots.take(page, `lt-3-${kind}-${scheme}-token-window`);
   if (kind === "computer") {
     // Rings by keys once with chrome floating on the board, the token window and Select's options row (review LTB-7).
-    await window.getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(window, "Multi-select")).click();
     const options = page.getByRole("toolbar", { name: "Select options" });
     await options.waitFor();
     await ringsByKeys(page, `${at} open`, found, [window, options]);
-    await window.getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(window, "Multi-select")).click();
     await options.waitFor({ state: "detached" });
   }
   await page.keyboard.press("Escape");

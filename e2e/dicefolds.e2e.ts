@@ -539,7 +539,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     // Two selected, the goblin and Sildar, and a group save set up from their card.
     const bar = dm.getByRole("dialog", { name: "Goblin actions" });
     if (!(await bar.isVisible())) await tapCell(dm, bounds, run.goblin);
-    await bar.getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(bar, "Multi-select")).click();
     await tapCell(dm, bounds, run.sildar);
     await openSideTab(dm, "Dice");
     await rolls.getByRole("heading", { name: "2 selected" }).waitFor();

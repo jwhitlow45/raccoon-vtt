@@ -922,7 +922,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     // Moved off its default spot by the grip's keys, so Show's return to it means something.
     await bar.getByRole("button", { name: "Move window", exact: true }).focus();
     await dm.keyboard.press("Shift+ArrowUp");
-    const spot = '{"corner":"br","x":0,"y":64}';
+    const spot = '{"corner":"tr","x":0,"y":54}';
     const docked = await bar.boundingBox();
     assert.ok(docked, "the bar has no box");
     await panelsButton(dm).click();

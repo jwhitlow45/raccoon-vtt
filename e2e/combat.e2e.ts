@@ -9,7 +9,7 @@ import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
-import { openGroup, previewAs } from "./helpers/groups.ts";
+import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 
@@ -360,7 +360,7 @@ function headings(page: Page): Promise<string[]> {
 
 /** Opens one of the token panel's folds (docs/design/design-v1-token-panel.md 3.5), unless this device already keeps it open. */
 async function openFold(panel: Locator, name: string): Promise<void> {
-  const fold = panel.getByRole("button", { name, exact: true });
+  const fold = foldLine(panel, name);
   if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
 }
 
@@ -1251,6 +1251,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await dm.locator("[data-round-section]").getByRole("button", { name: "Revive" }).waitFor();
     await dm.getByRole("button", { name: "Goblin 12 options" }).click();
     // The bar's Revive: exactly 1 HP, the Dead tag gone.
+    await pressSettled();
     await b.getByRole("button", { name: "Revive" }).click();
     await waitFor("the goblin back at 1", () => (goblinState(11)?.life === "alive" && goblinState(11)?.hp.cur === 1 ? true : null));
     await b.getByText("Revive brings it back with 1 HP.").waitFor({ state: "detached" });
@@ -1329,6 +1330,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("9. Ana adds Spiritual Weapon and Wildfire Spirit beside Bree without Players can create their own characters, and the DM's log names each", async () => {
     await setUp(ana, await anaContext.newCDPSession(ana), { ...DESK, scale: 1 });
     await openSideTab(ana, "Characters");
+    await openFold(ana.locator("body"), "Companions");
     // A turn of null leaves Turn untouched, so the form's own start for what it is gets sent.
     const add = async (name: string, what: "A creature" | "An effect", turn: string | null, hp?: string) => {
       await ana.getByRole("button", { name: "Add a companion" }).click();
@@ -1460,7 +1462,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ana.getByRole("tab", { name: "Token" }).click();
     const panel = ana.getByRole("tabpanel", { name: "Token" });
     // Folded, the section names the character beside its label.
-    assert.match((await panel.getByRole("heading", { name: "Companion", exact: true }).locator("..").textContent()) ?? "", /Bree/);
+    assert.equal(await foldValue(foldLine(panel, "Companion")), "Bree");
     await openFold(panel, "Companion");
     await panel.getByText("Belongs to Bree. Whoever plays Bree controls it.").waitFor();
     await shots.take(ana, "combat-companion-section");
@@ -1482,8 +1484,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await openSideTab(ana, "Characters");
     await ana.getByRole("button", { name: /^Spiritual Weapon\. Show it on the map/ }).click();
     const b = bar(ana, "Spiritual Weapon");
-    await b.getByRole("button", { name: "Dismiss" }).click();
-    await b.getByRole("button", { name: "Dismiss Spiritual Weapon?" }).click();
+    await (await barControl(b, "Dismiss")).click();
+    await pressSettled();
+    await b.getByRole("group", { name: /^Dismiss Spiritual Weapon\?/ }).getByRole("button", { name: "Dismiss", exact: true }).click();
     await waitFor("the weapon gone for everyone", () => (!dmSocket.state?.tokens[weapon.id] && !cySocket.state?.tokens[weapon.id] ? true : null));
     await ops.send({ t: "encounter.prev" });
     await waitFor("Previous taken", () => true);
@@ -1510,11 +1513,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await preview.getByText("Read-only: nothing you do here is saved.").waitFor();
     // What was typed was never taken, so Cancel asks before it throws it away (docs/design/design-v1-look-pass.md 3.1).
     await preview.getByRole("button", { name: "Cancel" }).first().click();
+    await pressSettled();
     await preview.getByRole("button", { name: "Discard changes?" }).last().click();
     await preview.getByRole("button", { name: /^Wildfire Spirit\. Show it on the map/ }).click();
     const b = preview.getByRole("dialog", { name: "Wildfire Spirit actions" });
-    await b.getByRole("button", { name: "Dismiss" }).click();
-    await b.getByRole("button", { name: "Dismiss Wildfire Spirit?" }).click();
+    await (await barControl(b, "Dismiss")).click();
+    await pressSettled();
+    await b.getByRole("group", { name: /^Dismiss Wildfire Spirit\?/ }).getByRole("button", { name: "Dismiss", exact: true }).click();
     await preview.getByText("Read-only: nothing you do here is saved.").waitFor();
     assert.ok(dmSocket.state!.tokens[spirit.id], "nothing was dismissed");
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
@@ -1532,9 +1537,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const panel = sheet.getByRole("region", { name: "Token" });
     // The name block's tag, in the tracker's words (docs/design/design-v1-token-panel.md 3.6).
     await panel.getByText("Companion of Bree", { exact: true }).waitFor();
-    const heading = panel.getByRole("heading", { name: "Companion", exact: true });
-    assert.equal(await heading.getByRole("button").getAttribute("aria-expanded"), "false", "the Companion section starts folded");
-    assert.match((await heading.locator("..").textContent()) ?? "", /Bree/, "folded, it names its character");
+    const fold = foldLine(panel, "Companion");
+    assert.equal(await fold.getAttribute("aria-expanded"), "false", "the Companion section starts folded");
+    assert.equal(await foldValue(fold), "Bree", "folded, it names its character");
     await openFold(panel, "Companion");
     await panel.getByRole("combobox", { name: "Belongs to" }).waitFor();
     await panel.getByRole("button", { name: "Stop being a companion" }).scrollIntoViewIfNeeded();
@@ -1542,7 +1547,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(await body.evaluate((el) => (el as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth <= (el as unknown as { clientWidth: number }).clientWidth + 1), true, "the very short sheet scrolls sideways");
     await shots.take(dm, "combat-companion-very-short-sheet");
     // Folded again, as this device kept it.
-    await heading.getByRole("button").click();
+    await fold.click();
     await dm.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
   });
@@ -1661,7 +1666,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await (await barControl(bar(dm, goblin), "Details")).click();
       await dm.getByRole("heading", { name: goblin }).first().waitFor();
       await openFold(dm.locator("body"), "Token settings");
-      await dm.getByRole("button", { name: "Make a companion", exact: true }).click();
+      await dm.getByRole("button", { name: "Make a companion…", exact: true }).click();
       await dm.getByRole("combobox", { name: "Belongs to", exact: true }).selectOption({ label: "Bree" });
       await fitsSideways(dm.getByRole("combobox", { name: "Turn", exact: true }), `Make a companion at ${label}`);
       await shots.take(dm, `combat-make-companion-fits-${view.width}`);
@@ -1690,7 +1695,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await (await barControl(bar(dm, goblinName(4)), "Details")).click();
     const panel = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await openFold(panel, "Token settings");
-    await panel.getByRole("button", { name: "Make a companion", exact: true }).click();
+    await panel.getByRole("button", { name: "Make a companion…", exact: true }).click();
     await panel.getByRole("combobox", { name: "Belongs to", exact: true }).selectOption({ label: "Bree" });
     await turnShowsWhole(panel.getByRole("combobox", { name: "Turn", exact: true }), "Make a companion at 390");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -1745,11 +1750,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Chest" }).waitFor();
     await openFold(panel, "Token settings");
-    await press(dm, panel.getByRole("button", { name: "Make a companion", exact: true }));
+    await press(dm, panel.getByRole("button", { name: "Make a companion…", exact: true }));
     await lands(dm, /^select Belongs to/, "Make a companion opened");
     await press(dm, panel.getByRole("button", { name: "Cancel", exact: true }));
-    await lands(dm, /^button Make a companion$/, "Make a companion cancelled");
-    await press(dm, panel.getByRole("button", { name: "Make a companion", exact: true }));
+    await lands(dm, /^button Make a companion…$/, "Make a companion cancelled");
+    await press(dm, panel.getByRole("button", { name: "Make a companion…", exact: true }));
     await panel.getByRole("combobox", { name: "Belongs to", exact: true }).selectOption({ label: "Bree" });
     await press(dm, panel.getByRole("button", { name: "Make a companion", exact: true }));
     await waitFor("the chest a companion", () => dmSocket.state?.tokens[run.chest]?.companion);

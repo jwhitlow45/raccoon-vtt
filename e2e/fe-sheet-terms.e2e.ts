@@ -264,15 +264,18 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     ] as const) {
       const bar = await windowOf(page, name, at);
       await expandBar(bar);
-      const open = bar.getByRole("button", { name: "What these do, token buttons", exact: true });
+      const open = await barControl(bar, "What these do, token buttons");
       await open.scrollIntoViewIfNeeded();
       await open.click();
       const pop = page.getByRole("dialog", { name: "What these do", exact: true });
       await pop.waitFor();
       const shown: string[] = [];
       // Elevation stands over the buttons as a word and its stepper.
-      if ((await bar.getByRole("button", { name: "Elevation", exact: true }).count()) > 0) shown.push("Elevation");
-      for (const button of ["Multi-select", "Attach", "Place freely"]) if ((await bar.getByRole("button", { name: new RegExp(`^${button}`) }).count()) > 0) shown.push(button);
+      if ((await bar.getByRole("button", { name: /^Elevation plus/ }).count()) > 0) shown.push("Elevation");
+      for (const button of ["Multi-select", "Attach", "Place freely"]) {
+        const name = new RegExp(`^${button}`);
+        if ((await bar.getByRole("button", { name }).or(bar.getByRole("switch", { name })).count()) > 0) shown.push(button);
+      }
       assert.ok(shown.includes("Multi-select"), `${name}'s window shows no Multi-select`);
       assert.deepEqual([...(await listed(pop))].sort(), [...shown].sort(), `${name}'s list`);
       assert.equal(await pop.getByText(`${page === pat ? "Tap more of your own tokens" : "Click more tokens"}, then move or change them together. Locked tokens stay where they are, and objects take no conditions.`, { exact: true }).count(), 1, "the pointer's word");
@@ -291,7 +294,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
 
     const goblin = await windowOf(pat, "Goblin", run.goblin);
     await expandBar(goblin);
-    await goblin.getByRole("button", { name: /^Multi-select/ }).waitFor();
+    await goblin.getByRole("switch", { name: /^Multi-select/ }).waitFor();
     assert.equal(await goblin.getByRole("button", { name: /^What these do/ }).count(), 0, "the goblin's window promises Pat a change");
     await goblin.getByRole("button", { name: "Close", exact: true }).first().tap();
   });

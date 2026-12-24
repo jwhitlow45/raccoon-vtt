@@ -890,7 +890,7 @@ restFile(null, () => {
       await expandBar(thorn);
       assert.equal(await thorn.getAttribute("data-bar-state"), "expanded", "Thorn's bar did not expand");
       const cam = await readCamera(dm);
-      await thorn.getByRole("button", { name: "Multi-select", exact: true }).click();
+      await (await barControl(thorn, "Multi-select")).click();
       await dm.getByRole("toolbar", { name: "Select options" }).waitFor();
       await waitFor("Thorn's bar to rest", async () => ((await thorn.getAttribute("data-bar-state")) === "rest" ? true : null), 3_000);
       await sleep(400);
@@ -907,7 +907,7 @@ restFile(null, () => {
       assert.equal(await group.getAttribute("data-bar-state"), "rest", "the group's bar opened expanded");
       await expandBar(group);
       assert.equal(await group.getAttribute("data-bar-state"), "expanded", "the group's bar did not expand");
-      await group.getByRole("button", { name: "Multi-select", exact: true }).click();
+      await (await barControl(group, "Multi-select")).click();
       await waitFor("Multi-select off", async () => ((await dm.getByRole("toolbar", { name: "Select options" }).count()) === 0 ? true : null), 3_000);
       await sleep(400);
       assert.equal(await group.getAttribute("data-bar-state"), "expanded", "turning Multi-select off rested the group's bar");
@@ -2115,7 +2115,7 @@ restFile(null, () => {
               // Multi-select from the expanded bar rests it and hands focus to Expand, which its words leave with no aria-label (review BB-OPUS-11).
               await expandButton(bar).click();
               await barState(bar, "expanded");
-              await bar.getByRole("button", { name: "Multi-select", exact: true }).click();
+              await (await barControl(bar, "Multi-select")).click();
               await barState(bar, "rest");
               await until(`${at}: focus on Expand after Multi-select`, () => focusOnExpand(bar), (on) => on);
               await press(bar, "Multi-select");

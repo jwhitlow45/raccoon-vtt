@@ -1191,7 +1191,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       const readMore = bar.getByRole("group", { name: "Read more", exact: true });
       await readMore.getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true }).waitFor();
       await watchNoticeCover(dm, "Attach FU38 porter");
-      await bar.getByRole("button", { name: "Attach", exact: true }).click();
+      await (await barControl(bar, "Attach")).click();
       const list = dm.getByRole("dialog", { name: "Attach FU38 porter", exact: true });
       await list.getByRole("button", { name: "Carry FU38 lantern", exact: true }).waitFor();
       await assertNoticeCover(dm);

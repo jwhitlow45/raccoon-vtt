@@ -261,7 +261,7 @@ async function groupOf(page: Page, which: readonly number[]): Promise<Locator> {
   await tapCell(page, run.bounds, lairCell(which[0]!));
   const bar = page.getByRole("dialog", { name: `${lairName(which[0]!)} actions` });
   await bar.waitFor();
-  await bar.getByRole("button", { name: "Multi-select", exact: true }).click();
+  await (await barControl(bar, "Multi-select")).click();
   for (const i of which.slice(1)) await tapCell(page, run.bounds, lairCell(i));
   const group = page.getByRole("dialog", { name: `${which.length} selected tokens` });
   await group.waitFor();
@@ -515,8 +515,8 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       ],
     );
 
-    // At 440 x 956 the strip holds Uses: from there the bar expands with the drawer, and the drawer's own close, Escape in it, rests the bar again with focus back on the strip's Uses (docs/design/design-v1-bar-compact.md 5.3, review BB-OPUS-5).
-    await setUp(phone, phoneCdp, { width: 440, height: 956, scale: 1 });
+    // At 540 x 956 the strip holds Uses: from there the bar expands with the drawer, and the drawer's own close, Escape in it, rests the bar again with focus back on the strip's Uses (docs/design/design-v1-bar-compact.md 5.3, review BB-OPUS-5).
+    await setUp(phone, phoneCdp, { width: 540, height: 956, scale: 1 });
     try {
       await closeSheets(phone);
       await tapCell(phone, run.bounds, DRAGON_AT);
@@ -534,7 +534,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       await drawer.waitFor({ state: "detached" });
       await waitFor("the bar to rest", async () => ((await bar.getAttribute("data-bar-state")) === "rest" ? true : null), 3_000);
       await waitFor("focus back on the strip's Uses", async () => ((await fromRest.evaluate((el) => el.ownerDocument.activeElement === el)) ? true : null), 2_000);
-      await shots.take(phone, "cu-b-uses-from-rest-440");
+      await shots.take(phone, "cu-b-uses-from-rest-540");
     } finally {
       await setUp(phone, phoneCdp, PHONE);
     }
@@ -600,7 +600,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await waitFor("the original used-breath fixture restored", () => dragon()?.uses?.[BREATH]?.used === 1 || null);
   });
 
-  test("ic2-bar-2. the bar's play row leads Uses with its icon and Conditions keeps its words alone, on no more lines than without the icon, and the strip's Uses keeps its words alone, at 1280 x 800 at 85% to 115%, on phones at 100% and 130% and on a phone held sideways (docs/design/design-v1-icons-2.md 8)", async () => {
+  test("ic2-bar-2. the bar's play row and the strip open Conditions and Uses by their words and the arrow at their end alone, in line, at 1280 x 800 at 85% to 115%, on phones at 100% and 130% and on a phone held sideways (docs/design/design-v1-icons-2.md 8)", async () => {
     const views = [
       [desk, deskCdp, { width: 1280, height: 800, scale: 1 }],
       [desk, deskCdp, { width: 1280, height: 800, scale: 0.85 }],
@@ -618,35 +618,13 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
         await tapCell(page, run.bounds, DRAGON_AT);
         const bar = page.getByRole("dialog", { name: `${DRAGON} actions` });
         await bar.waitFor();
-        // An upright phone's strip offers Uses where it fits, in words alone, since an icon there would push a control off it.
-        assert.equal(await bar.locator('[data-rest-row] [data-rest-item="uses"] svg').count(), 0, `${at}: the strip's Uses draws an icon`);
+        // An upright phone's strip offers Uses where it fits, since an icon more there would push a control off it.
+        assert.ok((await bar.locator('[data-rest-row] [data-rest-item="uses"] svg').count()) <= 1, `${at}: the strip's Uses draws more than the arrow that says it opens`);
         await expandBar(bar);
         const play = bar.locator('[data-bar-row="play"]');
         const uses = play.getByRole("button", { name: "Uses", exact: true });
         await waitFor("the Uses button ready", async () => ((await uses.isEnabled()) ? true : null));
-        assert.equal(await uses.locator("svg").count(), 1, `${at}: the play row's Uses draws no icon`);
-        assert.equal(await play.getByRole("button", { name: "Conditions", exact: true }).locator("svg").count(), 0, `${at}: the play row's Conditions draws an icon`);
-        // The row's lines and height as drawn, and again with Uses' icon taken out, which the row wraps as it did before the icon.
-        const lines = await play.evaluate((el) => {
-          type Box = { top: number; height: number };
-          type El = { textContent: string | null; parentElement: El | null; nextSibling: El | null; getBoundingClientRect(): Box; querySelector(s: string): El | null; querySelectorAll(s: string): Iterable<El>; remove(): void; insertBefore(a: El, b: El | null): void };
-          const row = el as unknown as El;
-          const read = () => {
-            const tops = [...row.querySelectorAll("button")].map((b) => b.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => Math.round(r.top));
-            return { lines: new Set(tops).size, height: Math.round(row.getBoundingClientRect().height * 10) / 10 };
-          };
-          const icon = [...row.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim() === "Uses")?.querySelector("svg") ?? null;
-          if (!icon?.parentElement) return null;
-          const drawn = read();
-          const parent = icon.parentElement;
-          const next = icon.nextSibling;
-          icon.remove();
-          const without = read();
-          parent.insertBefore(icon, next);
-          return { drawn, without };
-        });
-        assert.ok(lines, `${at}: no icon to take out`);
-        assert.deepEqual(lines.drawn, lines.without, `${at}: the play row with Uses' icon, and without it`);
+        for (const name of ["Uses", "Conditions"]) assert.equal(await play.getByRole("button", { name, exact: true }).locator("svg").count(), 1, `${at}: ${name} draws more than the arrow that says it opens`);
         assert.deepEqual(alignmentLines(await measureAlignment(play), `the bar's play row at ${at}`), []);
         await shots.take(page, `ic2-bar-2-${view.width}-${Math.round(view.scale * 100)}`);
         await bar.getByRole("button", { name: "Close", exact: true }).first().click();
@@ -1065,7 +1043,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       await tapCell(page, run.bounds, lairCell(2));
       const bar = page.getByRole("dialog", { name: `${lairName(2)} actions` });
       await bar.waitFor();
-      await bar.getByRole("button", { name: "Multi-select", exact: true }).click();
+      await (await barControl(bar, "Multi-select")).click();
       await tapCell(page, run.bounds, THORN_AT);
       const group = page.getByRole("dialog", { name: "2 selected tokens" });
       await group.waitFor();

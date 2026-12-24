@@ -1010,7 +1010,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await ana.waitForTimeout(300);
       assert.equal(await focusedOn(ana), "the page", `after ${after} focus moved`);
     };
-    await tap(conditions.getByRole("button", { name: "Add", exact: true }));
+    await tap(conditions.getByRole("button", { name: "Add a condition", exact: true }));
     await tap(conditionTile(conditions, "Poisoned"));
     await conditions.getByRole("button", { name: "Back", exact: true }).waitFor();
     await stays("Poisoned's tile opened its form");
@@ -1019,7 +1019,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await conditions.getByRole("button", { name: "Close", exact: true }).waitFor();
     await stays("Back");
     await tap(conditions.getByRole("button", { name: "Close", exact: true }));
-    await conditions.getByRole("button", { name: "Add", exact: true }).waitFor();
+    await conditions.getByRole("button", { name: "Add a condition", exact: true }).waitFor();
   });
 
   test("lp22-r1-c. by keyboard in a fight, Save on Readied's form hands focus to its row, and It fired, which takes the row away, to Add (LP22-OPUS-5)", async () => {

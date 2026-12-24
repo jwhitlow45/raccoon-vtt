@@ -866,6 +866,9 @@ panelFile(null, () => {
     assert.equal(await thorn.getByRole("img", { name: "Speed 30 ft", exact: true }).count(), 1, "Thorn's bar lacks the speed");
     assert.equal(await thorn.getByRole("button", { name: "PP 14, Passive Perception", exact: true }).count(), 1, "Thorn's bar lacks Passive Perception");
     assert.equal(await thorn.getByRole("link", { name: "Open the sheet" }).getAttribute("href"), SHEET);
+    // Undo move and the door wait for a move and a door, and until then their row takes no room.
+    const passing = thorn.locator('[data-bar-row="passing"]');
+    assert.deepEqual([await passing.count(), await passing.isVisible()], [1, false], "a row of buttons that draw nothing takes room");
     assert.equal(await thorn.locator("[data-saves]").count(), 0);
     // Conditions and Roll in view as the bar expands, with Size under More below them (the project owner's answer to W5B-P-2).
     const spanning = await rectOf(thorn.locator("[data-bar-scroll]"));

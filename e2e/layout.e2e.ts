@@ -481,7 +481,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
           const [socket, picked] = role === "dm" ? [phoneSocket, run.goblin.id] : [playerSocket, run.thorn.id];
           await showCells(page, socket.state!.scenes[run.sceneId]!.bounds, [socket.state!.tokens[picked]!]);
           const bar = role === "dm" ? await selectToken(page, phoneSocket, run.goblin.id, "Goblin 1") : await selectToken(page, playerSocket, run.thorn.id, "Thorn");
-          await bar.getByRole("button", { name: "Multi-select", exact: true }).tap();
+          await (await barControl(bar, "Multi-select")).tap();
           await options(page, "Select").waitFor();
           assert.equal(await options(page, "Select").getAttribute("data-rvtt-arrangement"), size[role][i], `${who}: Multi-select stands with the tools`);
           assert.equal(await oneLine(options(page, "Select")), true, `${who}: Multi-select is one row`);
@@ -790,7 +790,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   test("7. 844 x 390: Escape ends Multi-select under a hidden Token sheet, Close then Panels opens the list, and upright a hidden sheet shows as a bottom sheet", async () => {
     await pickTool(phone, "Select");
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
-    await bar.getByRole("button", { name: "Multi-select", exact: true }).tap();
+    await (await barControl(bar, "Multi-select")).tap();
     await options(phone, "Select").waitFor();
     await (await barControl(bar, "Details")).tap();
     await sheet(phone, "Token").waitFor();

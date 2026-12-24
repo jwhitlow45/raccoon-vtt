@@ -762,7 +762,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
   test("qe-5. All 4 Goblin Warriors in a warrior's bar selects the four, the hidden one too, in number order with focus on the group's frame, Save opens their group save, and a lone goblin or a renamed one has no such button", async () => {
     const bar = await clickToken(qe.warriors[2]!, "Goblin Warrior 3");
-    const all = bar.getByRole("button", { name: "All 4 Goblin Warriors", exact: true });
+    const all = await barControl(bar, "All 4 Goblin Warriors");
     await all.waitFor();
     await shots.take(dm, "qe-5-all-of-a-kind");
     await all.click();
@@ -791,7 +791,8 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       [run.goblin, "Goblin"],
     ] as const) {
       const one = await clickToken(t, name);
-      await one.getByRole("button", { name: "Conditions", exact: true }).waitFor();
+      // Duplicate stands with it in More.
+      await (await barControl(one, "Duplicate")).waitFor();
       assert.equal(await one.getByRole("button", { name: /^All \d+ / }).count(), 0, `${name}'s bar offers All of a kind`);
       await dm.keyboard.press("Escape");
     }

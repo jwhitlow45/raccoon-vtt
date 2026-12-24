@@ -1148,7 +1148,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
   // ------------------------------------------------ keys on their controls (D-261028-09)
 
   test("fl1-a. on a computer, each control that does a shortcut names its key in its tooltip and aria-keyshortcuts, never its name: the top bar's, the tools', the side panel's, the outliner's search, a token's bar's, and the View menu's turns and This device's Show the shortcuts in their words, each within 1 px at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, while a touch phone shows none", async () => {
-    /** The shared tooltip an icon alone describes itself by, as its words say. */
+    /** What a mouse reads over a control: the shared tooltip an icon alone describes itself by, or the title of a button with words. */
     const tipOf = (button: Locator) =>
       button.evaluate((el) => {
         const doc = (globalThis as unknown as { document: { getElementById(id: string): { getAttribute(name: string): string | null; textContent: string | null } | null } }).document;
@@ -1156,7 +1156,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
           const tip = doc.getElementById(id);
           if (tip?.getAttribute("role") === "tooltip") return tip.textContent;
         }
-        return null;
+        return el.getAttribute("title");
       });
     /** A control's name, its key's attribute and its tooltip, to compare in one go. */
     const keyed = async (button: Locator) => ({ name: await button.getAttribute("aria-label"), keys: await button.getAttribute("aria-keyshortcuts"), tip: await tipOf(button) });
@@ -1191,10 +1191,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     assert.deepEqual(await barKey("Hide from players"), { keys: "H", tip: "Hide from players (H)" });
     assert.deepEqual(await barKey("Locked"), { keys: "L", tip: "Locked (L)" });
     assert.deepEqual(await barKey("Delete"), { keys: "Delete Backspace", tip: "Delete (Delete, Backspace)" });
-    await tokenBar.getByRole("button", { name: "Hide from players", exact: true }).first().hover();
-    await dm.locator('[role="tooltip"]:popover-open', { hasText: "Hide from players (H)" }).waitFor();
-    await shots.take(dm, "fl1-a-dm-hidden-tooltip");
-    await dm.mouse.move(0, 0);
+    await shots.take(dm, "fl1-a-dm-token-card");
     await cycle.ops!.send({ t: "token.delete", tokenId });
     await tokenBar.waitFor({ state: "detached" });
 

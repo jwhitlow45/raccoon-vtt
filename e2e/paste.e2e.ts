@@ -456,7 +456,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await sheet.locator("[data-creature-heading]").filter({ hasText: "Thorn" }).waitFor();
     const image = sheet.getByRole("button", { name: "Image", exact: true });
     if ((await image.getAttribute("aria-expanded")) !== "true") await image.click();
-    await sheet.getByRole("button", { name: /^(Add|Change) image$/ }).first().click();
+    await sheet.getByRole("button", { name: /^(Add|Change) image…$/ }).first().click();
     const picker = player.getByRole("dialog", { name: "Choose an image" });
     await picker.waitFor();
     await picker.getByRole("tab", { name: "Device", exact: true }).click();

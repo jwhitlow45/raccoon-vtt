@@ -59,3 +59,15 @@ export async function openStatBlock(panel: Locator): Promise<void> {
   if ((await abilities.count()) > 0 && (await abilities.getAttribute("aria-expanded")) !== "true") await abilities.click();
   await grid.waitFor();
 }
+
+/** The pencil in a creature's hit points that opens its Max HP and Temp HP fields, until it is pressed again. */
+export function hpPencil(panel: Locator): Locator {
+  return panel.getByRole("button", { name: "Edit Max HP and Temp HP", exact: true }).first();
+}
+
+/** Opens a creature's Max HP and Temp HP fields. */
+export async function openHpFields(panel: Locator): Promise<void> {
+  const pencil = hpPencil(panel);
+  await pencil.waitFor();
+  if ((await pencil.getAttribute("aria-expanded")) !== "true") await pencil.click();
+}

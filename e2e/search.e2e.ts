@@ -1142,7 +1142,7 @@ describe("the room search", { concurrency: false }, () => {
 
     await pick(dm, "blinded", "condition:blinded", true);
     await sheet(dm).waitFor({ state: "detached" });
-    await waitFor("Combat open in the token panel", async () => ((await tokenPane.locator('[data-search="token.combat"] button[aria-expanded="true"]').count()) > 0 ? true : null));
+    await landedOn(dm, "token.conditions");
     await settle(dm);
     assert.ok(!JSON.stringify(dmSocket.state?.tokens[run.g2]?.actor).includes("blinded"), "nothing added");
 

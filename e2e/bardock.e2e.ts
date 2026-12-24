@@ -587,7 +587,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     // A side panel tab other than Token: with the Token tab showing the selection, Escape leaves the group alone.
     await dm.getByRole("tab", { name: "Initiative" }).click();
     await selectThorn();
-    await barFrame(dm).getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(barFrame(dm), "Multi-select")).click();
     await clickCell(dm, run.goblins[0]!);
     await dm.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
 
@@ -611,7 +611,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
 
     // Again, then Actions brings the bar back with focus on its frame.
     await selectThorn();
-    await barFrame(dm).getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(barFrame(dm), "Multi-select")).click();
     await clickCell(dm, run.goblins[0]!);
     await dm.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
     await clickCell(dm, EMPTY);
@@ -642,7 +642,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(await dm.getByRole("dialog", { name: "Thorn actions" }).isVisible(), "Shift and a click on empty map closed the bar");
 
     // One token in the group: Details, then Escape leaves the token panel showing it and the mode on.
-    await barFrame(dm).getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(barFrame(dm), "Multi-select")).click();
     await (await barControl(barFrame(dm), "Details")).click();
     await barFrame(dm).waitFor({ state: "detached" });
     await dm.getByRole("tab", { name: "Token", selected: true }).waitFor();
@@ -818,7 +818,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
   test("13. on a wide screen, Back with Multi-select's bar hidden ends the mode and stays in the room", async () => {
     await setUp(dm, { ...DESK, scale: 1 });
     await selectThorn();
-    await barFrame(dm).getByRole("button", { name: "Multi-select", exact: true }).click();
+    await (await barControl(barFrame(dm), "Multi-select")).click();
     await clickCell(dm, run.goblins[0]!);
     await dm.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
     await clickCell(dm, EMPTY);
@@ -863,8 +863,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dmCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
   });
 
-  test("15. the rows: the window is the measured default width, Conditions, Hidden and Multi-select share one line, the passing line leads above it, and Roll and Light follow", async () => {
-    const STEADY = ["Conditions", "Hidden", "Multi-select"];
+  test("15. the rows: the window is the measured default width, Conditions, Roll and Hide share one line, which the passing line under it never moves, and Multi-select stands in More", async () => {
+    const STEADY = ["Conditions", "Roll", "Hide"];
     for (const view of [
       { ...DESK, scale: 1 },
       { ...DESK, scale: 1.3 },
@@ -880,38 +880,36 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       const expected = await probeWidth(dm, view.scale);
       assert.ok(expected >= 304, `${label}: ${expected}`);
       assert.ok(Math.abs((r.right - r.left) / view.scale - expected) <= 1, `${label}: the window is ${(r.right - r.left) / view.scale} wide, not the measured ${expected}`);
-      assert.ok(oneTop(await buttonTops(goblin, STEADY)), `${label}: Conditions, Hidden and Multi-select wrap`);
+      assert.ok(oneTop(await buttonTops(goblin, STEADY)), `${label}: Conditions, Roll and Hide wrap`);
       if (view.width === DESK.width && view.scale === 1) await shots.take(dm, "token-window-rows-goblin-1280");
       await clickCell(dm, EMPTY);
       await barFrame(dm).waitFor({ state: "detached" });
     }
 
-    // On a creature a player plays, Roll takes Request a roll's place after Multi-select (docs/design/design-v1-roll-options.md 4.5), and the single bar has no Request a roll.
+    // On a creature a player plays, Roll stands for Request a roll too (docs/design/design-v1-roll-options.md 4.5), and the single bar has no Request a roll.
     await setUp(dm, { ...DESK, scale: 1 });
     await selectThorn();
     const thornForDm = dm.getByRole("dialog", { name: "Thorn actions" });
     assert.ok(oneTop(await buttonTops(thornForDm, STEADY)), "Thorn's steady line wraps for the DM");
-    const multi = await rectOf(thornForDm.getByRole("button", { name: "Multi-select", exact: true }));
     const rollButton = await rectOf(thornForDm.getByRole("button", { name: "Roll", exact: true }));
-    assert.ok(rollButton.top >= multi.top - 0.5 && (rollButton.top >= multi.bottom - 0.5 || rollButton.left >= multi.right - 0.5), `Roll follows Multi-select: ${JSON.stringify({ multi, rollButton })}`);
+    const multi = await rectOf(await barControl(thornForDm, "Multi-select"));
+    assert.ok(multi.top >= rollButton.bottom - 0.5, `Multi-select stands under Roll: ${JSON.stringify({ multi, rollButton })}`);
     assert.equal(await thornForDm.getByRole("button", { name: "Request a roll", exact: true }).count(), 0, "Roll replaces Request a roll on the DM's single bar");
     await clickCell(dm, EMPTY);
     await barFrame(dm).waitFor({ state: "detached" });
 
-    // Pat's Thorn, lit: Conditions and Multi-select on one line, Roll and Light after them. In a fight on his turn, a move puts Undo move and Doesn't count on a line above them.
+    // Pat's Thorn, lit: Conditions and Roll on one line, Light in More under them. In a fight on his turn, a move puts Undo move on a line under them, and they stay where they were.
     await ops.send({ t: "token.update", tokenId: run.thorn.id, patch: { light: { bright: 20, dim: 20 } } });
     await waitFor("Thorn's light for Pat", () => (playerSocket.state?.tokens[run.thorn.id]?.light?.bright === 20 ? true : null));
     await setUp(player, { width: 900, height: 800, scale: 1 });
     await selectThorn(player);
     const patThorn = player.getByRole("dialog", { name: "Thorn actions" });
     // Lit, Light is named by its light ("Light: 20 ft bright, 20 ft dim").
-    const patLine = ["Conditions", "Multi-select"];
-    assert.ok(oneTop(await buttonTops(patThorn, patLine)), "Pat's Conditions and Multi-select wrap");
-    const patMulti = await rectOf(patThorn.getByRole("button", { name: "Multi-select", exact: true }));
-    for (const after of [patThorn.getByRole("button", { name: "Roll", exact: true }), patThorn.getByRole("button", { name: /^Light/ })]) {
-      const r = await rectOf(after);
-      assert.ok(r.top >= patMulti.top - 0.5, `Roll and Light follow Multi-select: ${JSON.stringify({ patMulti, r })}`);
-    }
+    const patLine = ["Conditions", "Roll"];
+    assert.ok(oneTop(await buttonTops(patThorn, patLine)), "Pat's Conditions and Roll wrap");
+    const patLight = await rectOf(await barControl(patThorn, /^Light/));
+    const patRoll = await rectOf(patThorn.getByRole("button", { name: "Roll", exact: true }));
+    assert.ok(patLight.top >= patRoll.bottom - 0.5, `Light stands under Roll: ${JSON.stringify({ patRoll, patLight })}`);
     const before = (await buttonTops(patThorn, patLine))[0]! - (await barRect(player)).top;
     await clickCell(player, EMPTY);
     await barFrame(player).waitFor({ state: "detached" });
@@ -924,15 +922,11 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await clickCell(player, to);
     await patThorn.waitFor();
     await patThorn.getByRole("button", { name: "Undo move", exact: true }).waitFor();
-    // Doesn't count is named by what it does.
-    const countsNot = /^The last move doesn't count/;
-    const passing = await buttonTops(patThorn, ["Undo move", countsNot]);
-    assert.ok(oneTop(passing), "Undo move and Doesn't count are not on one line");
     const steady = await buttonTops(patThorn, patLine);
-    assert.ok(oneTop(steady), "the passing line moved Conditions or Multi-select off their line");
-    const doesntCount = await rectOf(patThorn.getByRole("button", { name: countsNot }));
-    assert.ok(steady[0]! >= doesntCount.bottom - 0.5, "the passing line is not above the steady line");
-    assert.ok(steady[0]! - (await barRect(player)).top > before, "the steady line did not move down a line under the passing line");
+    assert.ok(oneTop(steady), "the passing line moved Conditions or Roll off their line");
+    const undoMove = await rectOf(patThorn.getByRole("button", { name: "Undo move", exact: true }));
+    assert.ok(undoMove.top >= steady[0]! + 44 - 0.5, "the passing line is not under the steady line");
+    assert.ok(Math.abs(steady[0]! - (await barRect(player)).top - before) < 1, "the passing line moved the steady line");
     await shots.take(player, "token-window-rows-passing-line");
     await clickCell(player, EMPTY);
     await barFrame(player).waitFor({ state: "detached" });
@@ -962,7 +956,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       const normal = await probeWidth(dm, 1);
       assert.ok(measured > normal, `a 16 px minimum font size measures ${measured}, not wider than ${normal}`);
       assert.ok(Math.abs(wide.right - wide.left - measured) <= 1, `the window is ${wide.right - wide.left} wide, not the measured ${measured}`);
-      assert.ok(oneTop(await buttonTops(bigGoblin, STEADY)), "with a 16 px minimum font size, Conditions, Hidden and Multi-select wrap");
+      assert.ok(oneTop(await buttonTops(bigGoblin, STEADY)), "with a 16 px minimum font size, Conditions, Roll and Hide wrap");
       await shots.take(page, "token-window-rows-min-font-16");
     } finally {
       await big.close();

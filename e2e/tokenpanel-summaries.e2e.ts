@@ -29,7 +29,7 @@ panelFile("life, conditions, fight buttons and quick numbers", () => {
     }
   });
 
-  test("fu31-i. a counted condition's row is as tall as a plain one: Exhaustion 2 with its − and + beside Poisoned, on the goblin and on a desk on Thorn's page, in line within 1 px at live play 22's sizes (LP22-ALIGN-5, FU31 review F8)", async () => {
+  test("fu31-i. a counted condition's box is as tall as a plain one: Exhaustion 2 beside Poisoned, on the goblin and on a desk on Thorn's page, in line within 1 px at live play 22's sizes (LP22-ALIGN-5, FU31 review F8)", async () => {
     const added = [uuidv7(), uuidv7()];
     const thorn = [uuidv7(), uuidv7()];
     await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblin.id }, effect: { id: added[0]!, key: "exhaustion", level: 2 } });
@@ -40,17 +40,17 @@ panelFile("life, conditions, fight buttons and quick numbers", () => {
       const off = await atLp22Sizes(async (at) => {
         const goblin = await panelOf(dm, run.goblin.at, "Goblin 4");
         const conditions = sectionIn(goblin, "Conditions");
-        await conditions.getByRole("button", { name: /one more$/ }).waitFor();
+        await conditions.locator("[data-effect-row]").nth(1).waitFor();
         await shots.take(dm, `fu31-conditions-${at.replace(/ /g, "")}`);
-        const rows = await conditions.locator("li").evaluateAll((items) => items.map((li) => `${((li as unknown as { textContent: string | null }).textContent ?? "").trim().slice(0, 14)} ${(li as unknown as { getBoundingClientRect(): { height: number } }).getBoundingClientRect().height.toFixed(1)}`));
-        console.log(`fu31-i ${at}: ${rows.join(" | ")}`);
+        const tall = await conditions.locator("[data-effect-row]").evaluateAll((boxes) => boxes.map((box) => (box as unknown as { getBoundingClientRect(): { height: number } }).getBoundingClientRect().height));
+        assert.ok(Math.max(...tall) - Math.min(...tall) <= 1, `${at}: the boxes stand ${tall.join(", ")} px tall`);
         const lines = await measureIn(conditions, `the goblin's Conditions at ${at}`);
         if (!at.startsWith("1440") && !at.startsWith("1280")) return lines;
         await openSideTab(dm, "Characters");
         const page = dm.getByRole("tabpanel", { name: "Characters" });
         await page.locator(`[data-opener="character:${run.thorn.characterId}"]`).click();
         const own = sectionIn(page, "Conditions");
-        await own.getByRole("button", { name: /one more$/ }).waitFor();
+        await own.locator("[data-effect-row]").nth(1).waitFor();
         await own.scrollIntoViewIfNeeded();
         await shots.take(dm, `fu31-conditions-thorn-${at.replace(/ /g, "")}`);
         return [...lines, ...(await measureIn(own, `Thorn's Conditions at ${at}`))];
