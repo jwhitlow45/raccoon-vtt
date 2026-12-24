@@ -25,7 +25,7 @@ import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
 import { characterAccess } from "./access.ts";
 import { deleteWarning, sharedNote } from "./characterDelete.ts";
-import { characterRename } from "./characterRename.ts";
+import { characterRename, pageNameNote } from "./characterRename.ts";
 import { CharacterCompanions } from "./CompanionsSection.tsx";
 import { CreatureHeader } from "./CreatureHeader.tsx";
 import { characterKind, kindLine, sizeText } from "./creatureKind.ts";
@@ -112,6 +112,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   const patchActor = (patch: ActorPatch) => update({ actor: patch });
   /** The page's head and Stats each hold the name, and both rename the character with its tokens that go by it. */
   const rename = (name: string) => characterRename(store, actions, character.id, name);
+  const nameNote = members ? pageNameNote({ members }, character) : null;
 
   /**
    * A new portrait also goes on this character's tokens in view that still
@@ -175,7 +176,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             key={id}
             picture={characterPicture(character)}
             name={character.name}
-            rename={access.canEdit("name") ? { value: character.name, label: "Character name", onRename: rename } : null}
+            rename={access.canEdit("name") ? { value: character.name, label: "Character name", note: nameNote, onRename: rename } : null}
             line={kindLine(characterKind(character), sizeText(character.size, { w: cells, h: cells }, feetPerCell))}
             focusable
             tags={[]}

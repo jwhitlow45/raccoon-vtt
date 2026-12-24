@@ -7,7 +7,7 @@ import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, P1, P2, apply, character, room, token } from "#shared/testutil.ts";
 import { elements, stands, tower } from "../party/table.testutil.ts";
-import { characterRename, characterRenameOps, tokenRename, tokenRenameOps } from "./characterRename.ts";
+import { characterRename, characterRenameOps, pageNameNote, tokenNameNote, tokenRename, tokenRenameOps } from "./characterRename.ts";
 
 const { CharacterPage } = await import("./CharacterCard.tsx");
 
@@ -66,6 +66,44 @@ describe("renaming a character", () => {
   });
 });
 
+describe("a character whose tokens read as someone else", () => {
+  /** Hero kept out of the party, with the fixture's tokens. */
+  function kept(): RoomState {
+    const state = fixture();
+    state.characters.hero = { ...state.characters.hero!, ownerIds: [] };
+    return state;
+  }
+  /** Hero in the party, with one more token under the same name that hides it. */
+  function hooded(): RoomState {
+    const state = fixture();
+    state.tokens.hood = token("hood", { kind: "pc", name: "Hero", nameHidden: true, publicName: "Masked guard", actor: { ref: "hero" }, ownerIds: [] });
+    return state;
+  }
+
+  test("out of the party, a new name on its page is its page's alone, and one in a token's header the token's", () => {
+    const state = kept();
+    assert.deepEqual(renames(characterRenameOps(state, DM, "hero", "Mira")), ["hero=Mira"]);
+    assert.deepEqual(renames(tokenRenameOps(state, DM, "pc", "Mira")), ["pc=Mira"]);
+    state.characters.hero = { ...state.characters.hero!, party: true };
+    assert.deepEqual(renames(characterRenameOps(state, DM, "hero", "Mira")), ["hero=Mira", "pc=Mira", "npc=Mira"], "in the party");
+  });
+
+  test("a token that hides its name is renamed alone from its header, by the DM and by its player, and follows its page", () => {
+    const state = hooded();
+    assert.deepEqual(renames(tokenRenameOps(state, DM, "hood", "Mira")), ["hood=Mira"]);
+    assert.deepEqual(renames(tokenRenameOps(projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState, P1, "hood", "Mira")), ["hood=Mira"]);
+    assert.deepEqual(renames(characterRenameOps(state, DM, "hero", "Mira")), ["hero=Mira", "pc=Mira", "npc=Mira", "hood=Mira"]);
+  });
+
+  test("the field says which name stays", () => {
+    const [out, state] = [kept(), hooded()];
+    assert.equal(pageNameNote(out, out.characters.hero!), "Its tokens keep their own names.");
+    assert.equal(pageNameNote(state, state.characters.hero!), null);
+    assert.deepEqual(["pc", "disguise"].map((id) => tokenNameNote(out, out.tokens[id]!)), ["Its character stays Hero.", "Its character stays Hero."]);
+    assert.deepEqual(["hood", "pc", "disguise", "statue"].map((id) => tokenNameNote(state, state.tokens[id]!)), ["Its character stays Hero.", null, null, null]);
+  });
+});
+
 describe("a new name in a token's header", () => {
   test("renames the character and every token of the same name where the token goes by the character's", () => {
     const state = fixture();
@@ -112,6 +150,7 @@ test("a rename of several names is one undo step, and of one name needs no group
 
 test("both names on a character's page rename it with its tokens, and neither a disguise", () => {
   const view = tower((s) => {
+    s.characters.thorn = { ...s.characters.thorn!, party: true };
     s.tokens.t1 = stands("t1", "g");
     s.tokens.masked = stands("masked", "g", { name: "Old Sailor" });
   });

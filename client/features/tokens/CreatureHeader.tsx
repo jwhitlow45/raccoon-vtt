@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import type { ImageRef } from "#shared/model.ts";
 import { fieldStyle } from "../../components/Field.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useTooltip, type TipAnchor } from "../../components/Tooltip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -28,8 +29,9 @@ export type HeaderTag = { text: string; icon: IconName; title?: string; spoken?:
  * Renaming the creature from its name, for a viewer who may. `value` is the
  * stored name, which the shown one may add to, as "Goblin (3)" does to
  * "Goblin". `onRename` gets a name that is not empty and not `value`.
+ * `note` stands under the field while it is open.
  */
-export type HeaderRename = { value: string; label: "Character name" | "Token name"; onRename(name: string): void };
+export type HeaderRename = { value: string; label: "Character name" | "Token name"; note?: string | null; onRename(name: string): void };
 
 /** A character's page's name, found by the focus that lands there. */
 export const CREATURE_HEADING = "[data-creature-heading]";
@@ -93,6 +95,11 @@ export function CreatureHeader(props: {
   const { picture, badge, line } = props;
   const actions = props.actions ?? [];
   const renameTip = useTooltip("Rename");
+  const [renaming, setRenaming] = useState(false);
+  const noteId = useId();
+  // A viewer who may no longer rename has no field, and one who may again starts from the name.
+  if (renaming && !props.rename) setRenaming(false);
+  const note = (renaming && props.rename?.note) || null;
   return (
     // The picture beside the name, then one column no wider than the panel, so a tag too long for it is cut rather than widening the column.
     <div data-creature-header="" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(3), rowGap: theme.space(3), alignItems: "start", paddingTop: theme.space(2), paddingBottom: theme.space(4) }}>
@@ -111,7 +118,7 @@ export function CreatureHeader(props: {
           style={{ margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
         >
           {props.rename ? (
-            <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} anchor={renameTip.anchor()} />
+            <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} noteId={note !== null ? noteId : undefined} editing={renaming} setEditing={setRenaming} anchor={renameTip.anchor()} />
           ) : props.spokenName !== undefined && props.spokenName !== props.name ? (
             <>
               <span aria-hidden>{props.name}</span>
@@ -123,6 +130,11 @@ export function CreatureHeader(props: {
         </h3>
         {/* Outside the heading, whose words are the name alone. */}
         {props.rename ? renameTip.tip : null}
+        {note !== null ? (
+          <Help id={noteId} style={{ overflowWrap: "anywhere" }}>
+            {note}
+          </Help>
+        ) : null}
         {props.nameHelp ? (
           <p data-name-help="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
             {props.nameHelp}
@@ -185,9 +197,9 @@ const PENCIL_ROOM = PENCIL_PX + 6;
  * and Escape give focus back to the name. A tap elsewhere keeps the focus
  * where it went.
  */
-function RenamableName(props: { name: string; spoken: string; rename: HeaderRename; anchor: TipAnchor }) {
+function RenamableName(props: { name: string; spoken: string; rename: HeaderRename; noteId: string | undefined; editing: boolean; setEditing(editing: boolean): void; anchor: TipAnchor }) {
   const id = useId();
-  const [editing, setEditing] = useState(false);
+  const { editing, setEditing } = props;
   const button = useRef<HTMLButtonElement>(null);
   const toButton = useRef(false);
   useLayoutEffect(() => {
@@ -199,6 +211,7 @@ function RenamableName(props: { name: string; spoken: string; rename: HeaderRena
     return (
       <NameField
         rename={props.rename}
+        noteId={props.noteId}
         home={id}
         onLeave={(byKey) => {
           toButton.current = byKey;
@@ -248,7 +261,7 @@ function RenamableName(props: { name: string; spoken: string; rename: HeaderRena
  * sends focus (lib/escape.ts). The button is back by the time the room
  * asks, since the field closes as a key takes its focus.
  */
-function NameField(props: { rename: HeaderRename; home: string; onLeave(byKey: boolean): void }) {
+function NameField(props: { rename: HeaderRename; noteId: string | undefined; home: string; onLeave(byKey: boolean): void }) {
   const { rename } = props;
   const [draft, setDraft, focus, leave, box] = useDraft(rename.value);
   const byKey = useRef(false);
@@ -278,6 +291,7 @@ function NameField(props: { rename: HeaderRename; home: string; onLeave(byKey: b
       ref={box}
       type="text"
       aria-label={rename.label}
+      aria-describedby={props.noteId}
       data-focus-home={props.home}
       value={draft}
       {...{ [SAVED_VALUE_ATTR]: rename.value }}

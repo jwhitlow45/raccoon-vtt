@@ -34,7 +34,7 @@ import { useAltImages } from "../features/tokens/AltImages.tsx";
 import { CompanionOwners, CompanionSection, MakeCompanion, followsPartyHp } from "../features/tokens/CompanionsSection.tsx";
 import { characterPageSlot, openCharacterPage } from "../features/tokens/characterPage.ts";
 import { CREATURE_HEADING, CreatureHeader, Unbroken, type HeaderRename, type HeaderTag } from "../features/tokens/CreatureHeader.tsx";
-import { tokenRename } from "../features/tokens/characterRename.ts";
+import { tokenNameNote, tokenRename } from "../features/tokens/characterRename.ts";
 import { kindLine, sizeText, tokenKind } from "../features/tokens/creatureKind.ts";
 import { EffectsSection } from "../features/tokens/EffectsSection.tsx";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
@@ -144,6 +144,7 @@ function TokenDetails(props: PanelProps) {
   const character = useRoomView((s) => (token && "ref" in token.actor ? s.view?.characters[token.actor.ref] : undefined));
   const playersApplyDamage = useRoomView((s) => s.view?.meta.settings.playersApplyDamage ?? false);
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
+  const nameNote = useRoomView((s) => (s.view && token ? tokenNameNote(s.view, token) : null));
   const actions = useRoomActions();
   const store = useRoomStore();
   const { folds, slot } = usePanelFolds();
@@ -217,7 +218,7 @@ function TokenDetails(props: PanelProps) {
             character={character}
             feetPerCell={feetPerCell}
             // Token settings' own rule for its Name row.
-            rename={access.canEditToken("name") ? { value: token.name, label: "Token name", onRename: (next) => tokenRename(store, actions, token.id, next) } : null}
+            rename={access.canEditToken("name") ? { value: token.name, label: "Token name", note: nameNote, onRename: (next) => tokenRename(store, actions, token.id, next) } : null}
           >
             <QuickNumbers items={quickNumbers} actor={actor} character={character} token={token} />
           </NameBlock>

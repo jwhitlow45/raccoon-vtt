@@ -62,6 +62,23 @@ describe("renaming a creature from its name", () => {
     assert.equal(at.root.querySelector('[role="tooltip"]')!.textContent, "Rename");
   });
 
+  test("a note stands under the field while it is open, outside the heading, and is read with the field", async () => {
+    await draw(goblin({ note: "Its character stays Korvath." }));
+    const said = () => at.root.textContent!.includes("Its character stays Korvath.");
+    assert.equal(said(), false, "not before");
+    await open();
+    assert.ok(said());
+    const note = at.root.querySelector(`#${field()!.getAttribute("aria-describedby")!}`)!;
+    assert.equal(note.textContent, "Its character stays Korvath.");
+    assert.ok(!heading().textContent!.includes("Its character"));
+    await press("Escape");
+    assert.equal(said(), false, "gone with the field");
+    await open();
+    await draw(goblin(null));
+    await draw(goblin({ note: "Its character stays Korvath." }));
+    assert.ok(field() === null, "one who may rename again starts from the name");
+  });
+
   test("without the right to, it is text as ever", async () => {
     await draw(goblin(null));
     assert.ok(button() === null);
