@@ -114,8 +114,8 @@ test("a token's drag ends the clearing move its own press asked for, and leaves 
   assert.deepEqual(ran, ["look here@lifted"]);
 });
 
-/** Any order of presses, pans, scene changes and sheets: what runs is the last move asked for, on its own scene, unframed by nothing, once, never under a press, and never after the viewer moved the map since. */
-test("any order of asks, presses, pans, scene changes and full screens runs only the last ask still wanted, once, on its scene", () => {
+/** Any order of presses, pans, a wheel's steps, scene changes and sheets: what runs is the last move asked for, on its own scene, unframed by nothing, once, never under a press or between a zoom's steps, and never after the viewer moved the map since. */
+test("any order of asks, presses, pans, zooms, scene changes and full screens runs only the last ask still wanted, once, on its scene", () => {
   for (let seed = 1; seed <= 400; seed++) {
     const r = rng(seed);
     const owed = new OwedMove<{ scene: string }>();
@@ -123,6 +123,7 @@ test("any order of asks, presses, pans, scene changes and full screens runs only
     let filled = false;
     let pressed = false;
     let moved = false;
+    let stepping = false;
     let wanted: { id: number; sceneId: string } | null = null;
     const ran: number[] = [];
     const log: string[] = [];
@@ -137,7 +138,7 @@ test("any order of asks, presses, pans, scene changes and full screens runs only
           run: (now) => {
             assert.deepEqual(wanted, { id: i, sceneId }, `seed ${seed}: ${log.join(" ")}`);
             assert.equal(now.scene, sceneId, `seed ${seed}: ${log.join(" ")}`);
-            assert.equal(filled || pressed, false, `seed ${seed}: ${log.join(" ")}`);
+            assert.equal(filled || pressed || stepping, false, `seed ${seed}: ${log.join(" ")}`);
             wanted = null;
             ran.push(i);
           },
@@ -147,15 +148,23 @@ test("any order of asks, presses, pans, scene changes and full screens runs only
         owed.drop();
         moved = pressed;
         wanted = null;
-        log.push("pan");
-      } else if (roll < 0.52) {
+        if (!pressed) {
+          owed.steps();
+          stepping = true;
+        }
+        log.push(pressed ? "pan" : "wheel");
+      } else if (roll < 0.49) {
+        owed.rests();
+        stepping = false;
+        log.push("rest");
+      } else if (roll < 0.56) {
         pressed = !pressed;
         if (pressed) {
           owed.press();
           moved = false;
         } else owed.lift();
         log.push(pressed ? "press" : "lift");
-      } else if (roll < 0.6) {
+      } else if (roll < 0.64) {
         scene = r() < 0.5 ? "s1" : "s2";
         owed.shows(scene);
         if (wanted?.sceneId !== scene) wanted = null;
@@ -164,7 +173,7 @@ test("any order of asks, presses, pans, scene changes and full screens runs only
         filled = !filled;
         log.push(filled ? "fill" : "clear");
       } else {
-        const due: number | null = wanted && wanted.sceneId === scene && !filled && !pressed ? wanted.id : null;
+        const due: number | null = wanted && wanted.sceneId === scene && !filled && !pressed && !stepping ? wanted.id : null;
         const before = ran.length;
         owed.run(scene, () => (filled ? null : { scene }));
         assert.deepEqual(ran.slice(before), due === null ? [] : [due], `seed ${seed}: ${log.join(" ")}`);
@@ -174,4 +183,25 @@ test("any order of asks, presses, pans, scene changes and full screens runs only
       assert.deepEqual([owed.owed, owed.pressed], [wanted !== null, pressed], `seed ${seed}: ${log.join(" ")}`);
     }
   }
+});
+
+test("a move asked for in the middle of a wheel's zoom waits until the zoom has rested, and its next step ends it", () => {
+  const { owed, ran, move } = setup();
+  const step = () => {
+    owed.drop();
+    owed.steps();
+  };
+  step();
+  move("s1", "turn");
+  owed.run("s1", () => "now");
+  assert.deepEqual(ran, [], "the zoom may go on");
+  step();
+  owed.rests();
+  owed.run("s1", () => "now");
+  assert.deepEqual(ran, [], "it went on, so the map stays with the viewer");
+  step();
+  move("s1", "turn");
+  owed.rests();
+  owed.run("s1", () => "rested");
+  assert.deepEqual(ran, ["turn@rested"]);
 });

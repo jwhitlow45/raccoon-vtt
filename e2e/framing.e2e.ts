@@ -972,7 +972,49 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
-  test("23. nothing went wrong in the browsers", async () => {
+  test("23. a turn that comes in the middle of a wheel's zoom moves nothing, and one that comes as it ends brings its creature once the zoom has rested", async () => {
+    await turnFollow(true);
+    try {
+      await setUp(dm, DESK);
+      await fight([goblins[0]!.id, goblins[1]!.id, goblins[2]!.id]);
+      await dm.waitForTimeout(500);
+      const hand = await pagePoint(dm, bounds(), { x: 6, y: 8 });
+      await zoomTo(dm, 60, hand);
+      // Both far off the screen.
+      const off = await putAt(goblins[1]!.id, { x: bounds().w - 2, y: bounds().h - 2 });
+      const last = await putAt(goblins[2]!.id, { x: bounds().w - 4, y: bounds().h - 2 });
+      const box = await mapCanvasBox(dm);
+      const under = async () => {
+        const cam = (await readCamera(dm))!;
+        return { x: (hand.x - box.x - cam.x) / cam.scale, y: (hand.y - box.y - cam.y) / cam.scale };
+      };
+      const shows = async (cell: Cell) => {
+        const at = await spot(dm, cell);
+        return at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height;
+      };
+      const held = await under();
+      assert.equal(await shows(off), false);
+      for (let i = 0; i < 10; i++) {
+        await dm.mouse.wheel(0, -8);
+        if (i === 3) void nextTurn();
+        await dm.waitForTimeout(50);
+        const at = await under();
+        near(at.x, held.x, 0.05, `across, step ${i}: the zoom keeps the spot under the pointer`);
+        near(at.y, held.y, 0.05, `down, step ${i}`);
+      }
+      await dm.waitForTimeout(600);
+      near((await under()).x, held.x, 0.05, "and the map stays where the zoom left it");
+      assert.equal(await shows(last), false);
+      await dm.mouse.wheel(0, -8);
+      await nextTurn();
+      await dm.waitForTimeout(700);
+      assert.equal(await shows(last), true, "the next turn's creature, once the zoom has rested");
+    } finally {
+      await turnFollow(false);
+    }
+  });
+
+  test("24. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });

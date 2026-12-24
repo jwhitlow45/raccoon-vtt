@@ -111,7 +111,7 @@ import { dragBound, dragGround, dragPlan, gripRel } from "./isoDrag.ts";
 import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
-import { OwedMove } from "./owedMove.ts";
+import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
 import { tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
@@ -1357,6 +1357,8 @@ export function MapStage(props: {
   /** A press on a token this member may not drag, so moving it says why instead of doing nothing. */
   const refusedPressRef = useRef<{ pointerId: number; start: Point; text: string } | null>(null);
 
+  const zoomRestRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(zoomRestRef.current), []);
   const scheduleCam = useCallback((wanted: Camera) => {
     // A pan or a zoom never leaves the screen without some of the map on it, nor puts the map's edge under an upright phone's strip, unless it already stood there (docs/design/design-v1-bar-compact.md 4).
     const s = sizeRef.current;
@@ -1370,6 +1372,14 @@ export function MapStage(props: {
       lentRef.current = null;
     }
     owed.drop();
+    if (!owed.pressed) {
+      owed.steps();
+      clearTimeout(zoomRestRef.current);
+      zoomRestRef.current = setTimeout(() => {
+        owed.rests();
+        if (owed.owed) settleOwed();
+      }, ZOOM_REST_MS);
+    }
     if (frameRef.current) return;
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0;
