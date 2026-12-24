@@ -1,3 +1,4 @@
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -1387,6 +1388,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
         else await max.blur();
         await question.waitFor({ timeout: 5_000 }).catch(() => assert.fail(`no question came after ${by}`));
         await dm.mouse.up({ button: "right" });
+        await pressSettled(); // This Cancel comes up where the last one was pressed, and a right click between them does not end the page's wait.
         await question.getByRole("button", { name: "Cancel", exact: true }).click();
         await question.waitFor({ state: "detached" });
       }
