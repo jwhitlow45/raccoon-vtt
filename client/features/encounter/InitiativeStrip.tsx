@@ -27,7 +27,7 @@ import { EffectArt, effectHasArt } from "../tokens/EffectIcon.tsx";
 import { dockSlot, drawn, drawsPaneRow, focusAlert, summaryFor, usePublishAlerts, useUnderSheet, type ColumnAlert, type ShowAsk } from "../../pages/fold.ts";
 import { SummaryButton, useDockSummary } from "../../pages/RoomDock.tsx";
 import { SheetHeader } from "../../components/SheetHeader.tsx";
-import { scopeSlot, useScoped } from "../../state/scope.ts";
+import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
 import { useUiScale } from "../device/settings.ts";
 import { sheetOpen } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -47,7 +47,6 @@ import {
   stripRows,
   turnAlert,
   turnMark,
-  turnOp,
   turnStatus,
   trackerWords,
   whoseTurn,
@@ -56,6 +55,7 @@ import {
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
 import { useTurnOver } from "./turnOver.ts";
+import { pressTurn } from "./turnPress.ts";
 import { useTooltip } from "../../components/Tooltip.tsx";
 import { RollAlerts } from "../rolls/RollAlerts.tsx";
 import { knownOrTyped } from "../rolls/card.ts";
@@ -1677,15 +1677,16 @@ function useTurnNotice(enabled: boolean): boolean {
 /**
  * End turn's wait, one for the Room (docs/design/design-v1-qol.md 6, QD-OPUS-25): the
  * number of the End turn this page sent that the server has not answered.
- * The strip's button and the one on a phone's own token bar share it, so
- * a press on either shows both busy and neither sends a second Next.
+ * The strip's button, the tracker's and the one on a phone's own token bar
+ * share it, so a press on one shows all busy and none sends a second Next.
  */
 export const endTurnWaitSlot = scopeSlot(() => createStore<{ n: number | null }>(() => ({ n: null })));
 
 /** Ends this player's turn through the Room's one wait, and whether that End turn is still out. */
-export function useEndTurn(): { end(): void; waiting: boolean } {
+export function useEndTurn(): { end(press: { timeStamp: number }): void; waiting: boolean } {
   const store = useRoomStore();
   const actions = useRoomActions();
+  const scope = useRoomScope();
   const wait = useScoped(endTurnWaitSlot);
   const n = useStore(wait, (s) => s.n);
   const waiting = useRoomView((s) => n !== null && s.pending.some((p) => p.n === n));
@@ -1693,12 +1694,12 @@ export function useEndTurn(): { end(): void; waiting: boolean } {
     // Only the End turn it answered: a press since has a wait of its own.
     if (n !== null && !waiting) wait.setState((s) => (s.n === n ? { n: null } : s));
   }, [wait, n, waiting]);
-  const end = useCallback(() => {
+  const end = useCallback((press: { timeStamp: number }) => {
     const out = wait.getState().n;
     if (out !== null && store.getState().pending.some((p) => p.n === out)) return;
-    const sent = actions.dispatch(turnOp("encounter.next", store.getState()));
+    const sent = pressTurn({ actions, getState: store.getState, scope }, "encounter.next", press.timeStamp);
     if (sent !== null) wait.setState({ n: sent });
-  }, [actions, store, wait]);
+  }, [actions, scope, store, wait]);
   return { end, waiting };
 }
 

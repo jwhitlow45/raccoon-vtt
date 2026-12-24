@@ -331,7 +331,7 @@ function tokenRow(s: Pick<RoomView, "view">, tokenId: string): OutlineRow | null
 }
 
 /** A key's press as the search runs it: no key of its own, so a row that reads the press finds none. */
-const NO_PRESS: KeyPress = { key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: false, target: null };
+const NO_PRESS: Omit<KeyPress, "timeStamp"> = { key: "", code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: false, target: null };
 
 // ---------------------------------------------------------------- what is still loading
 
@@ -734,7 +734,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
     if (step.t === "key") {
       const shortcut = SHORTCUTS.find((x) => x.id === step.shortcut);
       const env = shortcutEnv();
-      if (shortcut && (!shortcut.when || shortcut.when(env))) shortcut.run(env, NO_PRESS);
+      if (shortcut && (!shortcut.when || shortcut.when(env))) shortcut.run(env, { ...NO_PRESS, timeStamp: performance.now() });
     } else if (step.t === "token") {
       const row = tokenRow(s, step.tokenId);
       const floor = s.view?.tokens[step.tokenId]?.sceneId;

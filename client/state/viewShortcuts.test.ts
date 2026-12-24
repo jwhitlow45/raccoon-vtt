@@ -12,7 +12,7 @@ const { pickView, readView, viewKey, withPick } = await import("../features/view
 const { sameKey } = await import("./keyBindings.ts");
 
 const body = { tagName: "BODY" };
-const press = (key: string, over: Record<string, unknown> = {}) => ({ key, code: `Key${key.toUpperCase()}`, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: false, target: body, ...over });
+const press = (key: string, over: Record<string, unknown> = {}) => ({ key, code: `Key${key.toUpperCase()}`, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: false, target: body, timeStamp: 0, ...over });
 
 let rooms = 0;
 

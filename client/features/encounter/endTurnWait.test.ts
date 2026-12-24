@@ -49,7 +49,7 @@ function table() {
 
 /** Two buttons' hooks in one Room, as the strip and the bar hold them. */
 function draw(t: ReturnType<typeof table>, scope: RoomScope) {
-  const drawn: { end(): void; waiting: boolean }[] = [];
+  const drawn: ReturnType<typeof useEndTurn>[] = [];
   const Probe = () => {
     drawn.push(useEndTurn());
     return null;
@@ -75,28 +75,30 @@ test("a press on either button is the Room's one wait: the other sends nothing m
   const [strip, bar] = draw(t, scope);
   assert.deepEqual([strip!.waiting, bar!.waiting], [false, false]);
 
-  bar!.end();
+  bar!.end({ timeStamp: 1000 });
   assert.deepEqual(t.sent, [{ t: "encounter.next", from: { entry: "e1", round: 2 } }]);
   assert.equal(scope.get(endTurnWaitSlot).getState().n, 5);
   seed(t.store, { ...t.store.getState(), pending: [{ n: 5, op: t.sent[0]! }] });
-  strip!.end();
+  strip!.end({ timeStamp: 2000 });
   assert.equal(t.sent.length, 1, "the strip's press while the bar's is out sends no second Next");
 
   seed(scope.get(endTurnWaitSlot), scope.get(endTurnWaitSlot).getState());
   const again = draw(t, scope);
   assert.deepEqual(again.map((d) => d.waiting), [true, true]);
 
-  // Answered, the wait is over for both, and the next press goes.
+  // Answered, the wait is over for both, and the next press goes, on either once it is no double tap's other half.
   seed(t.store, { ...t.store.getState(), pending: [] });
   assert.deepEqual(draw(t, scope).map((d) => d.waiting), [false, false]);
-  again[0]!.end();
+  again[0]!.end({ timeStamp: 1180 });
+  assert.equal(t.sent.length, 1, "the strip took the second tap of the one on the bar");
+  again[0]!.end({ timeStamp: 2000 });
   assert.equal(t.sent.length, 2);
 });
 
 test("another Room, such as a preview over the DM's, keeps a wait of its own", () => {
   const t = table();
   const scope = new RoomScope();
-  draw(t, scope)[0]!.end();
+  draw(t, scope)[0]!.end({ timeStamp: 1000 });
   seed(t.store, { ...t.store.getState(), pending: [{ n: 5, op: t.sent[0]! }] });
   seed(scope.get(endTurnWaitSlot), scope.get(endTurnWaitSlot).getState());
   assert.deepEqual(draw(t, scope).map((d) => d.waiting), [true, true]);

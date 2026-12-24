@@ -46,6 +46,10 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   on it counts just after the lower one went, whichever has the lower id.
  * - DT9c: two taps on Close all answered leave the card alone that comes up
  *   there.
+ * - DT11: two taps on Start or Next in the Initiative sheet or the turn band
+ *   move one turn, and so do two clicks on Next or Previous and N pressed
+ *   twice at a computer. The server has answered the first by then. A press
+ *   that comes later moves the next.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as fe-positions does,
  * since the runs never overlap. The other environment variables are the
@@ -650,6 +654,53 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
       assert.equal(await toggle.first().getAttribute("aria-expanded"), open, "and the other did not fold or unfold");
       await ops.send({ t: "roll.close", rollIds: [two.newer] });
     });
+  });
+
+  test("dt-11. two taps on Start or Next move one turn, two clicks on Next or Previous and N twice too, and a later press counts", async () => {
+    const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } as const;
+    const order: string[] = [];
+    const entries: { id: string; tokenId: string; value: number }[] = [];
+    for (const [i, name] of ["Ash", "Birch", "Cedar", "Dogwood", "Elm", "Fir"].entries()) {
+      const tokenId = uuidv7();
+      await ops.send({ t: "token.create", token: { id: tokenId, sceneId: run.scene, kind: "monster", name, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...actor, effects: [] } }, x: 3 + i, y: 10 } });
+      order.push(uuidv7());
+      entries.push({ id: order[i]!, tokenId, value: 20 - i });
+    }
+    await ops.send({ t: "encounter.start", entries });
+    /** Whose turn it is: 0 for the first creature's, -1 before Start. */
+    const turn = () => order.indexOf(state().encounter?.activeEntryId ?? "");
+    const sheet = await openSheet("Initiative");
+    const header = sheet.locator("[data-round-header]");
+    assert.equal(turn(), -1, "nobody acts before Start");
+    await tapTwice(header.getByRole("button", { name: "Start", exact: true }));
+    assert.equal(turn(), 0, "two taps on Start leave the first creature its turn");
+    await tapTwice(header.getByRole("button", { name: "Next turn", exact: true }));
+    assert.equal(turn(), 1, "two taps on Next in the sheet");
+    await header.getByRole("button", { name: "Next turn", exact: true }).tap();
+    await waitFor("a later press to move the next turn", () => (turn() === 2 ? true : null), 3_000);
+
+    await reload();
+    await tapTwice(dm.locator("header[data-rvtt-topbar]").getByRole("button", { name: "Next turn", exact: true }));
+    assert.equal(turn(), 3, "two taps on the turn band's Next");
+
+    await atComputer(async (desk) => {
+      await clickTwice(desk, desk.locator("header[data-rvtt-topbar]").getByRole("button", { name: "Next turn", exact: true }));
+      assert.equal(turn(), 4, "two clicks on the turn chip's Next");
+      await openSideTab(desk, "Initiative");
+      await clickTwice(desk, desk.getByRole("tabpanel", { name: "Initiative" }).getByRole("button", { name: "Previous turn", exact: true }));
+      assert.equal(turn(), 3, "two clicks on Previous");
+      const n = async () => {
+        await desk.keyboard.press("n");
+        await desk.waitForTimeout(TAPS_APART_MS);
+      };
+      await n();
+      await n();
+      await desk.waitForTimeout(SETTLED_MS);
+      assert.equal(turn(), 4, "N pressed twice");
+      await n();
+      await waitFor("a later N to move the next turn", () => (turn() === 5 ? true : null), 3_000);
+    });
+    await ops.send({ t: "encounter.end" });
   });
 
   test("dt-10. nothing was logged to the console", () => {

@@ -63,7 +63,7 @@ import type { RoomActions, RoomView } from "./types.ts";
 const body = { tagName: "BODY" };
 
 function press(overrides: Partial<KeyPress>): KeyPress {
-  return { key: "z", code: "KeyZ", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: false, target: body, ...overrides };
+  return { key: "z", code: "KeyZ", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: false, target: body, timeStamp: 0, ...overrides };
 }
 
 describe("undo shortcuts", () => {
@@ -613,6 +613,12 @@ describe("the shortcut table", () => {
     const mine = env({ role: "player", turn: "mine" });
     assert.equal(run(mine.env, press({ key: "n", code: "KeyN" })), "turn");
     assert.deepEqual(mine.calls.ops[0]?.op, { t: "encounter.next", from: { entry: "e1", round: 1 } });
+  });
+
+  test("N pressed twice within half a second moves one turn, and a later press moves the next", () => {
+    const dm = env({ turn: "theirs" });
+    for (const timeStamp of [1000, 1180, 1500]) run(dm.env, press({ key: "n", code: "KeyN", timeStamp }));
+    assert.equal(dm.calls.ops.length, 2);
   });
 
   test("S hides or shows the side panel from 900 px up, for the DM and players, by its key or its place", () => {

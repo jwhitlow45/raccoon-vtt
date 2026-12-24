@@ -10,7 +10,8 @@ import { fitSlot } from "../canvas/fitSlot.ts";
 import { popoverSlot } from "../components/popoverRules.ts";
 import { keyChanges, useKeyChanges } from "../features/device/settings.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
-import { ownsEntry, sortedEntries, turnOp, turnStatus } from "../features/encounter/logic.ts";
+import { ownsEntry, sortedEntries, turnStatus } from "../features/encounter/logic.ts";
+import { pressTurn } from "../features/encounter/turnPress.ts";
 import { tokenAccess } from "../features/tokens/access.ts";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
 import { placersSlot } from "../features/placing/placers.ts";
@@ -81,6 +82,8 @@ export type KeyPress = {
   repeat: boolean;
   defaultPrevented: boolean;
   target: unknown;
+  /** When it went down, on the page's clock. */
+  timeStamp: number;
 };
 
 /** Input types that take no typing, where Ctrl+Z has nothing of its own to undo. */
@@ -731,7 +734,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
       const view = { tokens: s.view?.tokens ?? {}, characters: s.view?.characters ?? {} };
       return turnStatus({ entries: sortedEntries(encounter.entries), activeEntryId: encounter.activeEntryId, mine: (row) => ownsEntry(view, you, row) }) === "yours";
     },
-    run: (env) => env.actions.dispatch(turnOp("encounter.next", env.getState())),
+    run: (env, e) => void pressTurn(env, "encounter.next", e.timeStamp),
   },
   {
     id: "zoomIn",

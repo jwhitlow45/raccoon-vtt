@@ -420,7 +420,7 @@ export function keepsDragSlot(orderPx: number, tied: boolean): boolean {
   return tied || orderPx === 0 || orderPx >= NARROW_ORDER_PX;
 }
 
-type TurnPress = Extract<ClientOp, { t: "encounter.next" | "encounter.prev" }>;
+export type TurnPress = Extract<ClientOp, { t: "encounter.next" | "encounter.prev" }>;
 
 /**
  * Next, Start, End Turn or Previous, naming the turn the press ends by its
@@ -428,7 +428,8 @@ type TurnPress = Extract<ClientOp, { t: "encounter.next" | "encounter.prev" }>;
  * press that names it, so a player's End Turn and the DM's Next at the same
  * moment, or two DM devices, never skip a creature. A press while this
  * device still waits on one of the same kind names that one's turn again,
- * so a double tap moves one. No device predicts a turn change
+ * so the two move one. Once the first is answered, turnPress.ts keeps a
+ * double tap from moving another. No device predicts a turn change
  * (shared/reads.ts TURN_OPS), so the screen still shows the turn the
  * waiting press moves from. A press of the other kind names that turn
  * too, and the server takes it as over once the first lands. The turn

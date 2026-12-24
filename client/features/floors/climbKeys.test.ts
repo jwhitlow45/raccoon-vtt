@@ -43,7 +43,7 @@ function room(viewer: Viewer, state: RoomState, selected: string[]) {
     scope: new RoomScope(),
   };
   const key = (k: string) => {
-    const p: KeyPress = { key: k, code: k === "}" ? "BracketRight" : "BracketLeft", ctrlKey: false, metaKey: false, shiftKey: true, altKey: false, repeat: false, defaultPrevented: false, target: { tagName: "BODY" } };
+    const p: KeyPress = { key: k, code: k === "}" ? "BracketRight" : "BracketLeft", ctrlKey: false, metaKey: false, shiftKey: true, altKey: false, repeat: false, defaultPrevented: false, target: { tagName: "BODY" }, timeStamp: 0 };
     const row = shortcutFor(p, env, { dialogOpen: false, preview: false });
     row?.run(env, p);
     return row?.id ?? null;

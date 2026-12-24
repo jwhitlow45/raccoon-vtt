@@ -1,4 +1,4 @@
-import { Fragment, useId, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { Effect, InitEntry } from "#shared/model.ts";
 import { PILL_FOCUS } from "../../components/HeaderRow.tsx";
 import { Spinner as SharedSpinner } from "../../components/Loading.tsx";
@@ -284,7 +284,7 @@ export const END_TURN_HINT = "The DM can also move the turn on.";
  * the screen at 320 px at 130% and at 360 px at 115%. The words stay,
  * unseen, so the pill keeps its width and the button its name.
  */
-export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(): void }) {
+export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(press: MouseEvent): void }) {
   const keys = useKeyHint("turn");
   const hintId = useId();
   const button = (
@@ -371,7 +371,7 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
  * EndTurnPill the spinner stands in the words' place and the words stay,
  * unseen, so the pill keeps its width.
  */
-export function NextPill(props: { busy: boolean; spinner: boolean; start: boolean; disabled?: boolean; onClick(): void }) {
+export function NextPill(props: { busy: boolean; spinner: boolean; start: boolean; disabled?: boolean; onClick(press: MouseEvent): void }) {
   const keys = useKeyHint("turn");
   const word = props.start ? "Start" : "Next";
   const off = props.disabled === true && !props.busy;
@@ -386,8 +386,8 @@ export function NextPill(props: { busy: boolean; spinner: boolean; start: boolea
       aria-keyshortcuts={keys?.aria}
       // Its ring hugs the pill, as End turn's does.
       {...PILL_FOCUS}
-      onClick={() => {
-        if (!props.busy) props.onClick();
+      onClick={(e) => {
+        if (!props.busy) props.onClick(e);
       }}
       disabled={off}
       aria-busy={props.busy ? true : undefined}

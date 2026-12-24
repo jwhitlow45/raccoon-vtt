@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
@@ -30,15 +30,16 @@ import {
   roundHeaderForm,
   scoreFills,
   tieRun,
-  turnOp,
   turnStatus,
   whoseTurn,
   type AddMode,
   type RoundHeaderForm,
 } from "../features/encounter/logic.ts";
 import { panAnchor, requestPan } from "../features/encounter/pan.ts";
+import { useEndTurn } from "../features/encounter/InitiativeStrip.tsx";
 import { EndTurnPill, TimerClock } from "../features/encounter/parts.tsx";
 import { clockText, timerChoices } from "../features/encounter/timer.ts";
+import { pressTurn } from "../features/encounter/turnPress.ts";
 import { EntryRow, type RowDrag } from "../features/encounter/Row.tsx";
 import { ValueEntry } from "../features/encounter/ValueEntry.tsx";
 import { GroupHpEntry } from "../features/tokens/GroupHpEntry.tsx";
@@ -359,18 +360,19 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
   const you = useYou();
   const actions = useRoomActions();
   const store = useRoomStore();
+  const scope = useRoomScope();
   const round = useRoomView((s) => s.view?.encounter?.round ?? 1);
   const activeEntryId = useRoomView((s) => s.view?.encounter?.activeEntryId ?? null);
   const started = useRoomView((s) => (s.view?.encounter ? hasStarted(s.view.encounter) : false));
   const canGoBack = useRoomView((s) => (s.view?.encounterHistory.length ?? 0) > 0);
   // The DM's turn change shows once the server answers it, and until then Previous and Next are busy and send nothing more.
   const turnWait = useTurnWait();
-  const turnPress = (t: "encounter.next" | "encounter.prev") => {
-    if (!turnWait.waits) actions.dispatch(turnOp(t, store.getState()));
+  const turnPress = (t: "encounter.next" | "encounter.prev", press: MouseEvent) => {
+    if (!turnWait.waits) pressTurn({ actions, getState: store.getState, scope }, t, press.timeStamp);
   };
   const entries = useSortedEntries();
   const facts = useRowFacts();
-  const endTurn = useSend();
+  const endTurn = useEndTurn();
   const timer = useTurnTimer();
   // N's key in the hover title only: a wider Next would change the widths the compact row's form is chosen by.
   const turnKey = useKeyHint("turn");
@@ -433,7 +435,7 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
         {heading}
         {buttons(
           <>
-            <Button size="sm" disabled={!canGoBack} aria-busy={turnWait.waits || undefined} onClick={() => turnPress("encounter.prev")} aria-label="Previous turn">
+            <Button size="sm" disabled={!canGoBack} aria-busy={turnWait.waits || undefined} onClick={(e) => turnPress("encounter.prev", e)} aria-label="Previous turn">
               <TurnWords shown={turnWait.shown}>Previous</TurnWords>
             </Button>
             <Button
@@ -446,7 +448,7 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
               aria-label={activeEntryId === null ? undefined : "Next turn"}
               data-rvtt-action="turn"
               aria-keyshortcuts={turnKey?.aria}
-              onClick={() => turnPress("encounter.next")}
+              onClick={(e) => turnPress("encounter.next", e)}
             >
               <TurnWords shown={turnWait.shown}>{activeEntryId === null ? "Start" : "Next"}</TurnWords>
             </Button>
@@ -459,7 +461,7 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
   return (
     <div style={row}>
       {heading}
-      {status === "yours" || endTurn.waiting ? buttons(<EndTurnPill waiting={endTurn.waiting} onClick={() => endTurn.send(turnOp("encounter.next", store.getState()))} />) : null}
+      {status === "yours" || endTurn.waiting ? buttons(<EndTurnPill waiting={endTurn.waiting} onClick={endTurn.end} />) : null}
     </div>
   );
 }
