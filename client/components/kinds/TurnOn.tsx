@@ -5,9 +5,9 @@ import type { IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { SwitchTrack } from "../Switch.tsx";
 import { PARTS, wear } from "./look.ts";
-import { Press, Words, type Busy, type OwnProps } from "./Press.tsx";
+import { Press, Sign, Words, type Busy, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
-import type { OwnIcon } from "./signs.ts";
+import type { IconPair, OwnIcon } from "./signs.ts";
 
 /**
  * Turns one thing on or off, at once. It is named for what on means
@@ -52,14 +52,15 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
         }}
         style={{ ...style, display: "flex", alignItems: "center", gap: theme.space(3), width: "100%", textAlign: "start" }}
       >
-        <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-          <span id={nameId} style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
-            <Words>{props.children}</Words>
-          </span>
+        <span data-lines="" style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
+          {/* As wide as its longest word at least, or a phone at 200% would break "sound". */}
+          <Words id={nameId} style={{ minWidth: "auto", overflowWrap: "break-word" }}>
+            {props.children}
+          </Words>
           {help ? (
-            <span id={helpId} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: off ? theme.color.textDisabled : theme.color.textMuted, overflowWrap: "break-word" }}>
-              <Words>{help}</Words>
-            </span>
+            <Words id={helpId} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: off ? theme.color.textDisabled : theme.color.textMuted, overflowWrap: "break-word" }}>
+              {help}
+            </Words>
           ) : null}
         </span>
         {busy === undefined ? null : <span style={{ flex: "none", width: theme.icon.sm }}>{busy ? <Spinner size={theme.icon.sm} /> : null}</span>}
@@ -81,11 +82,21 @@ function SmallTrack(props: { on: boolean; off: boolean }) {
   );
 }
 
-/** A TurnOn in a tool's bar, among other boxes: its words and a small switch. */
-export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & { children: string; on: boolean; onChange(on: boolean): void }) {
-  const { children, on, onChange, ...rest } = props;
+/**
+ * A TurnOn in a tool's bar, or beside a few boxes. `icons` are the two forms
+ * of one icon, such as a speaker and a crossed speaker: a box whose icon
+ * changes with the state while its words stay. On it is also lit, so it
+ * reads without the icon.
+ *
+ * Where no icon has two such forms, leave `icons` out: words and a small
+ * switch with no box around them, since a switch in a button reads as two
+ * controls.
+ */
+export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & { children: string; icons?: IconPair; on: boolean; onChange(on: boolean): void }) {
+  const { children, icons, on, onChange, ...rest } = props;
   const off = useHeld(rest.disabled);
-  return <Press {...rest} kind="turnOnBar" state={on ? "chosen" : "rest"} role="switch" aria-checked={on} face={{ words: children, after: <SmallTrack on={on} off={off} /> }} onClick={() => onChange(!on)} />;
+  const face = icons ? { before: <Sign name={on ? icons.on : icons.off} />, words: children } : { words: children, after: <SmallTrack on={on} off={off} /> };
+  return <Press {...rest} kind={icons ? "turnOnBar" : "turnOnWords"} state={on ? "chosen" : "rest"} role="switch" aria-checked={on} face={face} onClick={() => onChange(!on)} />;
 }
 
 /** A TurnOn in a text's own bar, such as bold: the lit icon, with `children` as its name. */

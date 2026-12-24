@@ -44,10 +44,16 @@ const LINE: CSSProperties = { display: "inline-flex", alignItems: "center", gap:
 /** What the box's own sides and edge leave of the least width a tap needs. The words carry it, so the box itself may still ask for its longest word. */
 const LEAST_WORDS = KIND_SIZES.height - 2 * KIND_SIZES.side - 2;
 
-/** One line of a control's words. A gray bar can stand for it (dev/Kinds.tsx), which is how a look is tested without its words. */
-export function Words(props: { children: ReactNode; style?: CSSProperties }) {
+/**
+ * The words of a control, or one of its two texts. globals.css stands them
+ * by the middle of their capitals ([data-words]), which it can only do for a
+ * box: a child of a flex or grid box, never of a line of text. A gray bar
+ * can stand for them (dev/Kinds.tsx), which is how a look is tested without
+ * its words.
+ */
+export function Words(props: { children: ReactNode; id?: string; "aria-hidden"?: true; style?: CSSProperties }) {
   return (
-    <span data-words="" style={{ minWidth: 0, ...props.style }}>
+    <span id={props.id} aria-hidden={props["aria-hidden"]} data-words="" style={{ minWidth: 0, ...props.style }}>
       {props.children}
     </span>
   );

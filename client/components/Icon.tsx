@@ -14,6 +14,10 @@ import { theme } from "../lib/theme.ts";
  * in shared/credits.ts and CREDITS.md), on the same 24 unit grid and 2 px
  * round stroke, so the two sets read as one.
  *
+ * Every drawing fills as much of its box over the middle as under it, or it
+ * would stand off the line of the words beside it. A Lucide icon that does not
+ * is moved by a `transform`, and its path data stay as they are.
+ *
  * An icon is decoration: the control around it carries the name
  * (`aria-label`, or its visible text), so the SVG is hidden from screen
  * readers.
@@ -248,7 +252,7 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
 
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-const CHECK = <path {...STROKE} d="M5 12.5l4.5 4.5L19 7.5" />;
+const CHECK = <path {...STROKE} d="M5 12.25l4.5 4.5L19 7.25" />;
 const CROSS = <path {...STROKE} d="M6 6l12 12M18 6L6 18" />;
 
 /** Each icon on a 24 unit square, so every one sits on the same grid at any size. */
@@ -263,8 +267,8 @@ const SHAPES: Record<IconName, ReactNode> = {
     </g>
   ),
   chevronRight: <path {...STROKE} d="M9 5l7 7-7 7" />,
-  chevronDown: <path {...STROKE} d="M5 9l7 7 7-7" />,
-  chevronUp: <path {...STROKE} d="M5 15l7-7 7 7" />,
+  chevronDown: <path {...STROKE} d="M5 8.5l7 7 7-7" />,
+  chevronUp: <path {...STROKE} d="M5 15.5l7-7 7 7" />,
   // Lucide chevrons-down: the resting strip's Scroll for more, two chevrons so it never reads as Collapse's one in the same place (docs/design/design-v1-bar-compact.md 5.4).
   scrollMore: (
     <>
@@ -279,11 +283,11 @@ const SHAPES: Record<IconName, ReactNode> = {
   check: CHECK,
   copy: (
     <g {...STROKE}>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" />
+      <rect x="9.5" y="9.5" width="11" height="11" rx="2" />
+      <path d="M5.5 15.5H5A1.5 1.5 0 0 1 3.5 14v-9A1.5 1.5 0 0 1 5 3.5h9A1.5 1.5 0 0 1 15.5 5v.5" />
     </g>
   ),
-  filter: <path {...STROKE} d="M4 5h16l-6 7.5V19l-4 2v-8.5z" />,
+  filter: <path {...STROKE} d="M4 4h16l-6 7.5V18l-4 2v-8.5z" />,
   expand: <path {...STROKE} d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
   // Lucide maximize-2 and minimize-2: the whole page in the browser's full screen, and back (lib/fullscreen.ts). Arrows rather than `expand`'s corners, which the top bar's Fit beside them already draws.
   fullScreen: (
@@ -557,7 +561,7 @@ const SHAPES: Record<IconName, ReactNode> = {
   scenes: <path {...STROKE} d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0zM15 5.764v15M9 3.236v15" />,
   // Lucide skull: the Monsters panel, the stat blocks to place. Never Dead or a death save, which keep their words.
   monsters: (
-    <g {...STROKE}>
+    <g {...STROKE} transform="translate(0 -0.5)">
       <path d="m12.5 17-.5-1-.5 1h1zM15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z" />
       <circle cx="15" cy="12" r="1" />
       <circle cx="9" cy="12" r="1" />
@@ -697,7 +701,7 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   // Lucide cloud-rain: a scene's weather, on its Light and weather group in Scenes (docs/design/design-v1-scenes-reorg.md 3, 4.2).
   weather: (
-    <g {...STROKE}>
+    <g {...STROKE} transform="translate(0 -0.5)">
       <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
       <path d="M16 14v6M8 14v6M12 16v6" />
     </g>

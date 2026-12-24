@@ -206,6 +206,32 @@ dialog[data-rvtt-sheet]:not([open]) {
   box-shadow: var(--kind-press-line) !important;
 }
 
+/* The words of a control stand with the middle of their capitals in the
+   middle of its box, and so on one line with the sign or the switch beside
+   them. A line of text alone does not: the browser centers the line's box,
+   whose room over and under the letters it rounds to whole pixels, and the
+   letters stood up to 1 px high at 100% and 2.5 px at 200%. So the box is
+   trimmed to the capitals, and an equal half of what that takes off goes back
+   on either side, which leaves every line as high as it was. */
+@supports (text-box: trim-both cap alphabetic) {
+  [data-words] {
+    text-box: trim-both cap alphabetic;
+    padding-block: calc((1lh - 1cap) / 2);
+  }
+  /* A name over a line that says more. The two have type of their own, so the
+     room over the first and under the last would differ by a pixel, and both
+     as one would stand high. */
+  [data-lines] {
+    padding-block: calc((1lh - 1cap) / 2);
+  }
+  [data-lines] > :nth-child(1 of [data-words]) {
+    padding-top: 0;
+  }
+  [data-lines] > :nth-last-child(1 of [data-words]) {
+    padding-bottom: 0;
+  }
+}
+
 /* A line of controls (components/kinds/ActionRow.tsx). Words without a box
    carry their tap area around them, so on a line it reaches past the edge
    and into the gaps: the first one's letters stand on the edge the line
@@ -888,7 +914,7 @@ select:disabled {
   svg {
     color: inherit !important;
   }
-  :where([data-chosen], [aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"], [role^="menuitem"][aria-checked="true"], .rvtt-choice:has(> input:checked)):where(:not([data-kind^="open"], [data-kind="turnOn"])) {
+  :where([data-chosen], [aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"], [role^="menuitem"][aria-checked="true"], .rvtt-choice:has(> input:checked)):where(:not([data-kind^="open"], [data-kind="turnOn"], [data-kind="turnOnWords"])) {
     forced-color-adjust: none;
     --rvtt-focus: ButtonText !important;
     border-color: Highlight !important;

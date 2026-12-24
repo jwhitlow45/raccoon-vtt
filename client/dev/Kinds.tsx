@@ -241,10 +241,18 @@ const LIGHTS = [
   { value: "auto", label: "Auto" },
 ] as const;
 
+const ADV = [
+  { value: "adv", label: "Adv" },
+  { value: "dis", label: "Dis" },
+] as const;
+
 function LiveChoice(props: { empty?: boolean; fill?: boolean; disabled?: boolean }) {
   const [value, setValue] = useState<"dark" | "light" | "auto" | null>(props.empty ? null : "dark");
-  return <ChooseOne label={props.empty ? "Light, or none" : "Theme"} choices={LIGHTS} value={value} onChange={setValue} onClear={props.empty ? () => setValue(null) : undefined} fill={props.fill} disabled={props.disabled} />;
+  if (props.empty) return <ChooseOne label="Light, or none" choices={LIGHTS} value={value} onChange={setValue} onClear={() => setValue(null)} disabled={props.disabled} />;
+  return <ChooseOne label="Theme" choices={LIGHTS} value={value} onChange={setValue} fill={props.fill} disabled={props.disabled} />;
 }
+
+const LONG_NAME = "Bartholomew Featherstonehaugh of the Silver Marches";
 
 function LivePills() {
   const [inIt, setIn] = useState<readonly string[]>(["Mara"]);
@@ -259,9 +267,20 @@ function LivePills() {
   );
 }
 
-function LiveSwitch(props: { place: "line" | "bar" | "mark" }) {
+const SOUND = { on: "volume", off: "muted" } as const;
+/** Who sees a roll: the eye keeps its meaning, so it is crossed while Secret is on. */
+const SECRET = { on: "hidden", off: "shown" } as const;
+
+function LiveSwitch(props: { place: "line" | "bar" | "words" | "mark" }) {
   const [on, setOn] = useState(false);
   if (props.place === "bar") {
+    return (
+      <TurnOnInBar icons={SOUND} on={on} onChange={setOn}>
+        Sound
+      </TurnOnInBar>
+    );
+  }
+  if (props.place === "words") {
     return (
       <TurnOnInBar on={on} onChange={setOn}>
         Snap
@@ -451,6 +470,24 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       ["Hides from players", <Act players="hide">Hide</Act>],
       [
+        "Quiet",
+        <Act quiet icon="copy">
+          Copy join link
+        </Act>,
+      ],
+      [
+        "Quiet, off",
+        <Act quiet icon="copy" disabled>
+          Copy join link
+        </Act>,
+      ],
+      [
+        "Quiet, busy",
+        <Act quiet icon="copy" busy busyWords="Copying">
+          Copy join link
+        </Act>,
+      ],
+      [
         "Alone in a bar",
         <Act icon="undo" alone="boxed">
           Undo
@@ -497,6 +534,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       [
         "Marks a creature dead",
         <Remove onRemove={nothing} sign="dead" asks="undo">
+          Mark dead
+        </Remove>,
+      ],
+      [
+        "Quiet",
+        <Remove onRemove={nothing} quiet sign="dead" asks="undo">
           Mark dead
         </Remove>,
       ],
@@ -746,6 +789,8 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     states: [
       ["Off", <LiveChoice disabled />],
       ["May be empty", <LiveChoice empty />],
+      ["May be empty, one picked", <ChooseOne label="Next roll" choices={ADV} value="adv" onChange={nothing} onClear={nothing} />],
+      ["May be empty, off", <ChooseOne label="Next roll" choices={ADV} value="adv" onChange={nothing} onClear={nothing} disabled />],
     ],
   },
   {
@@ -793,6 +838,24 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         </Pill>,
       ],
       ["Takes it out", <Pill out>Goblin</Pill>],
+      ["With a long name", <Pill onClick={nothing}>{LONG_NAME}</Pill>],
+      [
+        "With a long name, in",
+        <Pill picked onClick={nothing}>
+          {LONG_NAME}
+        </Pill>,
+      ],
+      ["With a long name, goes out", <Pill out>{LONG_NAME}</Pill>],
+      [
+        "In a line of text",
+        <span style={{ fontSize: theme.font.small, lineHeight: theme.leading.body }}>
+          Rolls:{" "}
+          <Pill picked onClick={nothing}>
+            Mara
+          </Pill>{" "}
+          and nobody else
+        </span>,
+      ],
     ],
   },
   {
@@ -836,18 +899,43 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     states: [
       [
         "On",
+        <TurnOnInBar icons={SOUND} on onChange={nothing}>
+          Sound
+        </TurnOnInBar>,
+      ],
+      [
+        "Off for now",
+        <TurnOnInBar icons={SOUND} on={false} disabled onChange={nothing}>
+          Sound
+        </TurnOnInBar>,
+      ],
+      [
+        "On, and off for now",
+        <TurnOnInBar icons={SOUND} on disabled onChange={nothing}>
+          Sound
+        </TurnOnInBar>,
+      ],
+      [
+        "Who sees it",
+        <TurnOnInBar icons={SECRET} on={false} onChange={nothing}>
+          Secret
+        </TurnOnInBar>,
+      ],
+      [
+        "Who sees it, only the DM",
+        <TurnOnInBar icons={SECRET} on onChange={nothing}>
+          Secret
+        </TurnOnInBar>,
+      ],
+      ["Without two icons", <LiveSwitch place="words" />],
+      [
+        "Without two icons, on",
         <TurnOnInBar on onChange={nothing}>
           Snap
         </TurnOnInBar>,
       ],
       [
-        "Off for now",
-        <TurnOnInBar on={false} disabled onChange={nothing}>
-          Snap
-        </TurnOnInBar>,
-      ],
-      [
-        "On, and off for now",
+        "Without two icons, off for now",
         <TurnOnInBar on disabled onChange={nothing}>
           Snap
         </TurnOnInBar>,
@@ -913,6 +1001,15 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     />,
   ],
   ["Two steps", <LiveSteps />],
+  [
+    "A value and what helps it",
+    <Line>
+      <span style={{ flex: "1 1 auto", minWidth: 0 }}>Hit Points</span>
+      <Remove onRemove={nothing} quiet sign="dead" asks="undo">
+        Mark dead
+      </Remove>
+    </Line>,
+  ],
   [
     "A group",
     <Acts>

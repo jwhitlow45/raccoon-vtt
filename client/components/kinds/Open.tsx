@@ -46,7 +46,7 @@ export function OpenLine(props: { children: string; open: boolean; onClick(): vo
   const Heading = `h${level}` as const;
   const quiet = disabled ? theme.color.textDisabled : theme.color.textMuted;
   const name = <Words style={{ overflowWrap: "break-word", lineHeight: theme.leading.tight }}>{props.children}</Words>;
-  const said = value ? <Words style={{ fontSize: theme.font.body14, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet }}>{value}</Words> : null;
+  const said = value ? <Words style={{ fontSize: theme.font.body14, fontWeight: theme.weight.regular, lineHeight: VALUE_LEADING, color: quiet }}>{value}</Words> : null;
   return (
     <Heading data-search={props.search} style={{ margin: 0, display: "flex", minWidth: 0 }}>
       <button type="button" {...marks} disabled={disabled} aria-expanded={open} aria-controls={open ? props.controls : undefined} onClick={props.onClick} style={{ ...style, ...HEADER }}>
@@ -69,6 +69,8 @@ export function OpenLine(props: { children: string; open: boolean; onClick(): vo
   );
 }
 
+/** Leaves as much under the value's letters as the name has over its larger ones, so the two as one stand in the middle, beside each other and under. */
+const VALUE_LEADING = 1.27;
 /** The name with the value at the line's end, or under it where both don't fit. */
 const BOTH: CSSProperties = { gridArea: "1 / 1", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: theme.space(3) };
 const HEADER: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(2), width: "100%", textAlign: "start" };

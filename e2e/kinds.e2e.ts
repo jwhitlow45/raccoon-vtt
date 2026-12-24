@@ -4,6 +4,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright-core
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { sweepContrast, sweepRing } from "./helpers/contrast.ts";
 import { startKit, type Kit } from "./helpers/kitServer.ts";
+import { PAINTED_ARGS, readPainted } from "./helpers/paint.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, Shots } from "./harness.ts";
 
@@ -41,7 +42,7 @@ const SCREENS = [
  */
 const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   Main: [["Live", "Hover", "Pressed", "Focus", "Off", "Off, and keeps the focus", "Its turn not yet"], ["Busy", "Rest, may be busy"]],
-  Act: [["Live", "Hover", "Pressed", "Focus", "Off"], ["With an icon", "With an icon, busy"]],
+  Act: [["Live", "Hover", "Pressed", "Focus", "Off"], ["With an icon", "With an icon, busy"], ["Quiet", "Quiet, off", "Quiet, busy"]],
   Remove: [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"], ["Alone in a row", "Alone, busy", "Alone, armed"]],
   "Act, a line of a menu": [["Live", "Hover", "Pressed", "Focus", "Off", "Busy"]],
   "Remove, a line of a menu": [["Live", "Hover", "Pressed", "Focus", "Armed", "Off", "Busy"]],
@@ -49,9 +50,14 @@ const SAME_BOX: Readonly<Record<string, readonly (readonly string[])[]>> = {
   Add: [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Open: [["Live", "Hover", "Pressed", "Focus", "Open", "Off"], ["Dots of a row", "Dots, open"]],
   Go: [["Live", "Hover", "Pressed", "Focus", "You are here", "Off"]],
-  "Choose one": [["Live", "Hover", "Pressed", "Focus", "Off", "May be empty"]],
-  "Pick any": [["Off", "In, and off"]],
-  "Turn on, in a bar": [["Live", "Hover", "Pressed", "Focus", "On", "Off for now", "On, and off for now"], ["In a text's bar", "In a text's bar, on"]],
+  "Choose one": [["Live", "Hover", "Pressed", "Focus", "Off"], ["May be empty, one picked", "May be empty, off"]],
+  "Pick any": [["Off", "In, and off"], ["With a long name", "With a long name, in", "With a long name, goes out"]],
+  "Turn on, in a bar": [
+    ["Live", "Hover", "Pressed", "Focus", "On", "Off for now", "On, and off for now"],
+    ["Who sees it", "Who sees it, only the DM"],
+    ["Without two icons", "Without two icons, on", "Without two icons, off for now"],
+    ["In a text's bar", "In a text's bar, on"],
+  ],
   "Fill in": [["Live", "Hover", "Pressed", "Focus", "Off"]],
   Step: [["Live", "Hover", "Pressed", "Focus", "At its limit", "Off"]],
   "Open, a line": [["Live", "Hover", "Pressed", "Focus", "Open", "Off"]],
@@ -64,6 +70,9 @@ const SIGN_AIR = 3;
 /** Kinds that fill their column: their width is the column's, so only their height is theirs. */
 const FILLS = new Set(["Open, a line", "Go, a row", "Turn on", "Type", "Act, a line of a menu", "Remove, a line of a menu"]);
 
+/** How far off the middle of its words a sign may be painted, in px on the screen. */
+const ON_ONE_LINE = 0.5;
+
 type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 type Seen = {
   sample: string;
@@ -71,7 +80,7 @@ type Seen = {
   kind: string;
   box: Rect;
   figure: Rect;
-  /** All that is drawn in it: words and signs. A pill's check stands beside its words, which stay in the middle by themselves. */
+  /** All that is drawn in it: words and signs. */
   drawn: Rect | null;
   words: { text: string; lines: number; broken: string[] }[];
   /** Whether it sets what it holds in its middle. */
@@ -79,7 +88,7 @@ type Seen = {
 };
 
 /* The few DOM shapes the page side reads: the e2e programs build without the DOM's types. */
-type Style = { visibility: string; position: string; justifyContent: string; outlineStyle: string; outlineWidth: string; transitionDuration: string; animationName: string };
+type Style = { visibility: string; position: string; textOverflow: string; justifyContent: string; outlineStyle: string; outlineWidth: string; transitionDuration: string; animationName: string };
 type El = {
   tagName: string;
   textContent: string | null;
@@ -121,13 +130,15 @@ function readKinds(): Seen[] {
         return [...range.getClientRects()].filter((r) => r.width > 0);
       };
       const all = linesOf(0, (w.firstChild.textContent ?? "").length);
-      rects.push(...all.map(plain));
+      // Letters past the dots of a name that is cut short are not drawn.
+      const cut = dom.getComputedStyle(w).textOverflow === "ellipsis" ? w.getBoundingClientRect() : null;
+      rects.push(...all.map((r) => (cut ? { ...plain(r), right: Math.min(r.right, cut.right), width: Math.min(r.right, cut.right) - r.left } : plain(r))));
       const broken = [...text.matchAll(/\S+/g)].filter((m) => new Set(linesOf(m.index, m.index + m[0].length).map((r) => Math.round(r.top))).size > 1).map((m) => m[0]);
       words.push({ text, lines: new Set(all.map((r) => Math.round(r.top))).size, broken });
     }
     // What a sign paints, since its picture's box is wider, and an arrow that ends a line stands past the edge by that.
     for (const sign of el.querySelectorAll("svg, [data-knob]")) {
-      if (!visible(sign) || (kind === "pick" && dom.getComputedStyle(sign).position === "absolute")) continue;
+      if (!visible(sign)) continue;
       if (sign.dataset.knob !== undefined) rects.push(plain(sign.closest("span[aria-hidden]")!.getBoundingClientRect()));
       else for (const line of sign.querySelectorAll("*")) if (line.getBoundingClientRect().width > 0) rects.push(plain(line.getBoundingClientRect()));
     }
@@ -226,8 +237,8 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         if (s.drawn && (s.drawn.right > s.box.right + 1 || s.drawn.left < s.box.left - 1 || s.drawn.bottom > s.box.bottom + 1 || s.drawn.top < s.box.top - 1)) wrong.push(`${screen}: ${at(s)} draws outside its box`);
         // One line's letters. Two lines of two sizes are judged by what is painted, by measureAlignment below.
         if (s.drawn && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.top + s.drawn.bottom - s.box.top - s.box.bottom) / 2) > 1 * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.top + s.drawn.bottom - s.box.top - s.box.bottom) / 2).toFixed(1)} px off the middle, up and down`);
-        // A pill that goes out has its cross on one side, and a sign holds air of its own.
-        if (s.centered && s.drawn && s.state !== "Takes it out" && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2) > SIGN_AIR * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2).toFixed(1)} px off the middle, side to side`);
+        // A sign holds air of its own.
+        if (s.centered && s.drawn && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2) > SIGN_AIR * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2).toFixed(1)} px off the middle, side to side`);
         for (const w of s.words) {
           if (scale === 1 && w.lines > 1 && !NAMED.has(s.kind) && s.state !== "With a long name") wrong.push(`${screen}: ${at(s)} takes ${w.lines} lines`);
           // A word longer than the line it has must break, and only that. At 200% a 320 px phone leaves a control with two signs room for 7 letters, and one with a 40 px picture as well next to none.
@@ -263,6 +274,41 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
+  /**
+   * What the eye sees, which test 1 can't: it knows a word by its line's box,
+   * whose room over and under the letters is not even, and judges words and
+   * signs only as one.
+   */
+  test("1b. words, icon, check, switch and spinner of every control stand on one line, by the middle of the capitals as painted, with as much room over them as under", async () => {
+    const wrong: string[] = [];
+    const sharp = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1", args: [...PAINTED_ARGS] });
+    try {
+      const context = await sharp.newContext({ viewport: null, reducedMotion: "reduce" });
+      const mine = await context.newPage();
+      const phone = await context.newCDPSession(mine);
+      // A scale factor of 0 leaves the browser's own.
+      await phone.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 0, mobile: false });
+      for (const theme of ["dark", "light"]) {
+        for (const scale of [1, 1.3, 2]) {
+          await mine.goto(`${vite.origin}/dev/kit?page=kinds&scale=${scale}&theme=${theme}`);
+          await mine.locator("[data-kinds]").waitFor();
+          await mine.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready.then(() => undefined));
+          const all = await readPainted(mine, "[data-sample] figure");
+          const read = all.filter((c) => c.words !== null);
+          assert.ok(read.length > 170 && read.filter((c) => c.signs.length).length > 100, `reads the words and the signs of ${read.length} of ${all.length} controls`);
+          for (const c of read) {
+            const where = `${theme} at ${scale * 100}%: ${c.name}`;
+            if (Math.abs(c.over - c.under) > 1) wrong.push(`${where} has ${c.over.toFixed(2)} px over its words and ${c.under.toFixed(2)} under`);
+            for (const sign of c.signs) if (Math.abs(sign.middle - c.words!) > ON_ONE_LINE) wrong.push(`${where}: its ${sign.name} stands ${(sign.middle - c.words!).toFixed(2)} px under the middle of its words`);
+          }
+        }
+      }
+    } finally {
+      await sharp.close();
+    }
+    assert.deepEqual(wrong, []);
+  });
+
   test("2. a row of actions keeps to its edges, 16 px between letters and the box beside them", async () => {
     await open(1280);
     const wrong: string[] = [];
@@ -291,6 +337,8 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         near(`${where}: alone`, alone.width, width === 340 ? 340 : 96);
         const done = await letters(row("Only a way out").getByRole("button"));
         near(`${where}: a way out alone`, stand === "over" ? done.right : done.left, stand === "over" ? end : edges.x);
+        const quiet = await letters(row("A value and what helps it").getByRole("button", { name: "Mark dead" }));
+        near(`${where}: words with no box end the line of their value`, quiet.right, end);
         const away = await box(row("With a remove").getByRole("button", { name: "Delete" }));
         near(`${where}: a remove stands at the far end`, stand === "over" ? away.x : away.x + away.width, stand === "over" ? edges.x : end);
         const deed = row("A question").getByRole("button", { name: "Delete the scene" });
@@ -993,14 +1041,15 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         assert.notEqual(off!.color, act!.color);
         // A box around words that stand past their line would cross what is beside them.
         const [ground] = await looks(page.locator("body"));
-        for (const [sample, state] of [["Leave", "Live"], ["Leave", "Off"], ["Add", "Live"], ["Go", "Live"], ["Open", "Dots of a row"], ["Remove", "Alone in a row"], ["Remove, a line of a menu", "Live"]] as const) assert.equal((await looks(figure(sample, state).locator("[data-kind]")))[0]!.borderTopColor, ground!.backgroundColor, `${sample}, ${state} draws no box`);
+        for (const [sample, state] of [["Leave", "Live"], ["Leave", "Off"], ["Add", "Live"], ["Go", "Live"], ["Open", "Dots of a row"], ["Remove", "Alone in a row"], ["Remove", "Quiet"], ["Act", "Quiet"], ["Turn on, in a bar", "Without two icons"], ["Remove, a line of a menu", "Live"]] as const) assert.equal((await looks(figure(sample, state).locator("[data-kind]")))[0]!.borderTopColor, ground!.backgroundColor, `${sample}, ${state} draws no box`);
         for (const [sample, state] of [["Fill in", "Live"], ["Act", "Live"], ["Go, a row", "Off"], ["Open", "Dots, open"]] as const) assert.notEqual((await looks(figure(sample, state).locator("[data-kind]")))[0]!.borderTopColor, ground!.backgroundColor, `${sample}, ${state} keeps its box`);
         const [arrow] = await looks(figure("Go, a row", "Live").locator("svg"));
         assert.equal(arrow!.color, act!.color, "an arrow is as bright as the words, whatever ground its own gray was made for");
-        for (const sample of ["Turn on", "Turn on, in a bar"]) {
-          const [knob] = await looks(figure(sample, "Live").locator("[data-knob]"));
+        for (const [sample, state] of [["Turn on", "Live"], ["Turn on, in a bar", "Without two icons"]] as const) {
+          const [knob] = await looks(figure(sample, state).locator("[data-knob]"));
           assert.equal(knob!.backgroundColor, act!.color, `${sample}'s knob`);
         }
+        assert.equal((await looks(figure("Turn on, in a bar", "Without two icons, on").locator("[data-kind]")))[0]!.boxShadow, "none", "a switch says it is on by its knob, with no box around it");
 
         // The ring is a line of its own beside or inside all of these.
         await page.keyboard.press("Tab");

@@ -52,12 +52,16 @@ export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: s
  * its name: `boxed` in a bar among other boxes, `bare` in a list, a row or a
  * header, where a box would crowd. In a menu it is an item of kind "act"
  * (components/Menu.tsx).
+ *
+ * `quiet` has no box, for what helps a value beside it: Copy, Show password,
+ * Select all. It always has an icon of its own, since words alone are a
+ * Leave. It is never what a card is for, and two never stand in a row.
  */
-export function Act(props: OwnProps & Lead & Busy & Faces & Why & { children: string; alone?: "boxed" | "bare"; submit?: boolean; href?: string }) {
-  const { icon, players, faces, children, alone, ...rest } = props;
+export function Act(props: OwnProps & Busy & Faces & Why & { children: string; submit?: boolean; href?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined })) {
+  const { icon, players, faces, children, alone, quiet, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} />;
-  return <Press {...rest} kind="act" face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
+  return <Press {...rest} kind={quiet ? "actQuiet" : "act"} edges={quiet ? { start: icon } : undefined} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
 }
 
 /**

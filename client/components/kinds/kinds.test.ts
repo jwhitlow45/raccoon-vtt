@@ -1,6 +1,7 @@
 import "../testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { CHECK } from "../../lib/kindLooks.ts";
 import { KIND_COLORS, LOOKS } from "./look.ts";
 import type { RemoveSign } from "./signs.ts";
 
@@ -9,6 +10,7 @@ const { renderToStaticMarkup: html } = await import("react-dom/server");
 const { Act, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
+const { Icon } = await import("../Icon.tsx");
 
 /*
  * What each kind says to a screen reader and keeps from a caller, in its
@@ -196,8 +198,37 @@ describe("what a control says of its state", () => {
     assert.ok(tagOf(html(h(TurnOnMark, { icon: "notes", on: true, onChange: go, children: "Note" }))).includes('aria-label="Note"'));
   });
 
-  test("ChooseOne may hold nothing, and a pill that only goes out says so", () => {
+  test("a TurnOnInBar with two icons shows the one of its state and no switch, and without them a switch and no box", () => {
+    const icons = { on: "hidden", off: "shown" } as const;
+    const eye = (name: "hidden" | "shown") => html(h(Icon, { name, size: "sm" }));
+    for (const on of [false, true]) {
+      const boxed = html(h(TurnOnInBar, { icons, on, onChange: go, children: "Secret" }));
+      assert.ok(boxed.includes(eye(icons[on ? "on" : "off"])) && !boxed.includes(eye(icons[on ? "off" : "on"])), `on: ${on}`);
+      assert.ok(boxed.includes('data-kind="turnOnBar"') && !boxed.includes("data-knob"));
+      const words = html(h(TurnOnInBar, { on, onChange: go, children: "Snap" }));
+      assert.ok(words.includes('data-kind="turnOnWords"') && words.includes("data-knob"));
+      for (const markup of [boxed, words]) assert.ok(tagOf(markup).includes('role="switch"') && tagOf(markup).includes(`aria-checked="${on}"`));
+      assert.equal(heard(boxed), "Secret", "its name never changes");
+    }
+  });
+
+  test("a quiet Act and a quiet Remove have no box, and a sign before their words", () => {
+    for (const [kind, control] of [["actQuiet", h(Act, { quiet: true, icon: "copy", children: "Copy" })], ["removeQuiet", h(Remove, { quiet: true, sign: "dead", asks: "undo", children: "Mark dead", onRemove: go })]] as const) {
+      const markup = html(control);
+      assert.ok(tagOf(markup).includes(`data-kind="${kind}"`) && tagOf(markup).includes("data-flat") && tagOf(markup).includes("data-hang"), tagOf(markup));
+      assert.ok(markup.indexOf("<svg") > 0 && markup.indexOf("<svg") < markup.indexOf("data-words"), kind);
+    }
+  });
+
+  test("a pill's check takes the room its sides give up", () => {
+    const sides = (picked: boolean) => Number(/padding-inline:(\d+)px/.exec(tagOf(html(h(Pill, { picked, children: "Mara" }))))![1]);
+    assert.equal(2 * (sides(false) - sides(true)), CHECK.size + CHECK.gap);
+  });
+
+  test("ChooseOne may hold nothing, as boxes apart with no frame, and a pill that only goes out says so", () => {
     const choices = [{ value: "a", label: "Dark" }, { value: "b", label: "Light" }];
+    assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("data-kind-frame"));
+    assert.ok(html(h(ChooseOne<string>, { label: "Theme", value: "a", choices, onChange: go })).includes("data-kind-frame"));
     assert.ok(!html(h(ChooseOne<string>, { label: "Theme", value: null, choices, onChange: go, onClear: go })).includes("checked"));
     assert.equal(html(h(ChooseOne<string>, { label: "Theme", value: "b", choices, onChange: go })).match(/checked/g)?.length, 1);
     assert.ok(tagOf(html(h(Pill, { out: true, children: "Goblin" }))).includes('aria-label="Take out Goblin"'));
@@ -241,6 +272,7 @@ describe("a look of a caller's own", () => {
       assert.ok(/ data-kind="/.test(markup), `${name} is drawn`);
       assert.ok(!/class="[^"]*\bown\b|hotpink|margin:99|data-kind="own"/.test(markup), `${name}: ${markup}`);
     };
+    drawn("Act, quiet", h(Act, { ...own, quiet: true, icon: "copy", children: "Copy" }));
     drawn("Main", h(Main, { ...own, children: "Save" }));
     drawn("Act", h(Act, { ...own, children: "Duplicate" }));
     drawn("Act alone", h(Act, { ...own, icon: "edit", alone: "bare", children: "Rename" }));
@@ -259,6 +291,7 @@ describe("a look of a caller's own", () => {
     drawn("ChooseOne", h(ChooseOne<string>, { ...own, label: "Theme", value: "a", onChange: go, choices: [{ value: "a", label: "Dark" }] }));
     drawn("TurnOn", h(TurnOn, { ...own, on: false, onChange: go, children: "Snap" }));
     drawn("TurnOnInBar", h(TurnOnInBar, { ...own, on: false, onChange: go, children: "Snap" }));
+    drawn("TurnOnInBar, icons", h(TurnOnInBar, { ...own, icons: { on: "volume", off: "muted" }, on: false, onChange: go, children: "Sound" }));
     drawn("TurnOnMark", h(TurnOnMark, { ...own, icon: "notes", on: false, onChange: go, children: "Note" }));
     drawn("Type", h(Type, { ...own, label: "Name" }));
     drawn("TypeAlone", h(TypeAlone, { ...own, "aria-label": "Find" }));

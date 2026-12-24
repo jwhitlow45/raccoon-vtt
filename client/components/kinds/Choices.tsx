@@ -1,12 +1,12 @@
 import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { tabKeyIndex } from "../../lib/a11y.ts";
-import { GAPS } from "../../lib/kindLooks.ts";
+import { CHECK, CHECK_ROOM, GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
-import { framed, lookless, wear } from "./look.ts";
+import { framed, lookless, LOOKS, wear } from "./look.ts";
 import { Words, type OwnProps } from "./Press.tsx";
 import { SIGNS, type OwnIcon } from "./signs.ts";
 
@@ -66,9 +66,10 @@ export type Choice<V extends string | number> = {
  * Each needs a word more: ChooseCards. More than six, or long names:
  * ChooseLong.
  *
- * `onClear` is for a choice that may be empty: it starts with nothing picked
- * (`value` null), and a second tap on the pick clears it. Leave it out where
- * one must always hold.
+ * `onClear` is for a choice that may be empty, such as Adv and Dis: it starts
+ * with nothing picked (`value` null), and a second tap on the pick clears it.
+ * Its choices are boxes 4 px apart, since a frame says that one always
+ * holds. Leave it out where one must.
  *
  * `fill` spreads the choices over the column in equal parts. Too narrow for
  * their words, four go two by two and six three by three, and two, three or
@@ -78,7 +79,7 @@ export type Choice<V extends string | number> = {
  * Native radios lie unseen over their choices, so the browser gives the
  * group its one Tab stop, its arrow keys and its words for a screen reader.
  */
-export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; onClear?(): void; disabled?: boolean; fill?: boolean; search?: string }) {
+export function ChooseOne<V extends string | number>(props: { label?: string; labelledBy?: string; describedBy?: string; value: V | null; choices: readonly Choice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean; search?: string } & ({ onClear?: undefined; fill?: boolean } | { onClear(): void; fill?: undefined })) {
   const { choices, value, fill, onClear } = props;
   const name = useId();
   const held = useHeld(props.disabled);
@@ -92,15 +93,15 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
       aria-describedby={props.describedBy}
       aria-disabled={held ? true : undefined}
       data-search={props.search}
-      data-kind-frame=""
+      data-kind-frame={onClear ? undefined : ""}
       style={{
-        ...framed(held),
+        ...(onClear ? { gap: GAPS.dense, minWidth: 0, maxWidth: "100%" } : framed(held)),
         display: fill ? "flex" : "inline-flex",
         flexWrap: "wrap",
       }}
     >
       {choices.map((c) => (
-        <Option key={String(c.value)} choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill ? shareOf(choices) : { flex: "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
+        <Option key={String(c.value)} choice={c} group={name} picked={c.value === value} held={held} measuring={measuring} style={fill ? shareOf(choices) : { flex: onClear ? "0 1 auto" : "1 1 auto" }} onPick={() => props.onChange(c.value)} onClear={onClear} />
       ))}
     </div>
   );
@@ -110,7 +111,7 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
   const { choice, picked, onClear } = props;
   const off = props.held || choice.disabled === true;
   const alone = choice.alone === true && choice.icon !== undefined;
-  const { style, ...marks } = wear("choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest");
+  const { style, ...marks } = wear(onClear ? "chooseApart" : "choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest");
   const name = alone ? (choice.title ?? choice.label) : choice.title && choice.title !== choice.label ? `${choice.label}, ${choice.title}` : undefined;
   const tooltip = useTooltip(choice.title ?? choice.label, { describes: addsWords(choice.title, name) });
   return (
@@ -171,10 +172,6 @@ function shareOf<V extends string | number>(choices: readonly Choice<V>[]): CSSP
   return { flex: `1 1 max(0px, (${count} * ${each} - 100%) * 999)`, minWidth: 0, maxWidth: `max(${shares.join(", ")})` };
 }
 
-/** The 12 px check stands in the room a pill's side keeps for it, so the words never move. */
-const CHECK = 12;
-const CHECK_IN = 6;
-
 /**
  * Puts one of many in or out: a filter, a person. A pill, with a check when
  * it is in. Any number may be in, and together they say what shows or who is
@@ -183,6 +180,8 @@ const CHECK_IN = 6;
  * `out` is a pill that stands only while it is in, and a tap takes it out
  * again: it has a cross at its end. Nothing is lost by it. What removes a
  * thing is a Remove.
+ *
+ * A name longer than its line ends in dots, and the check keeps its size.
  */
 export function Pill(props: Omit<OwnProps, "ref"> & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode }) {
   const { children, picked, out, leading, disabled: ownDisabled, search, ...rest } = lookless(props);
@@ -190,14 +189,16 @@ export function Pill(props: Omit<OwnProps, "ref"> & { children: string; picked?:
   const on = out === true || picked === true;
   const { style, ...marks } = wear("pick", disabled ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
   return (
-    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} data-search={search} {...rest} {...marks} disabled={disabled} style={{ ...style, ...CENTERED, position: "relative", maxWidth: "100%" }}>
-      {on && !out ? <Icon name={SIGNS.check} size={CHECK} style={{ position: "absolute", left: CHECK_IN, top: "50%", marginTop: -CHECK / 2 }} /> : null}
+    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} data-search={search} {...rest} {...marks} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? { paddingInline: LOOKS.pick.box.paddingInline - CHECK_ROOM } : null), maxWidth: "100%" }}>
+      {on && !out ? <Icon name={SIGNS.check} size={CHECK.size} /> : null}
       {leading}
-      <Words>{children}</Words>
-      {out ? <Icon name={SIGNS.close} size={CHECK} style={{ position: "absolute", right: CHECK_IN, top: "50%", marginTop: -CHECK / 2 }} /> : null}
+      <Words style={ONE_LINE}>{children}</Words>
+      {out ? <Icon name={SIGNS.close} size={CHECK.size} /> : null}
     </button>
   );
 }
+
+const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 /** A group of pills, named by what they pick from. */
 export function PickAny(props: { label?: string; labelledBy?: string; describedBy?: string; children: ReactNode }) {

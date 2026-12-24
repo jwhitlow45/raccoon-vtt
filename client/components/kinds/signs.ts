@@ -66,6 +66,14 @@ export function atTheEnd(name: IconName): CSSProperties {
 export type OwnIcon = Exclude<IconName, SignName | "viewAs">;
 
 /**
+ * One icon in its two forms, for what a TurnOnInBar turns on or off. The eye
+ * is a sign of who sees a thing, so it comes only as the pair and keeps its
+ * meaning: open for everyone, crossed for the DM alone. So a control named
+ * "Secret" is crossed while it is on.
+ */
+export type IconPair = { on: OwnIcon; off: OwnIcon } | { on: typeof SIGNS.seen; off: typeof SIGNS.unseen } | { on: typeof SIGNS.unseen; off: typeof SIGNS.seen };
+
+/**
  * What stands before red words, since red alone is no sign for who can't
  * tell it from white: `bin` for what is deleted, `door` where a person or a
  * device leaves, `flag` for ending what is under way, `dead` for marking a

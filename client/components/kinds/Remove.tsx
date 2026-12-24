@@ -24,9 +24,12 @@ import { useAsking } from "./useAsking.ts";
  * `alone` is a sign with no box, for a list, a row or a header, with
  * `children` as its name. In a list it stands 16 px from a control that is
  * tapped often. In a menu it is an item of kind "remove" (components/Menu.tsx).
+ *
+ * `quiet` has its words and its sign and no box, for the end of the line of
+ * the value it is about, such as Mark dead beside Hit Points.
  */
-export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; asks?: "again" | "step" | "undo"; alone?: boolean; onRemove(): void }) {
-  const { children, sign = "bin", asks = "again", alone, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
+export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; asks?: "again" | "step" | "undo"; onRemove(): void } & ({ alone?: boolean; quiet?: undefined } | { alone?: undefined; quiet: true })) {
+  const { children, sign = "bin", asks = "again", alone, quiet, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
   const again = asks === "again";
   const button = useRef<HTMLButtonElement>(null);
   // Off or busy, a second tap could not act, so nothing is asked.
@@ -45,7 +48,8 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
     <Press
       {...rest}
       ref={button}
-      kind={alone ? "removeIcon" : "remove"}
+      kind={alone ? "removeIcon" : quiet ? "removeQuiet" : "remove"}
+      edges={quiet ? { start: SIGNS[sign] } : undefined}
       state={armed ? "armed" : "rest"}
       face={armed ? question : own}
       // The question's room is kept from the start, so the armed button is the same size.

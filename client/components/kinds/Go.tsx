@@ -134,13 +134,13 @@ export function GoRow(props: Busy & {
       style={{ ...style, ...FILL, ...(detail && !line ? { minHeight: WITH_DETAIL } : null) }}
     >
       {props.leading ? <span style={{ flex: "none", display: "grid", placeItems: "center" }}>{props.leading}</span> : null}
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5) }}>
-        <Words style={{ lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>{props.children}</Words>
+      <span data-lines="" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
+        <Words style={{ overflowWrap: "break-word" }}>{props.children}</Words>
         {out ? <SaysNewTab /> : null}
         {detail ? (
-          <span id={props.why !== undefined ? whyId : undefined} aria-hidden={props.why !== undefined ? true : undefined} style={{ minWidth: 0, fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>
-            <Words>{detail}</Words>
-          </span>
+          <Words id={props.why !== undefined ? whyId : undefined} aria-hidden={props.why !== undefined ? true : undefined} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: quiet, overflowWrap: "break-word" }}>
+            {detail}
+          </Words>
         ) : null}
         {/* Draws nothing. The row counts as this wide when it is decided whether the controls fit beside it, and may still be narrower on a line of its own. */}
         {props.beside ? <span aria-hidden style={{ width: NAME_ROOM, maxWidth: "100%", marginTop: -theme.space(0.5) }} /> : null}
