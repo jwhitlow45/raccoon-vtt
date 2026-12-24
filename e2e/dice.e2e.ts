@@ -7,7 +7,7 @@ import { after, before, describe, test, type TestContext } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
-import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
+import type { DiceRoll, LogEvent } from "#shared/model.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
@@ -119,8 +119,18 @@ const THORN_STATS = {
 
 type DiceLine = Extract<LogEvent, { type: "dice" }>;
 
-function diceLines(log: readonly LogEntry[] | undefined): { id: string; data: DiceLine }[] {
-  return (log ?? []).flatMap((e) => (e.data?.type === "dice" ? [{ id: e.id, data: e.data }] : []));
+const toldLines = new WeakMap<SocketWatch, Map<string, DiceLine>>();
+
+/**
+ * The dice lines a page was told of, oldest first. It remembers those a full
+ * log has dropped since (shared/logRings.ts MAX_LOG), which this long a run
+ * reaches, so one line more is always one more here.
+ */
+function diceLines(watch: SocketWatch): { id: string; data: DiceLine }[] {
+  const told = toldLines.get(watch) ?? new Map<string, DiceLine>();
+  toldLines.set(watch, told);
+  for (const e of watch.state?.log ?? []) if (e.data?.type === "dice") told.set(e.id, e.data);
+  return [...told].map(([id, data]) => ({ id, data }));
 }
 
 /** Opens the Dice panel on a phone: the Panels button, then Dice, tapped, or clicked on a computer's page made narrow. */
@@ -139,11 +149,11 @@ function field(page: Page | Locator) {
 
 /** Types a roll and sends it with Enter, then waits for this page's newest dice line to be a new one. */
 async function rollWithEnter(page: Page, watch: SocketWatch, text: string): Promise<DiceLine> {
-  const before = diceLines(watch.state?.log).length;
+  const before = diceLines(watch).length;
   await field(page).fill(text);
   await field(page).press("Enter");
   const line = await waitFor(`the line of ${text}`, () => {
-    const lines = diceLines(watch.state?.log);
+    const lines = diceLines(watch);
     return lines.length > before ? lines.at(-1)!.data : null;
   });
   return line;
@@ -276,10 +286,10 @@ function js<T>(page: Page, body: string): Promise<T> {
 
 /** Rolls with Enter, as `rollWithEnter`, and hands back the new line with its log id. */
 async function rollLine(page: Page, watch: SocketWatch, text: string): Promise<{ id: string; data: DiceLine }> {
-  const before = diceLines(watch.state?.log).length;
+  const before = diceLines(watch).length;
   await field(page).fill(text);
   await field(page).press("Enter");
-  return waitFor(`the line of ${text}`, () => diceLines(watch.state?.log).slice(before).at(-1) ?? null);
+  return waitFor(`the line of ${text}`, () => diceLines(watch).slice(before).at(-1) ?? null);
 }
 
 /**
@@ -446,11 +456,11 @@ async function focusStill(button: Locator): Promise<void> {
 
 /** Opens `button`'s one-roll menu by its ContextMenu key and picks `pick`, then hands back the dice line that lands. */
 async function menuRoll(page: Page, watch: SocketWatch, button: Locator, menu: RegExp, pick: string): Promise<DiceLine> {
-  const before = diceLines(watch.state?.log).length;
+  const before = diceLines(watch).length;
   await focusStill(button);
   await page.keyboard.press("ContextMenu");
   await rollMenu(page, menu).getByRole("menuitem", { name: pick }).click();
-  return waitFor(`the line of ${pick}`, () => diceLines(watch.state?.log).slice(before).at(-1)?.data ?? null);
+  return waitFor(`the line of ${pick}`, () => diceLines(watch).slice(before).at(-1)?.data ?? null);
 }
 
 /** Where the panel's own Adv, Dis and Secret stand, which a menu pick never changes. */
@@ -548,10 +558,10 @@ function qeDesk(): { page: Page; wire: Wire } {
 /** Pat's Longsword damage from his Dice sheet, and the new line's total. */
 async function patDamage(): Promise<number> {
   await openDicePhone(player);
-  const count = diceLines(playerSocket.state?.log).length;
+  const count = diceLines(playerSocket).length;
   // A natural 20 on an earlier Attack names the damage a Critical Hit.
   await thornRolls(player).getByRole("button", { name: /^Damage, Longsword/ }).tap();
-  const line = await waitFor("Pat's Longsword damage", () => diceLines(playerSocket.state?.log).slice(count).find((l) => l.data.by === run.patId && l.data.rolls.length > 0)?.data ?? null);
+  const line = await waitFor("Pat's Longsword damage", () => diceLines(playerSocket).slice(count).find((l) => l.data.by === run.patId && l.data.rolls.length > 0)?.data ?? null);
   return line.rolls.reduce((n, r) => n + r.total, 0);
 }
 
@@ -914,7 +924,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.equal(mine.by, run.patId);
     assert.equal(mine.rolls[0]?.label, "fire");
     assert.equal(mine.rolls[0]?.faces.length, 2);
-    const theirs = await waitFor("the DM's line", () => diceLines(dmSocket.state?.log).find((l) => l.data.tag === mine.tag)?.data ?? null);
+    const theirs = await waitFor("the DM's line", () => diceLines(dmSocket).find((l) => l.data.tag === mine.tag)?.data ?? null);
     assert.deepEqual(theirs.rolls[0]?.faces, mine.rolls[0]?.faces);
     assert.equal(theirs.rolls[0]?.total, mine.rolls[0]?.total);
     assert.equal(theirs.rolls[0]?.type, "fire", "a player's typed roll carries the damage type its words name");
@@ -939,7 +949,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.equal(await secret.getAttribute("aria-pressed"), "true");
     const line = await rollWithEnter(dm, dmSocket, "1d20+4 Perception");
     assert.equal(line.to, "dm");
-    const bare = await waitFor("the bare line on Pat's phone", () => diceLines(playerSocket.state?.log).find((l) => l.data.by === run.dmId)?.data ?? null);
+    const bare = await waitFor("the bare line on Pat's phone", () => diceLines(playerSocket).find((l) => l.data.by === run.dmId)?.data ?? null);
     assert.deepEqual(bare, { type: "dice", by: run.dmId, to: "dm", rolls: [] });
     assert.ok(!playerSocket.everSaw("Perception"), "the secret roll's label never reached the phone");
     await player.getByText("Dana the DM rolled in secret.").waitFor();
@@ -975,13 +985,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const adv = player.getByRole("button", { name: "Adv, Advantage", exact: true });
     await adv.tap();
     assert.equal(await adv.getAttribute("aria-pressed"), "true");
-    const before = diceLines(playerSocket.state?.log).length;
+    const before = diceLines(playerSocket).length;
     await field(player).fill("1d20+5 Stealth");
     await field(player).press("Enter");
     // Taken at the tap: the chip is back to its start at once, then pressed again before the roll lands.
     assert.equal(await adv.getAttribute("aria-pressed"), "false");
     await adv.tap();
-    const first = await waitFor("the first roll", () => diceLines(playerSocket.state?.log).slice(before)[0]?.data ?? null);
+    const first = await waitFor("the first roll", () => diceLines(playerSocket).slice(before)[0]?.data ?? null);
     assert.equal(first.rolls[0]?.mode, "adv");
     assert.equal(await adv.getAttribute("aria-pressed"), "true", "a late answer never clears a newer choice");
     const second = await rollWithEnter(player, playerSocket, "1d20+5 Stealth");
@@ -1076,7 +1086,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
     await openDicePhone(player);
     const quiet = await rollWithEnter(player, playerSocket, "1d6 Quiet");
-    await waitFor("the DM's line", () => diceLines(dmSocket.state?.log).find((l) => l.data.tag === quiet.tag) ?? null);
+    await waitFor("the DM's line", () => diceLines(dmSocket).find((l) => l.data.tag === quiet.tag) ?? null);
     await below.getByText("Quiet", { exact: true }).first().waitFor();
     await dm.waitForTimeout(1_000);
     assert.equal(await dm.locator("[data-toast]").getByText(`Pat rolled ${quiet.rolls[0]!.total} for Quiet.`).count(), 0, "no toast while Dice shows below");
@@ -1171,14 +1181,14 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await diceTab.waitFor();
     await diceTab.click();
     await preview.getByRole("tabpanel", { name: sideTabName("Dice") }).waitFor();
-    const before = diceLines(dmSocket.state?.log).length;
+    const before = diceLines(dmSocket).length;
     await field(preview).fill("1d20 Preview");
     const roll = preview.getByRole("button", { name: "Roll", exact: true });
     assert.equal(await roll.isDisabled(), true, "Roll waits in a preview");
     await preview.getByText("Rolls are not sent from a preview.", { exact: true }).first().waitFor();
     await field(preview).press("Enter");
     await dm.waitForTimeout(500);
-    assert.equal(diceLines(dmSocket.state?.log).length, before, "nothing rolled");
+    assert.equal(diceLines(dmSocket).length, before, "nothing rolled");
     await shots.take(dm, "dice-preview-waits");
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
     await preview.waitFor({ state: "detached" });
@@ -1213,9 +1223,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
     const row = namedRow(attack);
     const before = { box: (await row.boundingBox())!, text: await row.innerText() };
-    const count = diceLines(playerSocket.state?.log).length;
+    const count = diceLines(playerSocket).length;
     await attack.tap();
-    const line = await waitFor("Longsword's roll", () => diceLines(playerSocket.state?.log).slice(count).find((l) => l.data.rolls[0]?.label === "Longsword")?.data ?? null);
+    const line = await waitFor("Longsword's roll", () => diceLines(playerSocket).slice(count).find((l) => l.data.rolls[0]?.label === "Longsword")?.data ?? null);
     const total = String(line.rolls[0]!.total);
     const sticky = player.locator("[data-dice-last]");
     await sticky.getByText(total, { exact: true }).waitFor();
@@ -1328,9 +1338,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         await chip.tap();
       }
       await rolls.getByRole("button", { name: `Critical Hit for ${name}'s next damage` }).tap();
-      const count = diceLines(playerSocket.state?.log).length;
+      const count = diceLines(playerSocket).length;
       await rolls.getByRole("button", { name: new RegExp(`^Damage, ${name}, Critical: max plus a roll`) }).tap();
-      const line = await waitFor("the critical damage's line", () => diceLines(playerSocket.state?.log).slice(count).find((l) => l.data.rolls[0]?.crit !== undefined)?.data ?? null);
+      const line = await waitFor("the critical damage's line", () => diceLines(playerSocket).slice(count).find((l) => l.data.rolls[0]?.crit !== undefined)?.data ?? null);
       const sticky = player.locator("[data-dice-last]");
       await sticky.getByText(String(line.rolls[0]!.total), { exact: true }).waitFor();
       await settled(player);
@@ -1499,10 +1509,10 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       // The dice's chunk loads in the background some seconds after the room does, so a roll after that is the real test.
       await page.waitForTimeout(3_000);
       await watchThrow(page);
-      const before = diceLines(playerSocket.state?.log).length;
+      const before = diceLines(playerSocket).length;
       await field(page).fill("1d20 ra-3 no webgl");
       await field(page).press("Enter");
-      await waitFor("the no WebGL line", () => diceLines(playerSocket.state?.log).length > before || null);
+      await waitFor("the no WebGL line", () => diceLines(playerSocket).length > before || null);
       const w = await seen(page, "the total", (w) => w.totalAt !== null);
       assert.equal(w.canvasAt, null);
       assert.equal(await page.locator("[data-dice-stage]").count(), 0, "no canvas without WebGL");
@@ -1545,14 +1555,14 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const first = await rollLine(player, playerSocket, "1d20 ra-4 first");
     await seen(player, "the throw", (w) => w.canvasAt !== null);
     assert.equal(await player.locator(`[data-roll-row~="${first.id}"]`).count(), 0, "the row waits for the dice");
-    const count = diceLines(playerSocket.state?.log).length;
+    const count = diceLines(playerSocket).length;
     await again.tap();
     const a = await seen(player, "the first result", (w) => w.newRowAt !== null && w.downAt !== null);
     assert.ok(a.downAt! - a.canvasAt! < 1_000, "the tap came while the dice flew");
     assert.ok(a.newRowAt! - a.downAt! < 400, `the first result showed ${Math.round(a.newRowAt! - a.downAt!)} ms after the tap`);
     assert.ok(a.newRowAt! < a.canvasAt! + 1_000, "before the dice would have landed");
     await player.locator(`[data-roll-row~="${first.id}"]`).waitFor({ state: "attached" });
-    const rerolled = await waitFor("the roll again", () => diceLines(playerSocket.state?.log).slice(count).at(-1) ?? null);
+    const rerolled = await waitFor("the roll again", () => diceLines(playerSocket).slice(count).at(-1) ?? null);
     assert.equal(rerolled.data.rolls[0]?.label, "ra-4 first");
     await settled(player);
 
@@ -1568,11 +1578,11 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await seen(player, "the throw of the newer roll", (w) => w.canvasAt !== null);
     const second = rows.nth(1).getByRole("button", { name: /^Roll again: / });
     assert.equal(await second.getAttribute("aria-label"), "Roll again: 1d6+2 ra-4 older", "the second row is the older roll while the newer one flies");
-    const before = diceLines(playerSocket.state?.log).length;
+    const before = diceLines(playerSocket).length;
     await second.tap();
     const b = await watched(player);
     assert.ok(b.downAt! - b.canvasAt! < 1_000, "the tap came while the dice flew");
-    const sent = await waitFor("the second row's roll", () => diceLines(playerSocket.state?.log).slice(before).at(-1)?.data ?? null);
+    const sent = await waitFor("the second row's roll", () => diceLines(playerSocket).slice(before).at(-1)?.data ?? null);
     assert.equal(sent.rolls[0]?.formula, "1d6+2");
     assert.equal(sent.rolls[0]?.label, "ra-4 older");
     await settled(player);
@@ -1603,13 +1613,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     // Dice above throws a roll of its own, so the pane can hold the dice.
     await diceReady(dm, dmSocket);
     await watchThrow(dm);
-    const before = diceLines(dmSocket.state?.log).length;
+    const before = diceLines(dmSocket).length;
     // Roll sits beside the value box where the row has room, else in its options (combat.e2e.ts 5b).
     const roll = dm.getByRole("button", { name: /^Roll [+−-]\d+ Initiative for Aboleth$/ }).first();
     await dm.getByRole("button", { name: "Aboleth options" }).waitFor();
     if (!(await roll.isVisible())) await dm.getByRole("button", { name: "Aboleth options" }).click();
     await roll.click();
-    const line = await waitFor("the initiative line", () => diceLines(dmSocket.state?.log).slice(before).find((l) => l.data.rolls[0]?.label === "Initiative")?.data ?? null);
+    const line = await waitFor("the initiative line", () => diceLines(dmSocket).slice(before).find((l) => l.data.rolls[0]?.label === "Initiative")?.data ?? null);
     assert.ok(line.rolls[0]!.total > 0);
     await dm.waitForTimeout(1_500);
     assert.equal((await watched(dm)).canvasAt, null, "the tracker's Roll threw dice");
@@ -1625,12 +1635,12 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await openDicePhone(player);
     await watchThrow(dm);
     await watchThrow(player);
-    const before = diceLines(playerSocket.state?.log).length;
+    const before = diceLines(playerSocket).length;
     await dm.getByRole("button", { name: "Hide from players" }).click();
     const line = await rollWithEnter(dm, dmSocket, "1d20+4 ra-6 secret");
     assert.equal(line.to, "dm");
     await seen(dm, "the DM's throw", (w) => w.canvasAt !== null);
-    await waitFor("the bare line on Pat's phone", () => diceLines(playerSocket.state?.log).slice(before).find((l) => l.data.by === run.dmId) ?? null);
+    await waitFor("the bare line on Pat's phone", () => diceLines(playerSocket).slice(before).find((l) => l.data.by === run.dmId) ?? null);
     await player.waitForTimeout(1_500);
     assert.equal((await watched(player)).canvasAt, null, "Pat's phone threw the DM's secret roll");
     await settled(dm);
@@ -1642,9 +1652,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await openDicePhone(player);
     const attack = thornRolls(player).getByRole("button", { name: /^Attack, Longsword$/ });
     await attack.scrollIntoViewIfNeeded();
-    const count = diceLines(playerSocket.state?.log).length;
+    const count = diceLines(playerSocket).length;
     await attack.tap();
-    const line = await waitFor("Longsword's roll", () => diceLines(playerSocket.state?.log).slice(count).find((l) => l.data.rolls[0]?.label === "Longsword")?.data ?? null);
+    const line = await waitFor("Longsword's roll", () => diceLines(playerSocket).slice(count).find((l) => l.data.rolls[0]?.label === "Longsword")?.data ?? null);
     const face = String(keptD20(line.rolls[0]!)!.face);
     const toast = dm.locator("[data-toast]").filter({ hasText: `Pat rolled ${line.rolls[0]!.total} for` }).filter({ hasText: "Longsword" });
     await toast.waitFor();
@@ -1888,9 +1898,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await openDicePhone(player);
       assert.deepEqual(lines, [], "the weapons' line and the bow's tag out of line");
 
-      const before = diceLines(playerSocket.state?.log).length;
+      const before = diceLines(playerSocket).length;
       await perception.tap();
-      const sent = await waitFor("Perception's roll", () => diceLines(playerSocket.state?.log).slice(before).find((l) => /Perception/.test(l.data.rolls[0]?.label ?? ""))?.data ?? null);
+      const sent = await waitFor("Perception's roll", () => diceLines(playerSocket).slice(before).find((l) => /Perception/.test(l.data.rolls[0]?.label ?? ""))?.data ?? null);
       assert.equal(sent.rolls[0]?.mode, "dis", "heavy rain's Disadvantage rolled two dice");
       assert.equal(sent.rolls[0]?.faces.length, 2);
 
@@ -2016,9 +2026,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const menu = rollMenu(player, /^Roll options for Again$/);
       await menu.waitFor();
       assert.equal(await menu.getByRole("menuitem", { name: "Roll secretly" }).getAttribute("aria-disabled"), "true", "a repeat keeps its recorded visibility");
-      const before = diceLines(playerSocket.state?.log).length;
+      const before = diceLines(playerSocket).length;
       await menu.getByRole("menuitem", { name: "Roll with Disadvantage" }).click();
-      const line = await waitFor("the repeat", () => diceLines(playerSocket.state?.log).slice(before).at(-1)?.data ?? null);
+      const line = await waitFor("the repeat", () => diceLines(playerSocket).slice(before).at(-1)?.data ?? null);
       assert.deepEqual([line.to, line.rolls[0]?.mode, line.rolls[0]?.label], ["dm", "dis", "Perception"], "secret as recorded, Disadvantage, its own label");
       assert.match(line.rolls[0]!.formula, /^2d20kl1\+3$/, "the recorded 1d20+3 with Disadvantage");
       assert.equal(await resultWords(player), "Disadvantage, Secret");
@@ -2047,11 +2057,11 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const menu = rollMenu(player, /^Roll options for Damage, Longsword/);
       // No Roll normally either, with nothing pressed in the panel: a tap already rolls it so (D-261031-078).
       assert.deepEqual(await menu.getByRole("menuitem").allInnerTexts(), ["Roll secretly"], "no d20 choice for damage");
-      const before = diceLines(playerSocket.state?.log).length;
+      const before = diceLines(playerSocket).length;
       await menu.getByRole("menuitem", { name: "Roll secretly" }).click();
-      const line = await waitFor("the damage", () => diceLines(playerSocket.state?.log).slice(before).at(-1)?.data ?? null);
+      const line = await waitFor("the damage", () => diceLines(playerSocket).slice(before).at(-1)?.data ?? null);
       await sleep(400);
-      assert.equal(diceLines(playerSocket.state?.log).length, before + 1, "one damage line");
+      assert.equal(diceLines(playerSocket).length, before + 1, "one damage line");
       assert.equal(line.to, "dm");
       assert.deepEqual(line.rolls.map((r) => [r.type, r.crit !== undefined, r.mode]), [["slashing", true, undefined], ["radiant", true, undefined]], "the weapon's and the rider's dice, both critical, no mode");
       await waitFor("the Critical let go", async () => ((await critical.getAttribute("aria-pressed")) === "false" ? true : null));
@@ -2385,7 +2395,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await last.getByRole("button", { name: `Apply ${fire} Fire damage + ${cold} Cold damage to Thorn`, exact: true }).click();
       await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
 
-      const before = diceLines(dmSocket.state?.log).length;
+      const before = diceLines(dmSocket).length;
       for (const [text, words] of [["1d20+5 attack + 1d4 bless", "Not understood: attack + 1d4 bless"], ["2d6 fire + 1d8 cld", "Not understood: cld"]] as const) {
         await field(page).fill(text);
         await field(page).press("Enter");
@@ -2395,7 +2405,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         await page.waitForTimeout(PRESS_AGAIN_MS);
       }
       await shots.take(page, "qe-2d-not-understood");
-      assert.equal(diceLines(dmSocket.state?.log).length, before, "nothing rolled");
+      assert.equal(diceLines(dmSocket).length, before, "nothing rolled");
 
       const plain = (await rollWithEnter(page, dmSocket, "2d6+3 Fire dmg")).rolls[0]!;
       assert.equal(plain.type, "fire");
@@ -2445,9 +2455,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const newLine = async (what: string, press: Locator): Promise<DiceLine> => {
         // The DM may roll 100 at once, then two a second.
         if (++rolled > 80) await sleep(600);
-        const before = diceLines(dmSocket.state?.log).length;
+        const before = diceLines(dmSocket).length;
         await press.click();
-        return waitFor(`the line of ${what}`, () => diceLines(dmSocket.state?.log).slice(before).at(-1)?.data ?? null);
+        return waitFor(`the line of ${what}`, () => diceLines(dmSocket).slice(before).at(-1)?.data ?? null);
       };
       const swings = {
         Attack: () => newLine("the Attack", attack),
@@ -2763,9 +2773,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.equal(await headerOf(sheet).count(), 0, "no header before a roll");
     const box = abilityBox(sheet, "Dexterity");
     await watchHeader(box);
-    const count = diceLines(playerSocket.state?.log).length;
+    const count = diceLines(playerSocket).length;
     await pickRow(player, sheet, "Dexterity", /^Dexterity check/);
-    const line = await waitFor("the check's line", () => diceLines(playerSocket.state?.log).slice(count).at(-1)?.data ?? null);
+    const line = await waitFor("the check's line", () => diceLines(playerSocket).slice(count).at(-1)?.data ?? null);
     const mid = await headerSeen(player, "the dice in the air", (w) => w.canvasAt !== null);
     assert.equal(mid.canvasIn, "own", "the dice hang in the panel's own tray");
     assert.equal(mid.totalAtCanvas, false, "the header held no total as the dice flew");
@@ -2947,10 +2957,10 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const headerText = await headerOf(panel).locator("[data-block-header-row]").innerText();
       // A Dice panel roll: the reverse, and the token panel's header unchanged.
       await watchHeader(box);
-      const count = diceLines(dmSocket.state?.log).length;
+      const count = diceLines(dmSocket).length;
       await field(dice).fill("1d20 trh-3");
       await field(dice).press("Enter");
-      await waitFor("the Dice panel's roll", () => (diceLines(dmSocket.state?.log).length > count ? true : null));
+      await waitFor("the Dice panel's roll", () => (diceLines(dmSocket).length > count ? true : null));
       const panelRoll = await headerSeen(dm, "the Dice panel's dice", (w) => w.canvasAt !== null);
       assert.equal(panelRoll.canvasIn, "dice", "the Dice panel's dice hang in its own tray");
       await settled(dm);
@@ -3116,10 +3126,10 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await sleep(600);
       assert.equal(await toasts(), quiet, "the Dice panel's line shows it, so no toast");
       // The Dice panel's next roll moves its line on, and the roll it showed is still no toast.
-      const count = diceLines(dmSocket.state?.log).length;
+      const count = diceLines(dmSocket).length;
       await field(dice).fill("1d20 trh-5b");
       await field(dice).press("Enter");
-      await waitFor("the Dice panel's roll", () => (diceLines(dmSocket.state?.log).length > count ? true : null));
+      await waitFor("the Dice panel's roll", () => (diceLines(dmSocket).length > count ? true : null));
       await result.filter({ hasText: /Intelligence check/ }).waitFor({ state: "detached" });
       await settled(dm);
       await sleep(800);
@@ -3218,9 +3228,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const sheet = await characterPage(player, run.thornId, "Thorn");
       const box = abilityBox(sheet, "Dexterity");
       await watchHeader(box);
-      const count = diceLines(playerSocket.state?.log).length;
+      const count = diceLines(playerSocket).length;
       await pickRow(player, sheet, "Dexterity", /^Dexterity check/);
-      const line = await waitFor("the check's line", () => diceLines(playerSocket.state?.log).slice(count).at(-1)?.data ?? null);
+      const line = await waitFor("the check's line", () => diceLines(playerSocket).slice(count).at(-1)?.data ?? null);
       const w = await headerSeen(player, "the total", (w) => w.totalAt !== null && w.canvasAt !== null);
       assert.equal(w.canvasIn, "own");
       assert.ok(Math.abs(w.totalAt! - w.canvasAt!) < 100, `the total showed ${Math.round(w.totalAt! - w.canvasAt!)} ms after the dice`);
@@ -3414,8 +3424,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await ops!.send({ t: "token.create", token: { id, sceneId, kind: "monster", name: "Fu72 lurker", size: "medium", x: 2, y: 2, visibility: "dm", disposition: "hostile", actor: { inline: { ...THORN_ACTOR, srdId: "goblin-warrior" } } } });
     const tag = uuidv7();
     await ops!.send({ t: "dice.roll", tag, to: "all", rolls: [{ formula: "1d20+2", label: "Fu72 Dexterity save", creature: { tokenId: id } }] });
-    await waitFor("the DM's line", () => diceLines(dmSocket.state?.log).find((l) => l.data.tag === tag) ?? null);
-    assert.equal(diceLines(playerSocket.state?.log).some((l) => l.data.tag === tag), false, "no player got the roll");
+    await waitFor("the DM's line", () => diceLines(dmSocket).find((l) => l.data.tag === tag) ?? null);
+    assert.equal(diceLines(playerSocket).some((l) => l.data.tag === tag), false, "no player got the roll");
     const original = dm.viewportSize()!;
     try {
       for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
