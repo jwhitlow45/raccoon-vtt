@@ -2584,7 +2584,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await apply(win).click();
       await waitFor("the first Apply on the wire", () => (wire.held.length === 1 ? true : null));
       await apply(panel).dblclick();
-      await panel.getByText("Already applying to Bree. Press Apply again to send it anyway.").first().waitFor();
+      await panel.getByText("Already applying to Bree. Press Damage again to send it anyway.").first().waitFor();
       assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
       await shots.take(page, "once-1-already-applying");
     } finally {
@@ -2613,7 +2613,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // A key held down is not paced (helpers/pace.ts), and the chip was pressed just before.
     await pressSettled();
     await page.keyboard.down("Enter");
-    await win.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
+    await win.getByText("Already applied to Bree. Press Damage again to send it anyway.").first().waitFor();
     for (let i = 0; i < 3; i++) {
       await page.waitForTimeout(250);
       await page.keyboard.down("Enter");

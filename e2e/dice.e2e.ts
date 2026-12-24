@@ -10,7 +10,7 @@ import { keptD20 } from "#shared/dice/roll.ts";
 import type { DiceRoll, LogEvent } from "#shared/model.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup, previewAs } from "./helpers/groups.ts";
+import { openGroup, previewAs, foldLine, openStatBlock } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -794,9 +794,7 @@ async function characterPage(page: Page, id: string, name: string): Promise<Loca
     await opener.tap();
   }
   await heading.waitFor();
-  const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await sheet.locator("[data-ability-grid]").first().waitFor();
+  await openStatBlock(sheet);
   return sheet;
 }
 
@@ -810,9 +808,7 @@ async function tokenPanel(page: Page, name: string, at: { x: number; y: number }
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true })).or(page.locator('dialog[data-rvtt-sheet][aria-label="Token"]'));
   await panel.getByRole("heading", { name }).first().waitFor();
-  const fold = panel.getByRole("button", { name: "Stat block", exact: true });
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await panel.locator("[data-ability-grid]").first().waitFor();
+  await openStatBlock(panel.first());
   return panel.first();
 }
 
@@ -3112,7 +3108,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.equal(after.scrollTop, before.scrollTop, "the second roll scrolled nothing");
     assert.ok((await headerWatched(player)).maxDrift <= 1, `the box moved ${(await headerWatched(player)).maxDrift} px`);
     // Folded, the block goes and the line stays.
-    const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
+    const fold = foldLine(sheet, "Stat block");
     await fold.click();
     await sheet.locator("[data-ability-grid]").waitFor({ state: "detached" });
     await headerOf(sheet).locator("[data-result-label]").filter({ hasText: /Wisdom check/ }).waitFor();

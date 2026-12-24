@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { containmentLines } from "./helpers/alignment.ts";
-import { foldLine } from "./helpers/groups.ts";
+import { foldLine, openStatBlock } from "./helpers/groups.ts";
 
 /**
  * Rolling from a stat block's ability boxes (docs/design/design-v1-stat-block-rolls.md
@@ -371,9 +371,7 @@ async function patSheet(): Promise<Locator> {
   }
   await sheet.locator("[data-creature-heading]").filter({ hasText: "Thorn" }).waitFor();
   // A shaped character shows the creature's own block, with no [data-pc-stats] around its grid.
-  const fold = foldLine(sheet, "Stat block");
-  if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await sheet.locator("[data-ability-grid]").first().waitFor();
+  await openStatBlock(sheet);
   return sheet;
 }
 
@@ -536,10 +534,7 @@ async function dmPanel(name: string, at: { x: number; y: number }, page: Page = 
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
   await panel.getByRole("heading", { name }).first().waitFor();
-  const fold = foldLine(panel, "Stat block");
-  await fold.waitFor();
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await panel.locator("[data-ability-grid]").first().waitFor();
+  await openStatBlock(panel);
   return panel;
 }
 

@@ -10,7 +10,7 @@ import { barControl, expandBar, multiSelect, openSideTab, pagePoint, waitFor, wh
 import { foldLine, openGroup, previewAs } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assetRow, chooseStarterWork, starterCounts, starterWork } from "./starterPick.ts";
-import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, sectionIn, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
+import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, imageRow, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, sectionIn, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
 
 /**
  * The token panel, the stat summary and AC on tokens
@@ -196,7 +196,7 @@ panelFile(null, () => {
     }
   });
 
-  test("1z. at 130% on a desk, an icon's name shows beside it and inside the window: Duplicate in the action bar near the bottom, the window's resize handle, and Hide panels at the right edge (docs/design/design-v1-icons.md 3.2)", async () => {
+  test("1z. at 130% on a desk, an icon's name shows beside it and inside the window: the dots in the action bar's header, the window's resize handle, and Hide panels at the right edge (docs/design/design-v1-icons.md 3.2)", async () => {
     await setUp(dm, dmCdp, { ...DESK, scale: 1.3 }, null);
     await tapToken(dm, run.goblin.at);
     const goblin = bar(dm, "Goblin 4");
@@ -206,7 +206,7 @@ panelFile(null, () => {
     // The resize handle takes the shared tooltip too, never a native title (LP8-UI-9).
     const handle = goblin.getByRole("button", { name: "Resize window", exact: true });
     assert.equal(await handle.getAttribute("title"), null, "the resize handle keeps a native title");
-    for (const control of [await barControl(goblin, "Duplicate"), handle, dm.getByRole("button", { name: "Hide panels", exact: true })]) {
+    for (const control of [goblin.getByRole("button", { name: "More for Goblin 4", exact: true }), handle, dm.getByRole("button", { name: "Hide panels", exact: true })]) {
       await dm.mouse.move(1, 1);
       await control.hover();
       const tip = dm.locator('[role="tooltip"]:popover-open');
@@ -307,15 +307,8 @@ panelFile(null, () => {
     assert.equal(await rowText("Position"), "Position On the ground");
     await openGroup(panel, "Position");
     assert.equal(await rowText("Position"), "Position", "an open part's line has a value");
-    await openGroup(panel, "Image");
-
-    // The image row: the preview, then "Change image…" and "Add another image…" on one line beside it.
-    const change = await rectOf(panel.getByRole("button", { name: "Change image…", exact: true }));
+    await imageRow(panel, "the side panel");
     const another = panel.getByRole("button", { name: "Add another image…", exact: true });
-    const anotherBox = await rectOf(another);
-    assert.ok(Math.abs(change.top - anotherBox.top) <= 2, "Change image and Add another image share a line");
-    const panelLeft = (await rectOf(panel)).left;
-    assert.ok(change.left - panelLeft >= 48 + 16, "the pair sits beside the preview");
     await hpPairSideBySide(panel, "the side panel", "beside");
     await ringsCompact(panel, "the side panel");
     await ringsFull(panel, "the side panel");
@@ -379,7 +372,7 @@ panelFile(null, () => {
     await panel.getByRole("heading", { name: "Villager" }).first().waitFor();
     await foldLine(panel, "Token settings").click();
     const chosen = (name: string) => panel.getByRole("combobox", { name, exact: true }).locator("option:checked").textContent();
-    await panel.getByRole("button", { name: "Make a companion", exact: true }).click();
+    await panel.getByRole("button", { name: "Make a companion…", exact: true }).click();
     assert.equal(await chosen("Belongs to"), "Choose a character");
     assert.match((await chosen("Turn")) ?? "", /listed under/);
     const confirm = panel.getByRole("button", { name: "Make a companion", exact: true });
@@ -389,7 +382,7 @@ panelFile(null, () => {
     assert.equal(await confirm.isDisabled(), false);
     await shots.take(dm, "tokenpanel-dm-make-a-companion");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
-    await panel.getByRole("button", { name: "Make a companion", exact: true }).click();
+    await panel.getByRole("button", { name: "Make a companion…", exact: true }).click();
     assert.equal(await chosen("Belongs to"), "Choose a character", "Cancel starts the form again");
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
     assert.equal(dmSocket.state!.tokens[run.villager.id]!.companion, undefined, "nothing was sent");
@@ -434,6 +427,7 @@ panelFile(null, () => {
     await shots.take(dm, "tokenpanel-dm-long-immunities");
     await (await barControl(bog, "Stat block")).click();
     const panel = tokenPanel(dm);
+    await openGroup(panel, "Abilities and skills");
     await panel.getByText(LONG_IMMUNITIES.slice(-40)).waitFor();
     await dm.keyboard.press("Escape");
     await dm.keyboard.press("Escape");
@@ -443,7 +437,7 @@ panelFile(null, () => {
     await villager.waitFor();
     assert.equal(await villager.getByRole("button", { name: "Stat block", exact: true }).count(), 0);
     await (await barControl(villager, "Details")).click();
-    await tokenPanel(dm).getByRole("button", { name: "Attach a stat block", exact: true }).waitFor();
+    await tokenPanel(dm).getByRole("button", { name: "Attach a stat block…", exact: true }).waitFor();
     assert.equal(await foldLine(tokenPanel(dm), "Stat block").count(), 0, "a block with no link has no fold");
     await dm.keyboard.press("Escape");
 
@@ -466,7 +460,7 @@ panelFile(null, () => {
     await weapon.waitFor();
     assert.equal(await weapon.locator("[data-vitals]").count(), 0);
     assert.equal(await weapon.getByRole("textbox", { name: "HP change" }).count(), 0);
-    await weapon.getByRole("button", { name: "Details", exact: true }).waitFor();
+    await weapon.getByRole("button", { name: "More for Spiritual Weapon", exact: true }).waitFor();
     await shots.take(dm, "tokenpanel-dm-hp-less-bar");
     await dm.keyboard.press("Escape");
 
@@ -549,6 +543,7 @@ panelFile(null, () => {
           const fold = foldLine(panel, "Stat block");
           const folded = (await fold.getAttribute("aria-expanded")) === "false";
           if (folded) await fold.click();
+          await openGroup(panel, "Abilities and skills");
           const outlined = panel.locator("[data-ability-grid] > [data-save-proficient]");
           await outlined.first().waitFor();
           assert.deepEqual(await outlined.locator("dt, [data-ability-abbr]").allTextContents(), ["DEX", "WIS"]);
@@ -629,11 +624,8 @@ panelFile(null, () => {
     const panel = tokenPanel(dm);
     const fold = foldLine(panel, "Stat block");
     await fold.waitFor();
-    // 356 px inside: the preview and both first buttons on one line, and Max and Temp HP on one row.
-    await openGroup(panel, "Image");
-    const change = await rectOf(panel.getByRole("button", { name: "Change image…", exact: true }));
-    const another = await rectOf(panel.getByRole("button", { name: "Add another image…", exact: true }));
-    assert.ok(Math.abs(change.top - another.top) <= 2 && change.left - (await rectOf(panel)).left >= 48, "the image row takes one line on a phone held upright");
+    // 356 px inside: the preview and "Change image…" on one line, and Max and Temp HP on one row.
+    await imageRow(panel, "356 px");
     await hpPairSideBySide(panel, "356 px", "beside");
     await ringsCompact(panel, "356 px");
     await panel.getByRole("group", { name: "Range rings in feet", exact: true }).scrollIntoViewIfNeeded();
@@ -694,7 +686,7 @@ panelFile(null, () => {
     }
   });
 
-  test("7. a phone held sideways and a large one in the wide layout: a short bar with the HP entry in view, More stats, Stat block beside the sheet, and the image row wrapping with Max and Temp HP side by side", async () => {
+  test("7. a phone held sideways and a large one in the wide layout: a short bar with the HP entry in view, More stats, Stat block beside the sheet, and the image row with Max and Temp HP side by side", async () => {
     const sizes: (View & { label: string })[] = [
       { width: 844, height: 390, scale: 1, insets: { side: 47, bottom: 21 }, label: "844 x 390" },
       { width: 844, height: 390, scale: 1.3, insets: { side: 47, bottom: 21 }, label: "844 x 390 at 130%" },
@@ -732,18 +724,7 @@ panelFile(null, () => {
       assert.ok(await goblin.isVisible(), `${size.label}: Stat block hid the bar`);
       await shots.take(dm, `tokenpanel-${size.label.replace(/ /g, "")}-stat-block-beside`);
 
-      // The image row under the preview, the pair sharing a line exactly where the column holds both.
-      await openGroup(panel, "Image");
-      await panel.evaluate((el) => ((el as unknown as El).scrollTop = 0));
-      await settle(panel);
-      const pair = panel.locator("[data-image-pair]");
-      const column = await pair.evaluate((el) => (el.parentElement as unknown as El).getBoundingClientRect().width);
-      const change = await rectOf(panel.getByRole("button", { name: "Change image…", exact: true }));
-      const another = await rectOf(panel.getByRole("button", { name: "Add another image…", exact: true }));
-      const preview = await pair.evaluate((el) => ((el.parentElement!.parentElement!.firstElementChild as unknown as El).getBoundingClientRect()));
-      assert.ok(change.top >= preview.bottom - 1, `${size.label}: the buttons sit beside the preview`);
-      const holds = column >= change.width + another.width + 4 - 0.5;
-      assert.equal(Math.abs(change.top - another.top) <= 2, holds, `${size.label}: the pair's lines with a ${column} px column`);
+      await imageRow(panel, size.label);
       // Each of these panels is under 320 px wide: 259, 259 and 268 (docs/design/design-v1-token-panel.md, the size table).
       await hpPairSideBySide(panel, size.label, "above");
       await noSideScroll(panel, `${size.label}, the panel`);
@@ -801,23 +782,14 @@ panelFile(null, () => {
       const panel = tokenPanel(dm);
       await panel.getByRole("heading", { name: "Goblin Warrior" }).waitFor();
       await goblin.waitFor({ state: "hidden" });
-      await openGroup(panel, "Image");
-      await panel.evaluate((el) => ((el as unknown as El).scrollTop = 0));
-      await settle(panel);
-      const pair = panel.locator("[data-image-pair]");
-      const column = await pair.evaluate((el) => (el.parentElement as unknown as El).getBoundingClientRect().width);
-      const change = await rectOf(panel.getByRole("button", { name: "Change image…", exact: true }));
-      const another = await rectOf(panel.getByRole("button", { name: "Add another image…", exact: true }));
-      const gap = await pair.evaluate((el) => Number.parseFloat((el as unknown as { ownerDocument: { defaultView: { getComputedStyle(e: unknown): { columnGap: string } } } }).ownerDocument.defaultView.getComputedStyle(el).columnGap));
-      const zoom = size.scale;
-      assert.equal(Math.abs(change.top - another.top) <= 2, column >= change.width + another.width + gap * zoom - 0.5, `${size.label}: the pair's lines with a ${column} px column for ${change.width} + ${another.width} + ${gap * zoom}`);
+      await imageRow(panel, size.label);
       await hpPairSideBySide(panel, size.label, size.hpLabels);
       await noSideScroll(panel, `${size.label}, the panel`);
       await shots.take(dm, `tokenpanel-${size.label.replace(/ /g, "")}-stat-block-sheet`);
     }
   });
 
-  test("7c. the very short mode at 480 x 320 at 130%: Stat block opens the whole-screen sheet at the block with focus on its disclosure, the bar put away, and the image row wrapping at 243 px with Max and Temp HP side by side", async () => {
+  test("7c. the very short mode at 480 x 320 at 130%: Stat block opens the whole-screen sheet at the block with focus on its disclosure, the bar put away, and the image row at 243 px with Max and Temp HP side by side", async () => {
     await setUp(dm, dmCdp, { width: 480, height: 320, scale: 1.3, insets: { side: 47, bottom: 21 } }, null);
     await tapToken(dm, run.goblin.at);
     const goblin = bar(dm, "Goblin 4");
@@ -835,15 +807,7 @@ panelFile(null, () => {
     // The bar cannot stand beside a panel that covers the screen, so Stat block puts it away (docs/design/design-v1-token-panel.md 3.4).
     assert.equal(await goblin.isVisible(), false, "the bar still shows");
     await shots.take(dm, "tokenpanel-480x320at130-very-short-stat-block");
-    await openGroup(panel, "Image");
-    await panel.evaluate((el) => ((el as unknown as El).scrollTop = 0));
-    await settle(panel);
-    const pair = panel.locator("[data-image-pair]");
-    const column = await pair.evaluate((el) => (el.parentElement as unknown as El).getBoundingClientRect().width);
-    const change = await rectOf(panel.getByRole("button", { name: "Change image…", exact: true }));
-    const another = await rectOf(panel.getByRole("button", { name: "Add another image…", exact: true }));
-    const gap = await pair.evaluate((el) => Number.parseFloat((el as unknown as { ownerDocument: { defaultView: { getComputedStyle(e: unknown): { columnGap: string } } } }).ownerDocument.defaultView.getComputedStyle(el).columnGap));
-    assert.equal(Math.abs(change.top - another.top) <= 2, column >= change.width + another.width + gap * 1.3 - 0.5, `the pair's lines with a ${column} px column`);
+    await imageRow(panel, "243 px");
     await hpPairSideBySide(panel, "243 px", "above");
     await panel.getByRole("group", { name: "Maximum and Temporary HP", exact: true }).scrollIntoViewIfNeeded();
     await shots.take(dm, "tokenpanel-480x320at130-hp-pair");
@@ -902,7 +866,6 @@ panelFile(null, () => {
     assert.equal(await thorn.getByRole("img", { name: "Speed 30 ft", exact: true }).count(), 1, "Thorn's bar lacks the speed");
     assert.equal(await thorn.getByRole("button", { name: "PP 14, Passive Perception", exact: true }).count(), 1, "Thorn's bar lacks Passive Perception");
     assert.equal(await thorn.getByRole("link", { name: "Open the sheet" }).getAttribute("href"), SHEET);
-    await thorn.getByRole("button", { name: "Details", exact: true }).waitFor();
     assert.equal(await thorn.locator("[data-saves]").count(), 0);
     // Conditions and Roll in view as the bar expands, with Size under More below them (the project owner's answer to W5B-P-2).
     const spanning = await rectOf(thorn.locator("[data-bar-scroll]"));
@@ -930,7 +893,6 @@ panelFile(null, () => {
     await expandBar(goblin);
     assert.equal((await goblin.locator("[data-vitals]").innerText()).trim(), "Healthy");
     assert.equal(await goblin.getByRole("textbox", { name: "HP change" }).count(), 0);
-    await goblin.getByRole("button", { name: "Details", exact: true }).waitFor();
     assert.equal(await foldLine(goblin, "Stat block").count(), 0);
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
     await goblin.getByRole("textbox", { name: "HP change" }).waitFor();
@@ -1114,7 +1076,7 @@ panelFile(null, () => {
         }),
       );
       assert.deepEqual(looks, [
-        { words: "Hidden", spoken: "Hidden from players", icon: 1, title: "Hidden from players" },
+        { words: "Hidden from players", spoken: "Hidden from players", icon: 0, title: "Hidden from players" },
         { words: "Locked", spoken: "Locked", icon: 1, title: "Locked" },
         { words: "Name hidden", spoken: "Name hidden", icon: 0, title: "Name hidden" },
       ]);
@@ -1216,6 +1178,7 @@ panelFile(null, () => {
     await tapAt(dm, { x: 12, y: 4 });
     const goblin = bar(dm, "Sizes goblin");
     await goblin.waitFor();
+    await barControl(goblin, "Size", "group");
     await sizeRow(goblin).getByRole("button", { name: "Size plus" }).click();
     await until("a Large goblin", sizes.goblin, { x: 12, y: 4, size: "large" });
     await sizeRow(goblin).getByRole("button", { name: "Size plus" }).click();
@@ -1248,6 +1211,7 @@ panelFile(null, () => {
     await tapAt(player, { x: 4, y: 4 });
     const thorn = bar(player, "Thorn");
     await thorn.waitFor();
+    await barControl(thorn, "Size", "group");
     const larger = sizeRow(thorn).getByRole("button", { name: "Size plus" });
     const smaller = sizeRow(thorn).getByRole("button", { name: "Size minus" });
     await larger.click();
@@ -1358,6 +1322,7 @@ panelFile(null, () => {
     await tapAt(player, { x: 15.5, y: 7 }, 0.5);
     const owl = bar(player, "Owl");
     await owl.waitFor();
+    await barControl(owl, "Size", "group");
     await sizeRow(owl).getByRole("button", { name: "Size plus" }).click();
     await waitFor("the owl Small", () => (pose(sizes.owl)?.size === "small" ? true : null));
     await player.waitForTimeout(500);
@@ -1493,7 +1458,7 @@ panelFile(null, () => {
     await player.keyboard.press("Escape");
   });
 
-  test("s2-tp-a. in a fight, the DM's goblin: Combat runs Hit Points, Conditions, Reaction, Range rings and Rest with no Uses; Reaction used set there shows on its row's tag, and Combat's folded summary says so to the DM and to Pat (docs/design/design-v1-token-sections.md 3.2)", async () => {
+  test("s2-tp-a. in a fight, the DM's goblin: Hit Points, the stat block, Conditions and Reaction in that order, with no Uses; Reaction used set there shows on its row's tag, and Pat gets no switch (docs/design/design-v1-token-sections.md 3.2)", async () => {
     Object.assign(s2, { thorn: uuidv7(), goblin: uuidv7(), bree: uuidv7(), dragon: uuidv7() });
     await ops.send({
       t: "encounter.start",
@@ -1518,12 +1483,14 @@ panelFile(null, () => {
     let panel = await panelOf(dm, run.goblin.at, "Goblin 4");
     // Uses waits for the goblin's block, which lists no use, so it goes.
     await waitFor("no Uses for the goblin", async () => ((await sectionIn(panel, "Uses").count()) === 0 ? true : null), 10_000);
-    assert.deepEqual((await partNames(panel)).slice(0, 5), ["goblin 4", "hit points", "conditions", "stat block", "rest"]);
+    const parts = await partNames(panel);
+    const places = ["goblin 4", "hit points", "stat block", "conditions", "uses and rest", "notes", "position"].map((name) => parts.indexOf(name));
+    assert.ok(places.every((at, i) => at >= 0 && at > (places[i - 1] ?? -1)), `the parts out of order: ${parts.join(" | ")}`);
     await reactionSays(panel, "Clears at the start of its turn");
     assert.equal(await panel.getByRole("group", { name: "Goblin 4's reaction", exact: true }).count(), 1, "named for its creature");
     const used = reactionIn(panel);
     const [conditions, line, block] = await Promise.all([panel.getByRole("button", { name: "Add a condition", exact: true }), used, foldLine(panel, "Stat block")].map((l) => rectOf(l)));
-    assert.ok(conditions!.bottom <= line!.top + 1 && line!.bottom <= block!.top + 1, "the Reaction stands between Conditions and the stat block");
+    assert.ok(block!.bottom <= conditions!.top + 1 && conditions!.bottom <= line!.top + 1, "the Reaction does not stand under Conditions, and they under the stat block");
     await used.click();
     await waitFor("the row's Reaction used", () => (dmSocket.state?.encounter?.entries.find((e) => e.id === s2.goblin)?.reactionUsed ? true : null));
     assert.equal(await used.getAttribute("aria-checked"), "true");
@@ -1557,7 +1524,8 @@ panelFile(null, () => {
     const panel = await panelOf(player, run.thorn.at, "Thorn");
     // A character's Uses always stands for its player, who adds class resources there.
     const names = await partNames(panel);
-    assert.deepEqual([names.indexOf("hit points"), names.indexOf("conditions")], [1, 2]);
+    const order = ["hit points", "stat block", "conditions"].map((name) => names.indexOf(name));
+    assert.ok(order[0] === 1 && order[1]! > 1 && order[2]! > order[1]!, names.join(" | "));
     assert.ok(names.some((name) => name.startsWith("uses")), names.join(" | "));
     await reactionSays(panel, "Clears at the start of your turn");
     const used = reactionIn(panel);
@@ -1592,12 +1560,14 @@ panelFile(null, () => {
     await foldLine(panel, "Stats").waitFor();
   });
 
-  test("s2-tp-d. Pat on the dragon: its HP as the DM allows, Conditions and the rings' line, and no Uses, Reaction or Position", async () => {
+  test("s2-tp-d. Pat on the dragon: its HP as the DM allows, Conditions, and in Position the rings alone, and no Uses or Reaction", async () => {
     await ops.send({ t: "token.update", tokenId: run.dragon.id, patch: { rangeRings: [30] } });
     try {
       const panel = await panelOf(player, { x: run.dragon.at.x + 1, y: run.dragon.at.y + 1 }, "Adult White Dragon");
-      await panel.getByText(/Range rings.*30 ft/).or(sectionIn(panel, "Range rings").getByText(/30 ft/)).first().waitFor();
       assert.deepEqual((await partNames(panel)).slice(1, 3), ["hit points", "conditions"]);
+      await openGroup(panel, "Position");
+      await groupIn(panel, "Position").getByText(/30 ft/).first().waitFor();
+      assert.equal(await groupIn(panel, "Position").getByRole("button", { name: /^(Elevation|Facing)/ }).count(), 0, "a step on another's creature");
       assert.equal(await reactionIn(panel).count(), 0);
       await shots.take(player, "s2-tp-pat-dragon");
     } finally {
@@ -1670,7 +1640,9 @@ panelFile(null, () => {
         await setUp(dm, dmCdp, view, null);
         const panel = await panelOf(dm, run.goblin.at, "Goblin 4");
         await reactionIn(panel).waitFor();
-        for (const name of ["Hit Points", "Conditions"]) await check(dm, sectionIn(panel, name), `the goblin's ${name} at ${at}`);
+        // The HP stands in the band under the head, whose line says "Hit Points".
+        await check(dm, panel.locator("[data-quick-band]"), `the goblin's Hit Points at ${at}`);
+        await check(dm, sectionIn(panel, "Conditions"), `the goblin's Conditions at ${at}`);
         await check(dm, panel.getByRole("group", { name: "Goblin 4's reaction", exact: true }), `the goblin's Reaction at ${at}`);
         notes.push(`${at}: the stat block's line at ${Math.round((await rectOf(foldLine(panel, "Stat block"))).top)} px`);
         await openGroup(panel, "Position");

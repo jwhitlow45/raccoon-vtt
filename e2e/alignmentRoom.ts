@@ -30,7 +30,7 @@ import { fitScale, parseUiScale, tabRowOffered, type UiScale } from "../client/f
 import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, disabledLookLines, headerLines, headerPlaces, leadLines, LIMIT_PX, measureAlignment, menuWordLines, pillLines, popoverScrollbarLines, proficiencyHeightLines, proficiencyLines, rollingGridLines, rollRowLines, saveOutlineLines, toastLaneLines, toastsUnderCards, type HeaderPlace, type PillPoint } from "./helpers/alignment.ts";
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
-import { foldLine, foldPart, openGroup } from "./helpers/groups.ts";
+import { foldLine, foldPart, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
@@ -5912,9 +5912,7 @@ async function proficiencyToken(sweep: Sweep, page: Page, name: string, at: { x:
     await shot(page, "dragon-bar");
   }
   const panel = await openPanel(page, "Token");
-  const fold = foldLine(panel, "Stat block");
-  await fold.waitFor();
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+  await openStatBlock(panel);
   const grid = panel.locator("[data-ability-grid]").first();
   await grid.waitFor();
   assert.equal(await gridColumns(grid), 3, `fl7: ${sweep.at} the ability grid stays three across`);
@@ -6420,10 +6418,7 @@ async function openTokenBlock(page: Page, name: string, at: { x: number; y: numb
   if (!(await visible(bar.getByRole("button", { name: "Details", exact: true })))) await expandBar(bar);
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
-  const fold = foldLine(panel, "Stat block");
-  await fold.waitFor();
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await panel.locator("[data-ability-grid]").first().waitFor();
+  await openStatBlock(panel);
   return panel;
 }
 

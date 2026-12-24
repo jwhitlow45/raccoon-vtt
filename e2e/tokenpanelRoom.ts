@@ -548,6 +548,20 @@ export async function ringsCompact(panel: Locator, where: string): Promise<void>
   assert.equal(await panel.getByText("Another distance", { exact: true }).count(), 0, `${where}: no label or help under the rings`);
 }
 
+/** The panel's image part: "Change image…" beside the preview on its middle line, and "Add another image…" on a line under it, inside the panel. */
+export async function imageRow(panel: Locator, where: string): Promise<void> {
+  await openGroup(panel, "Image");
+  const pair = panel.locator("[data-image-pair]");
+  await pair.scrollIntoViewIfNeeded();
+  const change = await rectOf(panel.getByRole("button", { name: "Change image…", exact: true }));
+  const another = await rectOf(panel.getByRole("button", { name: "Add another image…", exact: true }));
+  const preview = await pair.evaluate((el) => (el.parentElement!.parentElement!.firstElementChild!.firstElementChild as unknown as El).getBoundingClientRect());
+  assert.ok(change.left >= preview.right, `${where}: Change image is not beside the preview: ${JSON.stringify({ change, preview })}`);
+  assert.ok(Math.abs(change.top + change.height / 2 - (preview.top + preview.height / 2)) <= 1, `${where}: Change image is off the preview's middle: ${JSON.stringify({ change, preview })}`);
+  assert.ok(another.top >= change.bottom, `${where}: Add another image is not under Change image: ${JSON.stringify({ change, another })}`);
+  assert.ok(another.right <= (await rectOf(panel)).right, `${where}: Add another image leaves the panel`);
+}
+
 /**
  * Max HP and Temp HP side by side at every width (docs/design/design-v1-token-panel.md 3.7): the fields share a line, and both
  * labels stand beside or above alike, the way the doc's size table says for this width.
@@ -622,7 +636,7 @@ export async function ringsFull(panel: Locator, where: string): Promise<void> {
 export function focused(page: Page): Promise<{ name: string; expanded: string | null; role: string | null }> {
   return page.evaluate(() => {
     const a = (globalThis as unknown as { document: Doc }).document.activeElement;
-    return { name: (a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim(), expanded: a?.getAttribute("aria-expanded") ?? null, role: a?.getAttribute("role") ?? null };
+    return { name: (a?.getAttribute("aria-label") ?? (a as unknown as { innerText: string } | null)?.innerText.split("\n")[0] ?? "").trim(), expanded: a?.getAttribute("aria-expanded") ?? null, role: a?.getAttribute("role") ?? null };
   });
 }
 

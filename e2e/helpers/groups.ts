@@ -44,3 +44,18 @@ export async function openGroup(panel: Locator | Page, name: string): Promise<vo
   if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   await waitFor(`${name} open`, async () => ((await fold.getAttribute("aria-expanded")) === "true" ? true : null), 3000);
 }
+
+/**
+ * Opens a creature's stat block and in it the part with its ability boxes.
+ * A monster's opens on its actions, and a creature's shape reads as one.
+ */
+export async function openStatBlock(panel: Locator): Promise<void> {
+  const fold = foldLine(panel, "Stat block");
+  await fold.waitFor();
+  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+  const abilities = foldLine(panel, "Abilities and skills");
+  const grid = panel.locator("[data-ability-grid]").first();
+  await abilities.or(grid).first().waitFor();
+  if ((await abilities.count()) > 0 && (await abilities.getAttribute("aria-expanded")) !== "true") await abilities.click();
+  await grid.waitFor();
+}
