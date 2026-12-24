@@ -184,6 +184,42 @@ describe("whispers", () => {
     assert.equal(composerTarget(chatTargets(dms, "me"), "m:a2", dms).label, "Alex 3 (not available)", "made a DM while the message waited");
   });
 
+  test("a member called what Chat calls a group is never taken for the group", () => {
+    const groups: Record<string, Member> = {
+      a: member("a", "The DM", "player"),
+      b: member("b", "the DM", "player"),
+      c: member("c", "Everyone", "player"),
+      d: member("d", "Morgan", "dm"),
+      e: member("e", "The DM", "player"),
+      me: member("me", "Bree", "player"),
+    };
+    const labels = chatTargets(groups, "me").map((t) => t.label);
+    assert.deepEqual([...labels].sort(), ["Everyone", "Everyone 2 (whisper)", "The DM (whisper)", "The DM 2 (whisper)", "The DM 3 (whisper)", "the DM 2 (whisper)"]);
+    assert.equal(whisperHeading({ from: "me", to: ["a"] }, groups, "me"), "Whisper to The DM 2");
+    assert.equal(composerTarget(chatTargets(groups, "a"), "m:a", groups).label, "The DM 2 (not available)");
+
+    // The one DM of a room may be called so: whatever says "The DM" means them either way.
+    const one = { ...groups, d: member("d", "The DM", "dm") };
+    assert.deepEqual(["a", "d", "e"].map((id) => personName(one, id)), ["The DM 2", "The DM", "The DM 3"]);
+    // With another DM beside them it would mean both.
+    const two = { ...one, f: member("f", "Jake", "dm") };
+    assert.deepEqual(["a", "d", "e", "f"].map((id) => personName(two, id)), ["The DM 2", "The DM 3", "The DM 4", "Jake"]);
+  });
+
+  test("no two choices of To read the same, whatever the members are called", () => {
+    const words = ["The DM", "the DM", "Everyone", "The DM 2", "Alex", "Alex 2", "Alex (whisper)", "Everyone 2", "Someone"];
+    for (let round = 0; round < 400; round++) {
+      let n = round * 7919 + 1;
+      const next = (max: number) => (n = (n * 48271) % 2147483647) % max;
+      const some: Record<string, Member> = {};
+      for (let i = 0; i < 7; i++) some[`p${i}`] = member(`p${i}`, words[next(words.length)]!, next(4) === 0 ? "dm" : "player");
+      const labels = chatTargets(some, "p0").map((t) => t.label);
+      assert.equal(new Set(labels).size, labels.length, `${JSON.stringify(Object.values(some).map((m) => [m.name, m.kind]))}: ${labels.join(", ")}`);
+      const names = Object.keys(some).map((id) => personName(some, id));
+      assert.equal(new Set(names).size, names.length, names.join(", "));
+    }
+  });
+
   test("players never see a whisper between others, and the DM sees one only as a recipient", () => {
     const state = fixture();
     state.log.push({ id: "9:0", at: "", kind: "whisper", from: thorn, to: [vex], text: "secret" });

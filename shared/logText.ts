@@ -396,18 +396,28 @@ export function rollToastText(lines: readonly DiceEvent[], names: LogNames): str
   return `${who} rolled ${rolls.length} times.`;
 }
 
+/** The words that stand for more than one member, in any case: a member called one of them would read as all of them. */
+const GROUP_WORDS = new Set(["everyone", "the dm"]);
+
 /**
  * A member's name, as everything in Chat and Members that names one reads
  * it: a line's sender, who a whisper goes to, a roll, the exported file.
  * Where several share a name, each after the first by id takes a number,
  * "Alex 2", skipping one that is someone's own name. One place that left
  * the number out would point to another member, since the first has none.
+ * A name that Chat uses for a group is taken by the group, so its first
+ * member is numbered too. Only the one DM of a room is "The DM" as well.
  */
 export function personName(members: Readonly<Record<string, Member | undefined>>, id: string | undefined): string {
-  const name = id === undefined ? undefined : ownEntry(members, id)?.name;
-  if (id === undefined || !name) return SOMEONE;
+  const member = id === undefined ? undefined : ownEntry(members, id);
+  if (!member?.name) return SOMEONE;
+  const { name } = member;
   const everyone = Object.values(members).filter((m): m is Member => m !== undefined);
-  const before = everyone.filter((m) => m.name === name && m.id < id).length;
+  const dms = everyone.filter((m) => m.kind === "dm");
+  const theGroup = name.toLowerCase() === "the dm" && dms.length === 1 && dms[0]!.name === name ? dms[0]! : null;
+  if (theGroup === member) return name;
+  const same = everyone.filter((m) => m.name === name && m !== theGroup && m.id < member.id).length;
+  const before = same + (GROUP_WORDS.has(name.toLowerCase()) ? 1 : 0);
   if (before === 0) return name;
   const taken = new Set(everyone.map((m) => m.name));
   let n = 1;
