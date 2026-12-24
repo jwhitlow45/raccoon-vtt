@@ -373,7 +373,7 @@ function BlockRow(props: { block: CompanionBlock; open: boolean; onToggle(): voi
     <Fold title={block.name} level={2} open={props.open} onToggle={props.onToggle} value={blockDetail(block)}>
       <Acts>
         <Act icon="edit" onClick={props.onEdit}>
-          Edit…
+          Edit
         </Act>
       </Acts>
       <StatBlockView view={viewOf(block)} source={block.fromSrd ? "srd" : "room"} credit={block.fromSrd !== undefined} />
