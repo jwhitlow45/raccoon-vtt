@@ -144,7 +144,7 @@ export function GoRow(props: Busy & {
         {/* Draws nothing. The row counts as this wide when it is decided whether the controls fit beside it, and may still be narrower on a line of its own. */}
         {props.beside ? <span aria-hidden style={{ width: NAME_ROOM, maxWidth: "100%", marginTop: -theme.space(0.5) }} /> : null}
       </span>
-      {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, color: quiet }}>{props.value}</span> : null}
+      {props.value !== undefined ? <span style={{ flex: "none", display: "flex", alignItems: "center", fontSize: theme.font.body14, fontWeight: theme.weight.regular, color: quiet }}>{props.value}</span> : null}
       {/* The spinner takes the arrow's place, and an index keeps that place only where it can be busy. */}
       {busy ? <Spinner size={theme.icon.sm} /> : props.index && !out ? busy === undefined ? null : <span aria-hidden style={{ flex: "none", width: theme.icon.sm }} /> : <Icon name={arrow} size="sm" style={{ color: quiet, ...(line ? atTheEnd(arrow) : { flex: "none" }) }} />}
     </button>
