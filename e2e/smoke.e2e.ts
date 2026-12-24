@@ -563,9 +563,11 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
   });
 });
 
-/** Types a value into a tracker row, the way a person taps the box and types. */
+/** Types a value into a tracker row, the way a person taps the box and types. A row that has just come or moved takes no tap for half a second, so it waits first. */
 async function setInitiative(page: Page, name: RegExp, value: string): Promise<void> {
   const box = page.getByRole("button", { name: new RegExp(`${name.source} Initiative not set${await pointerText(page, ", tap to type it")}$`) });
+  await box.waitFor();
+  await pressSettled();
   await box.click();
   const input = page.getByRole("textbox", { name: new RegExp(`${name.source} Initiative$`) });
   await input.fill(value);

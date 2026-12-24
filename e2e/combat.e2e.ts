@@ -1981,9 +1981,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("13j. by keyboard, a press that takes a uses list's last button away hands focus to what stays: the row's next button across a recharge's turn, the turn card after its sole Use, the bar's frame after the only other row's Restore, the drawer after a Restore beside Regeneration, a tracker row's own button after the last Restore in its options, and the reopened card after Reopen (D-261024-43)", async () => {
     const focused = () =>
       dm.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; innerText?: string } | null } }).document.activeElement;
         if (!a || a.tagName === "BODY") return "the page";
-        return `${a.tagName.toLowerCase()} ${a.getAttribute("aria-label") ?? (a.textContent ?? "").trim().slice(0, 60)}`;
+        // As drawn: a button holds its words twice, once unseen, to keep its width while it is busy.
+        return `${a.tagName.toLowerCase()} ${a.getAttribute("aria-label") ?? (a.innerText ?? "").trim().slice(0, 60)}`;
       });
     const lands = async (where: RegExp, label: string) => {
       try {
@@ -2163,7 +2164,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           assert.ok(b.x + b.width <= rowBox.x + rowBox.width + 0.5, `${at}: a count at ${b.x + b.width} past the row's ${rowBox.x + rowBox.width}`);
         }
         await row.scrollIntoViewIfNeeded();
-        // Its options, which S1 reordered, and the row's own line: AC with HP and LA with LR each wrap as one part, so no tag stands alone where two fit (S1-ROW-1).
+        // Its options, which S1 reordered, and the row's own line: AC with HP wrap as one part, and so do the words for its states, so none stands alone where two fit (S1-ROW-1).
         off.push(...alignmentLines(await measureAlignment(row.locator("[data-row-options]")), `the boss's row options at ${at}`));
         off.push(...alignmentLines(await measureAlignment(row.locator("[data-row-button]")), `the boss's row line at ${at}`));
         // Where LA and LR fit on a line side by side, they share it.
@@ -2171,11 +2172,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           const doc = button.ownerDocument;
           const line = doc.getElementById(button.getAttribute("aria-describedby") ?? "");
           if (!line) return null;
-          const tag = (lead: string) => [...line.querySelectorAll("span")].find((el) => el.children.length === 0 && new RegExp(`^${lead} \\d+/\\d+$`).test(el.textContent ?? ""))?.getBoundingClientRect();
+          // Each with the dot after it, which goes where its word goes.
+          const tag = (lead: string) => [...line.querySelectorAll("span")].find((el) => el.children.length === 0 && new RegExp(`^${lead} \\d+/\\d+$`).test(el.textContent ?? ""))?.parentElement?.getBoundingClientRect();
           const la = tag("LA");
           const lr = tag("LR");
           if (!la || !lr) return null;
-          const gap = parseFloat(doc.defaultView.getComputedStyle(line).columnGap) || 0;
+          // A space between them, at its widest.
+          const gap = 0.5 * parseFloat(doc.defaultView.getComputedStyle(line).fontSize);
           return { fits: la.width + gap + lr.width <= line.getBoundingClientRect().width + 0.5, together: Math.abs(la.top - lr.top) < 1 };
         });
         assert.ok(pair, `${at}: the boss's row line shows LA and LR`);
@@ -2193,7 +2196,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           ["Ready", sub.getByRole("textbox", { name: "Trigger for the Ready action" })],
         ]);
         await sub.scrollIntoViewIfNeeded();
-        off.push(...alignmentLines(await measureAlignment(sub), `Skitter's sub-row with its options at ${at}`));
+        // Its options and its line, each by itself: one is a stack of rows and the other a line beside its dots.
+        off.push(...alignmentLines(await measureAlignment(sub.locator("[data-row-options]")), `Skitter's sub-row options at ${at}`));
+        off.push(...alignmentLines(await measureAlignment(sub.locator("[data-row-button]")), `Skitter's sub-row line at ${at}`));
         await subToggle.click();
       }
     } finally {
@@ -2301,18 +2306,21 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         const lair = await line.evaluate((button) => {
           const doc = button.ownerDocument;
           const desc = doc.getElementById(button.getAttribute("aria-describedby") ?? "")!;
-          // Each tag's words, and the line's other words and numbers, are spans with no element inside.
-          const leaves = [...desc.querySelectorAll("span")].filter((el) => el.children.length === 0 && el.getBoundingClientRect().width > 1);
+          // Each state's words and the line's numbers are spans with no element inside, and so are the dots between the words, which say nothing.
+          const leaves = [...desc.querySelectorAll("span:not([aria-hidden])")].filter((el) => el.children.length === 0 && el.getBoundingClientRect().width > 1);
           const tag = (text: string) => leaves.find((el) => el.textContent === text)!;
           const box = tag("Lair").getBoundingClientRect();
-          const others = [tag("LA 10/10"), tag("LR 9/10")].map((el) => el.getBoundingClientRect().width);
+          // Each with the dot after it, which goes where its word goes.
+          const wide = (el: ReturnType<typeof tag>) => el.parentElement!.getBoundingClientRect().width;
+          const others = [tag("LA 10/10"), tag("LR 9/10")].map(wide);
           const beside = leaves.filter((el) => {
             const b = el.getBoundingClientRect();
             const middle = (b.top + b.bottom) / 2;
             return el !== tag("Lair") && middle > box.top && middle < box.bottom;
           });
-          const gap = parseFloat(doc.defaultView!.getComputedStyle(tag("Lair").closest("[data-line-part]")!).columnGap) || 0;
-          return { alone: beside.length === 0, fits: others.some((width) => box.width + gap + width <= desc.getBoundingClientRect().width + 0.5) };
+          // A space between them, at its widest.
+          const gap = 0.5 * parseFloat(doc.defaultView!.getComputedStyle(desc).fontSize);
+          return { alone: beside.length === 0, fits: others.some((width) => wide(tag("Lair")) + gap + width <= desc.getBoundingClientRect().width + 0.5) };
         });
         if (lair.alone && lair.fits) off.push(`${at}: Lair alone on its line, though LA or LR fits beside it`);
         await shots.take(dm, `fu33-lair-row-${view.width}-${Math.round(view.scale * 100)}`);
@@ -2988,6 +2996,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       return rows && rows.all === count && rows.monsters.every((v) => v !== null) ? true : null;
     }, 20_000);
     assert.deepEqual(fightRows()!.party, [null, null], "the party's rows did not wait for their players");
+    await trackerFold(page, "Initiative values");
     await auto.getByRole("button", { name: /^Auto Initiative/ }).waitFor();
     assert.equal(await page.locator('[data-fight-starts] button[aria-busy="true"]').count(), 0, "a start still waits");
     assert.ok(sentOps(wire, "dice.roll") > rolls, "no roll went");
@@ -3043,7 +3052,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       // Everyone here: the warrior and the Lurker by their scores, the goblins and kobolds with none by a roll.
       await waitFor("no fight", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
       await openSideTab(page, "Initiative");
-      await page.getByRole("button", { name: /^Everyone here \(\d+\)$/ }).click();
+      const everyone = page.getByRole("button", { name: /^Everyone here \(\d+\)$/ });
+      await everyone.waitFor();
+      // The fight ended this moment by another hand, so what stands in its place takes no press yet.
+      await pressSettled();
+      await everyone.click();
       await waitFor("every monster's total", () => {
         const rows = fightRows();
         return rows && rows.monsters.length > 100 && rows.monsters.every((v) => v !== null) ? true : null;

@@ -787,9 +787,10 @@ export async function trackerFold(page: Page | Locator, title: "Add creatures" |
   const fold = page.getByRole("button", { name: new RegExp(`^${title}`) }).filter({ visible: true }).first();
   await fold.waitFor();
   if ((await fold.getAttribute("aria-expanded")) !== String(open)) {
-    // The rows over it may have come this moment, and a press in Initiative then does nothing (client/components/rowsInPlace.ts).
+    // The rows over it may have come this moment, and a press in Initiative then does nothing (client/components/rowsInPlace.ts). What it opens takes none that soon either.
     await sleep(PRESS_AGAIN_MS + 50);
     await fold.click();
+    await sleep(PRESS_AGAIN_MS + 50);
   }
   // It names what it holds only while that is there.
   const holds = open ? await waitFor(`${title} open`, () => fold.getAttribute("aria-controls")) : "";
