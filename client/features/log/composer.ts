@@ -208,7 +208,8 @@ export function ended(state: ComposerState, key: string): ComposerState {
  * quick second line goes where the first did. What had come back is an
  * answer again where it was one, and otherwise ends: the message takes over
  * its recipient, unless other words come up from under it, which keep their
- * own.
+ * own. One for that recipient already keeps its own readers: its pick may be
+ * the newer one.
  */
 export function sentFrom(state: ComposerState, key: string): ComposerState {
   const layer = state.over.find((l) => layerKey(l) === key);
@@ -216,7 +217,7 @@ export function sentFrom(state: ComposerState, key: string): ComposerState {
   const rest = ended(state, key);
   if (layer.answers && layer.to === memberKey(layer.answers.memberId)) return replying(rest, layer.answers.memberId, layer.answers.name);
   const next = topLayer(rest);
-  return next.kind === "message" && !hasWords(next) ? { ...rest, message: { ...next, to: layer.to, readers: layer.readers } } : rest;
+  return next.kind === "message" && !hasWords(next) && next.to !== layer.to ? { ...rest, message: { ...next, to: layer.to, readers: layer.readers } } : rest;
 }
 
 /** The names of those answered as the room has them now. One who left keeps the last. */

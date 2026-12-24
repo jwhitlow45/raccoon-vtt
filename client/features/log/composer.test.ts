@@ -332,6 +332,15 @@ describe("words the room did not take", () => {
     assert.deepEqual(topLayer(sentFrom(over, "returned:1")), { kind: "message", text: "To all", to: "all", readers: null });
   });
 
+  test("sent again, they never widen a newer pick of the same group", () => {
+    const one = { ...PEOPLE, jake: person("jake", "Jake", "player") };
+    const both = { id: 1, text: "Psst", to: "dm", readers: ["morgan", "jake"], answers: null, what: "your whisper to the DM", said: "Not sent." };
+    const picked = to(to(to(started("pat"), "dm"), "all"), "dm", one);
+    const state = sentFrom(putBack(back(picked, both, one), "returned:1"), "returned:1");
+    assert.equal(composerOp(write(state, "Jake cheats"), PEOPLE, "pat"), null, "Jake is a DM again, and nobody picked him since");
+    assert.deepEqual(composerOp(write(state, "Jake cheats"), one, "pat")?.op, { t: "log.whisper", to: ["morgan"], text: "Jake cheats" });
+  });
+
   test("an answer to one DM of two can still go to that one alone, and is an answer again after it", () => {
     const reply = back(replying(started("pat"), "morgan", "Morgan"), { id: 1, text: "He lies", to: "m:morgan", readers: ["morgan"], answers: { memberId: "morgan", name: "Morgan" }, what: "your reply to Morgan", said: "Not sent." });
     const top = topLayer(reply);

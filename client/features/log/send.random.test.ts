@@ -129,8 +129,10 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           drafts.delete(key);
           // Its recipient goes on for the next line, unless older words are there, which keep their own.
           const next = topLayer(composer());
-          if (next.kind === "message" && next.text.trim() === "") Object.assign(drafts.get("message")!, { to: draft!.to, meant, cleared: "" });
-          else if (next.kind === "message") seen.older++;
+          const message = drafts.get("message")!;
+          if (next.kind !== "message") break;
+          if (next.text.trim() !== "") seen.older++;
+          else if (message.to !== draft!.to) Object.assign(message, { to: draft!.to, meant, cleared: "" });
           break;
         }
         case "answer": {
