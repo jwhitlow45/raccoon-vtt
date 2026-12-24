@@ -1,4 +1,4 @@
-import type { Locator, Page } from "playwright-core";
+import type { Keyboard, Locator, Page } from "playwright-core";
 import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
 
 /**
@@ -7,9 +7,10 @@ import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * takes for the second half of a double tap and refuses
  * (client/lib/doubleTap.ts). So a locator's press near the one before, or
  * its Enter or Space soon after another, waits out the rest of the half
- * second. So does `page.keyboard.press`. Any other key between counts as
- * it does on the page: the Enter after a digit or Tab is meant, and goes at
- * once. A field that a script fills had no key.
+ * second. So do `page.keyboard.press` and the first `page.keyboard.down`
+ * of a key that is held. Any other key between counts as it does on the
+ * page: the Enter after a digit or Tab is meant, and goes at once. A field
+ * that a script fills had no key.
  *
  * That would hide a quick press the page should have taken, so a step on
  * what people press quickly, a stepper or a die, uses `pressFast` or
@@ -41,10 +42,13 @@ export async function pressFast(control: Locator, times: number): Promise<void> 
   }
 }
 
+/** A paced keyboard's own press. */
+const pressOf = new WeakMap<Keyboard, Keyboard["press"]>();
+
 /** Presses a key at once, however soon after the last press. */
 export async function pressKeyFast(page: Page, key: string): Promise<void> {
-  await page.keyboard.down(key);
-  await page.keyboard.up(key);
+  const { keyboard } = page;
+  await (pressOf.get(keyboard) ?? keyboard.press.bind(keyboard))(key);
 }
 
 type Spot = { x: number; y: number };
@@ -68,13 +72,24 @@ export async function pacePresses(page: Page): Promise<void> {
       };
     }
   }
-  const keyboard = page.keyboard;
-  if (!paced.has(keyboard)) {
-    paced.add(keyboard);
-    const press = keyboard.press.bind(keyboard);
+  const { keyboard } = page;
+  if (!pressOf.has(keyboard)) {
+    const [press, down, up] = [keyboard.press.bind(keyboard), keyboard.down.bind(keyboard), keyboard.up.bind(keyboard)];
+    pressOf.set(keyboard, press);
+    const held = new Set<string>();
     keyboard.press = async (key, options) => {
       await keyWaitsItsTurn(page, key);
       await press(key, options);
+    };
+    keyboard.down = async (key) => {
+      // Down again with no up between is the key's own repeat.
+      if (!held.has(key)) await keyWaitsItsTurn(page, key);
+      held.add(key);
+      await down(key);
+    };
+    keyboard.up = async (key) => {
+      held.delete(key);
+      await up(key);
     };
   }
   // In words, since the page has none of this file's names.

@@ -27,7 +27,6 @@ let steered = false;
 let pressedAt = Number.NEGATIVE_INFINITY;
 let pressedBefore = Number.NEGATIVE_INFINITY;
 
-
 /**
  * Whether a press counts however lately something moved: one by keys, on a
  * control that the person went to by keys, and a script's click, which is
