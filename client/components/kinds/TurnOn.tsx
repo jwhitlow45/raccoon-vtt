@@ -58,7 +58,7 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
         }}
         style={{ ...style, display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(3)}px`, width: "100%", textAlign: "start" }}
       >
-        <span data-lines="" style={{ flex: "1 1 min-content", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
+        <span data-lines="" style={{ flex: "1 1 min-content", minWidth: 0, display: "flex", flexDirection: "column", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
           <Words id={nameId} style={{ overflowWrap: "break-word" }}>
             {props.children}
           </Words>

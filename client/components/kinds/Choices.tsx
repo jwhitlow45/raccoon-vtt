@@ -198,7 +198,8 @@ export function Pill(props: Omit<OwnProps, "ref"> & { children: string; picked?:
   );
 }
 
-const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+/** What cuts a long name at its end cuts over and under it too, where a tight line is a pixel short of an accent or a tail. */
+const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: theme.leading.body };
 
 /** A group of pills, named by what they pick from. */
 export function PickAny(props: { label?: string; labelledBy?: string; describedBy?: string; children: ReactNode }) {
