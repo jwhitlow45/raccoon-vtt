@@ -1190,7 +1190,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     };
     assert.deepEqual(await barKey("Hide from players"), { keys: "H", tip: "Hide from players (H)" });
     assert.deepEqual(await barKey("Locked"), { keys: "L", tip: "Locked (L)" });
-    assert.deepEqual(await barKey("Delete"), { keys: "Delete Backspace", tip: "Delete (Delete, Backspace)" });
+    assert.deepEqual(await barKey("Delete…"), { keys: "Delete Backspace", tip: "Delete (Delete, Backspace)" });
     await shots.take(dm, "fl1-a-dm-token-card");
     await cycle.ops!.send({ t: "token.delete", tokenId });
     await tokenBar.waitFor({ state: "detached" });

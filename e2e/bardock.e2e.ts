@@ -1160,12 +1160,12 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.deepEqual({ x: dmSocket.state?.tokens[run.thorn.id]?.x, y: dmSocket.state?.tokens[run.thorn.id]?.y }, thornBefore, "the handle's keys moved the selected token");
     await shots.take(dm, "token-window-handle-keys");
 
-    // Reset removes both keys and brings the window home at its default size.
+    // Reset removes both keys and brings the window home at its default size: `home` stood in the bottom corner, and under its row the window is as tall, or fills the room to the foot.
     await barFrame(dm).getByRole("button", { name: "Reset window position and size", exact: true }).click();
     assert.equal(await storedSize(dm), null);
     assert.equal(await storedSpot(dm), null);
     r = await barRect(dm);
-    assert.ok(Math.abs(r.right - home.right) < 1 && Math.abs(r.left - home.left) < 1 && Math.abs(r.top - homeTop(await chrome(dm), 1)) < 1.5 && Math.abs(r.bottom - r.top - (home.bottom - home.top)) < 1, `Reset did not bring the window home at its size: ${JSON.stringify({ home, r })}`);
+    assert.ok(Math.abs(r.right - home.right) < 1 && Math.abs(r.left - home.left) < 1 && Math.abs(r.top - homeTop(await chrome(dm), 1)) < 1.5 && r.bottom <= home.bottom + 1 && (Math.abs(r.bottom - r.top - (home.bottom - home.top)) < 1 || home.bottom - r.bottom < 8), `Reset did not bring the window home at its size: ${JSON.stringify({ home, r })}`);
 
     // A touch tablet: no handle, no band, and a stored size neither applied nor shown as Reset.
     await setUp(player, { width: 820, height: 1180, scale: 1 }, null, '{"w":600,"h":200}');
