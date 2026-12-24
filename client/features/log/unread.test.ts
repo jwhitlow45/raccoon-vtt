@@ -26,6 +26,15 @@ describe("unread messages in Chat", () => {
     assert.deepEqual(newWhispersTo(log, null, "dm"), []);
   });
 
+  test("an edit is no news: its message was, and its row says that it changed", () => {
+    const edits: LogEntry[] = [
+      { id: "14:0", at, kind: "chat", from: "dm", text: "Welcome back", revises: "10:0" },
+      { id: "15:0", at, kind: "whisper", from: "dm", to: ["pia"], text: "You hear nothing.", revises: "12:1" },
+    ];
+    assert.equal(unreadCount([...log, ...edits], "13:0", "pia"), 0);
+    assert.deepEqual(newWhispersTo([...log, ...edits], "12:0", "pia").map((e) => e.id), ["12:1"]);
+  });
+
   test("the toast names the sender and shows the start of the message", () => {
     assert.equal(whisperToastText(log[3]!, members), "Dana whispers: You hear a noise behind the door.");
     const long = { ...log[3]!, text: "x".repeat(200) };

@@ -73,7 +73,7 @@ import { Notice, NOTICE_ROOM } from "../components/Notice.tsx";
 import { useJobWaiting, usePdfJobRoom } from "../features/handouts/pdf/live.ts";
 import { useKeepOwnNames } from "../features/log/ownNames.ts";
 import { useJournalUnread } from "../features/journal/store.ts";
-import { ChatHold } from "../features/log/composer.ts";
+import { ChatHold } from "../features/log/chatHold.ts";
 import { useLogUnread } from "../features/log/useLogUnread.ts";
 import { RollToasts } from "../features/dice/useRollToasts.ts";
 import { ClockChip, useClockChipText } from "../features/clock/ClockChip.tsx";

@@ -23,7 +23,8 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { PreviewContext } = await import("../dm/previewContext.ts");
 const { holdsPlace } = await import("../../state/types.ts");
 const { default: LogPanel } = await import("../../panels/LogPanel.tsx");
-const { ChatHold, chatComposerSlot } = await import("./composer.ts");
+const { ChatHold } = await import("./chatHold.ts");
+const { chatComposerSlot } = await import("./composer.ts");
 const { useLogUnread } = await import("./useLogUnread.ts");
 
 const person = (id: string, name: string, kind: Member["kind"]): Member => ({ ...member(id, kind), name });

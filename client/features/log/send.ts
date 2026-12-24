@@ -4,7 +4,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import type { DispatchOptions } from "../../state/store.ts";
 import type { OpRefusal, ToastAction } from "../../state/types.ts";
 import { CHAT_PANEL } from "../panels.ts";
-import { compose, composerOp, givenBack, sentFrom, sentTo, topLayer, whatOf, writtenBy, type ChatComposer, type ComposerLayer, type ReturnedLayer } from "./composer.ts";
+import { compose, composerOp, givenBack, sentFrom, sentTo, topLayer, whatOf, writtenBy, type ChatComposer, type ComposerLayer, type EditLayer, type ReturnedLayer } from "./composer.ts";
 
 /*
  * Send in Chat, and what became of it. The field empties at the press, and
@@ -50,7 +50,7 @@ function arrived(log: readonly LogEntry[], op: ReturnType<typeof composerOp> & o
 }
 
 /** Who the words are an answer to, once more when they had come back before. */
-function answers(layer: ComposerLayer): Sent["answers"] {
+function answers(layer: Exclude<ComposerLayer, EditLayer>): Sent["answers"] {
   if (layer.kind === "message") return null;
   return layer.kind === "reply" ? { memberId: layer.memberId, name: layer.name } : layer.answers;
 }
@@ -60,8 +60,8 @@ export function sendChat(host: SendHost, me: string): boolean {
   const { members, seq } = host.now();
   const composer = writtenBy(host.slot.getState().composer, me);
   const out = composerOp(composer, members, me);
-  if (!out) return false;
   const layer = topLayer(composer);
+  if (!out || layer.kind === "edit") return false;
   const sent: Sent = { id: ++lastId, text: out.op.text, to: sentTo(layer), readers: layer.kind === "reply" ? [layer.memberId] : layer.readers, answers: answers(layer), what: whatOf(layer, members, me) };
   const back = (said: string) => {
     // This page is another member's by now, who must not read them.

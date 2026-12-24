@@ -1,21 +1,18 @@
-import { useLayoutEffect, useMemo } from "react";
-import { createStore, useStore, type StoreApi } from "zustand";
+import { createStore, type StoreApi } from "zustand";
 import { ownEntry } from "#shared/records.ts";
 import type { Member } from "#shared/model.ts";
-import { useReloadHold } from "../../state/reloadHold.ts";
-import { scopeSlot, useScoped } from "../../state/scope.ts";
+import { scopeSlot } from "../../state/scope.ts";
 import type { ReloadHold } from "../../state/types.ts";
-import { useRoomView } from "../../state/view.ts";
 import { chatTargets, composerTarget, messageOp, personName, targetKey, type ChatTarget } from "./format.ts";
 
 /*
  * What this device is writing in Chat, as plain functions, so every order of
  * presses runs under node --test. It is kept in layers: a message to whoever
  * the "To" picker names, always at the bottom, and over it an answer for each
- * member whose whisper was answered, and whatever the room gave back. Each
- * has words and a recipient of its own, and only the top one is drawn, both
- * together. No words ever move from one to another, so what was written for
- * one person can't go to the table.
+ * member whose whisper was answered, new words for a message sent before,
+ * and whatever the room gave back. Each has words and a recipient of its
+ * own, and only the top one is drawn, both together. No words ever move from
+ * one to another, so what was written for one person can't go to the table.
  */
 
 type Members = Readonly<Record<string, Member | undefined>>;
@@ -54,22 +51,51 @@ export type ReturnedLayer = Draft & {
   readonly waits: boolean;
 };
 
-export type ComposerLayer = MessageLayer | ReplyLayer | ReturnedLayer;
+/** A message as the server wrote it, which an edit of it must still find: its id alone may name another line after a borrowed id or a room brought back. */
+export type SentMessage = { readonly id: string; readonly at: string; readonly kind: "chat" | "whisper"; readonly from: string; readonly to?: readonly string[] };
+
+/**
+ * New words for `message`, for the very people it went to (editSession.ts).
+ * `session` is this edit's own number, so a late answer finds no other. The
+ * field began with the words `began`. `sent` are the words of the last Save,
+ * and `said` is what came of it: nothing yet while it is "saving", and
+ * "unsure" where the connection lost the answer.
+ */
+export type EditLayer = {
+  readonly kind: "edit";
+  readonly session: number;
+  readonly message: SentMessage;
+  readonly began: string;
+  readonly text: string;
+  readonly state: "open" | "saving" | "unsure";
+  readonly sent: string | null;
+  readonly said: string | null;
+};
+
+export type ComposerLayer = MessageLayer | ReplyLayer | ReturnedLayer | EditLayer;
 
 export type ComposerState = {
   /** The member it was written as. A page that comes back as another one starts empty (writtenBy). */
   readonly writer: string | null;
   readonly message: MessageLayer;
   /** What stands over the message, the last on top. One that waits is under all of it, wherever it is in here. */
-  readonly over: readonly (ReplyLayer | ReturnedLayer)[];
+  readonly over: readonly (ReplyLayer | ReturnedLayer | EditLayer)[];
 };
 
 export const EMPTY_COMPOSER: ComposerState = { writer: null, message: { kind: "message", text: "", to: "all", readers: null }, over: [] };
 
 /** A layer's own name, which its field carries too: each is a field of its own, so the browser's undo never brings one's words into another. */
 export function layerKey(layer: ComposerLayer): string {
-  if (layer.kind === "message") return "message";
-  return layer.kind === "reply" ? `reply:${layer.memberId}` : `returned:${layer.id}`;
+  switch (layer.kind) {
+    case "message":
+      return "message";
+    case "reply":
+      return `reply:${layer.memberId}`;
+    case "returned":
+      return `returned:${layer.id}`;
+    case "edit":
+      return `edit:${layer.session}`;
+  }
 }
 
 const waits = (layer: ComposerLayer): layer is ReturnedLayer => layer.kind === "returned" && layer.waits;
@@ -86,8 +112,9 @@ export function waiting(state: ComposerState): readonly ReturnedLayer[] {
 
 const memberKey = (memberId: string) => targetKey({ kind: "member", memberId });
 
-/** Who gets a layer's words, by the picker's key. */
+/** Who gets a layer's words, by the picker's key. An edit's are its message's own, whoever they were, so it has a key that is nobody's pick. */
 export function sentTo(layer: ComposerLayer): string {
+  if (layer.kind === "edit") return layerKey(layer);
   return layer.kind === "reply" ? memberKey(layer.memberId) : layer.to;
 }
 
@@ -130,7 +157,7 @@ function handed<T extends Draft>(draft: T, to: string, readers: Draft["readers"]
  */
 export function choices(layer: ComposerLayer, members: Record<string, Member | undefined>, me: string): ReturnType<typeof chatTargets> {
   const targets = chatTargets(members, me);
-  if (layer.kind === "reply") return targets;
+  if (layer.kind === "reply" || layer.kind === "edit") return targets;
   const kept = [
     ...(layer.to.startsWith("m:") ? [layer.to.slice(2)] : []),
     ...(layer.kind === "returned" && layer.answers ? [layer.answers.memberId] : []),
@@ -140,8 +167,9 @@ export function choices(layer: ComposerLayer, members: Record<string, Member | u
   return [...targets, ...missing.map((memberId) => ({ target: { kind: "member" as const, memberId }, label: `${personName(members, memberId, true)} (whisper)` }))];
 }
 
-/** Everybody a layer may reach without a new pick, or null for everyone. */
+/** Everybody a layer may reach without a new pick, or null for everyone. An edit's are its message's own, and nobody else's words are for those. */
 function readersOf(layer: ComposerLayer): Draft["readers"] {
+  if (layer.kind === "edit") return [];
   return layer.kind === "reply" ? [layer.memberId] : layer.readers;
 }
 
@@ -150,10 +178,11 @@ function readersOf(layer: ComposerLayer): Draft["readers"] {
  * so what is typed without a look goes there: only where everybody `next`
  * may reach was among those `from` was for. Who "To" names at this moment
  * is not enough, since somebody `next` was picked for can be a DM again a
- * moment later.
+ * moment later. Never from or to an edit, which goes back to its message
+ * instead.
  */
 export function goesOn(from: ComposerLayer, next: ComposerLayer, members: Members, me: string): boolean {
-  if (next.kind !== "reply" && widened(next, members, me)) return false;
+  if (from.kind === "edit" || next.kind === "edit" || (next.kind !== "reply" && widened(next, members, me))) return false;
   return among(readersOf(next), readersOf(from));
 }
 
@@ -181,10 +210,10 @@ function hasWords(layer: ComposerLayer): boolean {
   return layer.text.trim() !== "";
 }
 
-/** `text` typed in the field of the layer `key`. */
+/** `text` typed in the field of the layer `key`. An edit on its way takes none, so what stands in its field is what was sent. */
 export function typed(state: ComposerState, key: string, text: string): ComposerState {
   if (key === layerKey(state.message)) return { ...state, message: { ...state.message, text } };
-  return { ...state, over: state.over.map((layer) => (layerKey(layer) === key ? { ...layer, text } : layer)) };
+  return { ...state, over: state.over.map((layer) => (layerKey(layer) === key && !(layer.kind === "edit" && layer.state === "saving") ? { ...layer, text } : layer)) };
 }
 
 /** Another pick of who gets the layer `key`, which has a picker of its own unless it is an answer. */
@@ -194,10 +223,15 @@ export function addressed(state: ComposerState, key: string, to: string, members
   return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? handed(layer, to, readers, true) : layer)) };
 }
 
-/** `layer` on top of all. One it covers goes if it is empty, so that what was written before that is what comes back once this one ends. */
-function raised(state: ComposerState, layer: ReplyLayer | ReturnedLayer): ComposerState {
+/**
+ * `layer` on top of all. One it covers goes if it is empty, so that what was
+ * written before that is what comes back once this one ends. An edit takes
+ * nothing away and is never taken away: it is over in a moment, and the next
+ * line then still goes to whoever was being answered.
+ */
+export function raised(state: ComposerState, layer: ReplyLayer | ReturnedLayer | EditLayer): ComposerState {
   const covered = topLayer(state);
-  const gone = covered.kind !== "message" && !hasWords(covered) ? layerKey(covered) : null;
+  const gone = layer.kind !== "edit" && (covered.kind === "reply" || covered.kind === "returned") && !hasWords(covered) ? layerKey(covered) : null;
   return { ...state, over: [...state.over.filter((l) => layerKey(l) !== gone && layerKey(l) !== layerKey(layer)), layer] };
 }
 
@@ -259,11 +293,11 @@ export function renamed(state: ComposerState, members: Members): ComposerState {
   return over.every((layer, i) => layer === state.over[i]) ? state : { ...state, over };
 }
 
-/** What Send makes of the layer on top, with its key, or null where it has no words or nobody can get them. */
+/** What Send makes of the layer on top, with its key, or null where it has no words or nobody can get them. An edit has Save instead (editSession.ts). */
 export function composerOp(state: ComposerState, members: Members, me: string): { key: string; op: NonNullable<ReturnType<typeof messageOp>> } | null {
   const layer = topLayer(state);
   const text = layer.text.trim();
-  if (text === "") return null;
+  if (text === "" || layer.kind === "edit") return null;
   if (layer.kind === "reply") {
     const op = messageOp({ kind: "member", memberId: layer.memberId }, text, members, me);
     return op && { key: layerKey(layer), op };
@@ -287,14 +321,15 @@ export function replyLine(layer: ReplyLayer, members: Members): { gone: boolean;
 
 /** What comes back once the layer on top ends, by who it is for: the nearest one under it that has words, or null with none. */
 export function setAside(state: ComposerState, members: Members, me: string): string | null {
-  const under = [state.message, ...state.over.filter((layer) => !waits(layer))].slice(0, -1).findLast(hasWords);
+  const under = [state.message, ...state.over.filter((layer) => !waits(layer))].slice(0, -1).findLast((layer) => layer.kind === "edit" || hasWords(layer));
   if (!under) return null;
+  if (under.kind === "edit") return "Your edit is set aside.";
   if (under.kind === "reply") return `Your reply to ${replyName(under, members)} is set aside.`;
   return `Your message to ${recipientName(under, members, me)} is set aside.`;
 }
 
 /** What a layer's words are, as a sentence names them once they are out of the field: "your whisper to Lee". */
-export function whatOf(layer: ComposerLayer, members: Members, me: string): string {
+export function whatOf(layer: Exclude<ComposerLayer, EditLayer>, members: Members, me: string): string {
   if (layer.kind === "reply") return `your reply to ${replyName(layer, members)}`;
   return `your ${layer.to === "all" ? "message" : "whisper"} to ${recipientName(layer, members, me)}`;
 }
@@ -308,9 +343,10 @@ function recipientName(layer: MessageLayer | ReturnedLayer, members: Members, me
   return known?.kind === "dm" || to === "dm" ? "the DM" : "someone who left";
 }
 
-/** What of it a reload would lose: words not sent or given back, or an answer still open, whose next line would go to everyone after it. */
-export function unsent(state: ComposerState): "words" | "reply" | null {
-  if ([state.message, ...state.over].some(hasWords)) return "words";
+/** What of it a reload would lose: words not sent or given back, an edit begun, or an answer still open, whose next line would go to everyone after it. */
+export function unsent(state: ComposerState): "words" | "edit" | "reply" | null {
+  if ([state.message, ...state.over].some((layer) => layer.kind !== "edit" && hasWords(layer))) return "words";
+  if (state.over.some((layer) => layer.kind === "edit")) return "edit";
   return state.over.some((layer) => layer.kind === "reply") ? "reply" : null;
 }
 
@@ -320,6 +356,8 @@ export type ChatComposer = {
   readonly focusNext: boolean;
   /** Whether Chat is on screen, so what is said of it can be read there. */
   readonly shown: boolean;
+  /** The message whose edit has just ended on screen, for Chat to put focus on, and whether by a Save that was taken. */
+  readonly endedEdit: { readonly id: string; readonly saved: boolean } | null;
 };
 
 /**
@@ -328,7 +366,7 @@ export type ChatComposer = {
  * changes nothing in it. Only Send, End reply, Discard, or leaving or
  * reloading the room takes words out, and none are stored on the device.
  */
-export const chatComposerSlot = scopeSlot<StoreApi<ChatComposer>>(() => createStore(() => ({ composer: EMPTY_COMPOSER, focusNext: false, shown: false })));
+export const chatComposerSlot = scopeSlot<StoreApi<ChatComposer>>(() => createStore(() => ({ composer: EMPTY_COMPOSER, focusNext: false, shown: false, endedEdit: null })));
 
 /** Changes what `me` is writing, and with `focus` puts focus in its field once that shows. */
 export function compose(slot: StoreApi<ChatComposer>, me: string, change: (state: ComposerState) => ComposerState, focus = false): void {
@@ -338,20 +376,6 @@ export function compose(slot: StoreApi<ChatComposer>, me: string, change: (state
 /** What the notice of a waiting update says of it (state/types.ts ReloadHeld). */
 export const COMPOSER_WAITS = {
   words: { until: "send or clear your message in Chat", chat: true },
+  edit: { until: "save or cancel your edit in Chat", chat: true },
   reply: { until: "end your reply in Chat", chat: true },
 } as const satisfies Record<string, ReloadHold>;
-
-/** Beside the room's page, so it goes on with Chat closed: it lets go of another member's words, keeps the names of those answered, and holds the page's own reload for what it would lose. */
-export function ChatHold(): null {
-  const slot = useScoped(chatComposerSlot);
-  const me = useRoomView((s) => s.you?.memberId ?? null);
-  const members = useRoomView((s) => s.view?.members);
-  const composer = useStore(slot, (s) => s.composer);
-  useLayoutEffect(() => {
-    if (me !== null && composer !== EMPTY_COMPOSER && composer.writer !== me) slot.setState({ composer: EMPTY_COMPOSER, focusNext: false });
-    else if (members && renamed(composer, members) !== composer) slot.setState({ composer: renamed(composer, members) });
-  }, [slot, me, members, composer]);
-  const waits = useMemo(() => unsent(composer), [composer]);
-  useReloadHold(waits !== null, COMPOSER_WAITS[waits ?? "words"]);
-  return null;
-}

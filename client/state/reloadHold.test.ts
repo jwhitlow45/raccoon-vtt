@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { LogEntry } from "#shared/model.ts";
 import type { ReactNode } from "react";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
 import type { ReloadHeld } from "./types.ts";
@@ -58,7 +59,9 @@ const { answerKey, draftKey } = await import("../features/rolls/logic.ts");
 const { EMPTY_PC_STATS } = await import("#shared/rules/pcStats.ts");
 const { character } = await import("#shared/testutil.ts");
 const { setModuleShown } = await import("../features/modules/store.ts");
-const { ChatHold, chatComposerSlot, COMPOSER_WAITS, replying, typed, writtenBy, EMPTY_COMPOSER } = await import("../features/log/composer.ts");
+const { ChatHold } = await import("../features/log/chatHold.ts");
+const { chatComposerSlot, COMPOSER_WAITS, replying, typed, writtenBy, EMPTY_COMPOSER } = await import("../features/log/composer.ts");
+const { editing } = await import("../features/log/editSession.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
 const { RoomProvider } = await import("./view.ts");
@@ -176,12 +179,13 @@ function keeping<S extends Store>(slot: { create(): S }, state: object) {
 const kept = { typed: { name: "Thorn" }, start: '{"name":""}' };
 const untouched = { typed: { name: "" }, start: '{"name":""}' };
 
-/** A room whose DM has something in Chat: words not sent, or an answer open and empty. */
-function writing(what: "words" | "reply") {
+/** A room whose DM has something in Chat: words not sent, an edit open, or an answer open and empty. */
+function writing(what: "words" | "edit" | "reply") {
   const scope = new RoomScope();
   const store = scope.get(chatComposerSlot);
   const mine = writtenBy(EMPTY_COMPOSER, "m1");
-  store.setState({ composer: what === "words" ? typed(mine, "message", "The bridge") : replying(mine, "p1", "Morgan") });
+  const sent: LogEntry = { id: "1:0", at: "2026-12-22T20:28:00.000Z", kind: "chat", from: "m1", text: "The bridge" };
+  store.setState({ composer: { words: typed(mine, "message", "The bridge"), edit: editing(mine, sent, [sent]), reply: replying(mine, "p1", "Morgan") }[what] });
   store.getInitialState = store.getState;
   return scope;
 }
@@ -205,6 +209,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "New character with its panel shut (CharacterFormHold)", what: { until: "create or cancel your new character" }, Form: () => createElement(CharacterFormHold), scope: keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept } }) },
     { kind: "a playlist's draft with the Sound panel shut (PlaylistHold)", what: { until: "create or cancel your playlist" }, Form: () => createElement(PlaylistHold), scope: keeping(makerSlot, { draft: newDraft("", "a"), opener: null }) },
     { kind: "words not sent in Chat (ChatHold)", what: COMPOSER_WAITS.words, Form: () => createElement(ChatHold), scope: writing("words") },
+    { kind: "an edit left open in Chat (ChatHold)", what: COMPOSER_WAITS.edit, Form: () => createElement(ChatHold), scope: writing("edit") },
     { kind: "a reply left open in Chat, which the next line would otherwise not go to (ChatHold)", what: COMPOSER_WAITS.reply, Form: () => createElement(ChatHold), scope: writing("reply") },
   ];
   for (const { kind, what, Form, scope } of kinds) {

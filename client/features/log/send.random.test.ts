@@ -254,7 +254,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
         }
       }
       const { message, over } = composer();
-      for (const layer of [message, ...over]) if (layer.kind !== "reply") assert.equal(layer.to, drafts.get(layerKey(layer))!.to, `${at}: no pick but the writer's own changes who ${layerKey(layer)} is for`);
+      for (const layer of [message, ...over]) if (layer.kind === "message" || layer.kind === "returned") assert.equal(layer.to, drafts.get(layerKey(layer))!.to, `${at}: no pick but the writer's own changes who ${layerKey(layer)} is for`);
       const there = new Set([...state.log.map((e) => e.text), ...onTheWay.map(({ op }) => (op as { text: string }).text), message.text, ...over.map((l) => l.text)].join(" ").split(" "));
       for (const w of words) assert.ok(there.has(w), `${at}: ${w} is in the room, on its way or in Chat`);
     }

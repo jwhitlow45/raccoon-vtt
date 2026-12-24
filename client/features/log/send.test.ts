@@ -1,90 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { LogEntry, Member, RoomState } from "#shared/model.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
-import { member, room } from "#shared/testutil.ts";
-import { LocalServer } from "../../dev/localServer.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { createRoomStore } from "../../state/store.ts";
-import { applyTestHistory, FakeClock, FakeOutbox } from "../../state/testing.ts";
-import type { ToastAction } from "../../state/types.ts";
-import { addressed, chatComposerSlot, compose, layerKey, replying, topLayer, typed, waiting, type ComposerState } from "./composer.ts";
-import { refusedText, sendChat, type SendHost } from "./send.ts";
+import { chatComposerSlot, compose, replying, topLayer, typed } from "./composer.ts";
+import { refusedText, sendChat } from "./send.ts";
+import { pats, person } from "./testing.ts";
 
 /*
  * Send against the real store and the room's own rules, with the answer
  * held back as a slow or missing connection holds it.
  */
-
-const person = (id: string, name: string, kind: Member["kind"]): Member => ({ ...member(id, kind), name });
-
-function pats() {
-  const state: RoomState = room({ members: { morgan: person("morgan", "Morgan", "dm"), jake: person("jake", "Jake", "dm"), pat: person("pat", "Pat", "player"), lee: person("lee", "Lee", "player") } });
-  const server = new LocalServer(state, { memberId: "pat", role: "player" });
-  const clock = new FakeClock();
-  const outbox = new FakeOutbox();
-  const store = createRoomStore({ roomId: "R1", you: { memberId: "pat", role: "player" }, clock, random: () => 0.5, clientId: "c1" });
-  store.setOutbox(outbox);
-  const connect = () => {
-    store.suspend();
-    const hello = store.prepareHello();
-    store.setConnection("open");
-    store.applySnapshot(server.hello({ resumeFrom: hello.resumeFrom }));
-    applyTestHistory(store, hello.resumeFrom - 1);
-  };
-  connect();
-  outbox.sent = [];
-  /** The ops sent since the last call. */
-  const wire = () => {
-    const ops = outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : []));
-    outbox.sent = [];
-    return ops;
-  };
-  const scope = new RoomScope();
-  const slot = scope.get(chatComposerSlot);
-  const toasts: { text: string; action: ToastAction }[] = [];
-  let me = "pat";
-  const opened: string[] = [];
-  const host: SendHost = {
-    slot,
-    now: () => {
-      const s = store.store.getState();
-      return { me, members: s.view!.members, log: s.confirmed!.log as LogEntry[], seq: s.seq };
-    },
-    dispatch: (op, opts) => store.dispatch(op, opts),
-    notify: (text, action) => void toasts.push({ text, action }),
-    openChat: (id) => void opened.push(id),
-  };
-  const change = (f: (s: ComposerState) => ComposerState) => compose(slot, "pat", f);
-  return {
-    server,
-    toasts,
-    opened,
-    store,
-    show: (shown: boolean) => slot.setState({ shown }),
-    change,
-    type: (text: string) => change((s) => typed(s, layerKey(topLayer(s)), text)),
-    to: (key: string) => change((s) => addressed(s, layerKey(topLayer(s)), key, store.store.getState().view!.members)),
-    send: () => sendChat(host, "pat"),
-    top: () => topLayer(slot.getState().composer),
-    waiting: () => waiting(slot.getState().composer).map((l) => l.text),
-    leaves(id: string) {
-      const { [id]: _gone, ...members } = server.state.members;
-      server.state = { ...server.state, members };
-    },
-    /** What was sent reaches the room, and its answer comes back. */
-    arrive() {
-      for (const msg of server.batch(wire())) if (msg.t === "ev") store.applyEv(msg);
-    },
-    /** It reaches the room, and the connection drops before the answer. */
-    arriveUnanswered: () => void server.batch(wire()),
-    /** It reaches the room, which has some other reason not to take it. */
-    refuses: (message: string) => store.applyEv({ t: "ev", seq: store.store.getState().seq, changes: [], rejects: wire().map(({ n }) => ({ n, code: "quota", message })) }),
-    connect,
-    later: (ms: number) => clock.advance(ms),
-    becomes: (id: string) => (me = id),
-  };
-}
 
 describe("a message the room refuses", () => {
   test("because whoever it was for has left comes back under them, says so, and is not sent again by itself", () => {
@@ -112,8 +37,8 @@ describe("a message the room refuses", () => {
     p.leaves("lee");
     p.arrive();
     assert.deepEqual([p.top().text, p.waiting()], ["Good evening", ["Take the ring"]]);
-    assert.deepEqual(p.toasts.map((t) => [t.text, t.action.name]), [["Your whisper to Lee was not sent. They left the room. The words are back in Chat.", "Show your whisper to Lee"]]);
-    p.toasts[0]!.action.run();
+    assert.deepEqual(p.toasts.map((t) => [t.text, t.action?.name]), [["Your whisper to Lee was not sent. They left the room. The words are back in Chat.", "Show your whisper to Lee"]]);
+    p.toasts[0]!.action!.run();
     assert.deepEqual(p.opened, ["log"]);
   });
 

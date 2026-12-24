@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createStore } from "zustand";
-import type { Member, RoomState, Viewer } from "#shared/model.ts";
+import type { LogEntry, Member, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { apply, member, room } from "#shared/testutil.ts";
 import { addressed as addressedIn, choices, compose, composerOp, EMPTY_COMPOSER, ended, givenBack, goesOn, layerKey, putBack as putBackIn, receiver, renamed, replying, replyLine, returnedLine, sentFrom, setAside, topLayer, typed, unsent, waiting, whatOf, writtenBy, type ChatComposer, type ComposerState } from "./composer.ts";
+import { editing } from "./editSession.ts";
 import { whisperHeading } from "./format.ts";
 
 /*
@@ -165,13 +166,13 @@ describe("what is written belongs to the member who wrote it", () => {
     const draft = replying(addressed(write(started("pat"), "Only between us"), "message", "m:lee"), "morgan", "Morgan");
     assert.equal(writtenBy(draft, "pat"), draft);
     assert.deepEqual(writtenBy(draft, "thistle"), { ...EMPTY_COMPOSER, writer: "thistle" });
-    const slot = createStore<ChatComposer>(() => ({ composer: draft, focusNext: false, shown: false }));
+    const slot = createStore<ChatComposer>(() => ({ composer: draft, focusNext: false, shown: false, endedEdit: null }));
     compose(slot, "thistle", (s) => typed(s, "message", "Hi"));
     assert.deepEqual(slot.getState().composer, { writer: "thistle", message: { kind: "message", text: "Hi", to: "all", readers: null }, over: [] });
   });
 
   test("focus asked for stays asked for until the field takes it", () => {
-    const slot = createStore<ChatComposer>(() => ({ composer: EMPTY_COMPOSER, focusNext: false, shown: false }));
+    const slot = createStore<ChatComposer>(() => ({ composer: EMPTY_COMPOSER, focusNext: false, shown: false, endedEdit: null }));
     compose(slot, "pat", (s) => replying(s, "morgan", "Morgan"), true);
     compose(slot, "pat", (s) => typed(s, "reply:morgan", "H"));
     assert.equal(slot.getState().focusNext, true);
@@ -201,7 +202,7 @@ describe("a whisper goes to nobody it was not written for", () => {
       const next = sentFrom(typed(draft, key, "Hello"), key);
       for (const field of [emptied, next]) {
         const top = topLayer(field);
-        assert.ok(top.kind !== "reply" && top.text === "");
+        assert.ok(top.kind !== "reply" && top.kind !== "edit" && top.text === "");
         assert.deepEqual(receiver(top, more, "pat"), { gone: true, label: "Pick who gets it", why: "The next whisper would reach a new DM." }, "said before anything is typed");
         assert.equal(op(write(field, "Lee cheats"), more), null);
         assert.ok(op(write(field, "Lee cheats"), PEOPLE), "for the same people they go");
@@ -217,7 +218,7 @@ describe("a whisper goes to nobody it was not written for", () => {
       for (const members of [more, swapped]) {
         assert.equal(op(draft, members), null);
         const top = topLayer(draft);
-        assert.ok(top.kind !== "reply");
+        assert.ok(top.kind === "message" || top.kind === "returned");
         assert.deepEqual(receiver(top, members, "pat"), { gone: true, label: "Pick who gets it", why: "It would reach a new DM now." });
         if (top.kind === "returned") assert.equal(returnedLine(top, members, "pat"), "Not sent. It would reach a new DM now. Pick who to send it to.");
         const again = addressed(draft, layerKey(top), "dm", members);
@@ -399,6 +400,49 @@ describe("words the room did not take", () => {
 
   test("a reload loses nothing in an emptied field of theirs", () => {
     assert.equal(unsent(typed(back(to(started("pat"), "m:lee"), lost()), "returned:1", "")), null);
+  });
+});
+
+describe("an edit among what else is being written", () => {
+  const sent: LogEntry = { id: "5:0", at: "2026-12-22T20:28:00.000Z", kind: "whisper", from: "pat", to: ["morgan"], text: "He is" };
+  const edit = (state: ComposerState) => editing(state, sent, [sent]);
+
+  test("keeps the reply under it, empty or not, so the next line never goes to everyone", () => {
+    for (const reply of [replying(started("pat"), "morgan", "Morgan"), write(replying(started("pat"), "morgan", "Morgan"), "And")]) {
+      const during = edit(reply);
+      assert.equal(topLayer(during).kind, "edit");
+      assert.equal(topLayer(ended(during, layerKey(topLayer(during)))), topLayer(reply));
+    }
+  });
+
+  test("covers a message with its recipient, and stays under a reply until that ends", () => {
+    const draft = addressed(write(started("pat"), "Your sister"), "message", "m:lee");
+    const during = write(edit(draft), "He isn't");
+    assert.equal(setAside(during, PEOPLE, "pat"), "Your message to Lee is set aside.");
+    const over = replying(during, "thistle", "Thistle");
+    assert.equal(topLayer(over).text, "");
+    assert.equal(setAside(over, PEOPLE, "pat"), "Your edit is set aside.");
+    const after = send(table(), write(over, "Yes"), "pat");
+    assert.deepEqual(holders(after.room, "Yes"), ["pat", "thistle"]);
+    const back = ended(after.composer, "reply:thistle");
+    assert.equal(topLayer(back).text, "He isn't");
+    assert.deepEqual(topLayer(ended(back, layerKey(topLayer(back)))), { kind: "message", text: "Your sister", to: "m:lee", readers: ["lee"] });
+  });
+
+  test("has nothing to Send, and nothing that comes back covers it, without words too", () => {
+    const words = { id: 1, text: "Psst", to: "m:morgan", readers: ["morgan"], answers: null, what: "your reply to Morgan", said: "Not sent." };
+    for (const text of ["He isn't", ""]) {
+      const during = write(edit(started("pat")), text);
+      assert.equal(composerOp(during, PEOPLE, "pat"), null);
+      const after = givenBack(during, words, PEOPLE);
+      assert.equal(topLayer(after), topLayer(during));
+      assert.deepEqual(waiting(after).map((l) => l.text), ["Psst"]);
+    }
+  });
+
+  test("holds a reload, without words too", () => {
+    assert.equal(unsent(write(edit(started("pat")), "")), "edit");
+    assert.equal(unsent(edit(write(started("pat"), "Hi"))), "words");
   });
 });
 
