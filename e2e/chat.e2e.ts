@@ -468,17 +468,17 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
       const el = (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null; tagName: string; textContent: string | null } | null } }).document.activeElement;
       return el === null || el.tagName === "BODY" ? null : `${el.getAttribute("role") ?? el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? el.textContent}`;
     });
-    for (const [narrow, wide] of [
-      [{ width: 880, height: 900 }, { width: 920, height: 900 }],
-      [{ width: 412, height: 915 }, { width: 915, height: 412 }],
-    ] as const) {
+    const phone = [{ width: 412, height: 915 }, { width: 915, height: 412 }] as const;
+    // The first time a page is that wide it works out whether its side panel starts hidden, as a short one's does.
+    for (const [narrow, wide, first] of [[...phone, true], [{ width: 880, height: 900 }, { width: 920, height: 900 }, false], [...phone, false], [...phone, true]] as const) {
       await page.setViewportSize(narrow);
+      if (first) await reload(pat);
       await chatButton(page).focus();
       assert.equal(await focused(chatButton(page)), true);
       await page.setViewportSize(wide);
       await waitFor("the button gone", async () => ((await chatButton(page).count()) === 0 ? true : null));
       const got = await waitFor(`focus kept at ${wide.width} x ${wide.height}`, held).catch(() => null);
-      assert.match(got ?? "the page", /^(tab |button Panels)/, `at ${wide.width} x ${wide.height}`);
+      assert.match(got ?? "the page", first ? /^button Panels/ : /^(tab |button Panels)/, `at ${wide.width} x ${wide.height}${first ? ", for the first time" : ""}`);
     }
     await page.setViewportSize({ width: 412, height: 915 });
   });

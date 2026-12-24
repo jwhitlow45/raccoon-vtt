@@ -2894,8 +2894,11 @@ function Toolbar(props: {
   }
   useLayoutEffect(() => {
     if (!chatHadFocus.current) return;
+    // The first time a page is wide its side panel may start hidden, and Panels then comes with the render after this one. Until something has the focus, it is still Panels' to take.
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (panelsRef.current === null && lost) return;
     chatHadFocus.current = false;
-    panelsRef.current?.focus({ preventScroll: true });
+    if (lost) panelsRef.current?.focus({ preventScroll: true });
   });
   const showItems = (parts: readonly HiddenPart[]): MenuItem[] =>
     parts.map((p) => {
