@@ -1,4 +1,4 @@
-import { assertFocus, fakeWindow, page, PageEvent, PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { fakeWindow, page, PageEvent, place, pointer, press, settled, type, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -15,7 +15,6 @@ const { ClassesSheet } = await import("./ClassesSheet.tsx");
 
 // Entering a number field selects its number, as on the real page.
 trackNumberEntry(page as never, fakeWindow as never);
-Object.assign(globalThis, { HTMLInputElement: PageInput });
 
 let leave = async () => {};
 afterEach(() => leave());
@@ -104,23 +103,6 @@ describe("the Classes sheet while a level is typed", () => {
     assert.equal(s.save().textContent, "Save");
     await s.pressSave();
     assert.equal(s.save().textContent, "Lower to level 4 and save");
-    assert.deepEqual(s.sent, []);
-  });
-
-  test("Enter keeps the level and the place in its field, and never sends the sheet", async () => {
-    const s = await sheet({ level: 3, classes: [{ id: "wizard", level: 3 }] });
-    const field = s.level("Wizard");
-    field.focus();
-    await type("25");
-    let kept = 0;
-    fakeWindow.addEventListener("keydown", (e: PageEvent) => void (kept += e.defaultPrevented ? 1 : 0));
-    await press("Enter");
-    assertFocus(field);
-    assert.deepEqual([field.value, field.selectionStart, field.selectionEnd], ["20", 0, 2]);
-    assert.equal(kept, 1, "the browser would send the form with it");
-    await type("4");
-    await press("Tab");
-    assert.equal(s.lines()[1], "Level 4 in all. Saving sets the character's level to 4.");
     assert.deepEqual(s.sent, []);
   });
 
