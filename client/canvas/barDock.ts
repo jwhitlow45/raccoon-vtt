@@ -204,6 +204,22 @@ export function hangBox(hang: Hang, height: number): Box {
   return { left: hang.left, width: hang.width, top: hang.anchor === "top" ? hang.at : hang.at - h, height: h };
 }
 
+/** The height a row of the bar's buttons adds with its gap, in layout px: a 44 px touch target and 8. */
+const ROW_ADDS = 52;
+
+/**
+ * Whether a row that comes with a press on the elevation stepper goes over
+ * the stepper. A bar that hangs by its bottom edge grows upward, so a row
+ * that came under the stepper would push it out from under the pointer, and
+ * the next press would land on the row. A bar already as tall as its room
+ * draws from its top, as one that hangs by its top edge does, and there a row
+ * under the stepper moves nothing. With room for part of a row, the side that
+ * moves the stepper less wins.
+ */
+export function rowsGoOver(hang: Pick<Hang, "anchor" | "room">, mode: BarMode, height: number): boolean {
+  return mode !== "span" && hang.anchor === "bottom" && hang.room - height > ROW_ADDS / 2;
+}
+
 /** The compact overlay's least height: its border, its 52 px header and its border, so its Close shows whole. */
 export const COMPACT_LEAST = 54;
 

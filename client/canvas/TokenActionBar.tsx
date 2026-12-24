@@ -36,9 +36,9 @@ import { playersSee, turnStatus, type CreatureOf } from "../features/encounter/l
 import { EndTurnPill } from "../features/encounter/parts.tsx";
 import { tokenAccess } from "../features/tokens/access.ts";
 import { AltImagesRow } from "../features/tokens/AltImages.tsx";
-import { DoorButton } from "../features/doors/DoorButton.tsx";
+import { DoorButton, useDoorInReach } from "../features/doors/DoorButton.tsx";
 import { ClimbButton, ClimbNote, useClimbOffer } from "../features/floors/ClimbButton.tsx";
-import { GroundNotice } from "../features/movement/GroundNotice.tsx";
+import { GroundNotice, useBelowGround } from "../features/movement/GroundNotice.tsx";
 import { LightChip } from "../features/vision/LightChip.tsx";
 import { AttachButton } from "../features/attach/AttachButton.tsx";
 import { DetachButton, DetachNote, GroupLine, useAttachSlots, useDetach } from "../features/attach/BarParts.tsx";
@@ -131,6 +131,7 @@ import {
   resizeLimits,
   REST_HEIGHT,
   REST_TIGHT,
+  rowsGoOver,
   sizeWords,
   spanToastSlot,
   spotWords,
@@ -197,6 +198,19 @@ function ButtonRow(props: { row: "passing" | "play" | "less"; children: ReactNod
   );
 }
 
+/**
+ * Whether a row that comes with a step of the elevation stands over the
+ * stepper. Settled as the row comes and held while it `stands`, since the
+ * room it takes, or a drawer opened later, would else move it to the other
+ * side and the stepper with it.
+ */
+export function useStandsOver(stands: boolean, coming: FrameControls["comingRows"]): boolean {
+  const settled = useRef<FrameControls["comingRows"] | null>(null);
+  if (!stands) settled.current = null;
+  else if (!settled.current?.measured) settled.current = coming;
+  return settled.current?.over === true;
+}
+
 type Drawer = "conditions" | "uses" | "floor" | null;
 
 /**
@@ -221,7 +235,9 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  * summary they expand, elevation, other images, the Conditions drawer,
  * and the buttons in rows (barButtons.ts): the answers to the move just
  * made while they show, what play needs, then setup and Delete apart from
- * it. On a short bar (barButtons.ts barShort) the vitals keep
+ * it. The answers go over the elevation stepper instead where the bar grows
+ * upward, so a step that brings them leaves the stepper under the pointer
+ * (barDock.ts rowsGoOver). On a short bar (barButtons.ts barShort) the vitals keep
  * to AC and HP, the HP entry puts its field and Apply first, and "More
  * stats" holds the rest, so Apply shows without a scroll on a phone held
  * sideways.
@@ -348,6 +364,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const offersFloors = useOffersMoveToFloor(useMemo(() => [token], [token]));
   const climb = useClimbOffer(token);
   const climbNoteId = useId();
+  const door = useDoorInReach(token);
+  const below = useBelowGround(token);
 
   const path = pathNow(encounter, token, you?.role ?? "player");
   const undoIds = barTokenIds(tokens, token);
@@ -379,6 +397,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   };
   const rows = barButtons(buttonInput);
   useConditionsKey(rows.play.includes("conditions") && !frame.folded, drawers.openByKey);
+  const steps = access.canEditToken("elevation");
+  const groundOver = useStandsOver(steps && below !== null, frame.comingRows);
+  const passingOver = useStandsOver(steps && rows.passing.some((id) => id !== "door" || door !== null), frame.comingRows);
   const lead = access.hp !== "none" && !noHp;
   // The strip's quick row: the HP entry's lead and its own candidates, then these (docs/design/design-v1-bar-compact.md 3.3).
   const restIds = rest ? restButtons({ ...buttonInput, lead }).filter((id) => id !== "mode") : [];
@@ -389,7 +410,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       case "countLeg":
         return <CountLegButton key={id} token={token} />;
       case "door":
-        return <DoorButton key={id} token={token} />;
+        return <DoorButton key={id} token={token} door={door} />;
       case "climb":
         return climb ? <ClimbButton key={id} token={token} offer={climb} noteId={climbNoteId} /> : null;
       case "conditions":
@@ -559,6 +580,16 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     </div>
   ) : null;
 
+  const groundNotice = <GroundNotice token={token} />;
+  const passingRow = (
+    <>
+      {rows.passing.some((id) => !inStrip(id)) ? (
+        <ButtonRow row="passing">{rows.passing.filter((id) => !inStrip(id)).map(button)}</ButtonRow>
+      ) : null}
+      {rows.passing.includes("climb") && !inStrip("climb") ? <ClimbNote offer={climb} id={climbNoteId} /> : null}
+    </>
+  );
+
   return (
     <>
       <BarHeader
@@ -643,7 +674,10 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             <ViewAsButton token={token} onOpen={frame.raiseViewAs} />
           </div>
 
-          {access.canEditToken("elevation") ? (
+          {passingOver ? passingRow : null}
+          {groundOver ? groundNotice : null}
+
+          {steps ? (
             <StepperRow label="Elevation" term="elevation">
               <BarButton label="Down 5 feet" shortcut="elevation" shortcutPart={1} onClick={() => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation: (token.elevation ?? 0) - 5 } })}>
                 −5
@@ -655,7 +689,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             </StepperRow>
           ) : null}
 
-          <GroundNotice token={token} />
+          {groundOver ? null : groundNotice}
 
           {access.canEditToken("altImages") ? (
             <AltImagesRow
@@ -668,10 +702,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} onToggle={toggleEffect} {...drawers.grid} /> : null}
           {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
 
-          {rows.passing.some((id) => !inStrip(id)) ? (
-            <ButtonRow row="passing">{rows.passing.filter((id) => !inStrip(id)).map(button)}</ButtonRow>
-          ) : null}
-          {rows.passing.includes("climb") && !inStrip("climb") ? <ClimbNote offer={climb} id={climbNoteId} /> : null}
+          {passingOver ? null : passingRow}
           <ButtonRow row="play">{placementUnits(rows.play.filter((id) => !inStrip(id)), button)}</ButtonRow>
           {rows.play.includes("detach") ? <DetachNote detach={detach} id={detachNoteId} /> : null}
           {/* Used a few times a campaign, so after the steady line, which it would push out of view on an upright phone, and before the less-used buttons (docs/design/design-v1-token-window.md 8.9). */}
@@ -1083,6 +1114,8 @@ type FrameControls = {
   strip: StripControls | null;
   /** The frame is folded under a portrait sheet, its controls out of reach, so no key opens anything in it. */
   folded: boolean;
+  /** Whether a row that comes with a step of the elevation goes over the stepper (barDock.ts rowsGoOver). `measured` once the bar's own height says so, not the last bar's. */
+  comingRows: { over: boolean; measured: boolean };
 };
 
 /**
@@ -1098,7 +1131,7 @@ const WHOLE_HEADER: FrameControls["header"] = { grip: "button", badgeInHeader: t
 
 const NO_RAISE = () => {};
 
-const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false });
+const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -1894,7 +1927,7 @@ function BarFrame(props: {
           summary: headerSummary,
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).

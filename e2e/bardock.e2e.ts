@@ -964,6 +964,55 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     }
   });
 
+  test("15b. on its turn, six quick presses on the elevation's +5 raise a creature by 30 ft, and eight on −5 lower it into the ground, with the window at the foot of the map, at its top and cut short", async () => {
+    const goblin = run.goblins[1]!;
+    const feet = () => dmSocket.state?.tokens[goblin.id]?.elevation ?? 0;
+    const height = async (want: number, label: string) => waitFor(`${label}: ${want} ft`, () => (feet() === want ? true : null), 3_000).catch(() => assert.fail(`${label}: ${feet()} ft, not ${want}`));
+    const bar = dm.getByRole("dialog", { name: "Goblin 2 actions" });
+    const [up, down] = [bar.getByRole("button", { name: "Up 5 feet" }), bar.getByRole("button", { name: "Down 5 feet" })];
+    const countsNot = bar.getByRole("button", { name: /^The last move doesn't count/ });
+    for (const { label, view, top } of [
+      { label: "at the foot", view: { width: 1440, height: 900, scale: 1 }, top: false },
+      { label: "at the foot, at 130%", view: { width: 1920, height: 1200, scale: 1.3 }, top: false },
+      { label: "at the top", view: { width: 1440, height: 900, scale: 1 }, top: true },
+      { label: "cut short", view: { width: 1440, height: 520, scale: 1 }, top: false },
+    ]) {
+      const entry = uuidv7();
+      await ops.send({ t: "encounter.start", entries: [{ id: entry, tokenId: goblin.id, value: 20 }, { id: uuidv7(), tokenId: run.thorn.id, value: 5 }] });
+      await ops.send({ t: "encounter.next" });
+      await waitFor("the goblin's turn", () => (dmSocket.state?.encounter?.activeEntryId === entry ? true : null));
+      await setUp(dm, view);
+      await clickCell(dm, goblin);
+      await bar.waitFor();
+      if (top) await dragHeader(dm, { x: 300, y: 80 });
+      assert.equal(await countsNot.count(), 0, `${label}: nothing moved yet`);
+      for (const [button, want] of [[up, 30], [down, -10]] as const) {
+        await button.scrollIntoViewIfNeeded();
+        const spot = middle(await rectOf(button));
+        for (let n = Math.abs(want - feet()) / 5; n > 0; n--) {
+          await dm.mouse.click(spot.x, spot.y);
+          await dm.waitForTimeout(170);
+        }
+        await height(want, label);
+        const now = await rectOf(button);
+        assert.ok(now.left <= spot.x && spot.x <= now.right && now.top <= spot.y && spot.y <= now.bottom, `${label}: the button went from under the pointer`);
+        assert.equal(await countsNot.getAttribute("aria-pressed"), "false", `${label}: every step counts`);
+      }
+      assert.equal(await bar.getByRole("button", { name: "Stand on it" }).count(), 1, `${label}: it says that the goblin is inside the ground`);
+      await shots.take(dm, `bardock-15b-${label.replace(/[^a-z0-9]+/g, "-")}`);
+      if (top) {
+        await bar.getByRole("button", { name: "Reset window position and size", exact: true }).click();
+        await waitFor("the window back at the foot", async () => ((await storedSpot(dm)) === null ? true : null));
+      }
+      await clickCell(dm, EMPTY);
+      await barFrame(dm).waitFor({ state: "detached" });
+      await ops.send({ t: "encounter.end" });
+      await ops.send({ t: "token.update", tokenId: goblin.id, patch: { elevation: 0 } });
+      await height(0, "back down");
+    }
+    await setUp(dm, { ...DESK, scale: 1 });
+  });
+
   test("16. resizing with a mouse and with the handle's keys, on a computer, and none on a touch tablet", async () => {
     await setUp(dm, { ...DESK, scale: 1 });
     // The handle stands at the corner opposite the spot's, at each of the four corners.

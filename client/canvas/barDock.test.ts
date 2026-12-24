@@ -49,6 +49,7 @@ import {
   type ResizePart,
   freeArea,
   hangBox,
+  rowsGoOver,
   isDefaultSpot,
   laneLeft,
   arrowStep,
@@ -489,6 +490,21 @@ describe("the window's size on a computer (docs/design/design-v1-token-window.md
   const chrome: Chrome = { ...DEFAULT_CHROME, top: 52, bottom: 60 };
   const base = { layout: { width: 1280, height: 800 }, viewport: { width: 920, height: 800 }, chrome, foot: 0, anchor: null, spot: DEFAULT_SPOT, column: null, width: 316 };
   const boxOf = (placed: ReturnType<typeof placeBar>, height: number) => hangBox(placed!.hang, height);
+
+  test("a row that comes with a step goes over the stepper where the window grows upward, and under it where it draws from its top", () => {
+    const foot = placeBar({ ...base, height: 548 })!;
+    assert.equal(foot.hang.anchor, "bottom");
+    const room = foot.hang.room;
+    assert.equal(rowsGoOver(foot.hang, "dock", 548), true);
+    assert.equal(rowsGoOver(foot.hang, "compact", 548), true);
+    assert.equal(rowsGoOver(foot.hang, "dock", room + 200), false, "cut short, it draws from its top");
+    assert.equal(rowsGoOver(foot.hang, "dock", room), false);
+    // A row of 52 px with room for 30: over the stepper it moves that down 22, under it up 30.
+    assert.equal(rowsGoOver(foot.hang, "dock", room - 30), true);
+    assert.equal(rowsGoOver(foot.hang, "dock", room - 20), false, "with room for 20, a row under it moves it less");
+    assert.equal(rowsGoOver({ anchor: "top", room }, "dock", 300), false, "one that hangs from its top grows downward");
+    assert.equal(rowsGoOver(foot.hang, "span", 300), false, "an upright phone's bar keeps its height");
+  });
 
   test("the width is the stored one, never under the default, at most the room, and the height a cap after everything else", () => {
     const plain = placeBar({ ...base, height: 548, resizable: true });
