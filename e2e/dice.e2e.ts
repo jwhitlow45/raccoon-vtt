@@ -2649,7 +2649,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const toast = page.locator("[data-toast]").filter({ hasText: new RegExp(`^Pat rolled ${total} for (Thorn, )?Longsword damage`) });
     await toast.getByRole("group", { name: "Apply to" }).waitFor();
     await win.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first().click();
-    await win.getByRole("button", { name: "Apply", exact: true }).first().click();
+    await win.getByRole("button", { name: "Damage", exact: true }).first().click();
     await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === a - total ? true : null));
     const applies = sentOps(wire.sent, "actor.hp");
     await toast.getByRole("button", { name: `Apply ${total} Slashing damage to Goblin A`, exact: true }).click();

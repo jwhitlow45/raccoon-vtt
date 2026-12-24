@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pickTool, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { foldLine } from "./helpers/groups.ts";
 
 /**
  * Escape leaves things (docs/design focus contract 1.4 to 1.6), pressed with
@@ -231,7 +232,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
 
   test("fe2e-4b. fe-33 token fields: a one-line name and a number typed in Token settings are thrown away by Escape, with nothing sent", async () => {
     const panel = await thornsTab(dm);
-    const fold = panel.getByRole("button", { name: "Token settings", exact: true });
+    const fold = foldLine(panel, "Token settings");
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
     const name = panel.getByRole("textbox", { name: "Name", exact: true }).first();
     const height = panel.getByRole("textbox", { name: "Height", exact: true });

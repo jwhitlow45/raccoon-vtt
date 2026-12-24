@@ -7768,7 +7768,7 @@ async function openThornResync(page: Page): Promise<Locator | null> {
   if (wide) await openSideTab(page, "Token");
   else await (await barControl(bar, "Stat block")).click();
   const panel = wide ? page.getByRole("tabpanel", { name: sideTabName("Token") }) : page.getByRole("region", { name: "Token", exact: true });
-  const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true });
+  const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true });
   const fold = panel.getByRole("button", { name: /^Stat block/ }).first();
   if (!(await shows(resync.or(fold).first()))) return null;
   // The Stat block group as this device last left it, folded. Its fold is pressed only then, as a press on an open one would shut it.
@@ -13418,7 +13418,7 @@ export function modelSheetTests(): void {
         const open = async () => {
           const panel = await thornsPage(page);
           await openGroup(panel, "Image");
-          await panel.getByRole("button", { name: "3D model", exact: true }).click();
+          await panel.getByRole("button", { name: "3D model…", exact: true }).click();
           await sheet.waitFor();
         };
         await open();

@@ -4,6 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { actor, ana, anaContext, at, browser, deskWatch, dm, dmContext, dmSocket, doubleTapFile, enter, goblinUnder, hearClicks, HELD_S, middleOf, openSetTime, openSheet, openThorn, ops, reached, RIG, run, server, sessionOf, SETTLED_MS, SMALL, standsAt, state, TALL, tap, TAPS_APART_S, tapSpotTwice, tapTwice, thorn, touch, type Spot } from "./doubleTapRoom.ts";
 import { barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, pressFit, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * The second half of a double tap presses nothing in what its first half
@@ -107,6 +108,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
   test("do-4. two taps on Finish the Long Rest take one rest and open nothing", async () => {
     await at(ana, TALL, 1);
     const sheet = await openThorn();
+    await openGroup(sheet, "Uses and rest");
     await tap(sheet.getByText("Long Rest", { exact: true }).first());
     await tapTwice(ana, sheet.getByRole("button", { name: "Finish the Long Rest", exact: true }), /^Add a companion/);
     assert.equal(await sheet.getByText("Add a companion for Thorn", { exact: true }).count(), 0, "no form opened");
@@ -321,7 +323,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     for (const id of orcs) await ops.send({ t: "token.delete", tokenId: id });
   });
 
-  test("do-16. two taps on a player's Apply in the bar over the map hurt an ogre once and leave Multi-select off", async () => {
+  test("do-16. two taps on a player's Damage in the bar over the map hurt an ogre once and leave Multi-select off", async () => {
     const ogre = uuidv7();
     await ops.send({ t: "token.create", token: { id: ogre, sceneId: run.scene, kind: "monster", name: "Ogre", size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...actor(40), effects: [] } }, x: 12, y: 3 } });
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
@@ -335,7 +337,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await bar.waitFor();
     // The rolled amount's Use goes with the hit, and the wider Multi-select takes its place.
     await tap(bar.getByRole("button", { name: /^Use / }).first());
-    await tapTwice(ana, bar.getByRole("button", { name: "Apply", exact: true }), /^Multi-select/);
+    await tapTwice(ana, bar.getByRole("button", { name: "Damage", exact: true }), /^Multi-select/);
     const hurt = state().tokens[ogre]!.actor;
     assert.ok("inline" in hurt && hurt.inline.hp.cur >= 32 && hurt.inline.hp.cur <= 35, "one hit");
     assert.equal(await bar.getByRole("button", { name: "Multi-select", exact: true }).getAttribute("aria-pressed"), "false");

@@ -10,6 +10,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * Companion stat blocks end to end (docs/design/design-v1-companion-stat-blocks.md
@@ -377,6 +378,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
 
   test("1. Ana adds Owl from the SRD: the form fills, and its bar shows the owl's numbers, saves and Stat block, which opens the block with the SRD's credit", async () => {
     await openSideTab(ana, "Characters");
+    await openGroup(ana.locator("body"), "Companions");
     await ana.getByRole("button", { name: "Add a companion" }).click();
     await ana.getByRole("button", { name: "Choose a stat block" }).click();
     const picker = ana.getByRole("dialog", { name: "Choose a stat block" });
@@ -433,6 +435,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
   });
 
   test("3. attaching to Hoot, added with typed numbers: the numbers step, Use, the HP it keeps, and the size as a second op that Ctrl+Z alone takes back", async () => {
+    await openGroup(ana.locator("body"), "Companions");
     await ana.getByRole("button", { name: "Add a companion" }).click();
     await ana.getByRole("textbox", { name: "Name" }).fill("Hoot");
     await ana.getByRole("textbox", { name: "HP" }).fill("6");
@@ -755,6 +758,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await ana.locator("[data-creature-heading]").filter({ hasText: "Bree" }).waitFor();
     await lands("h2 Bree", "focus on Bree's page's title");
     // Typed, the add form's Back asks first, and any change takes the question back.
+    await openGroup(ana.locator("body"), "Companions");
     const add = ana.locator(`[data-opener="companion:${run.bree.characterId}"]`);
     await add.click();
     await lands("h2 Add a companion for Bree", "focus on the form's title");
@@ -784,6 +788,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
 
   test("lp1-comp-b. a number typed into the add form and still focused counts: Back and Cancel pressed without moving focus ask first, a number changed after they ask takes the question back, and the second press leaves", async () => {
     const focusedLabel = () => ana.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? "none");
+    await openGroup(ana.locator("body"), "Companions");
     const add = ana.locator(`[data-opener="companion:${run.bree.characterId}"]`);
     await add.click();
     await ana.getByRole("heading", { name: "Add a companion for Bree" }).waitFor();
@@ -1279,6 +1284,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       const tag = `${view.width}x${view.height}-${Math.round(view.scale * 100)}`;
       await setUp(ana, cdp, view);
       await openPanel(ana, "Characters");
+      await openGroup(ana.locator("body"), "Companions");
       const add = ana.getByRole("button", { name: "Add a companion" });
       await add.click();
       await ana.getByRole("button", { name: "Choose a stat block" }).click();

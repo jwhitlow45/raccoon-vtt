@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character } from "#shared/model.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { previewAs } from "./helpers/groups.ts";
+import { previewAs, openGroup } from "./helpers/groups.ts";
 
 /**
  * Rests around a fight and what a rest came to (fresh-eyes FE-08 and
@@ -94,6 +94,7 @@ async function restIn(panel: Locator): Promise<Locator> {
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
+  await openGroup(panel, "Uses and rest");
   const rest = panel.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Rest"]]');
   await rest.scrollIntoViewIfNeeded();
   return rest;

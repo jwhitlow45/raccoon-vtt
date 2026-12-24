@@ -157,6 +157,7 @@ async function thornsPanel(page: Page): Promise<Locator> {
   await (await barControl(page.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
   const panel = tokenPanel(page);
   await panel.getByRole("heading", { name: "Thorn" }).first().waitFor();
+  await openGroup(panel, "Uses and rest");
   return panel;
 }
 

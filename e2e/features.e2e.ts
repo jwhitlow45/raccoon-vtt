@@ -274,7 +274,7 @@ const IMPORT_REFUSED = /Failed to load resource: the server responded with a sta
 async function resync(): Promise<unknown[]> {
   const block = await openGroup(await thornsPage(), "Stat block");
   const from = playerSocket.sent.length;
-  await block.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true }).tap();
+  await block.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true }).tap();
   const dialog = player.getByRole("dialog", { name: "Re-sync Thorn" });
   await dialog.getByRole("alert").getByText(/^D&D Beyond would not share that character\./).waitFor();
   await dialog.getByRole("button", { name: "Paste its JSON instead", exact: true }).tap();

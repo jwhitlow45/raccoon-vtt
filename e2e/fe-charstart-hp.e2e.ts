@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { assertCanvasAt, barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { foldLine, openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup, openHpFields } from "./helpers/groups.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -129,7 +129,7 @@ async function characterPage(panel: Locator, id: string, name: string): Promise<
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
-  await openGroup(panel, "Combat");
+  await openHpFields(panel);
   return panel;
 }
 
@@ -143,7 +143,7 @@ async function danasMorgan(cur: number, max: number): Promise<{ panel: Locator; 
   return { panel, field };
 }
 
-/** A token's panel from a tap on it and Details in its bar, Combat open. */
+/** A token's panel from a tap on it and Details, its Max HP field open. */
 async function tokenPanel(page: Page, at: { x: number; y: number }, name: string): Promise<Locator> {
   await page.keyboard.press("Escape");
   await tapCell(page, BOUNDS, at);
@@ -153,7 +153,7 @@ async function tokenPanel(page: Page, at: { x: number; y: number }, name: string
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
   await panel.locator("[data-creature-heading]").filter({ hasText: name }).waitFor();
-  await openGroup(panel, "Combat");
+  await openHpFields(panel);
   return panel;
 }
 

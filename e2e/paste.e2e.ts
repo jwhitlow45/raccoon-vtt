@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import sharp from "sharp";
 import { drawMap } from "../client/features/grid/synthetic.ts";
 import { ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, type Server, leaveNewScene, openNewScene } from "./harness.ts";
+import { foldLine } from "./helpers/groups.ts";
 
 /**
  * Pasting images (docs/design/design-v1-paste.md 8.2): the real server serving the
@@ -454,7 +455,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     }
     // A player with one character lands on its page, where the picture's buttons are in the Image group.
     await sheet.locator("[data-creature-heading]").filter({ hasText: "Thorn" }).waitFor();
-    const image = sheet.getByRole("button", { name: "Image", exact: true });
+    const image = foldLine(sheet, "Image");
     if ((await image.getAttribute("aria-expanded")) !== "true") await image.click();
     await sheet.getByRole("button", { name: /^(Add|Change) image…$/ }).first().click();
     const picker = player.getByRole("dialog", { name: "Choose an image" });

@@ -301,7 +301,7 @@ async function breeBlock(page: Page): Promise<Locator> {
 /** Opens the re-sync dialog from the Stat block group, and returns the review once it arrives. */
 async function openResync(page: Page): Promise<Locator> {
   const panel = await breeBlock(page);
-  const button = panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true });
+  const button = panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true });
   await button.scrollIntoViewIfNeeded();
   await button.click();
   const review = page.getByRole("dialog", { name: "Re-sync review" });
@@ -512,7 +512,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
   test("rs-3. fixture B, after a level-up: Re-sync shows the loading line, then Changes, the ticked Level and Max HP lines and Ana's four kept changes", async () => {
     const panel = await breeBlock(ana);
     anaDdb.next({ fixture: fixtureB, delayMs: 700 });
-    await panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true }).click();
+    await panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true }).click();
     const fetching = ana.getByRole("dialog", { name: "Re-sync Bree" });
     await fetching.getByText("Getting Bree from D&D Beyond…", { exact: true }).waitFor();
     assert.equal(await fetching.getByRole("button", { name: "Getting it…", exact: true }).count(), 1, "the primary is busy");
@@ -653,7 +653,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     consoles.ana.allow = [IMPORT_REFUSED];
     anaDdb.next({ status: 403, error: "private" });
     const panel = await breeBlock(ana);
-    await panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true }).click();
+    await panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true }).click();
     const dialog = ana.getByRole("dialog", { name: "Re-sync Bree" });
     const field = dialog.getByLabel("Share link or character number");
     await dialog.getByRole("alert").getByText("D&D Beyond would not share that character. Set its privacy to Public in D&D Beyond, then try again, or paste its JSON.", { exact: true }).waitFor();
@@ -724,7 +724,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     consoles.ana.allow = [IMPORT_REFUSED];
     anaDdb.next({ status: 404, error: "not_found" });
     const panel = await breeBlock(ana);
-    await panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true }).click();
+    await panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true }).click();
     const dialog = ana.getByRole("dialog", { name: "Re-sync Bree" });
     await dialog.getByRole("alert").getByText("D&D Beyond has no character with that number.", { exact: true }).waitFor();
     const field = dialog.getByLabel("Share link or character number");
@@ -762,7 +762,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const panel = await openCharacters(dm);
     await openCard(panel, run.bree.characterId);
     await shots.take(dm, "resync-dm-card-1440");
-    const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true });
+    const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true });
     const undoSetupByKeys = async () => {
       const { sheet } = await setupHistory(dm);
       await sheet.getByRole("button", { name: "Undo setup", exact: true }).focus();
@@ -793,7 +793,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await shots.take(dm, "resync-dm-done-1440");
     await dm.keyboard.press("Escape");
     await done.waitFor({ state: "detached" });
-    await waitFor("focus back on Re-sync", async () => ((await focused(dm)) === "button Re-sync from D&D Beyond" ? true : null));
+    await waitFor("focus back on Re-sync", async () => ((await focused(dm)) === "button Re-sync from D&D Beyond…" ? true : null));
     assert.equal(breeIn(dmSocket)!.level, 6);
     let history = await undoSetupByKeys();
     await history.getByText("Undid setup: re-syncing Bree from D&D Beyond.", { exact: true }).waitFor();
@@ -810,7 +810,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await waitFor("the dialog's Undo took it back", () => (breeIn(dmSocket)?.level === 5 && breeIn(dmSocket)?.actor.ac === 17 ? true : null));
     await dm.keyboard.press("Escape");
     await undone.waitFor({ state: "detached" });
-    await waitFor("focus back on Re-sync", async () => ((await focused(dm)) === "button Re-sync from D&D Beyond" ? true : null));
+    await waitFor("focus back on Re-sync", async () => ((await focused(dm)) === "button Re-sync from D&D Beyond…" ? true : null));
     history = await undoSetupByKeys();
     await history.getByText("Undid setup: undoing Bree's re-sync.", { exact: true }).waitFor();
     await dm.keyboard.press("Escape");

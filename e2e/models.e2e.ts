@@ -430,7 +430,7 @@ async function frameHues(context: BrowserContext, assetId: string, frame: number
 async function saveModel(page: Page, at: { x: number; y: number }, name: string, id: string, file: string, bytes: Buffer): Promise<ModelRef> {
   const before = modelOf(dmSocket, id)?.assetId;
   const panel = await imageGroup(page, at, name);
-  await panel.getByRole("button", { name: "3D model", exact: true }).click();
+  await panel.getByRole("button", { name: "3D model…", exact: true }).click();
   const sheet = await readModel(page, file, bytes);
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
   const model = await waitFor(`${name}'s new model`, () => {
@@ -514,7 +514,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
 
   test("md-1. the DM reads a generated STL into the knight's 3D model sheet: it reads, draws its 8 views, turns with Turn right and the arrow keys, and Save puts it on the picture", async () => {
     const panel = await imageGroup(dm, { x: 5, y: 5 }, "Knight");
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = modelSheet(dm);
     await sheet.getByText("Stands in Isometric in place of the picture. STL, OBJ or GLB.").waitFor();
     assert.equal(await sheet.getByRole("button", { name: "Choose a file", exact: true }).evaluate((el) => el === (el.ownerDocument as unknown as { activeElement: unknown }).activeElement), true, "Choose a file takes the first focus");
@@ -600,7 +600,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await removeBoth.click();
     await panel.getByRole("button", { name: "Remove both?" }).waitFor();
     assert.ok(tokenOf(dmSocket, run.knight)!.image, "one tap took the picture");
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = modelSheet(dm);
     const preview = sheet.getByRole("img", { name: /^The model, seen from / });
     await preview.waitFor();
@@ -735,7 +735,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
 
   test("md-8. a textured GLB on the wolf, which has no picture: it takes the front view as its picture, and its texture shows in Isometric", async () => {
     const panel = await imageGroup(dm, { x: 9, y: 5 }, "Wolf");
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = await readModel(dm, "wolf.glb", await texturedGlb());
     // Its parts carry a texture, so it offers no Color.
     assert.equal(await sheet.getByRole("combobox", { name: "Color" }).count(), 0, "a textured file offers Color");
@@ -771,7 +771,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await group.waitFor();
     await (await barControl(group, "More")).click();
     const more = dm.getByRole("dialog", { name: "3 tokens", exact: true });
-    await more.getByRole("button", { name: "3D model", exact: true }).click();
+    await more.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = await readModel(dm, "knight.stl", knightStl());
     await sheet.getByRole("combobox", { name: "Color" }).selectOption("picture");
     // Save waits for the drawing in the red picture's color.
@@ -799,7 +799,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const panel = tokenPanel(pat);
     await panel.getByRole("heading", { name: "Thorn" }).first().waitFor();
     await openGroup(panel, "Image");
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = await readModel(pat, "knight.stl", knightStl());
     const card = await sheet.boundingBox();
     assert.ok(card && Math.abs(card.y + card.height - PHONE.height) <= 1, "a bottom sheet on an upright phone");
@@ -916,14 +916,14 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const knightModel = modelOf(dmSocket, run.knight);
     assert.ok(knightModel, "the knight carries its model from md-1");
     let panel = await imageGroup(dm, { x: 5, y: 5 }, "Knight");
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     await modelSheet(dm).waitFor();
     const from = dmSocket.sent.length;
     const sentOps = () => dmSocket.sent.slice(from).filter((f) => f.startsWith('{"t":"op"'));
     await setParts(dm, { isometric: false });
     await modelSheet(dm).waitFor({ state: "detached" });
     await hiddenLine(panel).getByRole("button", { name: "Show Isometric view", exact: true }).waitFor();
-    assert.equal(await panel.getByRole("button", { name: "3D model", exact: true }).count(), 0, "the knight's 3D model button stayed");
+    assert.equal(await panel.getByRole("button", { name: "3D model…", exact: true }).count(), 0, "the knight's 3D model button stayed");
     assert.equal(await panel.getByRole("button", { name: "Change image…", exact: true }).count(), 1, "the picture's own buttons stay");
     await shots.take(dm, "md-18-hidden-button");
     // Pat's device keeps every part, so the knight stands there as its model.
@@ -951,7 +951,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     // Back at the knight, the line's Show brings the button back with focus on it, and the closed sheet stays closed.
     panel = await imageGroup(dm, { x: 5, y: 5 }, "Knight");
     await hiddenLine(panel).getByRole("button", { name: "Show Isometric view", exact: true }).click();
-    const button = panel.getByRole("button", { name: "3D model", exact: true });
+    const button = panel.getByRole("button", { name: "3D model…", exact: true });
     await button.waitFor();
     await waitFor("focus on the 3D model button", () => button.evaluate((el) => (el === (el.ownerDocument as unknown as { activeElement: unknown }).activeElement ? true : null)));
     assert.equal(await hiddenLine(panel).count(), 0, "the line stayed after its Show");

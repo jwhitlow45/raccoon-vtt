@@ -11,6 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, pressFit, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * The ways into placing something by keys (fresh-eyes batch 3), each from
@@ -534,6 +535,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await reopenAt(dm, PHONE);
     await zoomPast(dm, 40);
     const panel = await openCharacter(dm, "Wren");
+    await openGroup(panel, "Companions");
     await panel.getByRole("button", { name: "Add a companion", exact: true }).click();
     await panel.getByText("Goes in the middle of your view.").waitFor();
     await panel.getByRole("textbox", { name: "Name", exact: true }).fill("Owl");

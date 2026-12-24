@@ -320,7 +320,7 @@ describe("fe-sheet-terms: what the words mean and what the buttons do", { concur
     const bar = await windowOf(dm, "Goblin", run.goblin);
     await (await barControl(bar, "Details")).click();
     const token = dm.getByRole("tabpanel", { name: "Token", exact: true });
-    await openGroup(token, "Combat");
+    await openGroup(token, "Position");
     const rings = token.getByRole("button", { name: "Range rings", exact: true });
     await rings.scrollIntoViewIfNeeded();
     assert.equal(await token.getByRole("heading", { name: "Range rings", exact: true }).count(), 1, "the heading lost its name");

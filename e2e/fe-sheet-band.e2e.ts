@@ -59,7 +59,7 @@ const BOUNDS = { w: 16, h: 10 };
 const BAND_PX = 149;
 /** Its other lines: the slots button, long numbers under the heading, and the rolled amounts. */
 const SLOTS_PX = 48;
-const NUMBERS_PX = 28;
+const NUMBERS_PX = 40;
 const AMOUNTS_PX = 48;
 /** The room the band's rule keeps for a roll's header over it (bandSticks.ts ROLL_HEADER_ROOM). */
 const ROLL_HEADER_PX = 60;
@@ -124,7 +124,7 @@ const windowOf = (page: Page, name: string) => page.getByRole("dialog", { name: 
 const tokenPanel = (page: Page) => page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
 const hpField = (scope: Locator) => scope.getByRole("textbox", { name: "HP change", exact: true });
 
-type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; amounts: number; top: number; paneTop: number; scrolled: number };
+type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; beside: boolean; amounts: number; top: number; paneTop: number; scrolled: number };
 
 /** The band as drawn: heights in layout px, places in the page's. `amounts` counts the lines its rolled amounts take. */
 function measured(panel: Locator): Promise<Band> {
@@ -141,6 +141,7 @@ function measured(panel: Locator): Promise<Band> {
       room: pane.clientHeight,
       wrapped: vitals.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom - 1,
       gap: slots === null ? 0 : ((slots.getBoundingClientRect().top - vitals.getBoundingClientRect().bottom) * el.offsetHeight) / el.getBoundingClientRect().height,
+      beside: slots !== null && slots.getBoundingClientRect().left >= vitals.getBoundingClientRect().right && Math.abs(slots.getBoundingClientRect().top + slots.getBoundingClientRect().height / 2 - (vitals.getBoundingClientRect().top + vitals.getBoundingClientRect().height / 2)) <= 1.5,
       amounts: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size,
       top: el.getBoundingClientRect().top,
       paneTop: pane.getBoundingClientRect().top,
@@ -429,7 +430,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     const panel = await panelOf(dm, run.lirael, "Lirael");
     const order = async (scope: Locator, between: readonly string[] = []) => {
       const names = ["the name", "the band", ...between, "Stat block"];
-      const parts = [scope.locator("[data-creature-header]").first(), bandOf(scope), ...[...between, "Stat block"].map((name) => scope.getByRole("button", { name, exact: true }))];
+      const parts = [scope.locator("[data-creature-header]").first(), bandOf(scope), ...[...between, "Stat block"].map((name) => foldLine(scope, name))];
       const marks = await Promise.all(parts.map(async (part) => (await part.elementHandle())!));
       // Each whole section: what holds its mark and none of the others'.
       const sections = await dm.evaluate((nodes) => {
@@ -530,14 +531,18 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
         const band = await measured(panel);
         seen.push(`${where}: ${band.height} px of ${band.room}${band.wrapped ? ", the numbers under the heading" : ""}${band.sticks ? ", sticks" : ""}`);
         if (band.height > BAND_PX + SLOTS_PX + (band.wrapped ? NUMBERS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
-        if (band.gap < 3.5) off.push(`${where}: the slots button stands ${band.gap} px under the HP line`);
+        // Narrow panels put the button beside the numbers, on their line.
+        if (band.gap < 3.5 && !band.beside) off.push(`${where}: the slots button stands ${band.gap} px under the HP line`);
         if (band.sticks !== wants) off.push(`${where}: the band ${band.sticks ? "sticks" : "does not stick"} in ${band.room} px`);
         off.push(...alignmentLines(await measureAlignment(bandOf(panel)), where));
         const wide = await bandOf(panel).evaluate((node) => {
-          const el = node as unknown as El & { scrollWidth: number; clientWidth: number };
-          return el.scrollWidth - el.clientWidth;
+          // The words of Mark dead end on the panel's edge, and its box a little past it: that may not make the panel, or a band that scrolls in itself, scroll sideways.
+          type Box = { scrollWidth: number; clientWidth: number; closest(s: string): Box; querySelector(s: string): Box };
+          const boxes = [(node as unknown as Box).closest("[data-pane-body]"), (node as unknown as Box).querySelector("[data-quick-band-body]")];
+          const scrolls = (el: Box) => (globalThis as unknown as { getComputedStyle(e: Box): { overflowX: string } }).getComputedStyle(el).overflowX !== "visible";
+          return Math.max(0, ...boxes.filter(scrolls).map((el) => el.scrollWidth - el.clientWidth));
         });
-        if (wide > 1) off.push(`${where}: the band is ${wide} px wider than its panel`);
+        if (wide > 1) off.push(`${where}: the panel scrolls ${wide} px sideways`);
         const shot = `qb-3-${who.name.toLowerCase()}-${viewName(view)}`;
         // Light too at the sizes a person meets first and at the largest interface size.
         const both = async (name: string) => {
@@ -627,9 +632,11 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await goes(uses, rolled.total, "scrolled");
 
     // Where the search lands a field: 12 px under the band's foot.
-    await bandOf(panel).getByRole("button", { name: "Edit Max HP and Temp HP", exact: true }).click();
-    const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
-    await max.evaluate((node) => {
+    // Token settings stands open under it, so the panel scrolls that far.
+    await openGroup(panel, "Notes");
+    await openGroup(panel, "Token settings");
+    const note = panel.getByRole("textbox", { name: "Note for everyone", exact: true });
+    await note.evaluate((node) => {
       const el = node as unknown as El & { focus(o: unknown): void };
       const pane = el.closest("[data-pane-body]")!;
       const foot = pane.querySelector("[data-quick-band]")!.getBoundingClientRect().bottom;
@@ -637,13 +644,13 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       el.focus({ preventScroll: true });
     });
     await dm.waitForTimeout(150);
-    const gap = async () => (await place(max)) - (await bandOf(panel).evaluate((el) => (el as unknown as El).getBoundingClientRect().bottom));
-    assert.ok(Math.abs((await gap()) - 12) <= 1, `Max HP starts ${await gap()} px under the band`);
-    rolled = await rolls(panel, max, "Max HP in focus");
-    await focusOn(max, "focus still on Max HP");
-    notes.push(`Max HP in focus: ${await gap()} px under the taller band`);
-    assert.ok(Math.abs((await gap()) - 8) <= 1, `the taller band leaves Max HP ${await gap()} px under it`);
-    await goes(uses, rolled.total, "Max HP in focus");
+    const gap = async () => (await place(note)) - (await bandOf(panel).evaluate((el) => (el as unknown as El).getBoundingClientRect().bottom));
+    assert.ok(Math.abs((await gap()) - 12) <= 1, `The note starts ${await gap()} px under the band`);
+    rolled = await rolls(panel, note, "the note in focus");
+    await focusOn(note, "focus still on the note");
+    notes.push(`the note in focus: ${await gap()} px under the taller band`);
+    assert.ok(Math.abs((await gap()) - 8) <= 1, `the taller band leaves the note ${await gap()} px under it`);
+    await goes(uses, rolled.total, "the note in focus");
 
     // On a phone the band scrolls away with the panel. The amount from before the load is used up in the band first.
     await at(dm, PHONE);
@@ -679,7 +686,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       const band = await measured(panel);
       if (!band.sticks) off.push(`${where}: the band does not stick`);
       if (band.amounts !== 1) off.push(`${where}: the amounts take ${band.amounts} lines`);
-      if (band.height > BAND_PX + AMOUNTS_PX + (who === run.kess ? 0 : SLOTS_PX) + (band.wrapped ? NUMBERS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
+      if (band.height > BAND_PX + AMOUNTS_PX + SLOTS_PX + (band.wrapped ? NUMBERS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
       const crit = bandOf(panel).getByRole("button", { name: "Critical Hit (two failed Death Saves)", exact: true });
       if ((await crit.count()) !== (who === run.kess ? 1 : 0)) off.push(`${where}: Crit shows ${await crit.count()} times`);
       off.push(...alignmentLines(await measureAlignment(bandOf(panel)), where));

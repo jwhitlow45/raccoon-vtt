@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Download, type Page }
 import sharp from "sharp";
 import type { RoomState } from "#shared/model.ts";
 import { mapCanvasBox, ConsoleWatch, deletePage, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, foldLine } from "./helpers/groups.ts";
 
 /**
  * The v1 wave 5 run (docs/design/design-v1-dm-tools.md section 4, 5I): the real
@@ -505,9 +505,9 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await tapCell(dm, scene.bounds, { x: goblin.x, y: goblin.y });
     await dm.getByRole("tab", { name: "Token" }).click();
     // The picture's buttons sit in the panel's Image group, which starts folded (docs/design/design-v1-token-panel-groups.md 2).
-    const imageGroup = dm.getByRole("tabpanel", { name: "Token" }).getByRole("button", { name: "Image", exact: true });
+    const imageGroup = foldLine(dm.getByRole("tabpanel", { name: "Token" }), "Image");
     if ((await imageGroup.getAttribute("aria-expanded")) === "false") await imageGroup.click();
-    await dm.getByRole("button", { name: "Change image" }).first().click();
+    await dm.getByRole("button", { name: "Change image…" }).first().click();
     const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
     await picker.getByRole("tab", { name: "Icons", selected: true }).waitFor();
     await picker.getByLabel("Search icons").fill("goblin");
