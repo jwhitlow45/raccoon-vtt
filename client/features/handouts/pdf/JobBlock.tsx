@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { roomHandoutPages } from "#shared/handouts.ts";
 import { useStore } from "zustand";
-import { Button } from "../../../components/Button.tsx";
-import { ErrorText, Field } from "../../../components/Field.tsx";
+import { ErrorText } from "../../../components/Field.tsx";
+import { Act, ActionRow, Go, Leave, Main, Part, Remove, Type } from "../../../components/kinds/index.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
@@ -31,10 +31,10 @@ import { TITLE_FIELD_MAX } from "../handouts.ts";
 import { titleProblem } from "./title.ts";
 
 /**
- * The PDF upload's block in the DM panel's Handouts section
- * (docs/design/design-v1-pdf-handouts.md 4.1.1 and 9): the file, the range or the
- * progress, the title and the job's buttons, apart from the Show a handout
- * form, which keeps working beside it. It is a group named by its file, so
+ * The PDF upload's block, in the DM panel and over the form in the Show a
+ * handout dialog (docs/design/design-v1-pdf-handouts.md 4.1.1 and 9): the
+ * file, the range or the progress, the title and the job's buttons, apart
+ * from the form, which keeps working beside it. It is a group named by its file, so
  * its Title field is told apart from the form's. The job itself lives in
  * the room's scope (job.ts), and this only draws it and passes on presses.
  *
@@ -44,7 +44,7 @@ import { titleProblem } from "./title.ts";
  * other way hands it to `onLeave`.
  */
 export function JobBlock(props: {
-  /** Where focus goes when the block leaves: Show a handout, or the form when it is open. */
+  /** Where focus goes when the block leaves: the panel's Show a handout…, or the dialog's form. */
   onLeave(): void;
   /** Show it: the saved document picked in the form. */
   onShow(docId: string): void;
@@ -123,10 +123,6 @@ export function JobBlock(props: {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hadFocus.current = false;
       }}
       style={{
-        display: "grid",
-        // A column that may be narrower than a field's own width, so at 246 px nothing runs past the block's edge.
-        gridTemplateColumns: "minmax(0, 1fr)",
-        gap: theme.space(2),
         padding: theme.space(3),
         borderRadius: theme.radius.md,
         border: `${theme.line.border}px solid ${theme.color.border}`,
@@ -135,14 +131,16 @@ export function JobBlock(props: {
         overflowWrap: "anywhere",
       }}
     >
-      <h4 ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14, fontWeight: theme.weight.bold }}>
-        {job.phase.k === "recovery" || job.phase.k === "recovered" ? "PDF upload" : job.phase.k === "range" ? openedWords(job)[0] : job.fileName}
-      </h4>
-      {/* The start, each pause or stop, and the end, never every page (4.1.4). A new child each time, so the same words said twice are heard twice. */}
-      <div role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
-        <span key={job.announced}>{job.announce}</span>
-      </div>
-      <Body job={job} runner={runner} roomPages={roomPages} connection={connection} touch={touch} savedLine={savedLine} leaving={leaving} end={end} onShow={props.onShow} onView={props.onView} />
+      <Part>
+        <h4 ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14, fontWeight: theme.weight.bold }}>
+          {job.phase.k === "recovery" || job.phase.k === "recovered" ? "PDF upload" : job.phase.k === "range" ? openedWords(job)[0] : job.fileName}
+        </h4>
+        {/* The start, each pause or stop, and the end, never every page (4.1.4). A new child each time, so the same words said twice are heard twice. */}
+        <div role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
+          <span key={job.announced}>{job.announce}</span>
+        </div>
+        <Body job={job} runner={runner} roomPages={roomPages} connection={connection} touch={touch} savedLine={savedLine} leaving={leaving} end={end} onShow={props.onShow} onView={props.onView} />
+      </Part>
     </div>
   );
 }
@@ -163,13 +161,16 @@ function Body(props: {
 }) {
   const { job, runner, leaving, end } = props;
   const phase = job.phase;
+  // Before a page has gone up there is nothing to lose, so it asks nothing.
+  const back = <Leave onClick={leaving(() => runner?.cancel())}>Cancel upload</Leave>;
   const cancel = (busy = false) => (
-    <Button variant="danger" size="sm" busy={busy} onClick={leaving(() => runner?.cancel())}>
-      {busy ? "Cancelling…" : "Cancel upload"}
-    </Button>
+    <Remove busy={busy} busyWords="Cancelling" onRemove={leaving(() => runner?.cancel())}>
+      Cancel upload
+    </Remove>
   );
+  const only = (words: string) => <ActionRow leave={<Leave onClick={end}>{words}</Leave>} />;
   const title = (
-    <Field
+    <Type
       label="Title"
       value={job.title}
       maxLength={TITLE_FIELD_MAX}
@@ -184,18 +185,14 @@ function Body(props: {
       return (
         <>
           <Loading text="Loading the PDF reader…" delay={0} />
-          <Buttons>{cancel()}</Buttons>
+          <ActionRow leave={back} />
         </>
       );
     case "refused":
       return (
         <>
           <ErrorText>{REFUSALS[phase.kind]}</ErrorText>
-          <Buttons>
-            <Button size="sm" onClick={end}>
-              Dismiss
-            </Button>
-          </Buttons>
+          {only("Dismiss")}
         </>
       );
     case "range": {
@@ -210,7 +207,7 @@ function Body(props: {
           <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
             <div style={{ flex: "1 1 120px", minWidth: 0 }}>
               {/* A small intrinsic width, so the two fields share a 246 px block side by side or stack, never past its edge. */}
-              <Field
+              <Type
                 label="From page"
                 inputMode="numeric"
                 size={4}
@@ -221,16 +218,18 @@ function Body(props: {
               />
             </div>
             <div style={{ flex: "1 1 120px", minWidth: 0 }}>
-              <Field label="To page" inputMode="numeric" size={4} maxLength={6} value={job.to} error={check.ok ? null : check.to} onChange={(e) => runner?.setRange(job.from, e.target.value)} />
+              <Type label="To page" inputMode="numeric" size={4} maxLength={6} value={job.to} error={check.ok ? null : check.to} onChange={(e) => runner?.setRange(job.from, e.target.value)} />
             </div>
           </div>
           {title}
-          <Buttons>
-            <Button variant="primary" size="sm" disabled={!check.ok} onClick={leaving(() => runner?.upload())}>
-              {uploadLabel(check.ok ? check.count : null)}
-            </Button>
-            {cancel()}
-          </Buttons>
+          <ActionRow
+            leave={back}
+            main={
+              <Main disabled={!check.ok} onClick={leaving(() => runner?.upload())}>
+                {uploadLabel(check.ok ? check.count : null)}
+              </Main>
+            }
+          />
         </>
       );
     }
@@ -259,24 +258,28 @@ function Body(props: {
           </div>
           {keepOpen}
           {title}
-          <Buttons>
-            {phase.k === "paused" && canTryAgain(phase.stop) ? (
-              <Button icon="retry" size="sm" onClick={leaving(() => runner?.tryAgain())}>
-                Try again
-              </Button>
-            ) : null}
-            {phase.k === "paused" && canLeaveOut(phase.stop) ? (
-              <Button size="sm" onClick={leaving(() => runner?.leaveOut())}>
-                Leave this page out
-              </Button>
-            ) : null}
-            {phase.k === "titleInvalid" ? (
-              <Button variant="primary" size="sm" disabled={titleProblem(job.title) !== null} onClick={leaving(() => runner?.save())}>
-                Save
-              </Button>
-            ) : null}
-            {cancel()}
-          </Buttons>
+          <ActionRow
+            main={
+              phase.k === "titleInvalid" ? (
+                <Main disabled={titleProblem(job.title) !== null} onClick={leaving(() => runner?.save())}>
+                  Save
+                </Main>
+              ) : undefined
+            }
+            act={
+              phase.k === "paused" ? (
+                <>
+                  {canTryAgain(phase.stop) ? (
+                    <Act icon="retry" onClick={leaving(() => runner?.tryAgain())}>
+                      Try again
+                    </Act>
+                  ) : null}
+                  {canLeaveOut(phase.stop) ? <Act onClick={leaving(() => runner?.leaveOut())}>Leave this page out</Act> : null}
+                </>
+              ) : undefined
+            }
+            away={cancel()}
+          />
         </>
       );
     }
@@ -289,7 +292,7 @@ function Body(props: {
             delay={0}
           />
           {keepOpen}
-          <Buttons>{cancel()}</Buttons>
+          <ActionRow away={cancel()} />
         </>
       );
     case "saveFailed":
@@ -297,12 +300,14 @@ function Body(props: {
         <>
           <ErrorText>{phase.words}</ErrorText>
           {title}
-          <Buttons>
-            <Button icon="retry" size="sm" disabled={titleProblem(job.title) !== null} onClick={leaving(() => runner?.tryAgain())}>
-              Try again
-            </Button>
-            {cancel()}
-          </Buttons>
+          <ActionRow
+            act={
+              <Act icon="retry" disabled={titleProblem(job.title) !== null} onClick={leaving(() => runner?.tryAgain())}>
+                Try again
+              </Act>
+            }
+            away={cancel()}
+          />
         </>
       );
     case "removing":
@@ -311,18 +316,14 @@ function Body(props: {
       return (
         <>
           <Loading text="Cancelling…" delay={0} />
-          <Buttons>{cancel(true)}</Buttons>
+          <ActionRow away={cancel(true)} />
         </>
       );
     case "cancelled":
       return (
         <>
           <Summary lines={cancelledWords(job, phase)} thumb={job.uncertain?.thumb ?? null} />
-          <Buttons>
-            <Button size="sm" onClick={end}>
-              Done
-            </Button>
-          </Buttons>
+          {only("Done")}
         </>
       );
     case "saved":
@@ -333,64 +334,47 @@ function Body(props: {
               {line}
             </Line>
           ))}
-          <Buttons>
-            <Button size="sm" onClick={() => props.onShow(job.docId)}>
-              Show it
-            </Button>
-            <Button size="sm" onClick={(e) => props.onView(job.docId, e.currentTarget)}>
-              View
-            </Button>
-            <Button size="sm" onClick={end}>
-              Done
-            </Button>
-          </Buttons>
+          <ActionRow
+            act={
+              <>
+                <Act onClick={() => props.onShow(job.docId)}>Show it…</Act>
+                <Go onClick={(e) => props.onView(job.docId, e.currentTarget)}>View</Go>
+              </>
+            }
+            leave={<Leave onClick={end}>Done</Leave>}
+          />
         </>
       );
     case "empty":
       return (
         <>
           <Line strong>No pages were uploaded.</Line>
-          <Buttons>
-            <Button icon="retry" size="sm" onClick={leaving(() => runner?.tryAgain())}>
-              Try again
-            </Button>
-            <Button size="sm" onClick={end}>
-              Dismiss
-            </Button>
-          </Buttons>
+          <ActionRow
+            act={
+              <Act icon="retry" onClick={leaving(() => runner?.tryAgain())}>
+                Try again
+              </Act>
+            }
+            leave={<Leave onClick={end}>Dismiss</Leave>}
+          />
         </>
       );
     case "recovery":
       return (
         <>
           <Summary lines={recoveryWords(phase.ledger)} thumb={phase.ledger.uncertain?.thumb ?? null} />
-          <Buttons>
-            {phase.ledger.ids.length > 0 ? (
-              <>
-                <Button size="sm" onClick={leaving(() => runner?.removeRecovered())}>
-                  Remove them
-                </Button>
-                <Button size="sm" onClick={leaving(() => runner?.keepRecovered())}>
-                  Keep them
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" onClick={end}>
-                Done
-              </Button>
-            )}
-          </Buttons>
+          {phase.ledger.ids.length > 0 ? (
+            <ActionRow act={<Act onClick={leaving(() => runner?.keepRecovered())}>Keep them</Act>} away={<Remove onRemove={leaving(() => runner?.removeRecovered())}>Remove them</Remove>} />
+          ) : (
+            only("Done")
+          )}
         </>
       );
     case "recovered":
       return (
         <>
           <Summary lines={[recoveredWords(phase)]} thumb={job.uncertain?.thumb ?? null} />
-          <Buttons>
-            <Button size="sm" onClick={end}>
-              Done
-            </Button>
-          </Buttons>
+          {only("Done")}
         </>
       );
   }
@@ -418,8 +402,4 @@ function Summary(props: { lines: string[]; thumb: string | null }) {
       {props.thumb ? <img src={props.thumb} alt="" width={48} style={{ flex: "none", height: "auto", borderRadius: theme.radius.sm, border: `${theme.line.border}px solid ${theme.color.border}` }} /> : null}
     </div>
   );
-}
-
-function Buttons(props: { children: ReactNode }) {
-  return <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>{props.children}</div>;
 }

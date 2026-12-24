@@ -80,15 +80,15 @@ describe("Room's close hooks, through the room store", () => {
       const p = page();
       try {
         const folds = p.scope.get(dmPanelFoldsSlot);
-        folds.tap("handouts", false, false);
+        folds.tap("link", false, false);
         draw(p, wide);
-        folds.reveal("handouts");
+        folds.reveal("link");
         p.store.ui.openPanel("dm");
         draw(p, wide);
-        assert.equal(folds.get(390, LOADED).handouts, true, "revealed while the DM panel is open");
+        assert.equal(folds.get(390, LOADED).link, true, "revealed while the DM panel is open");
         p.store.ui.openPanel("log");
         draw(p, wide);
-        assert.equal(folds.get(390, LOADED).handouts, false, "another panel in its place closes it, and the reveal ends");
+        assert.equal(folds.get(390, LOADED).link, false, "another panel in its place closes it, and the reveal ends");
       } finally {
         p.store.dispose();
       }
@@ -98,16 +98,16 @@ describe("Room's close hooks, through the room store", () => {
       const p = page();
       try {
         const folds = p.scope.get(dmPanelFoldsSlot);
-        folds.tap("handouts", false, false);
+        folds.tap("link", false, false);
         draw(p, wide);
-        folds.reveal("handouts");
+        folds.reveal("link");
         draw(p, wide);
-        assert.equal(folds.get(390, LOADED).handouts, true, "a closed panel staying closed ends nothing");
+        assert.equal(folds.get(390, LOADED).link, true, "a closed panel staying closed ends nothing");
         p.store.ui.openPanel("dm");
         draw(p, wide);
         p.store.ui.openPanel("log");
         draw(p, wide);
-        assert.equal(folds.get(390, LOADED).handouts, false);
+        assert.equal(folds.get(390, LOADED).link, false);
       } finally {
         p.store.dispose();
       }

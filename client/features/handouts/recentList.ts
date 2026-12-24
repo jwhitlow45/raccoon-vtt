@@ -1,14 +1,16 @@
+import { handoutPages } from "#shared/handouts.ts";
 import type { Handout, HandoutDoc, Member } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { AssetRow } from "../../lib/api.ts";
 import type { OpRefusal } from "../../state/types.ts";
-import { audienceText } from "./handouts.ts";
+import { docShowing } from "../images/library.ts";
+import { audienceText, pageCountText } from "./handouts.ts";
 import type { RecentHandout, RecentPick, RecentRoom, RecentShow } from "./recent.ts";
 
 /*
- * Handouts' Recent list (docs/design/design-v1-qol.md 3, Q11) over Q0's recent.ts:
- * what it reads of the room, and each row's words. Plain functions, for
- * node --test.
+ * The DM panel's two lists of handouts, Showing now and Recent handouts
+ * (docs/design/design-v1-qol.md 3, Q11), over Q0's recent.ts: what they read
+ * of the room, and each row's words. Plain functions, for node --test.
  */
 
 /**
@@ -34,35 +36,46 @@ export function entryKey(entry: RecentPick): string {
   return entry.kind === "image" ? `image:${entry.assetId}` : `doc:${entry.docId}`;
 }
 
-/** The audience as a button names it: "everyone", "Pat", "Pat and Ana", "Pat, Ana and Lee". */
-function audienceWords(to: RecentHandout["to"], members: Record<string, Member | undefined>): string {
-  return to === "all" ? "everyone" : audienceText(to, members);
+/** Whom a row's handout goes to: "the party", "Pat", "Pat and Ana", "Pat, Ana and Lee". */
+export function whomText(to: RecentHandout["to"], members: Record<string, Member | undefined>): string {
+  return to === "all" ? "the party" : audienceText(to, members);
+}
+
+/** "To Pat, 3 pages": whom it goes to, and how many pages where there are several. */
+export function toWords(to: RecentHandout["to"], pages: number, members: Record<string, Member | undefined>): string {
+  return `To ${whomText(to, members)}${pages > 1 ? `, ${pageCountText(pages)}` : ""}`;
 }
 
 /**
- * A row's words: "Document" under a whole document's title (a document has
- * no page of its own, plan 9), the button that names whom it goes to
- * ("Show to Pat"), and the button's whole name for a screen reader
- * ("Show Cragmaw map to Pat"). The audience is the one a re-show sends,
- * as recent.ts `offerable` gives it, so the button never names a player
- * who has left.
+ * A row's words: the line under its title before and after a Show, and the
+ * whole names of its two buttons for a screen reader ("Show Cragmaw map to
+ * Pat"). `to` is the audience a re-show sends, as recent.ts `offerable`
+ * gives it, so no name of a player who has left stands there.
  */
-export function recentRowWords(entry: RecentHandout, members: Record<string, Member | undefined>): { detail: string | null; button: string; label: string } {
-  const to = audienceWords(entry.to, members);
-  return { detail: entry.kind === "doc" ? "Document" : null, button: `Show to ${to}`, label: `Show ${entry.title} to ${to}` };
+export function rowWords(row: { title: string; to: RecentHandout["to"]; pages: number }, members: Record<string, Member | undefined>): { to: string; shown: string; show: string; hide: string } {
+  const to = toWords(row.to, row.pages, members);
+  return { to, shown: `Shown ${to[0]!.toLowerCase()}${to.slice(1)}`, show: `Show ${row.title} to ${whomText(row.to, members)}`, hide: `Hide ${row.title}` };
 }
 
-/** A row shown again from the list, held in its place there: the entry as it went out, and the handout it made. */
+/**
+ * What a handout showing now would be shown again as once it is hidden, or
+ * null for pages no document of the room holds any more, which nothing here
+ * can offer again.
+ */
+export function entryOfShowing(h: Handout, docs: Record<string, HandoutDoc | undefined>): RecentHandout | null {
+  const show = { title: h.title, to: h.to, at: Date.parse(h.shownAt) || 0 };
+  const pages = handoutPages(h);
+  if (!h.pages && pages[0]) return { ...show, kind: "image", assetId: pages[0].assetId };
+  const doc = Object.values(docs).find((d) => d !== undefined && docShowing(d, [h]));
+  return doc ? { ...show, kind: "doc", docId: doc.id } : null;
+}
+
+/** A row pressed in one of the lists, held in its place there: what its Show sends, and the handout that shows or showed it last. */
 export type HeldShow = { entry: RecentHandout; handoutId: string };
 
 /** The handouts showing now that a held row stands for, which the Showing list leaves out. */
 export function heldShowing(held: ReadonlyMap<string, { value: HeldShow }>, handouts: Record<string, Handout | undefined>): ReadonlySet<string> {
   return new Set([...held.values()].map((h) => h.value.handoutId).filter((id) => handouts[id] !== undefined));
-}
-
-/** What a held row says beside its Hide: "Shown to Pat". */
-export function shownWords(entry: RecentHandout, members: Record<string, Member | undefined>): string {
-  return `Shown to ${audienceWords(entry.to, members)}`;
 }
 
 /** The showing a show op makes, for recent.ts `rememberShow` once the server takes it: what it shows, its title as sent and its audience. */

@@ -13,7 +13,7 @@ import { handoutDraftSlot } from "./draft.ts";
  */
 export const handoutUploadSlot = scopeSlot(() => createStore<{ status: string | null }>(() => ({ status: null })));
 
-/** Holds the page's own reload while a picture uploads, and while `open` says a form is up and it holds something picked or typed. Cancel closes a form and keeps its draft, but holds nothing more, as the notice's words promise. */
+/** Holds the page's own reload while a picture uploads, and while `open` says the form is up and it holds something picked or typed. Cancel closes the form and keeps its draft, but holds nothing more, as the notice's words promise. */
 export function useHandoutHold(open: boolean): void {
   const dm = useRoomView((s) => s.you?.role === "dm");
   const uploading = useStore(useScoped(handoutUploadSlot), (s) => s.status !== null);
@@ -21,8 +21,8 @@ export function useHandoutHold(open: boolean): void {
   useReloadHold(dm && (uploading || (open && filled)), uploading ? "upload" : "typed", uploading ? undefined : "show or cancel your handout");
 }
 
-/** The hold for the DM panel's form, beside the page: the draft stays open while its panel is shut, and an upload goes on. */
+/** The hold beside the page, for an upload that goes on once its form is closed. */
 export function HandoutHold(): null {
-  useHandoutHold(useStore(useScoped(handoutDraftSlot), (s) => s.open));
+  useHandoutHold(false);
   return null;
 }

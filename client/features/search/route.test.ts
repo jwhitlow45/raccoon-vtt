@@ -235,7 +235,7 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
   });
 
   test("routeFolds names each surface's sections, for the catalog's test", () => {
-    assert.ok(routeFolds("dm").includes("screens"));
+    assert.ok(routeFolds("dm").includes("display"));
     assert.ok(routeFolds("scenes").includes("light"));
     assert.deepEqual(routeFolds("sound"), ["upnext"]);
     assert.ok(routeFolds("menu", "device").includes("rolls"));
@@ -440,8 +440,8 @@ describe("where a route lands (Room's focus kind anchor)", () => {
   });
 
   test("a page the route does not turn is the panel's to show, and never holds the landing", () => {
-    assert.deepEqual(landing({ panel: "dm", section: "handouts", page: recordPage("handout", "h1") } as SearchRoute, { container: box({}), subpage: null }), { t: "panel" });
-    assert.deepEqual(landing({ panel: "dm", section: "handouts", page: recordPage("doc", "d1") } as SearchRoute, { container: box({}), subpage: null }), { t: "panel" });
+    assert.deepEqual(landing({ panel: "dm", page: recordPage("handout", "h1") } as SearchRoute, { container: box({}), subpage: null }), { t: "panel" });
+    assert.deepEqual(landing({ panel: "dm", page: recordPage("doc", "d1") } as SearchRoute, { container: box({}), subpage: null }), { t: "panel" });
   });
 
   test("a monster's card is its subpage: the landing waits for it, an SRD monster's by its own id and the room's by its list's", () => {

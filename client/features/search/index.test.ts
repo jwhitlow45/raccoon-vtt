@@ -193,7 +193,7 @@ describe("the room's things (design-v1-qol.md 5, What it finds)", () => {
     const room = seededRoom();
     room.handouts = { h1: { id: "h1", rev: 0, assetId: "a1", title: "Map of the keep", to: "all", shownAt: "2026-10-12T20:00:00.000Z" } };
     assert.deepEqual(entryOf(viewOf(room, P1), "handout:h1")?.act, { t: "open", route: { panel: "library", page: "handout:h1", anchor: OPEN_HANDOUT_ANCHOR, press: true } });
-    assert.deepEqual(entryOf(viewOf(room, DM), "handout:h1")?.act, { t: "open", route: { panel: "dm", section: "handouts", page: "handout:h1" } });
+    assert.deepEqual(entryOf(viewOf(room, DM), "handout:h1")?.act, { t: "open", route: { panel: "dm", page: "handout:h1" } });
     assert.ok(ids(viewOf(room, DM)).has("page:plans") && !ids(viewOf(room, P1)).has("page:plans"));
   });
 

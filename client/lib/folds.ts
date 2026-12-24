@@ -216,17 +216,18 @@ export const SOUND_FOLDS: FoldSurface<SoundSection> = {
 };
 export const soundFoldsSlot = foldsSlot(SOUND_FOLDS);
 
-/** Join requests is never a fold, so it has no key. */
-export const DM_PANEL_SECTIONS = ["handouts", "screens", "check", "link", "display"] as const;
+/**
+ * The parts used once in a while, which start folded at every width, so all
+ * of the panel fits a phone's screen. What is used in play never folds: join
+ * requests, the handouts, Follow me and the blackout.
+ */
+export const DM_PANEL_SECTIONS = ["check", "link", "display"] as const;
 export type DmPanelSection = (typeof DM_PANEL_SECTIONS)[number];
 
 export const DM_PANEL_FOLDS: FoldSurface<DmPanelSection> = {
   key: "rvtt.dmPanelFolds",
   sections: DM_PANEL_SECTIONS,
-  starts: (width) => {
-    const wide = wideAt(width);
-    return { handouts: true, screens: true, check: wide, link: wide, display: wide };
-  },
+  starts: () => ({ check: false, link: false, display: false }),
 };
 export const dmPanelFoldsSlot = foldsSlot(DM_PANEL_FOLDS);
 

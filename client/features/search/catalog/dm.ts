@@ -42,8 +42,7 @@ export function searchedKind(kind: ChipItem["kind"]): kind is SearchedItemKind {
   return kind !== "time" && kind !== "nowPlaying" && kind !== "volume" && kind !== "cancel" && kind !== "sheet" && kind !== "xcard" && kind !== "show";
 }
 
-const screens = (anchor: string): SearchRoute => ({ panel: "dm", section: "screens", anchor });
-const handouts = (anchor: string): SearchRoute => ({ panel: "dm", section: "handouts", anchor });
+const dm = (anchor: string): SearchRoute => ({ panel: "dm", anchor });
 /** The scene the DM looks at, by its row in Scenes: one row per scene, filed under its main floor. */
 const sceneRow = (view: DmMenuView): SearchRoute => (view.viewing ? { panel: "scenes", page: recordPage("scene", view.viewing.floor?.of ?? view.viewing.id) } : { panel: "scenes" });
 
@@ -55,17 +54,17 @@ const sceneRow = (view: DmMenuView): SearchRoute => (view.viewing ? { panel: "sc
  * catalog.test.ts fails on a kind the menu draws with no row.
  */
 export const TWINS: Readonly<Record<SearchedItemKind, (view: DmMenuView) => SearchRoute>> = {
-  blackout: () => screens("dm.screens.blackout"),
-  endBlackout: () => screens("dm.screens.blackout"),
-  follow: () => screens("dm.screens.follow"),
-  bringEveryone: () => screens("dm.screens.bring"),
+  blackout: () => dm("dm.screens.blackout"),
+  endBlackout: () => dm("dm.screens.blackout"),
+  follow: () => dm("dm.screens.follow"),
+  bringEveryone: () => dm("dm.screens.bring"),
   movePlayers: sceneRow,
   showPlayers: sceneRow,
   // The scene in view's own Show a phase, in its Map and grid (phases/PhasesSection.tsx).
   phase: () => ({ panel: "scenes", section: "map", anchor: "scenes.map.phases" }),
-  hideHandout: () => handouts("dm.handouts"),
-  showRecent: () => handouts("dm.handouts.recent"),
-  showHandout: () => handouts("dm.handouts.show"),
+  hideHandout: () => dm("dm.handouts.hide"),
+  showRecent: () => dm("dm.handouts.recent"),
+  showHandout: () => dm("dm.handouts.show"),
   viewAs: () => ({ panel: "dm", section: "check", anchor: "dm.preview.view-as" }),
 };
 

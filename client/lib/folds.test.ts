@@ -86,9 +86,8 @@ const KEY = PAIR.key;
 const pairFoldsSlot = foldsSlot(PAIR);
 
 describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
-  test("the DM panel: Handouts and Players' screens open everywhere, the setup sections open from 900 px and folded at 899", () => {
-    assert.deepEqual(DM_PANEL_FOLDS.starts(899, CLOCK), { handouts: true, screens: true, check: false, link: false, display: false });
-    assert.deepEqual(DM_PANEL_FOLDS.starts(900, CLOCK), { handouts: true, screens: true, check: true, link: true, display: true });
+  test("the DM panel: every section starts folded, at every width", () => {
+    for (const width of [320, 899, 900, 1440]) assert.deepEqual(DM_PANEL_FOLDS.starts(width, CLOCK), { check: false, link: false, display: false }, `${width}`);
   });
 
   test("Scenes (scenes-reorg 3): Light and weather open everywhere, Scene sound, Fog and vision and the setup groups by the width", () => {
@@ -223,16 +222,17 @@ describe("what a device remembers (6.1)", () => {
   });
 
   test("the first read's width decides the starts, so a turn across 900 px refolds nothing", () => {
-    const folds = createFolds(DM_PANEL_FOLDS, storage());
+    const folds = createFolds(SCENES_FOLDS, storage());
     const phone = folds.get(390, CLOCK);
-    assert.equal(phone.check, false);
+    assert.equal(phone.walls, false);
     assert.equal(folds.get(1440, CLOCK), phone, "the same folds, the same object");
   });
 
   test("a tap before the first read keeps the width of that read", () => {
-    const folds = createFolds(DM_PANEL_FOLDS, storage());
-    folds.tap("link", false);
-    assert.deepEqual(folds.get(1440, CLOCK), { handouts: true, screens: true, check: true, link: false, display: true });
+    const folds = createFolds(SCENES_FOLDS, storage());
+    folds.tap("walls", false);
+    const { walls, map } = folds.get(1440, CLOCK);
+    assert.deepEqual({ walls, map }, { walls: false, map: true });
   });
 
   /**
@@ -316,15 +316,15 @@ describe("reveals (6.1)", () => {
   });
 
   test("made while the panel is closed, it waits for the panel to open and ends when it next closes", () => {
-    const folds = createFolds(DM_PANEL_FOLDS, storage({ [DM_PANEL_FOLDS.key]: JSON.stringify({ handouts: false }) }));
+    const folds = createFolds(DM_PANEL_FOLDS, storage({ [DM_PANEL_FOLDS.key]: JSON.stringify({ link: false }) }));
     folds.follow(false, CLOCK);
-    folds.reveal("handouts");
+    folds.reveal("link");
     folds.follow(false, CLOCK);
-    assert.equal(folds.get(390, CLOCK).handouts, true, "a closed panel staying closed ends nothing");
+    assert.equal(folds.get(390, CLOCK).link, true, "a closed panel staying closed ends nothing");
     folds.follow(true, CLOCK);
-    assert.equal(folds.get(390, CLOCK).handouts, true, "shown revealed as the panel opens");
+    assert.equal(folds.get(390, CLOCK).link, true, "shown revealed as the panel opens");
     folds.follow(false, CLOCK);
-    assert.equal(folds.get(390, CLOCK).handouts, false, "folded again once it closes");
+    assert.equal(folds.get(390, CLOCK).link, false, "folded again once it closes");
   });
 
   test("a tap on its header ends it and is written as any tap", () => {

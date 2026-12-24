@@ -107,7 +107,6 @@ const EYES: Readonly<Record<string, number>> = {
   "client/features/dice/Roller.tsx": 1,
   "client/features/drawings/DrawTool.tsx": 1,
   "client/features/encounter/Row.tsx": 2,
-  "client/features/handouts/HandoutsSection.tsx": 3,
   "client/features/measure/RulerTool.tsx": 1,
   "client/features/modules/FeaturesPage.tsx": 1,
   "client/features/pins/PinTool.tsx": 1,

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
-import { createStore } from "zustand/vanilla";
 import { clockNow } from "#shared/calendar.ts";
 import { Button } from "../components/Button.tsx";
+import { Part } from "../components/kinds/index.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
 import { Menu, type MenuItem, type MenuPickResult, type MenuSection } from "../components/Menu.tsx";
@@ -36,7 +36,7 @@ import { ASKS } from "../lib/doubleTap.ts";
 import { theme } from "../lib/theme.ts";
 import { barDockSlot } from "../canvas/barDock.ts";
 import { useUiScale } from "../features/device/settings.ts";
-import { scopeSlot, useRoomScope, useScoped } from "../state/scope.ts";
+import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { onPlayersScene, openFloor } from "#shared/rules/floors.ts";
@@ -54,11 +54,11 @@ import {
   type ChipAsk,
   type ChipEnv,
   type ChipItem,
-  type ChipOpen,
   type ChipSection,
   type ChipShow,
   type DmMenuView,
 } from "./chipMenus.ts";
+import { chipDialogSlot } from "./chipDialog.ts";
 import { partMark } from "../features/modules/gate.ts";
 import { useHiddenHere } from "../features/modules/Gate.tsx";
 import { useShowSaid } from "../features/modules/ShowFocus.tsx";
@@ -174,12 +174,6 @@ function ChipDot(props: { color: string }) {
 
 // ---------------------------------------------------------------- what an item opens
 
-/** A chip dialog open in the room, and where focus goes back when it closes: the chip that opened it. */
-type ChipDialog = { what: Extract<ChipOpen, { t: "handout" | "time" | "xcard" | "nowPlaying" | "volume" }>; returnFocus: HTMLElement | null };
-
-/** The one chip dialog open in this Room, opened by a menu item or the search's twin of it, drawn by ChipDialogs. */
-export const chipDialogSlot = scopeSlot(() => createStore<{ open: ChipDialog | null }>(() => ({ open: null })));
-
 /**
  * The room as a menu item's run reaches it (chipMenus.ts ChipEnv), for the
  * chips' menus and for the search, which runs the same items. What an
@@ -276,10 +270,9 @@ function XCardSheet(props: { opener: RefObject<HTMLElement | null>; onClose(): v
 type DialogViewing = { kind: "doc"; id: string; opener: HTMLElement | null } | { kind: "image"; asset: AssetRow; title: string; opener: HTMLElement | null };
 
 /**
- * Show a handout… from the DM menu (design-v1-qol.md 4, C4, D-261106-176): the
- * Handouts panel's own form in a dialog, a card on a computer and a sheet
- * on a phone, sharing its draft, with the library listed at once and a
- * PDF's upload block above it.
+ * Show a handout… from the DM panel, the DM menu and the search
+ * (design-v1-qol.md 4, C4, D-261106-176): a card on a computer and a sheet on
+ * a phone, with the library listed at once and a PDF's upload block above it.
  */
 function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const members = useRoomView((s) => s.view?.members);
@@ -287,7 +280,6 @@ function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose()
   const assets = useAssets();
   const draft = useScoped(handoutDraftSlot);
   const formRef = useRef<HTMLDivElement>(null);
-  const unused = useRef<HTMLButtonElement>(null);
   const [viewing, setViewing] = useState<DialogViewing | null>(null);
   const viewOpener = useRef<HTMLElement | null>(null);
   viewOpener.current = viewing?.opener ?? null;
@@ -302,26 +294,23 @@ function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose()
     <ShowHandoutForm
       members={members ?? {}}
       docs={docs ?? {}}
-      opener={unused}
       formRef={formRef}
       onViewDoc={(id, opener) => setViewing({ kind: "doc", id, opener })}
       onViewImage={(asset, title, opener) => setViewing({ kind: "image", asset, title, opener })}
-      dialog={{
-        onClose: props.onClose,
-        frame: ({ body, buttons }) => (
-          <SheetDialog title={CHIP_WORDS.handoutDialogTitle} opener={props.opener} onClose={props.onClose} width={theme.layout.dialog.sm} footer={buttons}>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3) }}>
-              <JobBlock
-                onLeave={() => formRef.current?.querySelector<HTMLElement>("button, input")?.focus()}
-                onShow={(docId) => draft.setState(withPick(draft.getState(), { kind: "doc", docId }, docs?.[docId]?.title ?? ""))}
-                onView={(id, opener) => setViewing({ kind: "doc", id, opener })}
-              />
-              {body}
-            </div>
-            {viewer ? <HandoutViewer title={viewer.title} pages={viewer.pages} showing={viewer.showing} onClose={() => setViewing(null)} backClose opener={viewOpener} /> : null}
-          </SheetDialog>
-        ),
-      }}
+      onClose={props.onClose}
+      frame={({ body, buttons }) => (
+        <SheetDialog title={CHIP_WORDS.handoutDialogTitle} opener={props.opener} onClose={props.onClose} width={theme.layout.dialog.sm} footer={buttons}>
+          <Part>
+            <JobBlock
+              onLeave={() => formRef.current?.querySelector<HTMLElement>("button, input")?.focus()}
+              onShow={(docId) => draft.setState(withPick(draft.getState(), { kind: "doc", docId }, docs?.[docId]?.title ?? ""))}
+              onView={(id, opener) => setViewing({ kind: "doc", id, opener })}
+            />
+            {body}
+          </Part>
+          {viewer ? <HandoutViewer title={viewer.title} pages={viewer.pages} showing={viewer.showing} onClose={() => setViewing(null)} backClose opener={viewOpener} /> : null}
+        </SheetDialog>
+      )}
     />
   );
 }

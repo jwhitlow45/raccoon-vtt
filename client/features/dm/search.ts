@@ -13,8 +13,6 @@ import { visionOn } from "../vision/sightMode.ts";
  */
 
 const DM: Place = { panel: "dm", where: "DM", icon: "dm" };
-const HANDOUTS = inside(DM, "Handouts", "handouts");
-const SCREENS = inside(DM, "Players' screens", "screens");
 const PREVIEW = inside(DM, "Preview", "check");
 const LINK = inside(DM, "Player link", "link");
 const DISPLAY = inside(DM, "Table display", "display");
@@ -29,8 +27,8 @@ function sightShown(ctx: SearchContext): boolean {
 }
 
 export const DM_PANEL_ENTRIES: readonly CatalogEntry[] = [
-  section(at(HANDOUTS), "dm.handouts", "Handouts"),
-  section(at(SCREENS), "dm.screens", "Players' screens", { names: ["players' maps"] }),
+  section(DM, "dm.handouts", "Handouts"),
+  section(DM, "dm.screens", "Players' screens", { names: ["players' maps"] }),
   section(at(PREVIEW), "dm.preview", "Preview", { names: ["check their view"] }),
   setting(PREVIEW, "dm.preview.party-sight", "Party sight", { names: ["party vision"], when: sightShown }),
   section(at(LINK), "dm.link", "Player link", { names: ["join link"] }),

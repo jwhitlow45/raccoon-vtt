@@ -121,7 +121,8 @@ function textOf(node: MarkupNode | undefined): string {
   const add = (n: MarkupNode) => {
     for (const c of n.children) {
       if (typeof c === "string") out.push(c);
-      else add(c);
+      // A control's other faces only keep its width, out of a reader's hearing (components/kinds/Press.tsx).
+      else if (!(c.attrs["aria-hidden"] === "true" && /visibility:\s*hidden/.test(c.attrs.style ?? ""))) add(c);
     }
   };
   add(node);
@@ -547,7 +548,7 @@ function builtRoom(): RoomState {
   return { ...state, buildChunks: { "s1:0,0": { sceneId: "s1", cx: 0, cy: 0, rev: 1, cells: { "2,2": "stone" }, edges: {} } } };
 }
 
-const DM_FOLDS = ["handouts", "screens", "check", "link", "display"] as const;
+const DM_FOLDS = ["check", "link", "display"] as const;
 const SCENE_FOLDS = ["floors", "light", "sound", "players", "map", "walls", "scene"] as const;
 
 /** An area's group save, its page shown in Dice, as the guard moves one there while Areas hides (D-261127-393). */

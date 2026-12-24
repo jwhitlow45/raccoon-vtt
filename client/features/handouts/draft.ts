@@ -13,7 +13,6 @@ import { scopeSlot } from "../../state/scope.ts";
 export type Picked = { kind: "image"; asset: AssetRow } | { kind: "doc"; docId: string };
 
 export type HandoutDraft = {
-  open: boolean;
   pick: Picked | null;
   title: string;
   /** Whether the DM typed the title, rather than the form filling it in from a pick. */
@@ -22,7 +21,7 @@ export type HandoutDraft = {
   chosen: string[];
 };
 
-export const EMPTY_DRAFT: HandoutDraft = { open: false, pick: null, title: "", titleTyped: false, audience: "all", chosen: [] };
+export const EMPTY_DRAFT: HandoutDraft = { pick: null, title: "", titleTyped: false, audience: "all", chosen: [] };
 
 /**
  * The draft with `pick` picked. A title the DM typed stays. One the form

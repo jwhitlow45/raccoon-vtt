@@ -220,15 +220,15 @@ describe("the DM menu's items (design-v1-qol.md 5, Acting and 6)", () => {
       }
     }
     const blackout = dmMenuEntries(AT_PLAY).find((r) => r.id === "item:blackout")!;
-    assert.deepEqual(blackout.act, { t: "item", itemId: "blackout", twin: { panel: "dm", section: "screens", anchor: "dm.screens.blackout" } });
+    assert.deepEqual(blackout.act, { t: "item", itemId: "blackout", twin: { panel: "dm", anchor: "dm.screens.blackout" } });
   });
 
   test("each kind's twin is its panel control, the scene's row in Scenes for a move, Show a phase for a phase", () => {
     const twin = (kind: SearchedItemKind) => TWINS[kind](AT_PLAY);
-    assert.deepEqual(twin("follow"), { panel: "dm", section: "screens", anchor: "dm.screens.follow" });
+    assert.deepEqual(twin("follow"), { panel: "dm", anchor: "dm.screens.follow" });
     assert.deepEqual(twin("endBlackout"), twin("blackout"));
     assert.deepEqual(twin("movePlayers"), { panel: "scenes", page: "scene:crypt" });
-    assert.deepEqual(twin("showRecent"), { panel: "dm", section: "handouts", anchor: "dm.handouts.recent" });
+    assert.deepEqual(twin("showRecent"), { panel: "dm", anchor: "dm.handouts.recent" });
     assert.deepEqual(twin("viewAs"), { panel: "dm", section: "check", anchor: "dm.preview.view-as" });
     assert.deepEqual(twin("phase"), { panel: "scenes", section: "map", anchor: "scenes.map.phases" }, "the scene in view's own Show a phase");
   });
@@ -362,7 +362,7 @@ describe("every anchor is drawn by exactly one search= in client/**/*.tsx, and t
   }
 
   test("the scan finds what it looks for", () => {
-    assert.deepEqual(literals(`<Switch search="dm.screens.follow" />`), ["dm.screens.follow"]);
+    assert.deepEqual(literals(`<TurnOn search="dm.screens.follow" />`), ["dm.screens.follow"]);
     assert.deepEqual(literals(`<ul data-search="dm.handouts.recent">`), ["dm.handouts.recent"]);
     assert.deepEqual(literals(`<Button search={props.fold ? "dm.link.show" : undefined}>`), ["dm.link.show"]);
     assert.deepEqual(literals(`{ key: "music", search: "menu.this-device.sounds.music" }`), ["menu.this-device.sounds.music"]);

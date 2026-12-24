@@ -46,7 +46,7 @@ const { GridHold } = await import("../features/grid/hold.ts");
 const { gridSlot } = await import("../features/grid/store.ts");
 const { EMPTY_DRAFT, handoutDraftSlot } = await import("../features/handouts/draft.ts");
 const { leaveQuestion } = await import("../panels/leaveQuestion.ts");
-const { HandoutHold, handoutUploadSlot } = await import("../features/handouts/hold.ts");
+const { HandoutHold, handoutUploadSlot, useHandoutHold } = await import("../features/handouts/hold.ts");
 const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
 const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
 const { PlaylistHold } = await import("../features/sound/music/makerDraft.ts");
@@ -176,6 +176,9 @@ function keeping<S extends Store>(slot: { create(): S }, state: object) {
   return scope;
 }
 
+/** Show a handout's form, for as long as its dialog is up. */
+const HandoutForm = () => (useHandoutHold(true), null);
+
 const kept = { typed: { name: "Thorn" }, start: '{"name":""}' };
 const untouched = { typed: { name: "" }, start: '{"name":""}' };
 
@@ -204,7 +207,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "a raised Max HP's question (useMaxHpChoice)", what: { until: "answer the Max HP question" }, Form: () => createElement(RaisedMaxHp) },
     { kind: "a PDF upload (usePdfJobRoom)", what: "upload", Form: () => (usePdfJobRoom(), null), scope: uploading() },
     { kind: "an encounter left unsaved, which names itself (EncounterHold)", what: { until: "save or discard your encounter" }, Form: () => createElement(EncounterHold), scope: unsavedEncounter() },
-    { kind: "a handout picked or titled with its panel shut (HandoutHold)", what: { until: "show or cancel your handout" }, Form: () => createElement(HandoutHold), scope: keeping(handoutDraftSlot, { open: true, title: "The old map" }) },
+    { kind: "a handout picked or titled in its dialog (useHandoutHold)", what: { until: "show or cancel your handout" }, Form: HandoutForm, scope: keeping(handoutDraftSlot, { title: "The old map" }) },
     { kind: "a picture on its way into a handout, its form closed or not (HandoutHold)", what: "upload", Form: () => createElement(HandoutHold), scope: keeping(handoutUploadSlot, { status: "Uploading…" }) },
     { kind: "New character with its panel shut (CharacterFormHold)", what: { until: "create or cancel your new character" }, Form: () => createElement(CharacterFormHold), scope: keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept } }) },
     { kind: "a playlist's draft with the Sound panel shut (PlaylistHold)", what: { until: "create or cancel your playlist" }, Form: () => createElement(PlaylistHold), scope: keeping(makerSlot, { draft: newDraft("", "a"), opener: null }) },
@@ -230,9 +233,9 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(CharacterFormHold, companion(), {}), null, "its character left the view, and its form with it");
     assert.equal(held(CharacterFormHold, keeping(characterPageSlot, { form: { kind: "new", id: "f1", opened: 0, kept: untouched } })), null);
     assert.equal(held(CharacterFormHold, keeping(characterPageSlot, { form: null })), null);
-    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { open: false, title: "The old map" })), null, "Cancel keeps the draft and lets the page go");
-    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { ...EMPTY_DRAFT, open: true, title: "  " })), null);
-    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { open: true, title: "The old map" }), { role: "player" }), null, "a DM made a player has no such form");
+    assert.equal(held(HandoutHold, keeping(handoutDraftSlot, { title: "The old map" })), null, "Cancel keeps the draft and lets the page go");
+    assert.equal(held(HandoutForm, keeping(handoutDraftSlot, { ...EMPTY_DRAFT, title: "  " })), null);
+    assert.equal(held(HandoutForm, keeping(handoutDraftSlot, { title: "The old map" }), { role: "player" }), null, "a DM made a player has no such form");
     assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft(""), opener: null })), null);
     assert.equal(held(PlaylistHold, keeping(makerSlot, { draft: newDraft("", "a"), opener: null }), { role: "player" }), null);
   });

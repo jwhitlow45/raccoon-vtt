@@ -274,9 +274,9 @@ describe("what a pick does (design-v1-qol.md 5, Acting, D-261106-144)", () => {
   });
 
   test("a menu item runs its own function, and Shift+Enter goes to its twin without pressing it", () => {
-    const twin = { panel: "dm", section: "screens", anchor: "dm.screens.blackout", press: true };
+    const twin = { panel: "dm", anchor: "dm.screens.blackout", press: true };
     assert.deepEqual(pickStep({ t: "item", itemId: "blackout", twin }, false), { t: "item", itemId: "blackout" });
-    assert.deepEqual(pickStep({ t: "item", itemId: "blackout", twin }, true), { t: "route", route: { panel: "dm", section: "screens", anchor: "dm.screens.blackout" } });
+    assert.deepEqual(pickStep({ t: "item", itemId: "blackout", twin }, true), { t: "route", route: { panel: "dm", anchor: "dm.screens.blackout" } });
   });
 
   test("a floor row shows its floor, on Enter and on Shift+Enter alike", () => {

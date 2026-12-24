@@ -436,7 +436,7 @@ export function buildIndex(input: IndexInput): SearchIndex {
         title: doc.title,
         where: ROW_WORDS.library,
         icon: "library",
-        act: { t: "open", route: { panel: "dm", section: "handouts", page: recordPage("doc", doc.id) } },
+        act: { t: "open", route: { panel: "dm", page: recordPage("doc", doc.id) } },
       });
     }
   }
@@ -445,9 +445,9 @@ export function buildIndex(input: IndexInput): SearchIndex {
     b.entry({ id: `page:${j.id}`, kind: "page", title: j.title, where: j.folder ?? ROW_WORDS.journal, icon: "journal", act: { t: "open", route: { panel: "journal", page: recordPage("page", j.id) } } });
   }
 
-  // A DM's showings are in the DM panel's Handouts, which opens one's viewer, a player's in Library, whose Open opens it.
+  // A DM's showings are in the DM panel, which opens one's viewer, a player's in Library, whose Open opens it.
   const handoutRoute = (id: string): SearchRoute =>
-    role === "dm" ? { panel: "dm", section: "handouts", page: recordPage("handout", id) } : { panel: "library", page: recordPage("handout", id), anchor: OPEN_HANDOUT_ANCHOR, press: true };
+    role === "dm" ? { panel: "dm", page: recordPage("handout", id) } : { panel: "library", page: recordPage("handout", id), anchor: OPEN_HANDOUT_ANCHOR, press: true };
   for (const h of Object.values(view.handouts)) {
     b.entry({ id: `handout:${h.id}`, kind: "handout", title: h.title, where: ROW_WORDS.showing, icon: "library", act: { t: "open", route: handoutRoute(h.id) } });
   }
