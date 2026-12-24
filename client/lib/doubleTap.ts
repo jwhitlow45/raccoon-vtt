@@ -156,6 +156,8 @@ function meant(first: Press, now: PressEl | null, target: PressEl | null, spot: 
 }
 
 type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number; pointerType: string };
+/** How far from the last press the next one still counts as its second half. */
+const reach = (e: PointerLike) => (e.pointerType === "mouse" ? NEAR_MOUSE_PX : NEAR_PX);
 type KeyLike = Event & { key: string; repeat: boolean; isComposing: boolean };
 
 /** Starts the guard for the page. `elementAt` is what stands at a spot now. */
@@ -168,9 +170,21 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
   let refusedClickAt = Number.NEGATIVE_INFINITY;
   let refusedKey: string | null = null;
 
-  /** A press held as long as the wait is no first half of a double tap: what it opened has been in view under the finger, such as a roll's options. */
-  const letGo = (at: number) => {
-    if (at - last!.at >= PRESS_AGAIN_MS) last = null;
+  const pointed = (target: PressEl | null, spot: Spot, near: number, at: number): Press => {
+    const control = controlOf(target);
+    return { ...under(target), spot, control, box: control?.getBoundingClientRect() ?? null, ...lookRound(control, spot, near, elementAt), at };
+  };
+  const keyed = (target: PressEl | null, at: number): Press => ({ ...underKeys(under(target)), spot: null, control: controlOf(target), box: null, beside: new Map(), seen: [], at });
+  /**
+   * The wait counts from the release, since most controls act only then. What
+   * a hold as long as the wait opened, such as a roll's options, has been in
+   * view under the finger, so the next press may mean it. What the release
+   * itself opens or uncovers has not, such as the map behind a Close held
+   * just as long. So after such a hold the next press is measured against
+   * what stood there at the release, which this sees before the page acts.
+   */
+  const letGo = (at: number, standing: () => Press) => {
+    if (at - last!.at >= PRESS_AGAIN_MS) last = standing();
     else last!.at = at;
   };
   const soon = (at: number): boolean => last !== null && at - last.at < PRESS_AGAIN_MS;
@@ -188,7 +202,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const target = e.target as PressEl | null;
     const { clientX: x, clientY: y } = e;
     const control = controlOf(target);
-    const near = e.pointerType === "mouse" ? NEAR_MOUSE_PX : NEAR_PX;
+    const near = reach(e);
     const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && Math.hypot(x - last!.spot.x, y - last!.spot.y) <= near && !meant(last!, elementAt(last!.spot.x, last!.spot.y), target, { x, y });
     // A bar of buttons may stand in the map's own element.
     echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
@@ -196,16 +210,17 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     if (echoing) echoes.add(event);
     if (refusing) refuse(e);
     if (refused) return;
-    last = { ...under(target), spot: { x, y }, control, box: control?.getBoundingClientRect() ?? null, ...lookRound(control, { x, y }, near, elementAt), at: e.timeStamp };
+    last = pointed(target, { x, y }, near, e.timeStamp);
   });
   on("pointerup", (event) => {
     const e = event as PointerLike;
     if (!e.isPrimary) return;
     if (refusing) return refuse(e);
-    if (last === null || last.spot === null) return;
+    const spot = last?.spot ?? null;
+    if (spot === null) return;
     // A drag is no tap.
-    if (Math.hypot(e.clientX - last.spot.x, e.clientY - last.spot.y) > NEAR_PX) last = null;
-    else if (!echoing) letGo(e.timeStamp);
+    if (Math.hypot(e.clientX - spot.x, e.clientY - spot.y) > NEAR_PX) last = null;
+    else if (!echoing) letGo(e.timeStamp, () => pointed(elementAt(spot.x, spot.y), spot, reach(e), e.timeStamp));
   });
   on("pointercancel", (event) => {
     if (!(event as PointerLike).isPrimary) return;
@@ -252,7 +267,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
       refusedKey = e.key;
       return refuse(e);
     }
-    last = { ...here, spot: null, control, box: null, beside: new Map(), seen: [], at: e.timeStamp };
+    last = keyed(target, e.timeStamp);
   });
   on("keyup", (event) => {
     const e = event as KeyLike;
@@ -261,6 +276,9 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
       // Some browsers click as Space comes up, whatever became of its keydown.
       return refuse(e);
     }
-    if (last !== null && last.spot === null && (e.key === "Enter" || e.key === " ")) letGo(e.timeStamp);
+    if (last !== null && last.spot === null && (e.key === "Enter" || e.key === " ")) {
+      const target = e.target as PressEl | null;
+      letGo(e.timeStamp, () => keyed(typeof target?.closest === "function" ? target : null, e.timeStamp));
+    }
   });
 }

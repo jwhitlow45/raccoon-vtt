@@ -81,12 +81,13 @@ function page() {
     if (type === "pointerdown") echo = isEcho(e);
     return heard;
   };
-  /** A tap, 40 ms long unless `held` longer. Whether it pressed: every event of it was heard, or none. */
-  const tap = (at: number, off: { x?: number; y?: number } = {}, target = now.under, pointerType = "touch", held = 40): boolean => {
+  /** A tap, 40 ms long unless `held` longer, with what the page did `meanwhile`. Whether it pressed: every event of it was heard, or none. */
+  const tap = (at: number, off: { x?: number; y?: number } = {}, target = now.under, pointerType = "touch", held = 40, meanwhile = () => {}): boolean => {
     const more = { clientX: SPOT.x + (off.x ?? 0), clientY: SPOT.y + (off.y ?? 0), pointerType };
+    const began = [send("pointerdown", at, target, more), send("touchstart", at, target, more)];
+    meanwhile();
     const heard = [
-      send("pointerdown", at, target, more),
-      send("touchstart", at, target, more),
+      ...began,
       send("pointerup", at + held, target, more),
       send("touchend", at + held, target, more),
       send("mousedown", at + held + 1, target, more),
@@ -480,15 +481,50 @@ describe("the press after one held", () => {
       for (const [held, counts] of [[700, true], [PRESS_AGAIN_MS, true], [PRESS_AGAIN_MS - 1, false]] as const) {
         const p = page();
         const roll = new Box(p.body, "button");
+        const choice = new Box(new Box(p.body, "[popover]"), "button");
+        choice.gone = true;
         p.now.under = roll;
-        assert.equal(p.tap(1000, {}, roll, pointerType, held), true);
-        p.now.under = new Box(new Box(p.body, "[popover]"), "button");
-        assert.equal(p.tap(1000 + held + 100, {}, p.now.under, pointerType), counts, `held ${held} ms`);
+        const opens = () => {
+          choice.gone = false;
+          p.now.under = choice;
+        };
+        assert.equal(p.tap(1000, {}, roll, pointerType, held, opens), true);
+        assert.equal(p.tap(1000 + held + 100, {}, choice, pointerType), counts, `held ${held} ms`);
       }
+    });
+
+    test(`however long by ${pointerType} reaches nothing on the map behind the sheet that its release closed, for half a second from then`, () => {
+      for (const held of [40, PRESS_AGAIN_MS, 600]) {
+        const p = page();
+        const map = new Box(p.body, "[data-press-ground]");
+        const sheet = new Box(p.body, "dialog");
+        const close = new Box(sheet, "button");
+        p.now.under = close;
+        assert.equal(p.tap(1000, {}, close, pointerType, held), true);
+        sheet.gone = true;
+        p.now.under = map;
+        for (const [after, echo] of [[100, true], [PRESS_AGAIN_MS - 1, true], [PRESS_AGAIN_MS, false]] as const) {
+          p.tap(1000 + held + after, {}, map, pointerType);
+          assert.equal(p.echoed(), echo, `held ${held} ms, ${after} ms later`);
+        }
+      }
+    });
+
+    test(`however long by ${pointerType} presses nothing that its release opened, and counts again on its own control and one beside it`, () => {
+      const p = page();
+      const [plus, minus] = [new Box(p.body, "button"), new Box(p.body, "button")];
+      minus.at.x = 42;
+      const beside = pointerType === "mouse" ? 0 : 24;
+      p.now.under = plus;
+      assert.equal(p.tap(1000, {}, plus, pointerType, 600), true);
+      assert.equal(p.tap(1700, {}, plus, pointerType, 600), true, "the same control");
+      if (beside > 0) assert.equal(p.tap(2400, { x: beside }, minus, pointerType, 600), true, "the one beside it");
+      p.now.under = new Box(new Box(p.body, "dialog"), "button");
+      assert.equal(p.tap(beside > 0 ? 3100 : 2400, { x: beside }, p.now.under, pointerType), false, "a dialog");
     });
   }
 
-  test("half a second by Enter counts at once in what that opened, and after a shorter one it does not", () => {
+  test("half a second by Enter, which acts on the way down, counts at once in what that opened, and after a shorter one it does not", () => {
     for (const [held, counts] of [[700, true], [300, false]] as const) {
       const p = page();
       p.now.focus = new Box(p.body, "button");
@@ -497,6 +533,27 @@ describe("the press after one held", () => {
       p.send("keyup", 1000 + held, p.now.focus, { key: "Enter" });
       assert.equal(p.key(1000 + held + 100, "Enter"), counts, `held ${held} ms`);
     }
+  });
+
+  test("however long by Space, which acts on the way up, presses nothing in what that opened for half a second, and its own control again", () => {
+    for (const held of [40, 700]) {
+      for (const [after, opens, counts] of [[100, true, false], [PRESS_AGAIN_MS, true, true], [100, false, true]] as const) {
+        const p = page();
+        p.now.focus = new Box(p.body, "button");
+        p.send("keydown", 1000, p.now.focus, { key: " ", repeat: false, isComposing: false });
+        p.send("keyup", 1000 + held, p.now.focus, { key: " " });
+        if (opens) p.now.focus = new Box(new Box(p.body, "dialog"), "button");
+        assert.equal(p.key(1000 + held + after, " "), counts, `held ${held} ms, ${after} ms later, ${opens ? "opened" : "the same"}`);
+      }
+    }
+  });
+
+  test("a key let go where nothing on the page has the focus ends as any other", () => {
+    const p = page();
+    p.now.focus = new Box(p.body, "button");
+    p.send("keydown", 1000, p.now.focus, { key: "Enter", repeat: false, isComposing: false });
+    p.send("keyup", 1700, {} as Box, { key: "Enter" });
+    assert.equal(p.key(1700 + PRESS_AGAIN_MS, "Enter"), true);
   });
 });
 
