@@ -13404,7 +13404,7 @@ export function modelSheetTests(): void {
         /** The Goblin Warrior's page in Monsters: its picture with the picture's buttons. */
         const goblinRow = async () => {
           const monsters = await openDmPanel(page, "Monsters");
-          const change = monsters.getByRole("button", { name: "Change image…", exact: true });
+          const change = monsters.getByRole("button", { name: "Change image", exact: true });
           if (!(await shows(change))) {
             await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
             await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
@@ -13599,7 +13599,7 @@ export function monsterPageTests(): void {
     if (await visible(back)) await back.click();
     await search.fill(name.toLowerCase());
     await monsters.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
-    await monsters.getByRole("button", { name: "Change image…", exact: true }).waitFor();
+    await monsters.getByRole("button", { name: "Change image", exact: true }).waitFor();
     return monsters;
   }
 
@@ -13644,7 +13644,7 @@ export function monsterPageTests(): void {
         for (const state of states) {
           await state.ready();
           const monsters = await monsterPage(page, state.monster);
-          const change = monsters.getByRole("button", { name: "Change image…", exact: true });
+          const change = monsters.getByRole("button", { name: "Change image", exact: true });
           const section = change.locator("xpath=ancestor::section[1]");
           const pageRoot = section.locator("xpath=..");
           const card = monsters.getByRole("button", { name: /^Place (\d+ )?on the map$/ }).locator("xpath=..");
@@ -13677,7 +13677,7 @@ export function monsterPageTests(): void {
         await monsters.getByRole("button", { name: "Edit", exact: true }).click();
         const editor = page.getByRole("dialog", { name: "Edit MI Keeper" });
         await editor.waitFor();
-        const field = editor.getByRole("button", { name: "Change image…", exact: true }).locator("xpath=ancestor::div[4]");
+        const field = editor.getByRole("button", { name: "Change image", exact: true }).locator("xpath=ancestor::div[4]");
         for (const choice of ["dark", "light"] as const) {
           await scheme(page, choice);
           const screen = `mi-editor${choice === "light" ? "-light" : ""}`;

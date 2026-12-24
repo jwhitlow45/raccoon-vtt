@@ -120,7 +120,7 @@ async function openCharacters(page: Page): Promise<Locator> {
   return sheet;
 }
 
-/** Thorn's page: Pat plays him alone, so the panel lands there. The DM opens it from its row. */
+/** Thorn's page with its Uses and rest open: Pat plays him alone, so the panel lands there. The DM opens it from its row. */
 async function thornsPage(page: Page): Promise<Locator> {
   const panel = await openCharacters(page);
   const heading = panel.locator("[data-creature-heading]").filter({ hasText: "Thorn" });
@@ -129,6 +129,7 @@ async function thornsPage(page: Page): Promise<Locator> {
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
+  await openGroup(panel, "Uses and rest");
   return panel;
 }
 

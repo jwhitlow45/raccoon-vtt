@@ -598,7 +598,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await panel.getByText("Removes the picture and its 3D model.").waitFor();
     assert.equal(await removeBoth.getAttribute("aria-describedby") !== null, true, "Remove names what it takes");
     await removeBoth.click();
-    await panel.getByRole("button", { name: "Remove both?" }).waitFor();
+    await panel.getByRole("button", { name: "Remove?", exact: true }).waitFor();
     assert.ok(tokenOf(dmSocket, run.knight)!.image, "one tap took the picture");
     await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = modelSheet(dm);
@@ -629,7 +629,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const model = modelOf(dmSocket, run.knight)!;
     const rev = tokenOf(dmSocket, run.knight)!.rev;
     const panel = await imageGroup(dm, { x: 5, y: 5 }, "Knight");
-    await panel.getByRole("button", { name: "Crop", exact: true }).click();
+    await panel.getByRole("button", { name: "Crop…", exact: true }).click();
     const crop = dm.getByRole("dialog", { name: "Crop the image" });
     await crop.waitFor();
     await crop.getByRole("button", { name: "Save", exact: true }).click();
@@ -769,7 +769,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await dm.keyboard.up("Shift");
     const group = dm.getByRole("dialog", { name: "3 selected tokens", exact: true });
     await group.waitFor();
-    await (await barControl(group, "More")).click();
+    await group.getByRole("button", { name: "More for 3 tokens", exact: true }).click();
     const more = dm.getByRole("dialog", { name: "3 tokens", exact: true });
     await more.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = await readModel(dm, "knight.stl", knightStl());
