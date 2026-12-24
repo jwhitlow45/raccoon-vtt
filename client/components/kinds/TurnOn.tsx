@@ -15,13 +15,15 @@ import type { IconPair, OwnIcon } from "./signs.ts";
  * waits for a Save or a Send is a TickBox.
  *
  * The whole line taps, with the switch at its end, or under the words where
- * their longest one leaves it no room, as on a phone at 200%. `why` says why it is
- * off for now, and it keeps the focus then, so a keyboard reaches those
+ * their longest one leaves it no room, as on a phone at 200%. `hint` is help
+ * where a line under the name has no room: a mouse and a screen reader get
+ * it, and a finger does not, so nothing may depend on it. `why` says why it
+ * is off for now, and it keeps the focus then, so a keyboard reaches those
  * words. `busy` false says that it may have to wait for the server: the
  * spinner's room before the switch is kept. While it waits it keeps the
  * state it had, so `busyWords` are all that a screen reader hears of the tap.
  */
-export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: string; help?: ReactNode; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; keys?: Keys; search?: string }) {
+export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: string; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; keys?: Keys; search?: string } & ({ help?: ReactNode; hint?: undefined } | { help?: undefined; hint?: string })) {
   const { on, busy, why } = props;
   const nameId = useId();
   const helpId = useId();
@@ -42,10 +44,11 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
         aria-checked={on}
         aria-labelledby={nameId}
         aria-describedby={help ? helpId : undefined}
+        aria-description={help ? undefined : props.hint}
         aria-busy={busy ? true : undefined}
         aria-disabled={inert ? true : undefined}
         aria-keyshortcuts={props.keys?.aria}
-        title={props.keys?.title}
+        title={[props.hint, props.keys?.title].filter(Boolean).join(" ") || undefined}
         onClick={(e: MouseEvent<HTMLButtonElement>) => {
           if (busy || inert) {
             e.preventDefault();

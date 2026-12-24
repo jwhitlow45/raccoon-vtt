@@ -240,6 +240,16 @@ describe("what a control says of its state", () => {
     assert.deepEqual(buttons.map((b) => [/title="([^"]*)"/.exec(b)?.[1], /aria-keyshortcuts="([^"]*)"/.exec(b)?.[1]]), [locked, down, up].map((k) => [k.title, k.aria]));
   });
 
+  test("a TurnOn's hint is its hover title and its description and is not drawn, and why it is off is described in its place", () => {
+    const hint = "Spent until its next turn.";
+    const reaction = (more: object) => html(h(TurnOn, { on: true, hint, onChange: go, children: "Reaction", ...more }));
+    const tag = tagOf(reaction({ keys: { title: "Reaction (R)", aria: "R" } }));
+    assert.ok(tag.includes(`title="${hint} Reaction (R)"`) && tag.includes(`aria-description="${hint}"`), tag);
+    assert.doesNotMatch(reaction({}).replace(/<[^>]*>/g, ""), /Spent/);
+    const off = reaction({ why: "Not in a fight." });
+    assert.ok(tagOf(off).includes("aria-describedby=") && !tagOf(off).includes("aria-description=") && off.includes(">Not in a fight.<"), off);
+  });
+
   test("a Step names both buttons and the value by its label, and a button at its limit keeps the focus", () => {
     const markup = html(h(Step, { label: "Elevation", value: 500, by: 5, unit: "ft", min: -500, max: 500, onChange: go }));
     assert.ok(markup.includes('aria-label="Elevation minus 5"') && markup.includes('aria-label="Elevation plus 5"'));
