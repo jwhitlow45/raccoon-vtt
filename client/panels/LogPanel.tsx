@@ -180,6 +180,15 @@ export default function LogPanel(props: PanelProps) {
     const over = shortRef.current && composerRef.current ? pastTop(el, composerRef.current) : 0;
     if (over > 0) el.scrollTop -= over;
   };
+  /** Where the reader is: at the log's end or not, and past its newest line, at a composer that scrolls. */
+  const read = (el: HTMLElement) => {
+    const newest = listRef.current?.lastElementChild;
+    const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+    atEnd.current = past === null ? left < 48 : past > -48;
+    // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
+    atComposer.current = past !== null && past > Math.max(2, left);
+  };
 
   // Stay at the bottom while the reader is there, and always after sending.
   // The scroll container is the sheet or side panel around this panel, and
@@ -189,15 +198,6 @@ export default function LogPanel(props: PanelProps) {
     const el = scrollParent(listRef.current);
     const foot = composerRef.current?.closest("form");
     if (!el || !foot) return;
-    /** Where the reader is: at the log's end or not, and past its newest line, at a composer that scrolls. */
-    const read = () => {
-      const newest = listRef.current?.lastElementChild;
-      const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
-      const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-      atEnd.current = past === null ? left < 48 : past > -48;
-      // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
-      atComposer.current = past !== null && past > Math.max(2, left);
-    };
     const taken = () => {
       atField.current = true;
     };
@@ -212,32 +212,29 @@ export default function LogPanel(props: PanelProps) {
       atField.current = false;
     };
     atField.current = foot.contains(document.activeElement);
-    let was = { pane: 0, foot: 0 };
+    let height = 0;
+    // The body gets shorter under a notice, a header's second row or the keyboard, and the composer taller with a reply. Neither scrolls anything, so the newest line would slip under the composer.
     const resized = () => {
-      const now = { pane: el.clientHeight, foot: foot.offsetHeight };
-      if (now.pane === was.pane && now.foot === was.foot) return;
-      const opened = was.pane === 0;
-      const grew = now.pane > was.pane;
-      was = now;
-      // Hidden with its sheet, the pane has no height to go by, and it opens again as it shows.
-      if (now.pane === 0) return;
-      const next = now.pane - now.foot < LINE_ROOM;
-      const turned = next !== shortRef.current;
+      // Hidden with its sheet, the pane has no height to go by.
+      if (el.clientHeight === 0) return;
+      const grew = el.clientHeight > height;
+      const next = el.clientHeight - foot.offsetHeight < LINE_ROOM;
       // Under the keyboard, which comes up for the field, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
-      const writing = !opened && ((atField.current && foot.contains(document.activeElement)) || (!turned && atComposer.current));
+      const writing = height !== 0 && ((atField.current && foot.contains(document.activeElement)) || (next === shortRef.current && atComposer.current));
+      height = el.clientHeight;
       shortRef.current = next;
       setShort(next);
-      // It opens at its end each time (features/panels.ts opensAtEnd). A pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
+      // A pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
       const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
-      if (!atEnd.current && (opened || grew || bottom)) read();
+      if (!atEnd.current && (grew || bottom)) read(el);
       atComposer.current = writing;
       if (atEnd.current) toEnd(el);
     };
     const onScroll = () => {
       if (el.clientHeight === 0) return;
-      // Told after the pane changed its height, of a scroll from before: no reader left the end by it.
-      if (was.pane !== 0 && el.clientHeight !== was.pane) return resized();
-      read();
+      // Told after the body changed its height, of a scroll from before: no reader left the end by it.
+      if (height !== 0 && el.clientHeight !== height) return resized();
+      read(el);
     };
     resized();
     // Drawn within the same frame, so the composer never shows over the lines first.
@@ -267,6 +264,8 @@ export default function LogPanel(props: PanelProps) {
       const row = listRef.current?.querySelector(`[data-log-id="${CSS.escape(kept.id)}"]`);
       if (el && row) {
         el.scrollTop += row.getBoundingClientRect().top - kept.top;
+        // The rows may have made the body taller too, which would otherwise pull a reader who had been at the end down again.
+        read(el);
         // A send the held place outranked never scrolls the reader down at a later line.
         sentRef.current = false;
         return;
@@ -291,8 +290,9 @@ export default function LogPanel(props: PanelProps) {
     wasHidden.current = false;
     if (win.state.mode === "history") win.latest();
     atEnd.current = true;
+    atComposer.current = false;
     const el = scrollParent(listRef.current);
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) toEnd(el);
   }, [shown, win]);
 
   // A button that has nothing left to do goes, and the focus it held moves to what took its place.

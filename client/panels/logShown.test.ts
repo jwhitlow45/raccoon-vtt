@@ -10,6 +10,25 @@ import { room } from "#shared/testutil.ts";
 // One box that scrolls, around the panel, as its sheet's body does. The page has no layout, so its height is what the test says.
 Object.assign(globalThis, { getComputedStyle: (el: unknown) => ({ overflowY: el === page.body.querySelector("[data-pane-body]") ? "auto" : "visible" }) });
 
+// What the panel watches for a change of height, told by the test.
+const watched = new Map<unknown, () => void>();
+Object.assign(globalThis, {
+  ResizeObserver: class {
+    #tell: () => void;
+    #seen: unknown[] = [];
+    constructor(tell: () => void) {
+      this.#tell = tell;
+    }
+    observe(el: unknown): void {
+      this.#seen.push(el);
+      watched.set(el, this.#tell);
+    }
+    disconnect(): void {
+      for (const el of this.#seen) watched.delete(el);
+    }
+  },
+});
+
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../state/view.ts");
@@ -21,7 +40,10 @@ Object.assign(globalThis, { fetch: async () => Response.json({ entries: [8, 9, 1
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "p1", text: `Line ${n}` });
 
-test("shown again, it is at its newest line, and a window that had parted from the live log is back on it", async () => {
+type Box = { scrollTop: number; scrollHeight: number; clientHeight: number; dispatchEvent(e: unknown): boolean };
+
+/** The panel on a page, over lines 11 to 13 of its log, with the box around it. */
+function mounted() {
   const scope = new RoomScope();
   const base = room();
   const view = (log: LogEntry[]) => ({ ...base, log });
@@ -41,13 +63,30 @@ test("shown again, it is at its newest line, and a window that had parted from t
     );
     await settled();
   };
+  const box = () => at.root.querySelector("[data-pane-body]") as unknown as Box;
+  const scrolled = (top: number) => {
+    box().scrollTop = top;
+    box().dispatchEvent(new PageEvent("scroll", { bubbles: false }));
+  };
+  const end = async () => {
+    reactRoot.unmount();
+    await settled();
+    scope.dispose();
+    at.remove();
+  };
+  return { at, view, store, draw, box, scrolled, end };
+}
+
+test("shown again, it is at its newest line, and a window that had parted from the live log is back on it", async () => {
+  const { at, view, store, draw, box, scrolled, end } = mounted();
   await draw(true);
-  const body = at.root.querySelector("[data-pane-body]") as unknown as { scrollTop: number; scrollHeight: number; clientHeight: number; dispatchEvent(e: unknown): boolean };
-  Object.assign(body, { scrollHeight: 3000, clientHeight: 400, scrollTop: 100 });
+  const body = box();
+  Object.assign(body, { scrollHeight: 3000, clientHeight: 400 });
+  watched.get(body)!();
+  scrolled(100);
   await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
   assert.match(at.root.textContent, /Line 8/);
-  body.scrollTop = 100;
-  body.dispatchEvent(new PageEvent("scroll", { bubbles: false }));
+  scrolled(100);
   // Hidden, the live log moves on past everything the panel holds, as after a long sleep.
   await draw(false);
   store.setState({ view: view([100, 101].map(line)) } as never);
@@ -63,8 +102,34 @@ test("shown again, it is at its newest line, and a window that had parted from t
   body.scrollTop = 200;
   await draw(true);
   assert.equal(body.scrollTop, 200);
-  reactRoot.unmount();
-  await settled();
-  scope.dispose();
-  at.remove();
+  await end();
+});
+
+test("a body that gets shorter and a composer that gets taller keep a reader at the newest line, and move nobody who reads further up", async () => {
+  const { at, draw, box, scrolled, end } = mounted();
+  await draw(true);
+  const body = box();
+  const composer = at.root.querySelector("form");
+  // The browser's own scroll of the sheet as it opened, told once a notice has taken 62 px of the body.
+  Object.assign(body, { scrollHeight: 2379, clientHeight: 444 });
+  watched.get(body)!();
+  Object.assign(body, { clientHeight: 382 });
+  scrolled(1935);
+  assert.equal(body.scrollTop, 2379, "the newest line is under the composer");
+  // The keyboard, with no scroll before it.
+  Object.assign(body, { clientHeight: 200, scrollTop: 1997 });
+  watched.get(body)!();
+  assert.equal(body.scrollTop, 2379);
+  // The two lines over a reply's field.
+  Object.assign(body, { scrollHeight: 2411, scrollTop: 2179 });
+  watched.get(composer)!();
+  assert.equal(body.scrollTop, 2411);
+  scrolled(600);
+  Object.assign(body, { clientHeight: 382 });
+  watched.get(body)!();
+  watched.get(composer)!();
+  scrolled(600);
+  assert.equal(body.scrollTop, 600, "a reader further up was pulled down");
+  await end();
+  assert.equal(watched.size, 0, "it still watches the body once closed");
 });
