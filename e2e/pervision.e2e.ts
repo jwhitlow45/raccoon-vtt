@@ -10,6 +10,7 @@ import { FOG_SUBCELLS, type BuildChunk, type EdgeFeature, type RoomState } from 
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import { privateFieldsIn } from "#shared/privateFields.ts";
 import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
@@ -350,8 +351,7 @@ async function viewAs(name: string): Promise<{ preview: Locator; snapshot: Frame
   previews.hold = true;
   await openSideTab(dm, "DM");
   const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-  await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: name });
-  await panel.getByRole("button", { name: "View", exact: true }).click();
+  await previewAs(panel, name);
   const preview = dm.locator(`dialog[aria-label="Viewing as ${name}"]`);
   await preview.waitFor();
   await preview.getByRole("status").filter({ hasText: `Loading what ${name} sees` }).waitFor();
@@ -826,8 +826,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     previews.hold = true;
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Ana" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Ana");
     const preview = dm.locator('dialog[aria-label="Viewing as Ana"]');
     await preview.waitFor();
     try {
@@ -1359,9 +1358,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     previews.hold = true;
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Ana" });
     const opened = Date.now();
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Ana");
     const preview = dm.locator('dialog[aria-label="Viewing as Ana"]');
     await preview.waitFor();
     try {
@@ -1410,8 +1408,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       previews.refuse = 1;
       await openSideTab(page, "DM");
       const panel = page.getByRole("tabpanel", { name: sideTabName("DM") });
-      await panel.getByRole("combobox", { name: VIEW_AS_A_PLAYER }).selectOption({ label: "Ana" });
-      await panel.getByRole("button", { name: "View", exact: true }).click();
+      await previewAs(panel, "Ana");
       const retry = preview.getByRole("button", { name: "Try again", exact: true });
       await retry.waitFor();
       own.updated = true;
@@ -1500,8 +1497,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
 
       await openSideTab(page, "DM");
       const panel = page.getByRole("tabpanel", { name: sideTabName("DM") });
-      await panel.getByRole("combobox", { name: VIEW_AS_A_PLAYER }).selectOption({ label: "Ana" });
-      await panel.getByRole("button", { name: "View", exact: true }).click();
+      await previewAs(panel, "Ana");
       await preview.locator(".konvajs-content").first().waitFor();
       await openSideTab(preview, "Chat");
       const failed = preview.getByRole("tabpanel", { name: sideTabName("Chat") }).getByRole("alert");

@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { ratio } from "./helpers/contrast.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { assertCanvasAt, ConsoleWatch, openPage, openSideTab, OpSocket, pickOption, pickTool, Shots, SocketWatch, sideTabName, sleep, startServer, waitFor, type Server } from "./harness.ts";
@@ -418,8 +419,7 @@ describe("raccoon-vtt: the DM's fog, striped and in words", { timeout: 420_000 }
 
       await openSideTab(dm, "DM");
       const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-      await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-      await panel.getByRole("button", { name: "View", exact: true }).click();
+      await previewAs(panel, "Pat");
       const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
       await preview.waitFor();
       await preview.locator(".konvajs-content").first().waitFor();

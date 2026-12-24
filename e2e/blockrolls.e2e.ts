@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Route, type WebSocketRoute } from "playwright-core";
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { containmentLines } from "./helpers/alignment.ts";
 
 /**
@@ -1124,7 +1125,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     // A preview as Pat: the DM's Viewing as dialog holds Pat's own page, whose rolls are not sent.
     await dm.keyboard.press("Escape");
     await openSideTab(dm, "DM");
-    await dm.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dm);
     const preview = dm.getByRole("dialog", { name: "Viewing as Pat" });
     await preview.waitFor();
     await openSideTab(preview, "Characters");

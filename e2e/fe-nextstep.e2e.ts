@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { fitScale, parseUiScale } from "../client/features/device/fit.ts";
 import { theme } from "../client/lib/theme.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
@@ -506,8 +507,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     assert.equal(await step(dm).count(), 0, "the DM's own page has the notice");
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     await sleep(500);

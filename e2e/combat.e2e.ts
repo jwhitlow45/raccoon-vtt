@@ -9,7 +9,7 @@ import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 
@@ -1495,7 +1495,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await ops.send({ t: "token.update", tokenId: spirit.id, patch: { companion: { of: run.bree.characterId, turn: "shared" } } });
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openSideTab(dm, "DM");
-    await dm.getByRole("button", { name: "View", exact: true }).first().click();
+    await previewAs(dm);
     const preview = dm.getByRole("dialog", { name: /^Viewing as / });
     await preview.waitFor();
     await preview.getByRole("tab", { name: "Initiative" }).click();

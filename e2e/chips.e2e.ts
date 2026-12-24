@@ -387,7 +387,7 @@ async function showFromDialog(assetId: string, title: string, to: "all" | string
   await item(menu, "showHandout").click();
   const dialog = handoutDialog(dm);
   await dialog.waitFor();
-  const change = dialog.getByRole("button", { name: "Change", exact: true });
+  const change = dialog.getByRole("button", { name: "Change…", exact: true });
   if (await change.isVisible()) await change.click();
   await tile(dialog, assetId).click();
   await dialog.getByRole("textbox", { name: "Title" }).fill(title);
@@ -961,7 +961,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await item(await openMenu(dm, "dm"), "showHandout").click();
     const dialog = handoutDialog(dm);
     await dialog.waitFor();
-    const change = dialog.getByRole("button", { name: "Change", exact: true });
+    const change = dialog.getByRole("button", { name: "Change…", exact: true });
     if (await change.isVisible()) await change.click();
     await tile(dialog, run.images[0]!).click();
     assert.equal(await dialog.getByRole("textbox", { name: "Title" }).inputValue(), "Belak's letter");

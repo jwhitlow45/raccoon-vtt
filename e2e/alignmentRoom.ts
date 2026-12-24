@@ -30,7 +30,7 @@ import { fitScale, parseUiScale, tabRowOffered, type UiScale } from "../client/f
 import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, disabledLookLines, headerLines, headerPlaces, leadLines, LIMIT_PX, measureAlignment, menuWordLines, pillLines, popoverScrollbarLines, proficiencyHeightLines, proficiencyLines, rollingGridLines, rollRowLines, saveOutlineLines, toastLaneLines, toastsUnderCards, type HeaderPlace, type PillPoint } from "./helpers/alignment.ts";
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, foldPart, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
@@ -1928,9 +1928,8 @@ async function animatedMapScreens(sweep: Sweep, page: Page): Promise<void> {
     const back = page.getByRole("button", { name: /^Back to Menu/ });
     if (await visible(back)) await back.click();
     await menu.getByRole("button", { name: /^This device/ }).click();
-    // Folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
-    await openGroup(menu, "Map detail");
-    // The row is radio cards under Map detail, its legend naming the group (features/device/ThisDevice.tsx).
+    await openGroup(menu, "Map");
+    // The row is radio cards in Map, its legend naming the group (features/device/ThisDevice.tsx).
     const animated = menu.getByRole("group", { name: "Animated maps", exact: true }).locator("xpath=..");
     await animated.scrollIntoViewIfNeeded();
     await sweep.measure(page, "animmap-this-device", animated);
@@ -2116,7 +2115,7 @@ async function soundScreens(sweep: Sweep, page: Page, size: Size, scale: number)
     if (await visible(menuBack)) await menuBack.click();
     await menu.getByRole("button", { name: /^This device/ }).click();
     await openGroup(menu, "Sounds");
-    const sounds = soundSection(menu, "Sounds");
+    const sounds = foldPart(menu, "Sounds");
     await sounds.scrollIntoViewIfNeeded();
     await sweep.measure(page, "sound-this-device-on", sounds);
     const mute = sounds.getByRole("button", { name: "Mute", exact: true });
@@ -2156,7 +2155,9 @@ async function soundScreens(sweep: Sweep, page: Page, size: Size, scale: number)
     try {
       await page.goto(`${server.origin}/`);
       const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Import a room", exact: true }) }).last();
-      await page.getByRole("button", { name: "Import from a backup", exact: true }).click();
+      await page.getByRole("button", { name: "Import from a backup…", exact: true }).click();
+      // The card's fields came up under the pointer, so they take no press for half a second (client/lib/pressAgain.ts).
+      await pressSettled();
       await card.locator('input[type="file"]').first().setInputFiles({ name: "room.zip", mimeType: "application/zip", buffer: Buffer.from("PK\x05\x06" + "\0".repeat(18), "binary") });
       // Home's create card has a Your name of its own.
       const yourName = card.getByLabel("Your name", { exact: true });
@@ -2221,7 +2222,7 @@ async function patSoundScreens(sweep: Sweep, page: Page): Promise<void> {
     if (await visible(back)) await back.click();
     await menu.getByRole("button", { name: /^This device/ }).click();
     await openGroup(menu, "Sounds");
-    const sounds = soundSection(menu, "Sounds");
+    const sounds = foldPart(menu, "Sounds");
     await sounds.getByText("The DM plays the sound on their own device.", { exact: true }).waitFor();
     await sounds.scrollIntoViewIfNeeded();
     await sweep.measure(page, "sound-this-device-dmonly", sounds);
@@ -2290,9 +2291,8 @@ async function previewWaitScreens(sweep: Sweep, page: Page, scale: number): Prom
   heldPreview = null;
   await escapeAll(page);
   const panel = await openPanelOf(page, "DM");
-  // Setup, so folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
   await openGroup(panel, "Preview");
-  const view = panel.getByRole("button", { name: "View", exact: true });
+  const view = panel.getByRole("button", { name: "View as Pat", exact: true });
   await view.scrollIntoViewIfNeeded();
   await view.click();
   const preview = page.locator('dialog[aria-label="Viewing as Pat"]');
@@ -3885,10 +3885,18 @@ async function groupNameEdges(root: Locator, at: string, screen: string): Promis
       const icon = Array.from(group.querySelectorAll("[data-group-icon]")).find((n) => n.closest("[data-panel-group]") === group) ?? null;
       if (icon && drawn(icon)) edges.push({ kind: "icon", label, left: icon.getBoundingClientRect().left });
     }
+    // The parts that fold in the new look (client/components/kinds/Parts.tsx Fold) have their name at the same edge, and their arrows at another.
+    for (const fold of Array.from(top.querySelectorAll('button[data-kind="openLine"]'))) {
+      const name = fold.querySelector("[data-words]");
+      const arrow = fold.querySelector(":scope > svg:last-child");
+      const label = (name?.textContent ?? "").trim();
+      if (name && drawn(name)) edges.push({ kind: "name", label, left: name.getBoundingClientRect().left });
+      if (arrow && drawn(arrow)) edges.push({ kind: "arrow", label, left: arrow.getBoundingClientRect().left });
+    }
     return edges;
   });
   const out: string[] = [];
-  for (const kind of ["name", "lead", "icon"]) {
+  for (const kind of ["name", "lead", "icon", "arrow"]) {
     const of = found.filter((e) => e.kind === kind);
     if (of.length < 2) continue;
     const least = Math.min(...of.map((e) => e.left));
@@ -4828,7 +4836,7 @@ export function helperTest(): void {
   test("fe20-align-0. the rule for a room's row in Your rooms leaves out only its taller button beside a Forget of one touch target in the row's middle", () => {
     const line = (screen: string, ...parts: string[]) => `fe20-390x844 ${screen}: row-height 12 px, li "The tomb K7QH-2MXA · DM": ${parts.join(" | ")}`;
     const room = (height: number) => `button "The tomb K7QH-2MXA · DM" ${height} px`;
-    const forget = (height: number) => `button "Forget The tomb on this device" ${height} px`;
+    const forget = (height: number) => `button "Forget The tomb…" ${height} px`;
     assert.ok(roomRowByDesign(line("entry-home-rooms", room(56), forget(44)), 1));
     assert.ok(roomRowByDesign(line("entry-home-rooms", room(72.8), forget(57.2)), 1.3));
     // A room's button the shorter, a Forget that is no touch target, a third control, two rooms' buttons and another card stay findings.
@@ -6774,7 +6782,7 @@ function entryTest(at: Pair): void {
       await sweep.measure(page, "entry-dm-link-header", header);
       const linkCard = page.locator("main section").filter({ has: page.getByRole("button", { name: "Copy DM link" }) });
       await sweep.measure(page, "entry-dm-link", linkCard);
-      await linkCard.getByText("Show a QR code for another DM device").click();
+      await linkCard.getByText("QR code for another DM device", { exact: true }).click();
       await linkCard.getByRole("img", { name: "QR code of the DM link" }).waitFor();
       await sweep.measure(page, "entry-dm-link-code", linkCard);
       await measureCard("entry-dm-link-players", "Player link");
@@ -6796,7 +6804,7 @@ function entryTest(at: Pair): void {
       sweep.lines.splice(0, Infinity, ...sweep.lines.filter((line) => !byDesign.includes(line)));
       if (byDesign.length !== 1) sweep.lines.push(`${sweep.at} entry-home-rooms: the row height by design was found ${byDesign.length} times, so nothing shows the rule still has its one finding to leave out`);
       console.log(`${sweep.at} entry-home-rooms, left out by design: ${byDesign.join(" || ")}`);
-      await page.getByRole("button", { name: "Import from a backup" }).click();
+      await page.getByRole("button", { name: "Import from a backup…", exact: true }).click();
       await page.getByRole("button", { name: "Import room" }).waitFor();
       await measureCard("entry-home-import-open", "Import a room");
 
@@ -7032,9 +7040,9 @@ let forgetChecked = false;
  */
 async function forgetRoomScreen(sweep: Sweep, page: Page): Promise<void> {
   await page.goto(`${server.origin}/`);
-  const opener = page.getByRole("button", { name: `Forget ${run.roomName} on this device`, exact: true });
+  const opener = page.getByRole("button", { name: `Forget ${run.roomName}…`, exact: true });
   await opener.waitFor();
-  const question = page.getByRole("dialog", { name: "Forget this room?", exact: true });
+  const question = page.getByRole("dialog", { name: `Forget ${run.roomName}?`, exact: true });
   if (forgetChecked) {
     await opener.click();
     await question.waitFor();
@@ -7051,10 +7059,10 @@ async function forgetRoomScreen(sweep: Sweep, page: Page): Promise<void> {
     await opener.press("Enter");
     await question.waitFor();
     assert.deepEqual(await saved(), before, "opening the question changes no saved room");
-    assert.match(await question.innerText(), /only removes it from this device's list\. The room itself stays\./);
+    assert.match(await question.innerText(), /It only leaves this device's list\. The room itself stays\./);
     await sweep.measure(page, "fl6-forget-room", question);
     if (dismissal === "Escape") await page.keyboard.press("Escape");
-    else await question.getByRole("button", { name: dismissal === "Close" ? "Close Forget this room?" : "Cancel", exact: true }).click();
+    else await question.getByRole("button", { name: dismissal === "Close" ? `Close Forget ${run.roomName}?` : "Cancel", exact: true }).click();
     await question.waitFor({ state: "detached" });
     assert.deepEqual(await saved(), before, `${dismissal} keeps every saved room`);
     assert.equal(await opener.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el), true, "dismissal returns focus to Forget");
@@ -7062,6 +7070,7 @@ async function forgetRoomScreen(sweep: Sweep, page: Page): Promise<void> {
   await opener.click();
   await question.waitFor();
   await shots.take(page, `alignment-${sweep.at}-fl6-forget-room`);
+  await pressSettled();
   await question.getByRole("button", { name: "Forget room", exact: true }).click();
   await question.waitFor({ state: "detached" });
   await opener.waitFor({ state: "detached" });
@@ -8535,10 +8544,10 @@ async function forgetFolds(page: Page): Promise<void> {
 
 /** Taps every fold of a panel's groups until each is `open`, as the DM's own taps would. */
 async function setFolds(panel: Locator, open: boolean, skip: readonly string[] = []): Promise<void> {
-  const folds = panel.locator("[data-group-fold]");
+  const folds = panel.locator('[data-group-fold], button[data-kind="openLine"]');
   for (let i = 0; i < (await folds.count()); i++) {
     const fold = folds.nth(i);
-    const name = ((await fold.locator("[data-group-name]").textContent()) ?? "").trim();
+    const name = ((await fold.locator("[data-group-name], [data-words]").first().textContent()) ?? "").trim();
     if (skip.includes(name) || !(await fold.isVisible())) continue;
     if ((await fold.getAttribute("aria-expanded")) !== String(open)) await fold.click();
   }
@@ -8727,7 +8736,7 @@ export function panelGroupTests(): void {
           const back = page.getByRole("button", { name: /^Back to Menu/ });
           if (await visible(back)) await back.click();
           await menu.getByRole("button", { name: /^This device/ }).click();
-          await menu.locator("[data-group-fold]").first().waitFor();
+          await foldLine(menu, "Theme").waitFor();
           await groups(sweep, page, "pg-device-start", menu);
           await setFolds(menu, false);
           await groups(sweep, page, "pg-device-folded", menu);
@@ -8737,7 +8746,7 @@ export function panelGroupTests(): void {
           await menu.locator("[data-dice-set]").first().waitFor();
           await menu.getByText("As the DM you get no alerts here. They come in rooms where you play.", { exact: false }).waitFor();
           await groups(sweep, page, "pg-device-open", menu);
-          // ta-a: Turn alerts with notifications blocked for the site, the longest line under its switch, in the warning color, and its folded word (section 1).
+          // ta-a: Alert me on my turn with notifications blocked for the site, the longest line under its switch, in the warning color.
           await page.evaluate(() => {
             const win = globalThis as unknown as { Notification: object; document: { dispatchEvent(e: unknown): void }; Event: new (type: string) => unknown };
             Object.defineProperty(win.Notification, "permission", { configurable: true, get: () => "denied" });
@@ -8746,11 +8755,7 @@ export function panelGroupTests(): void {
           await menu.locator("[data-turn-alerts-line]").waitFor();
           await groups(sweep, page, "pg-device-turn-alerts-blocked", menu);
           await shots.take(page, `alignment-${sweep.at}-pg-device-turn-alerts-blocked`);
-          await setFolds(menu, false);
-          await menu.locator("[data-group-fold]").filter({ hasText: "Turn alerts" }).getByText("Blocked", { exact: true }).waitFor();
-          await groups(sweep, page, "pg-device-turn-alerts-folded", menu);
-          await setFolds(menu, true);
-          // ft-1: This device's Features page (docs/design/design-v1-features.md 5), folded as a size starts and every group open, then Weather's section holding its way back.
+          // ft-1: This device's Features page (docs/design/design-v1-features.md 5), folded as a size starts and every group open, then the line in Map that shows Weather again.
           await menu.getByRole("button", { name: /^Features/ }).click();
           await menu.getByText("Find a part", { exact: true }).waitFor();
           await groups(sweep, page, "pg-features-start", menu);
@@ -8967,23 +8972,22 @@ export function grabberTests(): void {
           const drawn = await page.evaluate(() => (globalThis as unknown as { document: { documentElement: { getAttribute(n: string): string | null } } }).document.documentElement.getAttribute("data-rvtt-scheme"));
           if (drawn !== scheme) sweep.lines.push(`${sweep.at}: the page is ${drawn}`);
           const menu = await openMenu(page);
-          const choice = menu.getByRole("combobox", { name: "Sheet handle" });
+          const choice = menu.getByRole("combobox", { name: "Shape" });
           // The Menu may open on another of its pages, as the last step left it.
           const back = menu.getByRole("button", { name: /^Back to Menu/ });
           if (await visible(back)) await back.click();
           const row = menu.getByRole("button", { name: /^This device/ });
           await row.scrollIntoViewIfNeeded();
           await sweep.measure(page, "grab-menu-row", row);
-          const detail = await detailLines(row, "handle.");
-          if (!detail.found) sweep.lines.push(`${sweep.at} grab-menu-row: the detail does not end "sheet handle."`);
+          const detail = await detailLines(row, "shortcuts");
+          if (!detail.found) sweep.lines.push(`${sweep.at} grab-menu-row: the detail does not end "shortcuts"`);
           if (detail.cut) sweep.lines.push(`${sweep.at} grab-menu-row: the detail is cut (${detail.cut})`);
           if (detail.alone) sweep.lines.push(`${sweep.at} grab-menu-row: "${detail.alone}" stands alone on the detail's last line of ${detail.lines}`);
           await shots.take(page, `alignment-grab-${sweep.at.replace(/ /g, "-")}-menu-row`);
           await row.click();
           await openGroup(menu, "Theme");
           await openGroup(menu, "Sheet handle");
-          // The innermost group holding its heading: the panel around it is a section.
-          const section = (heading: string) => menu.locator("[data-panel-group]").filter({ has: page.getByRole("heading", { name: heading, exact: true }) }).last();
+          const section = (name: string) => foldPart(menu, name);
           const themeGroup = menu.getByRole("radiogroup", { name: "Theme" });
           await themeGroup.scrollIntoViewIfNeeded();
           await sweep.measure(page, "grab-theme", section("Theme"));
@@ -9208,7 +9212,7 @@ export function sceneSettingsTests(): void {
         await viewScene(panel, run.sceneId);
         await closeSheets(page);
 
-        // The shared radio cards: Room settings whole, then This device's Map detail.
+        // The shared radio cards: Room settings whole, then This device's Map.
         const menu = await openMenu(page);
         // The page's header holds Back to Menu, outside a side panel's tab panel.
         const back = page.getByRole("button", { name: /^Back to Menu/ });
@@ -9218,23 +9222,19 @@ export function sceneSettingsTests(): void {
         await sweep.measure(page, "room-settings", menu);
         await back.click();
         await menu.getByRole("button", { name: /^This device/ }).click();
-        await openGroup(menu, "Map detail");
-        await openGroup(menu, "Weather");
-        const detail = menu.locator("[data-panel-group]").filter({ has: page.getByRole("heading", { name: "Map detail", exact: true }) }).last();
+        // Map: the images, animated maps and the weather (docs/design/design-v1-weather.md 12), each with its still reason's help under it.
+        await openGroup(menu, "Map");
+        const detail = foldPart(menu, "Map");
         await detail.scrollIntoViewIfNeeded();
-        await sweep.measure(page, "this-device-map-detail", detail);
-        // This device's Weather section (docs/design/design-v1-weather.md 12): its three cards, with the still reason's help under the group.
-        const weatherCards = menu.locator("[data-panel-group]").filter({ has: page.getByRole("heading", { name: "Weather", exact: true }) }).last();
-        await weatherCards.scrollIntoViewIfNeeded();
-        await sweep.measure(page, "this-device-weather", weatherCards);
+        await sweep.measure(page, "this-device-map", detail);
         await back.click();
         await closeSheets(page);
-        // The DM panel's handout form, whose Show to is the same cards.
+        // Show a handout's dialog, whose Show to is the same cards.
         const dmPanel = await openDmPanel(page, "DM");
-        const handout = dmPanel.getByRole("group", { name: "Show a handout" });
-        if (!(await visible(handout))) await dmPanel.getByRole("button", { name: "Show a handout" }).click();
+        await dmPanel.getByRole("button", { name: "Show a handout…", exact: true }).click();
+        const handout = page.getByRole("dialog", { name: "Show a handout", exact: true });
         await handout.getByRole("group", { name: "Show to" }).scrollIntoViewIfNeeded();
-        await sweep.measure(page, "show-a-handout", handout);
+        await sweep.measure(page, "show-a-handout", dialogBox(handout));
         await shots.take(page, `alignment-${sweep.at}-show-a-handout`);
         await handout.getByRole("button", { name: "Cancel", exact: true }).click();
         await closeSheets(page);
@@ -13086,25 +13086,22 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   await closeSheets(page);
   await escapeAll(page);
 
-  // Handouts' Recent: the button under the title where the row is short (audit Q11).
+  // Recent handouts: the button under the title where the row is short (audit Q11).
   const dmPanel = await openDmPanel(page, "DM");
-  const fold = dmPanel.getByRole("button", { name: "Handouts", exact: true });
-  if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   const recentList = dmPanel.getByRole("list", { name: "Recent handouts" });
   if (await shows(recentList)) {
     await recentList.scrollIntoViewIfNeeded();
-    await sweep.measure(page, "qe-recent-handouts", recentList.locator("xpath=ancestor::*[@data-panel-group][1]"));
-  } else await sweep.missing(page, "qe-recent-handouts", "Handouts lists no Recent");
+    await sweep.measure(page, "qe-recent-handouts", recentList.locator("xpath=ancestor::section[1]"));
+  } else await sweep.missing(page, "qe-recent-handouts", "the DM panel lists no recent handouts");
   // A picked image: View and Change stay one group beside the thumbnail, or go down together (LP32-POLISH a).
-  const showForm = dmPanel.getByRole("group", { name: "Show a handout" });
-  if (!(await visible(showForm))) await dmPanel.getByRole("button", { name: "Show a handout" }).click();
-  await showForm.getByRole("button", { name: "From the library" }).click();
+  await dmPanel.getByRole("button", { name: "Show a handout…", exact: true }).click();
+  const showForm = page.getByRole("dialog", { name: "Show a handout", exact: true });
   const tile = showForm.getByRole("button", { name: "Use this image" }).first();
   if (await shows(tile)) {
     await tile.click();
-    await showForm.getByRole("button", { name: "Change", exact: true }).scrollIntoViewIfNeeded();
-    await sweep.measure(page, "qe-handout-picked", showForm);
-    await showForm.getByRole("button", { name: "Change", exact: true }).click();
+    await showForm.getByRole("button", { name: "Change…", exact: true }).scrollIntoViewIfNeeded();
+    await sweep.measure(page, "qe-handout-picked", dialogBox(showForm));
+    await showForm.getByRole("button", { name: "Change…", exact: true }).click();
     await showForm.getByRole("button", { name: "Cancel", exact: true }).click();
   } else await sweep.missing(page, "qe-handout-picked", "the library offered no image to pick");
   await closeSheets(page);
@@ -13114,11 +13111,11 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
   if (tabRowOffered(at.size.width)) {
     const menu = await menuHome(page);
     await menu.getByRole("button", { name: /^This device/ }).click();
-    const tabRow = menu.getByRole("button", { name: "Tab row", exact: true });
+    const tabRow = foldLine(menu, "Tab row");
     if (await shows(tabRow)) {
       await openGroup(menu, "Tab row");
       await tabRow.scrollIntoViewIfNeeded();
-      await sweep.measure(page, "qe-tab-row", tabRow.locator("xpath=ancestor::*[@data-panel-group][1]"));
+      await sweep.measure(page, "qe-tab-row", foldPart(menu, "Tab row"));
     } else sweep.lines.push(`${sweep.at} qe-tab-row: This device has no Tab row on a computer`);
     await menuHome(page);
     await closeSheets(page);

@@ -231,10 +231,7 @@ async function sheetOf(phone: Page, title: string): Promise<Locator> {
 }
 
 async function openHandouts(): Promise<Locator> {
-  const sheet = await openSheet("DM");
-  const fold = sheet.getByRole("button", { name: "Handouts", exact: true });
-  if ((await fold.getAttribute("aria-expanded")) === "false") await fold.tap();
-  return sheet;
+  return openSheet("DM");
 }
 
 async function upload(data: string): Promise<string> {
@@ -485,7 +482,8 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     // How many hide with these keys, pressed this far apart.
     const left = async (keys: readonly string[], apart: number) => {
       const was = showing().length;
-      await rows.first().getByRole("button", { name: "Hide" }).focus();
+      // A row hidden here stays with its Show, so the first Hide left is the next one's.
+      await rows.getByRole("button", { name: "Hide" }).first().focus();
       for (const key of keys) {
         await pressKeyFast(dm, key);
         await dm.waitForTimeout(apart);

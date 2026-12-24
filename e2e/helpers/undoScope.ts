@@ -90,7 +90,7 @@ export async function setupHistory(page: Page) {
   const back = page.getByRole("button", { name: "Back to Menu", exact: true });
   if (await back.isVisible()) await back.click();
   // The Menu's row, named with its detail, never a toast that starts with the same words.
-  const opener = page.getByRole("button", { name: /^Setup history Undo or redo/ });
+  const opener = page.getByRole("button", { name: /^Setup history Undo and redo/ });
   await opener.click();
   const sheet = page.getByRole("dialog", { name: "Setup history", exact: true });
   await sheet.waitFor();

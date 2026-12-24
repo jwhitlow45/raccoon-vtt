@@ -169,7 +169,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByLabel("Player password").fill(run.password);
       await page.getByRole("button", { name: "Next" }).click();
-      await page.getByRole("button", { name: "Continue as Pat" }).waitFor();
+      await page.getByRole("button", { name: /^Continue as Pat(,|$)/ }).waitFor();
       await waitFor("the heading of the players to continue as focused", async () => {
         const f = await focused(page);
         return f.tag === "h2" && f.name === "Who are you?";

@@ -1,3 +1,4 @@
+import { previewAs } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
@@ -780,7 +781,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await view(dm, dmCdp, DESK);
     await selectTool(dm, "d");
     await openSideTab(dm, "DM");
-    await dm.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dm);
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await pickTool(dm, "Draw", preview);

@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
 import { isometric, toView, toWorld, type Turn, type ViewPoint } from "../client/lib/view.ts";
 import type { Op } from "../shared/protocol.ts";
@@ -1132,8 +1133,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     const shownBefore = await shownView(dm);
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     const button = preview.getByRole("button", { name: /^View: / });
@@ -2272,8 +2272,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await dm.bringToFront();
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     try {

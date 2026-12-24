@@ -1,3 +1,4 @@
+import { previewAs } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
@@ -1244,8 +1245,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(page, "DM");
       const dmPanel = page.getByRole("tabpanel", { name: sideTabName("DM") });
-      await dmPanel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-      await dmPanel.getByRole("button", { name: "View", exact: true }).click();
+      await previewAs(dmPanel, "Pat");
       const preview = page.locator('dialog[aria-label="Viewing as Pat"]');
       await preview.waitFor();
       // Its tab row settles first: until it is measured, More holds every tab, and the Log it lists then is gone once it is.

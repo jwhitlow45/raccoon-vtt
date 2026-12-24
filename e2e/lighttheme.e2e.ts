@@ -10,7 +10,7 @@ import { accentFor } from "../client/lib/accent.ts";
 import { PALETTES } from "../client/lib/theme.ts";
 import { lightOnly, normal, parseColor, partColors, ratio, sweepContrast, sweepRing, type Sweep } from "./helpers/contrast.ts";
 import { versionChar } from "../client/features/dungeon/seed.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup, previewAs, SHUT } from "./helpers/groups.ts";
 import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
@@ -184,20 +184,20 @@ async function closeSheets(page: Page): Promise<void> {
 }
 
 /**
- * Menu, This device, as the Menu stands now, with every group open: they
- * start folded on a phone (docs/design/design-v1-panel-groups.md 6.2), and
- * the sweeps read every setting, as a viewer who opened each would see it.
+ * Menu, This device, as the Menu stands now, with every part open: they
+ * start folded, and the sweeps read every setting, as a viewer who opened
+ * each would see it.
  */
 async function openThisDevice(page: Page): Promise<Locator> {
   const menu = await openPanel(page, "Menu");
-  const theme = menu.getByRole("button", { name: "Theme", exact: true });
+  const theme = foldLine(menu, "Theme");
   if (!(await theme.isVisible())) {
     const back = page.getByRole("button", { name: /^Back to Menu/ });
     if (await back.isVisible()) await back.click();
     await menu.getByRole("button", { name: /^This device/ }).click();
     await theme.waitFor();
   }
-  for (const name of await menu.locator('[data-group-fold][aria-expanded="false"] [data-group-name]').allTextContents()) await openGroup(menu, name);
+  for (const shut = menu.locator(SHUT); (await shut.count()) > 0; ) await shut.first().click();
   await menu.getByRole("radiogroup", { name: "Theme" }).waitFor();
   return menu;
 }
@@ -643,8 +643,7 @@ describe("the light theme", { concurrency: false }, () => {
     await openRoom(dm, COMPUTER, { "rvtt.theme": "light" });
     heldPreview = null;
     const dmPanel = await openPanel(dm, "DM");
-    await dmPanel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await dmPanel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dmPanel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     try {
@@ -824,7 +823,7 @@ describe("the light theme", { concurrency: false }, () => {
         await sleep(500);
         await band(player, `whole-screen sheet ${at}`, true);
         const device = await openThisDevice(player);
-        await device.getByRole("button", { name: /^Show the shortcuts/ }).click();
+        await device.getByRole("button", { name: /^Shortcuts/ }).click();
         const shortcuts = player.getByRole("dialog", { name: /shortcuts/i });
         await shortcuts.waitFor();
         await band(player, `full-screen dialog ${at}`, true);
@@ -863,10 +862,9 @@ describe("the light theme", { concurrency: false }, () => {
         await desk.keyboard.press("Escape");
         await xcard.waitFor({ state: "detached" });
         const dmPanel = await openPanel(desk, "DM");
-        // Setup, so folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
         await openGroup(dmPanel, "Preview");
         await dmPanel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-        await dmPanel.getByRole("button", { name: "View", exact: true }).click();
+        await dmPanel.getByRole("button", { name: "View as Pat", exact: true }).click();
         const preview = desk.locator('dialog[aria-label="Viewing as Pat"]');
         await preview.waitFor();
         await band(desk, `preview ${at}`, true);
@@ -1060,7 +1058,7 @@ async function sweepRoom(page: Page, size: { width: number; height: number }, sc
   const device = await openThisDevice(page);
   await sweep("This device", device);
   // A dialog: This device's Shortcuts.
-  const show = device.getByRole("button", { name: /^Show the shortcuts/ });
+  const show = device.getByRole("button", { name: /^Shortcuts/ });
   await show.scrollIntoViewIfNeeded();
   await show.click();
   const dialog = page.getByRole("dialog", { name: /shortcuts/i });

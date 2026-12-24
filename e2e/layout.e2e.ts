@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { mapCanvasBox, ConsoleWatch, forgetChecks, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { theme } from "../client/lib/theme.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
@@ -656,9 +656,9 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await view(phone, phoneCdp, { width: 667, height: 375 });
     await reloadAt(phone, 1.3);
     await openPanel(phone, "DM");
-    // Setup, so folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
+    // Setup, so it starts folded.
     await openGroup(sheet(phone, "DM"), "Preview");
-    await sheet(phone, "DM").getByRole("button", { name: "View", exact: true }).tap();
+    await sheet(phone, "DM").getByRole("button", { name: "View as Pat", exact: true }).tap();
     const preview = phone.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await pickTool(phone, "Area", preview);
@@ -1150,7 +1150,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   test("7. a DM's \"view as a player\" at 480 x 320 at 130%: \"Viewing as Pat\" stands above the very short sheet, and its Exit leaves", async () => {
     await openPanel(phone, "DM");
     await openGroup(modal(phone), "Preview");
-    await modal(phone).getByRole("button", { name: "View", exact: true }).tap();
+    await modal(phone).getByRole("button", { name: "View as Pat", exact: true }).tap();
     const preview = phone.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await preview.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
@@ -1173,7 +1173,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await reloadAt(phone, 1);
     await openPanel(phone, "DM");
     await openGroup(sheet(phone, "DM"), "Preview");
-    await sheet(phone, "DM").getByRole("button", { name: "View", exact: true }).tap();
+    await sheet(phone, "DM").getByRole("button", { name: "View as Pat", exact: true }).tap();
     const preview = phone.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await preview.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
@@ -1320,7 +1320,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     if (await sidePanel(desk).isHidden()) await toolbar(desk).getByRole("button", { name: "Panels" }).click();
     await openSideTab(desk, "DM");
     const panel = desk.getByRole("tabpanel", { name: "DM" });
-    await panel.getByRole("heading", { name: "Players' screens" }).waitFor();
+    await panel.getByRole("switch", { name: "Follow me" }).waitFor();
     assert.equal(await panel.getByRole("heading", { name: "Undo", exact: true }).count(), 0);
     assert.equal(await panel.getByRole("button", { name: "Undo", exact: true }).count(), 0);
   });
@@ -2101,22 +2101,12 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await menu.getByRole("button", { name: /^This device/ }).click();
       await openGroup(menu, "Interface size");
     }
-    const fold = menu.getByRole("button", { name: "Interface size", exact: true });
-    const group = fold.locator("xpath=ancestor::*[@data-panel-group][1]");
-    return { radios, status: group.locator('[role="status"]'), fold };
+    return { radios, status: foldPart(menu, "Interface size").locator('[role="status"]'), fold: foldLine(menu, "Interface size") };
   }
 
   /** The Menu's way back from a page to its root: in the sheet's header, or the side panel's above its tab panel. */
   function backToMenu(page: Page): Locator {
     return page.getByRole("button", { name: /^Back to Menu/ }).filter({ visible: true });
-  }
-
-  /** What a folded group says in its fold, the summary its button's description names (components/Panel.tsx Group). */
-  function foldSummary(fold: Locator): Promise<string> {
-    return fold.evaluate((el) => {
-      const e = el as unknown as DomEl & { ownerDocument: { getElementById(id: string): DomEl | null } };
-      return (e.getAttribute("aria-describedby") ?? "").split(" ").map((id) => (id ? (e.ownerDocument.getElementById(id)?.textContent ?? "") : "")).join(" ").trim();
-    });
   }
 
   /** The radio that holds focus, as a viewer's keyboard finds it: its words and whether it is checked, or null where focus is on no radio. */
@@ -2213,16 +2203,16 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       assert.deepEqual(await radioRows(radios), [3, 3], "six even options stand three by three in a phone's sheet at 150%, under 284 px of row");
       await shots.take(phone, "f4-a-phone-200-shown-150");
       // Folded, the group says both sizes.
-      await menu.getByRole("button", { name: "Interface size", exact: true }).click();
-      await waitFor("the folded group's summary", async () => ((await foldSummary(fold)) === "200%, shown at 150%" ? true : null), 5_000);
+      await fold.click();
+      await waitFor("the folded group's summary", async () => ((await foldValue(fold)) === "200%, shown at 150%" ? true : null), 5_000);
       await openGroup(menu, "Interface size");
 
       await radios.getByRole("radio", { name: "150%" }).check({ force: true });
       await waitFor("the status line empty again", async () => ((await fitLine(radios, status)).words === "" ? true : null));
       assert.equal((await fitLine(radios, status)).named, false, "the group's description names no line once it is empty");
-      await menu.getByRole("button", { name: "Interface size", exact: true }).click();
+      await fold.click();
       await waitFor("the folded group's summary", async () => {
-        return (await foldSummary(fold)) === "150%" ? true : null;
+        return (await foldValue(fold)) === "150%" ? true : null;
       }, 5_000);
 
       // A choice on a phone crosses no 900 px, so it leaves no focus to take: This device opened again keeps focus off the sizes (F4-R18).
@@ -2577,21 +2567,21 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await sizedAt(desk, 1.5);
       const wide = await deviceOf(desk);
       await openGroup(wide, "Tab row");
-      await ticksIn(wide).getByRole("checkbox", { name: "Dice", exact: true }).focus();
+      await ticksIn(wide).getByRole("button", { name: "Dice", exact: true }).focus();
       await desk.setViewportSize({ width: 1348, height: 900 });
       await ticksIn(menuSheet(desk)).waitFor();
       await focusOn(desk, "Dice", "in the sheet at 1348 x 900");
       await desk.setViewportSize({ width: 1440, height: 900 });
       await ticksIn(desk.getByRole("tabpanel", { name: sideTabName("Menu") })).waitFor();
       await focusOn(desk, "Dice", "in the side panel at 1440 x 900");
-      assert.equal((await focused(desk)).tag, "input", "focus is on the tick, not the Dice tab");
+      assert.equal(await ticksIn(desk.getByRole("tabpanel", { name: sideTabName("Menu") })).getByRole("button", { name: "Dice", exact: true }).evaluate((el) => (el as unknown as { matches(s: string): boolean }).matches(":focus")), true, "focus is on the pill, not the Dice tab");
 
       // No size gives a 390 px window the side panel.
       await view(phone, phoneCdp, { width: 390, height: 844 }, { top: 47, bottom: 34 });
       await sizedAt(phone, 1);
       assert.equal(await searchFinds(phone, "on 390 x 844"), false, "Search lists a Tab row that an upright phone never shows");
       const upright = await deviceOf(phone);
-      assert.equal(await upright.getByRole("button", { name: "Tab row", exact: true }).count(), 0, "an upright phone has a Tab row");
+      assert.equal(await foldLine(upright, "Tab row").count(), 0, "an upright phone has a Tab row");
     } finally {
       await view(desk, deskCdp, { width: 1280, height: 800 });
       await sizedAt(desk, 1);
@@ -3092,7 +3082,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
       await viewer.waitFor({ state: "detached" });
       assert.equal(await focusedName(dm), "Handout", "focus back on the tile");
       // No card under the grid.
-      assert.equal(await library.getByRole("button", { name: "View", exact: true }).count(), 0, "a View card under the grid");
+      assert.equal(await library.getByRole("button", { name: "View as Pat", exact: true }).count(), 0, "a View card under the grid");
 
       // A map's viewer is titled "Map". While its image is on the way, the viewer says so.
       let release = () => {};
@@ -3293,22 +3283,6 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
     );
   }
 
-  /** The section of a panel whose label is `label`. */
-  function section(panel: Locator, label: string): Locator {
-    return panel.locator("section, [data-panel-group]").filter({ has: panel.page().getByRole("heading", { name: label, exact: true }) }).last();
-  }
-
-  /** Where `inner`, or the child of `parent` that holds it, stands among `parent`'s children. */
-  async function childIndex(parent: Locator, inner: Locator): Promise<number> {
-    const outer = await parent.elementHandle();
-    return inner.evaluate((el, p) => {
-      const root = p as unknown as El;
-      let e = el as unknown as El;
-      while (e.parentElement && e.parentElement !== root) e = e.parentElement;
-      return e.parentElement === root ? Array.from(root.children).indexOf(e) : -1;
-    }, outer);
-  }
-
   async function box(target: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
     const b = await target.boundingBox();
     assert.ok(b, "not on the page");
@@ -3390,26 +3364,24 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await waitFor("Thorn's token in the DM's view", () => dmSocket.state?.tokens[run.thorn.id]);
     });
 
-    test("2. M4: the DM panel leads with Handouts, then the players' screens, the checks, the player link and the table display", async () => {
+    test("2. M4: the DM panel leads with what the players' screens show, then the checks, the player link and the table display", async () => {
       const panel = await sideTab(dm, "DM");
-      await section(panel, "Handouts").waitFor();
-      const labels = await sectionLabels(panel);
-      assert.deepEqual(labels, ["Handouts", "Players' screens", "Preview", "Player link", "Table display"]);
+      const show = panel.getByRole("button", { name: "Show a handout…", exact: true });
+      await show.waitFor();
+      assert.deepEqual(await panel.locator('[data-kind="openLine"] [data-words]').allTextContents().then((all) => all.map((t) => t.trim())), ["Preview", "Player link", "Table display"]);
 
-      const screens = section(panel, "Players' screens");
-      await screens.getByRole("switch", { name: /^Follow me/ }).waitFor();
-      await screens.getByRole("button", { name: "Bring everyone here" }).waitFor();
-      await screens.getByRole("switch", { name: /^Black out players' screens/ }).waitFor();
-      // Black out, rare and drastic, no longer sits under the panel's first control.
-      assert.equal(await section(panel, "Handouts").getByRole("switch").count(), 0);
+      // Black out, rare and drastic, does not sit under the panel's first control.
+      const order = [show, panel.getByRole("button", { name: "Bring everyone here" }), panel.getByRole("switch", { name: "Follow me" }), panel.getByRole("switch", { name: "Black out players' screens" }), foldLine(panel, "Preview")];
+      for (let i = 1; i < order.length; i++) assert.ok((await box(order[i - 1]!)).y < (await box(order[i]!)).y, `the DM panel in order at ${i}`);
 
-      const checks = section(panel, "Preview");
+      await openGroup(panel, "Preview");
+      const checks = foldPart(panel, "Preview");
       await checks.getByRole("combobox", { name: "View as a player" }).waitFor();
       assert.equal(await checks.getByRole("switch", { name: /^Follow me|^Black out/ }).count(), 0);
       await shot(panel, "dm-panel-order");
     });
 
-    test("3. M4: away from the players' scene, the notice leads Players' screens, and Party sight sits in Preview", async () => {
+    test("3. M4: away from the players' scene, the notice leads the DM panel, and Party sight sits in Preview", async () => {
       const players = dmSocket.state!.scenes[run.sceneId]!.name;
       await ops.send({
         t: "scene.create",
@@ -3420,14 +3392,12 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await waitFor("the DM on the cellar", () => dmSocket.you?.sceneId === run.cellarId || null, 30_000);
 
       const panel = await sideTab(dm, "DM");
-      const screens = section(panel, "Players' screens");
-      const notice = screens.getByRole("status").filter({ hasText: /^You are looking at a different scene than the players/ });
+      const notice = panel.getByRole("status").filter({ hasText: /^You are looking at a different scene than the players/ });
       await notice.waitFor();
-      assert.equal(await childIndex(screens, notice), 1, "the notice comes first, under the label");
-      assert.equal(await screens.getByRole("button", { name: "Bring everyone here" }).isDisabled(), true);
-      const checks = section(panel, "Preview");
-      await checks.getByRole("switch", { name: /^Party sight/ }).waitFor();
-      assert.equal(await screens.getByRole("switch", { name: /^Party sight/ }).count(), 0);
+      assert.ok((await box(notice)).y < (await box(panel.getByRole("button", { name: "Show a handout…", exact: true }))).y, "the notice comes first");
+      assert.equal(await panel.getByRole("button", { name: "Bring everyone here" }).getAttribute("aria-disabled"), "true");
+      await foldPart(panel, "Preview").getByRole("switch", { name: /^Party sight/ }).waitFor();
+      assert.equal(await panel.getByRole("switch", { name: /^Party sight/ }).count(), 1);
       await shot(panel, "dm-panel-away-from-players");
 
       await (await sideTab(dm, "Scenes")).getByRole("button", { name: new RegExp(`^${players}`) }).click();
@@ -3512,8 +3482,8 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await roster.waitFor();
       const manage = roster.getByRole("button", { name: "Manage Pat", exact: true });
       assert.equal(await manage.getAttribute("aria-expanded"), "false");
-      assert.equal(await dm.getByRole("button", { name: "Kick", exact: true }).count(), 0, "Kick shows before Manage");
-      assert.equal(await dm.getByRole("button", { name: "Remove", exact: true }).count(), 0, "Remove shows before Manage");
+      assert.equal(await dm.getByRole("button", { name: "Kick…", exact: true }).count(), 0, "Kick shows before Manage");
+      assert.equal(await dm.getByRole("button", { name: "Remove…", exact: true }).count(), 0, "Remove shows before Manage");
       // The DM's own row has nothing to manage.
       assert.equal(await roster.getByRole("button", { name: /^Manage Dana/ }).count(), 0);
 
@@ -3521,22 +3491,23 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       assert.equal(await manage.getAttribute("aria-expanded"), "true");
       const actions = dm.locator(`[id="${await manage.getAttribute("aria-controls")}"]`);
       assert.equal(await actions.getAttribute("aria-label"), "Manage Pat");
-      await actions.getByRole("button", { name: "Kick", exact: true }).waitFor();
-      await actions.getByRole("button", { name: "Remove", exact: true }).waitFor();
+      await actions.getByRole("button", { name: "Kick…", exact: true }).waitFor();
+      await actions.getByRole("button", { name: "Remove…", exact: true }).waitFor();
       assert.equal(await actions.getByRole("button", { name: "Remove DM" }).count(), 0, "a player has no Remove DM");
       await shot(dm, "members-manage-open");
 
       // Remove asks first, as before, and Cancel leaves Pat as they are.
-      await actions.getByRole("button", { name: "Remove", exact: true }).click();
-      const removing = actions.getByRole("group", { name: "Remove" });
-      await removing.getByText(/^Sign Pat out on every device and take them off this list\?/).waitFor();
+      await actions.getByRole("button", { name: "Remove…", exact: true }).click();
+      const removing = actions.getByRole("group", { name: /^Sign Pat out on every device and take them off this list\?/ });
+      await removing.waitFor();
       await removing.getByRole("button", { name: "Cancel" }).click();
       await removing.waitFor({ state: "detached" });
 
       // Kick asks first, then signs Pat out and says so.
-      await actions.getByRole("button", { name: "Kick", exact: true }).click();
-      const kicking = actions.getByRole("group", { name: "Kick" });
-      await kicking.getByText(/^Sign Pat out on every device\?/).waitFor();
+      await actions.getByRole("button", { name: "Kick…", exact: true }).click();
+      const kicking = actions.getByRole("group", { name: /^Sign Pat out on every device\?/ });
+      await kicking.waitFor();
+      await pressSettled();
       await kicking.getByRole("button", { name: "Kick", exact: true }).click();
       await dm.getByRole("status").filter({ hasText: "Pat was signed out." }).waitFor();
       assert.ok(dmSocket.state?.members[run.patId], "a kick keeps Pat in the roster");
@@ -3545,7 +3516,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await manage.click();
       assert.equal(await manage.getAttribute("aria-expanded"), "false");
       assert.equal(await manage.getAttribute("aria-controls"), null);
-      assert.equal(await dm.getByRole("button", { name: "Kick", exact: true }).count(), 0, "Kick still shows after Manage closed");
+      assert.equal(await dm.getByRole("button", { name: "Kick…", exact: true }).count(), 0, "Kick still shows after Manage closed");
       await dm.getByRole("status").filter({ hasText: "Pat was signed out." }).waitFor();
 
       // Another DM's row holds Remove DM as well, first, as before.
@@ -3554,10 +3525,11 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await manageQuinn.click();
       assert.equal(await manageQuinn.getAttribute("aria-expanded"), "true");
       const quinn = dm.locator(`[id="${await manageQuinn.getAttribute("aria-controls")}"]`);
-      assert.deepEqual((await quinn.getByRole("button").allTextContents()).map((t) => t.trim()), ["Remove DM", "Kick", "Remove"]);
-      await quinn.getByRole("button", { name: "Remove DM" }).click();
-      await quinn.getByRole("group", { name: "Remove DM" }).getByText(/^Quinn loses DM on every device/).waitFor();
-      await quinn.getByRole("group", { name: "Remove DM" }).getByRole("button", { name: "Cancel" }).click();
+      assert.deepEqual((await quinn.getByRole("button").allTextContents()).map((t) => t.trim()), ["Kick…", "Remove DM…", "Remove…"]);
+      await quinn.getByRole("button", { name: "Remove DM…", exact: true }).click();
+      const undoing = quinn.getByRole("group", { name: /^Quinn loses DM on every device/ });
+      await undoing.waitFor();
+      await undoing.getByRole("button", { name: "Cancel" }).click();
       await manageQuinn.click();
       assert.equal(await dm.getByRole("button", { name: "Remove DM" }).count(), 0, "Remove DM still shows after Manage closed");
       await dm.getByRole("button", { name: "Back to Menu" }).click();
@@ -3606,7 +3578,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await manage.click();
       const m = await box(manage);
       assert.ok(m.width >= 44 && m.height >= 44, `Manage is ${m.width} by ${m.height}`);
-      for (const name of ["Kick", "Remove"]) {
+      for (const name of ["Kick…", "Remove…"]) {
         const b = await box(sheet.getByRole("button", { name, exact: true }));
         assert.ok(b.width >= 44 && b.height >= 44, `${name} is ${b.width} by ${b.height}`);
       }
@@ -3614,7 +3586,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await sheet.getByRole("button", { name: /^Close (Menu|Members)$/ }).click();
 
       sheet = await phoneSheet(phone, "DM");
-      await sheet.getByRole("heading", { name: "Handouts", exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Show a handout…", exact: true }).waitFor();
       await shot(phone, "phone-dm-panel");
       await sheet.getByRole("button", { name: "Close DM" }).click();
 

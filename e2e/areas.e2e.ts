@@ -9,6 +9,7 @@ import type { AreaTemplate, Token } from "../shared/model.ts";
 import { footprintRect } from "../shared/rules/footprint.ts";
 import { cubeCenter } from "../client/features/areas/placement.ts";
 import { ConsoleWatch, dragCells, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
@@ -617,8 +618,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     // "View as a player" is its own page, with Pat's control and its own choice.
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.waitFor();
     await pickTool(dm, "Area", preview);

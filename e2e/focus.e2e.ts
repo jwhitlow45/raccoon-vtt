@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, readCamera, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * Where focus goes as layers open and close, pressed with real keys
@@ -461,9 +462,8 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await openRoom(dm, DESK);
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: "DM" });
-    const group = panel.getByRole("button", { name: "Preview", exact: true });
-    if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
-    await panel.getByRole("button", { name: "View", exact: true }).focus();
+    await openGroup(panel, "Preview");
+    await panel.getByRole("button", { name: "View as Pat", exact: true }).focus();
     await dm.keyboard.press("Enter");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();

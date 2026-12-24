@@ -1930,9 +1930,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await setUp(dm, { width: 375, height: 667, scale: 1 });
       const menu = await openPanel(dm, "Menu");
       await menu.getByRole("button", { name: /^This device/ }).click();
-      // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
+      // This device's parts start folded.
       await openGroup(menu, "Sheet handle");
-      const choice = menu.getByRole("combobox", { name: "Sheet handle" });
+      const choice = menu.getByRole("combobox", { name: "Shape" });
       await choice.scrollIntoViewIfNeeded();
       assert.deepEqual(await choice.locator("option").allTextContents(), ["Ringed tail", "Bandit mask", "Paw beans", "Scroll rod", "Rune divider", "Plain pill"]);
       assert.equal(await choice.inputValue(), "tail");
@@ -2738,14 +2738,14 @@ function focusedName(page: Page): Promise<string> {
 /** Picks a design in Menu, This device, as a person does, and puts the Menu away: every sheet takes it at once, with no reload. */
 async function pickHandle(page: Page, id: GrabberId): Promise<void> {
   const menu = await openPanel(page, "Menu");
-  const choice = menu.getByRole("combobox", { name: "Sheet handle" });
+  const choice = menu.getByRole("combobox", { name: "Shape" });
   // The Menu opens on the page it showed last.
   if (!(await choice.isVisible())) {
     const back = menu.getByRole("button", { name: /^Back to Menu/ });
     if (await back.isVisible()) await back.click();
     await menu.getByRole("button", { name: /^This device/ }).click();
   }
-  // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
+  // This device's parts start folded.
   await openGroup(menu, "Sheet handle");
   await choice.selectOption(id);
   await waitFor(`the Menu's grabber to become ${id}`, async () => ((await designOf(menu.locator("[data-sheet-grabber]"))) === id ? true : null), 3_000);

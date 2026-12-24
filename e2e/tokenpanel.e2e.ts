@@ -7,7 +7,7 @@ import type { Locator, Page } from "playwright-core";
 import { INTER_FAMILY } from "../client/lib/interFont.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, expandBar, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, previewAs } from "./helpers/groups.ts";
 import { assetRow, chooseStarterWork, starterCounts, starterWork } from "./starterPick.ts";
 import { actor, applyInView, bar, combatSections, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, failSrdData, familyOf, fieldBeforeModes, fitMap, focused, foldedSummary, footprintRect, groupIn, hpPairSideBySide, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, player, playerCdp, playerContext, playerSocket, rectOf, resize, ringsCompact, ringsFull, run, sectionIn, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
 
@@ -1062,7 +1062,7 @@ panelFile(null, () => {
     await setUp(dm, dmCdp, DESK, null);
     await dm.getByRole("tab", { name: "Initiative" }).click();
     await openSideTab(dm, "DM");
-    await dm.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dm);
     const preview = dm.getByRole("dialog", { name: "Viewing as Pat" });
     await preview.waitFor();
     await preview.locator(".konvajs-content").first().waitFor();

@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { SHUT } from "./helpers/groups.ts";
+import { openGroup, previewAs, SHUT } from "./helpers/groups.ts";
 import { controls, nameClashes } from "./helpers/names.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
@@ -622,11 +622,10 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     }, reset, "dialog");
   }
 
-  // The shortcut sheet, from This device's button.
+  // The shortcut sheet, from This device's line.
   await surface(page, at("shortcut sheet"), async () => {
     await menuPage(page, "This device", phone);
-    await unfold(page, "Shortcuts", phone);
-    await press(page.getByRole("button", { name: /^Show the shortcuts/ }).first(), phone);
+    await press(page.getByRole("button", { name: /^Shortcuts/ }).filter({ visible: true }).first(), phone);
     await page.getByRole("dialog", { name: "Shortcuts" }).waitFor();
   }, reset, "dialog");
 
@@ -699,8 +698,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     await surface(page, at("View as a player"), async () => {
       const panel = await openPanel(page, "DM", phone);
       await unfoldAll(panel, phone);
-      await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-      await press(panel.getByRole("button", { name: "View", exact: true }), phone);
+      await previewAs(panel, "Pat");
       await page.locator('dialog[aria-label="Viewing as Pat"]').getByRole("status", { name: "Connected" }).waitFor();
       assert.equal(await mains(page), 1, "the preview and the DM's room behind it hold one main between them");
     }, reset, "dialog");
@@ -1019,6 +1017,7 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
     await dm.goto(`${server.origin}/r/${run.roomId}`);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();

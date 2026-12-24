@@ -8,6 +8,7 @@ import type { webcrypto } from "node:crypto";
 import pg from "pg";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, decryptPush, FakePush, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type FakeSubscription, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Turn alerts on a locked or backgrounded phone (docs/design/design-v1-turn-alerts.md):
@@ -172,7 +173,7 @@ async function openDevice(page: Page): Promise<Locator> {
   const back = page.getByRole("button", { name: /^Back to Menu/ });
   if (await back.isVisible()) await back.click();
   await menu.getByRole("button", { name: /^This device/ }).click();
-  await menu.locator("[data-group-fold]").first().waitFor();
+  await turnSwitch(menu).waitFor();
   return menu;
 }
 
@@ -309,10 +310,10 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     patConsole.allow = [];
   });
 
-  test("ta-2. Pat's This device holds Turn alerts after Sounds, off, with its help, and no worker until a tap", async () => {
+  test("ta-2. Pat's This device holds Alert me on my turn after Turn sound, off, with its help, and no worker until a tap", async () => {
     const menu = await openDevice(pat);
-    const names = await menu.locator("[data-group-name]").allInnerTexts();
-    assert.equal(names[names.indexOf("Sounds") + 1], "Turn alerts", names.join(", "));
+    const names = await menu.getByRole("switch").evaluateAll((all) => all.map((el) => (el as unknown as { labels: ArrayLike<{ textContent: string | null }> | null }).labels?.[0]?.textContent ?? (el as unknown as { getAttribute(n: string): string | null }).getAttribute("aria-label") ?? ""));
+    assert.equal(names[names.indexOf("Turn sound") + 1], "Alert me on my turn", names.join(", "));
     const sw = turnSwitch(menu);
     await sw.waitFor();
     assert.equal(await sw.getAttribute("aria-checked"), "false");
@@ -435,8 +436,11 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     assert.equal((await rows())[0]!.endpoint, run.sub!.endpoint, "the same subscription");
 
     await pat.goto(`${server.origin}/`);
-    await pat.getByRole("button", { name: `Forget ${run.roomName} on this device` }).click();
-    await pat.getByRole("dialog", { name: "Forget this room?" }).getByRole("button", { name: "Forget room", exact: true }).click();
+    await pat.getByRole("button", { name: `Forget ${run.roomName}…`, exact: true }).click();
+    const asks = pat.getByRole("dialog", { name: `Forget ${run.roomName}?` });
+    await asks.waitFor();
+    await pressSettled();
+    await asks.getByRole("button", { name: "Forget room", exact: true }).click();
     await waitFor("the row gone after Forget", async () => ((await rows()).length === 0 ? true : null));
     await openRoom(pat, patSocket);
     await waitFor("the row back again", async () => ((await rows()).length === 1 ? true : null));

@@ -16,7 +16,7 @@ export function foldPart(panel: Locator | Page, name: string): Locator {
 }
 
 /** Opens the DM panel's Preview and, in it, the room as the player `name` sees it, or as the one it has picked. */
-export async function viewAs(panel: Locator | Page, name?: string): Promise<void> {
+export async function previewAs(panel: Locator | Page, name?: string): Promise<void> {
   await openGroup(panel, "Preview");
   if (name) await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: name });
   await panel.getByRole("button", { name: /^View as (?!a player)/ }).click();

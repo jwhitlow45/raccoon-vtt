@@ -268,6 +268,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     consoles.ana.allow = [];
 
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();

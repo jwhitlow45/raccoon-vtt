@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { OrderReveal } from "#shared/model.ts";
 import { ConsoleWatch, LoadWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -240,8 +241,7 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
   test("fe-joinfight-3. Dana's View as a player shows the line as Pat gets it", async () => {
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     await openSideTab(preview, "Initiative");

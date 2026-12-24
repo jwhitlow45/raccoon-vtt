@@ -10,7 +10,7 @@ import { keptD20 } from "#shared/dice/roll.ts";
 import type { DiceRoll, LogEvent } from "#shared/model.ts";
 import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, previewAs } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -1172,8 +1172,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   test("10. viewing as Pat, Roll waits and says a preview sends no rolls, as the options do, not that it needs a connection (LP7-DICE-7)", async () => {
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.getByRole("dialog", { name: "Viewing as Pat" });
     await preview.waitFor();
     // At 1280 px the preview's row holds Token, Initiative and Dice once it has measured itself. Until then Dice sits in More, so wait for its tab.
@@ -1722,7 +1721,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await player.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
       await player.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).tap();
       await player.getByRole("button", { name: /^This device/ }).tap();
-      // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2): Rolls holds the dice sets.
+      // This device's parts start folded: Rolls holds the dice sets.
       await openGroup(player.locator('dialog[data-rvtt-sheet][aria-label="Menu"]'), "Rolls");
       const tiles = player.locator("[data-dice-set]");
       await tiles.first().scrollIntoViewIfNeeded();

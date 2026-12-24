@@ -7,6 +7,7 @@ import pg from "pg";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import { ConsoleWatch, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
@@ -143,9 +144,9 @@ function requestRow(page: Page, name: string): Locator {
   return page.getByRole("group", { name: `Join request from ${name}` });
 }
 
-/** The DM panel's Join requests group (components/Panel.tsx Group), by its heading, never an outer box holding it. */
+/** The DM panel's Join requests, by its heading, never an outer box holding it. */
 function requestsSection(page: Page): Locator {
-  return page.getByRole("heading", { name: "Join requests", exact: true }).locator("xpath=ancestor::*[@data-panel-group][1]");
+  return page.getByRole("heading", { name: "Join requests", exact: true }).locator("xpath=ancestor::section[1]");
 }
 
 /** The words where an answered row's buttons stood. The row keeps its place until the DM panel is next opened (D-261223-138). */
@@ -154,8 +155,8 @@ async function answeredWith(row: Locator, words: string): Promise<void> {
   assert.equal(await row.getByRole("button").count(), 0, `"${words}" stands with a button`);
 }
 
-/** The DM panel's groups that fold, in order (docs/design/design-v1-panel-groups.md 6.2). */
-const DM_GROUPS = ["Handouts", "Players' screens", "Preview", "Player link", "Table display"] as const;
+/** The DM panel's parts that fold, in order. */
+const DM_FOLDS = ["Preview", "Player link", "Table display"] as const;
 
 function joiningSection(page: Page): Locator {
   return page.getByRole("heading", { name: "Joining", exact: true }).locator("xpath=ancestor::section[1]");
@@ -410,7 +411,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await wren.context.close();
   });
 
-  test("ambc-1. a request over every DM panel group folded by hand: Join requests first and open, no line over it, its name at the folded names' edge, and the folds kept through a reload", async () => {
+  test("ambc-1. a request over the DM panel: Join requests first and open, the parts that fold last and shut, every name at one edge, and a part opened stays open through a reload", async () => {
     const una = await device("una");
     await ask(una.page, "Una", { url: roomUrl() });
     await openSideTab(dm, "DM");
@@ -418,42 +419,31 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const row = requestRow(dm, "Una");
     await row.waitFor();
     await dismissToasts(dm);
-    // A computer starts every group open, so the DM folds each, as a DM who wants a short panel would.
-    for (const name of DM_GROUPS) {
-      const fold = panel.getByRole("button", { name, exact: true });
-      if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
-    }
-    const check = async (at: string) => {
-      const groups = await panel.locator("[data-panel-group]").evaluateAll((boxes) =>
-        boxes.map((box) => {
+    const check = async (at: string, open: string[]) => {
+      const groups = await panel.locator("h3").evaluateAll((titles) =>
+        titles.map((title) => {
           type El = { querySelector(s: string): El | null; getAttribute(n: string): string | null; textContent: string | null; getBoundingClientRect(): { left: number } };
-          const el = box as unknown as El;
-          const name = el.querySelector("[data-group-name]");
-          const style = (globalThis as unknown as { getComputedStyle(e: unknown): { borderTopWidth: string } }).getComputedStyle(box);
-          return { name: name?.textContent ?? "", left: name?.getBoundingClientRect().left ?? NaN, line: style.borderTopWidth !== "0px", expanded: el.querySelector("[data-group-fold]")?.getAttribute("aria-expanded") ?? null };
+          const el = title as unknown as El;
+          const name = el.querySelector("[data-words]") ?? el;
+          return { name: (name.textContent ?? "").trim(), left: name.getBoundingClientRect().left, expanded: el.querySelector("button")?.getAttribute("aria-expanded") ?? null };
         }),
       );
-      assert.deepEqual(
-        groups.map((g) => [g.name, g.expanded, g.line]),
-        [["Join requests", null, false], ...DM_GROUPS.map((name) => [name, "false", true])],
-        `${at}: Join requests first, never folding and with no line over it, then the five folded`,
-      );
+      assert.deepEqual(groups[0] && [groups[0].name, groups[0].expanded], ["Join requests", null], `${at}: Join requests first, never folding`);
+      assert.deepEqual(groups.slice(-DM_FOLDS.length).map((g) => [g.name, g.expanded]), DM_FOLDS.map((name) => [name, String(open.includes(name))]), `${at}: the parts that fold stand last`);
       for (const g of groups.slice(1)) assert.ok(Math.abs(g.left - groups[0]!.left) <= 1, `${at}: ${g.name}'s name at ${g.left}, Join requests' at ${groups[0]!.left}`);
       await row.getByRole("button", { name: "Let Una in" }).waitFor();
       assert.deepEqual(alignmentLines(await measureAlignment(panel), `the DM panel ${at}`), []);
     };
-    await check("folded by hand");
-    assert.deepEqual(await dm.evaluate(() => JSON.parse(localStorage.getItem("rvtt.dmPanelFolds") ?? "null")), { handouts: false, screens: false, check: false, link: false, display: false });
+    await check("as it starts", []);
+    await openGroup(panel, "Preview");
     await shots.take(dm, "ambc-1-request-over-folded-groups");
-    // This device keeps each fold.
     await dm.reload();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await openSideTab(dm, "DM");
     await row.waitFor();
     await dismissToasts(dm);
-    await check("after a reload");
-    // Open again for the steps after, which use the panel as a computer starts it.
-    for (const name of DM_GROUPS) await panel.getByRole("button", { name, exact: true }).click();
+    await check("after a reload", ["Preview"]);
+    await foldLine(panel, "Preview").click();
     await row.getByRole("button", { name: "Turn Una away" }).click();
     await answeredWith(row, "Turned away.");
     await una.context.close();
@@ -511,6 +501,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
   test("jr-9. in Only by asking a kicked player's link opens the ask card, the password lets nobody in, and the DM may let them back in", async () => {
     await pickMode(dm, "Only by asking");
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Player link");
     await dm.getByText("Only by asking is on. This link opens the join page, where new players ask to join.", { exact: true }).waitFor();
 
     assert.equal((await call(dmContext, "DELETE", `/api/rooms/${run.roomId}/members/${run.quinnId}/grants`)).status, 204);
@@ -821,7 +812,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const join = vera.page.getByRole("button", { name: "Join", exact: true });
     // FULLWORDS: the line and the button keep their places through the retry, and the page stays vertically centered.
     const place = async () => {
-      const [line, button] = await Promise.all([words.or(stillWords).boundingBox(), join.or(vera.page.getByRole("button", { name: "Joining…" })).boundingBox()]);
+      const [line, button] = await Promise.all([words.or(stillWords).boundingBox(), join.boundingBox()]);
       assert.ok(line && button, "the line and the button are on the page");
       return { line: Math.round(line.y), button: Math.round(button.y) };
     };
@@ -832,9 +823,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
       await join.click();
       // CLAIMRETRY: the second press is a second look, so it shows the button checking and then says it looked again.
       if (press === 2) {
-        const checking = vera.page.getByRole("button", { name: "Checking…" }).or(vera.page.getByRole("button", { name: "Joining…" }));
-        await checking.waitFor({ timeout: 2_000 });
-        assert.equal(await checking.getAttribute("aria-busy"), "true", "press 2: the button shows it is checking");
+        await waitFor("press 2: the button shows it is checking", async () => ((await join.getAttribute("aria-busy")) === "true" ? true : null), 2_000);
         await shots.take(vera.page, "claimretry-join-checking");
         assert.equal(await words.count(), 1, "press 2: the first full line stays under the busy button");
         assert.deepEqual(await place(), before, "press 2: the line and the button do not move while it checks");
@@ -868,7 +857,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await vera.page.setViewportSize(DESKTOP.viewport);
     const desk = await place();
     await join.click();
-    await vera.page.getByRole("button", { name: "Joining…" }).waitFor({ timeout: 2_000 });
+    await waitFor("the button shows it is checking", async () => ((await join.getAttribute("aria-busy")) === "true" ? true : null), 2_000);
     assert.deepEqual(await place(), desk, "on a computer: the line and the button do not move while it checks");
     assert.deepEqual(alignmentLines(await measureAlignment(vera.page.locator("form")), "the join page while it checks a full room again, on a computer"), []);
     await stillWords.waitFor();

@@ -513,14 +513,15 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     const clipboard = () => dm.evaluate<string>("navigator.clipboard.readText()");
     const passwordIn = (link: string) => new URL(link).hash.slice("#pw=".length);
     await openSideTab(dm, "Menu");
-    const copy = dm.getByRole("button", { name: "Copy player link" });
+    const copy = dm.getByRole("button", { name: /^(Copy player link|Copied)$/ });
     await copy.click();
     assert.equal(decodeURIComponent(passwordIn(await clipboard())), run.password);
 
     await dm.getByRole("button", { name: /^Members/ }).click();
     const fresh = await dm.getByLabel("New player password").inputValue();
-    await dm.getByRole("button", { name: "Change the password" }).click();
-    await dm.getByRole("group", { name: "Change the password" }).getByRole("button", { name: "Change the password" }).click();
+    await dm.getByRole("button", { name: "Change the password…", exact: true }).click();
+    await pressSettled();
+    await dm.getByRole("button", { name: "Change the password", exact: true }).click();
     await dm.getByText("The player password changed.", { exact: false }).waitFor();
     // The menu stayed open the whole time. Back on its page, it copies the new password, not the old.
     await dm.getByRole("button", { name: "Back to Menu" }).click();
@@ -556,7 +557,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     dmConsole.expectSocketFailures = false;
     // The snapshot after the reconnect stands in for the missed signal, so the menu asks for the link again.
     await refetched;
-    await dm.getByRole("button", { name: "Copy player link" }).click();
+    await dm.getByRole("button", { name: /^(Copy player link|Copied)$/ }).click();
     await waitFor("the new link on the clipboard", async () => (passwordIn(await clipboard()) === fresh ? true : null));
     run.password = fresh;
   });

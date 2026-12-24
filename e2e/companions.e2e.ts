@@ -1,3 +1,4 @@
+import { previewAs } from "./helpers/groups.ts";
 import { APART_MS } from "./helpers/pace.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
@@ -1206,7 +1207,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
 
   test("9. viewing as Ana, Save in the editor flashes refused and the editor stays open", async () => {
     await openSideTab(dm, "DM");
-    await dm.getByRole("button", { name: "View", exact: true }).first().click();
+    await previewAs(dm);
     const preview = dm.getByRole("dialog", { name: /^Viewing as / });
     await preview.waitFor();
     await openSideTab(preview, "Characters");

@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldPart, openGroup, previewAs } from "./helpers/groups.ts";
 import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
 import { lookOf } from "../client/features/weather/looks.ts";
 import { particleCount, WRAP_MARGIN } from "../client/features/weather/sim.ts";
@@ -205,8 +205,8 @@ async function openThisDevice(page: Page): Promise<Locator> {
   const back = page.getByRole("button", { name: /^Back to Menu/ });
   if (await back.isVisible()) await back.click();
   await menu.getByRole("button", { name: /^This device/ }).click();
-  // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
-  await openGroup(menu, "Weather");
+  // This device's parts start folded. Weather stands with the map's other settings.
+  await openGroup(menu, "Map");
   return menu;
 }
 
@@ -459,8 +459,7 @@ describe("weather over the map", { concurrency: false }, () => {
     // View as a player: the DM's own board waits and the preview's draws its own.
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     await shown(dm, "rain heavy strong", "preview");
@@ -697,7 +696,7 @@ describe("weather over the map", { concurrency: false }, () => {
     assert.deepEqual(failures, []);
   });
 
-  test("wx-11. This device's Weather section, with its help under reduced motion, in line at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
+  test("wx-11. This device's Weather on the map, with its help under reduced motion, in line at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
     const lines: string[] = [];
     for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
       for (const scale of [1, 1.3]) {
@@ -709,7 +708,7 @@ describe("weather over the map", { concurrency: false }, () => {
           await page.goto(`${server.origin}/r/${run.roomId}`);
           await page.locator(".konvajs-content").first().waitFor();
           const menu = await openThisDevice(page);
-          const section = menu.locator("[data-panel-group]").filter({ has: page.getByRole("heading", { name: "Weather", exact: true }) }).last();
+          const section = foldPart(menu, "Map");
           await section.scrollIntoViewIfNeeded();
           await section.getByText("Reduced motion keeps weather still.", { exact: true }).waitFor();
           const at = `this device weather ${size.width}x${size.height} ${Math.round(scale * 100)}%`;
@@ -720,7 +719,7 @@ describe("weather over the map", { concurrency: false }, () => {
         }
       }
     }
-    assert.deepEqual(lines, [], "This device's Weather section out of line");
+    assert.deepEqual(lines, [], "This device's Map part out of line");
   });
 
   test("wz-1. Top-down, held still: a wheel notch, a + press and a pinch on Pat's phone keep every mark on its ground and each drawn center within its sway, and fog's banks grow from the zoom point", async () => {

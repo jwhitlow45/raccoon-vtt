@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, previewAs } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
@@ -420,8 +420,8 @@ async function openThisDevice(page: Page): Promise<Locator> {
   const back = page.getByRole("button", { name: /^Back to Menu/ });
   if (await back.isVisible()) await back.click();
   await menu.getByRole("button", { name: /^This device/ }).click();
-  // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2): Map detail holds the rows here.
-  await openGroup(menu, "Map detail");
+  // This device's parts start folded: Map holds the rows here.
+  await openGroup(menu, "Map");
   await menu.getByRole("group", { name: "Map images" }).waitFor();
   return menu;
 }
@@ -1180,7 +1180,6 @@ describe("animated maps", { concurrency: false }, () => {
     assert.equal(requestsFor(pat, id), before, "Low power downloads no video");
     const lowMenu = await openThisDevice(pat);
     await lowMenu.getByText("Low power keeps animated maps still.", { exact: true }).waitFor();
-    await openGroup(lowMenu, "Battery");
     await lowMenu.getByText(/keeps weather and animated maps still/).waitFor();
     await shots.take(pat, "am-4-this-device-low-power");
     await closeMenu(pat);
@@ -1323,8 +1322,7 @@ describe("animated maps", { concurrency: false }, () => {
     // View as a player: the DM's own board frees its source for the preview's.
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     await boardSays(dm, "playing", "preview");

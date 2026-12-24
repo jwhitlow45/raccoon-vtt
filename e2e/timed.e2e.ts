@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Effect } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { openGroup } from "./helpers/groups.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -431,6 +432,7 @@ describe("time spans on effects", () => {
 
   test("tm-5. the table display's Show the date and time is off at first, kept, and goes with a hidden clock", async () => {
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();

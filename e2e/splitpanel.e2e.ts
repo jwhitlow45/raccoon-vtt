@@ -1,3 +1,4 @@
+import { previewAs } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -1171,7 +1172,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await openSideTab(pat, "Initiative");
     await openSideTab(dm, "DM");
     const before = await stored(dm);
-    await dm.getByRole("button", { name: "View", exact: true }).first().click();
+    await previewAs(dm);
     const preview = dm.getByRole("dialog", { name: "Viewing as Pat" });
     await preview.waitFor();
     await tablist(preview).getByRole("tab").first().waitFor();

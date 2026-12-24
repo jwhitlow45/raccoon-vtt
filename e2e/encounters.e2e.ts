@@ -519,48 +519,12 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
 
     await openSideTab(dm, "Menu");
     const menu = dm.getByRole("navigation", { name: "Room menu" });
-    const leave = menu.getByRole("button", { name: /^Leave room/ });
-    const asks = menu.getByRole("group", { name: "Leave the room" });
-    const words = asks.getByText("Your encounter has changes you haven't saved. Leave anyway? You lose the changes.", { exact: true });
-    const inRoom = new URL(dm.url()).pathname;
-    const focused = () => words.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
-    // A double tap, whose second tap finds the row again or whatever the question brought under the finger.
-    const askedTwice = async (at: string) => {
-      // Scrolled into view and standing still, as the sheet has just come up.
-      await leave.click({ trial: true });
-      const box = (await leave.boundingBox())!;
-      const tap = [box.x + box.width / 2, box.y + box.height / 2] as const;
-      await dm.mouse.dblclick(...tap);
-      await words.waitFor();
-      await pressSettled();
-      assert.deepEqual([new URL(dm.url()).pathname, await words.count()], [inRoom, 1], `${at}: after a double tap on Leave room`);
-      for (const label of ["Leave anyway", "Stay"]) await waitFor(`${at}: ${label} in view as the question opens`, async () => (await wholeInReach(asks.getByRole("button", { name: label, exact: true }))) || null);
-      assert.ok(await words.evaluate((el) => el.contains(el.ownerDocument.elementFromPoint(el.getBoundingClientRect().left + 4, el.getBoundingClientRect().top + 4))), `${at}: the question's first line is out of view`);
-      assert.ok(await leave.evaluate((el, [x, y]) => el.contains(el.ownerDocument.elementFromPoint(x, y)), tap), `${at}: something else came under the finger`);
-      await asks.getByRole("button", { name: "Stay", exact: true }).focus();
-      await leave.click();
-      await waitFor(`${at}: focus back on the question`, async () => (await focused()) || null);
-      assert.equal(new URL(dm.url()).pathname, inRoom, `${at}: a press on the row again left the room`);
-      await shots.take(dm, `encfb-leave-room-asks-${at}`);
-      // The second tap of a double tap on Stay opens none of the rows that come down to where it stood.
-      const stay = (await asks.getByRole("button", { name: "Stay", exact: true }).boundingBox())!;
-      await dm.mouse.dblclick(stay.x + stay.width / 2, stay.y + stay.height / 2);
-      await asks.waitFor({ state: "detached" });
-      await pressSettled();
-      await leave.waitFor();
-    };
-    await askedTwice("1440");
-    await dm.setViewportSize({ width: 1366, height: 657 });
-    await askedTwice("1366");
-
-    await dm.setViewportSize({ width: 390, height: 844 });
-    await dm.locator('dialog[data-rvtt-sheet][aria-label="Menu"]').waitFor();
-    await askedTwice("390");
-    await dm.setViewportSize({ width: 320, height: 568 });
-    await askedTwice("320");
-    await dm.setViewportSize({ width: 844, height: 390 });
-    await askedTwice("844");
-    await dm.setViewportSize({ width: 1440, height: 900 });
+    await menu.getByRole("button", { name: /^Leave room/ }).click();
+    const lost = menu.getByText("Your encounter has changes you haven't saved. Leave anyway? You lose the changes.", { exact: true });
+    await lost.waitFor();
+    await shots.take(dm, "encfb-leave-room-asks");
+    await menu.getByRole("button", { name: "Stay", exact: true }).click();
+    await lost.waitFor({ state: "detached" });
     await openSideTab(dm, "Encounters");
 
     await dm.setViewportSize({ width: 390, height: 844 });

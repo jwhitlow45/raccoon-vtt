@@ -9,7 +9,8 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressOption, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
+import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 
 /**
  * The shortcut sheet (docs/design/design-v1-dm-tools.md 3.14): the keys, then on
@@ -188,57 +189,46 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await sheet.waitFor({ state: "detached" });
   });
 
-  test("ambc-2. on a phone, This device starts with every group folded, each saying what it holds, no line under its header and every name at one edge, in line, and a group opened stays open through a reload", async () => {
+  test("ambc-2. on a phone, This device starts with every part folded, each saying what it holds, a line over each and every name at one edge, in line, and a part opened stays open through a reload", async () => {
     const openThisDevice = async () => {
       await player.locator('button[title="Panels"]').click();
       await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
       await player.getByRole("button", { name: /^This device/ }).click();
       const menu = player.getByRole("dialog", { name: "Menu" });
-      await menu.getByRole("button", { name: "Interface size", exact: true }).waitFor();
+      await foldLine(menu, "Interface size").waitFor();
       return menu;
     };
     const groupsOf = (menu: Locator) =>
-      menu.locator("[data-panel-group]").evaluateAll((boxes) =>
-        boxes.map((box) => {
-          type El = { querySelector(s: string): El | null; getAttribute(n: string): string | null; textContent: string | null; getBoundingClientRect(): { left: number }; ownerDocument: { getElementById(id: string): El | null } };
-          const el = box as unknown as El;
-          const fold = el.querySelector("[data-group-fold]");
-          const name = el.querySelector("[data-group-name]");
-          const style = (globalThis as unknown as { getComputedStyle(e: unknown): { borderTopWidth: string } }).getComputedStyle(box);
-          const described = fold?.getAttribute("aria-describedby");
-          return {
-            name: name?.textContent ?? "",
-            left: name?.getBoundingClientRect().left ?? NaN,
-            line: style.borderTopWidth !== "0px",
-            open: fold?.getAttribute("aria-expanded") ?? null,
-            summary: described ? (el.ownerDocument.getElementById(described)?.textContent ?? "") : null,
-          };
+      menu.locator('button[data-kind="openLine"]').evaluateAll((folds) =>
+        folds.map((fold) => {
+          type El = { querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; textContent: string | null; getBoundingClientRect(): { left: number }; closest(s: string): { parentElement: unknown } };
+          const el = fold as unknown as El;
+          const [name, value] = Array.from(el.querySelectorAll("[data-words]"));
+          const box = (globalThis as unknown as { getComputedStyle(e: unknown): { borderTopWidth: string } }).getComputedStyle(el.closest("h3").parentElement);
+          const open = el.getAttribute("aria-expanded");
+          return { name: name?.textContent ?? "", left: name?.getBoundingClientRect().left ?? NaN, line: box.borderTopWidth !== "0px", open, summary: open === "true" ? "" : (value?.textContent ?? "") };
         }),
       );
     let menu = await openThisDevice();
-    // Nothing stored: setup folds below 900 px (docs/design/design-v1-panel-groups.md 6.2).
+    // Nothing stored: every part starts folded.
     const start = await groupsOf(menu);
-    assert.deepEqual(start.map((g) => g.name), ["Interface size", "Theme", "Screen", "Battery", "Map detail", "Weather", "Sounds", "Rolls", "Shortcuts", "Screen reader", "Sheet handle"]);
-    assert.deepEqual(start.map((g) => g.open), start.map(() => "false"), "every group folded");
-    assert.deepEqual(start.map((g) => g.line), start.map((_, i) => i > 0), "no line under the sheet's header, one over every other group");
+    assert.deepEqual(start.map((g) => g.name), ["Interface size", "Theme", "Map", "Sounds", "Rolls", "Sheet handle"]);
+    assert.deepEqual(start.map((g) => g.open), start.map(() => "false"), "every part folded");
+    assert.deepEqual(start.map((g) => g.line), start.map(() => true), "a line over every part");
     for (const g of start) assert.ok(Math.abs(g.left - start[0]!.left) <= 1, `${g.name}'s name at ${g.left}, Interface size's at ${start[0]!.left}`);
     const summaries = Object.fromEntries(start.map((g) => [g.name, g.summary]));
     assert.equal(summaries["Interface size"], "100%");
     assert.equal(summaries.Theme, "Dark");
-    assert.equal(summaries.Screen, "Full screen off");
-    assert.equal(summaries.Battery, "Low power off");
-    assert.match(summaries["Map detail"] ?? "", /^Phone size/);
-    assert.match(summaries.Weather ?? "", /^Moving/);
+    assert.match(summaries.Map ?? "", /^Phone size.*Weather moving$/);
     assert.match(summaries.Sounds ?? "", /^(Volume \d+%|Muted)$/);
-    assert.equal(summaries.Rolls, "Roll animation on");
-    assert.equal(summaries.Shortcuts, null, "Shortcuts holds no setting to sum up");
+    assert.equal(summaries.Rolls, "Animation on");
     assert.equal(summaries["Sheet handle"], "Ringed tail");
     assert.deepEqual(alignmentLines(await measureAlignment(menu), "This device folded on a phone"), []);
     await shots.take(player, "ambc-2-this-device-folded");
     // The viewer's tap is kept on this device.
-    await menu.getByRole("button", { name: "Rolls", exact: true }).click();
+    await foldLine(menu, "Rolls").click();
     await menu.locator("[data-dice-set]").first().waitFor();
-    assert.deepEqual(alignmentLines(await measureAlignment(menu.getByRole("button", { name: "Rolls", exact: true }).locator("xpath=ancestor::h3[1]")), "This device's Rolls header open"), []);
+    assert.deepEqual(alignmentLines(await measureAlignment(foldLine(menu, "Rolls").locator("xpath=ancestor::h3[1]")), "This device's Rolls header open"), []);
     await player.reload();
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     menu = await openThisDevice();
@@ -253,7 +243,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     assert.equal(await menu.getByRole("button", { name: /^Features/ }).innerText().then((t) => t.includes("1 hidden")), true);
     await animation.click();
     await waitFor("Dice animation shown again", async () => ((await stored())[0] === JSON.stringify({ v: 1, dm: {}, player: {} }) ? true : null));
-    await menu.getByRole("button", { name: "Rolls", exact: true }).click();
+    await foldLine(menu, "Rolls").click();
     await player.keyboard.press("Escape");
   });
 
@@ -261,9 +251,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await player.locator('button[title="Panels"]').click();
     await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
     await player.getByRole("button", { name: /^This device/ }).click();
-    // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
-    await openGroup(player.getByRole("dialog", { name: "Menu" }), "Shortcuts");
-    await player.getByRole("button", { name: "Show the shortcuts" }).click();
+    await player.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: /^Shortcuts/ }).click();
     const sheet = player.getByRole("dialog", { name: "Shortcuts" });
     await sheet.waitFor();
     const titles = await headings(sheet);
@@ -339,9 +327,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await player.locator('button[title="Panels"]').click();
     await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
     await player.getByRole("button", { name: /^This device/ }).click();
-    // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
-    await openGroup(player.getByRole("dialog", { name: "Menu" }), "Shortcuts");
-    await player.getByRole("button", { name: "Show the shortcuts" }).click();
+    await player.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: /^Shortcuts/ }).click();
     const sheet = player.getByRole("dialog", { name: "Shortcuts" });
     await sheet.waitFor();
     const paste = sheet.getByRole("heading", { name: "Images", exact: true });
@@ -412,7 +398,6 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await player.locator('button[title="Panels"]').click();
     await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
     await player.getByRole("button", { name: /^This device/ }).click();
-    await openGroup(player.getByRole("dialog", { name: "Menu" }), "Screen");
     const phoneToggle = player.getByRole("switch", { name: "Full screen" });
     // The sheet's own button fills the sheet, not the page, so it goes by a name of its own.
     const menuSheet = player.getByRole("dialog").filter({ has: phoneToggle });
@@ -468,6 +453,8 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await dm.keyboard.press("Escape");
     await sheet.locator("table").getByText("Press a key, or Escape to cancel.").waitFor({ state: "detached" });
     assert.equal(await sheet.isVisible(), true, "Escape cancelled the wait, not the sheet");
+    // The row changed under the pointer, so it takes no press for half a second.
+    await pressSettled();
     // A key that stays as it is is refused with its reason, and the row still waits.
     await change.click();
     await dm.keyboard.press("ArrowUp");
@@ -515,10 +502,12 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await dm.keyboard.press("Escape");
     await sheet.locator("table").getByText("Already Ruler.").waitFor({ state: "detached" });
     assert.equal(await keyOf(sheet, "Fog"), "K", "nothing changed");
+    await pressSettled();
     await fogChange.click();
     await dm.keyboard.press("r");
     await sheet.locator("table").getByText("Already Ruler.").waitFor();
     const swap = sheet.getByRole("button", { name: "Swap", exact: true });
+    await pressSettled();
     await waitFor("focus on Swap", () => swap.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement));
     await shots.take(dm, "kb-a-dm-already-ruler");
     await swap.click();
@@ -534,8 +523,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
 
     // Reset all keys asks for a second tap, then every key is its default again.
     sheet = await openSheet();
-    await sheet.locator("footer").getByRole("button", { name: "Reset all keys", exact: true }).click();
-    await sheet.locator("footer").getByRole("button", { name: await pointerText(sheet.locator("footer"), "Tap again to reset all keys"), exact: true }).click();
+    await removeTwice(sheet.locator("footer"), "Reset all keys");
     await waitFor("the defaults", async () => ((await keyOf(sheet, "Fog")) === "F" && (await keyOf(sheet, "Ruler")) === "R" ? true : null));
     assert.equal(await sheet.getByRole("button", { name: /^Reset the key for/ }).count(), 0, "nothing left to reset");
     assert.equal(await stored(), '{"v":1,"keys":{}}');
@@ -551,9 +539,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await player.locator('button[title="Panels"]').click();
     await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
     await player.getByRole("button", { name: /^This device/ }).click();
-    // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
-    await openGroup(player.getByRole("dialog", { name: "Menu" }), "Shortcuts");
-    await player.getByRole("button", { name: "Show the shortcuts" }).click();
+    await player.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: /^Shortcuts/ }).click();
     const phoneSheet = player.getByRole("dialog", { name: "Shortcuts" });
     await phoneSheet.waitFor();
     assert.equal(await phoneSheet.getByRole("button", { name: /^Change the key for/ }).count(), 0, "no Change on a touch phone");
@@ -654,16 +640,19 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
         await sheet.locator("table").getByText("Already Ruler.").waitFor();
         await controlsFit(true);
         await shots.take(dm, `fu40-b-shortcuts-${size.width}-130-conflict`);
+        // The question came up under the row, so it takes no press for half a second.
+        await pressSettled();
         await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+        await pressSettled();
         await sheet.getByRole("button", { name: "Change the key for Turn left", exact: true }).click();
         await dm.keyboard.press("r");
         await sheet.getByRole("button", { name: "Take", exact: true }).waitFor();
         await controlsFit(true);
         await shots.take(dm, `fu40-b-shortcuts-${size.width}-130-take`);
+        await pressSettled();
         await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
 
-        await sheet.locator("footer").getByRole("button", { name: "Reset all keys", exact: true }).click();
-        await sheet.locator("footer").getByRole("button", { name: await pointerText(sheet.locator("footer"), "Tap again to reset all keys"), exact: true }).click();
+        await removeTwice(sheet.locator("footer"), "Reset all keys");
         await sheet.getByRole("button", { name: "Reset the key for Draw", exact: true }).waitFor({ state: "detached" });
         await dm.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached" });
@@ -1209,7 +1198,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await cycle.ops!.send({ t: "token.delete", tokenId });
     await tokenBar.waitFor({ state: "detached" });
 
-    /** Each keyed button's words on one line: its key never wraps it. Only the words count, not the icon beside them. */
+    /** Each keyed button's words on one line: its key never wraps it. Only its name counts, not the icon beside it or the help under it. */
     const lines: string[] = [];
     const foldedAt: string[] = [];
     const wholeLines = async (root: Locator, at: string) => {
@@ -1226,7 +1215,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
             }
             Array.from(n.childNodes).forEach(walk);
           };
-          walk(b as unknown as Node);
+          walk(((b as unknown as { querySelector(s: string): unknown }).querySelector("[data-words]") ?? b) as Node);
           tops.sort((x, y) => x - y);
           // A new line starts where a word's top is more than a few px below the line before.
           const count = tops.reduce((n, top, i) => (i > 0 && top - tops[i - 1]! > 4 ? n + 1 : n), tops.length > 0 ? 1 : 0);
@@ -1283,15 +1272,12 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
         // This device's Shortcuts, from the room's menu, which a folded View button left open. A reload may come back to This device itself.
         if (!folded) await openMenu();
         const thisDevice = dm.getByRole("button", { name: /^This device/ });
-        const show = dm.getByRole("button", { name: "Show the shortcuts", exact: true });
+        const show = dm.locator('[data-search="menu.this-device.shortcuts"]').filter({ visible: true });
         // The menu's panel loads as it opens.
         await thisDevice.or(show).first().waitFor();
         if ((await thisDevice.count()) > 0) await thisDevice.click();
-        // Folded on a phone until opened (docs/design/design-v1-panel-groups.md 6.2).
-        await openGroup(dm, "Shortcuts");
         await show.scrollIntoViewIfNeeded();
-        assert.equal((await show.textContent())?.trim(), "Show the shortcuts (?)", `${at}: its words name ?`);
-        assert.equal(await show.getAttribute("aria-keyshortcuts"), "?");
+        assert.deepEqual({ keys: await show.getAttribute("aria-keyshortcuts"), title: await show.getAttribute("title") }, { keys: "?", title: "Shortcuts (?)" }, `${at}: its line names ?`);
         const section = show.locator("xpath=..");
         lines.push(...alignmentLines(await measureAlignment(section), `${at} this device shortcuts`));
         await wholeLines(section, `${at} this device shortcuts`);

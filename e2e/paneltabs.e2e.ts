@@ -976,12 +976,12 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.deepEqual(await rowTitles(dm), ROW, "the row untouched");
 
     const ticks = await tabRowTicks(dm);
-    const names = await ticks.getByRole("checkbox").evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).getAttribute("aria-label") ?? (el as unknown as { labels: ArrayLike<{ textContent: string | null }> }).labels[0]?.textContent ?? "").trim()));
+    const names = await ticks.getByRole("button").evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).getAttribute("aria-label") ?? (el as unknown as { labels: ArrayLike<{ textContent: string | null }> }).labels[0]?.textContent ?? "").trim()));
     assert.deepEqual(names, DM_PANELS, "one tick for each of the DM's panels, in the registry's order");
-    assert.equal(await ticks.getByRole("checkbox", { checked: false }).count(), 0, "every panel starts ticked");
+    assert.equal(await ticks.getByRole("button", { pressed: false }).count(), 0, "every panel starts chosen");
     await shots.take(dm, "qe-1-tab-row");
 
-    for (const title of ["Chat", "Journal", "Areas"]) await ticks.getByRole("checkbox", { name: title, exact: true }).click();
+    for (const title of ["Chat", "Journal", "Areas"]) await ticks.getByRole("button", { name: title, exact: true }).click();
     await waitFor("DM in the row", async () => {
       const row = await rowTitles(dm);
       return row.join() === ["Token", "Initiative", "Dice", "DM"].join() ? row : null;

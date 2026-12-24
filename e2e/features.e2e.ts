@@ -9,7 +9,7 @@ import type { Character } from "#shared/model.ts";
 import { modulesFor, type ModuleId } from "../client/features/modules/registry.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { dismissToasts } from "./helpers/toasts.ts";
+import { foldLine, foldPart } from "./helpers/groups.ts";
 
 /**
  * Parts of the app hidden on this device (docs/design/design-v1-features.md):
@@ -652,17 +652,17 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     await shots.take(dm, "ft-1-more-show-journal");
     await dm.keyboard.press("Escape");
 
-    // Weather hidden: This device's Weather section keeps its heading and holds the line, in line.
+    // Weather hidden: the line that shows it again stands where it was, in This device's Map, in line.
     await (await partSwitch(menu, "Visuals", "Weather")).click();
     await (await partSwitch(menu, "Visuals", "Isometric view")).click();
     await dm.getByRole("button", { name: /^Back to This device/ }).click();
-    const weather = menu.locator("[data-panel-group]").filter({ has: dm.locator("[data-group-name]", { hasText: /^Weather$/ }) });
-    const weatherFold = weather.locator("[data-group-fold]");
-    if ((await weatherFold.getAttribute("aria-expanded")) === "false") await weatherFold.click();
+    const mapFold = foldLine(menu, "Map");
+    if ((await mapFold.getAttribute("aria-expanded")) === "false") await mapFold.click();
+    const weather = foldPart(menu, "Map");
     const weatherLine = weather.getByRole("group", { name: "Hidden on this device" });
     await weatherLine.getByRole("button", { name: "Show Weather" }).waitFor();
     assert.equal(await menu.locator('[data-search="menu.this-device.weather.mode"]').count(), 0);
-    assert.deepEqual(alignmentLines(await measureAlignment(weather), "This device's Weather with its line"), []);
+    assert.deepEqual(alignmentLines(await measureAlignment(weather), "This device's Map with Weather's line"), []);
     await weather.scrollIntoViewIfNeeded();
     await shots.take(dm, "ft-1-weather-hidden-here");
     await ownerShot(dm, "hidden-here-line");
@@ -1281,7 +1281,6 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await roll.click();
       await menu.locator("[data-dice-set]").first().waitFor({ state: "detached" });
       const before = await probes();
-      await openGroup(menu, "Battery");
       const low = menu.getByRole("switch", { name: "Low power", exact: true });
       await low.click();
       await waitFor("Low power off", async () => ((await low.getAttribute("aria-checked")) === "false" ? true : null));

@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { addSound, soundProbe, SOUND_TEST_FLAG } from "./soundRoom.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { openGroup } from "./helpers/groups.ts";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -189,6 +190,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();
@@ -326,7 +328,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
         await player.locator('nav[aria-label="Tools"] button[title="Panels"]').tap();
         await player.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Library/ }).tap();
       }
-      await library.getByRole("listitem").filter({ hasText: "Strange letter" }).getByRole("button", { name: "Open" }).tap();
+      await library.getByRole("listitem").filter({ hasText: "Strange letter" }).getByRole("button").tap();
       await popup.waitFor();
     };
     const hold = async () => {

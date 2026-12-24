@@ -98,16 +98,16 @@ panelFile("focus and group lines", () => {
         await more.waitFor({ state: "detached" });
 
         await openSideTab(dm, "DM");
-        const dmPanel = dm.getByRole("tabpanel", { name: "DM" });
-        await dmPanel.getByRole("button", { name: "Show a handout" }).click();
-        await dmPanel.getByRole("radio", { name: "Chosen players" }).check();
-        const players = dmPanel.getByRole("group", { name: "Players to show it to" });
+        await dm.getByRole("button", { name: "Show a handout…", exact: true }).click();
+        const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
+        await form.getByRole("radio", { name: "Chosen players" }).check();
+        const players = form.getByRole("group", { name: "Players to show it to" });
         await players.getByText("Pat", { exact: true }).waitFor();
         off.push(...(await measureIn(players, `a handout's players at ${at}`)));
         await shots.take(dm, `fu31-handout-players-${size.width}`);
         // Only closes the form: Everyone again, so the draft left is as it was.
-        await dmPanel.getByRole("radio", { name: "Everyone" }).check();
-        await dmPanel.getByRole("button", { name: "Cancel", exact: true }).click();
+        await form.getByRole("radio", { name: "Everyone" }).check();
+        await form.getByRole("button", { name: "Cancel", exact: true }).click();
       }
     } finally {
       await setUp(dm, dmCdp, DESK, null);

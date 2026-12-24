@@ -1,3 +1,4 @@
+import { previewAs } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
@@ -657,7 +658,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
   test("9. Viewing as Pat stays clear of the column, so Later on the previewed roll card takes the click, and Exit still works in a blackout (LPD-DESK-6)", async () => {
     await setUp(dm, { ...DESK, scale: 1 });
     await openSideTab(dm, "DM");
-    await dm.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dm);
     const preview = dm.getByRole("dialog", { name: "Viewing as Pat" });
     await preview.waitFor();
     const card = preview.getByRole("dialog", { name: "The DM asks for a roll" });

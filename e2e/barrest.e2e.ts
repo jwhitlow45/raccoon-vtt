@@ -1914,7 +1914,7 @@ restFile(null, () => {
       await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
       await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).tap();
       await page.getByRole("button", { name: /^This device/ }).tap();
-      // This device's groups start folded on a phone (docs/design/design-v1-panel-groups.md 6.2).
+      // This device's parts start folded.
       await openGroup(page.getByRole("region", { name: "Menu" }), "Interface size");
       await page.getByRole("radiogroup", { name: "Interface size" }).getByRole("radio", { name: label }).check({ force: true });
       await page.getByRole("region", { name: "Menu" }).getByRole("button", { name: "Close Menu" }).tap();

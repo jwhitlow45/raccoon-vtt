@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { PALETTES, boardTheme, theme, type Scheme } from "../client/lib/theme.ts";
 import { hex, parseColor, ratio } from "./helpers/contrast.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup, previewAs } from "./helpers/groups.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, sideTabName, startServer, sleep, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -159,7 +159,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       await openSideTab(dm, "Menu");
       const menu = dm.getByRole("tabpanel", { name: sideTabName("Menu") });
       await menu.getByRole("button", { name: /^This device/ }).click();
-      await menu.getByRole("button", { name: "Theme", exact: true }).waitFor();
+      await foldLine(menu, "Theme").waitFor();
       await openGroup(menu, "Theme");
       const group = menu.getByRole("radiogroup", { name: "Theme" });
       await group.scrollIntoViewIfNeeded();
@@ -211,8 +211,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       await shots.take(dm, `fc-3-chosen-tool-focus-${scheme}`);
 
       const panel = await openPanel(dm, "DM");
-      await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-      await panel.getByRole("button", { name: "View", exact: true }).click();
+      await previewAs(panel, "Pat");
       const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
       await preview.waitFor();
       try {

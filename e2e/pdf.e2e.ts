@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, touchSwipe, untilTapsClick, waitFor, type Server } from "./harness.ts";
 import type { Handout } from "#shared/model.ts";
 import { A5, BANDS, LETTER, LETTER_WIDE, bandProblem, fontBoxDistance, pdfOf, shapeProblem, type PdfPage } from "./pdfFixture.ts";
+import { previewAs } from "./helpers/groups.ts";
 
 /**
  * PDF handouts end to end (docs/design/design-v1-pdf-handouts.md 11.3): a handout
@@ -169,17 +170,15 @@ async function dmCount(): Promise<string> {
 }
 
 function handoutForm(): Locator {
-  return dm.getByRole("group", { name: "Show a handout" });
+  return dm.getByRole("dialog", { name: "Show a handout", exact: true });
 }
 
-/** Opens Show a handout in the DM panel, ready for Upload a file, letting go of an image the form holds. */
+/** Opens Show a handout from the DM panel, ready for Upload a file, letting go of an image the form holds. */
 async function openForm(): Promise<void> {
-  await openSideTab(dm, "DM");
-  const open = dm.getByRole("button", { name: "Show a handout" });
-  // The panel draws a moment after its tab is pressed: the button when the form is closed, else the form.
-  await open.or(handoutForm()).first().waitFor();
-  if (await open.isVisible()) await open.click();
-  const change = handoutForm().getByRole("button", { name: "Change" });
+  if (!(await handoutForm().isVisible())) await openSideTab(dm, "DM");
+  if (!(await handoutForm().isVisible())) await dm.getByRole("button", { name: "Show a handout…", exact: true }).click();
+  await handoutForm().waitFor();
+  const change = handoutForm().getByRole("button", { name: "Change…", exact: true });
   if (await change.isVisible()) await change.click();
 }
 
@@ -189,9 +188,9 @@ async function pickFile(file: FilePick): Promise<void> {
   await handoutForm().getByLabel("Upload a file").setInputFiles(file);
 }
 
-/** The upload's block in the DM panel, a group named by its file. */
+/** The upload's block, a group named by its file: in Show a handout while that is open, else in the DM panel, which draws it too. */
 function jobBlock(fileName: string): Locator {
-  return dm.getByRole("group", { name: `PDF upload, ${fileName}` });
+  return dm.getByRole("group", { name: `PDF upload, ${fileName}` }).last();
 }
 
 /**
@@ -265,8 +264,6 @@ const qe = { map: "", refusal: "" };
 async function showByForm(pick: { kind: "image"; assetId: string } | { kind: "doc"; title: string; pages: number }, title: string, players: readonly string[]): Promise<Handout> {
   await openForm();
   const form = handoutForm();
-  const library = form.getByRole("button", { name: "From the library", exact: true });
-  if (await library.isVisible()) await library.click();
   const tile = pick.kind === "image" ? form.locator(`button[aria-label="Use this image"]:has(img[src*="${pick.assetId}"])`) : form.getByRole("button", { name: `Use ${pick.title}, ${pick.pages} pages`, exact: true });
   await tile.click();
   await form.getByLabel("Title").fill(title);
@@ -760,7 +757,6 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
 
     // From the library and Show still show another handout: step 2's document.
     const form = handoutForm();
-    await form.getByRole("button", { name: "From the library" }).click();
     await form.getByRole("button", { name: "Use Long book, 3 pages" }).click();
 
     await form.getByRole("button", { name: "Show", exact: true }).click();
@@ -776,7 +772,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await form.getByLabel("Upload a file").setInputFiles({ name: "Map scrap.png", mimeType: "image/png", buffer: await paper(300, 200, 5) });
     await form.getByText(/^(Uploading…|Waiting for the server…)$/).waitFor();
     second.release();
-    await form.getByRole("button", { name: "Change" }).waitFor();
+    await form.getByRole("button", { name: "Change…", exact: true }).waitFor();
     await waitFor("page 3's upload", () => sent.length - from >= 4);
     assert.deepEqual(
       sent.slice(from, from + 4).map((s) => (s.type.startsWith("image/png") ? "image" : "page")),
@@ -824,7 +820,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     assert.equal(await handoutForm().getByLabel("Title").inputValue(), "Thirty");
     await shots.take(dm, "pdf-job-show-it");
     const thirty = { pages: Object.values(dmSocket.state?.handoutDocs ?? {}).find((d) => d?.title === "Thirty")!.pages };
-    await handoutForm().getByRole("button", { name: "Change" }).click();
+    await handoutForm().getByRole("button", { name: "Change…", exact: true }).click();
     await handoutForm().getByRole("button", { name: "Cancel", exact: true }).click();
     await block.getByRole("button", { name: "Done" }).click();
     await block.waitFor({ state: "detached" });
@@ -1027,7 +1023,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await view.getByRole("button", { name: "Close Strange letter" }).click();
     await view.waitFor({ state: "detached" });
     assert.equal(await open.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "focus did not come back to View");
-    await handoutForm().getByRole("button", { name: "Change" }).click();
+    await handoutForm().getByRole("button", { name: "Change…", exact: true }).click();
     await handoutForm().getByRole("button", { name: "Cancel", exact: true }).click();
   });
 
@@ -1511,8 +1507,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     const doc = await documentOf("Second letter", [await paper(1584, 2048, 1), await paper(1584, 2048, 2), await paper(1584, 2048, 3)]);
     const shown = await show(doc);
     await openSideTab(dm, "DM");
-    await dm.getByLabel("View as a player").selectOption({ label: "Pip" });
-    await dm.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dm, "Pip");
     const preview = dm.getByRole("dialog", { name: "Viewing as Pip" });
     await preview.waitFor();
     const popup = viewer(dm, "Second letter");
@@ -1935,7 +1930,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       // So does an image the form's own Upload a file adds.
       await pickFile({ name: "Pip's map.png", mimeType: "image/png", buffer: await paper(480, 300, 5) });
       const form = handoutForm();
-      await form.getByRole("button", { name: "Change" }).waitFor();
+      await form.getByRole("button", { name: "Change…", exact: true }).waitFor();
       await form.getByLabel("Title").fill("Pip's map");
       await form.getByRole("radio", { name: "Chosen players" }).click();
       await dm.waitForTimeout(600);

@@ -334,6 +334,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       seat.console.allow = [];
     }
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();

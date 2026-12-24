@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { LogEntry, LogEvent } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { openGroup } from "./helpers/groups.ts";
 import { chipsReady } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
@@ -222,6 +223,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     assert.equal(rileySocket.state?.tokens[run.shadow.id], undefined, "the hidden Shadow reached Riley");
 
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();

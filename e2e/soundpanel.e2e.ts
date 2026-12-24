@@ -11,7 +11,7 @@ import type { SoundUse } from "#shared/sound.ts";
 import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldPart, openGroup } from "./helpers/groups.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { addSound, soundView, viewShows } from "./soundRoom.ts";
 
@@ -674,7 +674,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     const menu = pat.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
     await menu.getByRole("button", { name: /^This device/ }).click();
     await openGroup(menu, "Sounds");
-    const sounds = menu.locator("[data-panel-group]").filter({ has: pat.getByRole("heading", { name: "Sounds", exact: true }) }).last();
+    const sounds = foldPart(menu, "Sounds");
     const note = sounds.getByText(DM_PLAYS, { exact: true });
     await note.waitFor();
     assert.equal(await sounds.getByText(DM_PLAYS, { exact: true }).count(), 1, "once");

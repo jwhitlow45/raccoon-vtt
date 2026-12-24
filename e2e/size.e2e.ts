@@ -721,12 +721,10 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
     await page.goto(`${server.origin}/r/${run.roomId}`);
     await page.getByRole("status", { name: "Connected" }).first().waitFor();
     await openPanel("DM", true);
-    const open = page.getByRole("button", { name: "Show a handout" });
-    const form = page.getByRole("group", { name: "Show a handout" });
-    await open.or(form).first().waitFor();
-    if (await open.isVisible()) await open.click();
+    await page.getByRole("button", { name: "Show a handout…", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Show a handout", exact: true });
     await form.getByLabel("Upload a file").setInputFiles({ name: "A long letter from the harbor master.pdf", mimeType: "application/pdf", buffer: pdfOf([LETTER, LETTER_WIDE, A5], "A long letter from the harbor master") });
-    const block = page.getByRole("group", { name: "PDF upload, A long letter from the harbor master.pdf" });
+    const block = form.getByRole("group", { name: "PDF upload, A long letter from the harbor master.pdf" });
     await block.getByRole("button", { name: "Upload 3 pages", exact: true }).waitFor();
     // An empty From page field brings up the range's words too, the longest the block shows at the range.
     await block.getByLabel("From page").fill("");
@@ -783,10 +781,8 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
       await closeSheet(phone);
 
       await openPanel("DM", phone);
-      const open = page.getByRole("button", { name: "Show a handout" });
-      const form = page.getByRole("group", { name: "Show a handout" });
-      await open.or(form).first().waitFor();
-      if (await open.isVisible()) await open.click();
+      await page.getByRole("button", { name: "Show a handout…", exact: true }).click();
+      const form = page.getByRole("dialog", { name: "Show a handout", exact: true });
       await form.getByRole("button", { name: "From starter packs" }).click();
       const handouts = page.getByRole("dialog", { name: "Starter handouts" });
       await chooseStarterWork(handouts, starterWork("handout"), "search", false);

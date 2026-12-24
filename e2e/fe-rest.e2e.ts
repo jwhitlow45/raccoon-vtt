@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character } from "#shared/model.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 
 /**
  * Rests around a fight and what a rest came to (fresh-eyes FE-08 and
@@ -299,8 +300,7 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
   test("fr-6. in View as a player Finish says nothing is saved and leaves the card usable, and a fight closes it there too", async () => {
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     await openSideTab(preview, "Characters");

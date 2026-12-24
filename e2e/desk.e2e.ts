@@ -440,18 +440,19 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await panel.getByRole("button", { name: "Cancel", exact: true }).click();
     await waitFor("the X-card button focused again", async () => (await focused(dm)).name.startsWith("X-card"));
 
-    // The DM panel's handout form opens at its first field, and Show gives focus back to its button.
+    // Show a handout opens in a dialog, and Show gives focus back to its button.
     await openSideTab(dm, "DM");
     await panel.getByRole("button", { name: "Show a handout" }).click();
-    await waitFor("the handout form's first field focused", async () => (await focused(dm)).name === "From the library");
+    const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
+    await waitFor("focus in the dialog", () => form.evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains((globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)));
     const image = path.join(work, "letter.png");
     await sharp({ create: { width: 300, height: 200, channels: 3, background: { r: 230, g: 220, b: 190 } } }).png().toFile(image);
-    await panel.getByLabel("Upload a file").setInputFiles(image);
-    await panel.getByRole("button", { name: "Change" }).waitFor();
-    await panel.getByLabel("Title").fill("A letter");
-    await panel.getByRole("button", { name: "Show", exact: true }).click();
+    await form.getByLabel("Upload a file").setInputFiles(image);
+    await form.getByRole("button", { name: "Change…", exact: true }).waitFor();
+    await form.getByLabel("Title").fill("A letter");
+    await form.getByRole("button", { name: "Show", exact: true }).click();
     await waitFor("the handout in the DM's state", () => Object.values(dmSocket.state?.handouts ?? {}).length > 0 || null);
-    await waitFor("Show a handout focused again", async () => (await focused(dm)).name === "Show a handout");
+    await waitFor("Show a handout focused again", async () => (await focused(dm)).name === "Show a handout…");
 
     // On the players' scene the map image's picker comes after a warning, which it names as its description.
     await openSideTab(dm, "Scenes");
@@ -523,15 +524,16 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel");
     await panel.getByRole("button", { name: "Show a handout" }).click();
-    await panel.getByRole("button", { name: "From starter packs" }).click();
+    const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
+    await form.getByRole("button", { name: "From starter packs…", exact: true }).click();
     const dialog = dm.getByRole("dialog", { name: "Starter handouts" });
     await chooseStarterWork(dialog, found, "browse", false);
     await shots.take(dm, "sa-a-3-handout-starter");
     await dialog.getByRole("button", { name: "Use", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
-    await panel.getByRole("button", { name: "Change" }).waitFor();
-    assert.equal(await panel.getByLabel("Title").inputValue(), found.work.name);
-    await panel.getByRole("button", { name: "Show", exact: true }).click();
+    await form.getByRole("button", { name: "Change…", exact: true }).waitFor();
+    assert.equal(await form.getByLabel("Title").inputValue(), found.work.name);
+    await form.getByRole("button", { name: "Show", exact: true }).click();
     const shown = await waitFor("the starter handout in the DM's state", () => Object.values(dmSocket.state?.handouts ?? {}).find((h) => h?.title === found.work.name));
     const row = await assetRow(dmContext.request, server.origin, run.roomId, shown.assetId);
     assert.equal(row?.kind, "handout");

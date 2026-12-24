@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { uuidv7 } from "#shared/ids.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, forgetChecks, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { previewAs } from "./helpers/groups.ts";
 
 /**
  * The room's spoken updates (fresh-eyes announce, FE-21 and FE-10), on the
@@ -417,8 +418,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
   test("fa-2b. while Dana views as Pat, nothing hidden is spoken anywhere on her page, and nothing of it is said once she leaves", async () => {
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("DM") });
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(panel, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     await listen(dm);

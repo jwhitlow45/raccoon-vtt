@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, webkit, type Browser, type BrowserContext, type BrowserType, type Page } from "playwright-core";
 import { openSideTab, Shots, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * The desktop app's web side over plain HTTP on the local network
@@ -99,6 +100,7 @@ for (const kind of BROWSERS) {
     async function playerLinkText(page: Page): Promise<string> {
       await openSideTab(page, "DM");
       const code = page.locator('code[aria-label="Player link"]');
+      await openGroup(page, "Player link");
       if ((await code.count()) === 0) await page.getByRole("button", { name: "Show the player link" }).click();
       await code.waitFor();
       return (await code.textContent()) ?? "";

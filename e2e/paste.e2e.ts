@@ -300,16 +300,16 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: "DM" });
     await panel.getByRole("button", { name: "Show a handout" }).click();
-    const form = dm.getByRole("group", { name: "Show a handout" });
+    const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
     await form.getByRole("button", { name: "Paste an image" }).waitFor();
     await shots.take(dm, "paste-handout-form");
     assert.equal(await paste(dm, { files: [await swatch([40, 120, 200])] }), true);
-    await form.getByRole("button", { name: "Change", exact: true }).waitFor({ timeout: 30_000 });
+    await form.getByRole("button", { name: "Change…", exact: true }).waitFor({ timeout: 30_000 });
     assert.match(await form.getByLabel("Title").inputValue(), /^Pasted image /);
     assert.equal(dmUploads.handout, 1);
     await shots.take(dm, "paste-handout-picked");
     // Change lets the pick go, so the form closes with nothing picked.
-    await form.getByRole("button", { name: "Change", exact: true }).click();
+    await form.getByRole("button", { name: "Change…", exact: true }).click();
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
 
     // The stamp picker: the image joins the room's images and is what the next tap places.
@@ -399,12 +399,12 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await shots.take(dm, "paste-room-offer");
     const handouts = dmUploads.handout ?? 0;
     await sheet.getByRole("button", { name: "Handout", exact: true }).click();
-    const form = dm.getByRole("group", { name: "Show a handout" });
-    await form.getByRole("button", { name: "Change", exact: true }).waitFor({ timeout: 30_000 });
+    const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
+    await form.getByRole("button", { name: "Change…", exact: true }).waitFor({ timeout: 30_000 });
     assert.equal(dmUploads.handout, handouts + 1);
     assert.match(await form.getByLabel("Title").inputValue(), /^Pasted image /);
     await shots.take(dm, "paste-room-offer-handout");
-    await form.getByRole("button", { name: "Change", exact: true }).click();
+    await form.getByRole("button", { name: "Change…", exact: true }).click();
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
 
     // New scene opens Map image with the picture picked, as a paste there does.
@@ -526,7 +526,8 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     assert.equal(await readsOf(page), 0, "read on load");
     await openSideTab(page, "DM");
     await page.getByRole("tabpanel", { name: "DM" }).getByRole("button", { name: "Show a handout" }).click();
-    await page.getByRole("group", { name: "Show a handout" }).getByRole("button", { name: "Paste an image" }).waitFor();
+    await page.getByRole("dialog", { name: "Show a handout", exact: true }).getByRole("button", { name: "Paste an image" }).waitFor();
+    await page.keyboard.press("Escape");
     await openSideTab(page, "Library");
     await pickTool(page, "Map builder");
     await pickOption(page, "Map builder", "Builder mode", "Stamp");
@@ -591,7 +592,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await openSideTab(dm, "DM");
     const panel = dm.getByRole("tabpanel", { name: "DM" });
     await panel.getByRole("button", { name: "Show a handout" }).click();
-    const form = dm.getByRole("group", { name: "Show a handout" });
+    const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
     await form.getByRole("button", { name: "Paste an image" }).click();
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await form.waitFor({ state: "detached" });
@@ -600,7 +601,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     assert.equal(dmUploads.handout ?? 0, handouts, "a read answered after the form closed uploaded a handout");
     await panel.getByRole("button", { name: "Show a handout" }).click();
     await form.getByRole("button", { name: "Paste an image" }).waitFor();
-    assert.equal(await form.getByRole("button", { name: "Change", exact: true }).count(), 0, "a read answered after the form closed picked an image");
+    assert.equal(await form.getByRole("button", { name: "Change…", exact: true }).count(), 0, "a read answered after the form closed picked an image");
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
 
     // New scene's Map image, left for Battle mat while its read waits: the answer picks nothing.
@@ -702,15 +703,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await pickTool(dm, "Select");
   });
 
-  test("pg-2. with Handouts stored folded and the DM panel closed, Handout opens Handouts by itself, and its form takes the picture, writing no fold", async () => {
-    // The DM folds Handouts, as on a computer it starts open, then leaves the DM panel for another.
-    await openSideTab(dm, "DM");
-    const panel = dm.getByRole("tabpanel", { name: "DM" });
-    const fold = panel.getByRole("button", { name: "Handouts", exact: true });
-    if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
-    await waitFor("Handouts folded", async () => ((await fold.getAttribute("aria-expanded")) === "false" ? true : null));
-    const stored = () => dm.evaluate(() => JSON.parse(localStorage.getItem("rvtt.dmPanelFolds") ?? "null") as unknown);
-    assert.deepEqual(await stored(), { handouts: false });
+  test("pg-2. from any panel, Handout opens Show a handout over it, and its form takes the picture", async () => {
     await openSideTab(dm, "Scenes");
     await pickTool(dm, "Select");
     await blur(dm);
@@ -719,21 +712,15 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     assert.equal(await paste(dm, { files: [await swatch([160, 40, 120])] }), true);
     const sheet = dm.getByRole("dialog", { name: "Use the pasted image" });
     await sheet.getByRole("button", { name: "Handout", exact: true }).click();
-    // Never opened here: the paste reveals it (docs/design/design-v1-panel-groups.md 6.1, D-261102-761).
-    await panel.waitFor();
-    assert.equal(await fold.getAttribute("aria-expanded"), "true", "Handouts opened by itself");
-    const form = dm.getByRole("group", { name: "Show a handout" });
-    await form.getByRole("button", { name: "Change", exact: true }).waitFor({ timeout: 30_000 });
+    const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
+    await form.getByRole("button", { name: "Change…", exact: true }).waitFor({ timeout: 30_000 });
     assert.equal(dmUploads.handout, handouts + 1, "the form uploaded the picture once");
     assert.match(await form.getByLabel("Title").inputValue(), /^Pasted image /);
-    assert.deepEqual(await stored(), { handouts: false }, "a reveal writes nothing");
-    await shots.take(dm, "pg-2-handouts-revealed");
-    await form.getByRole("button", { name: "Change", exact: true }).click();
+    await shots.take(dm, "pg-2-handout-over-scenes");
+    await form.getByRole("button", { name: "Change…", exact: true }).click();
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
-    // Open again for good: the DM's tap ends the reveal, and the next one stores Handouts open.
-    await fold.click();
-    if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-    assert.deepEqual(await stored(), { handouts: true });
+    await form.waitFor({ state: "detached" });
+    await dm.getByRole("tabpanel", { name: "Scenes" }).waitFor();
   });
 
   test("pg-1. with Scenes closed, New scene in the offer opens the New scene page by itself with the picture on Map image", async () => {

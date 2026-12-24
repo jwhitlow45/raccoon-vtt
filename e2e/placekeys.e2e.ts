@@ -13,6 +13,7 @@ import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
 import { cellName } from "../client/lib/cellWords.ts";
 import { K } from "../client/lib/view.ts";
 import { ConsoleWatch, mapCanvasBox, OpSocket, openSideTab, pagePoint, pickTool, pressOption, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { openGroup, previewAs } from "./helpers/groups.ts";
 import { pressFast } from "./helpers/pace.ts";
 
 /**
@@ -337,6 +338,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
     await dm.getByRole("button", { name: "Done" }).click();
@@ -696,8 +698,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     }
 
     await openSideTab(dm, "DM");
-    await dm.getByRole("combobox", { name: "View as a player" }).selectOption({ label: "Pat" });
-    await dm.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(dm, "Pat");
     const preview = dm.locator('dialog[aria-label="Viewing as Pat"]');
     await preview.locator(".konvajs-content").first().waitFor();
     const since = dmSocket.sent.length;

@@ -239,7 +239,7 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
         await own
           .getByText("Lost it later? A device still signed in as DM can add another DM device, or make a new DM link, in Menu, then Members. If no DM device is left, whoever runs this server can make a new link.", { exact: true })
           .waitFor();
-        await own.getByText("Show a QR code for another DM device", { exact: true }).click();
+        await own.getByText("QR code for another DM device", { exact: true }).click();
         const what = `the DM link step, ${at(size, percent)}`;
         await drawnAt(page, percent, what);
         const { x, width } = await boxOf(column(page), `${what}: the column`);
@@ -655,7 +655,7 @@ const FORMS: Form[] = [
       await card.getByRole("button", { name: "Next" }).click();
       return card;
     },
-    waits: "Checking you're human…",
+    waits: "Checking you're human",
     resends: true,
   },
   {

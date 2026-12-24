@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Download, type Page }
 import sharp from "sharp";
 import type { RoomState } from "#shared/model.ts";
 import { mapCanvasBox, ConsoleWatch, deletePage, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * The v1 wave 5 run (docs/design/design-v1-dm-tools.md section 4, 5I): the real
@@ -275,6 +276,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
 
   test("2. a TV pairs with a code and shows the player scene, its images through its own route", async () => {
     await openSideTab(dm, "DM");
+    await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const shown = dm.locator('[aria-label^="Display code "]');
     await shown.waitFor();
