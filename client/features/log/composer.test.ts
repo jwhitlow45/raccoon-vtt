@@ -4,7 +4,7 @@ import { createStore } from "zustand";
 import type { Member, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { apply, member, room } from "#shared/testutil.ts";
-import { addressed, choices, compose, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, receiver, renamed, replying, replyLine, returnedLine, sentFrom, setAside, topLayer, typed, unsent, waiting, writtenBy, type ChatComposer, type ComposerState } from "./composer.ts";
+import { addressed, choices, compose, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, receiver, renamed, replying, replyLine, returnedLine, sentFrom, setAside, topLayer, typed, unsent, waiting, whatOf, writtenBy, type ChatComposer, type ComposerState } from "./composer.ts";
 import { whisperHeading } from "./format.ts";
 
 /*
@@ -269,6 +269,17 @@ describe("words the room did not take", () => {
     test("a message still being written goes to whoever is the DM as it is sent", () => {
       assert.deepEqual(composerOp(write(to(started("pat"), "dm"), "Hi"), swapped, "pat")?.op, { t: "log.whisper", to: ["morgan", "lee"], text: "Hi" });
     });
+  });
+
+  test("for one DM of two, who is still here, they are named by who they are for", () => {
+    const words = { id: 1, text: "He lies", to: "m:morgan", readers: ["morgan"], answers: { memberId: "morgan", name: "Morgan" }, what: "your reply to Morgan", said: "Not sent." };
+    const state = back(replying(started("pat"), "morgan", "Morgan"), words);
+    assert.equal(setAside(replying(state, "lee", "Lee"), PEOPLE, "pat"), "Your message to Morgan is set aside.");
+    const top = topLayer(state);
+    assert.ok(top.kind === "returned");
+    assert.equal(whatOf(top, PEOPLE, "pat"), "your whisper to Morgan", "for once they are sent again and fail again");
+    const { morgan: _gone, ...left } = PEOPLE;
+    assert.equal(whatOf(top, left, "pat"), "your whisper to someone who left");
   });
 
   test("a reload loses nothing in an emptied field of theirs", () => {

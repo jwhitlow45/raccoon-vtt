@@ -245,17 +245,18 @@ export function setAside(state: ComposerState, members: Members, me: string): st
   const under = [state.message, ...state.over.filter((layer) => !waits(layer))].slice(0, -1).findLast(hasWords);
   if (!under) return null;
   if (under.kind === "reply") return `Your reply to ${replyName(under, members)} is set aside.`;
-  return `Your message to ${recipientName(under.to, members, me)} is set aside.`;
+  return `Your message to ${recipientName(under, members, me)} is set aside.`;
 }
 
 /** What a layer's words are, as a sentence names them once they are out of the field: "your whisper to Lee". */
 export function whatOf(layer: ComposerLayer, members: Members, me: string): string {
   if (layer.kind === "reply") return `your reply to ${replyName(layer, members)}`;
-  return `your ${layer.to === "all" ? "message" : "whisper"} to ${recipientName(layer.to, members, me)}`;
+  return `your ${layer.to === "all" ? "message" : "whisper"} to ${recipientName(layer, members, me)}`;
 }
 
-function recipientName(to: string, members: Members, me: string): string {
-  const known = chatTargets(members, me).find((t) => targetKey(t.target) === to)?.target;
+function recipientName(layer: MessageLayer | ReturnedLayer, members: Members, me: string): string {
+  const { to } = layer;
+  const known = choices(layer, members, me).find((t) => targetKey(t.target) === to)?.target;
   if (known?.kind === "all") return "Everyone";
   if (known?.kind === "member") return personName(members, known.memberId);
   // The picker says what is wrong once the message is back on screen.
