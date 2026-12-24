@@ -41,12 +41,14 @@ describe("a monster's block in parts", () => {
     const dragon = MONSTERS.find((m) => m.name === "Adult Red Dragon")!.statBlock;
     assert.equal(blockParts(dragon.replace("### Actions", "### Doings")), null);
     assert.equal(blockParts(dragon.replace("### Traits", "### Reactions")), null, "a part before Actions that is not Traits would be lost");
+    assert.equal(blockParts(dragon.replace("### Actions", "### Reactions\n\n### Actions")), null, "a part between Traits and Actions would read as a trait");
     assert.equal(blockParts("A creature with no table."), null);
   });
 
   test("a folded part names two and counts the rest", () => {
     assert.equal(namesWords(["Bite"]), "Bite");
     assert.equal(namesWords(["Bite", "Claw"]), "Bite, Claw");
+    assert.equal(namesWords(["Bite", "Claw", "Tail"]), "Bite, Claw, 1 more");
     assert.equal(namesWords(["Bite", "Claw", "Tail", "Roar"]), "Bite, Claw, 2 more");
   });
 });
