@@ -883,6 +883,8 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       await formula.press("Enter");
       const line = await waitFor("Pat's roll", () => (dmSocket.state?.log ?? []).slice(seen).find((e) => e.data?.type === "dice") ?? null);
       const total = (line.data as { rolls: { total: number }[] }).rolls.reduce((n, r) => n + r.total, 0);
+      // The roll's line has just come in, and its chips take no press before a person could have read them.
+      await pressSettled();
       await dice.locator("[data-dice-last]").getByRole("button", { name: new RegExp(`^Fill ${total} .*for Lirael$`) }).click();
       const window = windowOf(page, "Lirael");
       await waitFor("the window's field filled", async () => ((await hpField(window).inputValue()).startsWith(String(total)) ? true : null), 4_000);
