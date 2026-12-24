@@ -615,8 +615,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
 
     // Heroic Inspiration, asked from the chip's card and allowed in one tap.
     await chip.tap();
-    // A card a chip has just opened takes no press for half a second, like one that has moved.
-    await sleep(CARDS_MOVED_MS);
+    // At once: Done was pressed a moment ago, but the card a chip opens takes a press right away.
     await c.getByRole("button", { name: "Ask the DM to change Thorn's answer" }).tap();
     await player.getByRole("menu", { name: "Ask the DM to change Thorn's answer" }).getByRole("menuitem", { name: "Reroll: Heroic Inspiration" }).tap();
     await c.getByText("Asked the DM to reroll (Heroic Inspiration).").waitFor();

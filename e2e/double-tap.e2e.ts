@@ -38,6 +38,10 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - DT9: on a player's phone, Later on the card at the screen's foot counts
  *   just after another request left the column, and two taps on it put off one
  *   request, though the next one's card comes up in the same place.
+ *   A card that a chip opens takes a press at once, since the chip stands
+ *   elsewhere.
+ * - DT9d: on the smallest phone that card comes up under the finger, and two
+ *   taps on the chip press nothing in it.
  * - DT9b: two taps on Close of the DM's upper roll card close one, and one tap
  *   on it counts just after the lower one went, whichever has the lower id.
  * - DT9c: two taps on Close all answered leave the card alone that comes up
@@ -548,6 +552,50 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     await card.getByText(/Constitution saving throw/).first().waitFor({ timeout: 3_000 });
     await shots.take(ana, "double-tap-foot-card");
     await ops.send({ t: "roll.close", rollIds: again });
+    await card.waitFor({ state: "detached" });
+
+    // The chip opens the oldest over the newest, and the button pressed next stands far from the chip.
+    const opened = await askThree();
+    await ana.locator("[data-alert-stack]").getByRole("button", { name: /^WIS|Wisdom/ }).tap();
+    await card.getByText(/Wisdom saving throw/).first().waitFor();
+    await later.tap();
+    await card.getByText(/Dexterity saving throw/).first().waitFor({ timeout: 3_000 });
+    await ops.send({ t: "roll.close", rollIds: opened });
+    await card.waitFor({ state: "detached" });
+  });
+
+  test("dt-9d. on the smallest phone, where a chip's card comes up under the finger, two taps on the chip open the card and leave Later alone", async () => {
+    if (asked().length > 0) await ops.send({ t: "roll.close", rollIds: asked() });
+    for (const page of asking[0]!.pages()) await page.close();
+    const ana = await asking[0]!.newPage();
+    anaWatch.attach(ana);
+    await ana.setViewportSize(PHONE.viewport);
+    await openPage(ana, `${server.origin}/r/${run.roomId}`);
+    await ana.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), SCALE);
+    await openPage(ana, `${server.origin}/r/${run.roomId}`);
+    await ana.getByRole("status", { name: "Connected" }).first().waitFor();
+    const id = uuidv7();
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn }] } });
+    const card = ana.getByRole("dialog", { name: "The DM asks for a roll" });
+    const later = card.getByRole("button", { name: "Later" });
+    await later.waitFor();
+    await ana.waitForTimeout(SETTLED_MS);
+    const box = (await later.boundingBox())!;
+    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    await later.tap();
+    const chip = ana.locator("[data-alert-stack] button");
+    await chip.waitFor();
+    await ana.waitForTimeout(SETTLED_MS);
+    const stands = (await chip.boundingBox())!;
+    assert.ok(at[0] > stands.x && at[0] < stands.x + stands.width && at[1] > stands.y && at[1] < stands.y + stands.height, `the chip must stand where Later comes up, else this step shows nothing: ${JSON.stringify([at, stands])}`);
+    await ana.touchscreen.tap(...at);
+    await ana.waitForTimeout(TAPS_APART_MS);
+    await ana.touchscreen.tap(...at);
+    await ana.waitForTimeout(800);
+    assert.equal(await later.isVisible(), true, "the card is still up");
+    await shots.take(ana, "double-tap-chip-under-card");
+    await ops.send({ t: "roll.close", rollIds: [id] });
+    await card.waitFor({ state: "detached" });
   });
 
   /** Asks Thorn's player for two saves, the second with a lower id than the first where `falling`. The newest stands on top. */

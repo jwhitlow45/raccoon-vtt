@@ -10,7 +10,7 @@ import { Button } from "../../components/Button.tsx";
 import { Chip } from "../../components/Chip.tsx";
 import { Menu } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
-import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useOpenedCardGuard } from "../../components/openedCard.ts";
 import { MarkedText, ProficiencyLabel, spokenProficiency, spokenText } from "../../components/ProficiencyMark.tsx";
 import type { Rect } from "../../components/popoverPlace.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
@@ -301,6 +301,8 @@ export function PlayerRolls() {
   const underPopover = atFoot && toolPopover && !foldedBySheet && !yieldsToBar;
   // Never while someone types in it (typingHere above).
   const cardHidden = shown !== undefined && !typingHere && (foldedBySheet || underPopover);
+  // Later or Send brings the next request's card up in the same place. The card at a phone's foot is out of the column's own guard, since it stands elsewhere on the page.
+  const cardGuard = useOpenedCardGuard(shown?.id ?? null, !cardHidden && !yieldsToBar);
   // As the DM's cards do: the column sits above a phone's sheets in portrait, so everything folds into one summary
   // while one is open. A card folded under a sheet in landscape, or under a popover of the tool's options, takes the chips with it into the same summary.
   const underSheet = deskLayout({ width, height: size.height, wideMinWidth: theme.layout.wideMinWidth, sheetOpen: covered }).folded || cardHidden;
@@ -321,6 +323,7 @@ export function PlayerRolls() {
    */
   const summon = (id: string, barAway: boolean) => {
     if (barAway) ui.showActions(false);
+    cardGuard.opens(id);
     setSummoned(id);
     setFocusAfter({ card: id });
   };
@@ -408,12 +411,10 @@ export function PlayerRolls() {
     </Button>
   ) : null;
 
-  // Later or Send brings the next request's card up in the same place. The card at a phone's foot is out of the column's own guard, since it stands elsewhere on the page.
-  const guard = usePressGuard(shown ? [shown.id] : []);
   const card = shown ? (
     <RollCard
       key={shown.id}
-      guard={guard}
+      guard={cardGuard.guard}
       cardRef={cardRef}
       request={shown}
       drafts={drafts.current}
@@ -513,8 +514,8 @@ export function rollResultEffect(a: {
 }
 
 export function RollCard(props: {
-  /** Refuses the second tap of a double tap on the card before this one (components/rowsInPlace.ts). */
-  guard?: ReturnType<typeof usePressGuard>;
+  /** Refuses the second tap of a double tap on the card before this one, or on what opened this one (components/openedCard.ts). */
+  guard?: ReturnType<typeof useOpenedCardGuard>["guard"];
   cardRef: RefObject<HTMLElement | null>;
   request: RollRequest;
   drafts: Map<string, AnswerDraft>;
