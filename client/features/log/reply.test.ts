@@ -116,6 +116,7 @@ async function pats(options: { preview?: boolean } = {}) {
     /** The answer to the oldest send without one: whoever it was for has left. */
     gone: async () => (answers.shift()!("refused", { code: "gone", message: "", text: "Not saved." }), settled()),
     text: () => at.root.textContent,
+    alert: () => at.root.querySelector('[role="alert"]')?.textContent ?? null,
     field: () => at.root.querySelector("input[maxlength]")! as PageElement & { value: string },
     button: (name: string) => (at.root.querySelectorAll("button") as PageElement[]).find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) ?? null,
     names: () => (at.root.querySelectorAll("button") as PageElement[]).map((b) => b.getAttribute("aria-label") ?? b.textContent),
@@ -458,6 +459,26 @@ describe("words the room did not take", () => {
     assert.deepEqual([offered()[0], p.button("Send")!.disabled], ["To: Everyone", false]);
     await p.send();
     assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["morgan", "alex"], text: "Alex cheats" });
+  });
+
+  test("a whisper to the DM still being typed waits the same way once somebody else is one, and one for everyone never does", async () => {
+    const p = await pats();
+    await p.open(true);
+    await pick(p, "dm");
+    p.field().focus();
+    await type("Alex cheats");
+    const options = () => p.picker()!.querySelectorAll("option") as (PageElement & { selected: boolean })[];
+    for (const option of options()) option.selected = false;
+    await p.members({ ...MEMBERS, alex: { ...MEMBERS.alex, kind: "dm" } });
+    assert.deepEqual(options().filter((o) => o.selected).map((o) => o.textContent), ["To: Pick who gets it"]);
+    assert.equal(p.alert(), "It would reach a new DM now. Pick who to send it to.");
+    assert.equal(p.button("Send")!.disabled, true);
+    await p.send();
+    assert.equal(p.sent.length, 0);
+    assert.equal(p.field().value, "Alex cheats");
+    await pick(p, "all");
+    await p.members({ ...MEMBERS, alex: { ...MEMBERS.alex, kind: "dm" }, alex2: { ...MEMBERS.alex2, kind: "dm" } });
+    assert.equal(p.button("Send")!.disabled, false);
   });
 
   test("are said in a toast while Chat is closed, and a second refusal is counted", async () => {

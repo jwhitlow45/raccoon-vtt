@@ -668,14 +668,14 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
           </FieldLine>
         ) : null}
         {returned ? (
-          <FieldLine id={lineId} text={returnedLine(returned, chosen)} alert aside={aside}>
+          <FieldLine id={lineId} text={returnedLine(returned, members, me)} alert aside={aside}>
             <Button size="sm" variant="quiet" icon="delete" aria-label={`Discard ${returned.what}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Discard
             </Button>
           </FieldLine>
         ) : null}
         {to === null ? null : (
-          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value))}>
+          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value, members))}>
             {chosen.gone ? (
               // A value of its own, so that picking the DM anew, once that is other people, is a change.
               <option value="" disabled>
@@ -691,7 +691,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
         )}
         {layer.kind === "message" && chosen.gone ? (
           <span role="alert" style={{ color: theme.color.dangerText, fontSize: theme.font.small }}>
-            Whoever this whisper was for can no longer get it. Pick who to send it to.
+            {chosen.why} Pick who to send it to.
           </span>
         ) : null}
         <div style={{ display: "flex", gap: theme.space(2) }}>
@@ -706,7 +706,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
             maxLength={MAX_CHAT}
             enterKeyHint="send"
             placeholder={name ?? (whisper ? "Whisper" : "Message everyone")}
-            onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value))}
+            onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value, members))}
             onKeyDown={onKeyDown}
             style={{ flex: 1, minWidth: 0 }}
           />

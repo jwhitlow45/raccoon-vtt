@@ -38,7 +38,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
   let restored = 0;
   let refusals = 0;
   let again = 0;
-  for (let seed = 1; seed <= 400; seed++) {
+  for (let seed = 1; seed <= 500; seed++) {
     const r = rng(seed);
     let state = newRoom();
     let me = "m2";
@@ -65,12 +65,12 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
         }
         case "type": {
           const text = chance(r, 0.2) ? " " : `${key} line ${++line}`;
-          composer = typed(composer, key, text);
+          composer = typed(composer, key, text, state.members);
           held.set(key, text);
           break;
         }
         case "to":
-          if (top.kind !== "reply") composer = addressed(composer, key, targetKey(pick(r, choices(top, state.members, me)).target));
+          if (top.kind !== "reply") composer = addressed(composer, key, targetKey(pick(r, choices(top, state.members, me)).target), state.members);
           break;
         case "send": {
           const to = shown(composer, state.members, me);
@@ -82,7 +82,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
           state = apply(state, out.op, viewer(state, me), step + 1);
           const got = Object.keys(state.members).filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.id === state.log.at(-1)!.id));
           assert.deepEqual(got.sort(), [me, ...to!].sort(), `${at}: exactly those on screen`);
-          onTheWay.push({ id: ++lastId, text, to: sentTo(top), readers: out.op.t === "log.whisper" ? out.op.to : null, answers: top.kind === "reply" ? { memberId: top.memberId, name: top.name } : top.kind === "returned" ? top.answers : null, what: whatOf(top, state.members, me) });
+          onTheWay.push({ id: ++lastId, text, to: sentTo(top), readers: top.kind === "reply" ? [top.memberId] : top.readers, answers: top.kind === "reply" ? { memberId: top.memberId, name: top.name } : top.kind === "returned" ? top.answers : null, what: whatOf(top, state.members, me) });
           composer = sentFrom(composer, out.key);
           if (top.kind === "returned") held.delete(key);
           else held.set(key, "");
@@ -96,7 +96,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
         case "refused": {
           const words = onTheWay.shift();
           if (!words) break;
-          composer = givenBack(composer, { ...words, said: "Not sent." }, state.members, me);
+          composer = givenBack(composer, { ...words, said: "Not sent." }, state.members);
           held.set(`returned:${words.id}`, words.text);
           const now = topLayer(composer);
           assert.equal(sentTo(now), sentTo(top), `${at}: what is typed next reaches whoever it would have reached`);

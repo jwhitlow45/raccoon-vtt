@@ -26,7 +26,7 @@ export type SendHost = {
 /** Each page's own, so an answer that comes late can only bring back the words it is about. */
 let lastId = 0;
 
-type Sent = Omit<ReturnedLayer, "kind" | "picked" | "waits" | "said">;
+type Sent = Omit<ReturnedLayer, "kind" | "waits" | "said">;
 
 function capital(text: string): string {
   return text[0]!.toUpperCase() + text.slice(1);
@@ -62,13 +62,13 @@ export function sendChat(host: SendHost, me: string): boolean {
   const out = composerOp(composer, members, me);
   if (!out) return false;
   const layer = topLayer(composer);
-  const sent: Sent = { id: ++lastId, text: out.op.text, to: sentTo(layer), readers: out.op.t === "log.whisper" ? out.op.to : null, answers: answers(layer), what: whatOf(layer, members, me) };
+  const sent: Sent = { id: ++lastId, text: out.op.text, to: sentTo(layer), readers: layer.kind === "reply" ? [layer.memberId] : layer.readers, answers: answers(layer), what: whatOf(layer, members, me) };
   const back = (said: string) => {
     // This page is another member's by now, who must not read them.
     const now = host.now();
     if (now.me !== me) return;
     const { shown } = host.slot.getState();
-    compose(host.slot, me, (state) => givenBack(state, { ...sent, said }, now.members, me));
+    compose(host.slot, me, (state) => givenBack(state, { ...sent, said }, now.members));
     if (!shown) host.notify(`${said} The words are back in Chat.`, { label: "Show", name: `Show ${sent.what}`, run: () => host.openChat(CHAT_PANEL) });
   };
   const n = host.dispatch(out.op, {

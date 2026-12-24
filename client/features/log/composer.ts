@@ -20,27 +20,30 @@ import { chatTargets, composerTarget, messageOp, personName, targetKey, type Cha
 
 type Members = Readonly<Record<string, Member | undefined>>;
 
-/** A message to whoever `to` names, the "To" picker's pick (shared/logText.ts targetKey). */
-export type MessageLayer = { readonly kind: "message"; readonly text: string; readonly to: string };
+/**
+ * Words for whoever `to` names, the "To" picker's pick (shared/logText.ts
+ * targetKey), and the very people that was, by id, as the first word was
+ * typed or the pick was made, whichever came last: null for everyone. A
+ * group such as the DM may be other people by the time the words go out, and
+ * they never reach one of those without a new pick (`receiver`).
+ */
+type Draft = { readonly text: string; readonly to: string; readonly readers: readonly string[] | null };
+
+/** A message to whoever is picked. */
+export type MessageLayer = Draft & { readonly kind: "message" };
 
 /** An answer to a whisper, for that member alone, by id, so nobody who becomes or stops being a DM meanwhile changes who gets it. `name` is the last one this page saw them under, for once they have left. */
 export type ReplyLayer = { readonly kind: "reply"; readonly memberId: string; readonly name: string; readonly text: string };
 
 /**
  * Words that went out and did not arrive: `what` they were ("your whisper to
- * Lee"), for whom, by the picker's key, and what is `said` of it. `readers`
- * are the very people they were for, by id, or null for everyone, since a
- * group such as the DM may be other people by now. They hold until `to` is
- * `picked` anew. `answers` names who it was a reply to. While it `waits` it
- * is only named, since what is being written stands in the field.
+ * Lee"), and what is `said` of it. `answers` names who it was a reply to.
+ * While it `waits` it is only named, since what is being written stands in
+ * the field.
  */
-export type ReturnedLayer = {
+export type ReturnedLayer = Draft & {
   readonly kind: "returned";
   readonly id: number;
-  readonly text: string;
-  readonly to: string;
-  readonly readers: readonly string[] | null;
-  readonly picked: boolean;
   readonly answers: Pick<ReplyLayer, "memberId" | "name"> | null;
   readonly what: string;
   readonly said: string;
@@ -57,7 +60,7 @@ export type ComposerState = {
   readonly over: readonly (ReplyLayer | ReturnedLayer)[];
 };
 
-export const EMPTY_COMPOSER: ComposerState = { writer: null, message: { kind: "message", text: "", to: "all" }, over: [] };
+export const EMPTY_COMPOSER: ComposerState = { writer: null, message: { kind: "message", text: "", to: "all", readers: null }, over: [] };
 
 /** A layer's own name, which its field carries too: each is a field of its own, so the browser's undo never brings one's words into another. */
 export function layerKey(layer: ComposerLayer): string {
@@ -84,14 +87,6 @@ export function sentTo(layer: ComposerLayer): string {
   return layer.kind === "reply" ? memberKey(layer.memberId) : layer.to;
 }
 
-/** Who the picker offers for a layer: everyone it always does, and each of the people that words which came back were for, since one DM of two is nobody's pick otherwise. */
-export function choices(layer: ComposerLayer, members: Record<string, Member | undefined>, me: string): ReturnType<typeof chatTargets> {
-  const targets = chatTargets(members, me);
-  const readers = layer.kind === "returned" ? (layer.readers ?? []) : [];
-  const missing = readers.filter((id) => ownEntry(members, id) && !targets.some((t) => targetKey(t.target) === memberKey(id)));
-  return [...targets, ...missing.map((memberId) => ({ target: { kind: "member" as const, memberId }, label: `${personName(members, memberId)} (whisper)` }))];
-}
-
 /** The people the picker's key stands for now, by id, or null for everyone. */
 function peopleFor(to: string, members: Members, me: string): readonly string[] | null {
   if (to === "all") return null;
@@ -100,42 +95,51 @@ function peopleFor(to: string, members: Members, me: string): readonly string[] 
   return op?.t === "log.whisper" ? op.to : [];
 }
 
-/** The very people a layer's words are for. */
-function readersOf(layer: ComposerLayer, members: Members, me: string): readonly string[] | null {
-  if (layer.kind === "returned" && !layer.picked) return layer.readers;
-  return peopleFor(sentTo(layer), members, me);
-}
-
-function samePeople(a: readonly string[] | null, b: readonly string[] | null): boolean {
-  if (a === null || b === null) return a === b;
-  return a.length === b.length && a.every((id) => b.includes(id));
-}
-
-/** Whether what is typed in either layer is for the same people. */
-export function sameReaders(a: ComposerLayer, b: ComposerLayer, members: Members, me: string): boolean {
-  return samePeople(readersOf(a, members, me), readersOf(b, members, me));
+/** Whether the words of a draft would now reach someone they were not written for. */
+function widened(draft: Draft, members: Members, me: string): boolean {
+  const now = peopleFor(draft.to, members, me);
+  return draft.text.trim() !== "" && now !== null && now.some((id) => !draft.readers?.includes(id));
 }
 
 /**
- * Who gets a layer's words as its picker stands, or why nobody does until
- * someone is picked. A message to the DM goes to whoever that is as it goes
- * out. Words that came back were written for the DMs there were, so they go
- * to no others, or fewer, without a new pick.
+ * Who the picker offers for a layer: everyone it always does, and those it
+ * would otherwise lose. That is whoever the words are for or answer, since
+ * one DM of two is nobody's pick, and each of the people a draft was written
+ * for once there is a DM who is none of them.
  */
-export function receiver(layer: MessageLayer | ReturnedLayer, members: Members, me: string): { gone: false; target: ChatTarget; label: string } | { gone: true; label: string; why: string | null } {
+export function choices(layer: ComposerLayer, members: Record<string, Member | undefined>, me: string): ReturnType<typeof chatTargets> {
+  const targets = chatTargets(members, me);
+  if (layer.kind === "reply") return targets;
+  const kept = [
+    ...(layer.to.startsWith("m:") ? [layer.to.slice(2)] : []),
+    ...(layer.kind === "returned" && layer.answers ? [layer.answers.memberId] : []),
+    ...(widened(layer, members, me) ? (layer.readers ?? []) : []),
+  ];
+  const missing = [...new Set(kept)].filter((id) => id !== me && ownEntry(members, id) && !targets.some((t) => targetKey(t.target) === memberKey(id)));
+  return [...targets, ...missing.map((memberId) => ({ target: { kind: "member" as const, memberId }, label: `${personName(members, memberId)} (whisper)` }))];
+}
+
+/** Whether what is typed next in either layer is for the same people. */
+export function sameReaders(a: ComposerLayer, b: ComposerLayer, members: Members, me: string): boolean {
+  if (b.kind !== "reply" && widened(b, members, me)) return false;
+  const [one, other] = [a, b].map((layer) => peopleFor(sentTo(layer), members, me));
+  if (!one || !other) return one === other;
+  return one.length === other.length && one.every((id) => other.includes(id));
+}
+
+/** Who gets a draft as its picker stands, or why nobody does until someone is picked. It goes to fewer people than it was written for without asking, and never to others. */
+export function receiver(layer: MessageLayer | ReturnedLayer, members: Members, me: string): { gone: false; target: ChatTarget; label: string } | { gone: true; label: string; why: string } {
+  if (widened(layer, members, me)) return { gone: true, label: "Pick who gets it", why: "It would reach a new DM now." };
   const to = composerTarget(choices(layer, members, me), layer.to, members);
-  if (to.gone) return { ...to, why: null };
-  const now = peopleFor(layer.to, members, me);
-  const meant = readersOf(layer, members, me);
-  if (samePeople(now, meant)) return to;
-  const more = now?.some((id) => !meant?.includes(id)) ?? true;
-  return { gone: true, label: "Pick who gets it", why: more ? "It would reach a new DM now." : "It would reach fewer people now." };
+  return to.gone ? { ...to, why: "Whoever this whisper was for can no longer get it." } : to;
 }
 
 /** The line over words that came back: what happened, and why nobody gets them yet where nobody does. */
-export function returnedLine(layer: ReturnedLayer, to: ReturnType<typeof receiver>): string {
+export function returnedLine(layer: ReturnedLayer, members: Members, me: string): string {
+  const to = receiver(layer, members, me);
   if (!to.gone) return layer.said;
-  return to.why === null ? `${layer.said} Pick someone else to send it to.` : `${layer.said} ${to.why} Pick who to send it to.`;
+  // Who left is said already.
+  return widened(layer, members, me) ? `${layer.said} ${to.why} Pick who to send it to.` : `${layer.said} Pick someone else to send it to.`;
 }
 
 /** What `me` was writing: nothing, where someone else wrote it, as on a shared device that slept and came back in another member's name. */
@@ -147,16 +151,18 @@ function hasWords(layer: ComposerLayer): boolean {
   return layer.text.trim() !== "";
 }
 
-/** `text` typed in the field of the layer `key`. */
-export function typed(state: ComposerState, key: string, text: string): ComposerState {
-  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, text } };
-  return { ...state, over: state.over.map((layer) => (layerKey(layer) === key ? { ...layer, text } : layer)) };
+/** `text` typed in the field of the layer `key`. Its first word settles who a draft is for. */
+export function typed(state: ComposerState, key: string, text: string, members: Members): ComposerState {
+  const draft = <T extends MessageLayer | ReturnedLayer>(layer: T): T => ({ ...layer, text, ...(hasWords(layer) ? {} : { readers: peopleFor(layer.to, members, state.writer ?? "") }) });
+  if (key === layerKey(state.message)) return { ...state, message: draft(state.message) };
+  return { ...state, over: state.over.map((layer) => (layerKey(layer) !== key ? layer : layer.kind === "reply" ? { ...layer, text } : draft(layer))) };
 }
 
 /** Another pick of who gets the layer `key`, which has a picker of its own unless it is an answer. */
-export function addressed(state: ComposerState, key: string, to: string): ComposerState {
-  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, to } };
-  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? { ...layer, to, picked: true } : layer)) };
+export function addressed(state: ComposerState, key: string, to: string, members: Members): ComposerState {
+  const pick = { to, readers: peopleFor(to, members, state.writer ?? "") };
+  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, ...pick } };
+  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? { ...layer, ...pick } : layer)) };
 }
 
 /** `layer` on top of all. One it covers goes if it is empty, so that what was written before that is what comes back once this one ends. */
@@ -179,10 +185,10 @@ export function replying(state: ComposerState, memberId: string, name: string): 
  * they would cover newer words, or what is typed next would reach someone
  * the writer never picked. There they wait until they are asked for.
  */
-export function givenBack(state: ComposerState, words: Omit<ReturnedLayer, "kind" | "picked" | "waits">, members: Members, me: string): ComposerState {
+export function givenBack(state: ComposerState, words: Omit<ReturnedLayer, "kind" | "waits">, members: Members): ComposerState {
   const top = topLayer(state);
-  const free = !hasWords(top) && sentTo(top) === words.to && samePeople(readersOf(top, members, me), words.readers);
-  const layer: ReturnedLayer = { kind: "returned", ...words, picked: false, waits: !free };
+  const free = !hasWords(top) && sentTo(top) === words.to && !widened(words, members, state.writer ?? "");
+  const layer: ReturnedLayer = { kind: "returned", ...words, waits: !free };
   return free ? raised(state, layer) : { ...state, over: [...state.over, layer] };
 }
 
@@ -206,11 +212,12 @@ export function ended(state: ComposerState, key: string): ComposerState {
  */
 export function sentFrom(state: ComposerState, key: string): ComposerState {
   const layer = state.over.find((l) => layerKey(l) === key);
-  if (layer?.kind !== "returned") return typed(state, key, "");
+  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, text: "" } };
+  if (layer?.kind !== "returned") return { ...state, over: state.over.map((l) => (l === layer ? { ...layer, text: "" } : l)) };
   const rest = ended(state, key);
   if (layer.answers && layer.to === memberKey(layer.answers.memberId)) return replying(rest, layer.answers.memberId, layer.answers.name);
   const next = topLayer(rest);
-  return next.kind === "message" && !hasWords(next) ? { ...rest, message: { ...next, to: layer.to } } : rest;
+  return next.kind === "message" && !hasWords(next) ? { ...rest, message: { ...next, to: layer.to, readers: layer.readers } } : rest;
 }
 
 /** The names of those answered as the room has them now. One who left keeps the last. */

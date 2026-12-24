@@ -4,7 +4,7 @@ import { createStore } from "zustand";
 import type { Member, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { apply, member, room } from "#shared/testutil.ts";
-import { addressed, choices, compose, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, receiver, renamed, replying, replyLine, returnedLine, sentFrom, setAside, topLayer, typed, unsent, waiting, whatOf, writtenBy, type ChatComposer, type ComposerState } from "./composer.ts";
+import { addressed as addressedIn, choices, compose, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, receiver, renamed, replying, replyLine, returnedLine, sameReaders, sentFrom, setAside, topLayer, typed as typedIn, unsent, waiting, whatOf, writtenBy, type ChatComposer, type ComposerState } from "./composer.ts";
 import { whisperHeading } from "./format.ts";
 
 /*
@@ -20,13 +20,17 @@ const PEOPLE: Record<string, Member> = Object.fromEntries(
   [person("morgan", "Morgan", "dm"), person("jake", "Jake", "dm"), person("pat", "Pat", "player"), person("lee", "Lee", "player"), person("thistle", "Thistle", "player")].map((m) => [m.id, m]),
 );
 
+/** Picks and typing with everyone in the room, unless somebody has come or gone. */
+const addressed = (state: ComposerState, key: string, to: string, members = PEOPLE) => addressedIn(state, key, to, members);
+const typed = (state: ComposerState, key: string, text: string, members = PEOPLE) => typedIn(state, key, text, members);
+
 const table = (): RoomState => room({ members: structuredClone(PEOPLE) });
 const viewer = (state: RoomState, id: string): Viewer => ({ memberId: id, role: state.members[id]!.kind === "dm" ? "dm" : "player" });
 const holders = (state: RoomState, text: string): string[] =>
   Object.keys(state.members)
     .filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.text === text))
     .sort();
-const write = (state: ComposerState, text: string) => typed(state, layerKey(topLayer(state)), text);
+const write = (state: ComposerState, text: string, members = PEOPLE) => typed(state, layerKey(topLayer(state)), text, members);
 const lineOf = (state: ComposerState, members: Record<string, Member>) => {
   const top = topLayer(state);
   assert.ok(top.kind === "reply");
@@ -102,7 +106,7 @@ describe("words never move from one recipient to another", () => {
     const second = send(sent.room, write(sent.composer, "And run"), "morgan");
     assert.deepEqual(holders(second.room, "And run"), ["morgan", "thistle"]);
     const back = ended(second.composer, "reply:thistle");
-    assert.deepEqual(topLayer(back), { kind: "message", text: "The bridge falls and ", to: "all" });
+    assert.deepEqual(topLayer(back), { kind: "message", text: "The bridge falls and ", to: "all", readers: null });
     assert.equal(holders(send(second.room, back, "morgan").room, "The bridge falls and").length, 5);
   });
 
@@ -134,7 +138,7 @@ describe("words never move from one recipient to another", () => {
     const draft = write(started("morgan"), "To all");
     const other = replying(replying(draft, "pat", "Pat"), "jake", "Jake");
     assert.deepEqual(other.over.map(layerKey), ["reply:jake"]);
-    assert.deepEqual(topLayer(ended(other, "reply:jake")), { kind: "message", text: "To all", to: "all" });
+    assert.deepEqual(topLayer(ended(other, "reply:jake")), { kind: "message", text: "To all", to: "all", readers: null });
     // Nothing is said to wait where nothing has words.
     assert.equal(setAside(replying(started("morgan"), "pat", "Pat"), PEOPLE, "morgan"), null);
     assert.equal(setAside(draft, PEOPLE, "morgan"), null);
@@ -163,7 +167,7 @@ describe("what is written belongs to the member who wrote it", () => {
     assert.deepEqual(writtenBy(draft, "thistle"), { ...EMPTY_COMPOSER, writer: "thistle" });
     const slot = createStore<ChatComposer>(() => ({ composer: draft, focusNext: false, shown: false }));
     compose(slot, "thistle", (s) => typed(s, "message", "Hi"));
-    assert.deepEqual(slot.getState().composer, { writer: "thistle", message: { kind: "message", text: "Hi", to: "all" }, over: [] });
+    assert.deepEqual(slot.getState().composer, { writer: "thistle", message: { kind: "message", text: "Hi", to: "all", readers: null }, over: [] });
   });
 
   test("focus asked for stays asked for until the field takes it", () => {
@@ -174,18 +178,101 @@ describe("what is written belongs to the member who wrote it", () => {
   });
 });
 
+describe("a whisper goes to nobody it was not written for", () => {
+  const { jake: _gone, ...fewer } = PEOPLE;
+  const more = { ...PEOPLE, lee: person("lee", "Lee", "dm") };
+  const swapped = { ...fewer, lee: person("lee", "Lee", "dm") };
+  const psst = (state: ComposerState) => write(state, "Lee cheats");
+  const toDm = (members = PEOPLE) => addressed(started("pat"), "message", "dm", members);
+  const back = givenBack(toDm(), { id: 1, text: "Lee cheats", to: "dm", readers: ["morgan", "jake"], answers: null, what: "your whisper to the DM", said: "Not sent." }, PEOPLE);
+  const drafts: [string, ComposerState][] = [
+    ["picked, then written", psst(toDm())],
+    ["written, then picked", addressed(psst(started("pat")), "message", "dm")],
+    ["that came back", back],
+  ];
+  const op = (state: ComposerState, members: Record<string, Member>) => composerOp(state, members, "pat")?.op ?? null;
+
+  for (const [what, draft] of drafts) {
+    test(`${what}: a DM named since holds it back, with why, until somebody is picked again`, () => {
+      assert.deepEqual(op(draft, PEOPLE), { t: "log.whisper", to: ["morgan", "jake"], text: "Lee cheats" });
+      for (const members of [more, swapped]) {
+        assert.equal(op(draft, members), null);
+        const top = topLayer(draft);
+        assert.ok(top.kind !== "reply");
+        assert.deepEqual(receiver(top, members, "pat"), { gone: true, label: "Pick who gets it", why: "It would reach a new DM now." });
+        if (top.kind === "returned") assert.equal(returnedLine(top, members, "pat"), "Not sent. It would reach a new DM now. Pick who to send it to.");
+        const again = addressed(draft, layerKey(top), "dm", members);
+        assert.deepEqual(op(again, members), { t: "log.whisper", to: Object.values(members).filter((m) => m.kind === "dm").map((m) => m.id), text: "Lee cheats" });
+      }
+    });
+
+    test(`${what}: for fewer DMs it goes without asking, and one who comes back may read it still`, () => {
+      assert.deepEqual(op(draft, fewer), { t: "log.whisper", to: ["morgan"], text: "Lee cheats" });
+      assert.ok(op(typed(draft, layerKey(topLayer(draft)), "Lee cheats!", fewer), PEOPLE), "more words change nothing in whom it is for");
+    });
+
+    test(`${what}: each of those it was for can be picked by name, so a DM named since need not read it`, () => {
+      const names = (members: Record<string, Member>) => choices(topLayer(draft), members, "pat").map((t) => t.label);
+      assert.deepEqual(names(PEOPLE), ["Everyone", "The DM (whisper)", "Lee (whisper)", "Thistle (whisper)"]);
+      assert.deepEqual(names(swapped), ["Everyone", "The DM (whisper)", "Thistle (whisper)", "Morgan (whisper)"]);
+      assert.deepEqual(op(addressed(draft, layerKey(topLayer(draft)), "m:morgan", swapped), swapped), { t: "log.whisper", to: ["morgan"], text: "Lee cheats" });
+    });
+
+    test(`${what}: picked again, it is held to those people, and a DM named after that holds it back once more`, () => {
+      const again = addressed(draft, layerKey(topLayer(draft)), "dm", fewer);
+      assert.deepEqual(op(again, fewer), { t: "log.whisper", to: ["morgan"], text: "Lee cheats" });
+      assert.equal(op(again, swapped), null);
+      assert.equal(op(again, PEOPLE), null, "Jake, who had left as it was picked");
+    });
+  }
+
+  test("an empty field is for whoever is the DM as the first word is typed in it", () => {
+    assert.deepEqual(op(write(toDm(), "Hi", more), more), { t: "log.whisper", to: ["morgan", "jake", "lee"], text: "Hi" });
+    assert.ok(!receiver(toDm().message, more, "pat").gone, "and nothing is held back in it");
+    const cleared = write(write(toDm(), "Hi"), "  ");
+    assert.deepEqual(op(write(cleared, "Hi again", more), more), { t: "log.whisper", to: ["morgan", "jake", "lee"], text: "Hi again" });
+  });
+
+  test("words for everyone are never held back", () => {
+    const all = write(started("pat"), "Hi");
+    assert.deepEqual(op(all, { ...swapped, robin: person("robin", "Robin", "dm") }), { t: "log.chat", text: "Hi" });
+  });
+
+  test("words for one person stay theirs as they become a DM, and they can still be picked", () => {
+    const lee = psst(addressed(started("pat"), "message", "m:lee"));
+    assert.deepEqual(op(lee, more), { t: "log.whisper", to: ["lee"], text: "Lee cheats" });
+    assert.ok(choices(topLayer(lee), more, "pat").some((t) => t.label === "Lee (whisper)"));
+  });
+
+  test("words that come back take no field once they would be held back, but wait", () => {
+    const state = givenBack(toDm(), { id: 1, text: "He lies", to: "dm", readers: ["morgan", "jake"], answers: null, what: "your whisper to the DM", said: "Not sent." }, more);
+    assert.deepEqual([topLayer(state).kind, waiting(state).length], ["message", 1]);
+    assert.equal(op(putBack(state, "returned:1"), more), null, "put back, they still ask who for");
+  });
+
+  test("focus goes from field to field for the same people only", () => {
+    const reply = replying(started("pat"), "morgan", "Morgan");
+    const same = (a: ComposerState, b: ComposerState, members: Record<string, Member>) => sameReaders(topLayer(a), topLayer(b), members, "pat");
+    assert.equal(same(reply, toDm(), fewer), true, "Morgan is the only DM");
+    assert.equal(same(reply, toDm(), PEOPLE), false);
+    assert.equal(same(toDm(), back, PEOPLE), true);
+    assert.equal(same(toDm(), back, more), false, "held back");
+    assert.equal(same(started("pat"), toDm(), PEOPLE), false);
+  });
+});
+
 describe("words the room did not take", () => {
   const lost = (text = "Psst", to = "m:lee", id = 1) => ({ id, text, to, readers: ["lee"], answers: null, what: "your whisper to Lee", said: "Your whisper to Lee was not sent. They left the room." });
-  const back = (state: ComposerState, words: Parameters<typeof givenBack>[1], members = PEOPLE) => givenBack(state, words, members, "pat");
-  const to = (state: ComposerState, key: string) => addressed(state, layerKey(topLayer(state)), key);
+  const back = (state: ComposerState, words: Parameters<typeof givenBack>[1], members = PEOPLE) => givenBack(state, words, members);
+  const to = (state: ComposerState, key: string, members = PEOPLE) => addressed(state, layerKey(topLayer(state)), key, members);
 
   test("come back to the field where nothing else was typed and the same people would get it, with a picker of their own", () => {
     const after = back(to(started("pat"), "m:lee"), lost());
-    assert.deepEqual(topLayer(after), { kind: "returned", ...lost(), picked: false, waits: false });
+    assert.deepEqual(topLayer(after), { kind: "returned", ...lost(), waits: false });
     const { lee: _gone, ...left } = PEOPLE;
     assert.equal(composerOp(after, left, "pat"), null, "nobody to send it to");
     assert.deepEqual(composerOp(to(after, "m:thistle"), left, "pat")?.op, { t: "log.whisper", to: ["thistle"], text: "Psst" }, "until someone is picked");
-    assert.deepEqual(topLayer(ended(after, "returned:1")), { kind: "message", text: "", to: "m:lee" });
+    assert.deepEqual(topLayer(ended(after, "returned:1")), { kind: "message", text: "", to: "m:lee", readers: ["lee"] });
   });
 
   test("wait, named, under newer words and under a field for anyone else, and come up only once asked for", () => {
@@ -214,9 +301,9 @@ describe("words the room did not take", () => {
 
   test("sent again, their field goes: the message takes over who gets the next line, unless it holds words of its own", () => {
     const alone = sentFrom(to(back(to(started("pat"), "m:lee"), lost()), "m:thistle"), "returned:1");
-    assert.deepEqual([alone.over, topLayer(alone)], [[], { kind: "message", text: "", to: "m:thistle" }]);
+    assert.deepEqual([alone.over, topLayer(alone)], [[], { kind: "message", text: "", to: "m:thistle", readers: ["thistle"] }]);
     const over = to(putBack(back(write(started("pat"), "To all"), lost()), "returned:1"), "m:thistle");
-    assert.deepEqual(topLayer(sentFrom(over, "returned:1")), { kind: "message", text: "To all", to: "all" });
+    assert.deepEqual(topLayer(sentFrom(over, "returned:1")), { kind: "message", text: "To all", to: "all", readers: null });
   });
 
   test("an answer to one DM of two can still go to that one alone, and is an answer again after it", () => {
@@ -227,49 +314,9 @@ describe("words the room did not take", () => {
     assert.deepEqual(topLayer(sentFrom(reply, "returned:1")), { kind: "reply", memberId: "morgan", name: "Morgan", text: "" });
     const lee = to(reply, "m:lee");
     assert.ok(choices(topLayer(lee), PEOPLE, "pat").some((t) => t.label === "Morgan (whisper)"), "picked away from by mistake");
-    assert.deepEqual(topLayer(sentFrom(lee, "returned:1")), { kind: "message", text: "", to: "m:lee" });
+    assert.deepEqual(topLayer(sentFrom(lee, "returned:1")), { kind: "message", text: "", to: "m:lee", readers: ["lee"] });
     const { morgan: _gone, ...left } = PEOPLE;
     assert.equal(composerOp(reply, left, "pat"), null);
-  });
-
-  describe("for the DM, once that is other people", () => {
-    const words = { id: 1, text: "He lies", to: "dm", readers: ["morgan", "jake"], answers: null, what: "your whisper to the DM", said: "Not sent." };
-    const { jake: _gone, ...left } = PEOPLE;
-    const swapped = { ...left, lee: person("lee", "Lee", "dm") };
-    const roles: [string, Record<string, Member>, string][] = [
-      ["one more", { ...PEOPLE, lee: person("lee", "Lee", "dm") }, "It would reach a new DM now."],
-      ["one gone and another named", swapped, "It would reach a new DM now."],
-      ["one fewer", left, "It would reach fewer people now."],
-    ];
-    for (const [what, members, why] of roles) {
-      test(`${what}: they go to nobody until someone is picked, the DM as it is now included`, () => {
-        const state = back(to(started("pat"), "dm"), words);
-        assert.deepEqual(composerOp(state, PEOPLE, "pat")?.op, { t: "log.whisper", to: ["morgan", "jake"], text: "He lies" }, "the same DMs");
-        assert.ok(composerOp(back(to(started("pat"), "dm"), { ...words, readers: ["jake", "morgan"] }), PEOPLE, "pat"), "and in another order");
-        assert.equal(composerOp(state, members, "pat"), null);
-        const top = topLayer(state);
-        assert.ok(top.kind === "returned");
-        assert.equal(returnedLine(top, receiver(top, members, "pat")), `Not sent. ${why} Pick who to send it to.`);
-        const dms = Object.values(members).filter((m) => m.kind === "dm").map((m) => m.id);
-        assert.deepEqual(composerOp(to(state, "dm"), members, "pat")?.op, { t: "log.whisper", to: dms, text: "He lies" });
-      });
-    }
-
-    test("those still here can be picked one by one, so a new DM need not read it", () => {
-      const state = back(to(started("pat"), "dm"), words);
-      assert.ok(choices(topLayer(state), swapped, "pat").some((t) => t.label === "Morgan (whisper)"));
-      assert.deepEqual(composerOp(to(state, "m:morgan"), swapped, "pat")?.op, { t: "log.whisper", to: ["morgan"], text: "He lies" });
-    });
-
-    test("they take no field that is for the DM there is now, but wait", () => {
-      const state = back(to(started("pat"), "dm"), words, swapped);
-      assert.deepEqual([topLayer(state).kind, waiting(state).length], ["message", 1]);
-      assert.equal(composerOp(putBack(state, "returned:1"), swapped, "pat"), null, "put back, they still ask who for");
-    });
-
-    test("a message still being written goes to whoever is the DM as it is sent", () => {
-      assert.deepEqual(composerOp(write(to(started("pat"), "dm"), "Hi"), swapped, "pat")?.op, { t: "log.whisper", to: ["morgan", "lee"], text: "Hi" });
-    });
   });
 
   test("for one DM of two, who is still here, they are named by who they are for", () => {
