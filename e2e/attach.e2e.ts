@@ -10,6 +10,7 @@ import { occupiedHexes, placedOnHex } from "../shared/rules/footprint.ts";
 import { hexCenter, hexKey, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
 import { barControl, ConsoleWatch, dragCells, dragWorld, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, showCells, sleep, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { foldLine, foldPart } from "./helpers/groups.ts";
 
 /**
  * Attached tokens end to end (docs/design/design-v1-attach.md 13), on the real
@@ -875,11 +876,10 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
 
     /** The Position group of a panel, opened, or null where the panel has none. */
     async function position(panel: Locator): Promise<Locator | null> {
-      const fold = panel.getByRole("button", { name: "Position", exact: true });
+      const fold = foldLine(panel, "Position");
       if ((await fold.count()) === 0) return null;
       if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-      // The filter's locator is matched inside each group, so it starts from the page, not the panel.
-      return panel.locator("[data-panel-group]").filter({ has: panel.page().getByRole("button", { name: "Position", exact: true }) });
+      return foldPart(panel, "Position");
     }
 
     /** What has focus on Pat's page, read as the attach steps above read it. */

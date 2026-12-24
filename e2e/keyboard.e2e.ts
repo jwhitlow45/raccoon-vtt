@@ -712,7 +712,7 @@ async function barUses(view: View, pan = 0, extra = ""): Promise<void> {
   const bar = await thornsBar(pat);
   const uses = await barControl(bar, "Uses");
   await waitFor("the Uses button ready", async () => ((await uses.isEnabled()) ? true : null));
-  if ((await uses.getAttribute("aria-pressed")) !== "true") await uses.click();
+  if ((await uses.getAttribute("aria-expanded")) !== "true") await uses.click();
   const drawer = bar.locator("[data-uses-drawer]");
   await drawer.waitFor();
   const hands = drawer.getByRole("listitem").filter({ has: pat.getByText("Lay on Hands", { exact: true }) });

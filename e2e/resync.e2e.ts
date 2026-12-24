@@ -9,6 +9,7 @@ import { ddbCharacterId, ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { readDdbCharacter } from "../shared/ddb/read.ts";
 import type { PcStats } from "../shared/model.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sleep, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pastVoice } from "./helpers/voice.ts";
@@ -948,10 +949,10 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.equal(Object.keys(breeIn(anaSocket)!.ddbSync!.res ?? {}).length, 3, "the record links all three");
     await done.getByRole("button", { name: "Done", exact: true }).click();
     await done.waitFor({ state: "detached" });
-    // Combat's Uses shows them, Wild Shape 1 of 3.
+    // Uses shows them, Wild Shape 1 of 3.
     const wild = ana.getByRole("button", { name: "Use Wild Shape, 1 of 3 left", exact: true });
     const panel = await breeBlock(ana);
-    if ((await wild.count()) === 0) await panel.getByRole("button", { name: /^Combat/ }).first().click();
+    if ((await wild.count()) === 0) await openGroup(panel, "Uses and rest");
     await wild.first().waitFor();
   });
 

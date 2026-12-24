@@ -356,7 +356,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     await bar.waitFor();
     const usesButton = await barControl(bar, "Uses");
     await waitFor("the Uses button ready", async () => ((await usesButton.isEnabled()) ? true : null));
-    if ((await usesButton.getAttribute("aria-pressed")) !== "true") await usesButton.tap();
+    if ((await usesButton.getAttribute("aria-expanded")) !== "true") await usesButton.tap();
     const drawer = bar.locator("[data-uses-drawer]");
     await drawer.waitFor();
     await drawer.getByRole("button", { name: "Restore a slot…" }).tap();

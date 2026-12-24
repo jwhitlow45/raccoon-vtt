@@ -576,9 +576,9 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await openGroup(panel, "Uses and rest");
     await countReads(panel, "Rage", "2 of 4");
     const order = await panel.evaluate((root) => Array.from((root as unknown as DomNode).querySelectorAll("h3, h4")).map((h) => h.textContent ?? ""));
-    // Out of the fight: Uses after Conditions, then the rings and Rest, and no Class resources heading (docs/design/design-v1-token-sections.md 3).
-    const conditions = order.indexOf("Conditions");
-    assert.deepEqual(order.slice(conditions, conditions + 4), ["Conditions", "Uses", "Range rings", "Rest"], `Combat's order: ${order.join(", ")}`);
+    // Out of the fight: Uses, then Rest, and no Class resources heading (docs/design/design-v1-token-sections.md 3).
+    const at = order.indexOf("Uses and rest");
+    assert.deepEqual(order.slice(at, at + 3), ["Uses and rest", "Uses", "Rest"], `the order: ${order.join(", ")}`);
     assert.equal(order.includes("Class resources"), false, `no Class resources heading: ${order.join(", ")}`);
 
     // A use's line names the resource to everyone who sees Thorn (docs/design/design-v1-combat-controls.md 8), so the list and its counts are what must never reach Quin.

@@ -2719,7 +2719,7 @@ async function barUses(page: Page, name: string, cell: { x: number; y: number })
   if (!bar) return null;
   const uses = await barControl(bar, "Uses");
   await waitFor("the Uses button ready", async () => ((await uses.isEnabled()) ? true : null));
-  if ((await uses.getAttribute("aria-pressed")) !== "true") await uses.click();
+  if ((await uses.getAttribute("aria-expanded")) !== "true") await uses.click();
   const drawer = bar.locator("[data-uses-drawer]");
   await drawer.waitFor();
   return { bar, drawer };
@@ -6926,7 +6926,7 @@ async function shapeScrollbarScreen(sweep: Sweep, page: Page, size: Size, scale:
   const panel = await thornsPage(page);
   const fold = foldLine(panel, "Stat block");
   if (await fold.getAttribute("aria-expanded") === "false") await fold.click();
-  await panel.getByRole("button", { name: /shapes?, take a shape$|^Take a shape$/ }).first().click();
+  await panel.getByRole("button", { name: "Take a shape…", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Take a shape", exact: true });
   await picker.getByRole("button", { name: "Choose known forms", exact: true }).waitFor();
   // Adopt the test sheet because the app's CSP rejects inline style elements.

@@ -10,7 +10,7 @@ import type { RoomState } from "../shared/model.ts";
 import { actor } from "../shared/testutil.ts";
 import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
+import { foldLine } from "./helpers/groups.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -571,7 +571,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
             await ana.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).click();
           } else await openSideTab(ana, "Characters");
           // Ana plays Bree alone, so the panel lands on Bree's page.
-          const fold = ana.getByRole("button", { name: "Stat block", exact: true });
+          const fold = foldLine(ana, "Stat block");
           await fold.waitFor();
           if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
           await ana.getByRole("button", { name: "Add a stat block" }).last().click();

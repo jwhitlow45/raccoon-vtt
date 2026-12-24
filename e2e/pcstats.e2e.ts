@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { disabledLookLines } from "./helpers/alignment.ts";
-import { foldLine } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 
 /**
  * Stat blocks for player characters end to end (docs/design/design-v1-pc-stats.md
@@ -298,7 +298,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
 
   test("1a. a character with no block has a fold like Combat's: None yet folded, the help and both buttons opened, and the label lines up at 390 x 844", async () => {
     const panel = await showBree(ana);
-    const fold = panel.getByRole("button", { name: "Stat block", exact: true });
+    const fold = foldLine(panel, "Stat block");
     // Open from 900 x 600 up, as the groups design says.
     assert.equal(await fold.getAttribute("aria-expanded"), "true");
     await panel.getByText("Add this character's stat block, or take a shape such as Wild Shape.").waitFor();
@@ -330,7 +330,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.getByRole("button", { name: "Panels" }).click();
     await ana.getByRole("button", { name: "Token", exact: true }).click();
     const sheetPanel = ana.getByRole("region", { name: "Token", exact: true });
-    const phoneFold = sheetPanel.getByRole("button", { name: "Stat block", exact: true });
+    const phoneFold = foldLine(sheetPanel, "Stat block");
     await phoneFold.waitFor();
     if ((await phoneFold.getAttribute("aria-expanded")) !== "true") await phoneFold.click();
     await sheetPanel.getByRole("button", { name: "Add a stat block" }).waitFor();
@@ -437,14 +437,14 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.getByRole("button", { name: "Panels" }).click();
     await ana.getByRole("button", { name: "Token", exact: true }).click();
     const token = ana.getByRole("region", { name: "Token", exact: true });
-    await token.getByRole("button", { name: "Stat block", exact: true }).waitFor();
+    await foldLine(token, "Stat block").waitFor();
     const tokenX = await labelX(token, "Stat block");
     await ana.getByRole("button", { name: "All panels" }).click();
     await ana.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).click();
     const sheet = ana.getByRole("region", { name: "Characters", exact: true });
     // Ana plays Bree alone, so the panel lands on Bree's page.
     await ana.getByRole("button", { name: "Back to Characters" }).waitFor();
-    const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
+    const fold = foldLine(sheet, "Stat block");
     const wasOpen = (await fold.getAttribute("aria-expanded")) === "true";
     if (wasOpen) await fold.click();
     // First steps, above it, says the same of the finished Stat block step.
@@ -636,7 +636,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
 
     // knownforms-a (D-261024-29): the panel draws no Known forms section, and in Wild Shape the Take a shape button stays, as the way to change the form.
     assert.equal(await sheetPanel.getByRole("heading", { name: "Known forms" }).count(), 0, "the Stat block group draws no Known forms section");
-    await sheetPanel.getByRole("button", { name: "3 shapes, take a shape", exact: true }).click();
+    await sheetPanel.getByRole("button", { name: "Take a shape…", exact: true }).click();
     const again = ana.getByRole("dialog", { name: "Take a shape" });
     await again.getByRole("button", { name: "Wild Shape as Black Bear", exact: true }).click();
     await again.waitFor({ state: "detached" });
@@ -649,7 +649,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
 
     // knownforms-a: the DM's panel shows the same row, and Cy's device never receives the list.
     const dmPanel = await showBree(dm);
-    await dmPanel.getByRole("button", { name: "3 shapes, take a shape", exact: true }).waitFor();
+    await dmPanel.getByRole("button", { name: "Take a shape…", exact: true }).waitFor();
     await waitFor("Cy's view of Bree", () => cySocket.state?.characters[run.bree.characterId] ?? null);
     assert.equal("knownForms" in cySocket.state!.characters[run.bree.characterId]!, false, "Cy's device never receives the known forms");
 
@@ -800,7 +800,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     const step = ana.getByRole("dialog", { name: "Bree's known forms" });
     const openPicker = async () => {
       if (await picker.isVisible()) return;
-      await panel.getByRole("button", { name: /take a shape$/i }).click();
+      await panel.getByRole("button", { name: "Take a shape…", exact: true }).click();
       await picker.waitFor();
     };
     await openPicker();
@@ -808,7 +808,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await picker.waitFor({ state: "detached" });
     await waitFor("Bree as a wolf", () => (breeActor()?.srdId === "wolf" && breeActor()?.wildShape ? true : null));
     const stillWolf = () => assert.ok(breeActor()?.srdId === "wolf" && breeActor()?.wildShape, "the shape ended");
-    assert.equal(await panel.getByRole("button", { name: /take a shape$/i }).count(), 1, "Take a shape stays in Wild Shape");
+    assert.equal(await panel.getByRole("button", { name: "Take a shape…", exact: true }).count(), 1, "Take a shape stays in Wild Shape");
     // The form she is in shows pressed and a tap on it does nothing, so it never refills the Temporary HP (FU28-OPUS-1).
     await openPicker();
     const wolfRow = picker.getByRole("button", { name: "Wild Shape as Wolf", exact: true });
@@ -969,7 +969,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await showBree(ana);
     const breeActor = () => anaSocket.state?.characters[run.bree.characterId]?.actor;
-    await panel.getByRole("button", { name: /shapes?, take a shape$|^Take a shape$/ }).first().click();
+    await panel.getByRole("button", { name: "Take a shape…", exact: true }).click();
     const picker = ana.getByRole("dialog", { name: "Take a shape" });
     await picker.getByRole("button", { name: /^Wolf/ }).first().click();
     // A known form takes Wild Shape at once, any other asks first.
@@ -1078,7 +1078,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await showBree(ana);
     const breeActor = () => anaSocket.state?.characters[run.bree.characterId]?.actor;
-    await pressKey(panel.getByRole("button", { name: /shapes?, take a shape$|^Take a shape$/ }).first());
+    await pressKey(panel.getByRole("button", { name: "Take a shape…", exact: true }));
     const picker = ana.getByRole("dialog", { name: "Take a shape" });
     await picker.getByRole("searchbox", { name: "Search creatures" }).fill("brown bear");
     await pressKey(picker.getByRole("button", { name: /Brown Bear/ }).first());
@@ -1087,13 +1087,13 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await pressKey(choice.getByRole("button", { name: "Take the shape", exact: true }));
     await waitFor("Bree in another shape", () => (breeActor()?.srdId !== undefined && !breeActor()?.wildShape ? true : null));
     // In another shape the button is hidden until End the shape.
-    assert.equal(await panel.getByRole("button", { name: /take a shape$/i }).count(), 0);
+    assert.equal(await panel.getByRole("button", { name: "Take a shape…", exact: true }).count(), 0);
     await focusLands(ana, /^fold Stat block/, "Take the shape");
     await panel.getByRole("button", { name: "End the shape" }).click();
     await waitFor("the shape ended", () => (breeActor()?.srdId === undefined ? true : null));
   });
 
-  test("lp22-r1-f. by keyboard on a character with no block, Take a shape moves to the fold's row with the shape and focus goes to the Stat block's fold, and Save on a first block leaves it on Edit, where Add a stat block stood, never the page (LP22-OPUS-2)", async () => {
+  test("lp22-r1-f. by keyboard on a character with no block, taking a shape puts the creature's block in the fold and focus goes to the Stat block's fold, and Save on a first block leaves it on Edit, where Add a stat block stood, never the page (LP22-OPUS-2)", async () => {
     const cal = { characterId: uuidv7(), tokenId: uuidv7() };
     await ops.send({ t: "character.create", character: { id: cal.characterId, name: "Cal", size: "medium", ownerIds: [], actor: actor() } });
     // Cal is this step's alone, so he goes at its end, whether it passes or not, and his token with him (LP22-OPUS-6).
@@ -1108,10 +1108,10 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await dm.getByRole("dialog", { name: "Cal actions" }).waitFor();
       await openSideTab(dm, "Token");
       const panel = tokenPanel(dm);
-      const fold = panel.getByRole("button", { name: "Stat block", exact: true });
+      const fold = foldLine(panel, "Stat block");
       if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
 
-      await pressKey(panel.getByRole("button", { name: "Take a shape", exact: true }));
+      await pressKey(panel.getByRole("button", { name: "Take a shape…", exact: true }));
       const picker = dm.getByRole("dialog", { name: "Take a shape" });
       await picker.getByRole("searchbox", { name: "Search creatures" }).fill("wolf");
       await pressKey(picker.getByRole("button", { name: /^Wolf/ }).first());

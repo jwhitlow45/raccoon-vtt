@@ -705,7 +705,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await dm.keyboard.press("c");
     await firstCell("Blinded");
     assert.equal(await bar.getByRole("group", { name: "Recent", exact: true }).count(), 0, "a Recent row with nothing used");
-    assert.equal(await conditions.getAttribute("aria-pressed"), "true");
+    assert.equal(await conditions.getAttribute("aria-expanded"), "true");
     const grid = bar.getByRole("group", { name: "Conditions", exact: true });
     await grid.getByRole("button", { name: "Prone", exact: true }).click();
     await grid.getByRole("button", { name: "Poisoned", exact: true }).click();
@@ -713,7 +713,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     // Fixed while open: nothing moves under the next tap.
     assert.equal(await bar.getByRole("group", { name: "Recent", exact: true }).count(), 0, "the Recent row changed while the drawer was open");
     await dm.keyboard.press("Escape");
-    await waitFor("the drawer closed back on Conditions", async () => ((await conditions.getAttribute("aria-pressed")) === "false" && (await activeField(dm)).label === "Conditions" ? true : null));
+    await waitFor("the drawer closed back on Conditions", async () => ((await conditions.getAttribute("aria-expanded")) === "false" && (await activeField(dm)).label === "Conditions" ? true : null));
     assert.ok(await bar.isVisible(), "Escape in the drawer closed the bar too");
 
     await dm.keyboard.press("c");
@@ -734,7 +734,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     // The same three first in the Token panel's picker: the list is this device's, not the bar's.
     await (await barControl(bar, "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
-    const add = panel.getByRole("button", { name: "Add", exact: true }).first();
+    const add = panel.getByRole("button", { name: "Add a condition", exact: true }).first();
     await add.click();
     assert.deepEqual(await tileNames(panel.getByRole("group", { name: "Recent", exact: true })), ["Restrained", "Poisoned", "Prone"]);
     await panel.getByRole("button", { name: "Close", exact: true }).first().click();

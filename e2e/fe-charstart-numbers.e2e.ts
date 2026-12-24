@@ -6,7 +6,6 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
 
 /**
  * Entering a number box selects its number, so typing replaces it
@@ -79,14 +78,15 @@ async function reads(box: Locator, value: string, what: string): Promise<void> {
 /** Longer than a double click, which selects a word by itself and would pass for the rule. */
 const APART_MS = 700;
 
-/** Morgan's page in the Characters panel or sheet `panel`, with Combat open. */
+/** Morgan's page in the Characters panel or sheet `panel`, with the fields for its maximum and Temporary HP open. */
 async function morgansPage(panel: Locator): Promise<Locator> {
   const heading = panel.locator("[data-creature-heading]").filter({ hasText: "Morgan" });
   const opener = panel.locator(`[data-opener="character:${run.morgan}"]`);
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
-  await openGroup(panel, "Combat");
+  const edit = panel.getByRole("button", { name: "Edit Max HP and Temp HP", exact: true });
+  if ((await panel.getByRole("textbox", { name: "Max HP", exact: true }).count()) === 0) await edit.click();
   return panel;
 }
 

@@ -213,7 +213,7 @@ async function barUses(page: Page, name = DRAGON, at = DRAGON_AT): Promise<Locat
   // An upright phone's strip draws Uses only where it fits, else Expand shows it (docs/design/design-v1-bar-compact.md 6).
   const uses = await barControl(bar, "Uses");
   await waitFor("the Uses button ready", async () => ((await uses.isEnabled()) ? true : null));
-  if ((await uses.getAttribute("aria-pressed")) !== "true") await uses.click();
+  if ((await uses.getAttribute("aria-expanded")) !== "true") await uses.click();
   const drawer = bar.locator("[data-uses-drawer]");
   await drawer.waitFor();
   return drawer;
@@ -1168,7 +1168,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       await goblinBar.waitFor();
       const uses = await barControl(goblinBar, "Uses");
       await waitFor("the goblin's Uses ready", async () => ((await uses.isEnabled()) ? true : null));
-      if ((await uses.getAttribute("aria-pressed")) !== "true") await uses.click();
+      if ((await uses.getAttribute("aria-expanded")) !== "true") await uses.click();
       const drawer = goblinBar.locator("[data-uses-drawer]");
       await drawer.waitFor();
       return drawer;

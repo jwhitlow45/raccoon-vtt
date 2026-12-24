@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { containmentLines } from "./helpers/alignment.ts";
+import { foldLine } from "./helpers/groups.ts";
 
 /**
  * Rolling from a stat block's ability boxes (docs/design/design-v1-stat-block-rolls.md
@@ -370,7 +371,7 @@ async function patSheet(): Promise<Locator> {
   }
   await sheet.locator("[data-creature-heading]").filter({ hasText: "Thorn" }).waitFor();
   // A shaped character shows the creature's own block, with no [data-pc-stats] around its grid.
-  const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
+  const fold = foldLine(sheet, "Stat block");
   if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
   await sheet.locator("[data-ability-grid]").first().waitFor();
   return sheet;
@@ -535,7 +536,7 @@ async function dmPanel(name: string, at: { x: number; y: number }, page: Page = 
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
   await panel.getByRole("heading", { name }).first().waitFor();
-  const fold = panel.getByRole("button", { name: "Stat block", exact: true });
+  const fold = foldLine(panel, "Stat block");
   await fold.waitFor();
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
   await panel.locator("[data-ability-grid]").first().waitFor();
@@ -711,7 +712,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).tap();
       const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
       await sheet.waitFor();
-      const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
+      const fold = foldLine(sheet, "Stat block");
       if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
       const view = sheet.locator("[data-pc-stats]");
       const box = boxOf(view, "Dexterity");
@@ -1085,7 +1086,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     await loneOpener.click();
     const lone = characters.locator("[data-pc-stats]");
     await lone.waitFor();
-    const fold = characters.getByRole("button", { name: "Stat block", exact: true });
+    const fold = foldLine(characters, "Stat block");
     if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     await text(lone, "a DM's page for a character with no token in view");
     const loneToken = uuidv7();
@@ -1132,7 +1133,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     const pane = preview.getByRole("tabpanel", { name: sideTabName("Characters") });
     await pane.locator("[data-creature-heading]").or(pane.locator(`[data-opener="character:${run.thornChar}"]`)).first().waitFor();
     if ((await pane.locator("[data-creature-heading]").count()) === 0) await pane.locator(`[data-opener="character:${run.thornChar}"]`).click();
-    const fold = pane.getByRole("button", { name: "Stat block", exact: true });
+    const fold = foldLine(pane, "Stat block");
     await fold.waitFor();
     if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     const dmFrom = dmSent.ops.length;
@@ -1180,14 +1181,14 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     const entry = logEntry(patSocket, kept.tag);
     assert.ok(entry?.data?.type === "dice", "the kept roll is in Pat's log");
     const total = String(entry.data.rolls[0]!.total);
-    await open.getByRole("button", { name: "Stat block", exact: true }).click();
+    await foldLine(open, "Stat block").click();
     await open.locator("[data-ability-grid]").waitFor({ state: "detached" });
     const header = resultOf(open);
     assert.equal(await header.count(), 1, "the folded block keeps its header");
     const row = header.locator("[data-block-header-row]");
     assert.match(await row.innerText(), new RegExp(`^${total}\\b`), "with the total it showed");
     assert.match(await row.innerText(), /Strength check/, "and its name");
-    await open.getByRole("button", { name: "Stat block", exact: true }).click();
+    await foldLine(open, "Stat block").click();
     await closeSheets(pat);
   });
 
@@ -1307,7 +1308,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     dmWire.hold = true;
     await boxOf(view, "Dexterity").click();
     await listOf(dm, "Dexterity").getByRole("menuitem", { name: /^Acrobatics/ }).click();
-    await panel.getByRole("button", { name: "Stat block", exact: true }).click();
+    await foldLine(panel, "Stat block").click();
     dmWire.release();
     await oneRoll(dmSent, foldedFrom, "Acrobatics from a block folded before it lands");
     await dice.locator("[data-dice-last]").getByText(/Acrobatics/).first().waitFor();
@@ -1317,7 +1318,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     const spoken = (await announced(dice.locator("[data-dice-last]"))).filter((t) => /Acrobatics/.test(t));
     assert.equal(spoken.length, 0, `the Dice panel's line is silent: ${JSON.stringify(spoken)}`);
     assert.equal(await dice.locator('[data-dice-last] [role="alert"]').count(), 0, "and raises no alert");
-    await panel.getByRole("button", { name: "Stat block", exact: true }).click();
+    await foldLine(panel, "Stat block").click();
     // Back to one panel for the steps after this one.
     await dm.getByRole("button", { name: "Close Dice", exact: true }).click();
     await bar.waitFor({ state: "detached" });
@@ -1667,7 +1668,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await heading("Lone").or(opener).first().waitFor();
       if ((await heading("Lone").count()) === 0) await opener.click();
       await heading("Lone").waitFor();
-      const fold = characters.getByRole("button", { name: "Stat block", exact: true });
+      const fold = foldLine(characters, "Stat block");
       if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
       const lone = characters.locator("[data-pc-stats]");
       const from = dmSent.ops.length;
