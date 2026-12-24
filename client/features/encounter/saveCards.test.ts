@@ -13,6 +13,7 @@ import { groupRows } from "../dice/groupSave/rows.ts";
 import { BONUS_WORDS, knownOrTyped, TYPE_BONUS } from "../rolls/card.ts";
 import { actor, apply, AT, character, DM, effect, entry, P1, P2, room, scene, token } from "#shared/testutil.ts";
 import {
+  AWAY_CHECK_WORDS,
   askSaveOp,
   cardRoll,
   concentrationCard,
@@ -347,6 +348,13 @@ describe("the concentration card", () => {
       card.buttons.map((b) => b.text),
       ["Passed", "Failed"],
     );
+  });
+
+  test("a creature on another scene leaves Passed alone, with where to answer the rest, whatever was rolled before", () => {
+    for (const over of [{}, { bonus: null, loading: true }, { rolled: 4 }, { failTapped: true, legendaryLeft: 2 }]) {
+      const card = concentrationCard({ ...base, ...over, away: true });
+      assert.deepEqual([card.status, card.buttons.map((b) => b.text), card.rollLoading, card.decided], [AWAY_CHECK_WORDS, ["Passed"], false, null]);
+    }
   });
 
   test("a creature with no stat block keeps its Roll, with a bonus typed on the card (owner's no-numbers rule)", () => {

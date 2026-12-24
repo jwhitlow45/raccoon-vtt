@@ -47,6 +47,7 @@ import {
   expiryNotice,
   hasStarted,
   lineTarget,
+  openChecks,
   playerOwnedEntry,
   stripRows,
   turnAlert,
@@ -55,6 +56,7 @@ import {
   trackerWords,
   whoseTurn,
   type ConcentrationPrompt,
+  type HeldRoom,
   type TurnMark,
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
@@ -1879,13 +1881,17 @@ function useLogAlerts() {
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
   }, [log, confirmedSeq, you]);
 
-  // A check is moot once the creature stops concentrating, whoever ended it.
+  const sceneId = useRoomView((s) => s.sceneId);
+  const held = useRef<HeldRoom | null>(null);
   useEffect(() => {
+    const now = { sceneId, view: facts.view, log: log ?? [] };
+    const was = held.current ?? now;
+    held.current = now;
     setPrompts((list) => {
-      const kept = list.filter((p) => entryActor(facts.view, lineTarget(facts.view, p.about))?.effects.some((e) => e.key === "concentrating") ?? false);
+      const kept = openChecks(list, you.role, now, was);
       return kept.length === list.length ? list : kept;
     });
-  }, [facts.view]);
+  }, [facts.view, sceneId, log, you]);
 
   useEffect(() => {
     if (notices.length === 0) return;
@@ -1931,6 +1937,8 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   const name = entryName(facts.view, target, labels);
   const actor = entryActor(facts.view, target);
   const effects = actor?.effects ?? [];
+  // On another scene, whose creatures the DM's copy lacks (logic.ts openChecks).
+  const away = dm && actor === undefined;
   const spell = effects.find((e) => e.key === "concentrating")?.spell;
   const { dice, failed } = useDiceView([target]);
   const rolls = dice ? creatureRolls(dice, target) : null;
@@ -1956,7 +1964,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
   useActOnce(own.tag, own.rolls, (landed) => {
     const total = landed[0]?.total;
     if (total === undefined || prompt.dc === undefined) return;
-    const decided = total >= prompt.dc ? "pass" : left === 0 ? "fail" : null;
+    const decided = total >= prompt.dc ? "pass" : left === 0 && !away ? "fail" : null;
     if (decided === null) return;
     // The card goes as the roll decides it, so its result stays a moment as a notice.
     props.onResult(concentrationWords(name, total, decided), own.mode ? ` ${own.mode}.` : undefined);
@@ -1964,7 +1972,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onDone()
     else end();
   });
 
-  const model = concentrationCard({ dc: prompt.dc, bonus, typed: typed.typing, loading: !failed && rolls === null, preset, legendaryLeft: left, failTapped, rolled: own.rolls[0]?.total ?? null });
+  const model = concentrationCard({ dc: prompt.dc, bonus, typed: typed.typing, loading: !failed && rolls === null, preset, legendaryLeft: left, failTapped, rolled: own.rolls[0]?.total ?? null, away });
   const trouble = rollTrouble(own.receipt, own.unsent);
   const valid = () => {
     const state = room.getState();

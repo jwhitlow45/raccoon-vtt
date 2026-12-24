@@ -1,6 +1,7 @@
 import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
 import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
+import { compareLogIds } from "#shared/keys.ts";
 import { anyPlayer, playersToken, rollsInitiative } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
@@ -762,6 +763,35 @@ export function answersPrompt(view: AnswerView, you: { memberId: string; role: "
   const target = lineTarget(view, prompt.about);
   if (you.role === "dm") return prompt.asks !== undefined ? prompt.asks === "dm" : !playerOwnedEntry(view, target);
   return ownsEntry(view, you.memberId, target);
+}
+
+/** Whether the line says that a creature's concentration ended, by a check, a fall to 0 HP or a hand that took it off. */
+function endsConcentration(entry: LogEntry, tokenId: string): boolean {
+  const { data } = entry;
+  if (data?.type === "concentration") return data.ended === true && data.tokenId === tokenId;
+  return data?.type === "effect" && data.key === "concentrating" && (data.action === "remove" || data.action === "expire") && data.tokenId === tokenId;
+}
+
+/** What a device holds while its concentration cards wait: its scene, the creatures and characters in its copy, and its log. */
+export type HeldRoom = { sceneId: string | null; view: TrackerView; log: readonly LogEntry[] };
+
+/**
+ * The checks still to answer. One is moot once its creature stops
+ * concentrating, whoever ended that. The DM's copy lacks the creatures of
+ * other scenes, so there a check waits until a line says that the
+ * concentration ended, or until the DM shows the creature's scene and reads
+ * the creature itself. One that `was` on the DM's scene and is no longer
+ * there was removed.
+ */
+export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" | "player", now: HeldRoom, was: HeldRoom): ConcentrationPrompt[] {
+  return prompts.filter(({ about, logId }) => {
+    const target = lineTarget(now.view, about);
+    const held = entryActor(now.view, target);
+    if (held) return held.effects.some((e) => e.key === "concentrating");
+    const tokenId = about.tokenId;
+    if (role !== "dm" || tokenId === undefined || (was.sceneId === now.sceneId && was.view.tokens[tokenId])) return false;
+    return !now.log.some((entry) => compareLogIds(entry.id, logId) > 0 && endsConcentration(entry, tokenId));
+  });
 }
 
 export type ExpiryNotice = { logId: string; about: LineAbout; key: Effect["key"]; spell?: string };

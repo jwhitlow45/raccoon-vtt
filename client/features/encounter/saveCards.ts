@@ -378,7 +378,12 @@ export type ConcentrationInput = {
   legendaryLeft: number;
   failTapped: boolean;
   rolled: number | null;
+  /** The creature stands on another scene, so the device holds none of its numbers or effects. */
+  away?: boolean;
 };
+
+/** What a card says of a creature on another scene. */
+export const AWAY_CHECK_WORDS = "Show its scene to roll, or to end its concentration.";
 
 export type ConcentrationModel = {
   status: string | null;
@@ -394,7 +399,8 @@ export type ConcentrationModel = {
  * on the card a roll decides it, except that a creature with Legendary
  * Resistance left waits on Use Legendary Resistance or Accept failure, as a
  * Failed tap on it does. Without the DC the total shows, and Passed or
- * Failed decide.
+ * Failed decide. For a creature on another scene only Passed is left, which
+ * changes nothing on it, until the DM shows that scene.
  */
 export function concentrationCard(input: ConcentrationInput): ConcentrationModel {
   const resist: CardButton<ConcentrationAction>[] = [
@@ -406,6 +412,7 @@ export function concentrationCard(input: ConcentrationInput): ConcentrationModel
     { action: "fail", text: "Failed" },
   ];
   const none = { rollNote: null, rollLoading: false };
+  if (input.away) return { ...none, status: AWAY_CHECK_WORDS, buttons: marks.slice(0, 1), decided: null };
   if (input.rolled !== null) {
     if (input.dc === undefined) return { ...none, status: `Rolled ${input.rolled}.`, buttons: marks, decided: null };
     if (input.rolled >= input.dc) return { ...none, status: `Rolled ${input.rolled}: a pass.`, buttons: [], decided: "pass" };
