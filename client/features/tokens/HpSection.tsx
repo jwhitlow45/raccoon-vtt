@@ -551,7 +551,7 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
     <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums" }}>
       <span style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
         {/* The numbers share a baseline, and the pencil centers on them and stays beside them. */}
-        <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", minWidth: 0 }}>
+        <span style={{ display: "flex", alignItems: "baseline", gap: props.brief ? theme.space(1) : theme.space(2), flexWrap: "wrap", minWidth: 0 }}>
           <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
           <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
           {hp.temp > 0 ? (
@@ -582,9 +582,9 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
  * (`rest`). A creature draws it only where HpSection would draw both.
  *
  * One line and not two, so the stat block's line under the entry stands
- * high enough to see it open. Mark dead has a column of its own: where a
- * narrow panel or a wide font has no room for all of it, the numbers and the
- * slots wrap beside it, and it stays where it is.
+ * high enough to see it open. Mark dead has a column of its own, so it
+ * stays where it is where the slots wrap beside it. A narrow panel puts the
+ * numbers on a line under the heading and Mark dead (globals.css).
  */
 export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void; onUsed(): void }) {
   const hp = props.actor?.hp;
@@ -594,20 +594,22 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
   const life = props.actor?.life ?? "alive";
   return (
     <>
-      <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
-          {/* The numbers beside it say the HP to the eye, so the heading says them only to a screen reader. */}
-          <span style={{ display: "flex" }}>
-            <SectionLabel describedBy={spokenId}>Hit Points</SectionLabel>
-          </span>
-          <span id={spokenId} data-hp-said="" hidden>
-            {vitalsWords(hp, life)}
-          </span>
-          <Vitals hp={hp} life={life} size={theme.font.heading} brief edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
-          {props.slots ? <span style={{ display: "flex", maxWidth: "100%" }}>{props.slots}</span> : null}
-        </div>
-        {changesLife(props) ? <DeadOrBack {...props} /> : null}
-      </section>
+      <div style={{ containerType: "inline-size", minWidth: 0 }}>
+        <section data-hp-line="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
+            {/* The numbers beside it say the HP to the eye, so the heading says them only to a screen reader. */}
+            <span style={{ display: "flex" }}>
+              <SectionLabel describedBy={spokenId}>Hit Points</SectionLabel>
+            </span>
+            <span id={spokenId} data-hp-said="" hidden>
+              {vitalsWords(hp, life)}
+            </span>
+            <Vitals hp={hp} life={life} size={theme.font.heading} brief edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
+            {props.slots ? <span style={{ display: "flex", maxWidth: "100%" }}>{props.slots}</span> : null}
+          </div>
+          {changesLife(props) ? <DeadOrBack {...props} /> : null}
+        </section>
+      </div>
       <div data-search={props.search}>
         <HpEntry targets={[entry.target]} access={entry.access} place="panel" brief={{ oneLine: props.sticks, onDrawn: props.onDrawn, onUsed: props.onUsed }} />
       </div>

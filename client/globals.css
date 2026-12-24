@@ -595,6 +595,31 @@ select:disabled {
   }
 }
 
+/* The first line of the quick band (features/tokens/HpSection.tsx HpBand)
+   holds the heading, the HP and Mark dead. Under 300 px they do not fit, so
+   the HP goes on a line of its own under the other two, which keep their
+   places. */
+@container (width < 300px) {
+  [data-hp-line] {
+    display: flex !important;
+    flex-wrap: wrap;
+  }
+  [data-hp-line]::after {
+    content: "";
+    flex-basis: 100%;
+    order: 2;
+  }
+  [data-hp-line] > :first-child {
+    display: contents !important;
+  }
+  [data-hp-line] > :first-child > :not(:first-child) {
+    order: 3;
+  }
+  [data-hp-line] > [data-dead-or-back] {
+    order: 1;
+  }
+}
+
 /* The zoomed layer over the map (canvas/Stage.tsx) lets a tap through to
    the map, and what it holds, the action bar and the panes, takes it. */
 [data-rvtt-pass] > * {

@@ -119,7 +119,7 @@ export function CreatureHeader(props: {
         ) : null}
       </span>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-        <FirstLine state={props.nameAbove ? null : props.state}>
+        <FirstLine state={props.state} line={theme.font.heading * theme.leading.tight} on={!props.nameAbove}>
           <h3
             {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
             style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
@@ -149,7 +149,7 @@ export function CreatureHeader(props: {
           </p>
         ) : null}
         {/* A companion's character's name may be one unbroken word as long as a name may be, so the line breaks anywhere. */}
-        <FirstLine state={props.nameAbove ? props.state : null}>
+        <FirstLine state={props.state} line={theme.font.small * theme.leading.body} on={props.nameAbove === true}>
           <p data-kind-line="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
             {/* "Companion of Thorn" is always its own element with exactly those words, which the tracker's row repeats. */}
             {line.companionOf === undefined ? line.kind : props.onCompanionOf ? <CompanionOfLink onClick={props.onCompanionOf}>{line.kind}</CompanionOfLink> : <span>{line.kind}</span>}
@@ -193,12 +193,13 @@ export function CreatureHeader(props: {
   );
 }
 
-/** The header's first line shown, with the creature's state at its end. The words wrap in what is left, and the state stays on their first line. */
-function FirstLine(props: { state: ReactNode; children: ReactNode }) {
+/** The header's first line shown (`on`), with the creature's state at its end. The words, `line` px tall, wrap in what is left, and the state stays beside their first line. */
+function FirstLine(props: { state: ReactNode; line: number; on: boolean; children: ReactNode }) {
+  if (!props.on) return props.children;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
       {props.children}
-      {props.state ? <span style={{ display: "flex" }}>{props.state}</span> : null}
+      {props.state ? <span style={{ display: "flex", alignItems: "center", height: props.line }}>{props.state}</span> : null}
     </div>
   );
 }
