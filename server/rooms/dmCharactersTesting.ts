@@ -768,8 +768,7 @@ export const ACTIONS: Record<string, Act> = {
   }),
   "an ability used by token": abilities.token,
   "an ability used by page": abilities.page,
-  // The room picks who reads this roll by whether a player plays the creature, and a creature of its own has no player.
-  "a recharge roll by token": (c) => (c.kind === "plain" ? null : recharges.token(c)),
+  "a recharge roll by token": recharges.token,
   "a recharge roll by page": recharges.page,
   "a player hits it": (c) => {
     const its = c.kind === "plain" ? [mask(c)] : shuffled(c.r, masks(c)).slice(0, 2);
