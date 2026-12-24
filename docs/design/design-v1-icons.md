@@ -33,6 +33,7 @@ The audit read every client file for visible words on controls. Its two tables (
 | `plus`, `minus` | + and − | app | Add a thing. A stepper's one step | Zoom |
 | `undo`, `redo` | curved arrows | Lucide `undo-2`, `redo-2` | Undo and Redo, top bar and tool rows, Undo corner | Roll again |
 | `again` | two looping arrows | Lucide `repeat` | Roll again, exactly as it went | Undo, Retry |
+| `reply` | arrow turning back to the left | Lucide `reply` | Reply to a whisper, on its line in Chat | Undo |
 | `retry` | circular arrows | Lucide `refresh-cw` | Try a failed load or request again, Refresh | Roll again |
 | `hidden` | eye struck through | Lucide `eye-off` | Hidden from players: a secret roll, a hidden token, DM only, players see black | The side panel's Hide (`collapsePanel`) |
 | `shown` | eye | Lucide `eye` | Players see it: Shared ruler, shown handout, Reveal | View as a player, look at a thing on the map |

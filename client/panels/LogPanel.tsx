@@ -20,7 +20,7 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, replyLine, replyName, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
+import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, replying, replyLine, replyName, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -43,6 +43,8 @@ import { useScoped } from "../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
+/** How far a quiet button's words stand in from its own edge, taken back so that they end where the lines do. */
+const QUIET_INSET = theme.space(3) + theme.line.border;
 
 /** The least height the composer leaves the lines while it sticks to the pane's foot: a chat line under its name, and the gap to the composer. */
 const LINE_ROOM = 52;
@@ -350,7 +352,7 @@ export default function LogPanel(props: PanelProps) {
       {entries.length === 0 ? <Empty>No messages yet. Messages, whispers and the log of what happens at the table show here.</Empty> : null}
       <ol ref={listRef} aria-label={apart ? "Log history" : "Log"} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
         {entries.map(({ entry, times }) => (
-          <EntryRow key={entry.id} entry={entry} times={times} names={names} me={me} dm={dm} canUndo={dm && undoable(entry)} />
+          <EntryRow key={entry.id} entry={entry} times={times} names={names} me={me} dm={dm} canUndo={dm && undoable(entry)} canReply={preview === null} />
         ))}
       </ol>
       {apart ? (
@@ -460,7 +462,7 @@ function time(at: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; canUndo: boolean }) {
+function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; canUndo: boolean; canReply: boolean }) {
   const { entry, names, me } = props;
   const scheme = useScheme();
   if (entry.kind === "event") {
@@ -479,6 +481,8 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
   }
   const whisper = entry.kind === "whisper";
   const from = entry.from !== undefined ? names.members[entry.from] : undefined;
+  // The server sends a whisper to nobody but its sender and those it is for, so one from someone else is to this member.
+  const reply = props.canReply && whisper && from !== undefined && from.id !== me;
   return (
     <li
       data-log-id={entry.id}
@@ -494,14 +498,32 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
           {whisperHeading(entry, names.members, me)}
         </span>
       ) : null}
-      <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2) }}>
-        <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
-        <time dateTime={entry.at} style={{ color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
-          {time(entry.at)}
-        </time>
+      <span style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+        <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: theme.space(2), overflowWrap: "anywhere" }}>
+          <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
+          <time dateTime={entry.at} style={{ flex: "none", color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
+            {time(entry.at)}
+          </time>
+        </span>
+        {reply ? <ReplyTo memberId={from.id} name={personName(names.members, from.id)} me={me} /> : null}
       </span>
       <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</span>
     </li>
+  );
+}
+
+/**
+ * Reply on a whisper to this member, as on its toast (useLogUnread.ts),
+ * which never comes while Chat shows. Its 44 px reach over the lines above
+ * and below it, where there is nothing to press, so the line gets no taller.
+ */
+function ReplyTo(props: { memberId: string; name: string; me: string }) {
+  const { memberId, name, me } = props;
+  const slot = useScoped(chatComposerSlot);
+  return (
+    <Button size="sm" variant="quiet" icon="reply" aria-label={`Reply to ${name}`} data-rvtt-action={`reply:${memberId}`} onClick={() => compose(slot, me, (s) => replying(s, memberId, name), true)} style={{ flex: "none", marginBlock: -theme.space(3), marginInlineEnd: -QUIET_INSET }}>
+      Reply
+    </Button>
   );
 }
 
@@ -633,7 +655,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
       <div {...guard} style={{ display: "contents" }}>
         {back[0] ? (
           <FieldLine text={back[0].said} alert aside={back.length > 1 ? `${back.length - 1} more ${back.length === 2 ? "was" : "were"} not sent either.` : null}>
-            <Button size="sm" variant="quiet" icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!)), true)} style={{ flex: "none" }}>
+            <Button size="sm" variant="quiet" icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!)), true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Put back
             </Button>
           </FieldLine>
@@ -647,7 +669,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
         ) : null}
         {returned ? (
           <FieldLine id={lineId} text={chosen.gone ? `${returned.said} Pick someone else to send it to.` : returned.said} alert aside={aside}>
-            <Button size="sm" variant="quiet" icon="delete" aria-label={`Discard ${returned.what}`} onClick={() => end(true)} style={{ flex: "none" }}>
+            <Button size="sm" variant="quiet" icon="delete" aria-label={`Discard ${returned.what}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Discard
             </Button>
           </FieldLine>

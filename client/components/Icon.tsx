@@ -61,6 +61,7 @@ export type IconName =
   | "fogRoom"
   | "noCaster"
   | "again"
+  | "reply"
   | "hidden"
   | "shown"
   | "speed"
@@ -158,6 +159,7 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
   undo: "undo-2",
   redo: "redo-2",
   again: "repeat",
+  reply: "reply",
   hidden: "eye-off",
   shown: "eye",
   viewAs: "scan-eye",
@@ -384,6 +386,8 @@ const SHAPES: Record<IconName, ReactNode> = {
   noCaster: <path {...STROKE} d="M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM6.3 17.7L17.7 6.3" />,
   // Lucide repeat: something going round again as it went, a roll sent again or the music's Repeat all (and Repeat off, unpressed). Never Redo, which takes back an undo.
   again: <path {...STROKE} d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" />,
+  // Lucide reply: an answer to one person's whisper. Never Undo, whose arrow curls back over itself.
+  reply: <path {...STROKE} d="M20 18v-2a4 4 0 0 0-4-4H4M9 17l-5-5 5-5" />,
   // Lucide eye-off: hidden from players (a secret roll, a hidden token, a DM-only note). Never the side panel's Hide.
   hidden: (
     <path

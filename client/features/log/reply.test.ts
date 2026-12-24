@@ -81,18 +81,23 @@ async function pats(options: { preview?: boolean } = {}) {
     store.setState(patch as never);
     await settled();
   };
+  /** A line the room wrote, under the next id, ahead of what is still on its way from here. */
+  const arrives = async (line: Omit<LogEntry, "id" | "at">) => {
+    const now = store.getState().confirmed;
+    const id = `${++seq}:0`;
+    const waiting = store.getState().view.log.filter((e) => !now.log.includes(e)).map((e, i) => ({ ...e, id: `${seq + 1 + i}:0` }));
+    const confirmed = { ...now, log: [...now.log, { ...line, id, at: "" }] };
+    await update({ confirmed, view: { ...confirmed, log: [...confirmed.log, ...waiting] } });
+  };
   return {
     sent,
     toasts,
     held: () => held,
     async whisper(from: string, text: string) {
-      const now = store.getState().confirmed;
-      const line: LogEntry = { id: `${++seq}:0`, at: "", kind: "whisper", from, to: ["pat"], text };
-      const own = store.getState().view.log.filter((e) => e.from === "pat").map((e, i) => ({ ...e, id: `${seq + 1 + i}:0` }));
-      const confirmed = { ...now, log: [...now.log, line] };
-      await update({ confirmed, view: { ...confirmed, log: [...confirmed.log, ...own] } });
+      await arrives({ kind: "whisper", from, to: ["pat"], text });
       return toasts.at(-1)!;
     },
+    line: arrives,
     /** Pat's own message on its way, which borrows the next id until the server gives it one. */
     async writes(text: string) {
       const { view } = store.getState();
@@ -113,6 +118,7 @@ async function pats(options: { preview?: boolean } = {}) {
     text: () => at.root.textContent,
     field: () => at.root.querySelector("input[maxlength]")! as PageElement & { value: string },
     button: (name: string) => (at.root.querySelectorAll("button") as PageElement[]).find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) ?? null,
+    names: () => (at.root.querySelectorAll("button") as PageElement[]).map((b) => b.getAttribute("aria-label") ?? b.textContent),
     home: () => at.root.querySelector("[data-focus-home]"),
     picker: () => at.root.querySelector('select[aria-label="Send to"]'),
   };
@@ -289,6 +295,46 @@ describe("the field of a reply", () => {
   });
 });
 
+describe("Reply on a line in Chat", () => {
+  const replies = (p: Awaited<ReturnType<typeof pats>>) => p.names().filter((n) => n.startsWith("Reply to"));
+
+  test("stands on each whisper to you, for the one who sent it, and opens the same answer as the toast's", async () => {
+    const p = await pats();
+    await p.open(true);
+    p.field().focus();
+    await type("Good evening");
+    await p.whisper("morgan", "One");
+    await p.whisper("alex2", "Two");
+    assert.deepEqual(replies(p), ["Reply to Morgan", "Reply to Alex 2"]);
+    await pointer(p.button("Reply to Alex 2")!);
+    assert.equal(nameOf(p.field()), "Reply to Alex 2");
+    assertFocus(p.field());
+    assert.match(p.text(), /Your message to Everyone is set aside\./);
+    await type("Yes");
+    await pointer(p.button("Reply to Morgan")!);
+    await pointer(p.button("End reply to Morgan")!);
+    assert.equal(p.field().value, "Yes", "the words begun for Alex 2");
+  });
+
+  test("not on your own whispers, on lines for everyone, on one from somebody who left, or in View as a player", async () => {
+    const p = await pats();
+    await p.open(true);
+    await p.whisper("morgan", "One");
+    await p.line({ kind: "whisper", from: "pat", to: ["morgan"], text: "Mine" });
+    await p.line({ kind: "chat", from: "jake", text: "To all" });
+    await p.line({ kind: "whisper", from: "lost", to: ["pat"], text: "Bye" });
+    assert.deepEqual(replies(p), ["Reply to Morgan"]);
+    const { morgan: _gone, ...left } = MEMBERS;
+    await p.members(left);
+    assert.deepEqual(replies(p), []);
+    await leave();
+    const seen = await pats({ preview: true });
+    await seen.open(true);
+    await seen.whisper("morgan", "One");
+    assert.deepEqual(replies(seen), []);
+  });
+});
+
 describe("words the room did not take", () => {
   const LOST = "Your reply to Morgan was not sent. They left the room.";
   const { morgan: _left, ...without } = MEMBERS;
@@ -307,6 +353,7 @@ describe("words the room did not take", () => {
     assert.equal(p.button("Send")!.disabled, true);
     assert.ok(p.picker());
     assert.equal(p.sent.length, 1, "it went out again by itself");
+    assert.deepEqual(p.toasts.map((t) => t.text), ["Morgan whispers: One"], "Chat says it, so no toast does");
     assert.deepEqual(p.held(), { until: "send or clear your message in Chat", chat: true });
     await pointer(p.button("Discard your reply to Morgan")!);
     assert.deepEqual([p.field().value, p.held()], ["", null]);
