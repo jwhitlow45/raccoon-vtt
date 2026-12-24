@@ -202,7 +202,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - A tap on a creature's tracker row, on the party bar or on a companion's row, and "Camera follows the turn", move the map only while the token is covered or off the screen, and keep the zoom.
   - A tap on a token that opens its window beside the map moves the map just enough to keep the token and a square round it in view. Dropping a token never moves the map.
   - On a phone, opening the Token panel with nothing selected brings the tokens that were in view up over it, so there is one to tap.
-  - Closing a panel, or a card that goes, moves nothing, with one exception. A map you have not moved since it was fitted only lends its room to a token's window or bar, or to a phone's Token panel. Once that closes, or Multi-select starts, the whole fitted map is back. Your own pan or zoom ends that, and the map stays where you put it.
+  - Closing a panel, or a card that goes, moves nothing, with one exception. A map you have not moved since it was fitted only lends its room to a token's window or bar, or to a phone's Token panel. Once that closes, or Multi-select starts beside a token's window, the whole fitted map is back. Your own pan or zoom ends that, and the map stays where you put it.
   - A finger or a mouse button on the map comes first. A move the app still has to make waits until you let go, and your own pan or zoom drops it.
 - Full screen gives the room the whole screen, without the browser's bars.
   - Full screen at the end of the top bar turns it on, and Leave full screen, in its place, turns it off. The button is there on a computer, and on a tablet or an Android phone held sideways while the bar has room for it. W does both, for the DM and players.

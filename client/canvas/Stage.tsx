@@ -829,7 +829,7 @@ export function MapStage(props: {
     if (!s || !c || pendingCamRef.current) return;
     const fit = fitNowUnder(c);
     const from = fit && !dropped ? fit.cam : c;
-    const dy = fit && multiRef.current ? 0 : shiftAt((from.y - c.y) / uiScale());
+    const dy = shiftAt((from.y - c.y) / uiScale());
     const next = dy === 0 ? from : barShift(from, dy * uiScale(), s, sceneRef.current.bounds, besideWindowRef.current(s, "drawn"), groundMapOf(shownRef.current));
     if (fit) lend(fit, next);
     else if (next !== c) setLayoutCam(next);
@@ -911,25 +911,30 @@ export function MapStage(props: {
 
   /*
    * A lent map stands fitted again in the frame that what it was lent to
-   * goes, and as Multi-select starts, whose viewer needs to see the other
-   * tokens. A drag hides the token bar and keeps it, and one that ends the
-   * selection some other way leaves the map lent, so no drag or drop gives
-   * anything back. A hand on the map comes first (owedMove.ts).
+   * goes, and as Multi-select starts beside a token window, whose viewer
+   * needs to see the other tokens. An upright phone's strip stays over the
+   * map's foot meanwhile, so there the map holds still (D-261024-22): moved
+   * back, it would put tokens to gather under the strip. A drag hides the
+   * token bar and keeps it, and one that ends the selection some other way
+   * leaves the map lent, so no drag or drop gives anything back. A hand on
+   * the map comes first (owedMove.ts).
    */
-  const barKeeps = actionBar && selecting && selectedId !== null && !multi;
+  const barStands = actionBar && selecting && selectedId !== null;
+  const barKeepsRef = useRef<() => boolean>(() => false);
+  barKeepsRef.current = () => barStands && (!multi || scope.get(barDockSlot).getState().heldMode === "span");
   const keepsLentRef = useRef<() => boolean>(() => false);
-  keepsLentRef.current = () => barKeeps || (tokenSheet && layoutSize(window, uiScale()).width < theme.layout.wideMinWidth);
+  keepsLentRef.current = () => barKeepsRef.current() || (tokenSheet && layoutSize(window, uiScale()).width < theme.layout.wideMinWidth);
   useLayoutEffect(() => {
     if (!lentRef.current || keepsLentRef.current() || owed.owed || dragRef.current) return;
     owe(scene.id, ({ pick }) => {
       const fit = fitNowUnder(pick.camera);
       if (fit && !keepsLentRef.current()) lend(fit, fit.cam);
     });
-  }, [barKeeps, tokenSheet, scene.id, owed, owe, lend]);
+  }, [barStands, multi, tokenSheet, scene.id, owed, owe, lend]);
   /** Has the bar or the Token panel ask for its room again, once the fit under a lent map has changed. */
   const askAgainRef = useRef(() => {});
   askAgainRef.current = () => {
-    if (barKeeps && selectedId !== null) scope.get(barDockSlot).setState({ clearRequest: { tokenId: selectedId } });
+    if (barKeepsRef.current() && selectedId !== null) scope.get(barDockSlot).setState({ clearRequest: { tokenId: selectedId } });
     else gatherAbove();
   };
 

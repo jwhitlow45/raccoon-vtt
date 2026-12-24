@@ -651,6 +651,23 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       assert.ok(at.x > 0 && at.y > 52 && at.y < 840, `in view for the next tap: ${JSON.stringify({ cell, at })}`);
     }
 
+    // On an upright phone the strip stays over the map's foot, so there Multi-select moves nothing.
+    await setUp(dm, PHONE);
+    await fit(dm);
+    const upright = (await readCamera(dm))!;
+    await tap(goblins[1]!);
+    await bar.getByRole("button", { name: "Expand" }).first().click();
+    await dm.waitForTimeout(400);
+    const raised = (await readCamera(dm))!;
+    assert.ok(raised.y < upright.y - 20, `the expanded bar moved the map up: ${JSON.stringify({ upright, raised })}`);
+    await bar.getByRole("button", { name: "Multi-select", exact: true }).first().click();
+    await dm.waitForTimeout(500);
+    assert.deepEqual(await readCamera(dm), raised, "Multi-select under the strip");
+    await dm.keyboard.press("Escape");
+    await dm.keyboard.press("Escape");
+    await dm.waitForTimeout(500);
+    assert.deepEqual(await readCamera(dm), upright, "the whole map again");
+
     // A drag of the token, which hides the window for as long, gives nothing back.
     await setUp(dm, DESK);
     await fit(dm);
