@@ -7,7 +7,9 @@ import type { FogMask } from "./fogTiles.ts";
  * sees the whole scene. A player under fog sees what is revealed and their
  * own tokens, since the whole scene would be mostly black with the part
  * that matters in a corner. Nothing revealed and no tokens falls back to
- * the whole scene. A cell of room is left around the target.
+ * the whole scene. A cell of room is left around the target. A token parked
+ * wholly off the map counts for nothing: with nothing revealed it alone
+ * gave a target of negative width.
  */
 export function fitTarget(input: {
   bounds: { w: number; h: number };
@@ -40,6 +42,7 @@ export function fitTarget(input: {
     maxY /= FOG_SUBCELLS;
   }
   for (const r of input.own) {
+    if (!onMap(r, input.bounds)) continue;
     minX = Math.min(minX, r.x);
     minY = Math.min(minY, r.y);
     maxX = Math.max(maxX, r.x + r.width);
@@ -51,4 +54,9 @@ export function fitTarget(input: {
   const right = Math.min(input.bounds.w, maxX + 1);
   const bottom = Math.min(input.bounds.h, maxY + 1);
   return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Whether any of a token's box, in cells, stands on the map. */
+export function onMap(r: Rect, bounds: { w: number; h: number }): boolean {
+  return r.x < bounds.w && r.x + r.width > 0 && r.y < bounds.h && r.y + r.height > 0;
 }

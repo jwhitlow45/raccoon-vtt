@@ -35,6 +35,16 @@ describe("fit map", () => {
     assert.deepEqual(fitTarget({ bounds, revealed: mask([[0, 0]]), own: [] }), { x: 0, y: 0, width: 2, height: 2 });
   });
 
+  test("a token parked off any edge is left out, alone or beside what is revealed, and one half on the map still counts", () => {
+    const whole = { x: 0, y: 0, width: 20, height: 10 };
+    for (const [x, y] of [[-5, 4], [-1, 4], [20, 4], [25, 4], [5, -1], [5, -7], [5, 10], [5, 14]] as const) {
+      const parked = { x, y, width: 1, height: 1 };
+      assert.deepEqual(fitTarget({ bounds, revealed: mask([]), own: [parked] }), whole, `alone at ${x}, ${y}`);
+      assert.deepEqual(fitTarget({ bounds, revealed: mask([[5, 4], [6, 4]]), own: [parked] }), { x: 4, y: 3, width: 4, height: 3 }, `beside a revealed part, at ${x}, ${y}`);
+    }
+    assert.deepEqual(fitTarget({ bounds, revealed: mask([]), own: [{ x: -1, y: 4, width: 2, height: 2 }] }), { x: 0, y: 3, width: 2, height: 4 });
+  });
+
   test("fits inside what the top bar and toolbar leave clear", () => {
     const cam = fitRect({ width: 400, height: 800 }, viewBox(TOP_DOWN, { x: 0, y: 0, width: 10, height: 10 }), 0, { top: 52, bottom: 60, left: 0, right: 0 });
     assert.equal(cam.scale, 40);
