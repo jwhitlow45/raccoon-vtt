@@ -1,0 +1,456 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, afterEach, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import type { RoomState } from "#shared/model.ts";
+import { ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+
+/**
+ * The second half of a double tap presses nothing in what its first half
+ * opened, closed or brought up (client/lib/doubleTap.ts, D-261223-292 to
+ * D-261223-303). Each step taps twice in one place and first says what stood
+ * under the second tap, since a step where nothing stands there shows
+ * nothing.
+ *
+ * - DO1: End turn on a player's phone leaves the Initiative panel shut,
+ *   though the turn band lies where the button was.
+ * - DO2: Duplicate in a token's opened bar makes one copy and changes no size.
+ * - DO3: Remove in a saved encounter removes one monster and saves nothing.
+ * - DO4: Finish the Long Rest takes one rest and opens no companion form.
+ * - DO5: a death save pip stays set, and two pips one after another both count.
+ * - DO6: Cancel in a changed Set the date and time stops at "Discard
+ *   changes?", and never presses Set.
+ * - DO7: Done in the Monster filters presses nothing in the encounter behind.
+ * - DO8: the cross of a sheet over the map picks no creature behind it, and
+ *   no backdrop's second tap does.
+ * - DO9: a row of the Menu opens its page and presses nothing on it.
+ * - DO10: at a computer, Enter twice on what opens a dialog leaves the
+ *   dialog's form unsent.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
+ * variables are the smoke run's (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 93;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-double-tap-over-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const TALL = { width: 390, height: 844 };
+const SMALL = { width: 320, height: 568 };
+/** From one tap of a double tap to the next. */
+const TAPS_APART_S = 0.25;
+/** Past the half second in which a second press may be a double tap's other half (client/lib/pressAgain.ts). */
+const SETTLED_MS = 700;
+
+const SPEEDS = { walk: 30 };
+const actor = (max: number) => ({ hp: { cur: max, max, temp: 0 }, life: "alive", ac: 12, speeds: SPEEDS, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" }) as const;
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let anaContext: BrowserContext;
+let dm: Page;
+let ana: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const watch = new ConsoleWatch("dm");
+const anaWatch = new ConsoleWatch("ana");
+const deskWatch = new ConsoleWatch("dm at a computer");
+
+const run = { roomId: "", roomName: `E2E double tap over ${new Date().toISOString().slice(0, 19)}`, password: "", scene: "", ana: "", thorn: uuidv7(), thornToken: uuidv7(), goblin: uuidv7() };
+
+const state = (): RoomState => dmSocket.state as RoomState;
+const thorn = () => state().characters[run.thorn]!;
+
+/** What stands at a place on the screen: its control's words, and the dialog around it or the map under it. */
+function standsAt(page: Page, at: Spot): Promise<string> {
+  return page.evaluate<string>(`(() => {
+    const el = document.elementFromPoint(${at.x}, ${at.y});
+    const control = el?.closest("button, a, label, input, select, [role='tab'], [role^='menuitem']");
+    const place = el?.closest("dialog, [popover]");
+    const words = control ? (control.getAttribute("aria-label") ?? control.textContent ?? "").trim() : "";
+    return words + " @ " + (place ? (place.getAttribute("aria-label") ?? "a popover") : el?.closest(".konvajs-content") ? "the map" : "the page");
+  })()`);
+}
+
+type Spot = { x: number; y: number };
+
+const sessions = new Map<Page, CDPSession>();
+
+async function sessionOf(page: Page): Promise<CDPSession> {
+  let cdp = sessions.get(page);
+  if (!cdp) sessions.set(page, (cdp = await page.context().newCDPSession(page)));
+  return cdp;
+}
+
+/** Touches the screen as a finger does, each touch with a time of its own, so a slow machine's double tap is still a double tap. */
+async function touch(page: Page, at: Spot, seconds: number): Promise<void> {
+  const cdp = await sessionOf(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 1 }], timestamp: seconds });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: seconds + 0.05 });
+}
+
+/** Notes the clicks that reach the page from here on, by the words of what they press. */
+async function hearClicks(page: Page): Promise<void> {
+  await page.evaluate(`(() => {
+    if (window.e2eClicks === undefined) {
+      document.addEventListener("click", (e) => {
+        const control = e.target.closest("button, a, label, input, select, [role='tab'], [role^='menuitem']");
+        window.e2eClicks.push(control ? (control.getAttribute("aria-label") ?? control.textContent ?? "").trim() : "nothing");
+      }, true);
+    }
+    window.e2eClicks = [];
+  })()`);
+}
+
+/**
+ * Taps a spot twice, a quarter second apart by the taps' own times. The
+ * second goes out once `under` stands there, since the server's answer may
+ * take a slow machine longer. Gives what the page heard pressed, in order.
+ */
+async function tapSpotTwice(page: Page, at: Spot, under: RegExp): Promise<string[]> {
+  await page.waitForTimeout(SETTLED_MS);
+  await hearClicks(page);
+  const first = Date.now() / 1000;
+  await touch(page, at, first);
+  let stands = "";
+  for (const until = Date.now() + 5_000; Date.now() < until; await page.waitForTimeout(20)) {
+    stands = await standsAt(page, at);
+    if (under.test(stands)) break;
+  }
+  assert.match(stands, under, "what must lie under the second tap, else this step shows nothing");
+  await touch(page, at, first + TAPS_APART_S);
+  // Long enough for a wrong second press to reach the room and come back.
+  await page.waitForTimeout(800);
+  const heard = await page.evaluate<string[]>("window.e2eClicks");
+  if (process.env.E2E_DEBUG === "1") console.log("DBG", stands, "| heard", JSON.stringify(heard));
+  return heard;
+}
+
+/** Presses Enter with a time of its own, as `touch` does. */
+async function enter(page: Page, seconds: number): Promise<void> {
+  const cdp = await sessionOf(page);
+  const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...key, text: "\r", timestamp: seconds });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key, timestamp: seconds + 0.05 });
+}
+
+/** The middle of a control on the screen, scrolled into view. */
+async function middleOf(control: Locator): Promise<Spot> {
+  await control.scrollIntoViewIfNeeded();
+  const box = await control.boundingBox();
+  assert.ok(box, "the control is on screen");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+const tapTwice = async (page: Page, control: Locator, under: RegExp) => tapSpotTwice(page, await middleOf(control), under);
+
+/** One tap well after the last, which no guard takes for a double tap's other half. */
+async function tap(control: Locator): Promise<void> {
+  await control.page().waitForTimeout(SETTLED_MS);
+  await control.tap();
+}
+
+/** A page of the room at one size of window and interface, opened afresh. */
+async function at(page: Page, size: { width: number; height: number }, scale: number): Promise<void> {
+  await page.setViewportSize(size);
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await openPage(page, `${server.origin}/r/${run.roomId}`);
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+  await page.locator(".konvajs-content").first().waitFor();
+}
+
+/** A panel's sheet, from the toolbar's Panels. */
+async function openSheet(page: Page, title: string): Promise<Locator> {
+  await tap(page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }));
+  await tap(page.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}`) }));
+  const sheet = page.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
+  await sheet.waitFor();
+  return sheet;
+}
+
+/** Thorn's page in Ana's Characters. */
+async function openThorn(): Promise<Locator> {
+  const sheet = await openSheet(ana, "Characters");
+  const rest = sheet.getByText("Long Rest", { exact: true }).first();
+  await ana.waitForTimeout(SETTLED_MS);
+  if (!(await rest.isVisible())) await tap(sheet.getByRole("button", { name: /^Thorn/ }).first());
+  return sheet;
+}
+
+async function openSetTime(): Promise<Locator> {
+  const sheet = await openSheet(dm, "Time");
+  await tap(sheet.getByRole("button", { name: "Set the date and time…", exact: true }));
+  const dialog = dm.getByRole("dialog", { name: "Set the date and time", exact: true });
+  await dialog.waitFor();
+  return dialog;
+}
+
+/** Puts the goblin on the map under a spot of the screen, sixteen squares large, since the map may shift a little as what covers it goes. */
+async function goblinUnder(spot: Spot): Promise<void> {
+  await ops.send({ t: "token.update", tokenId: run.goblin, patch: { size: "gargantuan" } });
+  const [zero, one] = [await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 }), await pagePoint(dm, { w: 0, h: 0 }, { x: 1, y: 1 })];
+  const cell = (v: number, from: number, to: number) => Math.max(0, Math.round((v - from) / (to - from)) - 2);
+  await ops.send({ t: "token.move", tokenId: run.goblin, x: cell(spot.x, zero.x, one.x), y: cell(spot.y, zero.y, one.y), elevation: 0 });
+  await waitFor("the goblin there", () => (state().tokens[run.goblin]?.size === "gargantuan" && state().tokens[run.goblin]?.y === cell(spot.y, zero.y, one.y) ? true : null));
+}
+
+describe("double tap: nothing that came up under the first tap is pressed by the second", { timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    const phone = { viewport: TALL, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    dmContext = await browser.newContext(phone);
+    anaContext = await browser.newContext(phone);
+    dm = await dmContext.newPage();
+    watch.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  afterEach(async () => {
+    if (process.env.E2E_DEBUG !== "1") return;
+    await shots.take(dm, "debug-dm");
+    if (ana) await shots.take(ana, "debug-ana");
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      console.error("[dm] errors", watch.errors, "warnings", watch.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    ops?.close();
+    if (run.roomId && dmContext) {
+      try {
+        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("do-0. a room with Ana on her phone, her Thorn and a goblin", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
+    await dm.getByRole("button", { name: "Create room" }).tap();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const link = (await dm.locator("code").first().textContent()) ?? "";
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+    assert.ok(match, "the DM link names the room");
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).tap();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    run.scene = state().meta.playerSceneId!;
+    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const joined = await anaContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await anaContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Ana", color: "#30a46c" } });
+    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    run.ana = ((await done.json()) as { member: { id: string } }).member.id;
+
+    await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.ana], party: true, actor: { ...actor(30), effects: [] } } });
+    const shown = { sceneId: run.scene, size: "medium", visibility: "all" } as const;
+    await ops.send({ t: "token.create", token: { id: run.thornToken, kind: "pc", name: "Thorn", disposition: "ally", actor: { ref: run.thorn }, x: 3, y: 3, ...shown } });
+    await ops.send({ t: "token.create", token: { id: run.goblin, kind: "monster", name: "Goblin", disposition: "hostile", actor: { inline: { ...actor(7), effects: [] } }, x: 6, y: 6, ...shown } });
+    ana = await anaContext.newPage();
+    anaWatch.attach(ana);
+    await openPage(ana, `${server.origin}/r/${run.roomId}`);
+    await at(ana, TALL, 1);
+  });
+
+  test("do-1. two taps on End turn end the turn and leave the Initiative panel shut", async () => {
+    const [first, second] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "encounter.start", entries: [{ id: first, tokenId: run.thornToken, value: 20 }, { id: second, tokenId: run.goblin, value: 5 }] });
+    await ops.send({ t: "encounter.next" });
+    const end = ana.locator("header[data-rvtt-topbar]").getByRole("button", { name: "End turn", exact: true });
+    await end.waitFor();
+    // The turn band, which opens the panel, fills the row that the button stood in.
+    await tapTwice(ana, end, /^Initiative, round/);
+    assert.equal(state().encounter?.activeEntryId, second, "the turn is over");
+    assert.equal(await ana.locator('dialog[aria-label="Initiative"]').count(), 0, "and no panel is over the map");
+  });
+
+  test("do-2. two taps on Duplicate make one copy of the goblin's size", async () => {
+    // Low enough for the bar to scroll by a row: the copy's comes up at its top, under a finger that was at its foot.
+    await at(dm, { width: 390, height: 800 }, 1);
+    const sheet = await openSheet(dm, "Outliner");
+    await tap(sheet.getByRole("treeitem", { name: /^Goblin/ }).first());
+    const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
+    await expandBar(bar);
+    const duplicate = bar.getByRole("button", { name: "Duplicate", exact: true });
+    const scrolled = await bar.locator("[data-bar-scroll]").evaluate((el) => {
+      const box = el as unknown as { scrollTop: number; scrollHeight: number };
+      box.scrollTop = box.scrollHeight;
+      return box.scrollTop;
+    });
+    assert.ok(scrolled > 30, `the bar scrolls by a row: ${scrolled} px`);
+    const goblins = () => Object.values(state().tokens).filter((t) => t.name.startsWith("Goblin"));
+    await tapTwice(dm, duplicate, /^(?!Duplicate)\S/);
+    assert.equal(goblins().length, 2, "one copy");
+    assert.deepEqual(goblins().map((t) => t.size), ["medium", "medium"], "and none changed its size");
+    for (const t of goblins()) if (t.id !== run.goblin) await ops.send({ t: "token.delete", tokenId: t.id });
+    await ops.send({ t: "encounter.end" });
+  });
+
+  test("do-3. two taps on the first monster's Remove take one out of the encounter and save nothing", async () => {
+    const encounter = uuidv7();
+    await ops.send({ t: "savedEncounter.create", encounter: { id: encounter, name: "Crypt", monsters: [{ srdId: "goblin-boss", count: 1 }, { srdId: "goblin-warrior", count: 1 }] } });
+    await at(dm, TALL, 1);
+    const sheet = await openSheet(dm, "Encounters");
+    await tap(sheet.getByText("Crypt", { exact: true }).first());
+    const remove = sheet.getByRole("button", { name: /^Remove / });
+    // An unsaved change draws Save changes, and with the sheet scrolled a little the browser holds the rows under the removed one still by scrolling back. Save changes comes down under the top of Remove.
+    await tap(sheet.getByRole("button", { name: "How many Goblin Warrior plus 1", exact: true }));
+    await remove.first().evaluate((el) => {
+      const scroller = (el as unknown as { closest(s: string): { scrollTop: number } | null }).closest("[data-pane-body]");
+      if (scroller) scroller.scrollTop = 100;
+    });
+    const box = await remove.first().boundingBox();
+    assert.ok(box, "Remove is on screen");
+    assert.deepEqual(await tapSpotTwice(dm, { x: box.x + box.width / 2, y: box.y + 6 }, /^Save changes/), ["Remove Goblin Boss"]);
+    assert.equal(await remove.count(), 1, "one line is left");
+    assert.equal(state().savedEncounters?.[encounter]?.monsters.length, 2, "and the saved encounter is as it was");
+    assert.ok(await sheet.getByRole("button", { name: "Save changes", exact: true }).isEnabled(), "Save changes still waits for a press of its own");
+  });
+
+  test("do-4. two taps on Finish the Long Rest take one rest and open nothing", async () => {
+    await at(ana, TALL, 1);
+    const sheet = await openThorn();
+    await tap(sheet.getByText("Long Rest", { exact: true }).first());
+    await tapTwice(ana, sheet.getByRole("button", { name: "Finish the Long Rest", exact: true }), /^Add a companion/);
+    assert.equal(await sheet.getByText("Add a companion for Thorn", { exact: true }).count(), 0, "no form opened");
+  });
+
+  test("do-5. two taps on a death save pip leave it set, and two pips one after another both count", async () => {
+    await ops.send({ t: "actor.life", target: { characterId: run.thorn }, life: "dying" });
+    await waitFor("Thorn dying", () => (thorn().actor.life === "dying" ? true : null));
+    await at(ana, TALL, 1);
+    const sheet = await openThorn();
+    const pips = sheet.getByRole("button", { name: /^Successes: set to/ });
+    await tapTwice(ana, pips.first(), /^Successes: set to 0/);
+    assert.equal(thorn().actor.deathSaves?.ok, 1, "one success stays");
+    const [second, third] = [await middleOf(pips.nth(1)), await middleOf(pips.nth(2))];
+    const from = Date.now() / 1000;
+    await touch(ana, second, from);
+    await waitFor("the second to be drawn", async () => (/set to 1/.test((await pips.nth(1).getAttribute("aria-label")) ?? "") ? true : null));
+    await touch(ana, third, from + TAPS_APART_S);
+    await waitFor("both to count", () => (thorn().actor.life === "stable" || thorn().actor.deathSaves?.ok === 3 ? true : null), 3_000);
+    await ops.send({ t: "actor.life", target: { characterId: run.thorn }, life: "alive" });
+  });
+
+  test("do-6. two taps on Cancel in a changed Set the date and time stop at its question", async () => {
+    await ops.send({ t: "clock.start", id: uuidv7(), at: 8 * 3600, shown: true, calendar: { kind: "days" } });
+    for (const [size, scale] of [[SMALL, 1.3], [TALL, 1]] as const) {
+      await at(dm, size, scale);
+      const dialog = await openSetTime();
+      await dialog.getByLabel("Day", { exact: true }).fill("9");
+      // The question takes a line of its own, and Set comes to stand where Cancel did.
+      assert.deepEqual(await tapTwice(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Set /), ["Cancel"], `${size.width} px`);
+      assert.ok(await dialog.isVisible(), `${size.width} px: the second tap threw the change away`);
+      // A tap of its own answers the question.
+      await tap(dialog.getByRole("button", { name: /^Discard changes/ }).first());
+      await dialog.waitFor({ state: "detached" });
+    }
+  });
+
+  test("do-7. two taps on Done in the Monster filters press nothing in the encounter behind", async () => {
+    for (const [size, scale] of [[SMALL, 1.3], [TALL, 1]] as const) {
+      await at(dm, size, scale);
+      const sheet = await openSheet(dm, "Encounters");
+      const open = sheet.getByRole("button", { name: /^Filters/ });
+      await dm.waitForTimeout(SETTLED_MS);
+      if (!(await open.isVisible())) await tap(sheet.getByText("Crypt", { exact: true }).first());
+      await tap(open);
+      const filters = dm.getByRole("dialog", { name: "Monster filters" });
+      await filters.waitFor();
+      const box = await filters.getByRole("button", { name: "Done", exact: true }).boundingBox();
+      assert.ok(box, "Done is on screen");
+      await tap(filters.getByRole("button", { name: "Done", exact: true }));
+      await filters.waitFor({ state: "detached" });
+      const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((part) => ({ x: box.x + box.width * part, y: box.y + box.height / 2 }));
+      const stands = await Promise.all(spots.map((spot) => standsAt(dm, spot)));
+      const over = stands.findIndex((words) => /^\S.* @/.test(words));
+      assert.notEqual(over, -1, `no control stands behind Done: ${stands.join(", ")}`);
+      await tap(open);
+      await filters.waitFor();
+      assert.deepEqual(await tapSpotTwice(dm, spots[over]!, /^(?!Done)\S.* @/), ["Done"], `${size.width} px`);
+    }
+  });
+
+  test("do-8. two taps on the cross of a sheet over the map, or on a dialog's backdrop, pick no creature there", async () => {
+    await at(dm, TALL, 1);
+    const picked = () => dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true }).count();
+    const sheet = await openSheet(dm, "Dice");
+    const cross = sheet.getByRole("button", { name: "Close Dice" });
+    const over = await middleOf(cross);
+    await goblinUnder(over);
+    await tapTwice(dm, cross, / @ the map$/);
+    assert.equal(await picked(), 0, "the goblin under the cross was picked");
+    // A tap of its own picks it, so the step had something to pick.
+    await dm.waitForTimeout(SETTLED_MS);
+    await touch(dm, over, Date.now() / 1000);
+    await waitFor("the goblin to be picked", async () => ((await picked()) === 1 ? true : null), 5_000);
+
+    const dialog = await openSetTime();
+    const backdrop = { x: 195, y: 180 };
+    assert.match(await standsAt(dm, backdrop), /^ @ Set the date and time$/, "the dialog's backdrop lies there");
+    assert.deepEqual(await tapSpotTwice(dm, backdrop, / @ the map$/), ["nothing"], "the map heard the second tap");
+    await dialog.waitFor({ state: "detached" });
+  });
+
+  test("do-9. two taps on a row of the Menu open its page, and two on Back go back one page", async () => {
+    await at(dm, SMALL, 1.3);
+    const sheet = await openSheet(dm, "Menu");
+    const rows = sheet.getByRole("navigation", { name: "Room menu" });
+    const row = rows.getByRole("button", { name: /^This device/ });
+    assert.equal((await tapTwice(dm, row, /^Features/)).length, 1, "the second tap opened Features, the first row on This device");
+    await sheet.getByRole("heading", { name: "This device", exact: true }).first().waitFor();
+    await tapTwice(dm, sheet.getByRole("button", { name: /^Back/ }).first(), /^All panels/);
+    assert.ok(await rows.isVisible(), "Back goes to the Menu and no further");
+  });
+
+  test("do-10. at a computer, Enter twice on what opens a dialog sends nothing in it", async () => {
+    const desk = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() })).newPage();
+    deskWatch.attach(desk);
+    await openPage(desk, `${server.origin}/r/${run.roomId}`);
+    await at(desk, { width: 1440, height: 900 }, 1);
+    await openSideTab(desk, "Time");
+    const button = desk.getByRole("tabpanel", { name: "Time" }).getByRole("button", { name: "Set the date and time…", exact: true });
+    await button.focus();
+    await desk.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await enter(desk, first);
+    const dialog = desk.getByRole("dialog", { name: "Set the date and time", exact: true });
+    const day = dialog.getByLabel("Day", { exact: true });
+    await waitFor("the focus in its first field", async () => ((await day.evaluate((el) => el.matches(":focus"))) ? true : null));
+    await enter(desk, first + TAPS_APART_S);
+    await desk.waitForTimeout(800);
+    assert.ok(await dialog.isVisible(), "the second Enter sent the form");
+    // One of its own sends it.
+    await enter(desk, Date.now() / 1000);
+    await dialog.waitFor({ state: "detached" });
+  });
+
+  test("do-99. nothing was logged to the console", () => {
+    assert.deepEqual([anaWatch.errors, anaWatch.warnings], [[], []]);
+    assert.deepEqual([watch.errors, watch.warnings], [[], []]);
+    assert.deepEqual([deskWatch.errors, deskWatch.warnings], [[], []]);
+  });
+});
