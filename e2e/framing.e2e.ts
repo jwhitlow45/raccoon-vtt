@@ -144,6 +144,14 @@ async function fight(ids: readonly string[]): Promise<void> {
 }
 const nextTurn = () => ops.send({ t: "encounter.next" });
 
+/** Presses Follow me on a DM's page, whose view is then the one the players are sent. */
+async function followFrom(page: Page, on: boolean): Promise<void> {
+  await openPanel(page, "DM");
+  await page.locator('section[aria-label="DM"]').getByRole("switch", { name: /^Follow me/ }).click();
+  await waitFor(`Follow me ${on ? "on" : "off"}`, () => dmSocket.state?.meta.view.follow === on || null);
+  await closeSheet(page, "DM");
+}
+
 async function turnFollow(on: boolean): Promise<void> {
   await dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
 }
@@ -443,7 +451,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await setUp(dm, PHONE);
     await setUp(player, { width: 1180, height: 820, scale: 1 });
     await zoomTo(dm, 40);
-    await ops.send({ t: "view.follow", follow: true });
+    await followFrom(dm, true);
     await player.waitForTimeout(700);
     near((await readCamera(player))!.scale, (await readCamera(dm))!.scale, 0.5, "following");
     // Pat looks elsewhere.
@@ -902,7 +910,69 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
-  test("22. nothing went wrong in the browsers", async () => {
+  test("22. a DM's page that reloads or opens moves nobody, a player who joins after it still starts where the others are, and of two DM's pages the one that turns Follow me on sends its view", async () => {
+    await setUp(dm, PHONE);
+    await setUp(player, { width: 1180, height: 820, scale: 1 });
+    await zoomTo(dm, 60);
+    const looksElsewhere = async () => {
+      await player.mouse.move(500, 400);
+      await player.mouse.wheel(0, 300);
+      await player.waitForTimeout(300);
+    };
+    const others: { close(): Promise<void> }[] = [];
+    try {
+      await followFrom(dm, true);
+      await player.waitForTimeout(700);
+      const { scale } = (await readCamera(dm))!;
+      near((await readCamera(player))!.scale, scale, 0.5, "following");
+      await looksElsewhere();
+      await holds(player, "the DM's page reloads", async () => {
+        await dm.reload();
+        await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+        await dm.waitForTimeout(1000);
+      });
+      assert.ok(Math.abs((await readCamera(dm))!.scale - scale) > 10, "the reload came back to a fit, which would show if it were sent");
+
+      const joins = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+      others.push(joins);
+      await joins.addCookies(await player.context().cookies());
+      const joiner = await joins.newPage();
+      await joiner.goto(`${server.origin}/r/${run.roomId}`);
+      await joiner.getByRole("status", { name: "Connected" }).first().waitFor();
+      await joiner.waitForTimeout(800);
+      near((await readCamera(joiner))!.scale, scale, 0.5, "where the DM last took the others");
+
+      const opens = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+      others.push(opens);
+      await opens.addCookies(await dm.context().cookies());
+      const second = await opens.newPage();
+      await holds(player, "another page of the DM's opens", async () => {
+        await second.goto(`${server.origin}/r/${run.roomId}`);
+        await second.getByRole("status", { name: "Connected" }).first().waitFor();
+        await second.waitForTimeout(1000);
+      });
+      await zoomTo(dm, 60);
+      await zoomTo(second, 25);
+      // Each page turns it on in turn, the other's map standing elsewhere.
+      await followFrom(dm, false);
+      await looksElsewhere();
+      await followFrom(dm, true);
+      await player.waitForTimeout(700);
+      near((await readCamera(player))!.scale, (await readCamera(dm))!.scale, 0.5, "the view of the page that was pressed");
+      await followFrom(dm, false);
+      await looksElsewhere();
+      await openSideTab(second, "DM");
+      await second.getByRole("tabpanel").getByRole("switch", { name: /^Follow me/ }).click();
+      await waitFor("Follow me on", () => dmSocket.state?.meta.view.follow || null);
+      await player.waitForTimeout(700);
+      near((await readCamera(player))!.scale, (await readCamera(second))!.scale, 0.5, "and of the other one, pressed there");
+    } finally {
+      for (const c of others) await c.close();
+      await ops.send({ t: "view.follow", follow: false });
+    }
+  });
+
+  test("23. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });

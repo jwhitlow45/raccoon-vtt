@@ -1,8 +1,11 @@
+import type { RoomState } from "#shared/model.ts";
 import type { EphEvent } from "#shared/protocol.ts";
+import { playersSee } from "#shared/rules/floors.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { sameCamera, type Camera, type Insets } from "../../lib/camera.ts";
 import { groundAtMiddle, type Live, type View } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
+import type { RoomView } from "../../state/types.ts";
 
 /**
  * Where the DM is looking, for "Follow me" and "Bring everyone here"
@@ -20,7 +23,7 @@ import { fitSlot } from "../../canvas/fitSlot.ts";
 
 export type Focus = { sceneId: string; x: number; y: number; zoom: number };
 
-const focusSlot = scopeSlot(() => ({ current: null as Shown | null, still: null as Still | null, listeners: new Set<() => void>() }));
+const focusSlot = scopeSlot(() => ({ current: null as Shown | null, last: null as string | null, still: null as Still | null, listeners: new Set<() => void>() }));
 
 /** What the canvas shows: its camera, size and view, on a scene or floor. */
 export type Shown = { sceneId: string; live: Live };
@@ -28,6 +31,7 @@ export type Shown = { sceneId: string; live: Live };
 export function publishFocus(scope: RoomScope, next: Shown | null): void {
   const f = scope.get(focusSlot);
   f.current = next;
+  if (next) f.last = next.sceneId;
   for (const listener of f.listeners) listener();
 }
 
@@ -67,8 +71,9 @@ export type Sent = { sceneId: string; camera: Camera; view: View };
  * panned away, so it takes a change on this screen: the camera, the view,
  * the scene or the floor. A panel that opens over the map is none, nor is a
  * render, nor anyone who arrives or leaves. `sent` is null while the next
- * event is owed whatever the camera, as Follow me goes on. A move the
- * layout alone made is taken into `sent` first (sentAfterLayout).
+ * event is owed whatever the camera (turnedOnHere). A move the layout alone
+ * made is taken into `sent` first (sentAfterLayout), and so is what a page
+ * opens on (sentAsOpened).
  *
  * `on` is Follow me in the confirmed state as well as the DM's own view: a
  * frame sent on the DM's guess can reach the room before the change it
@@ -80,6 +85,44 @@ export function followSends(a: { on: boolean; open: boolean; now: Sent; sent: Se
   const { now, sent } = a;
   if (sent === null || sent.sceneId !== now.sceneId || !sameView(sent.view, now.view)) return true;
   return !sameCamera(sent.camera, now.camera);
+}
+
+/**
+ * What counts as sent as a canvas opens, which is before it publishes. A
+ * page's first shows a view no hand chose: a second device's, or the fit a
+ * reload or an update comes back to. So does one that opens again on the
+ * scene or floor it was on. The players stay where they are. One that opens
+ * on another is the DM going there, and owes the players its view (null).
+ */
+export function sentAsOpened(scope: RoomScope, now: Sent): Sent | null {
+  const { last } = scope.get(focusSlot);
+  return last === null || last === now.sceneId ? now : null;
+}
+
+/** How far Follow me reaches from a floor in one copy of the room: 0 while it is off, 1 while players do not see that floor, and 2 once they do. */
+export function followReach(room: RoomView["confirmed"] | RoomView["view"], sceneId: string): 0 | 1 | 2 {
+  if (room?.meta.view.follow !== true) return 0;
+  return playersSee(room as RoomState, sceneId) ? 2 : 1;
+}
+
+type Held = Pick<RoomView, "view" | "confirmed"> & { pending?: readonly { op: { t: string } }[] };
+
+/**
+ * Whether the room has just taken a change this page asked for that turned
+ * Follow me on, or brought the players to the floor it shows. Its view is
+ * owed then, though its map never moved. One another page asked for owes
+ * nothing here: each DM's page would send a view of its own, and the
+ * players would land on whichever came last.
+ *
+ * A page's own change stands in its view before the room takes it. An undo
+ * does not, since only the server knows what it brings back, so the one
+ * that was waiting for its answer counts.
+ */
+export function turnedOnHere(was: Held, now: Held, sceneId: string): boolean {
+  const reach = followReach(now.confirmed ?? now.view, sceneId);
+  if (reach <= followReach(was.confirmed ?? was.view, sceneId)) return false;
+  if (followReach(was.view, sceneId) >= reach) return true;
+  return was.pending?.some((p) => (p.op.t === "undo" || p.op.t === "redo") && !now.pending?.includes(p)) === true;
 }
 
 const sameView = (a: View, b: View) => a.kind === b.kind && (a.kind === "topDown" || (b.kind === "isometric" && a.turn === b.turn));

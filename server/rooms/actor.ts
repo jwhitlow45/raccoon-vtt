@@ -2006,11 +2006,25 @@ export class RoomActor {
    * were sent it too, so an arrival learns nothing they did not, and a DM
    * who looks at a closed floor does not replace the one they were sent. It
    * is kept by its sender's client and not its socket, so a page that
-   * reconnects still stands behind it.
+   * reconnects still stands behind it, as one that reloads does (#behind).
    */
   #keepFocus(conn: Connection, state: RoomState, sceneId: string, e: FocusEvent): void {
     if (conn.role !== "dm" || conn.key === null) return;
     if (state.meta.view.follow && playersSee(state, sceneId)) this.#lastFocus = { key: conn.key, sceneId, e };
+  }
+
+  /**
+   * The open page that stands behind a kept focus: the one that sent it,
+   * or, once that has gone, another DM's page of the same browser, as it is
+   * after a reload. A page that opens sends no focus until its DM moves the
+   * map (client/features/dm/camera.ts sentAsOpened), so an arrival would
+   * start elsewhere than the players who still stand at this one.
+   */
+  #behind(key: ClientKey): Connection | null {
+    const sender = this.#clients.get(key);
+    if (sender && !sender.closed) return sender;
+    const session = sessionOfKey(key);
+    return [...this.#clients.values()].find((c) => !c.closed && c.role === "dm" && c.sessionId === session) ?? null;
   }
 
   /**
@@ -2037,8 +2051,8 @@ export class RoomActor {
     this.#arrived.add(conn);
     const focus = this.#lastFocus;
     if (focus === null || conn.display || conn.previewBy !== null) return;
-    const sender = this.#clients.get(focus.key);
-    if (sender === undefined || sender.closed) return;
+    const sender = this.#behind(focus.key);
+    if (sender === null) return;
     routeEphemeral(this.#committed.state, sender, focus.sceneId, focus.e, [conn]);
   }
 

@@ -307,15 +307,19 @@ describe("whose focus it is", () => {
     assert.deepEqual(xs(await r.arrive(r.bree)), [7]);
   });
 
-  test("a DM's page that reconnects stands behind its focus again, and a reloaded one, a client of its own, does not", async (t) => {
+  test("a DM's page that reconnects stands behind its focus again, and so does the same browser's page reloaded, a client of its own, but no other browser's", async (t) => {
     const r = await table(t);
     const session = uuidv7();
     const page = await r.arrive(r.dm, { session, clientId: "page" });
     r.look(page, "ground", 5);
     r.close(page);
     assert.deepEqual(xs(await r.arrive(r.bree)), [], "while it is away");
-    await r.arrive(r.dm, { session, clientId: "reloaded" });
-    assert.deepEqual(xs(await r.arrive(r.bree)), [], "the same browser, reloaded");
+    await r.arrive(r.dm, { clientId: "page" });
+    assert.deepEqual(xs(await r.arrive(r.bree)), [], "another browser of the same DM");
+    const reloaded = await r.arrive(r.dm, { session, clientId: "reloaded" });
+    assert.deepEqual(xs(await r.arrive(r.bree)), [5], "the same browser, reloaded");
+    reloaded.conn.role = "player";
+    assert.deepEqual(xs(await r.arrive(r.bree)), [], "a browser that is a player's now");
     await r.arrive(r.dm, { session, clientId: "page" });
     assert.deepEqual(xs(await r.arrive(r.bree)), [5], "the page itself");
   });

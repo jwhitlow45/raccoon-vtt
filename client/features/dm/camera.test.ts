@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ephEventSchema } from "#shared/protocol.ts";
+import { scene } from "#shared/testutil.ts";
 import { cameraForView } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import { RoomScope } from "../../state/scope.ts";
-import { currentFocus, focusEvent, focusFromStage, focusScene, followSends, leaveFollowersBe, publishFocus, sentAfterLayout, takeStill, type Sent } from "./camera.ts";
+import { currentFocus, focusEvent, focusFromStage, focusScene, followReach, followSends, leaveFollowersBe, publishFocus, sentAfterLayout, sentAsOpened, takeStill, turnedOnHere, type Sent } from "./camera.ts";
 
 describe("follow the DM's camera", () => {
   test("a player's canvas of the same size lands exactly on the DM's camera", () => {
@@ -101,5 +102,66 @@ describe("Follow me sends as this screen moves, and at nothing else", () => {
     leaveFollowersBe(scope, still.from, still.to);
     assert.deepEqual(takeStill(scope), still);
     assert.equal(takeStill(scope), null);
+  });
+});
+
+describe("a page owes the players its view only for what its own DM did", () => {
+  const now: Sent = { sceneId: "s1", camera: { x: 10, y: 20, scale: 40 }, view: TOP_DOWN };
+  const live = { camera: now.camera, viewport: { width: 1200, height: 800 }, view: TOP_DOWN };
+
+  test("a page that opens or reloads owes nothing, nor does a map that comes back on its scene, and one that opens another scene does", () => {
+    const scope = new RoomScope();
+    assert.equal(sentAsOpened(scope, now), now, "a page's first");
+    assert.equal(followSends({ on: true, open: true, now, sent: sentAsOpened(scope, now) }), false);
+    publishFocus(scope, { sceneId: "s1", live });
+    publishFocus(scope, null);
+    assert.equal(sentAsOpened(scope, now), now, "the same scene again, as after a lost connection");
+    const other = { ...now, sceneId: "s2" };
+    assert.equal(sentAsOpened(scope, other), null, "another scene");
+    assert.equal(followSends({ on: true, open: true, now: other, sent: null }), true);
+  });
+
+  /** A copy of the room: Follow me, the blackout, and where the players are. */
+  const room = (follow: boolean, over: { blackout?: boolean; players?: string } = {}) =>
+    ({ meta: { playerSceneId: over.players ?? "s1", view: { follow, blackout: over.blackout === true } }, scenes: { s1: scene("s1"), s2: scene("s2") } }) as never;
+
+  test("how far Follow me reaches from a floor", () => {
+    assert.equal(followReach(null, "s1"), 0);
+    assert.equal(followReach(room(false), "s1"), 0);
+    assert.equal(followReach(room(true), "s1"), 2);
+    assert.equal(followReach(room(true), "s2"), 1, "the players are elsewhere");
+    assert.equal(followReach(room(true, { blackout: true }), "s1"), 1);
+  });
+
+  const OFF = room(false);
+  const ON = room(true);
+  const undo = { op: { t: "undo" } };
+  const move = { op: { t: "token.move" } };
+
+  test("the page whose DM turned Follow me on owes its view once the room has taken it", () => {
+    const pressed = { confirmed: OFF, view: ON, pending: [{ op: { t: "view.follow" } }] };
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [] }, pressed, "s1"), false, "not on its own word");
+    assert.equal(turnedOnHere(pressed, { confirmed: ON, view: ON, pending: [] }, "s1"), true);
+    assert.equal(turnedOnHere({ confirmed: ON, view: ON, pending: [] }, { confirmed: ON, view: ON, pending: [] }, "s1"), false, "once");
+  });
+
+  test("another DM's page, or the same DM's other one, owes nothing", () => {
+    const heard = { confirmed: ON, view: ON, pending: [] };
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [] }, heard, "s1"), false);
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [move] }, heard, "s1"), false, "whatever else it waits for");
+  });
+
+  test("so it goes for the players coming to the floor shown: moved there, or out of a blackout", () => {
+    for (const before of [room(true, { players: "s2" }), room(true, { blackout: true })]) {
+      assert.equal(turnedOnHere({ confirmed: before, view: ON, pending: [] }, { confirmed: ON, view: ON, pending: [] }, "s1"), true);
+      assert.equal(turnedOnHere({ confirmed: before, view: before, pending: [] }, { confirmed: ON, view: ON, pending: [] }, "s1"), false);
+    }
+    assert.equal(turnedOnHere({ confirmed: ON, view: OFF, pending: [] }, { confirmed: OFF, view: OFF, pending: [] }, "s1"), false, "turned off");
+  });
+
+  test("an undo that brings Follow me back counts for the page that pressed it", () => {
+    const heard = { confirmed: ON, view: ON };
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [undo] }, { ...heard, pending: [] }, "s1"), true);
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [undo] }, { ...heard, pending: [undo] }, "s1"), false, "still waiting: another page's change");
   });
 });
