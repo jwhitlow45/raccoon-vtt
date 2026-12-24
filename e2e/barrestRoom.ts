@@ -307,15 +307,18 @@ export function hitAt(page: Page, p: { x: number; y: number }): Promise<string |
   return page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
 }
 /** The first of these screen points that falls on an empty cell of the map, clear of every token by a fifth of a cell, or null. */
-export async function firstEmpty(page: Page, v: Awaited<ReturnType<typeof view>>, points: readonly { x: number; y: number }[]): Promise<{ x: number; y: number } | null> {
+export async function firstEmpty(page: Page, v: Awaited<ReturnType<typeof view>>, points: readonly { x: number; y: number }[], apart = 0): Promise<{ x: number; y: number } | null> {
   const all = [run.thorn, run.goblin1, run.goblin2, run.barrel, run.lantern, ...EDGE_TOKENS];
   const clear = points.filter((p) => {
     const w = { x: (p.x - v.box.x - v.cam.x) / v.cam.scale, y: (p.y - v.box.y - v.cam.y) / v.cam.scale };
     return !all.some((t) => w.x > t.x - 0.2 && w.x < t.x + t.cells + 0.2 && w.y > t.y - 0.2 && w.y < t.y + t.cells + 0.6);
   });
   const hits = await page.evaluate(
-    (ps) => ps.map((p) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(p.x, p.y)?.tagName ?? null),
-    clear,
+    ({ ps, apart }) => {
+      const at = (x: number, y: number) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null;
+      return ps.map((p) => [at(p.x, p.y - apart), at(p.x, p.y + apart), at(p.x - apart, p.y), at(p.x + apart, p.y)].find((tag) => tag !== "CANVAS") ?? at(p.x, p.y));
+    },
+    { ps: clear, apart },
   );
   const i = hits.indexOf("CANVAS");
   return i < 0 ? null : clear[i]!;
@@ -324,6 +327,8 @@ export async function firstEmpty(page: Page, v: Awaited<ReturnType<typeof view>>
 export async function emptyAt(page: Page, p: { x: number; y: number }): Promise<boolean> {
   return (await firstEmpty(page, await view(page), [p])) !== null;
 }
+/** Chrome gives a touch this near a button to the button (its touch adjustment), so a swipe meant for the map starts further off. */
+const FINGER = 12;
 /**
  * Pans the map with one finger so the world point `w` lands on screen at
  * `to`, in swipes slow enough that no fling follows, each starting on an
@@ -332,19 +337,26 @@ export async function emptyAt(page: Page, p: { x: number; y: number }): Promise<
  */
 export async function panTo(page: Page, cdp: CDPSession, w: { x: number; y: number }, to: { x: number; y: number }): Promise<{ x: number; y: number }> {
   const size = page.viewportSize()!;
-  for (let tries = 0; tries < 8; tries++) {
+  for (let tries = 0; tries < 24; tries++) {
     const v = await view(page);
     const now = onPage(v, w);
     if (Math.abs(to.x - now.x) < 2 && Math.abs(to.y - now.y) < 2) return now;
     // Each swipe at most 300 px, and on a short screen at most what leaves the finger room to start on the map.
     const reach = { x: Math.min(300, size.width / 2 - 20), y: Math.min(300, size.height / 2 - 40) };
-    const d = { x: Math.max(-reach.x, Math.min(reach.x, to.x - now.x)), y: Math.max(-reach.y, Math.min(reach.y, to.y - now.y)) };
-    // The finger starts where the move keeps it on the screen, on an empty cell, nearest the middle first.
-    const grid: { x: number; y: number }[] = [];
-    for (let y = 60; y <= size.height - 60; y += 24) for (let x = 12; x <= size.width - 12; x += 24) if (y + d.y >= 8 && y + d.y <= size.height - 8 && x + d.x >= 8 && x + d.x <= size.width - 8) grid.push({ x, y });
-    const mid = { x: size.width / 2 - d.x / 2, y: size.height * 0.45 - d.y / 2 };
-    grid.sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y));
-    const start = await firstEmpty(page, v, grid);
+    const whole = { x: Math.max(-reach.x, Math.min(reach.x, to.x - now.x)), y: Math.max(-reach.y, Math.min(reach.y, to.y - now.y)) };
+    let d = whole;
+    let start: { x: number; y: number } | null = null;
+    // Where the open map is too low for the whole swipe, a shorter one starts there.
+    for (const part of [1, 0.5, 0.25]) {
+      d = { x: whole.x * part, y: whole.y * part };
+      // The finger starts where the move keeps it on the screen, on an empty cell, nearest the middle first.
+      const grid: { x: number; y: number }[] = [];
+      for (let y = 60; y <= size.height - 60; y += 24) for (let x = 12; x <= size.width - 12; x += 24) if (y + d.y >= 8 && y + d.y <= size.height - 8 && x + d.x >= 8 && x + d.x <= size.width - 8) grid.push({ x, y });
+      const mid = { x: size.width / 2 - d.x / 2, y: size.height * 0.45 - d.y / 2 };
+      grid.sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y));
+      start = await firstEmpty(page, v, grid, FINGER);
+      if (start) break;
+    }
     assert.ok(start, `no empty cell to start a pan on toward ${JSON.stringify(to)}`);
     const steps = Math.max(12, Math.ceil(Math.hypot(d.x, d.y) / 12));
     await touchSwipe(cdp, start, { x: start.x + d.x, y: start.y + d.y }, { steps, everyMs: 24 });
