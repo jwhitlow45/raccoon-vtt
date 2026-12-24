@@ -61,6 +61,8 @@ const BAND_PX = 149;
 const SLOTS_PX = 48;
 const NUMBERS_PX = 40;
 const AMOUNTS_PX = 48;
+/** A narrow panel's own line for the numbers, under Mark dead as well as the heading. */
+const NARROW_PX = 48;
 /** The room the band's rule keeps for a roll's header over it (bandSticks.ts ROLL_HEADER_ROOM). */
 const ROLL_HEADER_PX = 60;
 /** After this long without a press or key in the band, a change of its height is someone else's again (QuickBand.tsx OWN_MS). */
@@ -124,9 +126,9 @@ const windowOf = (page: Page, name: string) => page.getByRole("dialog", { name: 
 const tokenPanel = (page: Page) => page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
 const hpField = (scope: Locator) => scope.getByRole("textbox", { name: "HP change", exact: true });
 
-type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; beside: boolean; amounts: number; top: number; paneTop: number; scrolled: number };
+type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; beside: boolean; amounts: number; narrow: boolean; top: number; paneTop: number; scrolled: number };
 
-/** The band as drawn: heights in layout px, places in the page's. `amounts` counts the lines its rolled amounts take. */
+/** The band as drawn: heights in layout px, places in the page's. `amounts` counts the lines its rolled amounts take, and `narrow` says the numbers have a line of their own whatever they are (globals.css). */
 function measured(panel: Locator): Promise<Band> {
   return bandOf(panel).evaluate((node) => {
     const el = node as unknown as El;
@@ -143,6 +145,7 @@ function measured(panel: Locator): Promise<Band> {
       gap: slots === null ? 0 : ((slots.getBoundingClientRect().top - vitals.getBoundingClientRect().bottom) * el.offsetHeight) / el.getBoundingClientRect().height,
       beside: slots !== null && slots.getBoundingClientRect().left >= vitals.getBoundingClientRect().right && Math.abs(slots.getBoundingClientRect().top + slots.getBoundingClientRect().height / 2 - (vitals.getBoundingClientRect().top + vitals.getBoundingClientRect().height / 2)) <= 1.5,
       amounts: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size,
+      narrow: (vitals.closest("[data-hp-line]") as unknown as { offsetWidth: number }).offsetWidth < 300,
       top: el.getBoundingClientRect().top,
       paneTop: pane.getBoundingClientRect().top,
       scrolled: pane.scrollTop,
@@ -530,7 +533,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
         const panel = await panelOf(dm, who, who.name);
         const band = await measured(panel);
         seen.push(`${where}: ${band.height} px of ${band.room}${band.wrapped ? ", the numbers under the heading" : ""}${band.sticks ? ", sticks" : ""}`);
-        if (band.height > BAND_PX + SLOTS_PX + (band.wrapped ? NUMBERS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
+        if (band.height > BAND_PX + SLOTS_PX + (band.narrow ? NARROW_PX : band.wrapped ? NUMBERS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
         // Narrow panels put the button beside the numbers, on their line.
         if (band.gap < 3.5 && !band.beside) off.push(`${where}: the slots button stands ${band.gap} px under the HP line`);
         if (band.sticks !== wants) off.push(`${where}: the band ${band.sticks ? "sticks" : "does not stick"} in ${band.room} px`);
@@ -953,16 +956,22 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     assert.equal((await measured(panel)).sticks, true, "the keyboard closing let the band go");
   });
 
-  test("qb-10b. on Pat's tablet a tap on Apply lands though Temporary HP made the band too tall to stick while the amount was typed, and the band lets go after it", async () => {
-    await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", max: 127, cur: 104 } } as never);
+  test("qb-10b. on a DM's tablet a tap on Damage lands though Temporary HP made the band too tall to stick while the amount was typed, and the band lets go after it", async () => {
+    // The DM's, whose Mark dead leaves long numbers no room beside the heading.
+    const context = await browser.newContext({ viewport: TABLET, hasTouch: true, reducedMotion: "reduce", storageState: await dmContext.storageState() });
+    const tablet = await context.newPage();
+    dmConsole.attach(tablet);
+    const socket = new SocketWatch("dm tablet");
+    await socket.attach(context, tablet);
     try {
-      await at(pat, { width: TABLET.width, height: 720, scale: 1 });
-      let panel = await panelOf(pat, run.lirael, "Lirael");
+      await openPage(tablet, `${server.origin}/r/${run.roomId}`);
+      await at(tablet, { width: TABLET.width, height: 720, scale: 1 });
+      let panel = await panelOf(tablet, run.lirael, "Lirael");
       // Room for the band with its numbers beside the heading, and none for it with them under it: it takes two fifths of the panel at most, the roll header's room with it (bandSticks.ts).
       const tall = await measured(panel);
       const spare = tall.room - (Math.ceil((tall.height + ROLL_HEADER_PX) * 2.5) + 20);
-      await at(pat, { width: TABLET.width, height: 720 - spare, scale: 1 });
-      panel = await panelOf(pat, run.lirael, "Lirael");
+      await at(tablet, { width: TABLET.width, height: 720 - spare, scale: 1 });
+      panel = await panelOf(tablet, run.lirael, "Lirael");
       await openGroup(panel, "Uses and rest");
       const start = await measured(panel);
       assert.equal(start.sticks, true, `the band does not stick in ${start.room} px`);
@@ -970,17 +979,17 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       await scrollTo(panel, 250);
       await hpField(bandOf(panel)).tap();
       await hpField(bandOf(panel)).pressSequentially("7");
-      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "temp", amount: 150 } } as never);
+      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "temp", amount: 1500 } } as never);
       await waitFor("the numbers under the heading", async () => ((await measured(panel)).wrapped ? true : null), 4_000);
       assert.equal((await measured(panel)).sticks, true, "Temporary HP let the band go under the field");
-      const from = patSocket.sent.length;
+      const from = socket.sent.length;
       await bandOf(panel).getByRole("button", { name: "Damage", exact: true }).tap();
-      await waitFor("the damage applied", () => (hpOf(run.lirael).temp === 143 ? true : null), 4_000);
-      assert.equal(opsSent(patSocket, from, "actor.hp").length, 1);
+      await waitFor("the damage applied", () => (hpOf(run.lirael).temp === 1493 ? true : null), 4_000);
+      assert.equal(opsSent(socket, from, "actor.hp").length, 1);
       await waitFor("the band let go after the tap", async () => ((await measured(panel)).sticks ? null : true), 4_000);
     } finally {
+      await context.close();
       await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "temp", amount: 0 } } as never);
-      await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", max: 27, cur: 21 } } as never);
     }
   });
 
