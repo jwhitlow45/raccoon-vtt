@@ -263,7 +263,8 @@ export function PaneDockRow(props: { ref?: Ref<HTMLDivElement>; pane: RefObject<
  * alerts summary. The sheet's title shrinks first, down to a few letters,
  * then the button's name and the summary's text. Where that would cut the
  * names in a sheet that fills the screen, they take a row of their own
- * (SheetHeader.tsx actionsSqueezed). Each is marked as the
+ * (SheetHeader.tsx actionsSqueezed). Each starts with a small
+ * arrow up, since its tap brings a card back over the map. Each is marked as the
  * dock's (`data-rvtt-dock-action`), for the checks that find the dock
  * wherever it stands.
  */
@@ -274,12 +275,14 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
     <>
       {bar ? (
         <Button ref={props.showRef} size="sm" aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={headerButton} data-rvtt-dock-action="">
+          <Icon name="chevronUp" size="sm" />
           <span style={ellipsis}>{bar.text}</span>
         </Button>
       ) : null}
       {summary ? (
         <Button ref={props.summaryRef} size="sm" aria-label={summary.name} title={summary.name} onClick={() => actions.showAlerts(summary)} style={{ ...headerButton, gap: theme.space(1.5) }} data-rvtt-dock-action="">
-          {/* No chevron here, as Show beside it has none: the header's few pixels go to the words. */}
+          {/* The arrow leads, as on the card's button beside it, so the one the row's own words end in stays out. */}
+          <Icon name="chevronUp" size="sm" />
           <SummaryWords summary={summary} chevron={false} />
         </Button>
       ) : null}
