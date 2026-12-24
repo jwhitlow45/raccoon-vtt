@@ -110,9 +110,15 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
     );
   draw(createElement(Drawn));
   await settled();
-  // The fields stand behind the pencil once there is HP. A creature with none has its Max HP in view.
-  const pencil = at.root.querySelector('button[aria-label="Edit Max HP and Temp HP"]');
-  if (pencil) await pointer(pencil);
+  /** The fields stand behind the pencil once there is HP. A creature with none has its Max HP in view. Opened with a screen reader's click, since a press would still be under way while a test holds the timers. */
+  const openFields = async () => {
+    const pencil = at.root.querySelector('button[aria-label="Edit Max HP and Temp HP"]');
+    if (pencil && !at.root.querySelector('input[aria-label="Max HP"]')) {
+      pencil.dispatchEvent(new PageEvent("click", { detail: 0, button: 0 }));
+      await settled();
+    }
+  };
+  await openFields();
 
   const deliver = async () => {
     const ops = waiting;
@@ -168,6 +174,7 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
     async bringBack(): Promise<void> {
       draw(createElement(Drawn));
       await settled();
+      await openFields();
     },
     /** The same section goes on for the troll. The token panel and a character's page draw a new one for each creature, and the choice holds without that. */
     async showTroll(): Promise<void> {

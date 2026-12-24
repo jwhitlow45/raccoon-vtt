@@ -599,17 +599,19 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   if (!maxHp.typing && !maxHp.row) less.current = noHp;
   const lone = less.current;
   const fields = useHpFields(target);
-  // The first HP takes the lone field away from whoever just used it, so the two fields open in its place, where focus goes next.
-  const gave = useRef(false);
-  if (lone) gave.current = maxHp.typing || maxHp.row !== null;
+  // The first HP takes the lone field away, maybe from under someone's focus, so the two fields open in its place.
+  const creature = "tokenId" in target ? target.tokenId : target.characterId;
+  const loneFor = useRef<string | null>(null);
+  if (lone) loneFor.current = creature;
+  const gave = !lone && loneFor.current === creature;
   // A number being typed and the question it may end in keep the fields, whatever the pencil says.
-  const fieldsOpen = access.hp === "all" && hp !== undefined && !lone && (fields.open || gave.current || maxHp.typing || maxHp.row !== null);
+  const fieldsOpen = access.hp === "all" && hp !== undefined && !lone && (fields.open || gave || maxHp.typing || maxHp.row !== null);
   const { show } = fields;
   useLayoutEffect(() => {
-    if (lone || !gave.current) return;
-    gave.current = false;
+    if (!gave) return;
+    loneFor.current = null;
     show();
-  }, [lone, show]);
+  }, [gave, show]);
   const pair = useRef<HTMLDivElement>(null);
   const wereOpen = useRef(fieldsOpen);
   useLayoutEffect(() => {
