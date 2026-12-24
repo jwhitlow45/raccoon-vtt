@@ -3188,8 +3188,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       assert.equal(clicked.label, "Bandit 1 Initiative");
       assert.ok(clicked.whole, "the first value field is out of the panel's view after a click");
       await shots.take(dm, "lp32-3-click");
-      await tracker.getByRole("button", { name: "Cancel", exact: true }).click();
-      await press.waitFor();
+      const cancel = tracker.getByRole("button", { name: "Cancel", exact: true });
+      await pressSettled();
+      await cancel.click();
+      await cancel.waitFor({ state: "detached" });
       // Shut again, so the search has to open the fold on its way.
       await trackerFold(dm, "Initiative values", false);
       // The search's press: its landing scrolls the button near the panel's top, so the fields open above it, out of sight.
