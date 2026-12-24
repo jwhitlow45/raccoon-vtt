@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
-import { ConsoleWatch, dragWorld, openSceneGroup, pickOption, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { imageAssetId } from "../shared/imageRef.ts";
 
 /**
@@ -250,6 +250,10 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     await pickTool(dm, "Add token");
     await pickOption(dm, "Add token", "Blank token kind", "Blank object");
     const scene = dmSocket.state!.scenes[run.mapSceneId]!;
+    // Step 2 gave the scene a new size with a sheet open. The map stays where the bars leave it, not in the strip over that sheet, which the DM's notice covers once the sheet has closed.
+    const notice = (await dm.getByRole("button", { name: "Move players here", exact: true }).boundingBox())!;
+    const top = (await pagePoint(dm, scene.bounds, { x: 0, y: 0 })).y;
+    assert.ok(top > notice.y + notice.height, `the map's top at ${top} lies under the notice, whose button ends at ${notice.y + notice.height}`);
     await tapCell(dm, scene.bounds, { x: 3, y: 3 });
     const token = await waitFor("the object", () => Object.values(dmSocket.state?.tokens ?? {}).find((t) => t?.kind === "object"));
     await dm.getByRole("button", { name: "Select", exact: true }).tap();

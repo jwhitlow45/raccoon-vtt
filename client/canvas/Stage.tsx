@@ -206,17 +206,15 @@ function sceneRect(scene: Scene) {
  * a card or the token window that opens or closes later never moves the
  * fitted map, while the bars over the map growing still refit it. A new
  * canvas size or interface size (`zoom`) measures them anew for the refit.
+ * A new scene size does not: the scene fits again where it stood, not over
+ * the sheet its grid was just lined up in, which is about to close.
  */
-type Fit = { cam: Camera; key: string; target: Rect | null; covers: readonly Cover[]; zoom: number };
+type Fit = { cam: Camera; size: Size; bounds: Scene["bounds"]; target: Rect | null; covers: readonly Cover[]; zoom: number };
 
 /** What a fit frames in: the clear map (canvas/clearMap.ts), or the bars alone under a sheet that fills the screen, where nobody sees the map until it closes. */
 function fitClear(size: Size, insets: Insets, covers: readonly Cover[]): Insets {
   const clear = clearMap(size, insets, covers, uiScale());
   return clear === "wait" ? insets : clear;
-}
-
-function fitKey(size: Size, scene: Scene): string {
-  return `${size.width}x${size.height}:${scene.bounds.w}x${scene.bounds.h}`;
 }
 
 /**
@@ -237,7 +235,7 @@ function fitScene(size: Size, scene: Scene, insets: Insets, view: View, target: 
   let cam = fitRect(size, viewBox(view, rect), 24, clear, DECOR_MIN_PX);
   const up = lift(rect, cam.scale);
   if (up > 0) cam = fitRect(size, viewBox(view, rect, up), 24, clear, DECOR_MIN_PX);
-  return { cam, key: fitKey(size, scene), target, covers, zoom: uiScale() };
+  return { cam, size, bounds: scene.bounds, target, covers, zoom: uiScale() };
 }
 
 /** The highest drawn ground in a rectangle at a zoom, in cells. */
@@ -635,11 +633,12 @@ export function MapStage(props: {
     const lent = isLent(live);
     const now = performance.now();
     const z = uiScale();
-    if (fitKey(s, current) !== fitted.key || z !== fitted.zoom) settleRef.current = { until: now + SETTLE_MS, shows: barShowsRef.current() };
+    if (s.width !== fitted.size.width || s.height !== fitted.size.height || z !== fitted.zoom) settleRef.current = { until: now + SETTLE_MS, shows: barShowsRef.current() };
     const settle = settleRef.current && now <= settleRef.current.until ? settleRef.current : null;
     const next = fitScene(s, current, bars, shownRef.current, fitted.target, settle ? coversRef.current(s, "fresh", settle.shows) : fitted.covers, liftRef.current);
     const box = fitted.target ?? sceneRect(current);
-    if (!settle && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, fitClear(s, bars, fitted.covers))) return;
+    const sameScene = current.bounds.w === fitted.bounds.w && current.bounds.h === fitted.bounds.h;
+    if (!settle && sameScene && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, fitClear(s, bars, fitted.covers))) return;
     fittedRef.current = next;
     if (sameCamera(next.cam, c)) {
       if (lent) lentRef.current = { fit: next, cam: live };
