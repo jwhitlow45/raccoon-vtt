@@ -121,6 +121,7 @@ describe("a creature an older DM's page places", () => {
     const { actor, dm, open } = await table([korvath, thorn]);
     const sceneId = Object.keys(((await open({ memberId: dm.id, role: "dm" }, OP_VERSION)).snapshot.state as ProjectedState).scenes)[0]!;
     const page = { memberId: dm.id, role: "dm" as const };
+    let kind = "";
     const placed = async (opVersion: number | undefined, over: object) => {
       const { conn, sent } = await open(page, opVersion);
       const id = uuidv7();
@@ -128,14 +129,18 @@ describe("a creature an older DM's page places", () => {
       await settle();
       const change = sent.flatMap((m) => (m.t === "ev" ? (m.changes ?? []) : [])).find((c) => c.key === keys.token(id));
       assert.ok(change && "value" in change, JSON.stringify(sent.filter((m) => m.t !== "snapshot")));
-      return (change.value as Token).hpVisibility;
+      const made = change.value as Token;
+      kind = made.kind;
+      return made.hpVisibility;
     };
     for (const opVersion of [undefined, 73]) {
       const says = `op version ${opVersion ?? "unsaid"}`;
       for (const hpVisibility of ["exact", "bar", undefined] as const) assert.equal(await placed(opVersion, { hpVisibility }), "label", `${says}, sent ${hpVisibility}`);
+      assert.equal(kind, "npc", says);
       assert.equal(await placed(opVersion, { hpVisibility: "hidden" }), "hidden", says);
       assert.equal(await placed(opVersion, { hpVisibility: "exact", actor: { ref: thorn.id } }), "exact", `${says}, a character of the party's`);
       assert.equal(await placed(opVersion, { hpVisibility: "exact", nameHidden: true, actor: { ref: thorn.id } }), "label", `${says}, its name hidden`);
+      assert.equal(kind, "pc", `${says}, its name hidden`);
       assert.equal(await placed(opVersion, { hpVisibility: "exact", kind: "monster", actor: { inline: sheet() } }), "exact", `${says}, a creature of its own`);
     }
     assert.equal(await placed(OP_VERSION, { hpVisibility: "exact" }), "exact");
@@ -181,9 +186,9 @@ describe("a name or a picture an older page copies between a character and its t
       assert.deepEqual(await r.send("dm", opVersion, r.rename(r.id.bree, "Vess", [r.id.pc, r.id.hood])), [OUT, OUT, OUT]);
       assert.deepEqual(await r.send("player", opVersion, r.rename(r.id.bree, "Vess", [r.id.pc, r.id.hood])), [OUT, OUT, OUT]);
       assert.deepEqual(r.names(), NAMES);
-      // A name of the token's own goes alone, and so does one with other changes, as a re-sync sends it.
-      assert.deepEqual(await r.send("dm", opVersion, [{ t: "token.update", tokenId: r.id.sailor, patch: { name: "Harbor master" } }, { t: "character.update", characterId: r.id.korvath, patch: { name: "Vess", level: 3 } }]), ["taken", "taken"]);
-      assert.deepEqual(r.names(), ["Vess", "Korvath", "Harbor master", "Bree", "Bree", "Bree"]);
+      // So is a name of the token's own, since the op does not say. A re-sync's comes with other changes and goes to the page alone.
+      assert.deepEqual(await r.send("dm", opVersion, [{ t: "token.update", tokenId: r.id.sailor, patch: { name: "Harbor master" } }, { t: "character.update", characterId: r.id.korvath, patch: { name: "Vess", level: 3 } }]), [OUT, "taken"]);
+      assert.deepEqual(r.names(), ["Vess", ...NAMES.slice(1)]);
       await r.actor.shutdown({ code: 1012, snapshot: false });
 
       const open = await room(false);
@@ -203,15 +208,25 @@ describe("a name or a picture an older page copies between a character and its t
     await r.actor.shutdown({ code: 1012, snapshot: false });
   });
 
-  test("a page's picture is refused for a token that keeps its own alone, and a token's own picture is taken", async () => {
+  test("a rename's or a picture's second part is refused though another DM changed the page in between", async () => {
+    const r = await room(false);
+    assert.deepEqual(await r.send("dm", OP_VERSION, [{ t: "character.update", characterId: r.id.bree, patch: { ownerIds: [], party: false, name: "Someone", defaultImage: null } }]), ["taken"]);
+    assert.deepEqual(await r.send("dm", 73, [{ t: "token.update", tokenId: r.id.pc, patch: { name: "Vess" } }]), [OUT]);
+    assert.deepEqual(await r.send("dm", 73, [{ t: "token.update", tokenId: r.id.pc, patch: { image: PICTURE } }]), [OUT]);
+    assert.deepEqual([r.state().tokens[r.id.pc]!.name, r.state().tokens[r.id.pc]!.image], ["Bree", undefined]);
+    await r.actor.shutdown({ code: 1012, snapshot: false });
+  });
+
+  test("a picture is refused for a token that keeps its own, whatever the page holds by now, and taken for the others", async () => {
     for (const who of ["dm", "player"] as const) {
       const r = await room(true);
       const pictures = () => [r.state().characters[r.id.bree]!.defaultImage, r.state().tokens[r.id.pc]!.image, r.state().tokens[r.id.hood]!.image];
       assert.deepEqual(await r.send(who, 73, r.picture(r.id.bree, PICTURE, [r.id.hood, r.id.pc])), ["taken", OUT, "taken"]);
       assert.deepEqual(pictures(), [PICTURE, PICTURE, undefined]);
-      const own: ImageRef = { ...PICTURE, color: "#000000" };
-      assert.deepEqual(await r.send(who, 73, [{ t: "token.update", tokenId: r.id.hood, patch: { image: own } }]), ["taken"]);
-      assert.deepEqual(pictures(), [PICTURE, PICTURE, own]);
+      const other: ImageRef = { ...PICTURE, color: "#000000" };
+      assert.deepEqual(await r.send(who, 73, [{ t: "token.update", tokenId: r.id.hood, patch: { image: other } }]), [OUT]);
+      assert.deepEqual(await r.send(who, OP_VERSION, [{ t: "token.update", tokenId: r.id.hood, patch: { image: other } }]), ["taken"]);
+      assert.deepEqual(pictures(), [PICTURE, PICTURE, other]);
       await r.actor.shutdown({ code: 1012, snapshot: false });
     }
     const r = await room(true);

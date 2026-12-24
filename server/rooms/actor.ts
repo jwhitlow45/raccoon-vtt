@@ -9,7 +9,6 @@ import { serverDraw, type Draw } from "#shared/dice/roll.ts";
 import { DM_CHARACTERS_OP_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNAPSHOT_VERSION, OP_VERSION, PARTY_OP_VERSION, PLAYER_LIMITS_SNAPSHOT_VERSION, withTodaysSrdIds } from "#shared/migrate.ts";
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import type { FallRecord, HandoutPage, LogEntry, MapVideo, RoomState, Token, Viewer } from "#shared/model.ts";
-import { coveredToken } from "#shared/players.ts";
 import { canApply, doorReachPassed, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
 import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
@@ -41,7 +40,7 @@ import { heldIds, idRow, IdGate, idsSince, loadIdRows, pruneIds, recordedRow, re
 import { RoomIdKeys } from "./idKeys.ts";
 import { reidDue, reidRoom, renamedOp } from "./reid.ts";
 import { newV7Ids } from "./newIdPaths.ts";
-import { olderPageCopies } from "./olderPage.ts";
+import { olderPageJoins, olderPagePlaces } from "./olderPage.ts";
 import { isDiceOp, resolveDice } from "./dice.ts";
 import { rideEndOps } from "./rideEnd.ts";
 import { cancelLost, cancelPreviews, holdsPreview, Outbox, rejudgePreviews, routeEphemeral, sweepPreviews } from "./ephemeral.ts";
@@ -2905,7 +2904,7 @@ export class RoomActor {
     op = withAssetSizes(op, facts);
     // A player's copy may lack the ground their creatures land on (docs/design/design-v1-map-discovery.md 6), so the real build sets their heights.
     if (viewer.role === "player") op = landedOp(op, this.#staged.state);
-    else if (olderPage(conn)) op = wordsPlaced(op, this.#staged.state);
+    else if (olderPage(conn)) op = olderPagePlaces(op, this.#staged.state);
     // The steps before a walk (#walkNeedsSteps) run here, once every check that reads only the op and its sender has
     // passed and just before its permission check, which reads where they leave the batch's start. The walk's number and
     // time are its arrival's (#moment), read before their work.
@@ -2967,7 +2966,7 @@ export class RoomActor {
       return;
     }
     // Only once the op is permitted too, for the same reason: this reads the character's tokens. A redo or an undo puts back what the room took already.
-    if (!restoredFrom && olderPage(conn) && olderPageCopies(op, this.#staged.state, (asked) => canApply(asked, viewer, this.#staged.state, deps).ok)) {
+    if (!restoredFrom && olderPage(conn) && olderPageJoins(op, this.#staged.state, (asked) => canApply(asked, viewer, this.#staged.state, deps).ok)) {
       this.#refuse(key, wm, n, "invalid", ID_TIME_REFUSED, admitted);
       return;
     }
@@ -5373,17 +5372,6 @@ function push<T>(map: Map<ClientKey, T[]>, key: ClientKey, value: T): void {
 /** Whether the socket's page is of a build from before op version 74, which does not say what its copies between a character and its tokens are. */
 function olderPage(conn: Connection): boolean {
   return conn.opVersion === undefined || conn.opVersion < DM_CHARACTERS_OP_VERSION;
-}
-
-/**
- * A token a DM's page from before op version 74 places. Such a page
- * starts the HP of every character's token as a player character's, so one
- * that does not say whose it is starts in words, as a page of today sends
- * it. What a page of today sends is the DM's own pick, and stands.
- */
-function wordsPlaced(op: Op, state: RoomState): Op {
-  if (op.t !== "token.create" || op.token.hpVisibility === "label" || op.token.hpVisibility === "hidden" || !coveredToken(state, { actor: op.token.actor, nameHidden: op.token.nameHidden === true })) return op;
-  return { ...op, token: { ...op.token, hpVisibility: "label" } };
 }
 
 /**
