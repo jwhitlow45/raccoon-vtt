@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
-import { MAX_CHAT } from "#shared/protocol.ts";
+import { MAX_CHAT, type ClientOp } from "#shared/protocol.ts";
 import { Button } from "../components/Button.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
@@ -19,7 +19,9 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
+import { buttonNames, canEdit, editEnds, foldEdits, type EditContext, type EditedMark, type RowButtons } from "../features/log/edits.ts";
+import { EDIT_NO_LONGER, editing, endEdit, openEdit, saveEdit, saveOff } from "../features/log/editSession.ts";
+import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy, type EditLayer } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -36,9 +38,12 @@ import { effectiveZoom } from "../features/device/layout.ts";
 import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
 import { isComposing } from "../lib/composing.ts";
-import { leaveField } from "../lib/escape.ts";
+import { fieldHome, leaveField } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
+import type { DispatchOptions } from "../state/store.ts";
+import { serverNow } from "../state/timing.ts";
+import type { ToastAction } from "../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
@@ -49,6 +54,13 @@ const QUIET_INSET = theme.space(3) + theme.line.border;
 const LINE_ROOM = 52;
 /** How far under the pane's top the newest line stands at the log's end, in a pane too short for that. */
 const LINE_TOP = theme.space(1);
+
+/** The outline around the message being edited, how far out it stands, and the room both need beside the row. */
+const EDITED_LINE = 2;
+const EDITED_OUT = 4;
+const EDITED_ROOM = EDITED_LINE + EDITED_OUT + 2;
+/** The least the lines keep while one of them is edited, less than LINE_ROOM: the writer's name and most of the message's first line, on a phone on its side. */
+const EDITING_ROOM = 40;
 
 const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
@@ -115,9 +127,9 @@ export default function LogPanel(props: PanelProps) {
   const listRef = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
   const sentRef = useRef(false);
-  // The row at the top of the reader's view, and the rows it was taken among: it is put back only once
-  // those rows have changed, since a commit that only drew new live lines can come between.
-  const anchor = useRef<{ id: string; top: number; rows: HistoryState["rows"] } | null>(null);
+  // The rows in the reader's view, and the page they were taken among: the first still drawn is put back only once
+  // that page has changed, since a commit that only drew new live lines can come between.
+  const anchor = useRef<{ seen: RowPlace[]; rows: HistoryState["rows"] } | null>(null);
   const composerRef = useRef<HTMLInputElement>(null);
   const winRef = useRef<HistoryWindow | null>(null);
   const [win] = useState(
@@ -125,13 +137,13 @@ export default function LogPanel(props: PanelProps) {
       new HistoryWindow({
         key,
         fetch: (ask, signal) => logPage(asked.current.roomId, ask, asked.current.viewer, { signal }),
-        // The row at the top of the reader's view stays where it is while rows go in or out around it.
+        // The rows in the reader's view stay where they are while rows go in or out around them.
         // New live lines leave a reader at the end, or one who just sent, to follow them to the bottom instead.
         beforeMove: (why) => {
           if (why === "live" && (atEnd.current || sentRef.current)) return;
-          const row = firstVisibleRow(listRef.current);
+          const seen = visibleRows(listRef.current);
           const rows = winRef.current?.state.rows;
-          anchor.current = row && rows ? { ...row, rows } : null;
+          anchor.current = seen.length > 0 && rows ? { seen, rows } : null;
         },
       }),
   );
@@ -151,9 +163,24 @@ export default function LogPanel(props: PanelProps) {
   const undoable = (entry: LogEntry): boolean => canUndoLogLine(names, allEntries, entry, retainedIds, confirmedSeq);
 
   const seams = mine ? history.seams : undefined;
-  const entries = useMemo(() => {
-    return secretRuns(chatOnly ? allEntries.filter((e) => e.kind !== "event") : displayLog(allEntries), seams);
-  }, [allEntries, chatOnly, seams]);
+  const folded = useMemo(() => foldEdits(chatOnly ? allEntries.filter((e) => e.kind !== "event") : displayLog(allEntries), seams), [allEntries, chatOnly, seams]);
+  const entries = useMemo(() => secretRuns(folded.lines, folded.seams), [folded]);
+
+  // Edit leaves each message as its time is up, with nothing else to draw the list anew.
+  const slot = useScoped(chatComposerSlot);
+  const open = useStore(slot, (s) => (s.composer.writer === me ? (openEdit(s.composer)?.message.id ?? null) : null));
+  const serverOffset = useRoomView((s) => s.serverOffset);
+  const [, setTick] = useState(0);
+  const now = serverNow({ serverOffset });
+  const edits: EditContext = { me, log: mainLog, confirmed: confirmedSeq, now, preview: preview !== null, open };
+  const ends = editEnds(mainLog, edits);
+  const endsAt = ends === null ? null : Math.ceil(now + ends);
+  useEffect(() => {
+    if (endsAt === null) return;
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, endsAt - serverNow({ serverOffset })));
+    return () => clearTimeout(timer);
+  }, [endsAt, serverOffset]);
+  const buttons = buttonNames(folded, (message) => canEdit(message, edits), time, (id) => personName(names.members, id));
 
   /*
    * A pane can be so short that the composer, stuck to its foot, covers
@@ -168,6 +195,8 @@ export default function LogPanel(props: PanelProps) {
   const atComposer = useRef(false);
   // Whether the focus in the composer means somebody writes there. A phone's Back hides the keyboard and leaves the focus, so a drag or a wheel in the pane ends it, as sending does, until the field is focused, tapped or typed in again (as lib/keyboardInset.ts useFieldInView).
   const atField = useRef(false);
+  const underEdit = useRef(false);
+  underEdit.current = open !== null;
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
     if (shortRef.current && !atComposer.current) {
@@ -217,7 +246,7 @@ export default function LogPanel(props: PanelProps) {
       // Hidden with its sheet, the pane has no height to go by.
       if (el.clientHeight === 0) return;
       const grew = el.clientHeight > height;
-      const next = el.clientHeight - foot.offsetHeight < LINE_ROOM;
+      const next = el.clientHeight - foot.offsetHeight < (underEdit.current ? EDITING_ROOM : LINE_ROOM);
       // Under the keyboard, which comes up for the field, and in a panel opened for a reply, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
       const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === shortRef.current && atComposer.current);
       height = el.clientHeight;
@@ -228,6 +257,8 @@ export default function LogPanel(props: PanelProps) {
       if (!atEnd.current && (grew || bottom)) read(el);
       atComposer.current = writing;
       if (atEnd.current) toEnd(el);
+      // The keyboard coming up for an edit, or its line over the field, would otherwise cover the very message.
+      showEdited.current();
     };
     const onScroll = () => {
       if (el.clientHeight === 0) return;
@@ -260,9 +291,11 @@ export default function LogPanel(props: PanelProps) {
       if (kept.rows === history.rows) return;
       // Rows went in or out around the reader: hold their place instead of jumping.
       anchor.current = null;
-      const row = listRef.current?.querySelector(`[data-log-id="${CSS.escape(kept.id)}"]`);
+      // A row may have gone into another: an edit into its message, once that is loaded. That one may stand a page up, so any other row the reader sees is held before it.
+      const still = kept.seen.find((place) => rowOf(listRef.current, place.id)) ?? { ...kept.seen[0]!, id: folded.into.get(kept.seen[0]!.id) ?? "" };
+      const row = rowOf(listRef.current, still.id);
       if (el && row) {
-        el.scrollTop += row.getBoundingClientRect().top - kept.top;
+        el.scrollTop += row.getBoundingClientRect().top - still.top;
         // The rows may have made the body taller too, which would otherwise pull a reader who had been at the end down again.
         read(el);
         // A send the held place outranked never scrolls the reader down at a later line.
@@ -275,7 +308,46 @@ export default function LogPanel(props: PanelProps) {
     if (writing || sentRef.current) atComposer.current = writing;
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
-  }, [entries, history.rows]);
+  }, [entries, folded, history.rows]);
+
+  /** Scrolls the least that shows a whole row, or a taller one from its top, over the composer, which sticks to the foot of what scrolls unless that is too short. */
+  const showRow = (row: HTMLElement | null) => {
+    const el = scrollParent(listRef.current);
+    const foot = composerRef.current?.closest("form");
+    if (!el || !row || !foot) return;
+    const box = row.getBoundingClientRect();
+    const pane = el.getBoundingClientRect();
+    const under = box.bottom + EDITED_ROOM - (shortRef.current ? pane.bottom : foot.getBoundingClientRect().top);
+    const spare = box.top - EDITED_ROOM - pane.top;
+    const by = Math.min(Math.max(under, 0), spare);
+    if (by === 0) return;
+    // Measured on the screen, which the interface size makes larger than what scrolls.
+    el.scrollTop += by / effectiveZoom(el, pane.width);
+    read(el);
+  };
+  const showEdited = useRef(() => {});
+  // Where the composer scrolls there is no room for both, and the field, which holds the message's words, is the one in view.
+  showEdited.current = () => showRow(open === null || shortRef.current ? null : rowOf(listRef.current, folded.into.get(open) ?? open));
+  useLayoutEffect(() => showEdited.current(), [open]);
+
+  // An edit that ends on screen puts focus on its message's row, and never in the field, which may hold a message to everyone again. Focus that has moved on elsewhere stays there.
+  const endedEdit = useStore(slot, (s) => s.endedEdit);
+  const [saved, setSaved] = useState(false);
+  if (open !== null && saved) setSaved(false);
+  useLayoutEffect(() => {
+    if (endedEdit === null) return;
+    slot.setState({ endedEdit: null });
+    setSaved(endedEdit.saved);
+    const home = fieldHome(listRef.current);
+    const at = document.activeElement;
+    if (at !== null && at !== document.body && at !== home && !composerRef.current?.closest("form")?.contains(at)) return;
+    const row = rowOf(listRef.current, folded.into.get(endedEdit.id) ?? endedEdit.id);
+    const button = row?.querySelector<HTMLElement>("[data-edit]") ?? row?.querySelector<HTMLElement>("[data-edited]");
+    if (button) button.focus({ preventScroll: true });
+    else leaveField(listRef.current);
+    // Where the composer scrolls, the reader was at the field, with the row out of view.
+    if (shortRef.current) showRow(row ?? null);
+  }, [endedEdit, slot, folded]);
 
   // A hidden sheet or pane keeps the panel mounted, so the reader's place would outlast it. Shown again, it is at the newest line, as each opening is (features/panels.ts opensAtEnd). After the sheet's own effects, since a closed one has no box to scroll.
   const { shown } = props;
@@ -352,7 +424,21 @@ export default function LogPanel(props: PanelProps) {
       {entries.length === 0 ? <Empty>No messages yet. Messages, whispers and the log of what happens at the table show here.</Empty> : null}
       <ol ref={listRef} aria-label={apart ? "Log history" : "Log"} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
         {entries.map(({ entry, times }) => (
-          <EntryRow key={entry.id} entry={entry} times={times} names={names} me={me} dm={dm} canUndo={dm && undoable(entry)} canReply={preview === null} />
+          <EntryRow
+            key={entry.id}
+            entry={entry}
+            times={times}
+            names={names}
+            me={me}
+            dm={dm}
+            canUndo={dm && undoable(entry)}
+            canReply={preview === null}
+            mark={folded.edited.get(entry.id) ?? null}
+            buttons={buttons.get(entry.id)}
+            edited={entry.id === open}
+            onOpened={showRow}
+            onEdit={() => compose(slot, me, (s) => editing(s, mainLog.find((e) => e.id === entry.id) ?? entry, mainLog), true)}
+          />
         ))}
       </ol>
       {apart ? (
@@ -374,6 +460,7 @@ export default function LogPanel(props: PanelProps) {
       <Composer
         names={names}
         me={me}
+        saved={saved}
         shown={shown}
         inputRef={composerRef}
         scrolls={short}
@@ -388,17 +475,26 @@ export default function LogPanel(props: PanelProps) {
   );
 }
 
-/** The row of the list at the top of its scroll container's view, and where it sits. */
-function firstVisibleRow(list: HTMLOListElement | null): { id: string; top: number } | null {
+/** A row by its line's id, and where its top is on screen. */
+type RowPlace = { id: string; top: number };
+
+/** The rows in view of the list's scroll container, from the top. */
+function visibleRows(list: HTMLOListElement | null): RowPlace[] {
   const el = scrollParent(list);
-  if (!list || !el) return null;
-  const top = el.getBoundingClientRect().top;
+  if (!list || !el) return [];
+  const { top } = el.getBoundingClientRect();
+  const seen: RowPlace[] = [];
   for (const row of list.children) {
     const box = row.getBoundingClientRect();
+    if (box.top >= top + el.clientHeight) break;
     const id = (row as HTMLElement).dataset.logId;
-    if (id !== undefined && box.bottom > top) return { id, top: box.top };
+    if (id !== undefined && box.bottom > top) seen.push({ id, top: box.top });
   }
-  return null;
+  return seen;
+}
+
+function rowOf(list: HTMLOListElement | null, id: string): HTMLElement | null {
+  return list?.querySelector<HTMLElement>(`[data-log-id="${CSS.escape(id)}"]`) ?? null;
 }
 
 const muted: CSSProperties = { margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body };
@@ -462,9 +558,35 @@ function time(at: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; canUndo: boolean; canReply: boolean }) {
-  const { entry, names, me } = props;
+type EntryRowProps = LogRow & {
+  names: LogNames;
+  me: string;
+  dm: boolean;
+  canUndo: boolean;
+  canReply: boolean;
+  /** What an edited message says beside its newest words, or null for any other line. */
+  mark: EditedMark | null;
+  /** What its Edit and Edited are called, each only where the row has it. */
+  buttons: RowButtons | undefined;
+  /** Whether it is the message being edited now. */
+  edited: boolean;
+  onEdit(): void;
+  /** Its earlier words have just come up under it. */
+  onOpened(row: HTMLElement | null): void;
+};
+
+function EntryRow(props: EntryRowProps) {
+  const { entry, names, me, mark, buttons } = props;
   const scheme = useScheme();
+  const [earlier, setEarlier] = useState(false);
+  const earlierId = useId();
+  const rowRef = useRef<HTMLLIElement>(null);
+  const { onOpened } = props;
+  const opened = useRef(onOpened);
+  opened.current = onOpened;
+  useLayoutEffect(() => {
+    if (earlier) opened.current(rowRef.current);
+  }, [earlier]);
   if (entry.kind === "event") {
     if (!entry.data) return null;
     return (
@@ -483,52 +605,100 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
   const from = entry.from !== undefined ? names.members[entry.from] : undefined;
   // The server sends a whisper to nobody but its sender and those it is for, so one from someone else is to this member.
   const reply = props.canReply && whisper && from !== undefined && from.id !== me;
+  const alone = mark?.alone ?? false;
   return (
     <li
+      ref={rowRef}
       data-log-id={entry.id}
       style={{
         display: "grid",
         gap: theme.space(0.5),
         lineHeight: theme.leading.body,
+        ...(props.edited ? { outline: `${EDITED_LINE}px solid ${theme.color.accent}`, outlineOffset: EDITED_OUT, borderRadius: theme.radius.sm } : {}),
         ...(whisper ? { borderLeft: `${theme.line.stripe}px solid ${theme.color.accentSoft}`, paddingLeft: theme.space(2) } : {}),
       }}
     >
       {whisper ? (
         <span style={{ fontSize: theme.font.small, color: theme.color.accentSoft, fontStyle: "italic" }}>
           {whisperHeading(entry, names.members, me)}
+          {alone ? ", edit of an earlier whisper" : null}
         </span>
+      ) : alone ? (
+        <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontStyle: "italic" }}>Edit of an earlier message</span>
       ) : null}
-      <span style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-        <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: theme.space(2), overflowWrap: "anywhere" }}>
-          <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
-          <time dateTime={entry.at} style={{ flex: "none", color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
-            {time(entry.at)}
-          </time>
+      {/* At a large size of text the buttons go under the name. */}
+      <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
+        <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: theme.space(2) }}>
+          <span style={{ minWidth: 0, display: "flex", alignItems: "baseline", gap: theme.space(2), overflowWrap: "anywhere" }}>
+            <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
+            <time dateTime={entry.at} style={{ flex: "none", color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
+              {time(entry.at)}
+            </time>
+          </span>
+          {mark && buttons?.edited ? (
+            <Button
+              size="sm"
+              variant="quiet"
+              icon={earlier ? "chevronDown" : "chevronRight"}
+              aria-label={buttons.edited}
+              aria-expanded={earlier}
+              aria-controls={earlier ? earlierId : undefined}
+              data-edited=""
+              onClick={() => setEarlier((on) => !on)}
+              style={{ ...ROW_ACT, marginInlineStart: -QUIET_INSET, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}
+            >
+              Edited
+            </Button>
+          ) : null}
         </span>
         {reply ? <ReplyTo memberId={from.id} name={personName(names.members, from.id)} me={me} /> : null}
+        {buttons?.edit ? (
+          <Button size="sm" variant="quiet" icon="edit" aria-label={buttons.edit} data-edit="" onClick={props.onEdit} style={{ ...ROW_ACT, marginInlineEnd: -QUIET_INSET }}>
+            Edit
+          </Button>
+        ) : null}
       </span>
       <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</span>
+      {mark && earlier ? (
+        <ul id={earlierId} aria-label="Earlier words" style={{ listStyle: "none", margin: 0, padding: `${theme.space(1)}px 0 0`, display: "grid", gap: theme.space(0.5), borderTop: `${theme.line.border}px solid ${theme.color.border}`, color: theme.color.textMuted, fontSize: theme.font.small }}>
+          {mark.earlier.map((e) => (
+            <li key={e.id} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {e.sent ? "Sent" : "Edited"} {time(e.at)}: {e.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }
 
+/** An act on a message's name line. Its 44 px reach over the lines above and below it, where there is nothing to press, so the line gets no taller. */
+const ROW_ACT: CSSProperties = { flex: "none", marginBlock: -theme.space(3) };
+
 /**
  * Reply on a whisper to this member, as on its toast (useLogUnread.ts),
- * which never comes while Chat shows. Its 44 px reach over the lines above
- * and below it, where there is nothing to press, so the line gets no taller.
+ * which never comes while Chat shows.
  */
 function ReplyTo(props: { memberId: string; name: string; me: string }) {
   const { memberId, name, me } = props;
   const slot = useScoped(chatComposerSlot);
   return (
-    <Button size="sm" variant="quiet" icon="reply" aria-label={`Reply to ${name}`} data-rvtt-action={`reply:${memberId}`} onClick={() => compose(slot, me, (s) => replying(s, memberId, name), true)} style={{ flex: "none", marginBlock: -theme.space(3), marginInlineEnd: -QUIET_INSET }}>
+    <Button size="sm" variant="quiet" icon="reply" aria-label={`Reply to ${name}`} data-rvtt-action={`reply:${memberId}`} onClick={() => compose(slot, me, (s) => replying(s, memberId, name), true)} style={{ ...ROW_ACT, marginInlineEnd: -QUIET_INSET }}>
       Reply
     </Button>
   );
 }
 
-/** What a line over the field says, and beside it the one button that acts on it. */
-function FieldLine(props: { id?: string; text: string; alert: boolean; aside: string | null; children: ReactNode }) {
+/** The widest a column's Cancel and Save get. */
+const FORM_COLUMN = 480;
+
+/** What an edit's line calls its message. */
+function editWhat(edit: EditLayer): string {
+  return edit.message.kind === "whisper" ? "whisper" : "message";
+}
+
+/** What a line over the field says, and beside it the one button that acts on it, where there is one. */
+function FieldLine(props: { id?: string; text: string; alert: boolean; aside: string | null; children?: ReactNode }) {
   return (
     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
       <div id={props.id} style={{ flex: "1 1 180px", minWidth: 0, display: "grid", gap: theme.space(0.5), fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
@@ -544,12 +714,13 @@ function FieldLine(props: { id?: string; text: string; alert: boolean; aside: st
 
 /**
  * What is being written, at the panel's foot: the message with its "To", an
- * answer to one member's whisper over it, or words that did not arrive
- * (features/log/composer.ts). Only drawn here. The page keeps it, so the
+ * answer to one member's whisper over it, new words for a message sent
+ * before, or words that did not arrive (features/log/composer.ts). Only
+ * drawn here. The page keeps it, so the
  * panel's close loses nothing, and a swipe closes it whatever is typed
  * (features/panels.ts `keeps`).
  */
-function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef: RefObject<HTMLInputElement | null>; /** Whether it scrolls with the lines, in a pane too short to stick to. */ scrolls: boolean; onSend(): void }) {
+function Composer(props: { names: LogNames; me: string; shown: boolean; saved: boolean; inputRef: RefObject<HTMLInputElement | null>; /** Whether it scrolls with the lines, in a pane too short to stick to. */ scrolls: boolean; onSend(): void }) {
   const { me, shown, scrolls, inputRef } = props;
   const { members } = props.names;
   const slot = useScoped(chatComposerSlot);
@@ -563,17 +734,25 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
   const key = layerKey(layer);
   const reply = layer.kind === "reply" ? layer : null;
   const returned = layer.kind === "returned" ? layer : null;
-  const to = layer.kind === "reply" ? null : layer.to;
+  const edit = layer.kind === "edit" ? layer : null;
+  const addressee = layer.kind === "reply" || layer.kind === "edit" ? null : layer;
   const targets = useMemo(() => choices(layer, members, me), [layer, members, me]);
-  const chosen = receiver(layer.kind === "reply" ? composer.message : layer, members, me);
+  const chosen = receiver(addressee ?? composer.message, members, me);
   const back = waiting(composer);
   const line = reply ? replyLine(reply, members) : null;
   const gone = line ? line.gone : chosen.gone;
   const aside = setAside(composer, members, me);
-  const name = reply ? `Reply to ${replyName(reply, members)}` : null;
+  const name = reply ? `Reply to ${replyName(reply, members)}` : edit ? `Edit your ${editWhat(edit)}` : null;
   const lineId = useId();
-  const whisper = !reply && (chosen.gone || chosen.target.kind !== "all");
-  const ready = composerOp(composer, members, me);
+  const whyId = useId();
+  const whisper = addressee !== null && (chosen.gone || chosen.target.kind !== "all");
+  const online = useRoomView((s) => s.connection === "open");
+  // The log as the server has it, which an edit must still find its message in.
+  const confirmedLog = useRoomView((s) => (edit ? (s.confirmed ?? s.view)?.log : undefined) ?? EMPTY_LOG);
+  const off = edit ? saveOff(edit, confirmedLog, online) : null;
+  const why = edit === null ? null : off === "gone" ? EDIT_NO_LONGER : edit.said;
+  const waitsForLine = edit !== null && off !== "gone" && !online;
+  const ready = edit ? off === null : composerOp(composer, members, me) !== null && !gone;
 
   useLayoutEffect(() => {
     slot.setState({ shown });
@@ -586,6 +765,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
   const along = useRef(false);
   if (layerKey(drawn.current) !== key) {
     passed.current = inputRef.current !== null && inputRef.current === document.activeElement;
+    // An edit has a row to go to instead (LogPanel).
     along.current = goesOn(drawn.current, layer, members, me);
   }
   drawn.current = layer;
@@ -621,22 +801,32 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready) return;
-    props.onSend();
     const now = () => {
       const s = room.getState();
       const at = s.confirmed ?? s.view;
-      return { me: s.you?.memberId ?? null, members: s.view?.members ?? {}, log: at?.log ?? EMPTY_LOG, seq: s.seq ?? 0 };
+      return { me: s.you?.memberId ?? null, members: s.view?.members ?? {}, log: at?.log ?? EMPTY_LOG, seq: s.seq ?? 0, online: s.connection === "open" };
     };
-    sendChat({ slot, now, dispatch: (op, opts) => actions.dispatch(op, opts), notify: (text, action) => ui.notify(text, "error", undefined, action), openChat: (id) => ui.openPanel(id) }, me);
+    const host = {
+      slot,
+      now,
+      dispatch: (op: ClientOp, opts: DispatchOptions) => actions.dispatch(op, opts),
+      notify: (text: string, action?: ToastAction) => ui.notify(text, "error", undefined, action),
+      openChat: (id: string) => ui.openPanel(id),
+    };
+    if (edit) return saveEdit(host, me);
+    props.onSend();
+    sendChat(host, me);
   };
+  const cancel = () => edit && endEdit(slot, me, edit, false);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (isComposing(e.nativeEvent) || e.defaultPrevented) return;
     // Held from the press that brought this field up, Enter would send what had only just come back into it.
     if (e.key === "Enter" && e.repeat) return e.preventDefault();
-    if (e.key !== "Escape" || !reply) return;
+    if (e.key !== "Escape" || !(reply || edit)) return;
     e.preventDefault();
     e.stopPropagation();
+    if (edit) return cancel();
     // To the panel's name and never into the field, which holds another message now, so nothing typed next lands in it.
     leaveField(e.currentTarget);
     end(false);
@@ -678,8 +868,9 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
             </Button>
           </FieldLine>
         ) : null}
-        {to === null ? null : (
-          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value, members))}>
+        {edit ? <FieldLine id={lineId} text={`Editing your ${editWhat(edit)} from ${time(edit.message.at)}. It goes to the same people.`} alert={false} aside={aside} /> : null}
+        {addressee === null ? null : (
+          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : addressee.to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value, members))}>
             {chosen.gone ? (
               // A value of its own, so that picking the DM anew, once that is other people, is a change.
               <option value="" disabled>
@@ -705,19 +896,46 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
             ref={inputRef}
             search="log.message"
             aria-label={name ?? (whisper ? "Whisper" : "Message")}
-            aria-describedby={reply || returned ? lineId : undefined}
+            aria-describedby={edit && (why || waitsForLine) ? `${lineId} ${whyId}` : addressee?.kind === "message" ? undefined : lineId}
             value={layer.text}
+            readOnly={edit?.state === "saving"}
             maxLength={MAX_CHAT}
-            enterKeyHint="send"
+            enterKeyHint={edit ? "done" : "send"}
             placeholder={name ?? (whisper ? "Whisper" : "Message everyone")}
             onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value))}
             onKeyDown={onKeyDown}
             style={{ flex: 1, minWidth: 0 }}
           />
-          <Button type="submit" variant="primary" disabled={!ready || gone}>
-            Send
-          </Button>
+          {edit ? null : (
+            <Button type="submit" variant="primary" disabled={!ready}>
+              Send
+            </Button>
+          )}
         </div>
+        {edit && (why || waitsForLine) ? (
+          <div id={whyId} style={{ display: "grid", gap: theme.space(0.5), fontSize: theme.font.small, lineHeight: theme.leading.body }}>
+            {why ? (
+              <span role="alert" style={{ color: theme.color.dangerText }}>
+                {why}
+              </span>
+            ) : null}
+            {waitsForLine ? <span style={{ color: theme.color.textMuted }}>Editing needs a connection.</span> : null}
+          </div>
+        ) : null}
+        {edit ? (
+          <div style={{ display: "flex", gap: theme.space(2), width: "100%", maxWidth: FORM_COLUMN, justifySelf: "end" }}>
+            <Button aria-label="Cancel editing" onClick={cancel} style={{ flex: "none" }}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" aria-label="Save edit" busy={edit.state === "saving"} disabled={!ready && edit.state !== "saving"} style={{ flex: 1 }}>
+              Save
+            </Button>
+          </div>
+        ) : null}
+        {/* An edit's own words, since its end moves focus to a row that reads as any other. */}
+        <span role="status" aria-live="polite" style={visuallyHidden}>
+          {edit?.state === "saving" ? "Saving" : props.saved ? "Message edited." : ""}
+        </span>
       </div>
     </form>
   );

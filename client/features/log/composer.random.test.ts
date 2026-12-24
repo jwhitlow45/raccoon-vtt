@@ -26,6 +26,7 @@ const viewer = (state: RoomState, id: string): Viewer => ({ memberId: id, role: 
 function shown(state: ComposerState, members: Record<string, Member>, me: string): string[] | null {
   const top = topLayer(state);
   if (top.kind === "reply") return replyLine(top, members).gone ? null : [top.memberId];
+  assert.ok(top.kind !== "edit", "none begins here (editSession.random.test.ts)");
   const to = receiver(top, members, me);
   if (to.gone) return null;
   if (to.target.kind === "all") return Object.keys(members).filter((id) => id !== me);
@@ -77,7 +78,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
           const out = composerOp(composer, state.members, me);
           const text = topLayer(composer).text.trim();
           assert.equal(out === null, text === "" || to === null, `${at}: Send is on where there are words and someone gets them`);
-          if (!out) break;
+          if (!out || top.kind === "edit") break;
           assert.ok(text.startsWith(`${key} line`) || (top.kind === "returned" && text === held.get(key)), `${at}: ${text} went from ${key}`);
           state = apply(state, out.op, viewer(state, me), step + 1);
           const got = Object.keys(state.members).filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.id === state.log.at(-1)!.id));

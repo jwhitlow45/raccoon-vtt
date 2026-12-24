@@ -172,3 +172,58 @@ test("newer rows that come in under a reader leave them there, and no change of 
   assert.equal(body.scrollTop, 200, "the lines that came in were skipped");
   await end();
 });
+
+test("an edit whose message comes with an older page goes into it, and the lines being read stay where they are", async () => {
+  // With others in view under it, the next one keeps its place. Alone in view, its message takes it.
+  for (const [height, held] of [[250, "12:0"], [90, "9:0"]] as const) {
+    const { at, view, store, draw, box, scrolled, end } = mounted();
+    store.setState({ view: view([{ ...line(11), revises: "9:0", text: "Line 9, corrected" }, line(12), line(13)]) } as never);
+    await draw(true);
+    const body = box();
+    const rows = () => at.root.querySelectorAll("li[data-log-id]");
+    const ids = () => rows().map((row) => row.getAttribute("data-log-id"));
+    assert.deepEqual(ids(), ["11:0", "12:0", "13:0"]);
+    assert.match(rows()[0]!.textContent, /Edit of an earlier message/);
+    // Each line is 100 px high, one that comes later too.
+    const top = (id: string) => 100 * ids().indexOf(id) - body.scrollTop;
+    const measured = Object.getPrototypeOf(rows()[0]!).getBoundingClientRect;
+    Object.getPrototypeOf(rows()[0]!).getBoundingClientRect = function (this: { getAttribute(name: string): string | null }) {
+      const id = this.getAttribute("data-log-id");
+      if (id === null) return { left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0 };
+      return { left: 0, right: 0, width: 0, height: 100, top: top(id), bottom: top(id) + 100 };
+    };
+    Object.defineProperty(body, "scrollHeight", { get: () => 100 * rows().length });
+    Object.assign(body, { clientHeight: height });
+    watched.get(body)!();
+    scrolled(0);
+    const before = held === "9:0" ? top("11:0") : top(held);
+    await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+    assert.deepEqual(ids(), ["8:0", "9:0", "10:0", "12:0", "13:0"]);
+    assert.match(rows()[1]!.textContent, /Line 9, corrected$/);
+    assert.equal(top(held), before, `${held} moved`);
+    Object.getPrototypeOf(rows()[0]!).getBoundingClientRect = measured;
+    await end();
+  }
+});
+
+test("the earlier words of an edited message come up over the composer, and one taller than the view stays on its first line", async () => {
+  // How tall they are, and how far the panel scrolls for them: 8 px of room is left at either end.
+  for (const [tall, by] of [[10, 0], [60, 48], [600, 92]] as const) {
+    const { at, view, store, draw, box, scrolled, end } = mounted();
+    store.setState({ view: view([line(11), line(12), { ...line(13), revises: "12:0", text: "Line 12, corrected" }]) } as never);
+    await draw(true);
+    const body = box();
+    const row = at.root.querySelector('[data-log-id="12:0"]')!;
+    // The message stands at 100 px in a body of 300, whose last 100 the composer covers, and is 80 px high without them.
+    const place = (top: number, height: number) => ({ left: 0, right: 0, width: 0, height, top, bottom: top + height });
+    row.getBoundingClientRect = () => place(100 - body.scrollTop, 80 + (row.querySelector("ul") ? tall : 0));
+    at.root.querySelector("form")!.getBoundingClientRect = () => place(200, 100);
+    Object.assign(body, { scrollHeight: 2000, clientHeight: 300 });
+    watched.get(body)!();
+    scrolled(0);
+    await pointer(row.querySelector("[data-edited]")!);
+    assert.match(row.textContent, /Sent .*: Line 12$/);
+    assert.equal(body.scrollTop, by, `${tall} px of them`);
+    await end();
+  }
+});

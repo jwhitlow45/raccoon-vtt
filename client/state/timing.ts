@@ -17,6 +17,11 @@ export const realClock: Clock = {
   clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
 };
 
+/** The server's time as this page reckons it, from the offset the store learned, or the device's own clock until it has one. */
+export function serverNow(room: { readonly serverOffset?: number | undefined }, clock: Pick<Clock, "now" | "elapsed"> = realClock): number {
+  return room.serverOffset === undefined ? clock.now() : clock.elapsed() + room.serverOffset;
+}
+
 export const BACKOFF_BASE_MS = 250;
 export const BACKOFF_CAP_MS = 5_000;
 export const BACKOFF_JITTER = 0.3;

@@ -83,6 +83,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
       const at = `seed ${seed} step ${step}`;
       const top = topLayer(composer());
       const key = layerKey(top);
+      assert.ok(top.kind !== "edit", "none begins here (editSession.random.test.ts)");
       const draft = drafts.get(key);
       const reach = draft ? draft.meant : [(top as { memberId: string }).memberId];
       /** The writer went to a field and saw who it is for. */

@@ -1,8 +1,7 @@
 import type { RoomState, Scene } from "#shared/model.ts";
 import { SOUND_LIMITS } from "#shared/limits.ts";
 import { musicAt, occurrencesAt, playingAt, type MusicRun, type Playing, type Playlist, type SceneMusic, type SceneSound, type Sound, type SoundId, type SoundLengths, type SoundUse } from "#shared/sound.ts";
-import type { RoomView } from "../../../state/types.ts";
-import { realClock, type Clock } from "../../../state/timing.ts";
+import { serverNow } from "../../../state/timing.ts";
 import { builtinMs } from "../engine/builtins.ts";
 import { STOP_IT_FIRST, TRACK_PLAYS, TRACK_PLAYS_NEXT, TRACK_QUEUED } from "./words.ts";
 
@@ -27,14 +26,8 @@ export function playlistsOf(state: Pick<RoomState, "playlists"> | null | undefin
   return state?.playlists ?? NO_PLAYLISTS;
 }
 
-/**
- * The server's time as this page reckons it, from the offset the store
- * learned, so the panel's clock reads what every device plays. The engine's
- * own measured offset is finer, but a second's display needs no better.
- */
-export function serverNow(room: Pick<RoomView, "serverOffset">, clock: Pick<Clock, "now" | "elapsed"> = realClock): number {
-  return room.serverOffset === undefined ? clock.now() : clock.elapsed() + room.serverOffset;
-}
+/** The panel's clock reads what every device plays. The engine's own measured offset is finer, but a second's display needs no better. */
+export { serverNow };
 
 /** A sound's name, or a stand-in where the projection leaves it out. */
 export function nameOf(sound: Pick<Sound, "name"> | undefined): string {

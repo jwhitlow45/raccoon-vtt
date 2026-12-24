@@ -83,6 +83,7 @@ export function pats(log: LogEntry[] = []) {
     edit: (id: string) => change((s) => editing(s, logNow().find((l) => l.id === id)!, logNow())),
     save: () => saveEdit(editHost, "pat"),
     slot,
+    scope,
     offline: () => store.setConnection("reconnecting"),
     /** Another member's op, or one of Pat's own from a second device. */
     other(op: Op, who = "pat") {

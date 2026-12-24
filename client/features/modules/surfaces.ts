@@ -140,7 +140,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/panel/SoundPanel.tsx", sites: 28, ...ROOM_PANELS },
   { file: "client/features/sound/panel/StorageLine.tsx", sites: 1, ...ROOM_PANELS },
   { file: "client/features/sound/panel/controls.tsx", sites: 1, ...ROOM_PANELS },
-  { file: "client/panels/LogPanel.tsx", sites: 19, ...ROOM_PANELS },
+  { file: "client/panels/LogPanel.tsx", sites: 23, ...ROOM_PANELS },
   { file: "client/panels/MembersPanel.tsx", sites: 11, ...ROOM_PANELS },
   { file: "client/panels/TrackerPanel.tsx", sites: 53, ...ROOM_PANELS },
   // Characters
