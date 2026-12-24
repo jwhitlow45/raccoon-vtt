@@ -745,10 +745,10 @@ export type ConcentrationPrompt = {
   asks?: "pc" | "dm";
 };
 
-/** A concentration check the log asks for: damage to a concentrating creature, not the notice that it ended. */
+/** A concentration check the log asks for: damage to a concentrating creature that is still in the room, not the notice that it ended. */
 export function concentrationPrompt(entry: LogEntry): ConcentrationPrompt | null {
   const data = entry.data;
-  if (entry.kind !== "event" || data?.type !== "concentration" || data.ended) return null;
+  if (entry.kind !== "event" || data?.type !== "concentration" || data.ended || data.gone) return null;
   const about = aboutOf(data);
   return about ? { logId: entry.id, about, ...(data.dc !== undefined ? { dc: data.dc } : {}), ...(data.asks !== undefined ? { asks: data.asks } : {}) } : null;
 }
@@ -772,25 +772,20 @@ function endsConcentration(entry: LogEntry, tokenId: string): boolean {
   return data?.type === "effect" && data.key === "concentrating" && (data.action === "remove" || data.action === "expire") && data.tokenId === tokenId;
 }
 
-/** What a device holds while its concentration cards wait: its scene, the creatures and characters in its copy, and its log. */
-export type HeldRoom = { sceneId: string | null; view: TrackerView; log: readonly LogEntry[] };
-
 /**
  * The checks still to answer. One is moot once its creature stops
  * concentrating, whoever ended that. The DM's copy lacks the creatures of
- * other scenes, so there a check waits until a line says that the
- * concentration ended, or until the DM shows the creature's scene and reads
- * the creature itself. One that `was` on the DM's scene and is no longer
- * there was removed.
+ * other scenes, so there a check waits until the log says that the
+ * concentration ended or the creature is gone, or until the DM shows the
+ * creature's scene and reads the creature itself.
  */
-export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" | "player", now: HeldRoom, was: HeldRoom): ConcentrationPrompt[] {
+export function openChecks(prompts: readonly ConcentrationPrompt[], role: "dm" | "player", view: TrackerView, log: readonly LogEntry[]): ConcentrationPrompt[] {
   return prompts.filter(({ about, logId }) => {
-    const target = lineTarget(now.view, about);
-    const held = entryActor(now.view, target);
+    const held = entryActor(view, lineTarget(view, about));
     if (held) return held.effects.some((e) => e.key === "concentrating");
     const tokenId = about.tokenId;
-    if (role !== "dm" || tokenId === undefined || (was.sceneId === now.sceneId && was.view.tokens[tokenId])) return false;
-    return !now.log.some((entry) => compareLogIds(entry.id, logId) > 0 && endsConcentration(entry, tokenId));
+    if (role !== "dm" || tokenId === undefined) return false;
+    return log.every((entry) => (entry.id === logId ? concentrationPrompt(entry) !== null : compareLogIds(entry.id, logId) < 0 || !endsConcentration(entry, tokenId)));
   });
 }
 

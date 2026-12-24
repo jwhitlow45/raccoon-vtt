@@ -5177,7 +5177,7 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   const audience = lineAudience(entry);
   if (audience === "party") {
     if (ctx.viewer.role === "dm" || entry.to![0] !== me) return null;
-  } else if (ctx.viewer.role === "dm") return entry;
+  } else if (ctx.viewer.role === "dm") return dmLine(ctx, entry);
   else if (audience === "dm") return null;
   const { parts, copyOf, ...line } = entry;
   const whole = parts === undefined && copyOf === undefined;
@@ -5190,6 +5190,23 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   const data = projectEventCtx(ctx, parts ? withinParts(entry.data, parts, me) : entry.data, audience === "party", lineNumber(entry.id));
   if (!data) return null;
   return data === entry.data && whole ? entry : { ...line, data };
+}
+
+/* The DM's copy of a check whose token is gone, kept per line, which is replaced and never changed, so a re-projection that changes nothing sends nothing. */
+const goneChecks = new WeakMap<LogEntry, LogEntry>();
+
+/**
+ * A line as the DM reads it: as stored, but a concentration check whose
+ * token left the room says so (LogEvent `gone`), since the DM's copy lacks
+ * the tokens of other scenes and their card would wait for one of them.
+ * The token's write projects its lines again (dependents).
+ */
+function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
+  const { data } = entry;
+  if (data?.type !== "concentration" || data.asks === undefined || data.tokenId === undefined || ownEntry(ctx.state.tokens, data.tokenId)) return entry;
+  let out = goneChecks.get(entry);
+  if (!out) goneChecks.set(entry, (out = { ...entry, data: { ...data, gone: true } }));
+  return out;
 }
 
 function projectMemberCtx(_ctx: Ctx, member: Member): Member {
