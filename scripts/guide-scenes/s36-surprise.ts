@@ -4,6 +4,8 @@ export default async (c: any) => {
   const b = { w: 30, h: 20 };
   await c.harness.tapCell(dm, b, { x: 5, y: 10 });
   await dm.waitForTimeout(600);
+  const { openMore } = await import(`./lib.ts?t=${Date.now()}`);
+  await openMore(dm);
   await dm.getByRole("button", { name: "Multi-select", exact: true }).first().click();
   await dm.waitForTimeout(300);
   await c.harness.tapCell(dm, b, { x: 4, y: 11 });

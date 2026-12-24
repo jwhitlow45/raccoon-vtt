@@ -21,7 +21,7 @@ export default async (c: any) => {
   const bar = dm.getByRole("dialog", { name: "Thorn actions" });
   await bar.waitFor();
   await c.shot(dm, "gp3-viewas2-bar");
-  await bar.getByRole("button", { name: "Details", exact: true }).first().click();
+  await (await import(`./lib.ts?t=${Date.now()}`)).fromDots(dm, "Details");
   await dm.waitForTimeout(800);
   const header = dm.locator("[data-token-panel] [data-creature-header]");
   await header.waitFor();

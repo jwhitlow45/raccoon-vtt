@@ -22,7 +22,7 @@ export default async (c: any) => {
   if (await chip.count()) {
     await chip.click();
     await dm.waitForTimeout(300);
-    await dm.getByRole("button", { name: "Apply", exact: true }).first().click();
+    await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
     await dm.waitForTimeout(800);
     await dm.keyboard.press("Control+z");
     await dm.waitForTimeout(1200);
@@ -31,6 +31,8 @@ export default async (c: any) => {
     await c.harness.tapCell(dm, b, { x: 6, y: 15 });
     await dm.waitForTimeout(600);
   }
+  const { openMore } = await import(`./lib.ts?t=${Date.now()}`);
+  await openMore(dm);
   await dm.getByRole("button", { name: "Attach", exact: true }).first().click();
   await dm.waitForTimeout(600);
   await dm.mouse.move(1000, 790);

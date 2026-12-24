@@ -7,6 +7,8 @@ export default async (c: any) => {
   // Take Surprised off the party.
   await c.harness.tapCell(dm, b, { x: 5, y: 9 });
   await dm.waitForTimeout(400);
+  const { openMore } = await import(`./lib.ts?t=${Date.now()}`);
+  await openMore(dm);
   await dm.getByRole("button", { name: "Multi-select", exact: true }).first().click();
   for (const p of [{ x: 3, y: 10 }, { x: 6, y: 10 }, { x: 4, y: 11 }]) await c.harness.tapCell(dm, b, p);
   await dm.waitForTimeout(400);

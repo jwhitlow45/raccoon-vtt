@@ -52,7 +52,7 @@ export default async (c: any) => {
   const chipName = (await chip.getAttribute("aria-label")) ?? (await chip.textContent());
   await chip.click();
   await dm.waitForTimeout(300);
-  await dm.getByRole("button", { name: "Apply", exact: true }).first().click();
+  await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
   await dm.waitForTimeout(900);
   await dm.getByRole("button", { name: "Close", exact: true }).first().click().catch(() => {});
   await dm.waitForTimeout(300);

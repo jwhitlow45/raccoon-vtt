@@ -79,7 +79,7 @@ export default async (c: any) => {
     // A Rage spent in the room, then the level-up's re-sync.
     await panel.getByRole("button", { name: /^Use one Rage|^Use Rage/ }).first().click().catch(() => {});
     await dm.waitForTimeout(800);
-    const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true });
+    const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true });
     await resync.scrollIntoViewIfNeeded();
     await resync.click();
     const review = dm.getByRole("dialog", { name: /^(Re-sync review|Check what changes)/ });

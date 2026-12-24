@@ -6,7 +6,7 @@ export default async (c: any) => {
   const b = { w: 30, h: 20 };
   const tower = c.state.tower;
   await c.harness.pickTool(dm, "Select");
-  await dm.getByRole("button", { name: "Clear" }).first().click().catch(() => {});
+  await dm.getByRole("button", { name: "Deselect all" }).first().click().catch(() => {});
   await c.harness.openSideTab(dm, "Scenes");
   await dm.getByText("Watchtower", { exact: true }).first().click();
   await dm.waitForTimeout(2000);
@@ -43,6 +43,8 @@ export default async (c: any) => {
   // Thorn rides the first, by the bar.
   await c.harness.tapCell(dm, b, { x: 5, y: 9 });
   await dm.waitForTimeout(600);
+  const { openMore } = await import(`./lib.ts?t=${Date.now()}`);
+  await openMore(dm);
   await dm.getByRole("button", { name: "Attach", exact: true }).first().click();
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: /^Ride Warhorse \(?1\)?/ }).first().click();
@@ -54,6 +56,7 @@ export default async (c: any) => {
   // Mara by the second, her list open with Ride Warhorse 2 picked.
   await c.harness.tapCell(dm, b, { x: 6, y: 15 });
   await dm.waitForTimeout(600);
+  await openMore(dm);
   await dm.getByRole("button", { name: "Attach", exact: true }).first().click();
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: /^Ride Warhorse \(?2\)?/ }).first().click();

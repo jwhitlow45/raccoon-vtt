@@ -95,12 +95,11 @@ try {
     await dm.mouse.click(at.x, at.y);
     const bar = dm.getByRole("dialog", { name: `${k.name} actions` });
     await bar.waitFor();
-    await bar.getByRole("button", { name: "Details", exact: true }).click();
+    await bar.getByRole("button", { name: /^More for / }).click();
+    await dm.getByRole("menuitem", { name: "Details", exact: true }).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
     await panel.getByRole("heading", { name: k.name }).first().waitFor();
-    const image = panel.getByRole("button", { name: "Image", exact: true });
-    if ((await image.getAttribute("aria-expanded")) === "false") await image.click();
-    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = dm.getByRole("dialog", { name: "3D model", exact: true });
     await sheet.locator('input[type="file"]').setInputFiles({ name: "knight.stl", mimeType: "application/octet-stream", buffer: stl });
     await sheet.locator("[data-model-options]").waitFor({ timeout: 30_000 });

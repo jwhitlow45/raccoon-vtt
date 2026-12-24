@@ -3,7 +3,7 @@
 // The image picker's Starter tab from the Goblin Warrior's page: a search for goblins, one tapped to show its credit. Nothing is used, so the monsters keep their default icons.
 export default async (c: any) => {
   const dm = c.state.dm;
-  await dm.getByRole("button", { name: "Change image" }).click();
+  await dm.getByRole("button", { name: "Change image…" }).click();
   const dlg = dm.getByRole("dialog", { name: "Choose an image" });
   await dlg.waitFor();
   await dlg.getByRole("tab", { name: "Starter" }).click();

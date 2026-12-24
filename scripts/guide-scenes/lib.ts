@@ -55,6 +55,22 @@ export async function pcToken(c: any, sceneId: string, key: string, x: number, y
   return id;
 }
 
+/** Opens the More line of a token's card where it is shut. It holds Multi-select, Attach, Light, Elevation, Size and Delete. */
+export async function openMore(page: any): Promise<void> {
+  const shut = page.locator('[role="dialog"] button[data-kind="openLine"][aria-expanded="false"]').filter({ hasText: /^More/ });
+  if ((await shut.count()) === 0) return;
+  await shut.first().click();
+  // A tap on what has just opened under the pointer counts half a second later.
+  await page.waitForTimeout(600);
+}
+
+/** Goes to a token's Stat block, Details or View as from the three dots in its card's header. */
+export async function fromDots(page: any, words: string): Promise<void> {
+  await page.getByRole("button", { name: /^More for / }).last().click();
+  await page.waitForTimeout(600);
+  await page.getByRole("menuitem", { name: words, exact: true }).click();
+}
+
 /** Scrolls the side panel so the first element matching `selectorText` sits at its top, and puts the page itself back at 0, 0. */
 export async function panelScroll(page: any, text: string | null, extra = 8): Promise<void> {
   await page.evaluate(([needle, extra]: [string | null, number]) => {

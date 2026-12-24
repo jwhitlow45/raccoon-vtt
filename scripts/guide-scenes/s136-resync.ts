@@ -84,7 +84,7 @@ export default async (c: any) => {
   await editor.waitFor({ state: "detached" });
   await dm.waitForTimeout(800);
   // The re-sync, after a level-up.
-  const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond", exact: true });
+  const resync = panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true });
   await resync.scrollIntoViewIfNeeded();
   await resync.click();
   const review = dm.getByRole("dialog", { name: /^(Re-sync review|Check what changes)/ });

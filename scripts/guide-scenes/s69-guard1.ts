@@ -19,10 +19,10 @@ export default async (c: any) => {
   await c.harness.pickTool(dm, "Select");
   await c.harness.tapCell(dm, b, { x: 12, y: 7 });
   await dm.waitForTimeout(500);
-  await dm.getByRole("button", { name: "Details", exact: true }).first().click();
+  await (await import(`./lib.ts?t=${Date.now()}`)).fromDots(dm, "Details");
   await dm.waitForTimeout(800);
   const panel = dm.locator('[role="tabpanel"]').first();
-  await panel.getByRole("button", { name: "Add", exact: true }).first().click();
+  await panel.getByRole("button", { name: "Add a condition", exact: true }).first().click();
   await dm.waitForTimeout(400);
   await panel.getByRole("button", { name: /^Concentrating/ }).first().click();
   await dm.waitForTimeout(400);

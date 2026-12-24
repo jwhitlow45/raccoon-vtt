@@ -24,7 +24,7 @@ export default async (c: any) => {
   const g = gobs[0];
   await c.harness.tapCell(dm, b, { x: g.x, y: g.y });
   await dm.waitForTimeout(800);
-  await dm.getByRole("button", { name: "Stat block", exact: true }).first().click();
+  await (await import(`./lib.ts?t=${Date.now()}`)).fromDots(dm, "Stat block");
   await dm.waitForTimeout(1200);
   const panel = dm.getByRole("tabpanel").first();
   const box = panel.getByRole("group", { name: "Abilities" }).getByRole("button", { name: /^Dexterity / });

@@ -9,8 +9,8 @@ export default async (c: any) => {
   // Wolf 2 bites Mara: 7 damage through her HP entry, and she is knocked prone.
   await c.harness.tapCell(dm, b, { x: 6, y: 11 });
   await dm.waitForTimeout(600);
-  await dm.getByLabel("HP change").first().fill("-7");
-  await dm.getByRole("button", { name: "Apply", exact: true }).first().click();
+  await dm.getByLabel("HP change").first().fill("7");
+  await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: "Conditions", exact: true }).first().click();
   await dm.waitForTimeout(400);
