@@ -8,6 +8,7 @@ import { INTER_FAMILY } from "../client/lib/interFont.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, expandBar, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
 import { foldLine, openGroup, previewAs } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { assetRow, chooseStarterWork, starterCounts, starterWork } from "./starterPick.ts";
 import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, sectionIn, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
 
@@ -84,6 +85,7 @@ panelFile(null, () => {
       const family = await familyOf(control);
       assert.ok(family.startsWith(`${INTER_FAMILY},`), `${what} draws in ${family}`);
     }
+    await pressSettled();
     await conditions.click();
     await grid.waitFor({ state: "detached" });
 
@@ -204,7 +206,7 @@ panelFile(null, () => {
     // The resize handle takes the shared tooltip too, never a native title (LP8-UI-9).
     const handle = goblin.getByRole("button", { name: "Resize window", exact: true });
     assert.equal(await handle.getAttribute("title"), null, "the resize handle keeps a native title");
-    for (const control of [goblin.getByRole("button", { name: "Duplicate", exact: true }), handle, dm.getByRole("button", { name: "Hide panels", exact: true })]) {
+    for (const control of [await barControl(goblin, "Duplicate"), handle, dm.getByRole("button", { name: "Hide panels", exact: true })]) {
       await dm.mouse.move(1, 1);
       await control.hover();
       const tip = dm.locator('[role="tooltip"]:popover-open');
@@ -262,14 +264,15 @@ panelFile(null, () => {
     assert.ok(await panel.getByRole("heading", { name: "Goblin Warrior" }).isVisible());
     await shots.take(dm, "tokenpanel-dm-stat-block-beside-bar");
 
-    // From the panel's top, the block stands under what a fight changes: the quick numbers, the HP band and the conditions, all in view with it.
+    // From the panel's top, the block stands under the quick numbers and the HP band and over the conditions, all in view with it.
     await panel.evaluate((el) => ((el as unknown as El).scrollTop = 0));
     await settle(panel);
     await dm.waitForTimeout(100);
     const numbers = panel.locator("[data-quick-numbers]");
-    const parts = await Promise.all([numbers, panel.locator("[data-quick-band]"), panel.getByRole("button", { name: "Add a condition", exact: true }), foldLine(panel, "Stat block")].map((l) => rectOf(l)));
+    const parts = await Promise.all([numbers, panel.locator("[data-quick-band]"), foldLine(panel, "Stat block")].map((l) => rectOf(l)));
     for (let i = 1; i < parts.length; i++) assert.ok(parts[i]!.top >= parts[i - 1]!.bottom - 1, `the panel's parts out of order: ${JSON.stringify(parts)}`);
-    assert.ok(parts[3]!.bottom <= DESK.height, `the stat block's line needs a scroll: ${JSON.stringify(parts[3])}`);
+    assert.ok(parts[2]!.bottom <= DESK.height, `the stat block's line needs a scroll: ${JSON.stringify(parts[2])}`);
+    assert.ok((await rectOf(panel.getByRole("button", { name: "Add a condition", exact: true }))).top >= parts[2]!.bottom, "the conditions stand over the stat block");
     await numbers.getByRole("button", { name: "PP 9, Passive Perception" }).waitFor();
     assert.equal(await storedFolds(dm), before, "the request wrote the folds");
 
@@ -290,7 +293,7 @@ panelFile(null, () => {
     await panel.getByRole("heading", { name: "Goblin 4" }).waitFor();
     // A shut part's heading holds its value after its name, so each is read by its first line.
     const headings = (await panel.locator("h3, h4").allInnerTexts()).map((h) => h.trim().toLowerCase().split("\n")[0]!.trim());
-    const order = ["goblin 4", "hit points", "conditions", "stat block", "uses and rest", "notes", "position", "image", "stats", "token settings", "owners"];
+    const order = ["goblin 4", "hit points", "stat block", "conditions", "uses and rest", "notes", "position", "image", "stats", "token settings", "owners"];
     const at = order.map((h) => headings.indexOf(h));
     assert.ok(at.every((i) => i >= 0), `missing headings: ${JSON.stringify({ headings })}`);
     for (let i = 1; i < at.length; i++) assert.ok(at[i]! > at[i - 1]!, `out of order: ${headings.join(" | ")}`);

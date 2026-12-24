@@ -633,7 +633,9 @@ export async function pickTool(page: Page, label: string, within?: Locator): Pro
  * not in it is behind Expand, which this presses first, or further down a
  * strip that scrolls, which the control's own tap scrolls to. In an open
  * bar it may be under More, which this unfolds, or in the menu of the
- * header's dots, which this opens and whose line it then gives.
+ * header's dots, which this opens and whose line it then gives. A bar that
+ * has just grown or unfolded takes no second press in the same spot, so
+ * after each of these it waits that out.
  */
 export async function barControl(bar: Locator, name: string | RegExp, role: "button" | "checkbox" | "textbox" | "spinbutton" | "combobox" | "group" = "button"): Promise<Locator> {
   const exact = typeof name === "string";
@@ -642,18 +644,22 @@ export async function barControl(bar: Locator, name: string | RegExp, role: "but
   const control = (role === "button" ? named.or(bar.getByRole("switch", { name, exact })) : named).first();
   const there = async () => (await control.count()) > 0 && (await control.isVisible());
   if (await there()) return control;
+  const resting = (await bar.getAttribute("data-bar-state")) === "rest";
   await expandBar(bar);
+  if (resting) await sleep(PRESS_AGAIN_MS + 50);
   if (await there()) return control;
   // The token's other pages are in the header's menu, never under More.
   const page = exact && /^(Details|Stat block|View as )/.test(name);
   const more = bar.locator('button[data-kind="openLine"][aria-expanded="false"]').filter({ hasText: /^More/ });
   if (!page && (await more.count()) > 0) {
     await more.click();
+    await sleep(PRESS_AGAIN_MS + 50);
     if (await there()) return control;
   }
   const dots = bar.getByRole("button", { name: /^More for / });
   if (role !== "button" || (await dots.count()) === 0) return control;
   await dots.click();
+  await sleep(PRESS_AGAIN_MS + 50);
   const line = bar.page().getByRole("menu", { name: /^More for / }).getByRole("menuitem", { name, exact }).first();
   if ((await line.count()) > 0) return line;
   await bar.page().keyboard.press("Escape");

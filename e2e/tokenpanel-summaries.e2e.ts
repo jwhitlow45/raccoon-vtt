@@ -4,8 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { test } from "node:test";
 import type { Locator } from "playwright-core";
 import { expandBar, openSideTab, waitFor } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
-import { actor, afterPpLines, atLp22Sizes, bar, cell, DESK, dm, dmCdp, dmSocket, groupIn, measureIn, ops, panelFile, panelOf, pastLineEnd, resize, run, sectionIn, setUp, SHEET, shots, tapToken } from "./tokenpanelRoom.ts";
+import { actor, afterPpLines, atLp22Sizes, bar, cell, DESK, dm, dmCdp, dmSocket, measureIn, ops, panelFile, panelOf, pastLineEnd, resize, run, sectionIn, setUp, SHEET, shots, tapToken } from "./tokenpanelRoom.ts";
 
 /** FU39-C: a separate room for life, conditions, fight buttons and quick numbers (CISPEED-F6, E2E-SPLIT). */
 panelFile("life, conditions, fight buttons and quick numbers", () => {
@@ -17,10 +16,11 @@ panelFile("life, conditions, fight buttons and quick numbers", () => {
     try {
       const off = await atLp22Sizes(async (at) => {
         const thorn = await panelOf(dm, run.thorn.at, "Thorn");
-        const life = thorn.locator("[data-life-controls]");
-        await life.getByRole("button", { name: "Mark dead" }).waitFor();
+        const [band, down] = [thorn.locator("[data-quick-band]"), thorn.locator("[data-while-down]")];
+        await band.getByRole("button", { name: "Mark dead", exact: true }).waitFor();
+        for (const name of ["Stabilize", "Revive"]) await down.getByRole("button", { name, exact: true }).waitFor();
         await shots.take(dm, `fu31-dying-${at.replace(/ /g, "")}`);
-        return measureIn(life.locator("xpath=.."), `dying Thorn's Hit Points at ${at}`);
+        return [...(await measureIn(band, `dying Thorn's Hit Points at ${at}`)), ...(await measureIn(down, `dying Thorn's Stabilize and Revive at ${at}`))];
       });
       assert.deepEqual(off, [], "out of line by more than 1 px");
     } finally {
@@ -39,7 +39,7 @@ panelFile("life, conditions, fight buttons and quick numbers", () => {
     try {
       const off = await atLp22Sizes(async (at) => {
         const goblin = await panelOf(dm, run.goblin.at, "Goblin 4");
-        const conditions = sectionIn(groupIn(goblin, "Combat"), "Conditions");
+        const conditions = sectionIn(goblin, "Conditions");
         await conditions.getByRole("button", { name: /one more$/ }).waitFor();
         await shots.take(dm, `fu31-conditions-${at.replace(/ /g, "")}`);
         const rows = await conditions.locator("li").evaluateAll((items) => items.map((li) => `${((li as unknown as { textContent: string | null }).textContent ?? "").trim().slice(0, 14)} ${(li as unknown as { getBoundingClientRect(): { height: number } }).getBoundingClientRect().height.toFixed(1)}`));
@@ -49,8 +49,7 @@ panelFile("life, conditions, fight buttons and quick numbers", () => {
         await openSideTab(dm, "Characters");
         const page = dm.getByRole("tabpanel", { name: "Characters" });
         await page.locator(`[data-opener="character:${run.thorn.characterId}"]`).click();
-        await openGroup(page, "Combat");
-        const own = sectionIn(groupIn(page, "Combat"), "Conditions");
+        const own = sectionIn(page, "Conditions");
         await own.getByRole("button", { name: /one more$/ }).waitFor();
         await own.scrollIntoViewIfNeeded();
         await shots.take(dm, `fu31-conditions-thorn-${at.replace(/ /g, "")}`);
