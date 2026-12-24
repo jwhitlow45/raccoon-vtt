@@ -663,7 +663,7 @@ function freeSpot(button: Locator): Promise<{ at: TouchAt; high: TouchAt; inView
 async function roomToScroll(button: Locator, at: "top" | "middle"): Promise<void> {
   const step = (pad: boolean) => button.evaluate((el, { at, pad }) => {
     type R = { top: number; bottom: number; height: number };
-    type E = { querySelectorAll(s: string): ArrayLike<E>; getBoundingClientRect(): R; parentElement: E | null; scrollTop: number; scrollHeight: number; clientHeight: number; offsetHeight: number; style: Record<string, string> };
+    type E = { nextElementSibling: E | null; querySelectorAll(s: string): ArrayLike<E>; getBoundingClientRect(): R; parentElement: E | null; scrollTop: number; scrollHeight: number; clientHeight: number; offsetHeight: number; style: Record<string, string> };
     const view = (el as unknown as { ownerDocument: { defaultView: { getComputedStyle(e: E): { top: string; overflowY: string; paddingTop: string; paddingBottom: string } } } }).ownerDocument.defaultView;
     let panel = (el as unknown as E).parentElement;
     while (panel && !/(auto|scroll)/.test(view.getComputedStyle(panel).overflowY)) panel = panel.parentElement;
@@ -682,7 +682,10 @@ async function roomToScroll(button: Locator, at: "top" | "middle"): Promise<void
     const below = Math.max(0, Math.ceil(want + above + 96 - (panel.scrollHeight + above - panel.clientHeight)));
     if (pad && (above > 0 || below > 0)) {
       const style = view.getComputedStyle(panel);
-      panel.style.paddingTop = `${parseFloat(style.paddingTop) + above}px`;
+      // A pad over what stays moves it down too, so there the room goes under it.
+      const rest = stays?.nextElementSibling;
+      if (rest) rest.style.marginTop = `${(parseFloat(rest.style.marginTop!) || 0) + above}px`;
+      else panel.style.paddingTop = `${parseFloat(style.paddingTop) + above}px`;
       panel.style.paddingBottom = `${parseFloat(style.paddingBottom) + below}px`;
     }
     return above + below;

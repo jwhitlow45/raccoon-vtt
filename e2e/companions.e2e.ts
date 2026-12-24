@@ -11,6 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { busyButton, namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
+import { noSideScroll } from "./helpers/sideScroll.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
@@ -197,19 +198,6 @@ async function openPanel(page: Page, title: string): Promise<void> {
     }
   }
   await picker.getByRole("button", { name: new RegExp(`^${title}( ?\\d+ unread)?$`) }).click();
-}
-
-/** Nothing in the scope runs out of its box sideways, as tokenpanel.e2e.ts checks it: a box built to scroll sideways is left out. */
-async function noSideScroll(scope: Locator, label: string): Promise<void> {
-  const wide = await scope.evaluate((root) => {
-    type Styled = El & { ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string } } } };
-    const all = [root as unknown as Styled, ...(Array.from((root as unknown as El).querySelectorAll("*")) as Styled[])];
-    return all
-      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1)
-      .filter((el) => el === (root as unknown) || el.ownerDocument.defaultView.getComputedStyle(el).overflowX === "visible")
-      .map((el) => `${el.getAttribute("aria-label") ?? (el.textContent ?? "").slice(0, 30)}: ${el.scrollWidth} > ${el.clientWidth}`);
-  });
-  assert.deepEqual(wide, [], `${label}: content wider than its box`);
 }
 
 /** A button lies inside the window, so it can be pressed without scrolling the page. */
@@ -1123,7 +1111,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await editor.getByLabel("AC", { exact: true }).fill("17");
     await ops.send({ t: "token.update", tokenId: cass.tokenId, patch: { actor: { blockId: reed } } });
     await waitFor("Pip on Reed Moth for Ana", () => ((anaSocket.state?.tokens[cass.tokenId]?.actor as { inline?: { blockId?: string } })?.inline?.blockId === reed ? true : null));
-    await tokenPanel(ana).getByText("Reed Moth", { exact: false }).first().waitFor();
+    await tokenPanel(ana).getByText("Reed Moth", { exact: false }).filter({ visible: true }).first().waitFor();
     assert.equal(await editor.getByLabel("AC", { exact: true }).inputValue(), "17", "the draft stays");
     await editor.getByRole("button", { name: "Save", exact: true }).click();
     await editor.waitFor({ state: "detached" });
