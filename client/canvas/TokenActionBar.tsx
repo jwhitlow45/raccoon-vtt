@@ -17,6 +17,7 @@ import { IconButton } from "../components/IconButton.tsx";
 import { Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../components/kinds/index.ts";
 import { ACCENT_FILL } from "../components/looks.ts";
 import { Help } from "../components/Panel.tsx";
+import { inPopoverBox } from "../components/Popover.tsx";
 import { useSwapGuard } from "../components/swapGuard.ts";
 import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
@@ -1867,8 +1868,8 @@ function BarFrame(props: {
           dragging: dragBox !== null,
           onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
             if (e.button !== 0 || dragRef.current) return;
-            // The grip is a button that takes the drag too. The header's other buttons keep their presses.
-            if (e.target instanceof Element && e.target.closest("button, a, input, select, textarea") && !e.target.closest(`[${GRIP_ATTR}]`)) return;
+            // The grip is a button that takes the drag too. The header's other buttons keep their presses, and so does the open menu of its dots, whose lines are no buttons.
+            if (e.target instanceof Element && (inPopoverBox(e.target) || (e.target.closest("button, a, input, select, textarea") && !e.target.closest(`[${GRIP_ATTR}]`)))) return;
             startDrag(e, "move");
           },
           onPointerMove: dragMove,
