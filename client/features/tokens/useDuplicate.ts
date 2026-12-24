@@ -40,7 +40,7 @@ export function useDuplicate(token: Token, focus: DuplicateFocus): () => void {
       return;
     }
     const id = actions.newId();
-    const copy = duplicateToken(token, { id, at, chunks: view.buildChunks ?? {}, blocks: view.companionBlocks ?? {} });
+    const copy = duplicateToken(token, { id, at, room: view, chunks: view.buildChunks ?? {}, blocks: view.companionBlocks ?? {} });
     // The scope is read while the pressed button still stands in it.
     const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scope = pressed?.closest<HTMLElement>(focus.scope) ?? null;

@@ -893,7 +893,7 @@ export const ACTIONS: Record<string, Act> = {
   },
   "duplicate the token": (c) => {
     const t = mask(c);
-    return t && c.kind !== "inline" && !copiesCount(c, actorIn(c.s, t)) && masks(c).length < 3 ? [dm({ t: "token.create", token: { ...duplicateToken(t, { id: `mask-${c.n}`, at: chance(c.r, 0.6) ? near(c.r) : far(c.r), chunks: {} }), ...(c.kind === "plain" ? { partyVision: true as const } : {}) } })] : null;
+    return t && c.kind !== "inline" && !copiesCount(c, actorIn(c.s, t)) && masks(c).length < 3 ? [dm({ t: "token.create", token: { ...duplicateToken(t, { id: `mask-${c.n}`, at: chance(c.r, 0.6) ? near(c.r) : far(c.r), room: c.s, chunks: {} }), ...(c.kind === "plain" ? { partyVision: true as const } : {}) } })] : null;
   },
   "delete the token": onMask((t) => ({ t: "token.delete", tokenId: t.id })),
   "delete its scene": (c) => (c.s.scenes.s2 && masks(c).some((t) => t.sceneId === "s2") && c.s.meta.playerSceneId !== "s2" ? [dm({ t: "scene.delete", sceneId: "s2" })] : null),

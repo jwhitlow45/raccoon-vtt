@@ -215,7 +215,8 @@ describe("other token sources", () => {
     const start = (over: Partial<Character>) => {
       const t = characterToken(state, character("varo", over), { id: "t1", sceneId: "s1", at: { x: 4, y: 4 } });
       valid({ t: "token.create", token: t });
-      return [t.kind, t.hpVisibility];
+      const made = apply({ ...state, characters: { varo: character("varo", over) } }, { t: "token.create", token: t }, DM).tokens.t1!;
+      return [made.kind, made.hpVisibility];
     };
     assert.deepEqual(start({ ownerIds: [] }), ["npc", "label"], "nobody's");
     assert.deepEqual(start({ ownerIds: ["left"] }), ["npc", "label"], "an owner who is no member");
@@ -260,7 +261,7 @@ describe("other token sources", () => {
     });
     wounded.aboveFog = true;
     state.tokens.g1 = wounded;
-    const copy = duplicateToken(wounded, { id: "g2", at: { x: 4, y: 3 }, chunks: state.buildChunks });
+    const copy = duplicateToken(wounded, { id: "g2", at: { x: 4, y: 3 }, room: room(), chunks: state.buildChunks });
     valid({ t: "token.create", token: copy });
     assert.ok("inline" in copy.actor);
     assert.deepEqual(copy.actor.inline.hp, { cur: 7, max: 7, temp: 0 });
@@ -289,12 +290,19 @@ describe("other token sources", () => {
       assert.notEqual(placed.image?.model?.boxes[0], image.model!.boxes[0]);
     }
     const source = token("g1", { image: upload, altImages: [icon, { assetId: "other", crop: { cx: 0, cy: 0, zoom: 1 } }] });
-    const copy = duplicateToken(source, { id: "g2", at: { x: 4, y: 3 }, chunks: room().buildChunks });
+    const copy = duplicateToken(source, { id: "g2", at: { x: 4, y: 3 }, room: room(), chunks: room().buildChunks });
     valid({ t: "token.create", token: copy });
     assert.deepEqual(copy.image, upload, "the duplicate's picture");
     assert.deepEqual(copy.altImages, source.altImages, "its other images");
     assert.notEqual(copy.image?.model, upload.model);
     assert.notEqual(copy.altImages?.[0]?.model, icon.model);
+  });
+
+  test("a duplicate leaves out an HP setting that does nothing on the original, and keeps every other", () => {
+    const state = room({ characters: { hero: character("hero", { ownerIds: ["p1"] }), spy: character("spy", { ownerIds: [] }) } });
+    const copied = (over: Partial<Token>) => duplicateToken(token("t1", { kind: "pc", actor: { ref: "hero" }, ...over }), { id: "t2", at: { x: 4, y: 3 }, room: state, chunks: {} }).hpVisibility;
+    assert.deepEqual((["exact", "bar", "label", "hidden"] as const).map((hpVisibility) => copied({ hpVisibility })), [undefined, undefined, "label", "hidden"]);
+    assert.deepEqual([copied({ hpVisibility: "exact", nameHidden: true }), copied({ hpVisibility: "exact", actor: { ref: "spy" } }), copied({ hpVisibility: "exact", actor: { inline: actor() } })], ["exact", "exact", "exact"]);
   });
 
   test("a duplicate's kind goes by its character where the original's does, and stays the DM's pick where it does not", () => {
@@ -310,12 +318,12 @@ describe("other token sources", () => {
       let state = room({ characters: { spy: character("spy", { ownerIds: [] }) } });
       const play = (...ops: Op[]) => ops.forEach((op, i) => { state = apply(state, op, DM, i + 1); });
       play({ t: "token.create", token: characterToken(state, state.characters.spy!, { id: "t1", sceneId: "s1", at: { x: 1, y: 1 } }) }, ...before);
-      const copy = duplicateToken(state.tokens.t1!, { id: "t2", at: { x: 4, y: 3 }, chunks: {} });
+      const copy = duplicateToken(state.tokens.t1!, { id: "t2", at: { x: 4, y: 3 }, room: state, chunks: {} });
       valid({ t: "token.create", token: copy });
       play({ t: "token.create", token: copy }, ...after);
       assert.deepEqual([state.tokens.t1!.kind, state.tokens.t2!.kind], kinds, what);
     }
-    assert.equal("kindFollows" in duplicateToken(token("g1"), { id: "g2", at: { x: 1, y: 1 }, chunks: {} }), false, "a creature with an actor of its own has none");
+    assert.equal("kindFollows" in duplicateToken(token("g1"), { id: "g2", at: { x: 1, y: 1 }, room: room(), chunks: {} }), false, "a creature with an actor of its own has none");
   });
 
   test("a duplicate starts with no spent uses, damage types, turn record or unshaped numbers, so the op the bar sends is one the server takes (docs/design/design-v1-combat-controls.md 2.4)", () => {
@@ -331,7 +339,7 @@ describe("other token sources", () => {
         }),
       },
     });
-    const copy = duplicateToken(dragon, { id: "dragon2", at: { x: 4, y: 3 }, chunks: {} });
+    const copy = duplicateToken(dragon, { id: "dragon2", at: { x: 4, y: 3 }, room: room(), chunks: {} });
     valid({ t: "token.create", token: copy });
     assert.ok("inline" in copy.actor);
     for (const field of ["uses", "hurt", "turnRecord", "unshaped"]) assert.equal(field in copy.actor.inline, false, field);
@@ -340,20 +348,20 @@ describe("other token sources", () => {
 
   test("a carried token's duplicate comes without its link, and the op the bar sends is one the server takes (docs/design/design-v1-attach.md 5.2)", () => {
     const torch = token("torch", { kind: "object", size: "tiny", attached: { to: "thorn", kind: "carry" } });
-    const copy = duplicateToken(torch, { id: "torch2", at: { x: 4, y: 3 }, chunks: {} });
+    const copy = duplicateToken(torch, { id: "torch2", at: { x: 4, y: 3 }, room: room(), chunks: {} });
     assert.equal("attached" in copy, false);
     assert.ok(clientOpSchema.safeParse({ t: "token.create", token: copy }).success);
   });
 
   test("a PC's duplicate shares the character", () => {
     const pc = token("pc", { kind: "pc", actor: { ref: "hero" } });
-    assert.deepEqual(duplicateToken(pc, { id: "pc2", at: { x: 0, y: 0 }, chunks: {} }).actor, { ref: "hero" });
+    assert.deepEqual(duplicateToken(pc, { id: "pc2", at: { x: 0, y: 0 }, room: room(), chunks: {} }).actor, { ref: "hero" });
   });
 
   test("a companion's duplicate takes its link alone, its Reaction unspent and no number, and the reducer gives it the character's owners (docs/design/design-v1-combat-flow.md 4.3)", () => {
     const state = room({ characters: { hero: character("hero", { ownerIds: ["p1"] }) } });
     state.tokens.ws = token("ws", { kind: "npc", name: "Wildfire Spirit", ownerIds: ["p1"], companion: { of: "hero", turn: "shared", reactionUsed: true } });
-    const copy = duplicateToken(state.tokens.ws, { id: "ws2", at: { x: 4, y: 3 }, chunks: {} });
+    const copy = duplicateToken(state.tokens.ws, { id: "ws2", at: { x: 4, y: 3 }, room: room(), chunks: {} });
     assert.deepEqual(copy.companion, { of: "hero", turn: "shared" });
     assert.ok(clientOpSchema.safeParse({ t: "token.create", token: copy }).success, "the strict schema takes it");
     const made = apply(state, { t: "token.create", token: copy }, DM).tokens.ws2!;
@@ -366,11 +374,11 @@ describe("other token sources", () => {
     const state = room({ characters: { hero: character("hero", { ownerIds: ["p1"] }) } });
     state.companionBlocks.moth = companionBlock("moth", "hero");
     const linked = (blockId: string) => token("ws", { kind: "npc", ownerIds: ["p1"], companion: { of: "hero", turn: "shared" }, actor: { inline: actor({ blockId }) } });
-    const kept = duplicateToken(linked("moth"), { id: "ws2", at: { x: 4, y: 3 }, chunks: {}, blocks: state.companionBlocks });
+    const kept = duplicateToken(linked("moth"), { id: "ws2", at: { x: 4, y: 3 }, room: room(), chunks: {}, blocks: state.companionBlocks });
     assert.equal("inline" in kept.actor && kept.actor.inline.blockId, "moth");
     const made = apply({ ...state, tokens: { ws: linked("moth") } }, { t: "token.create", token: kept }, DM).tokens.ws2!;
     assert.equal("inline" in made.actor && made.actor.inline.blockId, "moth");
-    const dropped = duplicateToken(linked("gone"), { id: "ws3", at: { x: 4, y: 3 }, chunks: {}, blocks: state.companionBlocks });
+    const dropped = duplicateToken(linked("gone"), { id: "ws3", at: { x: 4, y: 3 }, room: room(), chunks: {}, blocks: state.companionBlocks });
     assert.equal("inline" in dropped.actor && "blockId" in dropped.actor.inline, false);
     apply({ ...state, tokens: { ws: linked("gone") } }, { t: "token.create", token: dropped }, DM);
   });
@@ -379,17 +387,17 @@ describe("other token sources", () => {
     // A 10 ft platform over (4, 3) and (5, 3), the floor around it at 0.
     const { buildChunks: chunks } = apply(room(), { t: "build.height", sceneId: "s1", cells: ["4,3", "5,3"], height: 10 });
     const onFloor = token("g1");
-    assert.equal(duplicateToken(onFloor, { id: "g2", at: { x: 4, y: 3 }, chunks }).elevation, 10, "from the floor onto the platform");
-    assert.equal(duplicateToken(onFloor, { id: "g3", at: { x: 2, y: 3 }, chunks }).elevation, 0, "from the floor onto the floor");
+    assert.equal(duplicateToken(onFloor, { id: "g2", at: { x: 4, y: 3 }, room: room(), chunks }).elevation, 10, "from the floor onto the platform");
+    assert.equal(duplicateToken(onFloor, { id: "g3", at: { x: 2, y: 3 }, room: room(), chunks }).elevation, 0, "from the floor onto the floor");
     const onPlatform = token("g4", { x: 4, elevation: 10 });
-    assert.equal(duplicateToken(onPlatform, { id: "g5", at: { x: 5, y: 3 }, chunks }).elevation, 10, "across the platform");
-    assert.equal(duplicateToken(onPlatform, { id: "g6", at: { x: 6, y: 3 }, chunks }).elevation, 0, "off the platform onto the floor");
+    assert.equal(duplicateToken(onPlatform, { id: "g5", at: { x: 5, y: 3 }, room: room(), chunks }).elevation, 10, "across the platform");
+    assert.equal(duplicateToken(onPlatform, { id: "g6", at: { x: 6, y: 3 }, room: room(), chunks }).elevation, 0, "off the platform onto the floor");
     const flier = token("bat", { elevation: 25 });
-    assert.equal(duplicateToken(flier, { id: "bat2", at: { x: 5, y: 3 }, chunks }).elevation, 25, "a flier keeps its height");
+    assert.equal(duplicateToken(flier, { id: "bat2", at: { x: 5, y: 3 }, room: room(), chunks }).elevation, 25, "a flier keeps its height");
     const lowFlier = token("owl", { x: 2, elevation: 5 });
-    assert.equal(duplicateToken(lowFlier, { id: "owl2", at: { x: 4, y: 3 }, chunks }).elevation, 10, "a low flier rises to the platform");
+    assert.equal(duplicateToken(lowFlier, { id: "owl2", at: { x: 4, y: 3 }, room: room(), chunks }).elevation, 10, "a low flier rises to the platform");
     const burrower = token("mole", { x: 2, elevation: -10 });
-    assert.equal(duplicateToken(burrower, { id: "mole2", at: { x: 4, y: 3 }, chunks }).elevation, -10, "a burrower keeps its depth");
+    assert.equal(duplicateToken(burrower, { id: "mole2", at: { x: 4, y: 3 }, room: room(), chunks }).elevation, -10, "a burrower keeps its depth");
   });
 });
 

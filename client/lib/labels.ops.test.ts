@@ -122,7 +122,7 @@ describe("ops a DM's screens build hold no bracketed number", () => {
     let n = 0;
     const candidates = addCandidates(view, "s1", "scene", null, labels);
     holdsNone(fightOps(candidates, null, () => `0199f0a0-0000-7000-8000-${String(++n).padStart(12, "0")}`), shown, "a fight's rows");
-    const copies = ["g3", "orc", "cap"].map((id) => ({ t: "token.create", token: duplicateToken(view.tokens[id]!, { id: `copy-${id}`, at: { x: 12, y: 5 }, chunks: view.buildChunks }) }));
+    const copies = ["g3", "orc", "cap"].map((id) => ({ t: "token.create", token: duplicateToken(view.tokens[id]!, { id: `copy-${id}`, at: { x: 12, y: 5 }, room: view, chunks: view.buildChunks }) }));
     holdsNone(copies, shown, "duplicates");
     assert.ok(JSON.stringify(copies).includes("Goblin (Captain)"), "a name's own brackets go out as the name");
   });

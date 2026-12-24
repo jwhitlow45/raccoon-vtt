@@ -7,13 +7,15 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { actor as creature, character, token } from "#shared/testutil.ts";
 import { characterPictureOps } from "./characterPicture.ts";
 import { characterRenameOps, tokenRenameOps } from "./characterRename.ts";
+import { characterToken, duplicateToken } from "./factory.ts";
 import { scopeActor, scopeFixture, scopeObserver } from "../../../server/rooms/undoScopeTesting.ts";
 
 /**
  * A new name typed on a character's page or in a token's header, and a new
  * picture on the page, through the room: what a player and the table
- * display are sent of it, and what an undo gives back. With two DMs, one's
- * page may be a change behind the other's.
+ * display are sent of it, and what an undo gives back. So too a token placed
+ * for a character or copied from one. With two DMs, one's page may be a
+ * change behind the other's.
  */
 
 const DISPLAY = "display:abcdefghijkl";
@@ -189,3 +191,34 @@ test("a new picture set after another DM hid a token's name, or took the charact
     assert.deepEqual(pictures(r.state(), r.f), NONE, change);
   }
 });
+
+for (const how of ["placed", "copied"] as const)
+  test(`a token ${how} as another DM takes its character out of the party, or puts it in, reads to players as one ${how} after that`, async (t) => {
+    const reads = async (into: boolean, order: "change first" | "behind" | "change last") => {
+      const r = await open(t);
+      if (into) await r.dm.apply(brees(r, false));
+      const id = uuidv7();
+      const at = { x: 2, y: 12 };
+      const make = (seen: RoomState): ClientOp[] => [
+        { t: "token.create", token: how === "placed" ? characterToken(seen, seen.characters[r.f.bree]!, { id, sceneId: r.f.sceneId, at }) : duplicateToken(seen.tokens[r.f.pc]!, { id, at, room: seen, chunks: {} }) },
+      ];
+      if (order === "change first") await r.other.apply(brees(r, into));
+      if (order === "behind") await behind(r, brees(r, into), make);
+      else await r.rename(make(r.state()));
+      if (order === "change last") await r.other.apply(brees(r, into));
+      const token = r.state().tokens[id]!;
+      const copies = r.copies().map((copy) => {
+        const { kind, name, hpVisibility, actor } = copy.tokens[id]!;
+        return { kind, name, hpVisibility, actor: "ref" in actor ? "its character" : actor.inline };
+      });
+      return { stored: [token.kind, token.hpVisibility], copies };
+    };
+    for (const into of [false, true]) {
+      const [first, late, last] = [await reads(into, "change first"), await reads(into, "behind"), await reads(into, "change last")];
+      for (const copy of late.copies) assert.equal(copy.actor === "its character", into);
+      assert.deepEqual(late.copies, first.copies, `into the party: ${into}`);
+      assert.deepEqual(late.copies, last.copies, `into the party: ${into}`);
+      if (!into) assert.equal(late.stored[1], "label");
+      if (into && how === "placed") assert.equal(late.stored[0], "pc");
+    }
+  });

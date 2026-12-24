@@ -35,7 +35,7 @@ import { resourcesAfter } from "../rules/classResources.ts";
 import { spentWithin } from "../rules/spellSlots.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcStatsTooBig, WILD_SHAPE_ALONE, withPcActorNumbers, withUnshaped } from "../rules/pcStats.ts";
 import { gone, invalid, Refuse, type Env, type ResolvedActor, type Tx } from "./tx.ts";
-import { givesToPage, partysCharacter, takesFromPage } from "../players.ts";
+import { coveredToken, givesToPage, partysCharacter, takesFromPage } from "../players.ts";
 import { ownEntry } from "../records.ts";
 
 function tokenDefaults(kind: Token["kind"]): Pick<Token, "disposition" | "layer" | "hpVisibility"> {
@@ -104,6 +104,8 @@ export function tokenCreate(tx: Tx, op: OpOf<"token.create">): void {
     actor: input.actor,
     hpVisibility: input.hpVisibility ?? defaults.hpVisibility,
   };
+  // An op that names no HP setting leaves it to the room as it stands: a covered token starts in words, as players read a creature of its own.
+  if (input.hpVisibility === undefined && dmCharacters(tx.env.opVersion) && coveredToken(tx.state, token)) token.hpVisibility = "label";
   if (input.publicName !== undefined) token.publicName = input.publicName;
   if (input.image !== undefined) token.image = input.image;
   if (input.w !== undefined) token.w = input.w;

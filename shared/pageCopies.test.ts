@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 import type { RoomState } from "./model.ts";
 import { canApply } from "./permissions.ts";
 import { opSchema, type Op } from "./protocol.ts";
-import { DM, P1, apply, character, room, token } from "./testutil.ts";
+import { applyOp } from "./reducer.ts";
+import { DM, P1, actor, apply, character, env, room, token } from "./testutil.ts";
 
 /** Hero, played by P1, with a token of its own name, and a goblin. */
 function fixture(over: { hidden?: boolean; out?: boolean } = {}): RoomState {
@@ -68,4 +69,17 @@ test("only a name or a picture says that it comes from the page, and only a name
   assert.ok(reads(toToken({ name: "Mira" })) && reads(toToken({ image: null })) && reads(toPage("pc")));
   for (const patch of [{}, { size: "large" }, { name: "Mira", nameHidden: false }]) assert.equal(reads(toToken(patch)), false, JSON.stringify(patch));
   assert.equal(reads({ ...toPage("pc"), patch: { name: "Mira", size: "large" } }), false);
+});
+
+test("a new token whose op names no HP setting starts in words where players read it without its character, and one named stands", () => {
+  const made = (state: RoomState, over: object, opVersion?: number) => {
+    const op = { t: "token.create", token: { id: "new", sceneId: "s1", kind: "pc", name: "Hero", size: "medium", x: 4, y: 4, actor: { ref: "hero" }, ...over } } as Op;
+    const result = applyOp(state, op, DM, opVersion === undefined ? env(1) : { ...env(1), opVersion });
+    assert.ok(result.ok);
+    return result.state.tokens.new!.hpVisibility;
+  };
+  assert.deepEqual([made(fixture(), {}), made(fixture({ out: true }), {}), made(fixture(), { nameHidden: true })], ["exact", "label", "label"]);
+  assert.deepEqual([made(fixture({ out: true }), { hpVisibility: "exact" }), made(fixture({ out: true }), { hpVisibility: "hidden" })], ["exact", "hidden"]);
+  assert.equal(made(fixture({ out: true }), { actor: { inline: actor() } }), "exact", "a creature of its own");
+  assert.equal(made(fixture({ out: true }), {}, 73), "exact", "a stored op of an older version");
 });

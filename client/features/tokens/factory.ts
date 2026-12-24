@@ -1,4 +1,5 @@
 import { SIZE_CELLS, type Actor, type BuildChunk, type Character, type CompanionBlock, type CreatureSize, type ImageRef, type RoomState, type Token, type TokenKind } from "#shared/model.ts";
+import { givesMoreThanWords, hpSettingIdle } from "#shared/dmCharacters.ts";
 import { partysCharacter } from "#shared/players.ts";
 import type { CharacterInput, TokenInput } from "#shared/protocol.ts";
 import { occupiedHexes, placedOnHex, sizeCategory, type PlacedToken } from "#shared/rules/footprint.ts";
@@ -140,6 +141,11 @@ export function lairHelp(m: StatBlockMonster): string | null {
  * A character that is not the party's reads to players as any creature, so
  * its token starts as one: an NPC, with its HP in words until the DM picks
  * more. A party member's HP follows the party's setting either way.
+ *
+ * Another DM may change whose the character is before the op arrives, so it
+ * names no HP setting, which the server then gives by the room as it stands
+ * (shared/reducer/tokens.ts tokenCreate), and an NPC's kind goes by the
+ * character.
  */
 export function characterToken(
   view: Pick<RoomState, "members">,
@@ -156,9 +162,9 @@ export function characterToken(
     x: input.at.x,
     y: input.at.y,
     disposition: "ally",
-    hpVisibility: partys ? "exact" : "label",
     actor: { ref: c.id },
   };
+  if (!partys) token.kindFollows = true;
   if (c.defaultImage) token.image = c.defaultImage;
   return token;
 }
@@ -214,7 +220,7 @@ export function newCharacter(input: {
  */
 export function duplicateToken(
   source: Token,
-  input: { id: string; at: Point; chunks: Readonly<Record<string, BuildChunk>>; blocks?: Readonly<Record<string, CompanionBlock | undefined>> },
+  input: { id: string; at: Point; room: Pick<RoomState, "members" | "characters">; chunks: Readonly<Record<string, BuildChunk>>; blocks?: Readonly<Record<string, CompanionBlock | undefined>> },
 ): TokenInput {
   const copy: TokenInput = {
     id: input.id,
@@ -233,9 +239,11 @@ export function duplicateToken(
     locked: source.locked ?? false,
     layer: source.layer,
     ownerIds: [...(source.ownerIds ?? [])],
-    hpVisibility: source.hpVisibility ?? "label",
     actor: "ref" in source.actor ? { ref: source.actor.ref } : { inline: freshActor(source.actor.inline, input.blocks) },
   };
+  // Numbers or a bar that do nothing on the original are no pick of the DM's, so the copy leaves them out, as a new token does.
+  const hpVisibility = source.hpVisibility ?? "label";
+  if (!hpSettingIdle(input.room, source) || !givesMoreThanWords({ hpVisibility })) copy.hpVisibility = hpVisibility;
   // A kind the DM picked stays theirs on the copy, and one that goes by the character goes on doing so.
   if ("ref" in source.actor && (source.kindFollows || source.kind === "npc")) copy.kindFollows = source.kindFollows === true;
   if (source.publicName !== undefined) copy.publicName = source.publicName;
