@@ -16,6 +16,7 @@ import type { HistoryMessage } from "#shared/undoContract.ts";
 import { theme } from "../client/lib/theme.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
+import { foldLine } from "./helpers/groups.ts";
 import { paceBrowser, paceContext, pacePresses } from "./helpers/pace.ts";
 
 /**
@@ -812,14 +813,10 @@ const SIDE_TAB_TRY_MS = 5_000;
 const SIDE_PANEL_MIN_WINDOW = Math.ceil(theme.layout.wideMinWidth * 0.85);
 
 /** A group of the scene settings page, its header's fold (docs/design/design-v1-scenes-reorg.md 3): one of SCENE_GROUP_NAMES (helpers/sceneGroups.ts). */
-export function sceneGroupFold(panel: Locator, name: string): Locator {
-  return panel.getByRole("heading", { name, exact: true }).getByRole("button", { name, exact: true });
-}
+export const sceneGroupFold = (panel: Locator, name: string): Locator => foldLine(panel, name);
 
-/** The box of a scene settings group, folded or open: a `Group`, which is no section (components/Panel.tsx `GROUP_BOX`). */
-export function sceneGroup(panel: Locator, name: string): Locator {
-  return sceneGroupFold(panel, name).locator("xpath=ancestor::*[@data-panel-group][1]");
-}
+/** The box of a scene settings group, folded or open, which is no section (client/features/scenes/SceneFold.tsx). */
+export const sceneGroup = (panel: Locator, name: string): Locator => sceneGroupFold(panel, name).locator("xpath=ancestor::*[@data-panel-group][1]");
 
 /**
  * Opens a group of the scene settings page where it is folded, as a phone

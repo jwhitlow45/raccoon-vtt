@@ -1,20 +1,16 @@
-import { Children, Fragment, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { AutoWalls, RoomState, Scene } from "#shared/model.ts";
 import { MAX_SCENE_CELLS, type OpOf } from "#shared/protocol.ts";
 import { autoWallsOf } from "#shared/rules/autoWalls.ts";
 import { FLOOR_WORDS, floorsOf, openFloor } from "#shared/rules/floors.ts";
 import { gridOfShape, isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { LossRow } from "../../components/DeletePart.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
-import { ErrorText, FieldRow, Input } from "../../components/Field.tsx";
-import { Loading, Spinner } from "../../components/Loading.tsx";
-import { buttonLook } from "../../components/looks.ts";
-import { Group, Help, Note, Section } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActFile, Acts, ChooseLong, ChooseOne, Leave, Line, Part, Parts, Remove, TickBox, Together, TurnOn, Type } from "../../components/kinds/index.ts";
+import { Loading } from "../../components/Loading.tsx";
+import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { Switch } from "../../components/Switch.tsx";
-import { Tag } from "../../components/Tag.tsx";
 import { useEscapeDiscard } from "../../lib/escape.ts";
 import { SAVED_VALUE_ATTR, useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -33,7 +29,7 @@ import { isVideoFile } from "../animmap/firstFrame.ts";
 import { MapVideoHelp, ProbeHost, StillPick, UseStillOnly, useVideoUpload } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
-import { PasteButton, PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
+import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { MapExport } from "../mapexport/MapExport.tsx";
 import { BlockMovementSetting } from "../movement/SceneSetting.tsx";
 import { PhasesSection } from "../phases/PhasesSection.tsx";
@@ -42,10 +38,11 @@ import { isoOffered, suggestedKind, SUGGESTED_VIEW, SUGGESTED_VIEW_HELP, VIEW_NA
 import { LightSettings, useWallless, VisionSettings } from "../vision/VisionSettings.tsx";
 import { SceneWeather } from "../weather/WeatherSettings.tsx";
 import { useServerRoomSoundState } from "../sound/engine/store.ts";
-import { ColorInput, ConfirmButton, NumberInput, Select, Slider } from "./controls.tsx";
+import { ColorInput, NumberInput, Slider } from "./controls.tsx";
 import { fogsWithFirstMap, nameCellPx, refitsToNamedMap, replacement, viewFromCamera, type MapAsset } from "./create.ts";
 import { useStartFraming } from "./FrameView.tsx";
 import { SceneDeletePart } from "./SceneDelete.tsx";
+import { SceneFold } from "./SceneFold.tsx";
 import { sceneGroupSummary, sceneSoundSummary } from "./sceneSummary.ts";
 import { FloorsGroup } from "./FloorsGroup.tsx";
 import { HiddenHere, Module } from "../modules/Gate.tsx";
@@ -65,13 +62,12 @@ import type { PanelClose } from "../panels.ts";
  * width, then the setup groups: Scene sound (the preset Move players
  * starts), Fog and vision (everything that decides what reaches players,
  * features/vision/VisionSettings.tsx), Map and grid, Walls and movement,
- * and Size and view, then Export. Deleting the scene is in its row's ⋯ menu
- * alone (SceneMenu.tsx). Each group folds as the panel kit's `Group`, with
- * its icon and, folded, what it holds (sceneSummary.ts), setup groups
- * starting folded on a phone (lib/folds.ts SCENES_FOLDS), and stays mounted
- * while folded, so an upload in it is never cut short. Every change is one
+ * and Size and view, then Export, and Delete at the end (SceneDelete.tsx).
+ * Each group folds (SceneFold.tsx), with its icon and, folded, what it
+ * holds (sceneSummary.ts), setup groups starting folded on a phone
+ * (lib/folds.ts SCENES_FOLDS). Every change is one
  * op, so it shows at once and undo covers it, and a setting that is on or
- * off is a Switch row named by the setting (docs/design/design-v1-visual.md
+ * off is a switch named by the setting (docs/design/design-v1-visual.md
  * 3.7), never a button named by its state.
  */
 export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; close: PanelClose; floorsAsk?: number }) {
@@ -81,12 +77,7 @@ export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; c
   const scope = useRoomScope();
   const startFraming = useStartFraming();
   const fold = useSceneFolds();
-  /*
-   * As the token panel's and the character page's groups (docs/design/design-v1-design-pass.md 4.1), kept mounted while folded so an upload in one is never cut short.
-   * A summary stands whole, beside the name or on its own line under it, as the DM panel's and This device's do (docs/design/design-v1-polish-pass.md 3.1):
-   * these are setup groups, where a second header line pushes no play control down.
-   */
-  const group = (key: SceneGroup, summary: string) => ({ label: SCENE_GROUP_LABELS[key], icon: SCENE_GROUP_ICONS[key], ...fold(key), keep: true, wholeSummary: true, summary });
+  const group = (key: SceneGroup, value: string) => ({ title: SCENE_GROUP_LABELS[key], icon: SCENE_GROUP_ICONS[key], ...fold(key), value });
   const update = (patch: OpOf<"scene.update">["patch"]) => actions.dispatch({ t: "scene.update", sceneId: scene.id, patch });
   const feetPerCell = useRoomView((s) => s.view?.meta.settings.feetPerCell ?? 5);
   const size = sizeWords(sceneGrid(scene), scene.bounds, feetPerCell);
@@ -94,10 +85,8 @@ export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; c
   const sound = useServerRoomSoundState() === "on";
   const soundNames = useSceneSoundNames(scene);
   const wallless = useWallless(scene);
-  const players = group("players", sceneGroupSummary(scene, "players"));
-  const noWallsId = useId();
-  // Folded, the warning would otherwise be out of sight: a tag on the row that never shrinks says it (D-261102-932). Open, the warning itself shows.
-  const noWalls = wallless && !players.open;
+  // Folded, the warning would otherwise be out of sight, so what the fold holds says it first (D-261102-932).
+  const players = group("players", `${wallless ? "No walls · " : ""}${sceneGroupSummary(scene, "players")}`);
 
   const saveView = () => {
     // A phone's sheet hides most of the map, so the DM frames the view with the sheet closed (FrameView.tsx).
@@ -111,114 +100,110 @@ export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; c
   };
 
   return (
-    <>
-      <Section label="This scene">
-        <NameField key={scene.id} name={scene.name} onSave={(name) => update({ name })} />
-        {/* Every group below sets the floor on screen, and Floors says which that is (docs/design/design-v1-floors.md 7.1). */}
-        {scene.floor ? <Help>{floorSettingsLine(scene.floor.name)}</Help> : null}
-      </Section>
+    <Parts>
+      <Part title="This scene">
+        <Together>
+          <NameField key={scene.id} name={scene.name} onSave={(name) => update({ name })} />
+          {/* Every group below sets the floor on screen, and Floors says which that is (docs/design/design-v1-floors.md 7.1). */}
+          {scene.floor ? <Help>{floorSettingsLine(scene.floor.name)}</Help> : null}
+        </Together>
+      </Part>
 
-      <FloorsGroup scene={scene} fold={fold("floors")} {...(props.floorsAsk !== undefined ? { ask: props.floorsAsk } : {})} />
+      <div style={{ minWidth: 0 }}>
+        <FloorsGroup scene={scene} fold={fold("floors")} {...(props.floorsAsk !== undefined ? { ask: props.floorsAsk } : {})} />
 
-      <Group {...group("light", sceneGroupSummary(scene, "light"))} search="scenes.light">
-        <Fragment key={scene.id}>
-          <LightSettings scene={scene} />
-          <SceneWeather scene={scene} />
-        </Fragment>
-      </Group>
+        <SceneFold {...group("light", sceneGroupSummary(scene, "light"))} search="scenes.light">
+          <Fragment key={scene.id}>
+            <LightSettings scene={scene} />
+            <SceneWeather scene={scene} />
+          </Fragment>
+        </SceneFold>
 
-      {sound ? (
-        <Module id="sound">
-          <Group {...group("sound", sceneSoundSummary(soundNames))} search="scenes.sound">
-            <SceneSoundSettings key={scene.id} scene={scene} />
-          </Group>
-        </Module>
-      ) : null}
-
-      <Group
-        {...players}
-        search="scenes.players"
-        action={
-          noWalls ? (
-            <Tag id={noWallsId} tone="warning">
-              No walls
-            </Tag>
-          ) : undefined
-        }
-        describedBy={noWalls ? noWallsId : undefined}
-      >
-        <VisionSettings key={scene.id} scene={scene} wallless={wallless} />
-      </Group>
-
-      <Group {...group("map", sceneGroupSummary(scene, "map"))} search="scenes.map">
-        <Fragment key={scene.id}>
-          <MapImageRow scene={scene} close={props.close} />
-          <PhasesSection scene={scene} />
-          <GridStyle scene={scene} onChange={(grid) => update({ grid })} close={props.close} />
-        </Fragment>
-      </Group>
-
-      <Group {...group("walls", sceneGroupSummary(scene, "walls"))} search="scenes.walls">
-        <Fragment key={scene.id}>
-          <BlockMovementSetting scene={scene} />
-          <SettingRow name="Automatic walls" search="scenes.walls.auto" help={AUTO_WALLS_NOTE[autoWallsOf(scene)]} wide>
-            <Select<AutoWalls> label="Automatic walls" value={autoWallsOf(scene)} options={AUTO_WALLS} onChange={(autoWalls) => update({ autoWalls })} />
-          </SettingRow>
-          <Module id="builder">
-            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-              <Button
-                size="sm"
-                search="scenes.walls.builder"
-                onClick={() => {
-                  ui.setTool("build");
-                  props.close({ placing: true });
-                }}
-              >
-                Open the builder
-              </Button>
-              <ConfirmButton label="Clear the build" confirm="Tap again to clear" title="Remove every floor, wall, door, height, stair, label, light and stamp" onConfirm={() => actions.dispatch({ t: "build.clear", sceneId: scene.id })} />
-            </div>
+        {sound ? (
+          <Module id="sound">
+            <SceneFold {...group("sound", sceneSoundSummary(soundNames))} search="scenes.sound">
+              <SceneSoundSettings key={scene.id} scene={scene} />
+            </SceneFold>
           </Module>
-        </Fragment>
-      </Group>
+        ) : null}
 
-      <Group {...group("scene", sceneGroupSummary(scene, "scene"))} search="scenes.size">
-        <Fragment key={scene.id}>
-          <SettingRow name={size.name} help={size.holds ?? undefined} wide>
-            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-              <NumberInput label={size.across} value={scene.bounds.w} min={1} max={MAX_SCENE_CELLS} onChange={(w) => update({ bounds: { ...scene.bounds, w } })} />
-              <span aria-hidden>×</span>
-              <NumberInput label={size.down} value={scene.bounds.h} min={1} max={MAX_SCENE_CELLS} onChange={(h) => update({ bounds: { ...scene.bounds, h } })} />
-            </div>
-          </SettingRow>
-          <SettingRow name="Background">
-            <ColorInput label="Background color" value={scene.background} onChange={(background) => update({ background })} />
-          </SettingRow>
-          <SettingRow name="Starting view" help={scene.defaultView ? "The scene opens where you saved it." : "The scene opens fitted to the screen."} wide>
-            <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-              <Button size="sm" search="scenes.size.save-view" onClick={saveView}>
-                Save current view
-              </Button>
-              {scene.defaultView ? (
-                <Button size="sm" onClick={() => update({ defaultView: null })}>
-                  Clear
-                </Button>
-              ) : null}
-            </div>
-          </SettingRow>
-          {isoOffered ? (
-            <Module id="isometric">
-              <SuggestedView scene={scene} onChange={(suggestedView) => update({ suggestedView })} />
+        <SceneFold {...players} search="scenes.players">
+          <VisionSettings key={scene.id} scene={scene} wallless={wallless} />
+        </SceneFold>
+
+        <SceneFold {...group("map", sceneGroupSummary(scene, "map"))} search="scenes.map">
+          <Fragment key={scene.id}>
+            <MapImageRow scene={scene} close={props.close} />
+            <PhasesSection scene={scene} />
+            <GridStyle scene={scene} onChange={(grid) => update({ grid })} close={props.close} />
+          </Fragment>
+        </SceneFold>
+
+        <SceneFold {...group("walls", sceneGroupSummary(scene, "walls"))} search="scenes.walls">
+          <Fragment key={scene.id}>
+            <BlockMovementSetting scene={scene} />
+            <ChooseLong label="Automatic walls" search="scenes.walls.auto" hint={AUTO_WALLS_NOTE[autoWallsOf(scene)]} value={autoWallsOf(scene)} onChange={(e) => update({ autoWalls: e.target.value as AutoWalls })}>
+              {AUTO_WALLS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </ChooseLong>
+            <Module id="builder">
+              <Together>
+                <Line>
+                  <Act
+                    search="scenes.walls.builder"
+                    onClick={() => {
+                      ui.setTool("build");
+                      props.close({ placing: true });
+                    }}
+                  >
+                    Open the builder
+                  </Act>
+                </Line>
+                <LossRow lost="Clearing takes away every floor, wall, door, height, stair, label, light and stamp.">
+                  <Remove onRemove={() => actions.dispatch({ t: "build.clear", sceneId: scene.id })}>Clear the build</Remove>
+                </LossRow>
+              </Together>
             </Module>
-          ) : null}
-        </Fragment>
-      </Group>
+          </Fragment>
+        </SceneFold>
+
+        <SceneFold {...group("scene", sceneGroupSummary(scene, "scene"))} search="scenes.size">
+          <Fragment key={scene.id}>
+            <SettingRow name={size.name} help={size.holds ?? undefined} wide>
+              <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+                <NumberInput label={size.across} value={scene.bounds.w} min={1} max={MAX_SCENE_CELLS} onChange={(w) => update({ bounds: { ...scene.bounds, w } })} />
+                <span aria-hidden>×</span>
+                <NumberInput label={size.down} value={scene.bounds.h} min={1} max={MAX_SCENE_CELLS} onChange={(h) => update({ bounds: { ...scene.bounds, h } })} />
+              </div>
+            </SettingRow>
+            <SettingRow name="Background">
+              <ColorInput label="Background color" value={scene.background} onChange={(background) => update({ background })} />
+            </SettingRow>
+            <SettingRow name="Starting view" help={scene.defaultView ? "The scene opens where you saved it." : "The scene opens fitted to the screen."} wide>
+              <Acts>
+                <Act search="scenes.size.save-view" onClick={saveView}>
+                  Save current view
+                </Act>
+                {scene.defaultView ? <Act onClick={() => update({ defaultView: null })}>Clear</Act> : null}
+              </Acts>
+            </SettingRow>
+            {isoOffered ? (
+              <Module id="isometric">
+                <SuggestedView scene={scene} onChange={(suggestedView) => update({ suggestedView })} />
+              </Module>
+            ) : null}
+          </Fragment>
+        </SceneFold>
+      </div>
 
       {/* Above Export, where hidden Floors and Weather come back (docs/design/design-v1-features.md 6, the sceneSettings home). */}
       <HiddenHere home="sceneSettings" />
       <MapExport key={scene.id} scene={scene} />
       <SceneDeletePart scene={scene} scenes={props.scenes} />
-    </>
+    </Parts>
   );
 }
 
@@ -236,7 +221,7 @@ const VIEWS: readonly { value: ViewKind; label: string }[] = [
 function SuggestedView(props: { scene: Scene; onChange(view: ViewKind): void }) {
   return (
     <SettingRow name={SUGGESTED_VIEW} help={SUGGESTED_VIEW_HELP} wide>
-      {(ids) => <Segmented<ViewKind> labelledBy={ids.nameId} value={suggestedKind(props.scene.suggestedView)} options={VIEWS} onChange={props.onChange} />}
+      {(ids) => <ChooseOne<ViewKind> labelledBy={ids.nameId} describedBy={ids.helpId} value={suggestedKind(props.scene.suggestedView)} choices={VIEWS} onChange={props.onChange} />}
     </SettingRow>
   );
 }
@@ -259,7 +244,6 @@ const AUTO_WALLS_NOTE: Record<AutoWalls, string> = {
 };
 
 function NameField(props: { name: string; onSave(name: string): void }) {
-  const id = useId();
   const [text, setText] = useState(props.name);
   // Enter saves, and the blur that follows must not save the same name again.
   const saved = useRef(props.name);
@@ -278,25 +262,23 @@ function NameField(props: { name: string; onSave(name: string): void }) {
   };
   const drop = useEscapeDiscard(() => setText(props.name));
   return (
-    <FieldRow label="Scene name" fill htmlFor={id} search="scenes.name">
-      <Input
-        id={id}
-        value={text}
-        {...{ [SAVED_VALUE_ATTR]: props.name }}
-        maxLength={80}
-        onChange={(e) => {
-          drop.onType();
-          setText(e.target.value);
-        }}
-        onFocus={drop.onFocus}
-        onBlur={() => (drop.blurSaves() ? save() : undefined)}
-        onKeyDown={(e) => {
-          drop.onKeyDown(e);
-          if (e.key === "Enter") save();
-        }}
-        style={{ flex: 1, width: "100%" }}
-      />
-    </FieldRow>
+    <Type
+      label="Scene name"
+      search="scenes.name"
+      {...{ [SAVED_VALUE_ATTR]: props.name }}
+      value={text}
+      maxLength={80}
+      onChange={(e) => {
+        drop.onType();
+        setText(e.target.value);
+      }}
+      onFocus={drop.onFocus}
+      onBlur={() => (drop.blurSaves() ? save() : undefined)}
+      onKeyDown={(e) => {
+        drop.onKeyDown(e);
+        if (e.key === "Enter") save();
+      }}
+    />
   );
 }
 
@@ -306,13 +288,14 @@ function GridStyle(props: { scene: Scene; onChange(grid: Scene["grid"]): void; c
   const set = (patch: Partial<Scene["grid"]>) => props.onChange({ ...grid, ...patch });
   return (
     <>
-      <Switch
-        label="Grid lines"
+      <TurnOn
         search="scenes.map.grid"
         help={props.scene.map ? `Hide them when the map has its own grid. Tokens and rulers still follow the ${sceneCellWord(props.scene, true)}.` : undefined}
-        checked={grid.show}
+        on={grid.show}
         onChange={(show) => set({ show })}
-      />
+      >
+        Grid lines
+      </TurnOn>
       <SettingRow name="Grid color">
         <ColorInput label="Grid color" value={grid.color} onChange={(color) => set({ color })} />
       </SettingRow>
@@ -411,29 +394,29 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
         help={`${formatPx(map.cellPx)} px per ${sceneCellWord(scene)}, first line at ${formatPx(map.originPx.x)}, ${formatPx(map.originPx.y)} of a ${map.widthPx} × ${map.heightPx} image.`}
         wide
       >
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button
-            size="sm"
-            onClick={() => {
-              ui.setTool("grid");
-              props.close({ placing: true });
-            }}
-          >
-            Line up the grid
-          </Button>
+        <Together>
           {/* The search's progress and its answer show in Line up grid, which opens over the map it looks at. */}
-          <Button
-            size="sm"
-            title="Look for a grid drawn on the map and line up with it"
-            onClick={() => {
-              findGrid(scene.id);
-              ui.setTool("grid");
-              props.close({ placing: true });
-            }}
-          >
-            Find the grid
-          </Button>
-        </div>
+          <Acts>
+            <Act
+              onClick={() => {
+                ui.setTool("grid");
+                props.close({ placing: true });
+              }}
+            >
+              Line up the grid
+            </Act>
+            <Act
+              onClick={() => {
+                findGrid(scene.id);
+                ui.setTool("grid");
+                props.close({ placing: true });
+              }}
+            >
+              Find the grid
+            </Act>
+          </Acts>
+          <Help>Find the grid looks for one drawn on the map and lines up with it.</Help>
+        </Together>
       </SettingRow>
       {hex ? <Help>{HEX_LIMITS.counting}</Help> : null}
       {/* Counting assumes squares that start at the image's corner. A grid whose first line sits before the image
@@ -466,9 +449,7 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
                   }}
                 />
               </div>
-              <Button size="sm" onClick={applyCounts}>
-                Apply
-              </Button>
+              <Act onClick={applyCounts}>Apply</Act>
             </div>
             {countsEdited && counts.mismatch > 0.02 ? (
               <Note>
@@ -512,9 +493,9 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   useUnsavedInput(armed && !fogIt);
   useEffect(() => setArmed(false), [scene.id]);
   /*
-   * The button that arms the picker gives way to it, and Cancel gives way
-   * back. Focus follows: to the picker, which names the warning beside it
-   * as its description, and back to the button.
+   * The question opens under the button that asks it. Focus follows: to the
+   * picker, which names the warning over it as its description, and back
+   * to the button.
    */
   const askRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -661,53 +642,23 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     setUpload({ busy: false, waiting: false, error: null });
   };
 
-  // A label over a file input, so it takes the tap that opens the picker. It wears the small secondary button's look.
-  const filePicker = (label: string) => (
-    <label
-      style={{
-        position: "relative",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: theme.space(2),
-        minHeight: theme.touch,
-        padding: `0 ${theme.space(3)}px`,
-        borderRadius: theme.radius.md,
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.strong,
-        cursor: upload.busy ? "default" : "pointer",
-        ...buttonLook("secondary", { disabled: upload.busy }),
-      }}
-    >
-      {upload.busy ? <Spinner size={theme.icon.sm} /> : null}
-      {upload.finding ? "Looking for a grid…" : upload.busy ? (upload.step ?? "Uploading…") : label}
-      <input
-        ref={fileRef}
-        type="file"
-        accept={mapAccept(videos)}
-        disabled={upload.busy}
-        aria-describedby={playersHere ? warningId : undefined}
-        // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
-        title=""
-        style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: "pointer" }}
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) void choose(f);
-        }}
-      />
-    </label>
+  const parts = mapImageParts({ playersHere, armed, busy: upload.busy, map: map !== undefined, video: map?.video !== undefined, firstFog });
+  const label = map ? "Replace map image" : "Add a map image";
+  const ways = (words: string) => (
+    <>
+      <ActFile ref={fileRef} accept={mapAccept(videos)} busy={upload.busy} busyWords={busyText(upload)} aria-describedby={playersHere ? warningId : undefined} onFiles={(files) => void choose(files[0]!)}>
+        {words}
+      </ActFile>
+      <Act disabled={paste.disabled && !paste.reading} busy={paste.reading} busyWords="Pasting" onClick={paste.press}>
+        Paste an image
+      </Act>
+    </>
   );
-
   const status = (
     <>
-      {upload.busy && upload.video ? (
-        <Row>
-          <Button size="sm" onClick={cancelVideo}>
-            Cancel
-          </Button>
-        </Row>
-      ) : null}
+      {/* What a video makes, under the ways to bring an image (docs/design/design-v1-animated-maps.md 4.1). */}
+      {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
+      {upload.busy ? <Loading small delay={0} text={busyText(upload)} /> : null}
       {video.pending ? (
         <StillPick
           pending={video.pending}
@@ -716,12 +667,10 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           onRetry={() => void choose(video.pending!.file)}
         />
       ) : null}
-      {video.pending && !upload.busy ? (
-        <Row>
-          <Button size="sm" onClick={cancelVideo}>
-            Cancel
-          </Button>
-        </Row>
+      {(upload.busy && upload.video) || video.pending ? (
+        <Line>
+          <Leave onClick={cancelVideo}>Cancel</Leave>
+        </Line>
       ) : null}
       <PasteStatus paste={paste} />
       <Loading text="Waiting for the server…" active={upload.waiting} />
@@ -729,119 +678,70 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     </>
   );
 
-  /* Removing the image removes every map phase with it (docs/design/design-v1-maps-vision.md section 3.4), so the second tap says so. */
-  const removeButton = (
-    <ConfirmButton
-      wrap
-      label="Remove map image"
-      confirm={phaseCount > 1 ? `Tap again to remove all ${phaseCount} phases` : "Tap again to remove"}
-      title={phaseCount > 1 ? "Removes the map image and every map phase of this scene" : undefined}
-      onConfirm={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}
-    />
-  );
-
-  const label = map ? "Replace map image" : "Add a map image";
-  const button: Record<MapImageButton, ReactNode> = {
-    ask: (
-      <Button ref={askRef} size="sm" onClick={() => setArmed(true)}>
-        {label}
-      </Button>
-    ),
-    picker: filePicker(playersHere ? "Choose the image" : label),
-    paste: <PasteButton paste={paste} />,
-    still: <UseStillOnly scene={scene} disabled={upload.busy} />,
-    cancel: (
-      <Button size="sm" onClick={() => setArmed(false)}>
-        Cancel
-      </Button>
-    ),
-    remove: removeButton,
-  };
-  const words: Record<MapImageWords, ReactNode> = {
-    note: <Note id={warningId}>The players are on this scene. They see the new image as soon as it uploads.</Note>,
-    fog: <Checkbox label="Start it under fog, so they see only what you reveal" checked={fogIt} onChange={setFogIt} />,
-    help: <Help>Fog turns on with the first map, as for a scene made from a map.</Help>,
-  };
-  const lines = mapImageLines({ playersHere, armed, busy: upload.busy, map: map !== undefined, video: map?.video !== undefined, firstFog });
-
-  // The warning, the fog choice, its buttons and the status stack under the name, as the section they came from did.
   return (
     <SettingRow name="Map image" help={map?.video ? <MapVideoHelp video={map.video} /> : map ? `A ${map.widthPx} × ${map.heightPx} px image.` : "No map image yet."} wide>
-      <div ref={rowRef} style={{ position: "relative", flex: 1, minWidth: 0, display: "grid", gap: theme.space(2) }}>
+      <div ref={rowRef} style={{ position: "relative", flex: 1, minWidth: 0 }}>
         <ProbeHost host={video.host} />
-        {lines.map((line) =>
-          typeof line === "string" ? (
-            <Fragment key={line}>{words[line]}</Fragment>
-          ) : (
-            // Keyed by the line's first button, which no other line starts with, so a line keeps its buttons, and focus in them, as a part comes or goes after it.
-            <Row key={line.buttons[0]} fill={line.fill}>
-              {line.buttons.map((b) => (
-                <Fragment key={b}>{button[b]}</Fragment>
-              ))}
-            </Row>
-          ),
-        )}
-        {/* What a video makes, under the ways to bring an image once they show (docs/design/design-v1-animated-maps.md 4.1). */}
-        {videos && !(playersHere && !armed && !upload.busy) ? <Help>{VIDEO_PICK_HELP}</Help> : null}
-        {status}
+        <Together>
+          <Acts>
+            {parts.asks ? (
+              // It stays as its question opens under it, so a double tap on it answers nothing.
+              <Act ref={askRef} onClick={() => (parts.step ? fileRef.current?.focus() : setArmed(true))}>
+                {`${label}…`}
+              </Act>
+            ) : (
+              ways(label)
+            )}
+            {parts.still ? <UseStillOnly scene={scene} disabled={upload.busy} /> : null}
+          </Acts>
+          {parts.step ? (
+            <Together label={label}>
+              <Note id={warningId}>The players are on this scene. They see the new image as soon as it uploads.</Note>
+              {parts.step.fog ? <TickBox label="Start it under fog, so they see only what you reveal" checked={fogIt} onChange={setFogIt} /> : null}
+              <Acts>{ways("Choose the image")}</Acts>
+              {status}
+              {parts.step.cancel ? (
+                <Line>
+                  <Leave onClick={() => setArmed(false)}>Cancel</Leave>
+                </Line>
+              ) : null}
+            </Together>
+          ) : parts.asks ? null : (
+            status
+          )}
+          {parts.fogHelp ? <Help>Fog turns on with the first map, as for a scene made from a map.</Help> : null}
+          {map ? (
+            <LossRow lost={phaseCount > 1 ? `Removing it takes all ${phaseCount} map phases with it.` : undefined}>
+              <Remove onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
+            </LossRow>
+          ) : null}
+        </Together>
       </div>
     </SettingRow>
   );
 }
 
-export type MapImageButton = "ask" | "picker" | "paste" | "still" | "cancel" | "remove";
-export type MapImageWords = "note" | "fog" | "help";
-/** A line of the Map image row: words, or a line of buttons that fills its width or keeps each button's own. */
-export type MapImageLine = MapImageWords | { buttons: readonly MapImageButton[]; fill: boolean };
-
-/**
- * The Map image row's lines in each state, every button reachable in each.
- *
- * The players' scene asks before the picker opens: the image is theirs to
- * see the moment it uploads. Asked, the sentence leads and the first map's
- * fog choice follows it, so the question reads before its answers, as the
- * forget question and Leave Explore's do. Cancel takes a line of its own
- * under the ways to bring an image: on a narrow phone at a large size
- * those already take two lines, and Cancel beside them would wrap alone.
- *
- * Use the still only stands last on the picker's line, and Remove map
- * image alone on the last line, each line filled
- * (docs/design/design-v1-polish-pass.md 3.3). Remove answers nothing above
- * it: it acts on the image the scene has now. Its armed words are longer
- * than its own, and alone on its line they move no other button. Where
- * even that line is too short, they wrap inside it.
- */
-export function mapImageLines(s: { playersHere: boolean; armed: boolean; busy: boolean; map: boolean; video: boolean; firstFog: boolean }): MapImageLine[] {
-  // Each part is left out where it would draw nothing, since a filled line gives every part a cell (Row).
-  const still: MapImageButton[] = s.map && s.video ? ["still"] : [];
-  const remove: MapImageLine[] = s.map ? [{ buttons: ["remove"], fill: true }] : [];
-  if (s.playersHere && !s.armed && !s.busy) return [{ buttons: ["ask", ...still], fill: true }, ...remove];
-  return [
-    ...(s.playersHere ? (["note"] as const) : []),
-    ...(s.playersHere && s.firstFog ? (["fog"] as const) : []),
-    { buttons: ["picker", "paste", ...still], fill: true },
-    ...(s.playersHere && !s.busy ? [{ buttons: ["cancel"] as const, fill: false }] : []),
-    ...remove,
-    ...(!s.playersHere && s.firstFog ? (["help"] as const) : []),
-  ];
+/** What an upload is at, for its line and for a screen reader. */
+function busyText(upload: { finding?: boolean; step?: string }): string {
+  return upload.finding ? "Looking for a grid…" : (upload.step ?? "Uploading…");
 }
 
 /**
- * A line of buttons that wraps. `fill` gives each child a cell that grows to
- * share each line it wraps onto, as the Initiative panel's fight buttons and
- * the token window's rows do (docs/design/design-v1-polish.md R6). Each child
- * must render something, or its cell stands empty, so a call site leaves out
- * a child that would draw nothing rather than pass one that returns null.
+ * What the Map image row holds in each state.
+ *
+ * The players' scene asks before the picker opens: the image is theirs to
+ * see the moment it uploads. The question opens under the button that asks,
+ * and holds the first map's fog choice, the ways to bring an image and
+ * Cancel, so it reads before its answers. While an image uploads there the
+ * warning stands and Cancel has nothing left to take back.
  */
-function Row(props: { children: ReactNode; fill?: boolean }) {
-  const children = props.fill
-    ? Children.toArray(props.children).map((child, i) => (
-        <div key={isValidElement(child) && child.key !== null ? child.key : i} style={{ display: "grid", flex: "1 1 auto" }}>
-          {child}
-        </div>
-      ))
-    : props.children;
-  return <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>{children}</div>;
+export function mapImageParts(s: { playersHere: boolean; armed: boolean; busy: boolean; map: boolean; video: boolean; firstFog: boolean }): { asks: boolean; still: boolean; step: { fog: boolean; cancel: boolean } | null; fogHelp: boolean } {
+  return {
+    asks: s.playersHere,
+    still: s.map && s.video,
+    step: s.playersHere && (s.armed || s.busy) ? { fog: s.firstFog, cancel: !s.busy } : null,
+    fogHelp: !s.playersHere && s.firstFog,
+  };
 }
 
 function formatPx(v: number): string {

@@ -2,6 +2,36 @@ import type { Locator, Page } from "playwright-core";
 import { waitFor } from "../harness.ts";
 
 /**
+ * The line of a part that folds, by its name alone. Shut, a Fold also says
+ * its value there ("Theme Dark", client/components/kinds/Open.tsx OpenLine).
+ */
+export function foldLine(panel: Locator | Page, name: string): Locator {
+  const words = panel.locator("[data-words]").filter({ hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
+  return panel.getByRole("button", { name, exact: true }).or(words.locator('xpath=ancestor::button[@data-kind="openLine"]')).first();
+}
+
+/** A part that folds, its line and what is in it (client/components/kinds/Parts.tsx Fold). */
+export function foldPart(panel: Locator | Page, name: string): Locator {
+  return foldLine(panel, name).locator("xpath=ancestor::*[self::h2 or self::h3 or self::h4][1]/..");
+}
+
+/** Opens the DM panel's Preview and, in it, the room as the player `name` sees it, or as the one it has picked. */
+export async function viewAs(panel: Locator | Page, name?: string): Promise<void> {
+  await openGroup(panel, "Preview");
+  if (name) await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: name });
+  await panel.getByRole("button", { name: /^View as (?!a player)/ }).click();
+}
+
+/** What a part that is shut says it holds, or nothing where it says none or is open. */
+export async function foldValue(fold: Locator): Promise<string> {
+  if ((await fold.getAttribute("aria-expanded")) === "true") return "";
+  return ((await fold.locator("[data-words]").allTextContents())[1] ?? "").trim();
+}
+
+/** Every part of a panel or a page that is shut, in either look. */
+export const SHUT = 'button[data-group-fold][aria-expanded="false"], button[data-kind="openLine"][aria-expanded="false"]';
+
+/**
  * Opens a panel's group (components/Panel.tsx Group) by its fold's name, as
  * the viewer's own tap would, where it starts folded: the Token panel's
  * Image, Notes and Position, or a group on a surface whose setup folds on a
@@ -10,7 +40,7 @@ import { waitFor } from "../harness.ts";
  * open by itself, never opened here (docs/design/design-v1-panel-groups.md 11).
  */
 export async function openGroup(panel: Locator | Page, name: string): Promise<void> {
-  const fold = panel.getByRole("button", { name, exact: true });
+  const fold = foldLine(panel, name);
   if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   await waitFor(`${name} open`, async () => ((await fold.getAttribute("aria-expanded")) === "true" ? true : null), 3000);
 }

@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
+import { SHUT } from "./helpers/groups.ts";
 import { controls, nameClashes } from "./helpers/names.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
@@ -509,7 +510,7 @@ async function menuPage(page: Page, item: string, phone: boolean): Promise<Locat
 /** Every folded group in `root`, opened, so the scan reads what each holds. */
 async function unfoldAll(root: Locator, phone: boolean): Promise<void> {
   for (let i = 0; i < 20; i++) {
-    const folded = root.locator("button[data-group-fold][aria-expanded=false]").filter({ visible: true });
+    const folded = root.locator(SHUT).filter({ visible: true });
     if ((await folded.count()) === 0) return;
     await press(folded.first(), phone);
     await root.page().waitForTimeout(100);

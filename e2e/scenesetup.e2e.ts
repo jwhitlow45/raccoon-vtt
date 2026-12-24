@@ -198,9 +198,12 @@ async function scenesPanel(page: Page): Promise<Locator> {
   return sheet;
 }
 
+/** Between a fold's words and its arrow (client/components/kinds/Open.tsx), in px at 100%. */
+const FOLD_GAP = 8;
+
 /** A panel's section or group by its label: the nearest around the heading, since a sheet is a section around them all, and a group is no section (components/Panel.tsx). */
 function section(panel: Locator, label: string): Locator {
-  return panel.getByRole("heading", { name: label, exact: true }).locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
+  return panel.getByRole("heading", { name: label, exact: true }).or(sceneGroupFold(panel, label)).first().locator("xpath=ancestor::*[self::section or @data-panel-group][1]");
 }
 
 function playersSee(within: Locator): Locator {
@@ -889,7 +892,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         await view(run.arenaId, page);
         let panel = await scenesPanel(page);
-        const fold = (group: string) => panel.getByRole("heading", { name: group, exact: true }).getByRole("button", { name: group, exact: true });
+        const fold = (group: string) => sceneGroupFold(panel, group);
 
         // The scene on screen's settings start under This scene, apart from New scene above it.
         const name = panel.getByRole("textbox", { name: "Scene name" }).last();
@@ -901,22 +904,20 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         const heads = await panel.evaluate((root) => {
           type R = { top: number; bottom: number; left: number; right: number; width: number; height: number };
           type E = { getAttribute(n: string): string | null; getBoundingClientRect(): R; querySelector(s: string): E | null; querySelectorAll(s: string): ArrayLike<E>; textContent: string | null; scrollWidth: number; clientWidth: number };
-          const doc = (globalThis as unknown as { document: { getElementById(id: string): E | null; createRange(): { selectNodeContents(n: E): void; getClientRects(): ArrayLike<R> } } }).document;
+          const doc = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: E): void; getClientRects(): ArrayLike<R> } } }).document;
           const textRects = (el: E) => {
             const range = doc.createRange();
             range.selectNodeContents(el);
             return Array.from(range.getClientRects()).filter((r) => r.width > 0);
           };
           // The settings' groups, after New scene's, which says nothing folded.
-          return Array.from((root as unknown as E).querySelectorAll("[data-panel-group]")).slice(1).map((group) => {
-            const button = group.querySelector("[data-group-fold]")!;
-            const name = doc.getElementById(button.getAttribute("aria-labelledby") ?? "")!;
-            // The summary describes the fold first, then a tag such as No walls.
-            const summary = doc.getElementById((button.getAttribute("aria-describedby") ?? "").split(" ")[0] ?? "");
+          return Array.from((root as unknown as E).querySelectorAll("[data-panel-group]")).map((group) => {
+            const button = group.querySelector('[data-kind="openLine"]')!;
+            const [name, summary = null] = Array.from(button.querySelectorAll("[data-words]")) as [E, E?];
             const words = textRects(name);
-            const chevron = button.querySelector("svg")!.getBoundingClientRect();
+            const box = button.getBoundingClientRect();
+            const arrow = Array.from(button.querySelectorAll("svg")).at(-1)!.getBoundingClientRect();
             const s = summary?.getBoundingClientRect() ?? null;
-            const sWords = summary ? textRects(summary) : [];
             return {
               name: name.textContent ?? "",
               summary: summary?.textContent ?? null,
@@ -924,10 +925,10 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
               nameLeft: name.getBoundingClientRect().left,
               nameBottom: name.getBoundingClientRect().bottom,
               nameMiddle: words[0] ? (words[0].top + words[0].bottom) / 2 : 0,
-              chevronMiddle: (chevron.top + chevron.bottom) / 2,
-              buttonRight: button.getBoundingClientRect().right,
+              arrowMiddle: (arrow.top + arrow.bottom) / 2,
+              buttonMiddle: (box.top + box.bottom) / 2,
+              arrowLeft: arrow.left,
               summaryBox: s ? { top: s.top, left: s.left, right: s.right, middle: (s.top + s.bottom) / 2 } : null,
-              summaryWordsRight: sWords.length > 0 ? Math.max(...sWords.map((r) => r.right)) : null,
               summaryCut: summary ? summary.scrollWidth > summary.clientWidth : false,
             };
           });
@@ -939,19 +940,13 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
           };
           assert.match(h.summary ?? "", SUMMARIES, `${at.name} ${h.name}: says what it holds`);
           if (h.nameLines !== 1) lines.push(`${at.name} ${h.name}: its name takes ${h.nameLines} lines`);
-          off("the chevron against the name's first line", h.chevronMiddle, h.nameMiddle);
+          off("the arrow against its line's middle", h.arrowMiddle, h.buttonMiddle);
           const s = h.summaryBox!;
-          // A summary stands beside its name where it fits whole, else it moves whole under the name (Group's wholeSummary, docs/design/design-v1-polish-pass.md 3.1).
-          const under = s.top >= h.nameBottom - 1;
-          if (under) {
-            if (!at.wrapped) lines.push(`${at.name} ${h.name}: its summary wrapped under the name`);
-            // Its box is as wide as its words, set at the row's end, so on its own line it stands in the name's column, set in past the chevron and the icon.
-            if (s.left < h.nameLeft - 1) lines.push(`${at.name} ${h.name}: its summary starts ${(h.nameLeft - s.left).toFixed(1)} px left of the name`);
-          } else off("the summary's middle against the name's", s.middle, h.nameMiddle);
-          off("the summary's end against the row's", s.right, h.buttonRight);
-          // A summary cut with an ellipsis ends at its box, which the line above holds to the row's end.
-          if (!h.summaryCut) off("the summary's words' end against the row's", h.summaryWordsRight ?? 0, h.buttonRight);
-          else if (under) lines.push(`${at.name} ${h.name}: its summary is cut on a line of its own`);
+          // What it holds ends at the arrow, on the name's line where both fit whole, else under the name from its start (client/components/kinds/Open.tsx).
+          if (s.top < h.nameBottom - 1) off("what it holds against the arrow", s.right, h.arrowLeft - FOLD_GAP);
+          else if (!at.wrapped) lines.push(`${at.name} ${h.name}: what it holds wrapped under the name`);
+          else off("what it holds against the name's start", s.left, h.nameLeft);
+          if (h.summaryCut) lines.push(`${at.name} ${h.name}: what it holds is cut`);
         }
         await panel.locator("[data-panel-group]").first().scrollIntoViewIfNeeded();
         lines.push(...alignmentLines(await measureAlignment(panel.locator("[data-panel-group] > div:first-child")), `dp-1a ${at.name} folded groups`));
@@ -973,7 +968,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         await view(players, page);
         panel = await scenesPanel(page);
         const map = section(panel, "Map and grid");
-        await map.getByRole("button", { name: /^(Add a|Replace) map image$/ }).click();
+        await map.getByRole("button", { name: /^(Add a|Replace) map image…$/ }).click();
         const note = map.getByText(/^The players are on this scene\./);
         await note.waitFor();
         const choose = map.locator("label").filter({ hasText: "Choose the image" });
@@ -1013,7 +1008,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     assert.deepEqual(consoles.flatMap((c) => c.errors), []);
   });
 
-  test("scr-1. Fog and vision folded on a phone keeps the no-walls warning in sight: a No walls tag on its row, whole and in view at 320 x 568 and 130%, on Explore and on Per player, describing its fold", async () => {
+  test("scr-1. Fog and vision folded on a phone keeps the no-walls warning in sight: its line says No walls first, whole and in view at 320 x 568 and 130%, on Explore and on Per player", async () => {
     const before = sceneOf(run.caveId)!;
     const state = await signInAsDm();
     const context = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: state });
@@ -1037,12 +1032,12 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
       await view(run.caveId, page);
       const panel = await scenesPanel(page);
       const fold = sceneGroupFold(panel, "Fog and vision");
-      const tag = sceneGroup(panel, "Fog and vision").getByText("No walls", { exact: true });
+      const tag = fold.getByText(/^No walls · Explore/).filter({ visible: true });
       for (const perPlayer of [false, true]) {
         if (perPlayer) {
           await ops.send({ t: "scene.update", sceneId: run.caveId, patch: { vision: { on: true, light: "bright", perPlayer: true } } });
           await waitFor("Cave per player", () => (sceneOf(run.caveId)?.vision?.perPlayer === true ? true : null));
-          await sceneGroup(panel, "Fog and vision").getByText("Explore · Per player", { exact: true }).waitFor();
+          await sceneGroup(panel, "Fog and vision").getByText("No walls · Explore · Per player", { exact: true }).waitFor();
         }
         assert.equal(await fold.getAttribute("aria-expanded"), "false", "Fog and vision starts folded on a phone");
         await tag.waitFor();
@@ -1052,17 +1047,14 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         const viewport = page.viewportSize()!;
         assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, `the tag in view at ${JSON.stringify(box)}`);
         assert.equal(await tag.evaluate((el) => (el as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth <= (el as unknown as { clientWidth: number }).clientWidth), true, "the tag's words whole");
-        const ids = ((await fold.getAttribute("aria-describedby")) ?? "").split(" ");
-        const words = await Promise.all(ids.map((id) => page.locator(`[id="${id}"]`).textContent()));
-        assert.deepEqual(words, [perPlayer ? "Explore · Per player" : "Explore", "No walls"], "the fold is described by its summary, then the tag");
+        assert.equal(await fold.getAttribute("aria-label"), null, "its words are its name");
         lines.push(...alignmentLines(await measureAlignment(sceneGroup(panel, "Fog and vision")), `scr-1 folded with No walls${perPlayer ? ", per player" : ""}`));
         await shots.take(page, `scr-1-no-walls-folded${perPlayer ? "-per-player" : ""}`);
       }
-      // Open, the warning itself shows and the tag goes.
+      // Open, the warning itself shows and the line says the name alone.
       await fold.click();
       await sceneGroup(panel, "Fog and vision").getByText(WALLLESS).waitFor();
       assert.equal(await tag.count(), 0);
-      assert.equal(await fold.getAttribute("aria-describedby"), null);
       await fold.click();
     } finally {
       await context.close();

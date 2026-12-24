@@ -52,23 +52,23 @@ describe("Scene sound in the scene's settings", () => {
   });
 
   test("nothing playing: Use what's playing is off and says why, and with something playing it is on", () => {
-    assert.match(render({}), /<button[^>]*disabled=""[^>]*>Use what&#x27;s playing/);
+    assert.match(render({}), /<button[^>]*aria-disabled="true"[^>]*>(?:<[^>]+>)*Use what&#x27;s playing/);
     assert.match(render({}), />Play something first\.</);
     const on = render({}, PLAYING);
-    assert.doesNotMatch(on, /<button[^>]*disabled=""[^>]*>Use what&#x27;s playing/);
+    assert.doesNotMatch(on, /aria-disabled="true"/);
     assert.doesNotMatch(on, /Play something first/);
   });
 
   test("a sound of its own names its music and background sounds from the library, with Play it and Clear", () => {
     const html = render({ sound: { music: { soundId: "night", repeat: "all", fade: 2 }, loops: [{ soundId: "drips", volume: 80 }] } });
     assert.match(html, /Goblin cave&#x27;s sound: Tavern night, Cave drips\./);
-    assert.deepEqual(buttons(html), ["Play it", "Use what&#x27;s playing", "Use silence", "Clear"]);
+    assert.deepEqual(buttons(html), ["Use what&#x27;s playing", "Use silence", "Play it", "Clear"]);
   });
 
   test("silence kept: the scene is silent, with Play it and Clear", () => {
     const html = render({ sound: { music: null, loops: [] } });
     assert.match(html, /Goblin cave is silent\./);
-    assert.deepEqual(buttons(html), ["Play it", "Use what&#x27;s playing", "Use silence", "Clear"]);
+    assert.deepEqual(buttons(html), ["Use what&#x27;s playing", "Use silence", "Play it", "Clear"]);
   });
 
   test("its help ids are its own, so a second line on the page shares none", () => {

@@ -236,7 +236,7 @@ function FoldLabel(props: { id: string; label: ReactNode; tone?: "danger"; fold:
   );
 }
 
-const InGroup = createContext(false);
+export const InGroup = createContext(false);
 
 /**
  * A group's box and its fold, for code inside a group that hands focus to

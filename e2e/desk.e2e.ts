@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt } from "./harness.ts";
+import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, sceneGroup } from "./harness.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 
@@ -453,7 +453,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
     // On the players' scene the map image's picker comes after a warning, which it names as its description.
     await openSideTab(dm, "Scenes");
-    await section("Map and grid").getByRole("button", { name: "Add a map image" }).click();
+    await sceneGroup(panel, "Map and grid").getByRole("button", { name: "Add a map image…" }).click();
     await waitFor("the image picker focused", async () => {
       const f = await focused(dm);
       return f.tag === "input" && f.name === "Choose the image";
@@ -470,7 +470,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await dm.keyboard.press("Tab");
     assert.equal((await focused(dm)).name, "Cancel", "Tab goes on to its Cancel");
     await dm.keyboard.press("Enter");
-    await waitFor("Add a map image focused again", async () => (await focused(dm)).name === "Add a map image");
+    await waitFor("Add a map image focused again", async () => (await focused(dm)).name === "Add a map image…");
 
     // Export as image opens at its first choice, the scale chosen, and Close gives focus back.
     const exporting = section("Export");

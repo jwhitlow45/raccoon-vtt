@@ -1,4 +1,4 @@
-import type { IconName } from "../../components/Icon.tsx";
+import type { OwnIcon } from "../../components/kinds/signs.ts";
 import { scenesFoldsSlot, useFolds, type ScenesSection } from "../../lib/folds.ts";
 
 /*
@@ -32,12 +32,13 @@ export const SCENE_GROUP_LABELS: Readonly<Record<SceneGroup, string>> = {
   scene: "Size and view",
 };
 
-/** Each group's icon, after its chevron (docs/design/design-v1-design-pass.md 4.1). */
-export const SCENE_GROUP_ICONS: Readonly<Record<SceneGroup, IconName>> = {
+/** Each group's icon, before its name (docs/design/design-v1-design-pass.md 4.1). */
+export const SCENE_GROUP_ICONS: Readonly<Record<SceneGroup, OwnIcon>> = {
   floors: "floors",
   light: "weather",
   sound: "music",
-  players: "shown",
+  // No eye: it stands before what shows a thing to players or hides it.
+  players: "fogRoom",
   map: "image",
   walls: "walls",
   scene: "scenes",

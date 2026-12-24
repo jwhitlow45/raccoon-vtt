@@ -116,10 +116,9 @@ export function orderAfterMove(floors: readonly Pick<Scene, "id">[], id: string,
   return next;
 }
 
-/** Height above the floor below: the stepper's next value, or null at its end. */
-export function stepHeight(height: number, direction: 1 | -1): number | null {
-  const next = height + direction * FLOOR_HEIGHT.step;
-  return next < FLOOR_HEIGHT.min || next > FLOOR_HEIGHT.max ? null : next;
+/** Height above the floor below as the room takes it: a number typed goes to the nearest whole step inside the limits. */
+export function wholeHeight(typed: number): number {
+  return Math.min(FLOOR_HEIGHT.max, Math.max(FLOOR_HEIGHT.min, Math.round(typed / FLOOR_HEIGHT.step) * FLOOR_HEIGHT.step));
 }
 
 /** A floor's height as the group reads it, 10 ft when none is stored. */

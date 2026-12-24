@@ -3275,7 +3275,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
   /**
    * Each section's and group's label in a panel, in order: the first heading that belongs to the part itself, for the panel's
    * own parts, not one inside a group (Switches). A group is no section (components/Panel.tsx), and its heading
-   * holds its summary while folded, so a group gives its name alone.
+   * holds what it holds while folded, so a group gives its name alone.
    */
   function sectionLabels(panel: Locator): Promise<string[]> {
     const PART = "section, [data-panel-group]";
@@ -3285,7 +3285,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
           .filter((section) => section.parentElement?.closest(part) === (root as unknown as El).closest(part))
           .map((section) => {
             const heading = Array.from(section.querySelectorAll("h2, h3, h4")).find((h) => h.closest(part) === section);
-            const name = heading?.querySelectorAll("[data-group-fold] span[id], span[id]")[0];
+            const name = heading?.querySelectorAll("[data-words], [data-group-fold] span[id], span[id]")[0];
             return (name ?? heading)?.textContent?.trim() ?? "";
           })
           .filter((label) => label !== ""),
@@ -3443,12 +3443,12 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await name.waitFor();
       assert.equal(await name.evaluate((el) => (el as unknown as El).closest("section")?.querySelectorAll("h2, h3, h4")[0]?.textContent), "This scene", "the name is under its own label, apart from New scene");
       let labels = await sectionLabels(panel);
-      assert.deepEqual(labels.slice(labels.indexOf("New scene") + 1), ["This scene", ...groups, "Export"]);
+      assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
       // On a computer every group starts open, each header a button saying so.
       for (const group of groups) assert.equal(await sceneGroupFold(panel, group).getAttribute("aria-expanded"), "true", `${group} starts open`);
       // The map image leads Map and grid, the grid's look follows, and Fog sits in Fog and vision.
       let map = sceneGroup(panel, "Map and grid");
-      const add = map.getByRole("button", { name: "Add a map image" });
+      const add = map.getByRole("button", { name: "Add a map image…" });
       await map.getByText("No map image yet.", { exact: true }).waitFor();
       assert.ok((await box(add)).y < (await box(map.getByRole("switch", { name: "Grid lines" }))).y, "the map image comes before the grid");
       assert.equal(await map.getByRole("switch", { name: /^Fog/ }).count(), 0, "Fog is left in Map and grid");
@@ -3475,7 +3475,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       map = sceneGroup(panel, "Map and grid");
 
       // On the players' scene the picker comes after its warning, with the first map's fog choice, under the row as before.
-      await map.getByRole("button", { name: "Add a map image" }).click();
+      await map.getByRole("button", { name: "Add a map image…" }).click();
       const picker = map.getByLabel("Choose the image");
       await picker.waitFor({ state: "attached" });
       await map.getByText(/^The players are on this scene\./).waitFor();
@@ -3490,7 +3490,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
 
       panel = await sideTab(dm, "Scenes");
       map = sceneGroup(panel, "Map and grid");
-      const replace = map.getByRole("button", { name: "Replace map image" });
+      const replace = map.getByRole("button", { name: "Replace map image…" });
       await replace.waitFor();
       await map.getByRole("button", { name: "Remove map image" }).waitFor();
       await map.getByText("A 500 × 400 px image.", { exact: true }).waitFor();
@@ -3498,7 +3498,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       const phases = map.getByRole("heading", { name: "Map phases", exact: true });
       assert.ok((await box(replace)).y < (await box(phases)).y && (await box(phases)).y < (await box(map.getByRole("switch", { name: "Grid lines" }))).y, "Map phases comes between the image and the grid");
       labels = await sectionLabels(panel);
-      assert.deepEqual(labels.slice(labels.indexOf("New scene") + 1), ["This scene", ...groups, "Export"]);
+      assert.deepEqual(labels.slice(labels.indexOf("This scene")), ["This scene", ...groups, "Export"]);
       await map.scrollIntoViewIfNeeded();
       await shot(dm, "scenes-settings-with-map");
       // Step 8's phone page shares this device's storage, and opens on a phone's starts.
@@ -3625,7 +3625,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
         assert.equal(await sceneGroupFold(sheet, group).getAttribute("aria-expanded"), open, `${group} on a phone`);
       }
       await shot(phone, "phone-scenes-folded");
-      const replace = (await openSceneGroup(sheet, "Map and grid")).getByRole("button", { name: "Replace map image" });
+      const replace = (await openSceneGroup(sheet, "Map and grid")).getByRole("button", { name: "Replace map image…" });
       await replace.scrollIntoViewIfNeeded();
       const r = await box(replace);
       assert.ok(r.height >= 44, `Replace map image is ${r.height} tall`);

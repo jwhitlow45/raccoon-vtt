@@ -3,12 +3,10 @@ import { useShallow } from "zustand/react/shallow";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { Button } from "../../components/Button.tsx";
-import { Group, Help, Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
-import { lineAbove } from "../../components/Row.tsx";
+import { Act, Acts, ChooseOne, GoRow, Together } from "../../components/kinds/index.ts";
+import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { Tag } from "../../components/Tag.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
@@ -18,6 +16,7 @@ import { ImportDialog } from "../uvtt/ImportDialog.tsx";
 import { EXTENSIONS, fileSizeProblem, thisDevice, type Device } from "../uvtt/limits.ts";
 import { newSceneIntent, newScenePreset } from "./create.ts";
 import { FloorPage } from "./FloorPage.tsx";
+import { SceneFold } from "./SceneFold.tsx";
 import { Module, useModule } from "../modules/Gate.tsx";
 import { floorAddRefusal } from "./floorSource.ts";
 import { fileHexReason, FLOOR_MAP_HELP, FLOOR_MAP_NAME, FLOOR_MAP_OPTIONS, FLOOR_MARKS, floorRowLabel, floorsSummary, floorsTopFirst, ON_SCREEN, playersAt, type FloorMap } from "./floorWords.ts";
@@ -50,10 +49,10 @@ type Side = "above" | "below";
 export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onToggle(): void }; ask?: number }) {
   const { scene } = props;
   const actions = useRoomActions();
+  const root = useRef<HTMLDivElement>(null);
   // The scenes alone, since the group stays mounted while folded and every op elsewhere in the room would draw it again.
   const scenes = useRoomView((s) => s.view?.scenes);
   const floorLinks = useRoomView((s) => s.view?.floorLinks);
-  const reasonId = useId();
   const shownId = useRoomView((s) => s.sceneId);
   const [page, setPage] = useState<{ id: string; selectName: boolean } | null>(null);
   const [adding, setAdding] = useState<Side | null>(null);
@@ -72,6 +71,7 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
   const aboveButton = useRef<HTMLButtonElement>(null);
   const belowButton = useRef<HTMLButtonElement>(null);
   const hexId = useId();
+  const mapHelpId = useId();
   const newScenePlayers = useRoomView((s) => s.view?.meta.settings.newScenePlayers);
   const roomId = useRoomView((s) => s.roomId);
   // The search's route to a control on a floor's page (scenes/search.ts) asks for the floor on screen's page, which the control lives on.
@@ -85,6 +85,16 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
   useEffect(() => {
     if (groupOpen) setMap("blank");
   }, [groupOpen]);
+  // The page takes the list's place and gives it back, so the second tap of a double tap would land on what nobody has seen yet, such as Show to players.
+  const swap = useSwapGuard(page?.id ?? "");
+  /** The floor whose page was left, whose row takes the focus back. */
+  const left = useRef<string | null>(null);
+  useEffect(() => {
+    if (page !== null || left.current === null) return;
+    const row = root.current?.querySelector<HTMLElement>(`[data-opener="floor:${left.current}"]`) ?? root.current?.querySelector<HTMLElement>("button");
+    left.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) row?.focus({ preventScroll: true });
+  }, [page]);
   if (!scenes) return null;
   const floors = floorsOf({ scenes }, scene.id);
   const mainName = scene.name;
@@ -135,18 +145,18 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
 
   return (
     <Module id="floors" when={floors.length <= 1}>
-      <div {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.group }}>
-        <Group
-          label={SCENE_GROUP_LABELS.floors}
-          icon={SCENE_GROUP_ICONS.floors}
-          {...props.fold}
-          keep
-          wholeSummary
-          summary={floorsSummary(floors, shownId)}
-          search="scenes.floors"
-        >
+      <div ref={root} {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.group }} {...swap}>
+        <SceneFold title={SCENE_GROUP_LABELS.floors} icon={SCENE_GROUP_ICONS.floors} {...props.fold} value={floorsSummary(floors, shownId)} search="scenes.floors">
           {pageFloor ? (
-            <FloorPage key={pageFloor.id} floor={pageFloor} selectName={page?.selectName === true} onBack={() => setPage(null)} />
+            <FloorPage
+              key={pageFloor.id}
+              floor={pageFloor}
+              selectName={page?.selectName === true}
+              onBack={() => {
+                left.current = pageFloor.id;
+                setPage(null);
+              }}
+            />
           ) : (
             <>
               {floors.length > 1 ? (
@@ -157,32 +167,33 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
               <SettingRow name={FLOOR_MAP_NAME} search="scenes.floors.map" wide>
                 {(ids) => (
                   <div style={{ display: "grid", gap: theme.space(1), minWidth: 0, width: "100%" }}>
-                    <Segmented<FloorMap>
+                    <ChooseOne<FloorMap>
                       labelledBy={ids.nameId}
+                      describedBy={hexReasons ? `${mapHelpId} ${hexId}` : mapHelpId}
                       value={pick}
-                      even
-                      wrap
-                      description={FLOOR_MAP_HELP[pick]}
-                      {...(hexReasons ? { describedBy: hexId } : null)}
-                      options={mapOptions.map((o) => ({ ...o, disabled: hex && o.value === "file" }))}
+                      fill
+                      choices={mapOptions.map((o) => ({ ...o, disabled: hex && o.value === "file" }))}
                       onChange={(next) => {
                         setMap(next);
                         setTooBig(null);
                       }}
                     />
+                    <Help id={mapHelpId}>{FLOOR_MAP_HELP[pick]}</Help>
                     {hexReasons ? <Help id={hexId}>{hexReasons}</Help> : null}
                   </div>
                 )}
               </SettingRow>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-                <Button ref={aboveButton} size="sm" icon="arrowUp" search="scenes.floors.add-above" busy={adding === "above"} disabled={above !== null || adding === "below"} aria-describedby={above !== null ? reasonId : undefined} onClick={() => add("above")}>
-                  Add a floor above
-                </Button>
-                <Button ref={belowButton} size="sm" icon="arrowDown" search="scenes.floors.add-below" busy={adding === "below"} disabled={below !== null || adding === "above"} aria-describedby={below !== null ? reasonId : undefined} onClick={() => add("below")}>
-                  Add a floor below
-                </Button>
-              </div>
-              {reasons.length > 0 ? <Help id={reasonId}>{reasons.join(" ")}</Help> : null}
+              <Together>
+                <Acts>
+                  <Act ref={aboveButton} icon="arrowUp" search="scenes.floors.add-above" busy={adding === "above"} busyWords="Adding" disabled={adding === "below"} why={above ?? undefined} onClick={() => add("above")}>
+                    Add a floor above
+                  </Act>
+                  <Act ref={belowButton} icon="arrowDown" search="scenes.floors.add-below" busy={adding === "below"} busyWords="Adding" disabled={adding === "above"} why={below ?? undefined} onClick={() => add("below")}>
+                    Add a floor below
+                  </Act>
+                </Acts>
+                {reasons.length > 0 ? <Help>{reasons.join(" ")}</Help> : null}
+              </Together>
               {tooBig ? (
                 <div role="alert">
                   <Note>{tooBig}</Note>
@@ -210,7 +221,7 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
               />
             </>
           )}
-        </Group>
+        </SceneFold>
         {/* Outside the list, so a floor's page opened by an add leaves the dialog that made it in place. */}
         {picked ? (
           <ImportDialog
@@ -257,39 +268,16 @@ function FloorRows(props: { sceneId: string; shownId: string | null; onOpen(id: 
   const view = useRoomView(useShallow((s) => floorRowParts(s.view)));
   if (!view) return null;
   return (
-    <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-      {floorsTopFirst(view, props.sceneId).map((floor, i) => {
+    <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      {floorsTopFirst(view, props.sceneId).map((floor) => {
         const shown = floor.id === props.shownId;
         const mark = FLOOR_MARKS[playersAt(view, floor)];
         const name = floor.floor?.name ?? floor.name;
         return (
-          <li key={floor.id} style={lineAbove(i === 0)}>
-            <button
-              type="button"
-              aria-label={floorRowLabel(name, mark, shown)}
-              onClick={() => props.onOpen(floor.id)}
-              style={{
-                width: "100%",
-                minHeight: 56,
-                display: "flex",
-                alignItems: "center",
-                gap: theme.space(2),
-                padding: theme.space(1),
-                border: `${theme.line.border}px solid ${shown ? theme.color.accent : "transparent"}`,
-                borderRadius: theme.radius.md,
-                background: shown ? theme.color.accentTint : "transparent",
-                color: theme.color.text,
-                fontFamily: theme.font.body,
-                textAlign: "left",
-                cursor: "pointer",
-              }}
-            >
-              <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{name}</span>
-                <span style={{ fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>{mark}</span>
-              </span>
-              {shown ? <Tag tone="muted">{ON_SCREEN}</Tag> : null}
-            </button>
+          <li key={floor.id}>
+            <GoRow here={shown} detail={mark} value={shown ? ON_SCREEN : undefined} label={floorRowLabel(name, mark, shown)} opener={`floor:${floor.id}`} onClick={() => props.onOpen(floor.id)}>
+              {name}
+            </GoRow>
           </li>
         );
       })}

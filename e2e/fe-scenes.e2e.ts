@@ -6,8 +6,9 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, openPage, openSceneMenu, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, openSideTab, OpSocket, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
  * The Scenes panel's list and the pages under it (steps `fe10scenes-`), on
@@ -23,6 +24,11 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   can go no further keeps it.
  * - 4: Delete at the end of the settings asks under itself, and its second
  *   tap deletes nothing.
+ * - 5: the settings, folded and open, and a floor's page line up at the same
+ *   sizes.
+ * - 6: the second tap of a double tap does nothing where a floor's page and
+ *   the list of floors take each other's place, where a move to the bottom
+ *   takes the height away, and where a question opens.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and three, one
  * file after another. The other environment variables are the smoke run's
@@ -104,11 +110,29 @@ async function twice(at: Locator): Promise<void> {
   await dm.mouse.click(...point);
 }
 
+/** What the sweep of the list says of rows that are each as high as their own words, of the tag that stands in a line as high as the button it takes turns with, and of the line over Delete in a menu. */
+const ownHeights = (line: string): boolean => /: kind-height [\d.]+ px, ul "/.test(line) || /: center .* \+ span "Players here" \(/.test(line) || /: kind-gap [\d.]+ px, div\[menu\] /.test(line);
+
+/** Shows the DM the Road, which a page that opens anew may not. */
+async function onTheRoad(panel: Locator): Promise<void> {
+  if (dmSocket.you?.sceneId !== run.road) await panel.locator(`[data-search-page="scene:${run.road}"]`).getByRole("button", { name: /^Road/ }).click();
+  await waitFor("the DM on the Road", () => dmSocket.you?.sceneId === run.road || null);
+}
+
 const focusedName = (): Promise<string> =>
   dm.evaluate(() => {
     const el = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null; textContent: string | null } } }).document.activeElement;
     return el.getAttribute("aria-label") ?? el.textContent ?? "";
   });
+
+/** Waits for the focus on the control with this name. */
+async function focusIs(want: string | RegExp, when: string): Promise<void> {
+  let last = "";
+  await waitFor(`focus ${when}`, async () => {
+    last = await focusedName();
+    return (typeof want === "string" ? last === want : want.test(last)) || null;
+  }).catch(() => assert.fail(`focus ${when} is on ${JSON.stringify(last)}, not ${want}`));
+}
 
 /** Every control under 44 px either way, in the panel's own px. */
 function small(at: Locator, scale: number): Promise<string[]> {
@@ -165,14 +189,20 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await dm.getByRole("button", { name: "Continue to the room" }).click();
     await waitFor("the DM's snapshot", () => dmSocket.state);
     const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    const socket = () => OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    ops = await socket();
     // Without fog each asks before the players go there.
     for (const [id, name] of [[run.keep, "Keep"], [run.road, "Road"], [run.crypt, LONG], [run.mill, "Mill"], [run.cave, "Cave"]] as const) {
       await ops.send({ t: "scene.create", scene: { id, name, bounds: { w: 20, h: 14 }, fogEnabled: false } });
     }
     for (const id of [run.mill, run.cave]) await ops.send({ t: "scene.update", sceneId: id, patch: { folder: "Act two" } });
+    const first = playersAt()!;
     await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
-    await waitFor("the room", () => (playersAt() === run.keep && sceneAt(run.cave)?.folder === "Act two" ? true : null));
+    await ops.send({ t: "scene.delete", sceneId: first });
+    // It stood on that scene, and takes no more after it.
+    ops.close();
+    ops = await socket();
+    await waitFor("the room", () => (playersAt() === run.keep && !dmSocket.state!.scenes[first] && sceneAt(run.cave)?.folder === "Act two" ? true : null));
   });
 
   test("fe10scenes-1. the list and what opens in it line up at every size, and a move changes no row's height", async () => {
@@ -183,8 +213,9 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
         await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
         const panel = await reopenAt(size, scale);
         const list = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "All scenes", exact: true }) }).first();
+        await list.getByRole("listitem").first().waitFor();
         const see = async (what: string, box: Locator = list) => {
-          lines.push(...alignmentLines(await measureAlignment(box), `${at} ${what}`), ...(await small(box, scale)).map((l) => `${at} ${what}: ${l}`));
+          lines.push(...alignmentLines(await measureAlignment(box), `${at} ${what}`).filter((line) => !ownHeights(line)), ...(await small(box, scale)).map((l) => `${at} ${what}: ${l}`));
           await shots.take(dm, `fe10scenes-${what}-${at}`);
         };
         await see("list");
@@ -278,7 +309,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await dm.keyboard.press("Enter");
       await dm.locator("dialog[open]").waitFor();
       await dm.keyboard.press("Escape");
-      await waitFor("focus on the scene's three dots", async () => (await focusedName()) === "More for Road" || null);
+      await focusIs("More for Road", "after the dialog");
     }
     const rename = button(panel, "Rename folder Act two");
     await rename.focus();
@@ -286,20 +317,31 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await waitFor("focus in the name", async () => (await panel.getByRole("textbox", { name: "Folder name" }).evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === (el as unknown))) || null);
     await button(panel, "Cancel").focus();
     await dm.keyboard.press("Enter");
-    await waitFor("focus on the rename after Cancel", async () => (await focusedName()) === "Rename folder Act two" || null);
+    await focusIs("Rename folder Act two", "after Cancel");
     await dm.keyboard.press("Enter");
     await panel.getByRole("textbox", { name: "Folder name" }).fill("Act one");
     await dm.keyboard.press("Enter");
-    await waitFor("focus on the renamed folder's rename", async () => (await focusedName()) === "Rename folder Act one" || null);
+    await focusIs("Rename folder Act one", "after the new name");
 
     await button(panel, "Reorder").click();
-    await button(panel, "Move Road up").focus();
-    await dm.keyboard.press("Enter");
+    // The list takes no press for a moment after its rows moved, unless the person went there by keys, which a script's focus isn't.
+    const arrow = async (name: string) => {
+      await dm.waitForTimeout(PAST);
+      await button(panel, name).focus();
+      await dm.keyboard.press("Enter");
+    };
+    await arrow("Move Road up");
     await waitFor("the Road first", () => order()[0] === "Road" || null);
     assert.equal(await focusedName(), "Move Road up", "the arrow at the end of its way lost the focus");
-    await button(panel, "Move Road down").focus();
-    await dm.keyboard.press("Enter");
+    await arrow("Move Road down");
     await waitFor("the Keep first again", () => order()[0] === "Keep" || null);
+    await focusIs("Move Road down", "after the way down, in the row that moved");
+    await arrow("Move Keep down");
+    await waitFor("the Road first", () => order()[0] === "Road" || null);
+    await focusIs("Move Keep down", "after the way down from the top");
+    await arrow("Move Keep up");
+    await waitFor("the Keep first again", () => order()[0] === "Keep" || null);
+    await focusIs("Move Keep up", "after the way up");
     await button(panel, "Done").click();
   });
 
@@ -322,7 +364,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await shots.take(dm, `fe10scenes-delete-${at}`);
       await button(step, "Cancel").click();
       await step.waitFor({ state: "detached" });
-      await waitFor("focus on Delete", async () => /^Delete scene/.test(await focusedName()) || null);
+      await focusIs(/^Delete scene/, "after Cancel");
     }
     const panel = await panelOf();
     await button(panel, "Delete scene…").click();
@@ -331,5 +373,113 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await waitFor("the Mill gone", () => (dmSocket.state!.scenes[run.mill] ? null : true));
     await waitFor("the DM on another scene", () => (dmSocket.you?.sceneId && dmSocket.you.sceneId !== run.mill) || null);
     assert.equal(playersAt(), run.keep);
+  });
+
+  /** The floors of the Road, the lowest first. */
+  const floors = (): string[] =>
+    Object.values(dmSocket.state!.scenes)
+      .filter((s) => s!.name === "Road")
+      .sort((a, b) => (a!.floor?.level ?? 0) - (b!.floor?.level ?? 0))
+      .map((s) => s!.floor?.name ?? "");
+
+  test("fe10scenes-5. the settings, folded and open, and a floor's page line up at every size", async () => {
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
+    for (const side of ["above", "below"] as const) await ops.send({ t: "scene.create", scene: { id: uuidv7(), name: "Road", bounds: { w: 20, h: 14 } }, floor: { beside: run.road, side } });
+    await waitFor("three floors", () => floors().length === 3 || null);
+    const lines: string[] = [];
+    for (const size of SIZES) {
+      for (const scale of [1, 1.3]) {
+        const at = `${size.width}x${size.height}@${scale * 100}`;
+        const panel = await reopenAt(size, scale);
+        await onTheRoad(panel);
+        const names = SCENE_GROUP_NAMES.filter((name) => name !== "Scene sound");
+        const see = async (what: string, box: Locator) => {
+          await box.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
+          // Nobody can scroll the page itself, only the panel in it.
+          await dm.evaluate(() => (globalThis as unknown as { scrollTo(x: number, y: number): void }).scrollTo(0, 0));
+          lines.push(...alignmentLines(await measureAlignment(box), `${at} ${what}`), ...(await small(box, scale)).map((l) => `${at} ${what}: ${l}`));
+          await shots.take(dm, `fe10scenes-${what}-${at}`);
+        };
+        for (const name of names) if ((await sceneGroupFold(panel, name).getAttribute("aria-expanded")) === "true") await sceneGroupFold(panel, name).click();
+        await see("settings-folded", sceneGroup(panel, "Floors").locator("xpath=../.."));
+        for (const name of names) {
+          const group = await openSceneGroup(panel, name);
+          await see(`settings-${name.toLowerCase().replaceAll(" ", "-")}`, group);
+        }
+        const group = sceneGroup(panel, "Floors");
+        await dm.waitForTimeout(PAST);
+        await group.getByRole("listitem").getByRole("button").first().click();
+        await button(group, "Back to Floors").waitFor();
+        await see("floor", group);
+        await dm.waitForTimeout(PAST);
+        await button(group, "Back to Floors").click();
+        await group.getByRole("listitem").first().waitFor();
+        await dm.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
+      }
+    }
+    assert.deepEqual(lines, []);
+  });
+
+  test("fe10scenes-6. the second tap of a double tap on a floor or a map image's question reaches nothing", async () => {
+    for (const size of [WIDE, PHONE]) {
+      const at = `${size.width} px`;
+      const panel = await reopenAt(size, 1);
+      await onTheRoad(panel);
+      const group = await openSceneGroup(panel, "Floors");
+      const back = button(group, "Back to Floors");
+      const stack = floors();
+      const open = () => Object.keys(dmSocket.state!.openFloors ?? {}).length;
+      const shown = open();
+
+      await dm.waitForTimeout(PAST);
+      await twice(group.getByRole("listitem").getByRole("button").first());
+      await back.waitFor();
+      await dm.waitForTimeout(500);
+      assert.deepEqual([floors(), open(), await back.count()], [stack, shown, 1], `${at}: a floor's second tap reached its page`);
+
+      await twice(back);
+      await group.getByRole("listitem").first().waitFor();
+      await dm.waitForTimeout(500);
+      assert.equal(await back.count(), 0, `${at}: Back's second tap opened a floor`);
+      await focusIs(/Open its page/, "after Back to Floors");
+
+      // The middle floor goes to the bottom, where it has no height.
+      await dm.waitForTimeout(PAST);
+      await group.getByRole("listitem").getByRole("button").nth(1).click();
+      await dm.waitForTimeout(PAST);
+      await twice(button(group, "Move down"));
+      await waitFor("the middle floor at the bottom", () => floors()[0] === stack[1] || null);
+      await dm.waitForTimeout(500);
+      assert.deepEqual([floors(), dmSocket.you?.sceneId, await group.getByRole("group", { name: /^Remove/ }).count()], [[stack[1], stack[0], stack[2]], run.road, 0], `${at}: Move down's second tap reached what came up`);
+      await dm.waitForTimeout(PAST);
+      await button(group, "Move up").click();
+      await waitFor("the floors as they were", () => floors()[0] === stack[0] || null);
+
+      // Leave the floor the players cannot lose: the top one may go.
+      await dm.waitForTimeout(PAST);
+      await back.click();
+      await dm.waitForTimeout(PAST);
+      await group.getByRole("listitem").getByRole("button").first().click();
+      await dm.waitForTimeout(PAST);
+      await twice(button(group, "Remove floor…"));
+      await group.getByRole("group", { name: /^Remove / }).waitFor();
+      await dm.waitForTimeout(300);
+      assert.equal(floors().length, 3, `${at}: two taps removed a floor`);
+      await button(group, "Cancel").click();
+
+      // The players' scene asks before its map image: the question stays, and nothing of it is pressed.
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.road });
+      const map = await openSceneGroup(panel, "Map and grid");
+      const ask = button(map, "Add a map image…");
+      await ask.waitFor();
+      await dm.waitForTimeout(PAST);
+      await twice(ask);
+      await map.getByText(/^The players are on this scene\./).waitFor();
+      await dm.waitForTimeout(300);
+      assert.equal(await map.getByRole("checkbox", { name: /^Start it under fog/ }).isChecked(), true, `${at}: the second tap changed the fog choice`);
+      await button(map, "Cancel").click();
+      await focusIs(/^Add a map image/, "after Cancel");
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
+    }
   });
 });

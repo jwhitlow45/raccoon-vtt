@@ -104,7 +104,7 @@ describe("the Floors group's Map", () => {
     for (const label of ["VTT file", "Dungeon"]) assert.doesNotMatch(radio(html, label), /disabled=""/, label);
     assert.ok(html.includes(FLOOR_MAP_HELP.blank));
     assert.ok(!html.includes(escaped(fileHexReason("Tower"))));
-    for (const add of ["scenes.floors.add-above", "scenes.floors.add-below"]) assert.doesNotMatch(button(html, add), /disabled=""/, add);
+    for (const add of ["scenes.floors.add-above", "scenes.floors.add-below"]) assert.doesNotMatch(button(html, add), /disabled/, add);
     assert.match(html, /data-floor-file=""/);
   });
 
@@ -122,7 +122,7 @@ describe("the Floors group's Map", () => {
     const state = tower();
     for (let i = Object.keys(state.scenes).length; i < LIMITS.scenesPerRoom; i++) state.scenes[`x${i}`] = scene(`x${i}`, { order: i });
     const html = draw(state, TOWER);
-    for (const add of ["scenes.floors.add-above", "scenes.floors.add-below"]) assert.match(button(html, add), /disabled=""/, add);
+    for (const add of ["scenes.floors.add-above", "scenes.floors.add-below"]) assert.match(button(html, add), /aria-disabled="true"/, add);
     assert.ok(html.includes(SCENES_FULL));
     delete state.scenes.x49;
     assert.ok(!draw(state, TOWER).includes(SCENES_FULL));
@@ -166,7 +166,7 @@ describe("the Floors group's Generate a dungeon", () => {
     return find;
   }
 
-  const map = (to: string) => (find: Find) => (find((p) => Array.isArray(p.options))!.onChange as (map: string) => void)(to);
+  const map = (to: string) => (find: Find) => (find((p) => Array.isArray(p.choices))!.onChange as (map: string) => void)(to);
   const add = (find: Find) => (find((p) => p.search === "scenes.floors.add-above")!.onClick as () => void)();
   const dialog = (p: Props) => typeof p.onMade === "function";
 

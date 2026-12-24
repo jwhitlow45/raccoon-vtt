@@ -958,101 +958,80 @@ describe("animated maps", { concurrency: false }, () => {
   });
 
   /*
-   * pe1-1: the Map image row's lines (docs/design/design-v1-polish-pass.md
-   * 3.3) on the crypt, where the players are not, and on their scene, folded
-   * and asked, on the computer and on the smallest phone at 130%. Use the
-   * still only stands last on the picker's line and Remove map image alone
-   * on the last, each line filled, and Remove's second tap moves no other
-   * button: its armed words stay on one line where the line holds them,
-   * and wrap inside it where it does not, its top unmoved.
+   * pe1-1: the Map image row on the crypt, where the players are not, and on
+   * their scene, before its question and with it open, on the computer and
+   * on the smallest phone at 130%. Its buttons stand in the order they are
+   * read, each with its words whole on one line, and Remove map image comes
+   * last, at the row's right end. The question opens under the button that
+   * asks it, and neither it nor Remove's own moves a button that stood.
    */
-  type Control = { words: string; l: number; r: number; t: number; b: number; lines: number; over: boolean; lineL: number; lineR: number };
-  /** The Map image row's buttons and file pickers as they lay out, each with its words' line count, whether they overflow it, and the line of buttons it stands in. */
-  const controlsOf = (row: Locator): Promise<Control[]> =>
-    row.evaluate((el) => {
+  type Control = { words: string; l: number; r: number; t: number; b: number; lines: number; over: boolean; rowL: number; rowR: number };
+  /** The Map image row's buttons and file pickers as they lay out, from the top and from the left, each with its words' line count and whether they overflow it. */
+  const controlsOf = async (row: Locator): Promise<Control[]> => {
+    const found = await row.evaluate((el): Control[] => {
       type R = { left: number; right: number; top: number; bottom: number; width: number; height: number };
-      type E = { getBoundingClientRect(): R; parentElement: E | null; textContent: string | null; scrollWidth: number; clientWidth: number; contains(o: E): boolean; querySelectorAll(s: string): ArrayLike<E> };
-      type Doc = { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<R> }; createTreeWalker(root: unknown, what: number): { nextNode(): E | null } };
-      const g = globalThis as unknown as { document: Doc; getComputedStyle(e: E): { display: string; flexWrap: string } };
-      const found = Array.from((el as unknown as E).querySelectorAll('button, label:has(input[type="file"])')).filter((c) => c.getBoundingClientRect().width > 2 && c.getBoundingClientRect().height > 2);
-      const controls = found.filter((c) => !found.some((o) => o !== c && o.contains(c)));
-      return controls.map((c) => {
-        const box = c.getBoundingClientRect();
-        const tops: number[] = [];
-        const walker = g.document.createTreeWalker(c, 4);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          if (!(n.textContent ?? "").trim()) continue;
-          const range = g.document.createRange();
-          range.selectNodeContents(n);
-          for (const r of Array.from(range.getClientRects())) if (r.width > 1 && r.height > 1) tops.push(r.top);
-        }
-        tops.sort((a, b) => a - b);
-        // The line of buttons it stands in: the nearest flex row that wraps (SceneSettings.tsx Row).
-        let line = c.parentElement;
-        while (line && !(g.getComputedStyle(line).display === "flex" && g.getComputedStyle(line).flexWrap === "wrap")) line = line.parentElement;
-        const lb = (line ?? c).getBoundingClientRect();
-        return { words: (c.textContent ?? "").trim(), l: box.left, r: box.right, t: box.top, b: box.bottom, lines: tops.filter((t, i) => i === 0 || t > tops[i - 1]! + 4).length, over: c.scrollWidth > c.clientWidth + 1, lineL: lb.left, lineR: lb.right };
-      });
+      type E = { getBoundingClientRect(): R; textContent: string | null; scrollWidth: number; clientWidth: number; contains(o: E): boolean; querySelector(s: string): E | null; querySelectorAll(s: string): ArrayLike<E>; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<R> } } };
+      const root = el as unknown as E;
+      const outer = root.getBoundingClientRect();
+      const all = Array.from(root.querySelectorAll('button, label:has(input[type="file"])')).filter((c) => c.getBoundingClientRect().width > 2 && c.getBoundingClientRect().height > 2);
+      return all
+        .filter((c) => !all.some((o) => o !== c && o.contains(c)))
+        .map((c) => {
+          const box = c.getBoundingClientRect();
+          // A control may keep the room of the other words it takes, unseen.
+          const words = c.querySelector("[data-words]") ?? c;
+          const range = root.ownerDocument.createRange();
+          range.selectNodeContents(words);
+          const tops = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1).map((r) => r.top).sort((x, y) => x - y);
+          return { words: (words.textContent ?? "").trim(), l: box.left, r: box.right, t: box.top, b: box.bottom, lines: tops.filter((t, i) => i === 0 || t > tops[i - 1]! + 4).length, over: c.scrollWidth > c.clientWidth + 1, rowL: outer.left, rowR: outer.right };
+        });
     });
-  /** The controls by the line they lay out on, top to bottom, each line's words in order. */
-  const linesOf = (controls: readonly Control[]): Control[][] => {
-    const out: Control[][] = [];
-    for (const c of [...controls].sort((a, b) => a.t - b.t || a.l - b.l)) {
-      const last = out.at(-1);
-      if (last && Math.abs(last[0]!.t - c.t) < 2) last.push(c);
-      else out.push([c]);
-    }
-    return out;
+    return found.sort((x, y) => (Math.abs(x.t - y.t) < 2 ? x.l - y.l : x.t - y.t));
   };
-  /** Lines naming what is out of place: the lines' words against `want`, and each line but Cancel's filled from its line's start to its end. */
-  const checkLines = (controls: readonly Control[], want: readonly (readonly string[])[], at: string): string[] => {
-    const got = linesOf(controls);
-    const words = got.map((line) => line.map((c) => c.words));
-    if (JSON.stringify(words) !== JSON.stringify(want)) return [`${at}: lines ${JSON.stringify(words)}, wanted ${JSON.stringify(want)}`];
+  /** Lines naming what is out of place: the words in their order against `want`, each on one line and inside the row, and Remove at the right end. */
+  const checkRow = (controls: readonly Control[], want: readonly string[], at: string): string[] => {
+    const words = controls.map((x) => x.words);
+    if (JSON.stringify(words) !== JSON.stringify(want)) return [`${at}: ${JSON.stringify(words)}, wanted ${JSON.stringify(want)}`];
     const out: string[] = [];
-    for (const line of got) {
-      if (line[0]!.words === "Cancel") continue;
-      const first = line[0]!;
-      const last = line.at(-1)!;
-      if (Math.abs(first.l - first.lineL) > 1 || Math.abs(last.r - last.lineR) > 1) out.push(`${at}: the line ${JSON.stringify(line.map((c) => c.words))} spans ${first.l.toFixed(1)} to ${last.r.toFixed(1)} of ${first.lineL.toFixed(1)} to ${last.lineR.toFixed(1)}`);
+    for (const x of controls) {
+      if (x.lines !== 1 || x.over) out.push(`${at}: "${x.words}" takes ${x.lines} lines${x.over ? " and overflows" : ""}`);
+      if (x.l < x.rowL - 1 || x.r > x.rowR + 1) out.push(`${at}: "${x.words}" runs past the row`);
     }
-    for (const c of controls) if (c.lines !== 1 || c.over) out.push(`${at}: "${c.words}" takes ${c.lines} lines${c.over ? " and overflows" : ""}`);
+    const last = controls.at(-1)!;
+    if (Math.abs(last.r - last.rowR) > 1) out.push(`${at}: "${last.words}" ends ${(last.rowR - last.r).toFixed(1)} px short of the row's end`);
     return out;
   };
-  /** Arms Remove map image with one tap, reads the row, and waits for it to disarm by itself: lines naming a button it moved, and Remove's words not laid out as `wrapped` says. */
-  const armRemove = async (row: Locator, wrapped: boolean, at: string, page: Page): Promise<string[]> => {
+  /** Lines naming a button of `before` that something moved. */
+  const movedFrom = (before: readonly Control[], after: readonly Control[], what: string): string[] =>
+    before.flatMap((was) => {
+      const now = after.find((x) => x.words === was.words);
+      if (!now) return [`${what}: "${was.words}" is gone`];
+      const by = Math.max(Math.abs(now.l - was.l), Math.abs(now.r - was.r), Math.abs(now.t - was.t), Math.abs(now.b - was.b));
+      return by >= 0.5 ? [`${what} moved "${was.words}" by ${by.toFixed(2)} px`] : [];
+    });
+  /** Asks to remove the map with one tap, reads the row, and takes the question back by Escape. */
+  const askRemove = async (row: Locator, at: string, page: Page): Promise<string[]> => {
+    const remove = row.getByRole("button", { name: "Remove map image", exact: true });
     // In view first, so the tap scrolls nothing and every box stays where it was read.
-    await row.getByRole("button", { name: "Remove map image", exact: true }).scrollIntoViewIfNeeded();
+    await remove.scrollIntoViewIfNeeded();
     const before = await controlsOf(row);
-    await row.getByRole("button", { name: "Remove map image", exact: true }).click();
-    const armed = row.getByRole("button", { name: new RegExp(`^${await pointerText(row, "Tap again to remove")}`) });
-    await armed.waitFor();
-    const after = await controlsOf(row);
-    await shots.take(page, `pe1-1-remove-armed-${at.replace(/[^a-z0-9]+/gi, "-")}`);
-    // Left alone, it disarms after 4 s (scenes/controls.tsx ConfirmButton), so the next step starts unarmed.
-    await row.getByRole("button", { name: "Remove map image", exact: true }).waitFor({ timeout: 8_000 });
-    const out: string[] = [];
-    const removeWords = await pointerText(row, "Tap again to remove");
-    const remove = after.find((c) => c.words.startsWith(removeWords));
-    const was = before.find((c) => c.words === "Remove map image");
-    if (!remove || !was || before.length !== after.length) return [`${at}: armed, the row reads ${JSON.stringify(after.map((c) => c.words))}`];
-    for (const [i, c] of before.entries()) {
-      if (c === was) continue;
-      const now = after[i]!;
-      const moved = Math.max(Math.abs(now.l - c.l), Math.abs(now.r - c.r), Math.abs(now.t - c.t), Math.abs(now.b - c.b));
-      if (now.words !== c.words || moved >= 0.5) out.push(`${at}: arming Remove moved "${c.words}" by ${moved.toFixed(2)} px`);
-    }
-    if (Math.abs(remove.t - was.t) >= 0.5) out.push(`${at}: Remove's top moved by ${(remove.t - was.t).toFixed(2)} px`);
-    if (remove.lines !== (wrapped ? 2 : 1) || remove.over) out.push(`${at}: "${remove.words}" takes ${remove.lines} lines${remove.over ? " and overflows" : ""}, wanted ${wrapped ? 2 : 1}`);
-    if (remove.r > remove.lineR + 1) out.push(`${at}: "${remove.words}" ends ${(remove.r - remove.lineR).toFixed(1)} px past its line`);
-    return out;
+    await remove.click();
+    await row.getByRole("button", { name: "Remove map image?", exact: true }).waitFor();
+    const after = (await controlsOf(row)).map((x) => (x.words === "Remove map image?" ? { ...x, words: "Remove map image" } : x));
+    await shots.take(page, `pe1-1-remove-asked-${at.replace(/[^a-z0-9]+/gi, "-")}`);
+    await page.keyboard.press("Escape");
+    await remove.waitFor();
+    return movedFrom(before, after, `${at}: Remove's question`);
   };
   const mapImageRow = (group: Locator) => group.locator("[data-setting-row]").filter({ has: group.page().getByText("Map image", { exact: true }) }).first();
 
-  test("pe1-1. the Map image row on the computer and the smallest phone at 130%: Use the still only last on the picker's line and Remove map image alone on the last, each filled, where the players are and where they are not, asked and not, and Remove's second tap moves no other button", async () => {
+  const HERE = ["Replace map image…", "Use the still only", "Remove map image"];
+  const ASKED = ["Replace map image…", "Use the still only", "Choose the image", "Paste an image", "Cancel", "Remove map image"];
+
+  test("pe1-1. the Map image row on the computer and the smallest phone at 130%: its buttons in the order they are read, whole on one line each, Remove map image last at the right end, where the players are and where they are not, and neither question moves a button that stood", async () => {
     const back = dmSocket.you?.sceneId ?? run.sceneId;
     const phases = dmSocket.state!.scenes[run.cryptId]?.phases?.length ?? 1;
-    assert.ok(phases >= 2, `the crypt keeps am-10's phases, so Remove's second tap names them: ${phases}`);
+    assert.ok(phases >= 2, `the crypt keeps am-10's phases, so Remove says that they go too: ${phases}`);
     assert.ok(dmSocket.state!.scenes[run.sceneId]?.map?.video && !dmSocket.state!.scenes[run.sceneId]?.phases?.length, "the players' scene is am-2's animated map, one phase");
     const lines: string[] = [];
     const phone = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await dmContext.storageState() });
@@ -1063,23 +1042,25 @@ describe("animated maps", { concurrency: false }, () => {
       let row = mapImageRow(group);
       await row.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
       await row.scrollIntoViewIfNeeded();
-      lines.push(...checkLines(await controlsOf(row), [["Replace map image", "Paste an image"], ["Use the still only"], ["Remove map image"]], "computer, players elsewhere"));
+      lines.push(...checkRow(await controlsOf(row), ["Replace map image", "Paste an image", "Use the still only", "Remove map image"], "computer, players elsewhere"));
       await shots.take(dm, "pe1-1-map-image-elsewhere");
-      lines.push(...(await armRemove(row, false, "computer, players elsewhere", dm)));
+      lines.push(...(await askRemove(row, "computer, players elsewhere", dm)));
       // The players' scene: the ask, then its answers once asked.
       group = await openSceneGroup(await amd.view(run.sceneId), "Map and grid");
       row = mapImageRow(group);
       await row.getByRole("button", { name: "Use the still only", exact: true }).waitFor();
       await row.scrollIntoViewIfNeeded();
-      lines.push(...checkLines(await controlsOf(row), [["Replace map image", "Use the still only"], ["Remove map image"]], "computer, players here"));
-      await row.getByRole("button", { name: "Replace map image", exact: true }).click();
+      let before = await controlsOf(row);
+      lines.push(...checkRow(before, HERE, "computer, players here"));
+      await row.getByRole("button", { name: "Replace map image…", exact: true }).click();
       await row.getByText(/^The players are on this scene\./).waitFor();
-      lines.push(...checkLines(await controlsOf(row), [["Choose the image", "Paste an image"], ["Use the still only"], ["Cancel"], ["Remove map image"]], "computer, players here, asked"));
+      let after = await controlsOf(row);
+      lines.push(...checkRow(after, ASKED, "computer, players here, asked"), ...movedFrom(before.slice(0, -1), after, "computer: Replace's question"));
       await shots.take(dm, "pe1-1-map-image-asked");
-      lines.push(...(await armRemove(row, false, "computer, players here, asked", dm)));
+      lines.push(...(await askRemove(row, "computer, players here, asked", dm)));
       await row.getByRole("button", { name: "Cancel", exact: true }).click();
 
-      // The smallest phone at 130%: each button takes its own full line, and the crypt's Remove wraps its phases inside its own.
+      // The smallest phone at 130%.
       const page = await phone.newPage();
       watch.attach(page);
       await page.goto(`${server.origin}/`);
@@ -1107,16 +1088,18 @@ describe("animated maps", { concurrency: false }, () => {
         return map;
       };
       row = await view(run.cryptId);
-      lines.push(...checkLines(await controlsOf(row), [["Replace map image"], ["Paste an image"], ["Use the still only"], ["Remove map image"]], "320 at 130%, players elsewhere"));
+      lines.push(...checkRow(await controlsOf(row), ["Replace map image", "Paste an image", "Use the still only", "Remove map image"], "320 at 130%, players elsewhere"));
       await shots.take(page, "pe1-1-map-image-elsewhere-320-130");
-      lines.push(...(await armRemove(row, true, `320 at 130%, players elsewhere, ${phases} phases`, page)));
+      lines.push(...(await askRemove(row, "320 at 130%, players elsewhere", page)));
       row = await view(run.sceneId);
-      lines.push(...checkLines(await controlsOf(row), [["Replace map image"], ["Use the still only"], ["Remove map image"]], "320 at 130%, players here"));
-      await row.getByRole("button", { name: "Replace map image", exact: true }).click();
+      before = await controlsOf(row);
+      lines.push(...checkRow(before, HERE, "320 at 130%, players here"));
+      await row.getByRole("button", { name: "Replace map image…", exact: true }).click();
       await row.getByText(/^The players are on this scene\./).waitFor();
-      lines.push(...checkLines(await controlsOf(row), [["Choose the image"], ["Paste an image"], ["Use the still only"], ["Cancel"], ["Remove map image"]], "320 at 130%, players here, asked"));
+      after = await controlsOf(row);
+      lines.push(...checkRow(after, ASKED, "320 at 130%, players here, asked"), ...movedFrom(before.slice(0, -1), after, "320 at 130%: Replace's question"));
       await shots.take(page, "pe1-1-map-image-asked-320-130");
-      lines.push(...(await armRemove(row, false, "320 at 130%, players here, asked", page)));
+      lines.push(...(await askRemove(row, "320 at 130%, players here, asked", page)));
       await row.getByRole("button", { name: "Cancel", exact: true }).click();
     } finally {
       await phone.close();
@@ -1124,7 +1107,7 @@ describe("animated maps", { concurrency: false }, () => {
     }
     assert.deepEqual(lines, []);
     assert.deepEqual(watch.errors, [], "the phone page logged no errors");
-    assert.ok(dmSocket.state!.scenes[run.cryptId]?.map && dmSocket.state!.scenes[run.sceneId]?.map, "no second tap removed a map");
+    assert.ok(dmSocket.state!.scenes[run.cryptId]?.map && dmSocket.state!.scenes[run.sceneId]?.map, "no question removed a map");
   });
 
   test("am-3. a video phase plays for Pat when the DM switches to it, the old element freed, and a map replaced while one plays clears its source first", async () => {

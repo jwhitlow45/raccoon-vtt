@@ -10,7 +10,7 @@ import { room, scene, token } from "#shared/testutil.ts";
 import { ATTIC, GROUND, UPPER, tower as linkedTower, withStairs } from "#shared/floorLinksTestutil.ts";
 import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
 import { FLOOR_SEARCH } from "../floors/ids.ts";
-import { addBetweenRefusal, addRefusal, fileHexReason, FLOOR_MAP_HELP, FLOOR_MAP_NAME, FLOOR_MAP_OPTIONS, FLOOR_MARKS, floorRowLabel, floorSettingsLine, floorsSummary, floorsTopFirst, GO_TO_FLOOR, heightOf, hideRefusal, ON_SCREEN, moveBetweenRefusal, moveReasonsLine, openFloorLine, orderAfterMove, playersAt, removeRefusal, stepHeight } from "./floorWords.ts";
+import { addBetweenRefusal, addRefusal, fileHexReason, FLOOR_MAP_HELP, FLOOR_MAP_NAME, FLOOR_MAP_OPTIONS, FLOOR_MARKS, floorRowLabel, floorSettingsLine, floorsSummary, floorsTopFirst, GO_TO_FLOOR, heightOf, hideRefusal, ON_SCREEN, moveBetweenRefusal, moveReasonsLine, openFloorLine, orderAfterMove, playersAt, removeRefusal, wholeHeight } from "./floorWords.ts";
 
 /*
  * The Floors group's and a floor's page's words and rules
@@ -134,10 +134,11 @@ describe("the stack's order and the height stepper", () => {
   });
 
   test("height steps by 5 ft between 5 and 50, and reads 10 when none is stored", () => {
-    assert.equal(stepHeight(10, 1), 15);
-    assert.equal(stepHeight(10, -1), 5);
-    assert.equal(stepHeight(FLOOR_HEIGHT.min, -1), null);
-    assert.equal(stepHeight(FLOOR_HEIGHT.max, 1), null);
+    assert.equal(wholeHeight(15), 15);
+    assert.equal(wholeHeight(12), 10);
+    assert.equal(wholeHeight(13), 15);
+    assert.equal(wholeHeight(0), FLOOR_HEIGHT.min);
+    assert.equal(wholeHeight(FLOOR_HEIGHT.max + 100), FLOOR_HEIGHT.max);
     assert.equal(heightOf({ floor: { of: "g", level: 1, name: "Upper" } }), 10);
     assert.equal(heightOf({ floor: { of: "g", level: 1, name: "Upper", height: 25 } }), 25);
   });

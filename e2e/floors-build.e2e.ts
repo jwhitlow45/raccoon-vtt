@@ -210,19 +210,19 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     // The height above the floor below: 10 ft, + takes 5, never below 5.
     upper = floorNamed("Upper floor")!;
     assert.equal(upper.floor?.height, 10);
-    await page.getByRole("button", { name: "Raise Upper floor by 5 feet" }).click();
+    await page.getByRole("button", { name: "Height above the floor below plus 5" }).click();
     await waitFor("Upper floor 15 ft", () => (floorNamed("Upper floor")?.floor?.height === 15 ? true : null));
-    await pressFast(page.getByRole("button", { name: "Lower Upper floor by 5 feet" }), 2);
+    await pressFast(page.getByRole("button", { name: "Height above the floor below minus 5" }), 2);
     await waitFor("Upper floor 5 ft", () => (floorNamed("Upper floor")?.floor?.height === 5 ? true : null));
-    assert.equal(await page.getByRole("button", { name: "Lower Upper floor by 5 feet" }).isDisabled(), true, "5 ft is the least");
-    await page.getByRole("button", { name: "Raise Upper floor by 5 feet" }).click();
+    assert.equal(await page.getByRole("button", { name: "Height above the floor below minus 5" }).isDisabled(), true, "5 ft is the least");
+    await page.getByRole("button", { name: "Height above the floor below plus 5" }).click();
     await shots.take(dm, "flrb-1-floor-page");
 
     // Move down puts it below Ground, Move up puts it back. The top floor has no Move up.
-    assert.equal(await page.getByRole("button", { name: "Move up" }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Move up" }).getAttribute("aria-disabled"), "true");
     await page.getByRole("button", { name: "Move down" }).click();
     await waitFor("Upper floor below Ground", () => (floorNamed("Upper floor")?.floor?.level === 0 && floorNamed("Ground floor")?.floor?.level === 1 ? true : null));
-    assert.equal(await page.getByRole("button", { name: "Height above the floor below" }).count(), 0);
+    assert.equal(await page.getByRole("textbox", { name: "Height above the floor below" }).count(), 0);
     await page.getByRole("button", { name: "Move up" }).click();
     await waitFor("Upper floor above Ground", () => (floorNamed("Upper floor")?.floor?.level === 1 ? true : null));
 
@@ -324,17 +324,17 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     assert.deepEqual(off, []);
   });
 
-  test("FLRB-3. a floor's page says where the players stand, shows and hides the floor, gives reasons where Hide and Remove are off, and Remove takes a second tap that Undo reverses", async () => {
+  test("FLRB-3. a floor's page says where the players stand, shows and hides the floor, gives reasons where Hide and Remove are off, and Remove asks first and Undo reverses it", async () => {
     const ground = floorNamed("Ground floor")!;
     let group = await floorsGroup(dm);
     // Ground is the start floor: players are here, Hide is off with its reason.
     await floorRow(group, "Ground floor").click();
     let page = dm.locator(floorRoot("page"));
     await page.getByText("Players are here.", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Hide from players" }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Hide from players" }).getAttribute("aria-disabled"), "true");
     await page.getByText("The players start here.", { exact: true }).waitFor();
     await page.getByText(`Tower was made with this floor. Delete Tower from its menu to remove every floor.`, { exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Remove floor" }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Remove floor…" }).isDisabled(), true);
     await page.getByRole("button", { name: "Back to Floors" }).click();
 
     // Attic: not reached. Show to players opens it, Hide from players closes it.
@@ -359,13 +359,13 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     assert.match((await floorRow(group, "Attic").getAttribute("aria-label")) ?? "", /, on screen\./);
     await floorRow(group, "Attic").getByText("On screen", { exact: true }).waitFor();
 
-    // Remove: the first tap arms, the second removes the floor with everything on it. Undo brings it back.
+    // Remove asks under its button, and its answer removes the floor with everything on it. Undo brings it back.
     await floorRow(group, "Attic").click();
     page = dm.locator(floorRoot("page"));
-    const remove = page.getByRole("button", { name: "Remove floor" });
-    await remove.click();
+    await page.getByRole("button", { name: "Remove floor…", exact: true }).click();
+    await page.getByText("Remove Attic and everything on it?", { exact: true }).waitFor();
     assert.equal(floorsOf("Tower").length, 4, "one tap removes nothing");
-    await page.getByRole("button", { name: await pointerText(page, "Tap again to remove") }).click();
+    await page.getByRole("button", { name: "Remove floor", exact: true }).click();
     await waitFor("three floors", () => (floorsOf("Tower").length === 3 ? true : null));
     // Removing a floor is setup, so Setup history takes it back. The top bar's Undo takes back play.
     await undoSetup(dm);

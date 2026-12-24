@@ -119,9 +119,10 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dm/TableDisplay.tsx", sites: 12, ...DM_PANEL },
   { file: "client/panels/DmPanel.tsx", sites: 6, ...DM_PANEL },
   // Scene settings
-  { file: "client/features/scenes/FloorPage.tsx", sites: 11, ...SCENE_SETTINGS },
+  { file: "client/features/scenes/FloorPage.tsx", sites: 9, ...SCENE_SETTINGS },
+  { file: "client/features/scenes/SceneFold.tsx", sites: 1, ...SCENE_SETTINGS },
   { file: "client/features/scenes/FloorsGroup.tsx", sites: 11, ...SCENE_SETTINGS },
-  { file: "client/features/scenes/SceneSettings.tsx", sites: 63, ...SCENE_SETTINGS },
+  { file: "client/features/scenes/SceneSettings.tsx", sites: 60, ...SCENE_SETTINGS },
   { file: "client/features/scenes/SceneSoundSettings.tsx", sites: 1, ...SCENE_SETTINGS },
   { file: "client/features/weather/WeatherSettings.tsx", sites: 11, ...SCENE_SETTINGS },
   // New scene
@@ -1166,6 +1167,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/scenes/NewScene.tsx#UploadedMaps",
   "client/features/scenes/SceneDelete.tsx#SceneDeleteDialog",
   "client/features/scenes/SceneDelete.tsx#SceneDeletePart",
+  "client/features/scenes/SceneFold.tsx#SceneFold",
   "client/features/scenes/SceneList.tsx#SceneList",
   "client/features/scenes/SceneList.tsx#FolderRename",
   "client/features/scenes/SceneMenu.tsx#SceneMenuButton",

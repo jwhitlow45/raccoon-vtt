@@ -8544,7 +8544,7 @@ async function setFolds(panel: Locator, open: boolean, skip: readonly string[] =
   }
 }
 
-/** A map image with no walls on Explore, so Fog and vision's folded row wears its No walls tag (docs/design/design-v1-scenes-reorg.md 3, D-261102-932). Made once for the file. */
+/** A map image with no walls on Explore, so Fog and vision says No walls while folded (docs/design/design-v1-scenes-reorg.md 3, D-261102-932). Made once for the file. */
 let caveId: string | null = null;
 
 async function caveScene(): Promise<string> {
@@ -8804,8 +8804,8 @@ export function panelGroupTests(): void {
           const fog = sceneGroupFold(panel, "Fog and vision");
           if ((await fog.getAttribute("aria-expanded")) === "true") await fog.click();
           const vision = sceneGroup(panel, "Fog and vision");
-          const tag = vision.getByText("No walls", { exact: true });
-          if (!(await shows(tag))) await sweep.missing(page, "pg-scenes-no-walls", "Fog and vision folded on a map with no walls wore no tag");
+          const tag = vision.getByText(/^No walls · /).filter({ visible: true });
+          if (!(await shows(tag))) await sweep.missing(page, "pg-scenes-no-walls", "Fog and vision folded on a map with no walls did not say so");
           else {
             await vision.scrollIntoViewIfNeeded();
             await groups(sweep, page, "pg-scenes-no-walls", panel, vision);
@@ -9191,7 +9191,7 @@ export function sceneSettingsTests(): void {
         }
         // The players are on this scene, so its map image asks first, with the first map's fog choice.
         const map = sceneGroup(panel, "Map and grid");
-        await map.getByRole("button", { name: "Add a map image" }).click();
+        await map.getByRole("button", { name: "Add a map image…" }).click();
         await map.getByText(/^The players are on this scene\./).waitFor();
         await map.scrollIntoViewIfNeeded();
         await sweep.measure(page, "scene-map-image-ask", map);
@@ -9488,13 +9488,6 @@ function floorsRootTests(): void {
           await sweep.measure(page, "floors-page", root("page"));
           // measureAlignment centers, so a row that squeezed its words and ran past the page's side read as aligned (LP36-A-FLR-1).
           await sweep.add(page, "floors-page-contained", await containmentLines(root("page"), `${sweep.at} floors-page`));
-          const heightName = root("page").locator('[data-search="scenes.floor.height"] > div > span').first();
-          // The box is read in zoomed pixels and the line height in layout ones, so the page's zoom divides out.
-          const nameLines = await heightName.evaluate((el, zoom) => {
-            const win = globalThis as unknown as { getComputedStyle(e: unknown): { lineHeight: string } };
-            return Math.round((el as unknown as { getBoundingClientRect(): { height: number } }).getBoundingClientRect().height / Number.parseFloat(win.getComputedStyle(el).lineHeight) / zoom);
-          }, at.scale);
-          await sweep.add(page, "floors-page-height-words", nameLines > 3 ? [`${sweep.at} floors-page: Height above the floor below wraps to ${nameLines} lines, its stepper squeezes the words`] : []);
           await shots.take(page, `alignment-${sweep.at}-floors-page`);
           await root("page").getByRole("button", { name: "Back to Floors" }).click();
           await rows.last().click();

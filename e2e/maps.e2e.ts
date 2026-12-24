@@ -13,7 +13,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { retainedGrid, starterMapScene } from "../client/features/starter/mapScene.ts";
 import { PALETTES } from "../client/lib/theme.ts";
-import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openNewScene, openSceneMenu } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openNewScene, openSceneMenu, sceneGroup, sceneGroupFold } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
@@ -669,7 +669,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.equal(await gridOptions.count(), 0, "Line up grid closed before the replacement");
     await openSideTab(dm, "Scenes");
     const group = await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map and grid");
-    await group.getByRole("button", { name: "Replace map image", exact: true }).click();
+    await group.getByRole("button", { name: "Replace map image…", exact: true }).click();
     await group.getByLabel("Choose the image", { exact: true }).setInputFiles(file);
     await dm.locator("[data-toast]").filter({ hasText: "This image is not the same shape as the map, so the grid would not line up." }).first().waitFor({ timeout: 30_000 });
     // Line up grid would open in the same moment the scene refuses the art. A little more time makes sure it did not.
@@ -1049,9 +1049,10 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
     /** The scene's Map and grid settings, unfolded where they were left folded. */
     const mapGroup = async () => {
-      const fold = dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("heading", { name: "Map and grid", exact: true }).getByRole("button", { name: "Map and grid", exact: true });
+      const panel = dm.getByRole("tabpanel", { name: "Scenes" });
+      const fold = sceneGroupFold(panel, "Map and grid");
       if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-      return fold.locator("xpath=ancestor::*[@data-panel-group][1]");
+      return sceneGroup(panel, "Map and grid");
     };
     /** Replaces the scene's image from its Map and grid settings, and waits for the row to be done with it. */
     const replace = async (file: string) => {
