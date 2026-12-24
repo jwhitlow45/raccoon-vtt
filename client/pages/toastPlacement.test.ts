@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
+import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -454,7 +454,7 @@ function roomToasts(zoom: number, ids: number[], overMap: { id: number; top: num
   const frame = (props: { low: number | null; columnTop: number | null }) => {
     state.placed = placeRoomToasts({
       was: state.placed, ids, recent: state.recent, spanning: true, restFloor: null, floorWas: state.floorWas, layerFoot: null, shown: new Set<number>(), measured: state.measured, zoom,
-      pane: null, paneStands: false, low: props.low, columnTop: props.columnTop, layer: true, slot: false, turned: false, mapFoot: state.mapFoot, overBar: undefined, opening: null as number | null, buttons, cardsFoot: props.columnTop !== null && props.low !== null ? props.low - EDGE : props.columnTop, cardsWait: props.columnTop !== null,
+      pane: null, paneStands: false, low: props.low, columnTop: props.columnTop, layer: true, slot: false, turned: false, mapFoot: state.mapFoot, buttons, cardsFoot: props.columnTop !== null && props.low !== null ? props.low - EDGE : props.columnTop, cardsWait: props.columnTop !== null,
     });
     state.floorWas = null;
     const now = measureMapToasts({ notices: { getBoundingClientRect: () => overMap[0]! }, overMap, boxOf: (id) => overMap.find((b) => b.id === id), awaitCard: state.placed.awaitCard, zoom, spanning: true, wasMap: state.mapToasts });
@@ -527,7 +527,7 @@ test("FU39-B: an older toast that ages out as the card arrives waits for the col
     const run = () => {
       placed = placeRoomToasts({
         was: placed, ids: [1, 2], recent, spanning: true, restFloor: null, floorWas: null, layerFoot: null, shown: new Set<number>(), measured, zoom,
-        pane: null, paneStands: false, low: props.low, columnTop: props.columnTop, layer: true, slot: false, turned: false, mapFoot: null, overBar: undefined, opening: null as number | null, buttons, cardsFoot: props.low! - EDGE, cardsWait: true,
+        pane: null, paneStands: false, low: props.low, columnTop: props.columnTop, layer: true, slot: false, turned: false, mapFoot: null, buttons, cardsFoot: props.low! - EDGE, cardsWait: true,
       });
     };
     for (let pending = 0, count = 1 + Math.floor(random() * 4); pending < count; pending++) {
@@ -547,7 +547,7 @@ test("FU39-B: an older toast that ages out as the card arrives waits for the col
 });
 
 test("FU39-B: the room hands a resting strip, a card that comes and the toasts with a button on to the placement", () => {
-  const base = { was: NO_TOAST_PLACES, ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, shown: new Set<number>(), measured: null, zoom: 1, pane: null, paneStands: false, low: null, columnTop: null, layer: true, slot: false, turned: false, mapFoot: null, overBar: undefined, opening: null as number | null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
+  const base = { was: NO_TOAST_PLACES, ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, shown: new Set<number>(), measured: null, zoom: 1, pane: null, paneStands: false, low: null, columnTop: null, layer: true, slot: false, turned: false, mapFoot: null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
   const low = placeRoomToasts({ ...base, recent: new Set([1]), low: 150 });
   assert.deepEqual(low.places.get(1), { low: 150, column: true });
   // As resting begins, a stack drawn lower than the room's new foot takes its place anew, and one drawn above it stays.
@@ -564,7 +564,7 @@ test("FU39-B: the room hands a resting strip, a card that comes and the toasts w
 });
 
 test("a taller card takes the toast kept under the last one along, and the column keeps its own top", () => {
-  const base = { was: NO_TOAST_PLACES, ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, shown: new Set<number>(), measured: null, zoom: 1, pane: null, paneStands: false, low: null, columnTop: null, layer: true, slot: false, turned: false, mapFoot: null, overBar: undefined, opening: null as number | null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
+  const base = { was: NO_TOAST_PLACES, ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, shown: new Set<number>(), measured: null, zoom: 1, pane: null, paneStands: false, low: null, columnTop: null, layer: true, slot: false, turned: false, mapFoot: null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
   const under = placeRoomToasts({ ...base, low: 150, columnTop: 60 });
   assert.deepEqual(under.places.get(1), { low: 150, column: true });
   const taller = { ...base, was: under, low: 260, columnTop: 60, cardsFoot: 252 };
@@ -573,14 +573,7 @@ test("a taller card takes the toast kept under the last one along, and the colum
   assert.equal(placeRoomToasts({ ...taller, low: null }).places.get(1), "map", "with no room under the new card, over the map, where the column clears it");
   assert.deepEqual(placeRoomToasts({ ...taller, low: 120, cardsFoot: 112 }).places.get(1), { low: 150, column: true }, "a shorter card leaves it clear already");
   assert.deepEqual(placeRoomToasts({ ...taller, cardsFoot: null }).places.get(1), { low: 150, column: true }, "a row in the cards' place covers nothing");
-  const at = (place: ToastPlace) => new Map([[1, place]]);
-  assert.equal(cardsOver(at({ low: 150, column: false }), 252, null), true, "where a pane's header left it");
-  assert.equal(cardsOver(at({ low: 150, column: false, bar: 1 }), 252, 1), false, "the open token bar's header takes its own along");
-  assert.equal(cardsOver(at({ low: 150, column: false, bar: 1 }), 252, null), true, "one that a closed bar left");
-  assert.equal(cardsOver(at({ low: 150, column: false, bar: 1 }), 252, 2), true, "one that another token's bar left");
-  const left = new Map<number, ToastPlace>([[1, { low: 150, column: false, bar: 1 }]]);
-  assert.deepEqual(placeRoomToasts({ ...taller, was: { ...under, places: left } }).places.get(1), { low: 260, column: true }, "it goes under the card, with a closed bar's mark gone");
-  assert.deepEqual(placeRoomToasts({ ...taller, was: { ...under, places: left }, opening: 1 }).places.get(1), { low: 150, column: false, bar: 1 });
+  assert.equal(cardsOver(new Map<number, ToastPlace>([[1, { low: 150, column: false }]]), 252), true, "where a pane's header left it");
   // The toast stands in the layer, so nothing over the column holds its top down for the next turn.
   const column = alertColumnRender();
   assert.equal(column({ alerts: [{ id: "turn:1", kind: "turn" }], mapToasts: null }), 60);
@@ -636,12 +629,54 @@ test("a page held short for the keyboard sets the sheet's floor from the short p
   assert.match(room, /phoneToastRoom\(\{[^}]*height: pageHeight,[^}]*keyboard: sheetKeys\?\.inset \?\? null/);
   assert.match(room, /const pageHeight = pageHeightOf\(keyboard, zoom, height\);/);
   assert.match(room, /placeRoomToasts\(\{[\s\S]{0,200}restFloor: floor, floorWas: floorWas\.current/);
+  assert.match(room, /measureMapToasts\(\{[^\n]* spanning: props\.spanning && floor === null,/, "with something open at the foot the column reads no toast (columnRest.test.ts)");
+  assert.match(room, /openBar: openBarTop,\s+rollCard: rollCardTop,/);
+});
+
+describe("toasts with something open at the foot", () => {
+  const base = { ids: [1, 2], recent: new Set<number>(), spanning: true, restFloor: 300 as number | null, floorWas: 300 as number | null, layerFoot: null, shown: new Set([1, 2]), measured: null, zoom: 1, pane: null, paneStands: false, low: null as number | null, columnTop: 60, layer: true, slot: false, turned: false, mapFoot: null, buttons: new Set([1]), cardsFoot: null as number | null, cardsWait: false };
+  const above = { ...NO_TOAST_PLACES, places: new Map<number, ToastPlace>([[1, "map"], [2, "map"]]), low: 200 };
+
+  test("a toast above the cards goes under them, with a button too, and stays where nothing is open", () => {
+    const open = placeRoomToasts({ ...base, was: above, low: 200, cardsFoot: 192 });
+    assert.deepEqual([...open.places.values()], [{ low: 200, column: true }, { low: 200, column: true }]);
+    const none = placeRoomToasts({ ...base, was: above, low: 200, cardsFoot: 192, restFloor: null });
+    assert.deepEqual([...none.places.values()], ["map", "map"]);
+    assert.deepEqual([...placeRoomToasts({ ...base, was: above }).places.values()], ["map", "map"], "no cards and no row for them");
+  });
+
+  test("after the one row every toast takes its place as one that comes now", () => {
+    const was = { ...above, stays: new Set([2]), awaitCard: new Set([1]) };
+    const after = { ...base, was, restFloor: null, low: 200, cardsFoot: 192 };
+    assert.deepEqual([...placeRoomToasts({ ...after, fromRow: true }).places.values()], [{ low: 200, column: true }, { low: 200, column: true }]);
+    assert.deepEqual([...placeRoomToasts({ ...after, fromRow: true, low: null, cardsFoot: null }).places.values()], ["map", "map"]);
+  });
+
+  test("a toast starts 8 px under the row that stands for the cards, where a whole one fits", () => {
+    const at = { spanning: true, column: null, cards: false, rowFoot: 104 as number | null, optionsTop: 500, openFloor: 300 as number | null };
+    assert.equal(toastStartTop(at), 112);
+    assert.equal(toastStartTop({ ...at, openFloor: 112 + 44 }), 112);
+    assert.equal(toastStartTop({ ...at, openFloor: 112 + 43 }), null);
+    assert.equal(toastStartTop({ ...at, optionsTop: 112 + 43 }), null);
+    assert.equal(toastStartTop({ ...at, spanning: false }), null, "beside the lane they never meet");
+    assert.equal(toastStartTop({ ...at, rowFoot: null }), null);
+  });
+
+  test("the row counts at its usual place only, and only with something open", () => {
+    const row = { floor: 300 as number | null, stands: true, column: { top: 70 } as { top: number; row?: number } | null, laneTop: 60, lasting: null as number | null };
+    assert.equal(rowFootOf(row), 70 + SUMMARY_ROW);
+    assert.equal(rowFootOf({ ...row, column: null }), 60 + SUMMARY_ROW, "a roll request alone gives the column no facts");
+    assert.equal(rowFootOf({ ...row, column: null, lasting: 120 }), 128 + SUMMARY_ROW);
+    assert.equal(rowFootOf({ ...row, floor: null }), null);
+    assert.equal(rowFootOf({ ...row, stands: false }), null);
+    assert.equal(rowFootOf({ ...row, column: { top: 70, row: 8 } }), null, "risen over the bars");
+  });
 });
 
 // LP29-A-TOAST-1 to 4, at 844 x 390 at 130%: 649.2 x 300 in the chrome's own px, the toolbar 60, a 216 px keyboard 166.2.
 describe("phoneToastRoom: every sheet shape and none keep the toasts in view while the keyboard is up", () => {
   type Input = Parameters<typeof phoneToastRoom>[0];
-  const sideways: Input = { mode: "none", height: 300, toolbar: 60, controls: 60, sheetHeight: 0, tall: false, keyboard: null, safeTop: 0, sideWidth: 340, mapWidth: 649.2, bar: null };
+  const sideways: Input = { mode: "none", height: 300, toolbar: 60, controls: 60, sheetHeight: 0, tall: false, keyboard: null, safeTop: 0, sideWidth: 340, mapWidth: 649.2, bar: null, openBar: null, rollCard: null };
   const room = (patch: Partial<Input>) => phoneToastRoom({ ...sideways, ...patch });
 
   test("with no sheet the keyboard's top bounds the toasts, above the tool's controls standing on it (TOAST-3)", () => {
@@ -683,6 +718,22 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     assert.deepEqual(room({ mode: "side", tall: true, keyboard: 166, bar: { left: 400, top: 8 } }).row, { right: 340 }, "the farther in of the bar and a risen sheet");
   });
 
+  // 320 x 568 at 130% is 246 x 437 in the chrome's own px, 390 x 844 at 200% is 195 x 422, 568 x 320 at 100% is itself.
+  test("an open token bar and a roll request end the toasts' room 8 px above them, and one that reaches the row's place leaves the toasts waiting (LP94-NOTICE-1, TOAST-KEEPS-PLACE)", () => {
+    const upright = { mode: "none" as const, height: 844, mapWidth: 390 };
+    assert.deepEqual(room({ ...upright, openBar: 272 }), { floor: 264, row: { right: 0 } }, "390 x 844 with Thorn's bar expanded");
+    assert.deepEqual(room({ height: 568, mapWidth: 320, openBar: 237 }), { floor: 229, row: { right: 0 } }, "320 x 568");
+    assert.deepEqual(room({ height: 422, mapWidth: 195, rollCard: 69 }), { floor: 61, row: { right: 0 } }, "a request at 390 x 844 at 200%: the row shows over it");
+    assert.deepEqual(room({ height: 437, mapWidth: 246, rollCard: 0 }), { floor: -EDGE, row: null }, "a request to the screen's top at 320 x 568 at 130%");
+    assert.deepEqual(room({ height: 437, mapWidth: 246, rollCard: 48 }).row, { right: 0 }, "its top at the row's foot");
+    assert.equal(room({ height: 437, mapWidth: 246, rollCard: 47 }).row, null);
+    assert.equal(room({ ...upright, openBar: 272, rollCard: 500 }).floor, 264, "the higher of the two");
+    assert.equal(room({ ...upright, openBar: 700, keyboard: 300 }).floor, 844 - 300 - EDGE, "the keyboard over both");
+    // A bar over the whole visible area while someone types in it, and one docked at the right.
+    assert.equal(room({ ...upright, openBar: 8, keyboard: 300 }).row, null);
+    assert.deepEqual(room({ height: 320, mapWidth: 568, keyboard: 166, openBar: 8, bar: { left: 256, top: 8 } }), { floor: 0, row: { right: 568 - 256 } });
+  });
+
   test("the notices end 8 px left of a docked bar that reaches into their room, and a wide screen's stack keeps its center (TOAST-4)", () => {
     // 844 x 390 at 100%: the room left of the lane runs 8 to 524, and a bar 317 px wide docks at 519.
     assert.deepEqual(noticesBesideBar({ left: 8, width: 516 }, 519), { left: 8, width: 503 }, "the toasts end at 511");
@@ -702,7 +753,7 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     assert.equal(noticePushed({ places: at(232), pushed: 203 }), false, "one clear of the notice moves only with the cards it pushes down");
     assert.equal(noticePushed({ places: at(161), pushed: null }), false, "no notice came");
     assert.equal(noticePushed({ places: new Map([[1, "map" as const]]), pushed: 203 }), false, "one in the notices' own stack moves with them");
-    const base = { ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, measured: null, zoom: 1, pane: null, paneStands: false, layer: true, slot: false, turned: false, mapFoot: null, overBar: undefined, opening: null as number | null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false, shown: new Set([1]) };
+    const base = { ids: [1], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, measured: null, zoom: 1, pane: null, paneStands: false, layer: true, slot: false, turned: false, mapFoot: null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false, shown: new Set([1]) };
     const was = placeRoomToasts({ ...base, was: NO_TOAST_PLACES, low: 232, columnTop: 108 });
     assert.deepEqual(was.places.get(1), { low: 232, column: true });
     // 390 x 844: the Death save card moves from 108 to 211, a render or two after the notice, and the toast under it from 232 to 335.
@@ -732,7 +783,7 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
 
 // LOOK1-SOL-002: Room hands placement the combined floor, so a stack drawn below the alert cards when a sheet opens takes its place anew.
 test("a toast placed below the alert cards takes its place anew as a sheet opens over it", () => {
-  const base = { was: NO_TOAST_PLACES, ids: [1], recent: new Set<number>(), spanning: true, restFloor: null as number | null, floorWas: null as number | null, layerFoot: null as number | null, shown: new Set([1]), measured: null, zoom: 1, pane: null, paneStands: false, low: null as number | null, columnTop: null, layer: true, slot: false, turned: false, mapFoot: null, overBar: undefined, opening: null as number | null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
+  const base = { was: NO_TOAST_PLACES, ids: [1], recent: new Set<number>(), spanning: true, restFloor: null as number | null, floorWas: null as number | null, layerFoot: null as number | null, shown: new Set([1]), measured: null, zoom: 1, pane: null, paneStands: false, low: null as number | null, columnTop: null, layer: true, slot: false, turned: false, mapFoot: null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
   const below = placeRoomToasts({ ...base, recent: new Set([1]), low: 240 });
   assert.deepEqual(below.places.get(1), { low: 240, column: true });
   // The sheet's floor is 217, and the toast, drawn from 240 and 44 tall at least, ends at 284.
@@ -740,7 +791,7 @@ test("a toast placed below the alert cards takes its place anew as a sheet opens
   assert.equal(sheet, 217);
   const open = lowerFloor(null, sheet);
   const column = { top: 60, content: 150, first: 150 };
-  assert.equal(toastStartTop({ spanning: true, column, cards: true, optionsTop: 400, sheetFloor: sheet }), null, "no whole toast fits below the cards above the sheet, so a new one stays above them");
+  assert.equal(toastStartTop({ spanning: true, column, cards: true, rowFoot: null, optionsTop: 400, openFloor: sheet }), null, "no whole toast fits below the cards above the sheet, so a new one stays above them");
   const after = placeRoomToasts({ ...base, was: below, restFloor: open, floorWas: lowerFloor(null, null), layerFoot: 284, low: null });
   assert.equal(after.places.get(1), "map", "the stack drawn past the floor is placed again, above the cards");
   assert.deepEqual(placeRoomToasts({ ...base, was: below, restFloor: open, floorWas: open, layerFoot: 284 }).places.get(1), { low: 240, column: true }, "a floor that did not rise places nothing anew");
@@ -752,7 +803,7 @@ test("a toast placed below the alert cards takes its place anew as a sheet opens
 
 // LOOK1-OPUS-01 (D-261101-390): the very short sheet draws one toast and the older ones wait with the sheet's place.
 test("toasts that waited undrawn in the very short sheet outlive it and are placed as new, and only the drawn one goes", () => {
-  const base = { was: NO_TOAST_PLACES, ids: [1, 2, 3], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, measured: null, zoom: 1, pane: null, paneStands: false, low: null, columnTop: null, layer: true, slot: true, turned: false, mapFoot: null, overBar: undefined, opening: null as number | null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
+  const base = { was: NO_TOAST_PLACES, ids: [1, 2, 3], recent: new Set<number>(), spanning: true, restFloor: null, floorWas: null, layerFoot: null, measured: null, zoom: 1, pane: null, paneStands: false, low: null, columnTop: null, layer: true, slot: true, turned: false, mapFoot: null, buttons: new Set<number>(), cardsFoot: null as number | null, cardsWait: false };
   const inSlot = placeRoomToasts({ ...base, shown: new Set([3]) });
   assert.deepEqual([...inSlot.places.values()], ["sheet", "sheet", "sheet"]);
   assert.deepEqual(sheetToastsToDismiss(true, inSlot.places, new Set([3])), [], "an open slot dismisses nothing");

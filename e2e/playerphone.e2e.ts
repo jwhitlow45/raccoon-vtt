@@ -1725,6 +1725,121 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
   });
 
+  /** How much of an element's height a finger down its middle meets, 0 to 1. */
+  async function shownShare(el: Locator): Promise<number> {
+    return el.evaluate((node) => {
+      const n = node as unknown as { contains(o: unknown): boolean; getBoundingClientRect(): { left: number; top: number; width: number; height: number } };
+      const page = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document;
+      const b = n.getBoundingClientRect();
+      return [...Array(20).keys()].filter((i) => n.contains(page.elementFromPoint(b.left + b.width / 2, b.top + ((i + 0.5) * b.height) / 20))).length / 20;
+    });
+  }
+
+  test("fe-notices-3. a whisper that comes over an open roll request shows whole above it at 320 x 568 and at 390 x 844 at 200%, and where the request reaches the screen's top, at 320 x 568 at 130%, it waits and shows once the request is put off (LP94-NOTICE-1)", async () => {
+    const id = uuidv7();
+    // No stat block, so the card keeps its bonus fields and stands tall.
+    await ops.send({ t: "character.update", characterId: run.thorn.characterId, patch: { stats: null } });
+    await ops.send({ t: "roll.ask", request: { id, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
+    const card = player.getByRole("dialog", { name: CARD }).filter({ visible: true }).first();
+    const folded = player.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
+    try {
+      for (const view of [{ width: 320, height: 568, scale: 1 }, { ...PORTRAIT, scale: 2 }, { width: 320, height: 568, scale: 1.3 }]) {
+        const at = `${view.width}-${view.scale * 100}`;
+        await setUp(view);
+        await card.or(folded).first().waitFor();
+        if (!(await card.isVisible())) await folded.tap();
+        await card.waitFor();
+        const text = `Over the request at ${at}.`;
+        const toast = player.locator("[data-toast]").filter({ hasText: text }).first();
+        await ops.send({ t: "log.whisper", to: [run.patId], text });
+        const high = (await rectOf(card)).top < 48 * view.scale;
+        if (high) {
+          // Longer than a toast lasts, so one whose time ran unseen would be gone.
+          await player.waitForTimeout(6_000);
+          assert.equal(await toast.count(), 0, `${at}: the whisper is drawn with no place for it`);
+          await shots.take(player, `fe-notices-request-${at}`);
+          await card.getByRole("button", { name: "Later" }).tap();
+        }
+        await toast.waitFor();
+        await player.waitForTimeout(300);
+        await shots.take(player, `fe-notices-request-${at}${high ? "-later" : ""}`);
+        assert.equal(await shownShare(toast), 1, `${at}: a part of the whisper is covered`);
+        if (!high) assert.ok((await rectOf(toast)).bottom <= (await rectOf(card)).top, `${at}: the whisper ${JSON.stringify(await rectOf(toast))} lies over the request ${JSON.stringify(await rectOf(card))}`);
+        else assert.equal(view.scale, 1.3, `${at}: the request reaches the screen's top`);
+      }
+    } finally {
+      await ops.send({ t: "roll.close", rollIds: [id] });
+    }
+  });
+
+  test("fe-notices-4. toasts that stood under a Death save go into the free room above a token bar that opens once the card is gone, and one that comes with both open takes the row over the top bar: at 390 x 844 and 320 x 568 (TOAST-KEEPS-PLACE)", async () => {
+    const target = { characterId: run.thorn.characterId };
+    const hp = playerSocket.state!.characters[run.thorn.characterId]!.actor!.hp.cur;
+    const moss = { id: uuidv7(), tokenId: uuidv7() };
+    await ops.send({ t: "character.create", character: { id: moss.id, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(9) } });
+    await ops.send({ t: "token.create", token: { id: moss.tokenId, sceneId: run.sceneId, size: "medium", kind: "pc", name: "Moss", x: 11, y: 18, visibility: "all", disposition: "ally", actor: { ref: moss.id } } });
+    const bar = player.getByRole("dialog", { name: "Moss actions" });
+    const save = player.locator('[data-alert="deathSave"]').filter({ visible: true });
+    try {
+      for (const view of [{ ...PORTRAIT, scale: 1 }, { width: 320, height: 568, scale: 1 }]) {
+        await setUp(view);
+        newEntryIds();
+        await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: moss.tokenId, value: 18 }, { id: run.thorn.entryId, tokenId: run.thorn.id, value: 10 }] });
+        await ops.send({ t: "encounter.next" });
+        await ops.send({ t: "actor.hp", target, change: { kind: "damage", amount: hp } });
+        await player.locator("[data-rvtt-life-notice]").getByRole("button", { name: /^OK/ }).tap();
+        await ops.send({ t: "encounter.next" });
+        await save.waitFor();
+        const under = await whisperToPat("Hold on.");
+        const card = await rectOf(save);
+        assert.ok((await rectOf(under)).top >= card.bottom, "the whisper stands under the card");
+        // A mouse over a toast holds its time, so the step's own waits never end it.
+        await under.dispatchEvent("pointerenter");
+        await ops.send({ t: "actor.hp", target, change: { kind: "heal", amount: hp } });
+        await save.waitFor({ state: "detached" });
+        // On the small phone the map is so low that the toast can lie over any token on it.
+        const find = player.getByRole("button", { name: "Find my token" });
+        for (let press = 0; press < 2 && (await bar.count()) === 0; press++) {
+          await find.tap();
+          await player.getByRole("dialog", { name: /^(Moss|Thorn) actions$/ }).waitFor();
+        }
+        await bar.waitFor();
+        if ((await bar.getAttribute("data-bar-state")) === "rest") await expand(bar);
+        await player.waitForTimeout(400);
+        await shots.take(player, `fe-notices-bar-${view.width}`);
+        const open = await rectOf(bar);
+        assert.ok((await player.locator("[data-toast]").count()) > 0, "a toast still shows");
+        for (const toast of await player.locator("[data-toast]").all()) {
+          const at = await rectOf(toast);
+          assert.ok(at.bottom <= open.top && at.top >= 0, `${view.width}: a toast ${JSON.stringify(at)} meets the open bar ${JSON.stringify(open)}`);
+          assert.equal(await shownShare(toast), 1, `${view.width}: a part of a toast is covered`);
+        }
+        await ops.send({ t: "actor.hp", target, change: { kind: "damage", amount: hp } });
+        await player.locator("[data-rvtt-life-notice]").getByRole("button", { name: /^OK/ }).tap();
+        await player.waitForTimeout(700);
+        const late = await whisperToPat("And again.");
+        await shots.take(player, `fe-notices-bar-card-${view.width}`);
+        const at = await rectOf(late);
+        assert.ok(!intersects(at, await rectOf(bar)), `${view.width}: the whisper ${JSON.stringify(at)} meets the open bar`);
+        if (await save.count()) assert.ok(!intersects(at, await rectOf(save)), `${view.width}: the whisper ${JSON.stringify(at)} meets the card`);
+        await late.dispatchEvent("pointerenter");
+        await bar.getByRole("button", { name: "Close", exact: true }).tap();
+        await bar.waitFor({ state: "detached" });
+        await save.waitFor();
+        await player.waitForTimeout(400);
+        await shots.take(player, `fe-notices-bar-closed-${view.width}`);
+        assert.ok((await rectOf(late)).top >= (await rectOf(save)).bottom, `${view.width}: with the bar gone the whisper leaves the row for its place under the card, as one that comes now`);
+        await ops.send({ t: "actor.hp", target, change: { kind: "heal", amount: hp } });
+        await ops.endFight();
+      }
+    } finally {
+      await ops.endFight();
+      await ops.send({ t: "character.delete", characterId: moss.id });
+      const now = playerSocket.state!.characters[run.thorn.characterId]!.actor!.hp.cur;
+      if (now < hp) await ops.send({ t: "actor.hp", target, change: { kind: "heal", amount: hp - now } });
+    }
+  });
+
   test("bc-a1. a reload whose sheet mark sits on the room's own history entry, with Home behind it, keeps the room and shows Connected, and the mark is gone (lib/backClose.ts)", async () => {
     // The race on purpose: a sheet's Back entry written over the room's own entry as a reload begins.
     const room = `${server.origin}/r/${run.roomId}`;

@@ -1,4 +1,4 @@
-import { EDGE, inToastLayer, nextToastPlaces, restFloor, TOAST_MIN, toastTop, type BarFacts, type ColumnFacts, type ToastPlace, type ToastPlaces } from "../canvas/barDock.ts";
+import { columnTop, EDGE, inToastLayer, nextToastPlaces, restFloor, SUMMARY_ROW, TOAST_MIN, toastTop, type BarFacts, type ColumnFacts, type ToastPlace, type ToastPlaces } from "../canvas/barDock.ts";
 import { theme } from "../lib/theme.ts";
 
 /** Places portal hosts in display order without remounting their toast contents. */
@@ -53,9 +53,8 @@ export function toastLists<T extends { id: number }>(a: { overBars: boolean; sho
   const overMap = a.overBars ? [] : a.showing.filter((t) => a.places.get(t.id) === "map");
   const inSheet = a.inSlot ? a.showing.filter((t) => a.places.get(t.id) === "sheet") : [];
   const low = a.overBars ? [] : a.showing.filter((t) => inToastLayer(a.places.get(t.id)));
-  const mapToasts = [...overMap, ...low];
-  const drawn = [...mapToasts, ...(a.rowToast ? [a.rowToast] : [])];
-  return { overMap, inSheet, low, mapToasts, drawn };
+  const drawn = [...overMap, ...low, ...(a.rowToast ? [a.rowToast] : [])];
+  return { overMap, inSheet, low, drawn };
 }
 
 /**
@@ -129,12 +128,10 @@ export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushe
  * card that has loaded or a notice above them. A stack with a button goes
  * too, since its button would lie under a card, and takes no press for a
  * moment (Room.tsx Toasts). One the cards still leave clear stays, for all
- * it may gain a gap. The header of the token bar open now (`opening`) moves
- * its own stack, and one that a closed bar left is like any other.
- * `cardsFoot` is null while the column draws no cards.
+ * it may gain a gap. `cardsFoot` is null while the column draws no cards.
  */
-export function cardsOver(places: ReadonlyMap<number, ToastPlace>, cardsFoot: number | null, opening: number | null): boolean {
-  const at = [...places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object" && (p.bar === undefined || p.bar !== opening));
+export function cardsOver(places: ReadonlyMap<number, ToastPlace>, cardsFoot: number | null): boolean {
+  const at = [...places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object");
   return at !== undefined && cardsFoot !== null && cardsFoot + EDGE > at.low + 0.5;
 }
 
@@ -151,7 +148,7 @@ export function placeRoomToasts(a: {
   restFloor: number | null;
   /** The foot of the lasting notices where one came or grew moments ago, else null (noticePushed). */
   pushed?: number | null;
-  /** The resting floor of the render before, and the foot of the layer's stack as last drawn. */
+  /** The floor of the render before, and the foot of the layer's stack as last drawn. */
   floorWas: number | null;
   layerFoot: number | null;
   measured: { boxes: readonly { id: number; top: number; bottom: number }[]; clip: Box } | null;
@@ -164,25 +161,33 @@ export function placeRoomToasts(a: {
   slot: boolean;
   turned: boolean;
   mapFoot: number | null;
-  overBar: { ids: ReadonlySet<number>; at: number | null; opening: number | null } | undefined;
-  /** The opening of the token bar whose header shows now (barDock.ts spanToastSlot), or null. */
-  opening: number | null;
+  /** The render before drew the one row over the top bar's row, and this one draws the stacks again (`fromRow`). */
+  fromRow?: boolean;
   /** The toasts with a button. */
   buttons: ReadonlySet<number>;
-  /** Where the cards the column draws now end, or null while it draws none. */
+  /** Where the cards the column draws now end, or the row that stands for them while something is open at the foot, or null with neither. */
   cardsFoot: number | null;
   /** Whether the column has any cards, the ones it folds or leaves out included. */
   cardsWait: boolean;
   /** The toasts that have been drawn (`shownAt`), so a toast that only waited in the very short sheet's slot is not lost with it. */
   shown: ReadonlySet<number>;
 }): ToastPlaces {
-  const was = a.slot ? a.was : unseenOutOfSheet(a.was, a.shown);
-  // As resting begins, and each time the strip's top rises, a stack in the layer whose foot as last drawn is lower than the room's new foot takes its place anew (barDock.ts nextToastPlaces `anew`, 3.5).
+  /*
+   * While something is open at the foot, the column clears no toast (Room.tsx
+   * Toasts), so one that stands above it, with a button or without, goes
+   * under the cards or their row, or is the one row over the bars where
+   * they leave it no room.
+   */
+  const yields = a.restFloor !== null && a.cardsFoot !== null;
+  // The one row stood nowhere in the stacks, so once it goes every toast takes its place as one that came now. The places from before it could push a card that came meanwhile.
+  const seen = a.fromRow === true ? { ...a.was, places: new Map(), awaitCard: new Set<number>(), stays: new Set<number>(), turning: new Set<number>() } : a.slot ? a.was : unseenOutOfSheet(a.was, a.shown);
+  const was = yields ? { ...seen, places: new Map([...seen.places].filter(([, place]) => place !== "map")), stays: new Set<number>() } : seen;
+  // As something opens at the foot, and each time its top rises, a stack in the layer whose foot as last drawn is lower than the room's new foot takes its place anew (barDock.ts nextToastPlaces `anew`, 3.5).
   const rose = a.restFloor !== null && (a.floorWas === null || a.restFloor < a.floorWas - 0.5);
   const resting = rose && a.layerFoot !== null && a.layerFoot > a.restFloor! ? new Set(a.ids) : undefined;
   const mapBefore = a.spanning && a.measured ? mapToastBox(a.measured.boxes.filter((b) => a.ids.includes(b.id)), new Set([...was.awaitCard].filter((id) => a.recent.has(id) || !a.buttons.has(id))), a.zoom, a.measured.clip) : null;
-  const cardSettled = mapBefore?.keptBottom == null || (a.columnTop !== null && a.columnTop + 0.5 >= mapBefore.keptBottom + EDGE);
-  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null }) || cardsOver(was.places, a.cardsFoot, a.opening) ? new Set(a.ids) : undefined);
+  const cardSettled = yields || mapBefore?.keptBottom == null || (a.columnTop !== null && a.columnTop + 0.5 >= mapBefore.keptBottom + EDGE);
+  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null }) || cardsOver(was.places, a.cardsFoot) ? new Set(a.ids) : undefined);
   return nextToastPlaces(was, {
     ids: a.ids,
     pane: a.pane,
@@ -196,7 +201,6 @@ export function placeRoomToasts(a: {
     turned: a.turned,
     mapFoot: a.mapFoot,
     recent: a.recent,
-    overBar: a.overBar,
     anew,
     buttons: a.buttons,
   });
@@ -301,15 +305,17 @@ export function noticesBesideSheet(a: { width: number; sheet: number; safeLeft: 
  * `floor` is the foot of their room: the open sheet's (sheetToastFloor)
  * and, with the on-screen keyboard up, the visible area's foot less the
  * tool's controls standing on the keyboard and an 8 px gap, so no toast
- * stands under the keyboard. Under 44 px of room, the newest shows as the
- * one row over the top bar's row (Toasts).
+ * stands under the keyboard. An open token bar (`openBar`) and a roll
+ * request (`rollCard`) end it 8 px above them, so a toast neither covers
+ * the bar's buttons nor hides behind the request. Under 44 px of room, the
+ * newest shows as the one row over the top bar's row (Toasts).
  *
  * `row` is where that row can show: its right end `right` px in from the
  * map's right, so it keeps left of a sideways sheet that took the visible
  * area's height over the bars (`tall`, Sheet.tsx) and of a docked token bar
  * standing over the top bar's row. Null where nothing shows it: a bottom
- * sheet the keyboard lifted over the row, or the very short sheet with the
- * keyboard up, whose own place for the row (modalSlot.tsx) would push the
+ * sheet the keyboard lifted over the row, what is open reaching over it,
+ * or the very short sheet with the keyboard up, whose own place for the row (modalSlot.tsx) would push the
  * field being typed in out of view. Then every toast waits undrawn, its
  * time not started, until the keyboard closes. A page panned up by the
  * browser to show a field is not counted.
@@ -330,13 +336,21 @@ export function phoneToastRoom(a: {
   sideWidth: number;
   mapWidth: number;
   bar: { left: number; top: number } | null;
+  /** The top of an open token bar that the toasts would cross, or null. A resting strip's floor is its own (barDock.ts restFloor). */
+  openBar: number | null;
+  /** The top of a roll request at a narrow screen's foot (barDock.ts `footTop`), or null. */
+  rollCard: number | null;
 }): { floor: number | null; row: { right: number } | null } {
   const keyboardFloor = a.keyboard === null || a.controls === null || a.toolbar === null ? null : a.height - (a.controls - a.toolbar) - Math.max(a.toolbar, a.keyboard) - EDGE;
-  const floor = lowerFloor(sheetToastFloor(a), keyboardFloor);
+  const openTop = lowerFloor(a.openBar, a.rollCard);
+  const floor = lowerFloor(lowerFloor(sheetToastFloor(a), keyboardFloor), openTop === null ? null : openTop - EDGE);
   if (a.mode === "full") return { floor, row: a.keyboard === null ? { right: 0 } : null };
   const rowFoot = a.safeTop + TOAST_ROW_TOP + TOAST_MIN;
   const sheetTop = bottomSheetTop(a);
   if (a.mode === "bottom" && (a.tall || (sheetTop !== null && sheetTop < rowFoot))) return { floor, row: null };
+  // A docked bar leaves the row the room beside it.
+  const over = lowerFloor(a.rollCard, a.bar === null ? a.openBar : null);
+  if (over !== null && over < rowFoot) return { floor, row: null };
   const besideSheet = a.mode === "side" && a.tall ? a.sideWidth : 0;
   const besideBar = a.bar !== null && a.bar.top < rowFoot ? a.mapWidth - a.bar.left : 0;
   return { floor, row: { right: Math.max(besideSheet, besideBar) } };
@@ -345,7 +359,22 @@ export function phoneToastRoom(a: {
 /**
  * Where a toast that shows now starts below the alert cards (barDock.ts toastTop), kept clear of an open sheet: it starts there only where a
  * whole toast fits above the sheet's floor too, else it stays at the top of the notices, above the cards. The token bar's options keep their own top (D-261101-310).
+ * Below the row that stands for the cards (`rowFoot`) by the same rule.
  */
-export function toastStartTop(a: { spanning: boolean; column: ColumnFacts | null; cards: boolean; optionsTop: number; sheetFloor: number | null }): number | null {
-  return toastTop({ spanning: a.spanning, column: a.column, cards: a.cards, optionsTop: Math.min(a.optionsTop, a.sheetFloor ?? Infinity) });
+export function toastStartTop(a: { spanning: boolean; column: ColumnFacts | null; cards: boolean; rowFoot: number | null; optionsTop: number; openFloor: number | null }): number | null {
+  const optionsTop = Math.min(a.optionsTop, a.openFloor ?? Infinity);
+  if (a.rowFoot !== null) return a.spanning && optionsTop - (a.rowFoot + EDGE) >= TOAST_MIN ? a.rowFoot + EDGE : null;
+  return toastTop({ spanning: a.spanning, column: a.column, cards: a.cards, optionsTop });
+}
+
+/**
+ * The foot of the row that stands for the column's cards at its usual
+ * place, or null. The toasts keep under it only while something is open at
+ * the foot (`floor`), since the row goes under them otherwise. Raised over
+ * the bars (barDock.ts raisedRow) or in the strip's header, it leaves them
+ * their place.
+ */
+export function rowFootOf(a: { floor: number | null; stands: boolean; column: Pick<ColumnFacts, "top" | "row"> | null; laneTop: number; lasting: number | null }): number | null {
+  if (a.floor === null || !a.stands || a.column?.row !== undefined) return null;
+  return (a.column?.top ?? columnTop(a.laneTop, a.lasting)) + SUMMARY_ROW;
 }

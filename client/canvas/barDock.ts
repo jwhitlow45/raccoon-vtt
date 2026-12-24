@@ -1220,13 +1220,16 @@ export function keepsOpening(before: BarSubject, now: BarSubject, gather: boolea
 
 /**
  * Whether the newest toast shows as one 44 px row over the top bar's row
- * (3.5, review BC-OPUS-31): while the strip rests, the toasts' room runs
- * from their top (`top`) down to the strip's top less 60 (`restFloor`),
- * and under 44 px of it leaves no room for a toast there. Null while no
- * strip rests.
+ * (3.5, review BC-OPUS-31). The toasts' room runs from their top (`top`)
+ * down to what a phone has open at the foot (`floor`, null with nothing
+ * there), and under 44 px of it leaves no room for a toast. Nor does the
+ * room under the alert cards the column draws (`cards`) where no toast can
+ * start below them (`low`, toastTop's place): a toast that came there would
+ * push the cards, and the open token bar under them, away from a finger.
  */
-export function toastsOverBars(input: { restFloor: number | null; top: number }): boolean {
-  return input.restFloor !== null && input.restFloor - input.top < TOAST_MIN;
+export function toastsOverBars(input: { floor: number | null; top: number; cards: boolean; low: number | null }): boolean {
+  if (input.floor === null) return false;
+  return input.floor - input.top < TOAST_MIN || (input.cards && input.low === null);
 }
 
 /** The foot of the room a resting strip leaves the toasts and the summary row: 8 px above the band's last 44 px over the strip (3.5). */
@@ -1445,116 +1448,14 @@ export function paneToastTop(input: { head: number | null; optionsTop: number })
   return input.optionsTop - top >= TOAST_MIN ? top : null;
 }
 
-/** A box's top and foot, in the chrome's px from the page's top. */
-export type Band = { top: number; bottom: number };
-
-/**
- * Where a toast that showed over an upright phone's spanning token bar's
- * header moves (docs/design/design-v1-bar-dock.md 1.3, review LP19-BS-2): 8 px
- * under the header, `head` being its box, so the toast never covers the
- * bar's Close or Collapse. Null where no bar spans, or where
- * under 44 px would be left above the tool's options (`optionsTop`), and
- * the toast keeps its place. In the chrome's own px from the page's top.
- */
-export function barToastTop(input: { head: Band | null; optionsTop: number }): number | null {
-  if (input.head === null) return null;
-  const top = input.head.bottom + EDGE;
-  return input.optionsTop - top >= TOAST_MIN ? top : null;
-}
-
-/**
- * The toasts, of those that just showed, whose boxes meet a spanning bar's
- * header (`head`): each takes its place again under the header
- * (barToastTop, nextToastPlaces). Read from the boxes as drawn, since a
- * toast's height is known only then. Half a pixel of rounding never meets.
- */
-export function toastsOverHead(boxes: readonly ({ id: number } & Band)[], head: Band | null): Set<number> {
-  const over = new Set<number>();
-  if (head === null) return over;
-  for (const b of boxes) if (b.top < head.bottom - 0.5 && b.bottom > head.top + 0.5) over.add(b.id);
-  return over;
-}
-
-/** The toasts' layer stack while it stands under a spanning bar's header (barToastTop): the top it was placed at, and its toasts. */
-export type BarStack = { top: number; ids: readonly number[] };
-
-/**
- * The layer's stack, of the toasts showing (`ids`), if the header of the
- * bar's opening that stands now (`opening`, spanToastSlot) placed it. A
- * stack belongs to the opening whose header placed it there last, so one
- * left by a bar that closed, or by another token's bar, stays where it is
- * when the next bar opens, rather than jump under a header that never
- * covered it, over that bar's body (review FU24-OPUS-1). The next bar's
- * header takes it over only by covering it as it opens. Null for a stack
- * placed anywhere else, by another opening, or none.
- */
-export function barStack(state: ToastPlaces, ids: readonly number[], opening: number | null): BarStack | null {
-  let top: number | null = null;
-  const under: number[] = [];
-  for (const id of ids) {
-    const place = state.places.get(id);
-    if (typeof place !== "object") continue;
-    if (place.bar !== opening) return null;
-    top ??= place.low;
-    under.push(id);
-  }
-  return top === null ? null : { top, ids: under };
-}
-
-/**
- * The toasts that take their place again under a spanning bar's header,
- * as toasts that came now would (barToastTop, nextToastPlaces' `overBar`):
- * of `boxes`, as drawn, those that meet the header, and the whole stack
- * placed under the header before (`stack`) once the header's bottom has
- * moved below that stack's top, as an alert card or a pan that moves the
- * bar down makes it (review LP19-OPUS-3). So that stack goes down with the
- * header, and stays where it is as the header goes up. Half a pixel of
- * rounding never counts.
- */
-export function toastsUnderHead(boxes: readonly ({ id: number } & Band)[], head: Band | null, stack: BarStack | null): Set<number> {
-  const over = toastsOverHead(boxes, head);
-  if (head !== null && stack !== null && head.bottom - 0.5 > stack.top) for (const id of stack.ids) over.add(id);
-  return over;
-}
-
-/**
- * How long a spanning bar opens for, for the toasts, from when its header
- * shows: in that time it measures its content and Expand's clearing move
- * moves the map, each of which can move its header. As long as a turn lasts for them
- * (Room.tsx TURN_MS).
- */
-export const BAR_OPEN_MS = 600;
-
-/** Whether a spanning bar whose header showed at `shownAt` is still opening (BAR_OPEN_MS). */
-export function barOpening(shownAt: number | null, now: number): boolean {
-  return shownAt !== null && now - shownAt < BAR_OPEN_MS;
-}
-
-/**
- * Whether a spanning bar's header that moved to `head` has the toasts look
- * again for those to place under it (spanToastSlot's `recheck`): while
- * the bar opens, so toasts already showing that cover the header move
- * under it, as new ones do (review LP19-Q1), and once the header's bottom
- * goes below the top of the stack this opening placed under it
- * (toastsUnderHead, reviews LP19-OPUS-3 and FU24-OPUS-1). Any other move
- * draws no toast. The stack is the one the toasts last published, read
- * against the opening now, since the toasts publish it only as they draw.
- */
-export function headAsksToasts(slot: { shownAt: number | null; opening: number | null; stack: { top: number; opening: number } | null }, head: Band, now: number): boolean {
-  if (barOpening(slot.shownAt, now)) return true;
-  return slot.stack !== null && slot.stack.opening === slot.opening && head.bottom - 0.5 > slot.stack.top;
-}
-
 /**
  * Where a toast stands: at the top of the map's notices, in the toasts' own
  * layer below all drawn column cards (`low`, in the chrome's px, and
- * `column`), under a spanning token bar's header (across the map, `bar`
- * being the opening of the bar whose header placed it, spanToastSlot) or
- * where a map pane's header last stood (across the map), or under that
- * header while the pane stands ("pane"), or in the very short sheet.
- * Without a full toast row below the cards it stays above the column.
+ * `column`) or where a map pane's header last stood (across the map), or
+ * under that header while the pane stands ("pane"), or in the very short
+ * sheet. Without a full toast row below the cards it stays above the column.
  */
-export type ToastPlace = "map" | "sheet" | "pane" | { low: number; column: boolean; bar?: number };
+export type ToastPlace = "map" | "sheet" | "pane" | { low: number; column: boolean };
 
 /**
  * The toasts' places by id, the pane header's last place, whether a pane
@@ -1578,9 +1479,7 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * from the last render's (`was`) and what stands now: the toasts showing
  * (`ids`, oldest first), toastTop's place (`low`), paneToastTop's
  * (`pane`), whether a map pane stands as a bottom sheet (`paneStands`),
- * the layer, the very short sheet's slot, and the toasts to place under
- * a spanning token bar's header with barToastTop's place there
- * (`overBar`).
+ * the layer and the very short sheet's slot.
  *
  * The layer keeps one stack. A new toast joins it even after its card or
  * header goes away. With no stack there, it starts one below all drawn
@@ -1626,32 +1525,19 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * pane that stops standing as the screen turns leaves its toasts to be
  * placed anew (review LP18-TO-3).
  *
- * On an upright phone the toasts in `overBar` take their places again
- * under the spanning token bar's header, in the layer, as toasts that
- * came now would there, and the layer's one stack goes with them, since a
- * new toast would join it over the header again (review LP19-BS-2). Those
- * are the toasts that just showed over the header, those already showing
- * there as the bar opens (review LP19-Q1), and the stack placed under the
- * header once the header's bottom goes below its top, as an alert card
- * that moves the bar down makes it (review LP19-OPUS-3), as Room.tsx reads
- * them from the boxes drawn (toastsUnderHead). A pane's header, the very
- * short sheet and a page with no layer keep their own rules. As the
- * screen turns, a toast under the bar's header takes its place anew.
- *
- * An upright phone's resting strip keeps the toasts above the band over
- * it (docs/design/design-v1-bar-compact.md 3.5). As resting begins, and each time
- * the strip's top rises, the layer's stack whose drawn foot is lower than
- * the strip's top less 60 takes its place anew, as if it came then, a
- * stack a pane left included (`anew`, which Room.tsx reads from the stack
- * as drawn). So does a stack the column's cards would stand over, or a
- * notice (pages/toastPlacement.ts cardsOver, noticePushed).
+ * What a phone has open at the foot, the token bar, a sheet, a roll
+ * request or the keyboard, keeps the toasts above it
+ * (pages/toastPlacement.ts phoneToastRoom). As it opens, and each time its
+ * top rises, the layer's stack whose drawn foot is lower than that room's
+ * takes its place anew, as if it came then, a stack a pane left included
+ * (`anew`, which Room.tsx reads from the stack as drawn). So does a stack
+ * the column's cards would stand over, or a notice
+ * (pages/toastPlacement.ts cardsOver, noticePushed).
  *
  * A toast leaves the layer only when a pane stops standing as the screen
- * turns (review LP18-TO-3), as the screen turns under a bar's header, or
- * as a resting strip takes its stack anew, never leaves the sheet, and
- * leaves the notices only for a pane's header, an expanded bar's header
- * (`overBar`), a turned screen's card or a card that comes to an empty
- * column.
+ * turns (review LP18-TO-3), or as its stack is taken anew, never leaves
+ * the sheet, and leaves the notices only for a pane's header, a turned
+ * screen's card or a card that comes to an empty column.
  */
 export function nextToastPlaces(
   was: ToastPlaces,
@@ -1673,9 +1559,7 @@ export function nextToastPlaces(
     cardDrawn?: boolean;
     /** The column has cards, the ones it folds or leaves out for now included. */
     cardsWait?: boolean;
-    /** The toasts to place under a spanning bar's header (toastsUnderHead), barToastTop's place under it, and the bar's opening, which then owns the stack (reviews LP19-BS-2, LP19-Q1, LP19-OPUS-3 and FU24-OPUS-1). */
-    overBar?: { ids: ReadonlySet<number>; at: number | null; opening: number | null };
-    /** The toasts that take their place anew, as toasts that came now would: for a resting strip (docs/design/design-v1-bar-compact.md 3.5), or for the cards or a notice that would stand over them. */
+    /** The toasts that take their place anew, as toasts that came now would: for what opened at the foot, or for the cards or a notice that would stand over them. */
     anew?: ReadonlySet<number>;
   },
 ): ToastPlaces {
@@ -1693,20 +1577,10 @@ export function nextToastPlaces(
   const moves = (id: number) => recent.has(id) || now.buttons?.has(id) !== true;
   const stays = new Set(now.cardsWait === true ? now.ids.filter((id) => was.stays.has(id)) : []);
   const awaitCard = new Set(now.ids.filter((id) => !cardUnavailable && was.awaitCard.has(id) && moves(id)));
-  // A toast over a spanning bar's header takes its place again under it, in the layer, as one that came now would there. The layer's one stack goes with it, since a new toast would join it over the header again, and that bar's opening owns the stack from then on.
-  const bar = cardRoom && now.overBar && now.overBar.at !== null && now.overBar.opening !== null ? { low: now.overBar.at, column: false, bar: now.overBar.opening } : null;
-  const overBar = bar !== null ? (now.overBar?.ids ?? new Set<number>()) : new Set<number>();
   for (const id of now.ids) {
     const place = was.places.get(id);
     if (place === undefined) continue;
-    if (overBar.has(id) && place !== "sheet" && place !== "pane") continue;
     if (now.anew?.has(id) && typeof place === "object") continue;
-    if (bar !== null && overBar.size > 0 && typeof place === "object") {
-      places.set(id, bar);
-      continue;
-    }
-    // Its header's place was read on the screen before the turn, where the bar spanned: it takes its place anew, as a pane's toasts do (review LP18-TO-3).
-    if (turned && typeof place === "object" && place.bar !== undefined) continue;
     // Left without a place, so the loop below places it as a new toast.
     if (underCard && (place === "map" || turning.has(id))) {
       turning.add(id);
@@ -1730,11 +1604,9 @@ export function nextToastPlaces(
         ? "map"
         : now.pane !== null
           ? "pane"
-          : bar !== null && overBar.has(id)
-            ? bar
-            : now.low !== null && !mapReaches
-              ? { low: now.low, column: true }
-              : "map";
+          : now.low !== null && !mapReaches
+            ? { low: now.low, column: true }
+            : "map";
     const below = fresh === "sheet" || !now.layer ? undefined : [...places.values()].find(inToastLayer);
     // A retained stack still owns later toasts after its card or header goes.
     // Starting again at the notices' top would grow a second stack over it.
@@ -1803,33 +1675,14 @@ export function columnTop(laneTop: number, lastingBottom: number | null, toastBo
 
 // ------------------------------------------------------------ the Room's slot
 
-/*
- * What an upright phone's token bar and the toasts read of each other: the
- * box of the expanded bar's header (`head`), which a toast that shows over
- * it moves under (barToastTop, review LP19-BS-2), the resting strip
- * publishing none (docs/design/design-v1-bar-compact.md 3.5), when that header
- * last showed (`shownAt`, for barOpening) and which of the bar's openings
- * it is (`opening`, from a count, `openings`, that goes up each time a
- * header shows), the foot of the toasts over the map (`foot`), which the
- * clearing move leaves its token below (clearShift, review LP19-BS-3),
- * and the stack the toasts placed under that opening's header
- * (`stack`, its top and its opening, barStack). In the chrome's px from
- * the page's top, null while there is none. Each side reads the other as
- * it acts, not as it draws, so a toast that comes moves no bar. A pan that
- * moves the bar draws no toast but in two cases: while the bar opens, and
- * once its header goes down into the stack under it. Then the bar calls
- * `recheck`, which the toasts set, as headAsksToasts says (reviews LP19-Q1,
- * LP19-OPUS-3 and FU24-ASTRA-02). Per Room page, as the dock store is.
+/**
+ * The foot of the toasts over the map, in the chrome's px from the page's
+ * top, or null with none. The token bar's clearing move leaves its token
+ * below it (clearShift, review LP19-BS-3). The bar reads it as it acts, not
+ * as it draws, so a toast that comes moves no bar. Per Room page, as the
+ * dock store is.
  */
-export const spanToastSlot = scopeSlot(() => ({
-  head: null as Band | null,
-  shownAt: null as number | null,
-  opening: null as number | null,
-  openings: 0,
-  foot: null as number | null,
-  stack: null as { top: number; opening: number } | null,
-  recheck: null as (() => void) | null,
-}));
+export const toastFootSlot = scopeSlot(() => ({ foot: null as number | null }));
 
 /**
  * The alerts' summary row while it stands in an upright phone's strip
@@ -1916,6 +1769,8 @@ type BarDockState = {
    * folding it never changes where the bar goes.
    */
   foot: number;
+  /** The top of that card as it is drawn now, in the chrome's px from the page's top, or null while it is folded or there is none: the toasts keep above it (pages/toastPlacement.ts phoneToastRoom). */
+  footTop: number | null;
   /** That card is folded because the bar opened compact, too short a screen for both, and the column's summary row stands for it. */
   footYields: boolean;
   /** The room between the top bars and the tool's options is under one whole alert card, and the column's summary row stands for its cards. */
@@ -1957,7 +1812,7 @@ type BarDockState = {
 export const barDockSlot = scopeSlot(() =>
   createStore<BarDockState>(() => {
     forgetLarger();
-    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
+    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footTop: null, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
   }),
 );
 

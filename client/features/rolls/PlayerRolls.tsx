@@ -674,6 +674,7 @@ export function RollCard(props: {
     if (typing === null) setCramped(0);
     else if (props.sheet && !props.hidden && cramped < 2 && props.cardRef.current && bodyHoldsField(props.cardRef.current, theme.space(2)) === false) setCramped(cramped + 1);
   });
+  useFootTop(props.cardRef, props.sheet, zoom);
   // Before the effect below that places the card, whose own scroll then counts as where it is held.
   const heldPlace = useHeldPlace(props.cardRef, headerRef, { on: props.sheet, sticks, zoom, layout: keyboardLayout });
   useLayoutEffect(() => {
@@ -864,6 +865,30 @@ export function RollCard(props: {
       {body}
     </section>
   );
+}
+
+/**
+ * Says where the card at a narrow screen's foot begins (barDock.ts
+ * `footTop`), for what keeps above it. Read after each render as well as on
+ * a change of its size, since the keyboard and its stand move the card
+ * whole. Folded, it has no box and stands nowhere.
+ */
+function useFootTop(card: RefObject<HTMLElement | null>, on: boolean, zoom: number): void {
+  const dock = useScoped(barDockSlot);
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!on || !el) return;
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      const top = box.height > 0 ? box.top / zoom : null;
+      if (dock.getState().footTop !== top) dock.setState({ footTop: top });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+  useLayoutEffect(() => (on ? () => dock.setState({ footTop: null }) : undefined), [dock, on]);
 }
 
 /** The bars the card keeps clear of, the lasting notices under the top ones included (barDock.ts barChrome), and those notices' foot. No bars until Room has measured. */

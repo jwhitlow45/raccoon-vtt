@@ -112,7 +112,6 @@ import {
   handleCorner,
   hangBox,
   hasSize,
-  headAsksToasts,
   headerLayout,
   heldOrOpenMode,
   heldPlace,
@@ -133,7 +132,7 @@ import {
   REST_TIGHT,
   rowsGoOver,
   sizeWords,
-  spanToastSlot,
+  toastFootSlot,
   spotWords,
   stripSqueezed,
   writeSize,
@@ -1647,7 +1646,7 @@ function BarFrame(props: {
    * clear of it (`onClearWindow`), except after a drop. A folded one drops
    * a request. A request for another token is not this frame's.
    */
-  const spanToast = useScoped(spanToastSlot);
+  const toasts = useScoped(toastFootSlot);
   const [waited, setWaited] = useState<typeof clearRequest>(null);
   useLayoutEffect(() => {
     const request = clearRequest;
@@ -1672,51 +1671,11 @@ function BarFrame(props: {
     if (!asked) return;
     const top = hangBox(placed.hang, placed.hang.room).top;
     const { anchor, tokenHeight } = props;
-    const { foot: toastFoot } = spanToast;
+    const toastFoot = toasts.foot;
     props.onShift?.((down) => clearShift({ anchor: { ...anchor, y: anchor.y + down }, tokenHeight, free: stripFree, barTop: top, toastFoot }), request?.drop === true);
     // Read as the request comes, from the frame as it stands then.
   }, [clearRequest, restState, expandedHeight, mode, folded, waited, contentMeasured]);
 
-  /*
-   * Where the expanded bar's header stands, for the toasts (barDock.ts
-   * spanToastSlot): a toast that shows over it moves under it, so Close
-   * and Collapse stay in reach (review LP19-BS-2). The resting strip
-   * publishes no header, since the toasts keep above it (3.5, its box in
-   * the dock store's `bar`). Read after each render, without drawing
-   * anything again, except that while the header
-   * opens, and once it goes down into the toasts placed under it, the
-   * toasts look again (headAsksToasts, reviews LP19-Q1 and LP19-OPUS-3).
-   * Each time the header shows it starts a new opening, the key that owns
-   * a stack of toasts placed under it (barStack, review FU24-OPUS-1). A
-   * count, since two openings can fall in the same millisecond.
-   */
-  useLayoutEffect(() => {
-    const header = mode === "span" && restState === "expanded" && !folded ? barRef.current?.querySelector<HTMLElement>(`[${STICKY_HEADER_ATTR}]`) : null;
-    const box = header?.getBoundingClientRect();
-    const head = box && box.height > 0 ? { top: box.top / zoom, bottom: box.bottom / zoom } : null;
-    const was = spanToast.head;
-    spanToast.head = head;
-    if (head === null) {
-      spanToast.shownAt = null;
-      spanToast.opening = null;
-      return;
-    }
-    const now = Date.now();
-    if (was === null) {
-      spanToast.shownAt = now;
-      spanToast.opening = ++spanToast.openings;
-    }
-    const moved = was === null || was.top !== head.top || was.bottom !== head.bottom;
-    if (moved && headAsksToasts(spanToast, head, now)) spanToast.recheck?.();
-  });
-  useLayoutEffect(
-    () => () => {
-      spanToast.head = null;
-      spanToast.shownAt = null;
-      spanToast.opening = null;
-    },
-    [spanToast],
-  );
   // A request left when the frame goes is for a bar no longer shown: a close, a switch away from Select, a drag's start or a blackout.
   useLayoutEffect(
     () => () => {
