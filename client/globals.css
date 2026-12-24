@@ -138,6 +138,13 @@ dialog[data-rvtt-sheet]:not([open]) {
   padding-bottom: 8px;
 }
 
+/* Beside the map, notices with one whose buttons have a row of their own
+   (components/Notice.tsx) take the room that row needs, over their inline
+   cap (components/sheetCap.ts sheetNoticesCap). */
+[data-rvtt-modal-notices]:has([data-notice-rows]) {
+  max-height: var(--rvtt-notices-rows, none) !important;
+}
+
 /* What a control of a kind changes under a mouse and under a press
    (components/kinds/look.ts sets the values on the element, and marks it
    data-taps while it is at rest and can be tapped). An inline style cannot

@@ -1292,8 +1292,8 @@ function RoomPage() {
   const headerActions = dockInHeader ? <DockHeaderActions summary={summary} actions={dockActions} showRef={showRef} summaryRef={summaryRef} /> : undefined;
   const headerActionCount = dockInHeader ? (hasBar ? 1 : 0) + (summary ? 1 : 0) : 0;
   // Upright, a sheet on a short phone rises to 24 px under the top bars, where the lasting notices stand, so it holds those too.
-  const noticesCap = sheetNoticesCap(sheetRest({ height: pageHeight, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop, keyboard: sheetKeys }));
-  const notices = full ? <ModalSlots /> : sheetModeNow === "bottom" ? <ModalSlots beside={noticesCap} /> : undefined;
+  const restNow = sheetRest({ height: pageHeight, safeTop: safe.top, safeBottom: safe.bottom, insetTop: topInset, insetBottom: TOOLBAR, reserveTop, keyboard: sheetKeys });
+  const notices = full ? <ModalSlots /> : sheetModeNow === "bottom" ? <ModalSlots beside={{ cap: sheetNoticesCap(restNow), rows: sheetNoticesCap(restNow, true) }} /> : undefined;
   const page = (
     <div
       style={{

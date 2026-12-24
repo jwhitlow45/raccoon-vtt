@@ -15,6 +15,20 @@ describe("the lasting notices' room in an upright sheet (D-261222-885)", () => {
     }
     assert.equal(sheetNoticesCap(SHEET_MIN_HEIGHT), 54, "the smallest sheet still shows a notice whole, with its OK");
   });
+
+  test("one whose buttons have a row of their own shows it on every phone with no fight, and leaves the body 88 px at least", () => {
+    const rest = (height: number, insetTop = 52) => sheetRest({ height, safeTop: 0, safeBottom: 0, insetTop, insetBottom: 60 });
+    // Its two rows, their gap, its padding and edges.
+    const notice = 44 + 8 + 44 + 8 + 2;
+    for (const height of [568, 568 / 1.3, 667, 667 / 1.3, 667 / 1.5, 844, 844 / 1.3, 844 / 1.5]) {
+      const cap = sheetNoticesCap(rest(height), true);
+      assert.ok(cap >= notice, `${cap} px at ${height} px`);
+      assert.ok(rest(height) - 2 - 60 - cap >= 88 - 0.01, `the body at ${height} px`);
+    }
+    assert.ok(sheetNoticesCap(rest(568 / 1.3)) < notice, "which 120 px of body did not leave it at 320 x 568 and 130%");
+    assert.equal(sheetNoticesCap(rest(844), true), sheetNoticesCap(rest(844)), "where the body keeps 120 px beside it, nothing changes");
+    assert.equal(sheetNoticesCap(SHEET_MIN_HEIGHT, true), 54);
+  });
 });
 
 describe("the sheet's height cap", () => {

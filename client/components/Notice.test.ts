@@ -58,6 +58,8 @@ describe("a compact notice in the room over the toolbar", () => {
       assert.equal(html.match(/max-height/g)?.length, 1, "one scroller");
       assert.match(html, new RegExp(`>${opened ? "Less" : "More"}</button></div><div style="[^"]*"><button id="act"`), "the action has a group of its own");
       assert.equal(/-webkit-line-clamp:2/.test(styleOf(html, "the rest")), !opened);
+      assert.match(html, /^<div style="[^"]*" data-notice-rows="">/, "an upright sheet leaves its row of buttons their room");
     }
+    assert.doesNotMatch(draw({ wraps: true, lead: "Thistle is dying.", action }, false), /data-notice-rows/, "a lead's buttons stand beside it");
   });
 });

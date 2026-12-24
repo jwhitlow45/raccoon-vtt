@@ -92,6 +92,8 @@ export function sheetRest(space: SheetSpace): number {
 const SHEET_HEADER_GRAB = 60;
 /** One notice as tall as its 44 px button makes it, borders and all. Only the gap to the body goes where the sheet has no room for it. */
 const NOTICE_LINE = 54;
+/** One notice whose buttons stand in a row of their own under its words (components/Notice.tsx `whole`), with the gap to the body. */
+const NOTICE_ROWS = NOTICE_LINE + 2 * theme.space(2) + theme.touch;
 /** The body the notices leave an upright sheet: two 44 px rows and most of a third, so the panel still reads as a list that scrolls. */
 const BODY_UNDER_NOTICES = 120;
 
@@ -101,9 +103,16 @@ const BODY_UNDER_NOTICES = 120;
  * leaves the body BODY_UNDER_NOTICES, and one notice's line at least. The
  * notices take their room from the body and never from the sheet's height,
  * so Close stays where it is as one comes and as it goes.
+ *
+ * `rows` is for while one stands whose buttons have a row of their own.
+ * The sheet of a 320 x 568 phone at 130% is too short for that notice and
+ * BODY_UNDER_NOTICES, and cut the buttons that answer it in half. There
+ * the body gives way, down to the least any sheet keeps (SHEET_BODY_MIN).
  */
-export function sheetNoticesCap(height: number): number {
-  return Math.max(NOTICE_LINE, height - 2 * theme.line.border - SHEET_HEADER_GRAB - BODY_UNDER_NOTICES);
+export function sheetNoticesCap(height: number, rows = false): number {
+  const room = height - 2 * theme.line.border - SHEET_HEADER_GRAB;
+  const cap = Math.max(NOTICE_LINE, room - BODY_UNDER_NOTICES);
+  return rows ? Math.max(cap, Math.min(NOTICE_ROWS, room - SHEET_BODY_MIN)) : cap;
 }
 
 /** The bottom sheet's `height`: sheetRest's rule. */

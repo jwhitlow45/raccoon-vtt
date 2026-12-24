@@ -99,6 +99,8 @@ export function Notice(props: {
         ...(whole ? WHOLE : null),
         ...props.style,
       }}
+      // An upright sheet's notices take the room its row of buttons needs (globals.css).
+      data-notice-rows={whole ? "" : undefined}
     >
       {props.leading}
       {whole ? (

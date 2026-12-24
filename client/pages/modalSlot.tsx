@@ -90,9 +90,10 @@ const COLUMN: CSSProperties = { display: "flex", flexDirection: "column", alignI
  * `beside` is for an upright sheet beside the map: only the lasting
  * notices' places, in at most that many px, past which they scroll, so
  * two notices on a small phone leave the panel its body (sheetCap.ts
- * sheetNoticesCap).
+ * sheetNoticesCap). `rows` stands in for `cap` while one of them has its
+ * buttons in a row of their own, which only the notice knows (globals.css).
  */
-export function ModalSlots(props: { beside?: number }) {
+export function ModalSlots(props: { beside?: { cap: number; rows: number } }) {
   const store = useScoped(modalSlotsSlot);
   const refs = useRef<Partial<Record<ModalSlotName, HTMLElement | null>>>({});
   const modal = props.beside === undefined;
@@ -114,7 +115,7 @@ export function ModalSlots(props: { beside?: number }) {
   };
   return (
     // Their edges are the body's own content's (components/Sheet.tsx BODY_PADDING). Only the sides inline: a padding shorthand here would beat globals.css's foot padding, which passingNoticesPx counts.
-    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(4), ...(modal ? null : { maxHeight: props.beside, overflowY: "auto" }) }}>
+    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(4), ...(props.beside ? { maxHeight: props.beside.cap, overflowY: "auto", ["--rvtt-notices-rows" as string]: `${props.beside.rows}px` } : null) }}>
       {shown.map((name) => (
         <div key={name} ref={place(name)} data-rvtt-modal-slot={name} style={COLUMN} />
       ))}
