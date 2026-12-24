@@ -280,14 +280,19 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await waitFor("the group to open", async () => ((await fold.getAttribute("aria-expanded")) === "true" ? true : null));
   });
 
-  test("do-14. two taps on Add Thorn before the fight add Thorn once and leave Multi-select off", async () => {
+  test("do-14. two taps on Add Thorn before the fight add Thorn once, and neither Ana's next creature, whose button comes up there, nor Multi-select", async () => {
+    const [wren, wrenToken] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "character.create", character: { id: wren, name: "Wren", size: "medium", ownerIds: [run.ana], actor: { ...actor(20), effects: [] } } });
+    await ops.send({ t: "token.create", token: { id: wrenToken, sceneId: run.scene, kind: "pc", name: "Wren", size: "medium", visibility: "all", disposition: "ally", actor: { ref: wren }, x: 3, y: 9 } });
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.goblin, value: 5 }] });
     await at(ana, TALL, 1);
     const sheet = await openSheet(ana, "Initiative");
-    await tapTwice(ana, sheet.getByRole("button", { name: "Add Thorn", exact: true }), /^Multi-select/);
-    assert.equal(Object.values(state().encounter?.entries ?? {}).length, 2, "Thorn is in the fight once");
+    await tapTwice(ana, sheet.getByRole("button", { name: "Add Thorn", exact: true }), /^Add Wren/);
+    assert.deepEqual(Object.values(state().encounter?.entries ?? {}).map((e) => e.tokenId).sort(), [run.goblin, run.thornToken].sort(), "Thorn is in the fight once, and Wren is not");
     assert.equal(await sheet.getByRole("switch", { name: "Multi-select", exact: true }).getAttribute("aria-checked"), "false", "and no row is being picked");
     await ops.send({ t: "encounter.end" });
+    await ops.send({ t: "token.delete", tokenId: wrenToken });
+    await ops.send({ t: "character.delete", characterId: wren });
   });
 
   test("do-15. two taps on a group save's Apply apply once and leave the outcome on its page", async () => {
