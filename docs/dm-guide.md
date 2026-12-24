@@ -1460,7 +1460,7 @@ Every roll in the app happens on the server, so everyone sees the same result an
 **Typing a roll.** Type a formula in the field and press **Roll** or Enter. A few examples of what it understands:
 
 - `1d20+5`, a plain roll.
-- `2d6+3 fire`: any words after the formula become its label. A roll with no words shows its dice where the label would be, so a name such as "Stealth" helps everyone reading the log.
+- `2d6+3 fire`: any words after the formula become its label. When they name damage and its type, as in `4d6 slashing damage`, the damage you apply from the roll counts the creature's resistances. A roll with no words shows its dice where the label would be, so a name such as "Stealth" helps everyone reading the log.
 - `4d6kh3` keeps the three highest dice, and `4d6dl1` drops the lowest.
 - `d%` rolls percentile dice.
 - `1d20+5 Stealth adv` rolls with Advantage.
