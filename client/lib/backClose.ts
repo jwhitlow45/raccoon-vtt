@@ -40,17 +40,35 @@ export function withoutMark(state: unknown): unknown {
 }
 
 /** The Navigation API's view of the session history, where the browser has it. */
-type NavigationLike = { currentEntry: { index: number; url: string | null } | null; entries(): { url: string | null }[] };
+type NavigationLike = {
+  currentEntry: { index: number; url: string | null } | null;
+  entries(): { url: string | null; key: string }[];
+  traverseTo(key: string): { committed: Promise<unknown>; finished: Promise<unknown> };
+};
+
+/** Goes to one entry of the history, and rejects where the browser goes nowhere. */
+export type EntryStep = () => Promise<unknown>;
 
 /**
- * Whether the entry behind the current one is this same page (its URL),
- * read from the Navigation API. False where the browser lacks it or the
- * entry behind is another page, since history alone cannot see it.
+ * The step onto the entry behind the current one, where that is this same
+ * page (its URL), read from the Navigation API. Null where the browser lacks
+ * it or the entry behind is another page, since history alone cannot see it.
+ *
+ * It names the entry it goes to and does not count from where the page
+ * stands, as history.back() does. A reload that starts just as an entry is
+ * pushed can leave the page believing it stands on that entry while the
+ * browser stands on the one before (Chrome 158, by its reload button or
+ * F5). One back from there leaves the room, and the named entry is refused.
  */
-export function sameEntryBehind(navigation: NavigationLike | undefined): boolean {
+export function stepToSamePage(navigation: NavigationLike | undefined): EntryStep | null {
   const current = navigation?.currentEntry;
-  if (!navigation || !current || current.url === null || current.index < 1) return false;
-  return navigation.entries()[current.index - 1]?.url === current.url;
+  if (!navigation || !current || current.url === null || current.index < 1) return null;
+  const behind = navigation.entries()[current.index - 1];
+  if (behind?.url !== current.url) return null;
+  return () => {
+    const went = navigation.traverseTo(behind.key);
+    return Promise.all([went.committed, went.finished]);
+  };
 }
 
 /**
@@ -77,15 +95,15 @@ export class BackCloser {
   readonly #open: Entry[] = [];
   /** Our entry is in the history, above the page's own. */
   #pushed = false;
-  /** We called history.back() and its popstate has not arrived yet. */
+  /** We stepped off our entry and the popstate of that has not arrived yet. */
   #leaving = false;
 
   /**
-   * `sameBehind` says whether the entry behind the current one is this same
-   * page, as far as the browser can show (`sameEntryBehind`). False when it
-   * cannot tell.
+   * `stepBehind` gives the step onto the entry behind the current one when
+   * that is this same page, as far as the browser can show
+   * (`stepToSamePage`). Null when it cannot tell.
    */
-  constructor(history: HistoryLike, sameBehind: () => boolean = () => false) {
+  constructor(history: HistoryLike, stepBehind: () => EntryStep | null = () => null) {
     this.#history = history;
     // A page reloaded with a sheet open still has the sheet's entry on top,
     // though nothing is open after the reload. Left there, the first Back
@@ -94,16 +112,28 @@ export class BackCloser {
     // as a reload began can land on the room's own entry instead (Chrome,
     // seen after a phone's resize), and stepping back from there leaves the
     // room. Where the entry behind is another page, or the browser cannot
-    // show it, the mark is taken off this entry in place, and the room
-    // stays. Without the Navigation API that costs one more Back after a
-    // reload with a sheet open: it lands on the room's own entry, and only
-    // the next leaves.
-    if (isOverlayEntry(history.state)) {
-      if (sameBehind()) {
-        this.#leaving = true;
-        history.back();
-      } else history.replaceState(withoutMark(history.state), "");
+    // show it or refuses to go there, the mark is taken off this entry in
+    // place, and the room stays. Without the Navigation API (older Safari
+    // and Firefox) that costs one more Back after a reload with a sheet
+    // open: it lands on the room's own entry, and only the next leaves. A
+    // reload never loses the room there, since nothing steps.
+    if (!isOverlayEntry(history.state)) return;
+    const unmark = () => {
+      if (isOverlayEntry(history.state)) history.replaceState(withoutMark(history.state), "");
+    };
+    const step = stepBehind();
+    if (!step) {
+      unmark();
+      return;
     }
+    this.#leaving = true;
+    step().catch(() => {
+      // The viewer's own Back can take the step's place, and its popstate has then settled everything.
+      if (!this.#leaving) return;
+      this.#leaving = false;
+      unmark();
+      this.#sync();
+    });
   }
 
   /** Registers something open. Returns the function that unregisters it once it closed. */
@@ -171,7 +201,7 @@ let shared: BackCloser | null = null;
 
 function closer(): BackCloser {
   if (!shared) {
-    const instance = new BackCloser(window.history, () => sameEntryBehind((window as unknown as { navigation?: NavigationLike }).navigation));
+    const instance = new BackCloser(window.history, () => stepToSamePage((window as unknown as { navigation?: NavigationLike }).navigation));
     window.addEventListener("popstate", (e) => instance.popped(e.state));
     shared = instance;
   }

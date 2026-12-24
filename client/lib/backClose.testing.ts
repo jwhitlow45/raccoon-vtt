@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { hookPage } from "../components/testing/hooks.ts";
-import { isOverlayEntry, type HistoryLike } from "./backClose.ts";
+import { isOverlayEntry, type EntryStep, type HistoryLike } from "./backClose.ts";
 
 /** A session history: entries with a state, and Back and Forward that report popstate later, as browsers do. */
 export class FakeHistory implements HistoryLike {
@@ -19,10 +19,17 @@ export class FakeHistory implements HistoryLike {
   replaceState(data: unknown): void {
     this.entries[this.index] = data;
   }
-  /** What the Navigation API shows: the entry behind is the same page. */
-  sameBehind(): boolean {
+  /** Set for a page that stands one entry earlier than the browser told it, as after a push just as a reload began: the browser knows no entry it names. */
+  astray = false;
+  /** The step onto the entry behind, where the Navigation API shows it as the same page. */
+  stepBehind(): EntryStep | null {
+    if (this.astray) return () => new Promise((_, refused) => this.queued.push(() => refused(new DOMException("Invalid key", "InvalidStateError"))));
     const page = (state: unknown) => (state as { page?: string } | null)?.page;
-    return this.index > 0 && page(this.entries[this.index - 1]) === page(this.state);
+    if (this.index === 0 || page(this.entries[this.index - 1]) !== page(this.state)) return null;
+    return () => {
+      this.back();
+      return new Promise((went) => this.queued.push(() => went(undefined)));
+    };
   }
   /** What a router's navigate() does: a new page on top. */
   navigate(state: unknown): void {

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
-import { BackCloser, isOverlayEntry, sameEntryBehind, withoutMark } from "./backClose.ts";
+import { BackCloser, isOverlayEntry, stepToSamePage, withoutMark } from "./backClose.ts";
 import { FakeHistory, floating, type Floating } from "./backClose.testing.ts";
 
 /**
@@ -149,7 +149,7 @@ describe("Back closes what floats over the room", () => {
     const history = new FakeHistory();
     history.entries = [{ page: "home" }, { page: "room" }, { page: "room", rvttOverlay: true }];
     history.index = 2;
-    const closer = new BackCloser(history, () => history.sameBehind());
+    const closer = new BackCloser(history, () => history.stepBehind());
     history.onPop = (state) => closer.popped(state);
     history.flush();
     assert.equal(history.index, 1, "back on the room's own entry");
@@ -172,7 +172,7 @@ describe("Back closes what floats over the room", () => {
     const history = new FakeHistory();
     history.entries = [{ page: "room" }, { page: "room", rvttOverlay: true }];
     history.index = 1;
-    const closer = new BackCloser(history, () => history.sameBehind());
+    const closer = new BackCloser(history, () => history.stepBehind());
     history.onPop = (state) => closer.popped(state);
     closer.open(() => {});
     history.flush();
@@ -186,7 +186,7 @@ describe("Back closes what floats over the room", () => {
     const history = new FakeHistory();
     history.entries = [{ page: "home" }, { page: "room", rvttOverlay: true }];
     history.index = 1;
-    const closer = new BackCloser(history, () => history.sameBehind());
+    const closer = new BackCloser(history, () => history.stepBehind());
     history.onPop = (state) => closer.popped(state);
     assert.equal(history.queued.length, 0, "no Back was asked for");
     history.flush();
@@ -203,6 +203,56 @@ describe("Back closes what floats over the room", () => {
     history.userBack();
     history.flush();
     assert.equal((history.state as { page: string }).page, "home");
+  });
+
+  test("a reload whose browser stands on the room's own entry while the page believes a sheet's entry is over it stays in the room: the step is refused, the mark comes off, and the next Back leaves once", async () => {
+    for (const opens of ["nothing", "before the answer", "after it"] as const) {
+      const history = new FakeHistory();
+      history.entries = [{ page: "home" }, { page: "room", rvttOverlay: true }];
+      history.index = 1;
+      history.astray = true;
+      const closer = new BackCloser(history, () => history.stepBehind());
+      history.onPop = (state) => closer.popped(state);
+      let closed = 0;
+      let unregister = opens === "before the answer" ? closer.open(() => (closed += 1)) : null;
+      history.flush();
+      await new Promise((r) => setImmediate(r));
+      assert.equal((history.entries[1] as { page: string }).page, "room", opens);
+      assert.equal(isOverlayEntry(history.entries[1]), false, `${opens}: the mark is off the room's own entry`);
+      if (opens === "after it") unregister = closer.open(() => (closed += 1));
+      if (unregister) {
+        assert.equal(history.index, 2, `${opens}: the sheet has an entry of its own`);
+        history.userBack();
+        history.flush();
+        assert.equal(closed, 1, `${opens}: Back closes the sheet`);
+        unregister();
+        history.flush();
+      }
+      assert.equal(history.index, 1, `${opens}: still in the room`);
+      history.userBack();
+      history.flush();
+      assert.equal(history.index, 0, `${opens}: one Back left the room`);
+    }
+  });
+
+  test("the viewer's own Back in the place of a refused step is not undone by the refusal", async () => {
+    const history = new FakeHistory();
+    history.entries = [{ page: "home" }, { page: "room" }, { page: "room", rvttOverlay: true }];
+    history.index = 2;
+    let refuse = () => {};
+    const closer = new BackCloser(history, () => () => new Promise((_, refused) => (refuse = () => refused(new DOMException("Aborted", "AbortError")))));
+    history.onPop = (state) => closer.popped(state);
+    history.userBack();
+    history.flush();
+    let closed = 0;
+    closer.open(() => (closed += 1));
+    refuse();
+    await new Promise((r) => setImmediate(r));
+    assert.ok(isOverlayEntry(history.state), "the sheet opened meanwhile keeps its entry");
+    history.userBack();
+    history.flush();
+    assert.equal(closed, 1);
+    assert.equal(history.index, 1);
   });
 
   test("where the browser cannot show the entry behind, a reload with a sheet's entry also takes the mark off in place, so one more Back is needed", () => {
@@ -229,14 +279,36 @@ describe("Back closes what floats over the room", () => {
     assert.equal(withoutMark(null), null);
   });
 
-  test("the entry behind counts as the same page only when the Navigation API shows its URL is this one", () => {
-    const at = (urls: (string | null)[], index: number) => ({ currentEntry: { index, url: urls[index]! }, entries: () => urls.map((url) => ({ url })) });
-    assert.equal(sameEntryBehind(at(["/r/A", "/r/A"], 1)), true);
-    assert.equal(sameEntryBehind(at(["/", "/r/A"], 1)), false, "Home behind");
-    assert.equal(sameEntryBehind(at([null, "/r/A"], 1)), false, "another site behind");
-    assert.equal(sameEntryBehind(at(["/r/A"], 0)), false, "nothing behind");
-    assert.equal(sameEntryBehind(undefined), false, "no Navigation API");
-    assert.equal(sameEntryBehind({ currentEntry: null, entries: () => [] }), false);
+  test("the entry behind is stepped to by its own key, and only when the Navigation API shows its URL is this page's", async () => {
+    const went: string[] = [];
+    const traverseTo = (key: string) => {
+      went.push(key);
+      return { committed: Promise.resolve(), finished: Promise.resolve() };
+    };
+    const at = (urls: (string | null)[], index: number) => ({ currentEntry: { index, url: urls[index]! }, entries: () => urls.map((url, i) => ({ url, key: `k${i}` })), traverseTo });
+    await stepToSamePage(at(["/", "/r/A", "/r/A"], 2))!();
+    assert.deepEqual(went, ["k1"]);
+    assert.equal(stepToSamePage(at(["/", "/r/A"], 1)), null, "Home behind");
+    assert.equal(stepToSamePage(at([null, "/r/A"], 1)), null, "another site behind");
+    assert.equal(stepToSamePage(at(["/r/A"], 0)), null, "nothing behind");
+    assert.equal(stepToSamePage(undefined), null, "no Navigation API");
+    assert.equal(stepToSamePage({ currentEntry: null, entries: () => [], traverseTo }), null);
+    assert.deepEqual(went, ["k1"]);
+  });
+
+  test("a step the browser refuses rejects once, with no promise left unheard", async () => {
+    const unheard: unknown[] = [];
+    const hear = (e: unknown) => void unheard.push(e);
+    process.on("unhandledRejection", hear);
+    try {
+      const refused = () => Promise.reject(new DOMException("Invalid key", "InvalidStateError"));
+      const step = stepToSamePage({ currentEntry: { index: 1, url: "/r/A" }, entries: () => [0, 1].map((i) => ({ url: "/r/A", key: `k${i}` })), traverseTo: () => ({ committed: refused(), finished: refused() }) })!;
+      await assert.rejects(step(), { name: "InvalidStateError" });
+      await new Promise((r) => setImmediate(r));
+      assert.deepEqual(unheard, []);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
   });
 
   test("leaving the room from a sheet does not bounce back to it", () => {
