@@ -2089,12 +2089,13 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - On a computer, Chat is a tab of the side panel, and its tab counts them.
 - Whisper to the DM or to one player. Only the sender and the recipients see a whisper.
   - A whisper reads "Whisper to the DM" when every DM of the room got it, and names who got it when only some did.
-  - People who share a name get a number, "Alex" and "Alex 2", where you pick who to whisper to, over a whisper and on its notice.
-- While Chat is closed, a whisper to you shows a short notice with **Reply**, which opens Chat with an answer to the person who sent it, and to nobody else. A co-DM's whisper is answered to that DM alone.
+  - People who share a name get a number, "Alex" and "Alex 2", the same one everywhere in Chat, in Members and in an exported file. So does a player called The DM or Everyone, who is never taken for the whole group.
+- While Chat is closed, a whisper to you shows a short notice with **Reply**, which opens Chat with an answer to the person who sent it, and to nobody else. In Chat, each whisper to you has the same **Reply** at the end of its line. A co-DM's whisper is answered to that DM alone.
   - The answer says who gets it, "Replying to Dana. Only Dana gets it.", and the next line you send goes to them too, until **End reply** or Escape.
   - A message you were already writing is set aside with whoever it was for, "Your message to Everyone is set aside.", and comes back when the reply ends.
   - When the person leaves the room, the answer can't be sent, and the line over it says so.
-  - View as a player shows a player's whisper notices without Reply.
+  - View as a player shows a player's whispers and their notices without Reply.
+- A message that could not be delivered comes back with the reason, "Your whisper to Lee was not sent. They left the room.", and is never sent again by itself. Its words go back into the field if you have typed nothing since. Otherwise they wait over the field until you press **Put back**. With Chat closed, a notice says it.
 - What you write in Chat stays until you send it, also when you close Chat, swipe it away, open another panel or turn the phone, and when the DM pauses the game. Leaving or reloading the room drops it, and nothing you write is stored on the device.
 - Chat opens at its newest line each time, however far back you had read. **Show older** brings back the rest, a room brought in from a backup included, which keeps its log in the order it was played, the DM's lines and each player's among the rest.
   - The room keeps every line of its log for as long as the room exists. A room that lost its oldest lines to the old limit of 10,000 keeps what was left.
