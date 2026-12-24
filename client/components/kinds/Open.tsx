@@ -31,8 +31,8 @@ export function Open(props: OwnProps & { children: string; open: boolean; menu?:
   const off = useHeld(rest.disabled);
   const detailId = useId();
   // A name of its own hides the button's words from a screen reader, so the second line is then said as what describes it.
-  const describes = detail !== undefined && !sign && rest["aria-label"] !== undefined;
-  const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined, "aria-describedby": [describes ? detailId : null, rest["aria-describedby"]].filter(Boolean).join(" ") || undefined };
+  const describes = detail !== undefined && !sign && (rest["aria-label"] ?? rest["aria-labelledby"]) !== undefined;
+  const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined, "aria-describedby": [rest["aria-describedby"], describes ? detailId : null].filter(Boolean).join(" ") || undefined };
   const state = open ? "chosen" : "rest";
   if (sign) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
   const before = leading ?? (players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined);

@@ -349,11 +349,13 @@ test("an Open says its second line after its words, and nothing of its picture",
 });
 
 test("an Open with a name of its own says its second line as what describes it, beside what the screen adds", () => {
-  const markup = html(h(Open, { open: false, detail: "Only the DM", "aria-label": "Edit Restrained", "aria-describedby": "more", onClick: go, children: "Restrained" }));
-  const ids = /aria-describedby="([^"]*)"/.exec(markup)?.[1]?.split(" ") ?? [];
-  assert.equal(ids.length, 2, markup);
-  assert.equal(ids[1], "more");
-  assert.ok(markup.includes(`id="${ids[0]}"`) && markup.slice(markup.indexOf(`id="${ids[0]}"`)).split("</span>")[0]!.endsWith(">Only the DM"), markup);
+  for (const name of [{ "aria-label": "Edit Restrained" }, { "aria-labelledby": "title" }]) {
+    const markup = html(h(Open, { ...name, open: false, detail: "Only the DM", "aria-describedby": "more", onClick: go, children: "Restrained" }));
+    const ids = /aria-describedby="([^"]*)"/.exec(markup)?.[1]?.split(" ") ?? [];
+    assert.equal(ids.length, 2, markup);
+    assert.equal(ids[0], "more");
+    assert.ok(markup.includes(`id="${ids[1]}"`) && markup.slice(markup.indexOf(`id="${ids[1]}"`)).split("</span>")[0]!.endsWith(">Only the DM"), markup);
+  }
 });
 
 describe("a row of actions", () => {
