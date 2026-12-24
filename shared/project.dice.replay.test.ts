@@ -143,7 +143,7 @@ describe("rolls compared with an AC store the AC in every line and copy", () => 
     for (const c of pinned.cases) {
       for (const v of VERSIONS) assert.equal(JSON.stringify(replay(c.initial, c.ops, v)), JSON.stringify(pinned.kept[c.name]![String(v)]), `${c.name} at ${v}`);
       // A live op names no version, and reads as the newest one stored does.
-      if (OP_VERSION === VERSIONS.at(-1)) assert.equal(JSON.stringify(replay(c.initial, c.ops, undefined)), JSON.stringify(pinned.kept[c.name]!["74"]), `${c.name} live`);
+      if ((OP_VERSION as number) === VERSIONS.at(-1)) assert.equal(JSON.stringify(replay(c.initial, c.ops, undefined)), JSON.stringify(pinned.kept[c.name]!["74"]), `${c.name} live`);
     }
   });
 
