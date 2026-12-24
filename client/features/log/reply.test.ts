@@ -42,6 +42,7 @@ async function pats(options: { preview?: boolean } = {}) {
   const store = createStore(() => ({ view, confirmed: view, you: { memberId: "pat", role: "player" }, sceneId: "s1", roomId: "r1", connection: "open", pending: [], settled: new Map(), refusals: new Map(), local: { selectedIds: [], multi: false } }));
   let setOpen: (on: boolean) => void = () => {};
   let setShown: (on: boolean) => void = () => {};
+  let unread = 0;
   const ui = {
     notify: (text: string, _tone: unknown, _die: unknown, action?: ToastAction) => void toasts.push({ text, action }),
     openPanel: (id: string) => (assert.equal(id, "log"), setOpen(true)),
@@ -53,7 +54,7 @@ async function pats(options: { preview?: boolean } = {}) {
     const [shown, show] = useState(true);
     setOpen = set;
     setShown = show;
-    useLogUnread(open);
+    unread = useLogUnread(open);
     return createElement("section", { "data-focus-home": "", tabIndex: -1 }, createElement(ChatHold), open ? createElement(LogPanel, { selectedTokenId: null, close() {}, shown }) : null);
   };
   const reactRoot = createRoot(at.root as never);
@@ -83,11 +84,20 @@ async function pats(options: { preview?: boolean } = {}) {
     toasts,
     held: () => held,
     async whisper(from: string, text: string) {
-      const now = store.getState().view;
-      await update({ view: { ...now, log: [...now.log, { id: `${++seq}:0`, at: "", kind: "whisper", from, to: ["pat"], text }] } });
+      const now = store.getState().confirmed;
+      const line: LogEntry = { id: `${++seq}:0`, at: "", kind: "whisper", from, to: ["pat"], text };
+      const own = store.getState().view.log.filter((e) => e.from === "pat").map((e, i) => ({ ...e, id: `${seq + 1 + i}:0` }));
+      const confirmed = { ...now, log: [...now.log, line] };
+      await update({ confirmed, view: { ...confirmed, log: [...confirmed.log, ...own] } });
       return toasts.at(-1)!;
     },
-    members: (members: Record<string, Member>) => update({ view: { ...store.getState().view, members } }),
+    /** Pat's own message on its way, which borrows the next id until the server gives it one. */
+    async writes(text: string) {
+      const { view } = store.getState();
+      await update({ view: { ...view, log: [...view.log, { id: `${seq + 1}:0`, at: "", kind: "chat", from: "pat", text }] } });
+    },
+    unread: () => unread,
+    members: (members: Record<string, Member>) => update({ confirmed: { ...store.getState().confirmed, members }, view: { ...store.getState().view, members } }),
     as: (memberId: string) => update({ you: { memberId, role: "player" } }),
     open: async (on: boolean) => (setOpen(on), settled()),
     /** Hidden, the panel stays drawn, as in a phone's closed sheet. */
@@ -133,6 +143,18 @@ describe("Reply on a whisper's toast", () => {
     await p.open(true);
     await p.whisper("morgan", "Psst");
     assert.equal(p.toasts.length, 0);
+  });
+
+  test("a whisper that takes the id a message of one's own had borrowed on its way still comes with Reply, and counts as unread", async () => {
+    const p = await pats();
+    await p.open(true);
+    await p.whisper("jake", "One");
+    await p.writes("On its way");
+    await p.open(false);
+    assert.equal(p.unread(), 0);
+    const { text, action } = await p.whisper("morgan", "Two");
+    assert.deepEqual([text, action?.name], ["Morgan whispers: Two", "Reply to Morgan"]);
+    assert.equal(p.unread(), 1);
   });
 
   test("does nothing once this page is another member's", async () => {

@@ -42,7 +42,8 @@ function writeSeen(key: string, id: string | null): void {
  * the side panel's Chat tab.
  */
 export function useLogUnread(logVisible: boolean): number {
-  const log = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
+  // What the server wrote, and never this device's own message on its way: that borrows an id a whisper may come in under, which a cursor past it would then skip. A view as a player has no other log than its own.
+  const log = useRoomView((s) => (s.confirmed ?? s.view)?.log ?? EMPTY_LOG);
   const loaded = useRoomView((s) => s.view !== null);
   const me = useRoomView((s) => s.you?.memberId ?? null);
   const roomId = useRoomView((s) => s.roomId);
