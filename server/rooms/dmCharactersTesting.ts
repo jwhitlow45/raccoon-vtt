@@ -435,8 +435,10 @@ function tableRoom(r: () => number, kind: TwinKind | "one", seed: number): RoomS
     if (chance(r, 0.4)) for (const op of placed(r, state, KOR, "boss", { at: at(), alias: ALIASES[0]! })) dm(op);
   } else {
     if (chance(r, 0.85)) for (const op of placed(r, state, KOR, "mask", { at: at(), alias: ALIASES[0]!, unseen: kind === "absent" })) dm(op);
-    if (chance(r, 0.4)) for (const op of placed(r, state, "thorn", "hood", { at: at(), hood: HOODS[0]! })) dm(op);
-    if (chance(r, 0.4)) dm({ t: "token.updateMany", tokenIds: ["mask"].filter((id) => state.tokens[id]), patch: { ownerIds: ["zed"] } } as Op);
+    // Past the wall the party would see what is to stay unseen there.
+    if (chance(r, 0.4)) for (const op of placed(r, state, "thorn", "hood", { at: kind === "absent" ? near(r) : at(), hood: HOODS[0]! })) dm(op);
+    // A borrower's token on the players' map lends its sight, so nobody has one there that is to stay unseen.
+    if (state.tokens.mask && !(kind === "absent" && state.tokens.mask.sceneId === "s1" && state.tokens.mask.visibility === "all") && chance(r, 0.4)) dm({ t: "token.update", tokenId: "mask", patch: { ownerIds: ["zed"] } });
   }
   return state;
 }
