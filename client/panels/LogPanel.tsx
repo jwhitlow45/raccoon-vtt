@@ -218,8 +218,8 @@ export default function LogPanel(props: PanelProps) {
       if (el.clientHeight === 0) return;
       const grew = el.clientHeight > height;
       const next = el.clientHeight - foot.offsetHeight < LINE_ROOM;
-      // Under the keyboard, which comes up for the field, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
-      const writing = height !== 0 && ((atField.current && foot.contains(document.activeElement)) || (next === shortRef.current && atComposer.current));
+      // Under the keyboard, which comes up for the field, and in a panel opened for a reply, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
+      const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === shortRef.current && atComposer.current);
       height = el.clientHeight;
       shortRef.current = next;
       setShort(next);
@@ -289,7 +289,8 @@ export default function LogPanel(props: PanelProps) {
     wasHidden.current = false;
     if (win.state.mode === "history") win.latest();
     atEnd.current = true;
-    atComposer.current = false;
+    // Opened for a reply, whose field took the focus already, it is at that field.
+    atComposer.current = composerRef.current?.closest("form")?.contains(document.activeElement) ?? false;
     const el = scrollParent(listRef.current);
     if (el) toEnd(el);
   }, [shown, win]);
@@ -549,7 +550,7 @@ function FieldLine(props: { id?: string; text: string; alert: boolean; aside: st
  * (features/panels.ts `keeps`).
  */
 function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef: RefObject<HTMLInputElement | null>; /** Whether it scrolls with the lines, in a pane too short to stick to. */ scrolls: boolean; onSend(): void }) {
-  const { me, shown, inputRef } = props;
+  const { me, shown, scrolls, inputRef } = props;
   const { members } = props.names;
   const slot = useScoped(chatComposerSlot);
   const room = useRoomStore();
@@ -608,7 +609,10 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
     if (!field) return;
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
-  }, [shown, focusNext, key, slot, inputRef]);
+    // Among the lines it may be out of view, where one that sticks to the foot never is.
+    const pane = scrolls ? scrollParent(field) : null;
+    if (pane) pane.scrollTop = pane.scrollHeight;
+  }, [shown, focusNext, key, slot, inputRef, scrolls]);
 
   // A second click of a double click on End reply would end the reply that came up in its place, and one on Send would send what had been set aside.
   const guard = usePressGuard([key]);
@@ -644,7 +648,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
       style={{
         // Flush on the pane's foot, so no entry shows under it.
         ...stickyPaneFoot(theme.space(2), theme.color.surface),
-        ...(props.scrolls ? { position: "static" } : null),
+        ...(scrolls ? { position: "static" } : null),
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",
         gap: theme.space(2),

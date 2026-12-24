@@ -29,6 +29,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
+const { chatComposerSlot } = await import("../features/log/composer.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "dm1", text: `Line ${n}` });
@@ -85,14 +86,14 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
   };
   Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? FORM : 0; } });
   const reactRoot = createRoot(pane as never);
-  const open = async (shown = true) => {
+  const open = async (drawn = true, shown = true) => {
     reactRoot.render(
       createElement(RoomProvider, {
         store: store as never,
         actions: { dispatch: () => 1 } as never,
         ui: { holdReload() {} } as never,
         assets: { url: () => "" } as never,
-        children: createElement(RoomScopeProvider, { scope, children: shown ? createElement(LogPanel, {} as never) : null }),
+        children: createElement(RoomScopeProvider, { scope, children: drawn ? createElement(LogPanel, { shown } as never) : null }),
       }),
     );
     await settled();
@@ -118,6 +119,10 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       top = to;
       await open();
     },
+    /** The panel closed, with its lines kept, or open again. */
+    draw: (shown: boolean) => open(true, shown),
+    /** What Reply and Edit do: the next field drawn takes the focus. */
+    ask: () => scope.get(chatComposerSlot).setState({ focusNext: true }),
     composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
     field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
     /** Where the newest line starts under the pane's top. */
@@ -421,4 +426,23 @@ test("a smaller pane turns no following on: not by the top of a long newest line
     assert.equal(l.left(), 0, `turned, the ${first} told first`);
     await l.end();
   }
+});
+
+test("in a short pane a field that Reply asks for comes into view, whether the panel was open or opens for it", async () => {
+  const l = await log(20, 119);
+  await l.scroll(300);
+  l.ask();
+  await settled();
+  assert.equal(page.activeElement, l.field());
+  assert.equal(l.left(), 0, "the field took the focus out of view");
+  // Closed with the focus gone, it opens at the newest line, and for a reply at the field.
+  l.field().blur();
+  await l.draw(false);
+  await l.draw(true);
+  assert.equal(l.newest(), 4);
+  await l.draw(false);
+  l.ask();
+  await l.draw(true);
+  assert.equal(l.left(), 0, "the panel opened for a reply without its field");
+  await l.end();
 });
