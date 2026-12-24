@@ -1405,8 +1405,8 @@ function namedAsItsRow(state: RoomState, moves: readonly (Move | null)[], at: nu
           continue;
         }
         if ((t && playsToken(state, seat.viewer, t)) || playsCharacter(state, seat.viewer, c)) continue;
-        // The token's own row, else the first of its character's: by the character a row names, and for a page's roll by the token's too.
-        const rows = rowsOf((e) => e.characterId === c.id || ("characterId" in asked && refOf(state.tokens[e.tokenId ?? ""]) === c.id));
+        // The token's own row, else the first of its character's, which for a row with a token is whom that token plays.
+        const rows = rowsOf((e) => (e.tokenId === undefined ? e.characterId : refOf(state.tokens[e.tokenId])) === c.id);
         const takes = rowsOf((e) => "tokenId" in asked && e.tokenId === asked.tokenId)[0] ?? rows[0];
         if (!takes || takes.tokenId === tokenId) continue;
         const by = takes.tokenId === undefined ? undefined : state.tokens[takes.tokenId];
