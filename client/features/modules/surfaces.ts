@@ -186,7 +186,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 88, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 89, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -350,6 +350,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/phases/PhaseMenu.tsx", sites: 1, ...MAP },
   { file: "client/features/phases/PhasesSection.tsx", sites: 16, ...MAP },
   { file: "client/features/scenes/ArrivalNotice.tsx", sites: 4, ...MAP },
+  { file: "client/features/scenes/BlackMapNotice.tsx", sites: 6, ...MAP },
   { file: "client/features/scenes/FrameView.tsx", sites: 4, ...MAP },
   { file: "client/features/scenes/SceneList.tsx", sites: 18, ...MAP },
   { file: "client/features/scenes/SceneMenu.tsx", sites: 26, ...MAP },
@@ -1136,6 +1137,9 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/scenes/FloorsGroup.tsx#FloorsGroup",
   "client/features/scenes/ArrivalNotice.tsx#ArrivalBox",
   "client/features/scenes/ArrivalNotice.tsx#ArrivalNotice",
+  "client/features/scenes/BlackMapNotice.tsx#BlackMapBox",
+  "client/features/scenes/BlackMapNotice.tsx#BlackMapNotice",
+  "client/features/scenes/BlackMapNotice.tsx#Told",
   "client/features/scenes/FrameView.tsx#FrameViewBar",
   "client/features/scenes/NewScene.tsx#MapStrip",
   "client/features/scenes/NewScene.tsx#NewScene",

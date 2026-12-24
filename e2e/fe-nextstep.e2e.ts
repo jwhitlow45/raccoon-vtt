@@ -34,6 +34,7 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-14: in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it.
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
  * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size and in a phone's sheet.
+ * - fe-notices-7: Dana, looking at that scene, is told so too, with the reason and the way to what changes it.
  * - fe-nextstep-16: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-seven, one file
@@ -63,7 +64,7 @@ const JOIN = "A fight is on, and Thistle is not in it yet.";
 const UNREVEALED = "You can't see any of this map yet. The DM shows it as you go.";
 const TOO_DARK = "It's too dark for Thistle to see. To carry a light, choose Light on Thistle's token.";
 const ASK_WHY = "You can't see any of this map yet. If that seems wrong, ask the DM.";
-/** The windows and interface sizes the notice about a black map is measured at. */
+/** The windows and interface sizes both notices about a black map are measured at. */
 const BLACK_AT: readonly (Size & { scale: number })[] = [{ width: 1440, height: 900 }, PHONE, { width: 320, height: 568 }].flatMap((size) => [1, 1.3].map((scale) => ({ ...size, scale })));
 
 let server: Server;
@@ -965,6 +966,104 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     } finally {
       await patAt(PHONE, 1);
       await ops.send({ t: "room.setPlayerScene", sceneId: run.road });
+      await ops.send({ t: "scene.delete", sceneId: vault });
+    }
+  });
+
+  test("fe-notices-7. Dana is told that players see only black on the scene shown, why, and where to change it (LP101-DARK-WHY)", async () => {
+    await fresh();
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 24, h: 16 }, fogEnabled: true } });
+    const thistle = await give("Thistle");
+    const told = dm.locator("[data-rvtt-black-map]").filter({ visible: true });
+    const says = async (reason: string, words: string) => {
+      await dm.locator(`[data-rvtt-black-map="${reason}"]`).filter({ visible: true }).waitFor();
+      assert.ok(((await told.textContent()) ?? "").includes(words), `it says ${await told.textContent()}`);
+      await said(words, 1, dm);
+    };
+    const names = () => told.getByRole("button").allTextContents();
+    const gone = async (why: string) => {
+      await told.waitFor({ state: "detached" });
+      await sleep(500);
+      assert.equal(await told.count(), 0, `the notice came back: ${why}`);
+    };
+    const dmAt = async (size: Size, scale: number) => {
+      await dm.setViewportSize(size);
+      await dm.evaluate((value) => localStorage.setItem("rvtt.uiScale", value), String(scale));
+      await openPage(dm, `${server.origin}/r/${run.roomId}`);
+      await dm.locator(".konvajs-content").first().waitFor();
+      await waitFor("Dana on the Vault", () => (dmSocket.you?.sceneId === vault ? true : null));
+    };
+    // Pat's page hears itself from its load on. Dana's starts here.
+    await dm.evaluate(HEAR);
+    try {
+      await ops.send({ t: "room.setPlayerScene", sceneId: vault });
+      await waitFor("Pat on the Vault", () => (patSocket.state?.meta.playerSceneId === vault ? true : null));
+      await sleep(4_000);
+      assert.equal(await told.count(), 0, "Dana still looks at the Road");
+      await openSideTab(dm, "Scenes");
+      await dm.getByRole("tabpanel", { name: /^Scenes/ }).getByRole("button", { name: /^Vault(?! \()/ }).first().click();
+      await says("reveal", "Players can't see any of Vault yet: nothing is revealed.");
+      assert.deepEqual(await names(), ["Open Fog", "Not now"]);
+      await told.getByRole("button", { name: "Open Fog", exact: true }).click();
+      await dm.locator('nav[aria-label="Tools"] [aria-pressed="true"]').filter({ hasText: "Fog" }).first().waitFor();
+      await gone("the Fog tool is out");
+      const tool = (name: string) => dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name, exact: true }).click();
+      await tool("Select");
+      await told.waitFor();
+      assert.equal(await told.getAttribute("data-rvtt-black-map"), "reveal", "still nothing is revealed");
+      await tool("Fog");
+      await gone("the Fog tool is out again");
+      await ops.send({ t: "fog.live", sceneId: vault, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 2, y: 2, w: 6, h: 6 } }] });
+      await gone("a part is revealed");
+
+      await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
+      await ops.send({ t: "scene.update", sceneId: vault, patch: { vision: { on: true, light: "dark" } } });
+      await says("nobody", "Players can't see any of Vault: nobody of the party is there.");
+      assert.deepEqual(await names(), ["Not now"]);
+      const token = await putCharacter(thistle, "Thistle", { x: 4, y: 4 }, vault);
+      await says("dark", "Players can't see any of Vault: it's dark, and nobody there has a light or Darkvision.");
+      assert.deepEqual(await names(), ["Open Fog and vision", "Not now"]);
+      const off: string[] = [];
+      for (const view of BLACK_AT) {
+        const at = `${view.width}-${view.scale * 100}`;
+        await dmAt(view, view.scale);
+        await dm.locator('[data-rvtt-black-map="dark"]').filter({ visible: true }).waitFor();
+        await sleep(300);
+        off.push(...alignmentLines(await measureAlignment(told), at));
+        for (const button of await told.getByRole("button").all()) {
+          await button.click({ trial: true });
+          const box = (await button.boundingBox())!;
+          if (box.height < 43.5 || box.x < 0 || box.x + box.width > view.width) off.push(`${at}: ${await button.textContent()} at ${JSON.stringify(box)}`);
+        }
+        const lines = await told.getByText("Not now", { exact: true }).evaluate((el) => {
+          const words = el.ownerDocument.createRange();
+          words.selectNodeContents(el);
+          return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+        });
+        if (lines !== 1) off.push(`${at}: Not now on ${lines} lines`);
+        await shots.take(dm, `fe-notices-black-dm-${at}`);
+      }
+      assert.deepEqual(off, []);
+      await dmAt(DESK, 1);
+      await told.getByRole("button", { name: "Open Fog and vision", exact: true }).click();
+      await dm.locator('[data-search="scenes.players"]').first().waitFor();
+      await ops.send({ t: "token.update", tokenId: token, patch: { light: { bright: 20, dim: 20 } } });
+      await gone("Thistle carries a torch");
+
+      await ops.send({ t: "token.delete", tokenId: token });
+      await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
+      await told.waitFor();
+      await told.getByRole("button", { name: "Not now", exact: true }).click();
+      await sleep(4_000);
+      assert.equal(await told.count(), 0, "it came back after Not now");
+      assert.notEqual(await dm.evaluate("document.activeElement.tagName"), "BODY");
+    } finally {
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.road });
+      await dm.setViewportSize(DESK);
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+      await openSideTab(dm, "Scenes");
+      await dm.getByRole("tabpanel", { name: /^Scenes/ }).getByRole("button", { name: /^Road(?! \()/ }).first().click();
       await ops.send({ t: "scene.delete", sceneId: vault });
     }
   });

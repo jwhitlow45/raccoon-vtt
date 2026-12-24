@@ -1011,7 +1011,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     const scene = dmSocket.state!.scenes[run.sceneId]!;
     const bounds = scene.bounds;
     const blocked = scene.blockMovement === true;
-    if (!blocked) await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { blockMovement: true } });
+    // With the scene under fog and nothing revealed, the notice that players see only black stands over the rows measured here on a small phone.
+    const fogged = scene.fogEnabled;
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { blockMovement: true, fogEnabled: false } });
     const toX = Math.min(16, bounds.w - 2);
     const wallX = Math.floor((2 + toX) / 2);
     // A leg already walked is kept (features/measure/walkRuler.ts), so each size measures a row of its own.
@@ -1058,7 +1060,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     } finally {
       await dm.evaluate(() => void delete (globalThis as unknown as { rvttRouteUnitsPerFrame?: number }).rvttRouteUnitsPerFrame);
       await ops.send({ t: "build.edge", sceneId: run.sceneId, edges: wall.map((key) => ({ key, feature: null })) });
-      if (!blocked) await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { blockMovement: false } });
+      await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { blockMovement: blocked, fogEnabled: fogged } });
       await pick(dm, "Ruler", "Measure", "Straight").catch(() => undefined);
       await reloadAt(dm, 1);
       await view(dm, dmCdp, DESK);

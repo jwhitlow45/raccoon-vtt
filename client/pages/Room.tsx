@@ -77,6 +77,7 @@ import { useClockToasts } from "../features/clock/useClockToasts.ts";
 import { PhaseMenu } from "../features/phases/PhaseMenu.tsx";
 import { openNewScene } from "../features/scenes/arrival.ts";
 import { ArrivalNotice, useArrival } from "../features/scenes/ArrivalNotice.tsx";
+import { BlackMapNotice } from "../features/scenes/BlackMapNotice.tsx";
 import { FrameViewBar } from "../features/scenes/FrameView.tsx";
 import { SCENES_PANEL } from "../features/scenes/ids.ts";
 import { barInset, chromeZoom, effectiveZoom, smallUi, useLayoutSize } from "../features/device/layout.ts";
@@ -1383,6 +1384,7 @@ function RoomPage() {
             <LifeNotice />
             {role === "dm" ? <FrameViewBar /> : null}
             {role === "dm" ? <ArrivalNotice /> : null}
+            {role === "dm" ? <BlackMapNotice /> : null}
             <QuietLoadNotice />
             <UpdateNotice />
             <ViewingNotice />
