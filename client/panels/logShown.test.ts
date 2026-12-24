@@ -10,6 +10,9 @@ import { room } from "#shared/testutil.ts";
 // One box that scrolls, around the panel, as its sheet's body does. The page has no layout, so its height is what the test says.
 Object.assign(globalThis, { getComputedStyle: (el: unknown) => ({ overflowY: el === page.body.querySelector("[data-pane-body]") ? "auto" : "visible" }) });
 
+// A line's id has nothing to escape.
+Object.assign(globalThis, { CSS: { escape: (text: string) => text } });
+
 // What the panel watches for a change of height, told by the test.
 const watched = new Map<unknown, () => void>();
 Object.assign(globalThis, {
@@ -35,8 +38,10 @@ const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
-// The archive, one page back.
-Object.assign(globalThis, { fetch: async () => Response.json({ entries: [8, 9, 10].map((n) => line(n)), nextBefore: "8:0" }) });
+// The archive, one page back and one page on.
+Object.assign(globalThis, {
+  fetch: async (url: unknown) => Response.json(String(url).includes("after=") ? { entries: [14, 15, 16].map((n) => line(n)), nextBefore: "14:0", nextAfter: "16:0" } : { entries: [8, 9, 10].map((n) => line(n)), nextBefore: "8:0" }),
+});
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "p1", text: `Line ${n}` });
 
@@ -99,9 +104,13 @@ test("shown again, it is at its newest line, and a window that had parted from t
   assert.match(at.root.textContent, /Line 101/);
   assert.equal(body.scrollTop, 3000);
   // Drawn again while it shows, it holds the reader's place.
-  body.scrollTop = 200;
+  scrolled(200);
   await draw(true);
   assert.equal(body.scrollTop, 200);
+  // Hidden and shown with no new line to bring it down.
+  await draw(false);
+  await draw(true);
+  assert.equal(body.scrollTop, 3000);
   await end();
 });
 
@@ -128,8 +137,38 @@ test("a body that gets shorter and a composer that gets taller keep a reader at 
   Object.assign(body, { clientHeight: 382 });
   watched.get(body)!();
   watched.get(composer)!();
-  scrolled(600);
   assert.equal(body.scrollTop, 600, "a reader further up was pulled down");
   await end();
   assert.equal(watched.size, 0, "it still watches the body once closed");
+});
+
+test("newer rows that come in under a reader leave them there, and no change of height takes them past those rows", async () => {
+  const { at, view, store, draw, box, scrolled, end } = mounted();
+  await draw(true);
+  const body = box();
+  const press = async (name: string) => pointer(at.root.querySelectorAll("button").find((b) => b.textContent === name)!);
+  await press("Show older");
+  Object.assign(body, { scrollHeight: 600, clientHeight: 400 });
+  watched.get(body)!();
+  scrolled(100);
+  store.setState({ view: view([100, 101].map(line)) } as never);
+  await settled();
+  // Each line is 100 px high in a body of 400.
+  const rows = () => at.root.querySelectorAll("li");
+  for (const row of rows()) {
+    row.getBoundingClientRect = () => {
+      const top = 100 * rows().indexOf(row) - body.scrollTop;
+      return { left: 0, right: 0, width: 0, height: 100, top, bottom: top + 100 };
+    };
+  }
+  assert.equal(rows().length, 6, "lines 8 to 13, apart from the live log");
+  Object.defineProperty(body, "scrollHeight", { get: () => 100 * rows().length });
+  scrolled(200);
+  await press("Show newer");
+  assert.equal(rows().length, 9);
+  assert.equal(body.scrollTop, 200, "the lines being read moved");
+  Object.assign(body, { clientHeight: 250 });
+  watched.get(body)!();
+  assert.equal(body.scrollTop, 200, "the lines that came in were skipped");
+  await end();
 });

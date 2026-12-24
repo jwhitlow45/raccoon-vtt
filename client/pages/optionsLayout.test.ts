@@ -227,7 +227,9 @@ describe("the button for messages beside Panels on a phone's toolbar", () => {
       ["sideways phones at 130%", 667, 375, 1.3, 0, false, false],
       ["the smallest phone sideways", 568, 320, 1, 0, false, false],
       ["a short laptop at 200%", 1366, 657, 2, 0, false, false],
+      ["a sideways phone with room for a side panel", 932, 430, 1, 59, false, false],
       ["a computer", 1280, 800, 1, 0, false, false],
+      ["a computer, its window low", 1280, 480, 1, 0, false, false],
     ];
     for (const [name, w, h, scale, side, player, dm] of rows) {
       assert.equal(shows(at(w, h, scale, side, PLAYER)), player, `${name}, ${w} x ${h}, a player`);

@@ -41,6 +41,7 @@ async function pats(options: { preview?: boolean } = {}) {
   const view = { ...base, members: MEMBERS as Record<string, Member>, log: [] as LogEntry[] };
   const store = createStore(() => ({ view, confirmed: view, you: { memberId: "pat", role: "player" }, sceneId: "s1", roomId: "r1", connection: "open", pending: [], settled: new Map(), refusals: new Map(), local: { selectedIds: [], multi: false } }));
   let setOpen: (on: boolean) => void = () => {};
+  let setShown: (on: boolean) => void = () => {};
   const ui = {
     notify: (text: string, _tone: unknown, _die: unknown, action?: ToastAction) => void toasts.push({ text, action }),
     openPanel: (id: string) => (assert.equal(id, "log"), setOpen(true)),
@@ -49,9 +50,11 @@ async function pats(options: { preview?: boolean } = {}) {
   const at = place();
   const Room = () => {
     const [open, set] = useState(false);
+    const [shown, show] = useState(true);
     setOpen = set;
+    setShown = show;
     useLogUnread(open);
-    return createElement("section", { "data-focus-home": "", tabIndex: -1 }, createElement(ChatHold), open ? createElement(LogPanel, { selectedTokenId: null, close() {}, shown: true }) : null);
+    return createElement("section", { "data-focus-home": "", tabIndex: -1 }, createElement(ChatHold), open ? createElement(LogPanel, { selectedTokenId: null, close() {}, shown }) : null);
   };
   const reactRoot = createRoot(at.root as never);
   const drawn = createElement(RoomProvider, {
@@ -87,6 +90,8 @@ async function pats(options: { preview?: boolean } = {}) {
     members: (members: Record<string, Member>) => update({ view: { ...store.getState().view, members } }),
     as: (memberId: string) => update({ you: { memberId, role: "player" } }),
     open: async (on: boolean) => (setOpen(on), settled()),
+    /** Hidden, the panel stays drawn, as in a phone's closed sheet. */
+    show: async (on: boolean) => (setShown(on), settled()),
     run: async (action: ToastAction | undefined) => (action!.run(), settled()),
     layers: () => scope.get(chatComposerSlot).getState().composer.over.map((l) => l.memberId),
     text: () => at.root.textContent,
@@ -148,7 +153,9 @@ describe("the field of a reply", () => {
     await p.open(true);
     p.field().focus();
     await type("To all");
+    const toAll = p.field();
     await p.run(morgan.action);
+    assert.ok(p.field() !== toAll, "one field for both would let the browser's undo bring one's words into the other");
     await type("To Morgan");
     await p.run(jake.action);
     assert.match(p.text(), /Your reply to Morgan is set aside\./);
@@ -170,9 +177,15 @@ describe("the field of a reply", () => {
     p.field().focus();
     await type("To all");
     await p.run(action);
+    let past = 0;
+    const heard = () => void past++;
+    page.addEventListener("keydown", heard as never);
     await press("Escape", { isComposing: true });
     assert.deepEqual(p.layers(), ["morgan"], "an Escape of the word being composed is the input method's");
+    past = 0;
     await press("Escape");
+    page.removeEventListener("keydown", heard as never);
+    assert.equal(past, 0, "the same Escape went on to close Chat");
     assert.deepEqual(p.layers(), []);
     assert.equal(p.field().value, "To all");
     assertFocus(p.home());
@@ -223,6 +236,17 @@ describe("the field of a reply", () => {
     assert.ok(page.activeElement !== p.field(), "opened again without Reply, it takes no focus");
     await pointer(p.button("End reply to Morgan")!);
     assert.equal(p.held(), null);
+  });
+
+  test("in a Chat that is drawn but hidden, focus waits until it shows", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.open(true);
+    await p.show(false);
+    await p.run(action);
+    assert.ok(page.activeElement !== p.field(), "focus went into a field nobody sees");
+    await p.show(true);
+    assertFocus(p.field());
   });
 
   test("another member's words are gone the moment the page is theirs", async () => {
