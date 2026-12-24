@@ -6415,7 +6415,6 @@ async function openTokenBlock(page: Page, name: string, at: { x: number; y: numb
   const bar = await selectToken(page, name, at);
   assert.ok(bar, `sbr: ${name}'s token bar opens`);
   // Details opens the panel from the bar itself: on a 480 x 320 screen the expanded bar covers the Tools row.
-  if (!(await visible(bar.getByRole("button", { name: "Details", exact: true })))) await expandBar(bar);
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
   await openStatBlock(panel);
@@ -13259,7 +13258,6 @@ function creatureNumberTests(): void {
             await sweep.missing(page, `numc1-header-${i}`, `a tap on ${c.reads} opened no bar`);
             continue;
           }
-          if (!(await visible(bar.getByRole("button", { name: "Details", exact: true })))) await expandBar(bar);
           await (await barControl(bar, "Details")).click();
           const panel = page.getByRole("tabpanel", { name: sideTabName("Token") }).or(page.getByRole("region", { name: "Token", exact: true }));
           const header = panel.locator("[data-creature-header]").first();

@@ -393,6 +393,25 @@ async function previewShows(name: string, memberId: string, from: string, return
   await waitFor(`focus back on the ${from}'s View as`, () => returnTo.evaluate((el) => el === el.ownerDocument.activeElement || null));
 }
 
+/** Where a card's View as stands: the row "Read more" of a narrow window's card, and the menu of the header's dots in a wide one, opened. */
+async function pagesOf(bar: Locator, name: string): Promise<Locator> {
+  await expandBar(bar);
+  const row = bar.getByRole("group", { name: "Read more", exact: true });
+  if ((await row.count()) > 0) return row;
+  await bar.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  const menu = bar.page().getByRole("menu", { name: `More for ${name}`, exact: true });
+  await menu.waitFor();
+  return menu;
+}
+
+/** Puts away the menu pagesOf opened. */
+async function shutPages(bar: Locator, name: string): Promise<void> {
+  const menu = bar.page().getByRole("menu", { name: `More for ${name}`, exact: true });
+  if ((await menu.count()) === 0) return;
+  await bar.page().keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+}
+
 /** What va-3 reads of the page, which its own types name: the e2e code is compiled without the DOM's. */
 type Box = { left: number; top: number; right: number; bottom: number };
 type El = {
@@ -510,7 +529,7 @@ function actionsRowWrong(at: string, layout: HeaderLayout, want: string[]): stri
  * found the list under the notice (VA3-NOTICE-FLAKE). Read as it opens,
  * a holder raised late fails every time.
  */
-async function openPlayers(page: Page, anchor: Locator, at: string, notice: boolean): Promise<string[]> {
+async function openPlayers(page: Page, anchor: Locator, at: string, notice: boolean, name = VIEW_AS_A_PLAYER): Promise<string[]> {
   await page.evaluate(
     ({ at, notice, name }) => {
       type Doc = { body: unknown; elementFromPoint(x: number, y: number): El | null; querySelector(s: string): (El & { appendChild(n: unknown): void }) | null; createElement(t: string): { style: Record<string, string>; remove(): void } };
@@ -547,10 +566,10 @@ async function openPlayers(page: Page, anchor: Locator, at: string, notice: bool
       });
       opening.observe(document.body, { childList: true, subtree: true });
     },
-    { at, notice, name: VIEW_AS_A_PLAYER },
+    { at, notice, name },
   );
   await anchor.click();
-  const menu = page.getByRole("menu", { name: VIEW_AS_A_PLAYER, exact: true });
+  const menu = page.getByRole("menu", { name, exact: true });
   await menu.waitFor();
   const wrong = alignmentLines(await measureAlignment(menu), `the players' list from ${at}`);
   const a = (await anchor.boundingBox())!;
@@ -966,12 +985,12 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
             await tapCell(page, BOUNDS, cellOf(run.thornId));
             const bar = page.getByRole("dialog", { name: "Thorn actions" });
             await bar.waitFor();
-            await expandBar(bar);
-            const readMore = bar.getByRole("group", { name: "Read more" });
-            await readMore.getByRole("button", { name: "View as Ana", exact: true }).scrollIntoViewIfNeeded();
+            const readMore = await pagesOf(bar, "Thorn");
+            await readMore.getByText("View as Ana", { exact: true }).scrollIntoViewIfNeeded();
             off.push(...alignmentLines(await measureAlignment(bar), `Thorn's bar at ${at}`));
             off.push(...alignmentLines(await measureAlignment(readMore), `Thorn's Read more at ${at}`));
             await shots.take(page, `viewas-bar-${size.name}-${Math.round(scale * 100)}`);
+            await shutPages(bar, "Thorn");
             await (await barControl(bar, "Details")).click();
             const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("button", { name: "View as Ana", exact: true }) });
             await header.waitFor();
@@ -1076,12 +1095,11 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await tapCell(dm, BOUNDS, MULE_AT);
       const bar = dm.getByRole("dialog", { name: "Pack mule actions" });
       await bar.waitFor();
-      await expandBar(bar);
-      const fromBar = bar.getByRole("group", { name: "Read more" }).getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true });
-      wrong.push(...(await openPlayers(dm, fromBar, "the bar at 1440 x 900", true)));
+      const fromBar = bar.getByRole("button", { name: "More for Pack mule", exact: true });
+      wrong.push(...(await openPlayers(dm, fromBar, "the bar at 1440 x 900", true, "More for Pack mule")));
       await shots.take(dm, "viewas-list-bar-1440x900");
       const savedView = await dm.evaluate((id) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(`rvtt.view.${id}`), run.roomId);
-      await dm.getByRole("menuitem", { name: "Ben", exact: true }).click();
+      await dm.getByRole("menuitem", { name: "View as Ben", exact: true }).click();
       // FU39-B: the hook changes the preview's memory, leaving the DM's pick and turns saved as they were.
       const preview = dm.locator('dialog[aria-label="Viewing as Ben"]');
       await preview.locator(".konvajs-content").first().waitFor();
@@ -1154,11 +1172,11 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           await tapCell(page, BOUNDS, WAGON_AT);
           const wagon = page.getByRole("dialog", { name: "Wagon actions" });
           await wagon.waitFor();
-          await expandBar(wagon);
-          const readMore = wagon.getByRole("group", { name: "Read more" });
-          await readMore.getByRole("button", { name: `View as ${LONG_NAME}`, exact: true }).scrollIntoViewIfNeeded();
+          const readMore = await pagesOf(wagon, "Wagon");
+          await readMore.getByText(`View as ${LONG_NAME}`, { exact: true }).scrollIntoViewIfNeeded();
           wrong.push(...alignmentLines(await measureAlignment(readMore), `the wagon's Read more at ${at}`), ...(await spills(readMore, `the wagon's Read more at ${at}`)));
           await shots.take(page, `viewas-long-bar-${size.name}-${Math.round(scale * 100)}`);
+          await shutPages(wagon, "Wagon");
           await (await barControl(wagon, "Details")).click();
           const header = page.locator("[data-token-panel] [data-creature-header]").filter({ has: page.getByRole("button", { name: `View as ${LONG_NAME}`, exact: true }) });
           await header.waitFor();
@@ -1174,7 +1192,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     assert.deepEqual(wrong, []);
   });
 
-  test("FU38-B: Attach stays above notices when a closed View as list mounts and unmounts", async () => {
+  test("FU38-B: Attach stays above notices when the lines of the closed menu beside it come and go", async () => {
     const id = uuidv7();
     const lantern = uuidv7();
     await ops.send(creature(lantern, "FU38 lantern", { x: 13, y: 1 }, { kind: "object", size: "tiny", visibility: "dm" }));
@@ -1187,9 +1205,6 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await tapCell(dm, BOUNDS, MULE_AT);
       const bar = dm.getByRole("dialog", { name: "FU38 porter actions", exact: true });
       await bar.waitFor();
-      await expandBar(bar);
-      const readMore = bar.getByRole("group", { name: "Read more", exact: true });
-      await readMore.getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true }).waitFor();
       await watchNoticeCover(dm, "Attach FU38 porter");
       await (await barControl(bar, "Attach")).click();
       const list = dm.getByRole("dialog", { name: "Attach FU38 porter", exact: true });
@@ -1197,7 +1212,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await assertNoticeCover(dm);
       for (const ownerIds of [[run.benId], [run.benId, run.anaId]]) {
         await ops.send({ t: "token.update", tokenId: id, patch: { ownerIds } });
-        await readMore.getByRole("button", { name: ownerIds.length === 1 ? "View as Ben" : VIEW_AS_A_PLAYER, exact: true }).waitFor();
+        await waitFor(`${ownerIds.length} owners in the DM's copy`, () => (sockets.dm.state?.tokens[id]?.ownerIds.length === ownerIds.length ? true : null));
+        await dm.waitForTimeout(200);
         await assertNoticeCover(dm);
       }
       assert.deepEqual(alignmentLines(await measureAlignment(list), "FU38-B Attach"), []);
@@ -1209,7 +1225,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
-  test("FU38-B: View as stays above notices when a closed Attach list unmounts and mounts", async () => {
+  test("FU38-B: the card's menu with View as stays above notices when a closed Attach list unmounts and mounts", async () => {
     const id = uuidv7();
     const holder = uuidv7();
     await ops.send(creature(holder, "FU38 porter", { x: 13, y: 1 }, { kind: "npc", visibility: "dm" }));
@@ -1221,13 +1237,12 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await tapCell(dm, BOUNDS, { x: MULE_AT.x - 0.25, y: MULE_AT.y - 0.25 });
       const bar = dm.getByRole("dialog", { name: "FU38 lantern actions", exact: true });
       await bar.waitFor();
-      await expandBar(bar);
-      await bar.getByRole("button", { name: "Attach", exact: true }).waitFor();
-      const fromBar = bar.getByRole("group", { name: "Read more", exact: true }).getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true });
-      await watchNoticeCover(dm, VIEW_AS_A_PLAYER);
-      assert.deepEqual(await openPlayers(dm, fromBar, "FU38-B View as", true), []);
-      const list = dm.getByRole("menu", { name: VIEW_AS_A_PLAYER, exact: true });
-      await list.waitFor();
+      await barControl(bar, "Attach");
+      const more = "More for FU38 lantern";
+      await watchNoticeCover(dm, more);
+      assert.deepEqual(await openPlayers(dm, bar.getByRole("button", { name: more, exact: true }), "FU38-B View as", true, more), []);
+      const list = dm.getByRole("menu", { name: more, exact: true });
+      await list.getByRole("menuitem", { name: "View as Ben", exact: true }).waitFor();
       await assertNoticeCover(dm);
       await ops.send({ t: "token.attach", tokenId: id, to: holder, kind: "carry", x: 13, y: 1, elevation: 0 });
       await bar.getByRole("button", { name: "Put down", exact: true }).waitFor();
