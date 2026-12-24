@@ -7,10 +7,10 @@ import { NUMBER_NAMES_MOST, NUMBERS_MOST, registerBytesMost } from "#shared/numb
 import { projectState } from "#shared/project.ts";
 import { MAX_NAME, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { actor, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, room, scene, token } from "#shared/testutil.ts";
 import { MEMORY_CAP } from "./memorySize.ts";
 import { Room } from "./numberingTesting.ts";
-import { checkWholeScenes, growthBound, measuredFromStored, measuredStateBytes, numberingAdjust, projectedSceneBytes, projectionNumbering, roomLevelBytes, sceneOwnBytes, scenesOverByNumbering, SizeGuard, TOKEN_NUMBERING } from "./sizeGuard.ts";
+import { checkWholeScenes, farReadings, growthBound, measuredFromStored, measuredStateBytes, numberingAdjust, projectedSceneBytes, projectionNumbering, roomLevelBytes, sceneOwnBytes, scenesOverByNumbering, SizeGuard, TOKEN_NUMBERING } from "./sizeGuard.ts";
 
 /*
  * Creature numbers are written by `sys.meet` after admission, so the
@@ -186,6 +186,27 @@ describe("creature numbers in the size guard", () => {
     assert.equal(measuredStateBytes(plays({ kind: "pc", nameHidden: true, number: 12, met: 3 })), measuredStateBytes(plays({ kind: "pc", nameHidden: true })), "a meeting adds nothing");
     assert.equal(reserve(plays({ kind: "pc", actor: { inline: actor() } })), 0, "one with an actor of its own takes no number");
     assert.equal(reserve(plays({ kind: "object" })), 0);
+  });
+
+  test("a player's quota reads a character's hidden token alike as either kind, and a first meeting leaves it as it was", () => {
+    const stands = (kind: Token["kind"]): RoomState => {
+      const before = unmet();
+      const spy = token("spy", { rev: 9, kind, name: "Korvath", nameHidden: true, publicName: "Hooded figure", actor: { ref: "korvath" }, hpVisibility: "label", x: 3, y: 3 });
+      // Players may change any creature's HP, so the reading counts the token as their copy holds it.
+      const meta = { ...before.meta, settings: { ...before.meta.settings, playersApplyDamage: true } };
+      return { ...before, meta, characters: { korvath: character("korvath", { ownerIds: [] }) }, tokens: { ...before.tokens, spy } };
+    };
+    const read = (state: RoomState) => farReadings(undefined, state, "p1").map(({ scope, after }) => ({ scope, ...after }));
+    const [npc, pc] = [stands("npc"), stands("pc")];
+    const player: Viewer = { memberId: "p1", role: "player" };
+    assert.deepEqual(projectState(pc, player, { sceneId: null }).tokens.spy, projectState(npc, player, { sceneId: null }).tokens.spy);
+    // The stored word is a letter shorter where the token counts, as any part a player's copy does not hold.
+    assert.deepEqual(read(pc), read(npc).map((r) => ({ ...r, stepped: r.stepped - (r.scope.kind === "scene" && r.scope.main === "s2" ? 0 : 1) })));
+    for (const state of [npc, pc]) {
+      const met = meet(state, { spy: { met: 1, number: null } }, { "Hooded figure": [1, 1] }, 1).state;
+      assert.deepEqual(projectState(met, player, { sceneId: null }).tokens.spy, projectState(state, player, { sceneId: null }).tokens.spy);
+      assert.deepEqual(read(met), read(state));
+    }
   });
 
   test("a scene's numbers at their caps and the room's group count add nothing to any measure", () => {

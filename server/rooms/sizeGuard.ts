@@ -3227,6 +3227,18 @@ function walkless(token: unknown): unknown {
   return rest;
 }
 
+/**
+ * A stored token without the group and the number its copy does not hold.
+ * The measure counts both at their widest whether they are there or not
+ * (tokenNumbering), so a meeting a player reads nothing of leaves their
+ * reading as it was.
+ */
+function besideNumbers(stored: Token, copy: Partial<Token>): Token {
+  if (stored.met === undefined && (stored.number === undefined || copy.number !== undefined)) return stored;
+  const { met: _met, number, ...rest } = stored;
+  return copy.number === undefined || number === undefined ? rest : { ...rest, number };
+}
+
 /** Each thing a player's exact part holds (ownCopyBytes), by its key: where the reading counts it and its part (exactBytes). */
 export function exactCopies(state: RoomState, memberId: string, view: SeatView = seatView(state, memberId)): Map<EntityKey, ExactCopy> {
   const out = new Map<EntityKey, ExactCopy>();
@@ -3237,8 +3249,8 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
   // A thing at its bytes in the measures, a creature with its numbers and rev at their widest, and what the far line
   // counts of it beyond them (FAR_WIDTHS), which the stepped part's widths hold and the exact part counts its own way.
   const measured = (kind: CopiedKind, id: string, stored: unknown) => entityBytes(id, stored) + (kind === "token" ? tokenNumbering(stored as Token) : 0);
-  const entity = (kind: CopiedKind, id: string, stored: unknown, copy: unknown, on: ExactPlace, beyond = 0): ExactCopy => {
-    const part = exactBytes(kind, stored, measured(kind, id, stored), copy, entityBytes(id, copy), room);
+  const entity = (kind: CopiedKind, id: string, stored: unknown, copy: unknown, on: ExactPlace, beyond = 0, bytes = measured(kind, id, stored)): ExactCopy => {
+    const part = exactBytes(kind, kind === "token" ? besideNumbers(stored as Token, copy as Partial<Token>) : stored, bytes, copy, entityBytes(id, copy), room);
     return { on, ...part, sub: part.sub + beyond };
   };
   // Each character a covered token in their copy plays, with the first such token by id. Their copy holds the character's
@@ -3252,8 +3264,10 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
     const first = covered.get(character.id);
     if (!first || token.id < first.tokenId) covered.set(character.id, { tokenId: token.id, copy: shown });
     // It counts as a creature that stores that actor itself, less the actor, which the room stores once in the character.
+    // Its numbers count as the stored token's do in the measures, so a player character's token that reads as an NPC counts as one.
     const named = namedByCopy(character.actor, token.id);
-    const whole = entity("token", token.id, { ...(walkless(token) as Token), actor: { inline: named } }, walkless(copy), atFloor(token.sceneId), beyond);
+    const stored = { ...(walkless(token) as Token), actor: { inline: named } };
+    const whole = entity("token", token.id, stored, walkless(copy), atFloor(token.sceneId), beyond, entityBytes(token.id, stored) + tokenNumbering(token));
     const actor = actorTaken(named, named, shown, room);
     return { ...whole, sub: whole.sub - actor.sub, hidden: (whole.hidden ?? 0) - actor.hidden };
   };
