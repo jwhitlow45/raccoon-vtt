@@ -606,14 +606,15 @@ export type HpChip = {
   breakdown?: DamageSummaryLines;
 };
 
-const DAMAGE_LABEL = /\bdamage\b/i;
+/** The word that says a roll is damage, as people write and shorten it. */
+export const DAMAGE_WORD = /\b(?:damage|dmg)\b/i;
 const HEAL_LABEL = /\bhealing\b/i;
 
 /** Whether a roll is damage or healing. Its damage type says so where the label does not, as in a typed "2d6+3 fire", but a d20's roll is a test whatever stands after it. */
 function isOf(kind: "damage" | "heal", roll: DiceRoll): boolean {
   const label = roll.label ?? "";
   if (kind === "heal") return HEAL_LABEL.test(label);
-  return DAMAGE_LABEL.test(label) || (roll.type !== undefined && !HEAL_LABEL.test(label) && keptD20(roll) === null);
+  return DAMAGE_WORD.test(label) || (roll.type !== undefined && !HEAL_LABEL.test(label) && keptD20(roll) === null);
 }
 
 /** The words of a line's first label without its damage type: "Rapier damage and Sneak Attack". */

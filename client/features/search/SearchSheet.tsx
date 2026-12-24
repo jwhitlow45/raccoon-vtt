@@ -29,6 +29,7 @@ import type { Labels } from "../../lib/labels.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { useUiScale } from "../device/settings.ts";
 import { fillDiceField } from "../dice/fill.ts";
+import { typedRolls } from "../dice/logic.ts";
 import { useDicePanel } from "../dice/useDicePanel.ts";
 import { useSrdBlocks } from "../monsters/srdBlocks.ts";
 import { useServerRoomSound } from "../sound/engine/store.ts";
@@ -37,8 +38,7 @@ import type { OutlineRow } from "../outliner/rows.ts";
 import type { PanelsForOptions } from "../panels.ts";
 import { dmCatalog, type DmCatalogState } from "./dmCatalog.ts";
 import type { SearchAct, SearchEntry, SearchRoute } from "./entry.ts";
-import type { AdvantageSource } from "#shared/dice/formula.ts";
-import { buildIndex, catalogsFor, recordPage, rollWords, searchResults, type IndexInput, type KeySource, type SearchIndex, type SearchResults } from "./index.ts";
+import { buildIndex, catalogsFor, recordPage, searchResults, type IndexInput, type KeySource, type SearchIndex, type SearchResults } from "./index.ts";
 import { fold, parseQuery } from "./match.ts";
 import { loadRecentPicks, recentPicksSlot, rememberPick } from "./recent.ts";
 import { openAt } from "./route.ts";
@@ -253,7 +253,7 @@ export type PickStep =
   | { t: "condition"; condition: string; remove: boolean }
   | { t: "moveToFloor"; tokenId: string; floorId: string }
   | { t: "item"; itemId: string }
-  | { t: "roll"; formula: string; label?: string; sources?: AdvantageSource[] }
+  | { t: "roll"; text: string }
   /** The text the Dice field takes: the formula, then any words typed after it. */
   | { t: "fill"; formula: string };
 
@@ -283,8 +283,8 @@ export function pickStep(act: SearchAct, only: boolean): PickStep {
       return only ? { t: "route", route: onlyGoes(act.twin) } : { t: "item", itemId: act.itemId };
     case "roll":
       return only
-        ? { t: "fill", formula: [act.formula, ...rollWords(act)].join(" ") }
-        : { t: "roll", formula: act.formula, ...(act.label !== undefined ? { label: act.label } : {}), ...(act.sources ? { sources: act.sources } : {}) };
+        ? { t: "fill", formula: act.text }
+        : { t: "roll", text: act.text };
   }
 }
 
@@ -705,12 +705,14 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
       case "item":
         runItem(step.itemId);
         return;
-      case "roll":
+      case "roll": {
         // As the Dice panel's Roll, with its next-roll choices, then the panel, where the roll's line shows.
-        dice.roll([{ formula: step.formula, ...(step.label !== undefined ? { label: step.label } : {}), ...(step.sources ? { sources: step.sources } : {}) }]);
+        const typed = typedRolls(step.text);
+        if (typed.ok) dice.roll(typed.rolls);
         openAt(scope, ui, DICE);
         close();
         return;
+      }
       case "fill":
         // The field takes it as the panel draws, then the route lands focus there (design-v1-qol.md 5, Acting: a dice formula's Shift+Enter "puts it in the Dice field").
         fillDiceField(scope, step.formula);

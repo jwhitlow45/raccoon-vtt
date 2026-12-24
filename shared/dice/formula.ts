@@ -72,9 +72,10 @@ type Scan = {
 /**
  * Reads the formula at the start of `text` and stops where its words begin.
  * A refusal of a bound comes with the terms read so far, so a quick die can
- * still be added to a formula that is past one (addDie).
+ * still be added to a formula that is past one (addDie). The Dice field
+ * reads on with it where more dice stand among the words.
  */
-function scan(text: string): Scan {
+export function scan(text: string): Scan {
   const terms: Term[] = [];
   let i = 0;
   const skip = () => {
@@ -165,6 +166,15 @@ export function parseFormula(text: string): Parsed {
  * joined by single spaces, are the label.
  */
 export function parseRollText(text: string): ParsedRollText {
+  const read = splitRollText(text);
+  if (!read.ok) return read;
+  const { formula, sources, words } = read;
+  if (words.length > LIMITS.diceLabelChars) return { ok: false, error: FORMULA_ERRORS.label };
+  return words === "" ? { ok: true, formula, sources } : { ok: true, formula, sources, label: words };
+}
+
+/** parseRollText before its words are a label, so of any length: the words can hold more dice, each with its damage type. */
+export function splitRollText(text: string): { ok: true; formula: Formula; sources: AdvantageSource[]; words: string } | { ok: false; error: FormulaError } {
   if (CONTROL.test(text)) return { ok: false, error: FORMULA_ERRORS.other };
   const s = scan(text);
   if (s.error) return { ok: false, error: s.error };
@@ -178,9 +188,7 @@ export function parseRollText(text: string): ParsedRollText {
     if (kind) sources.push({ kind, from: "typed" });
     else words.push(word);
   }
-  const label = words.join(" ");
-  if (label.length > LIMITS.diceLabelChars) return { ok: false, error: FORMULA_ERRORS.label };
-  return label === "" ? { ok: true, formula: whole.formula, sources } : { ok: true, formula: whole.formula, sources, label };
+  return { ok: true, formula: whole.formula, sources, words: words.join(" ") };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useStore } from "zustand";
-import { addDie, formatFormula, parseRollText } from "#shared/dice/formula.ts";
+import { addDie, formatFormula } from "#shared/dice/formula.ts";
 import { labelText } from "#shared/logText.ts";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
@@ -21,7 +21,7 @@ import { ADV_NAME, DIS_NAME } from "./modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
-import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, typedRoll, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
+import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, typedRolls, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeOverride } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
 import { critical } from "./options.ts";
@@ -493,6 +493,7 @@ export function Roller() {
   const draft = useRef("");
   const receipt = useReceipt(sent);
   const busy = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
+  const typed = useMemo(() => typedRolls(text), [text]);
   const reading = useMemo(() => readingOf(text), [text]);
   const readingId = useId();
   const blockedId = useId();
@@ -531,12 +532,11 @@ export function Roller() {
 
   const roll = (override?: RollModeOverride) => {
     if (busy || blocked !== null || text.trim() === "") return;
-    const parsed = parseRollText(text);
-    if (!parsed.ok) {
-      setError(parsed.error);
+    if (!typed.ok) {
+      setError(typed.error);
       return;
     }
-    const tag = panel.roll([typedRoll(parsed)], { origin: throws.origin(), override });
+    const tag = panel.roll(typed.rolls, { origin: throws.origin(), override });
     if (tag === null) return;
     setSent(tag);
     const next = withHistory(history, text);
@@ -547,11 +547,10 @@ export function Roller() {
     draft.current = "";
   };
 
-  const parsedMode = parseRollText(text);
   const presses = useRollPresses();
   // A typed "adv" or "dis" is a manual choice, which Roll normally drops as it does a pressed one.
-  const typed = parsedMode.ok && parsedMode.sources.length > 0;
-  const menu = useRollModeMenu({ source: JSON.stringify([text, selectedIds, panel.adv, panel.dis, panel.secret]), name: "Dice formula", title: text.trim() || undefined, capability: { d20: parsedMode.ok && acceptsRollMode(formatFormula(parsedMode.formula)), visibility: parsedMode.ok ? "selectable" : "creature", manual: { mode: presses.mode || typed, secret: presses.secret } }, disabled: busy || blocked !== null || text.trim() === "", dm, onTap: () => roll(), onRoll: roll });
+  const manual = typed.ok && typed.rolls.some((r) => (r.sources ?? []).length > 0);
+  const menu = useRollModeMenu({ source: JSON.stringify([text, selectedIds, panel.adv, panel.dis, panel.secret]), name: "Dice formula", title: text.trim() || undefined, capability: { d20: typed.ok && typed.rolls.some((r) => acceptsRollMode(r.formula)), visibility: typed.ok ? "selectable" : "creature", manual: { mode: presses.mode || manual, secret: presses.secret } }, disabled: busy || blocked !== null || text.trim() === "", dm, onTap: () => roll(), onRoll: roll });
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();

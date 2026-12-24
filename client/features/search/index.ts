@@ -1,4 +1,4 @@
-import { formatFormula, parseRollText, type AdvantageSource } from "#shared/dice/formula.ts";
+import { formatFormula, splitRollText } from "#shared/dice/formula.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { floorsOf, mainFloorId, onPlayersScene } from "#shared/rules/floors.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
@@ -22,6 +22,7 @@ import { ROW_WORDS, TOKEN_KIND_WORD } from "./words.ts";
 import { labelsOf } from "../../state/labels.ts";
 import { claimShown, searchKey } from "../modules/gate.ts";
 import type { FeatureChoices } from "../modules/store.ts";
+import { typedRolls } from "../dice/logic.ts";
 
 /**
  * The room search's index for one viewer (docs/design/design-v1-qol.md 5, What keeps it current),
@@ -461,29 +462,23 @@ function finish(role: SearchRole, b: Builder): SearchIndex {
 /**
  * A typed dice formula's row, "Roll 2d6+3 fire", which rolls as the Dice
  * panel's Roll does: words after the formula are the roll's label and
- * adv or dis its typed advantage. Null for anything that is not one.
+ * adv or dis its typed advantage. Null for anything that is not one, and
+ * for one the Dice field would refuse, such as dice it cannot read.
  */
 export function diceRow(text: string): SearchEntry | null {
   const typed = text.trim();
   if (!/d\d/i.test(typed)) return null;
-  const parsed = parseRollText(typed);
-  if (!parsed.ok) return null;
-  const formula = formatFormula(parsed.formula);
-  const words = rollWords(parsed);
+  const parsed = splitRollText(typed);
+  if (!parsed.ok || !typedRolls(typed).ok) return null;
+  const said = [formatFormula(parsed.formula), ...new Set(parsed.sources.map((s) => (s.kind === "adv" ? "adv" : "dis"))), parsed.words].filter(Boolean).join(" ");
   return {
-    id: `dice:${[formula, ...words.map((w) => w.toLowerCase())].join(" ")}`,
+    id: `dice:${said.toLowerCase()}`,
     kind: "dice",
-    title: ROW_WORDS.roll([formula, ...words].join(" ")),
+    title: ROW_WORDS.roll(said),
     where: ROW_WORDS.dice,
     icon: "dice",
-    act: { t: "roll", formula, ...(parsed.label !== undefined ? { label: parsed.label } : {}), ...(parsed.sources.length > 0 ? { sources: parsed.sources } : {}) },
+    act: { t: "roll", text: said },
   };
-}
-
-/** The words a typed roll carries after its formula, in the order the Dice field reads them: advantage sources, then the label. */
-export function rollWords(parsed: { sources?: readonly AdvantageSource[]; label?: string }): string[] {
-  const sources = (parsed.sources ?? []).map((s) => (s.kind === "adv" ? "adv" : "dis"));
-  return [...new Set(sources), ...(parsed.label !== undefined ? [parsed.label] : [])];
 }
 
 export type SearchResults =

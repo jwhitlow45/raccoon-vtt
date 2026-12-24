@@ -1460,12 +1460,13 @@ Every roll in the app happens on the server, so everyone sees the same result an
 **Typing a roll.** Type a formula in the field and press **Roll** or Enter. A few examples of what it understands:
 
 - `1d20+5`, a plain roll.
-- `2d6+3 fire`: any words after the formula become its label. When they name damage and its type, as in `4d6 slashing damage`, the damage you apply from the roll counts the creature's resistances. A roll with no words shows its dice where the label would be, so a name such as "Stealth" helps everyone reading the log.
+- `2d6+3 fire`: any words after the formula become its label. When they name damage and its type, as in `4d6 slashing damage`, the damage you apply from the roll counts the creature's resistances. `dmg` works as well as `damage`. A roll with no words shows its dice where the label would be, so a name such as "Stealth" helps everyone reading the log.
+- `2d6 fire + 1d8 cold` rolls two damage types at once and keeps them apart, so a creature that resists cold halves only the cold.
 - `4d6kh3` keeps the three highest dice, and `4d6dl1` drops the lowest.
 - `d%` rolls percentile dice.
 - `1d20+5 Stealth adv` rolls with Advantage.
 
-The line under the field reads back the roll and its range before you roll it ("2d6+3, fire: 5 to 15"), so you can catch a typo. The quick dice add a die to the field, and the Up key steps back through the formulas you have rolled, newest first, while the Down key steps forward again, to what you were typing.
+The line under the field reads back the roll and its range before you roll it ("2d6+3, fire: 5 to 15"), so you can catch a typo. Dice have to come before the words, or with a damage type of their own. If you type `1d20+5 attack + 1d4`, nothing rolls and the line says what it could not read ("Not understood: attack + 1d4"). Type `1d20+5+1d4 attack` instead. The quick dice add a die to the field, and the Up key steps back through the formulas you have rolled, newest first, while the Down key steps forward again, to what you were typing.
 
 Under the quick dice sits the **Next roll** row. **Adv** and **Dis** are one control, because a roll takes one or the other, never both, and **Secret** stands on its own beside them, since it decides who sees the roll rather than how it is rolled. All three apply to the next roll only, then turn themselves off. A secret roll shows in full to its roller and the DMs, while the other players read only "Dana rolled in secret." Your rolls for monsters start secret: with a monster selected, even a formula you type starts secret. With nothing selected, or a character selected, it starts in the open.
 

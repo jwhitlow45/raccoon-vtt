@@ -1360,6 +1360,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       long: `${Array.from({ length: 15 }, () => "100d1000").join("+")}`,
       label: `1d20 ${"x".repeat(61)}`,
       other: "xyz",
+      unread: "1d20+5 to hit + 1d4 bless",
+      flat: "1d6 cold + 1000 bludgeoning",
     };
     const blockedWords = ["Rolls are not sent from a preview.", "Rolling needs a connection.", FORMULA_ERRORS.mode];
     for (const [width, height, scale] of [[390, 844, 1], [390, 844, 1.3], [320, 568, 1.3], [320, 568, 1]] as const) {
@@ -2357,6 +2359,51 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === hp - second ? true : null));
     } finally {
       await ops!.send({ t: "actor.hp", target: { tokenId: qe.goblinA }, change: { kind: "set", cur: 30 } });
+    }
+  });
+
+  test("qe-2d. two damage types typed roll both, each with its type, as one damage with one chip; dice that cannot be read roll nothing and say so; and dmg says damage", async () => {
+    const { page } = qeDesk();
+    const last = page.locator("[data-dice-last]");
+    const note = page.locator("[data-dice-note]");
+    const full = THORN_ACTOR.hp.max;
+    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
+    await tapCell(page, bounds, { x: 8, y: qe.row });
+    await page.getByRole("dialog", { name: "Thorn actions" }).waitFor();
+    await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, defenses: { fire: "immune" } } } });
+    await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
+    try {
+      await field(page).fill("2d6 fire + 1d8 cold");
+      assert.equal(await note.textContent(), "2d6 Fire + 1d8 Cold: 3 to 20", "both parts read before the roll");
+      await shots.take(page, "qe-2d-both-read");
+      const { rolls } = await rollWithEnter(page, dmSocket, "2d6 fire + 1d8 cold");
+      assert.deepEqual(rolls.map((r) => [r.formula, r.type]), [["2d6", "fire"], ["1d8", "cold"]]);
+      const [fire, cold] = rolls.map((r) => r.total) as [number, number];
+      await last.getByText(String(fire + cold), { exact: true }).waitFor();
+      await chipsReady(last);
+      await shots.take(page, "qe-2d-both-rolled");
+      await last.getByRole("button", { name: `Apply ${fire} Fire damage + ${cold} Cold damage to Thorn`, exact: true }).click();
+      await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
+
+      const before = diceLines(dmSocket.state?.log).length;
+      for (const [text, words] of [["1d20+5 attack + 1d4 bless", "Not understood: attack + 1d4 bless"], ["2d6 fire + 1d8 cld", "Not understood: cld"]] as const) {
+        await field(page).fill(text);
+        await field(page).press("Enter");
+        await note.getByRole("alert").waitFor();
+        assert.equal((await note.innerText()).trim(), words);
+        assert.equal(await field(page).inputValue(), text, "the words stay to be put right");
+        await page.waitForTimeout(PRESS_AGAIN_MS);
+      }
+      await shots.take(page, "qe-2d-not-understood");
+      assert.equal(diceLines(dmSocket.state?.log).length, before, "nothing rolled");
+
+      const plain = (await rollWithEnter(page, dmSocket, "2d6+3 Fire dmg")).rolls[0]!;
+      assert.equal(plain.type, "fire");
+      await last.getByRole("button", { name: `Apply ${plain.total} Fire damage to Thorn`, exact: true }).waitFor();
+    } finally {
+      await field(page).fill("");
+      await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: THORN_STATS } });
+      await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
     }
   });
 

@@ -1,12 +1,15 @@
 import { acceptsRollMode, type RollModeOverride } from "./rollMode.ts";
 import { askedCritical } from "#shared/dice/crit.ts";
-import { applyMode, formatFormula, formulaRange, parseFormula, parseRollText, type AdvantageMode } from "#shared/dice/formula.ts";
+import { applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, parseRollText, scan, splitRollText, type AdvantageMode, type Formula } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
+import { LIMITS } from "#shared/limits.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
-import type { DamageType } from "#shared/rules/damage.ts";
+import { DAMAGE_TYPES, damageTypeName, type DamageType } from "#shared/rules/damage.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
+import { cutText } from "#shared/storable.ts";
+import { DAMAGE_WORD } from "./options.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
@@ -161,27 +164,33 @@ export function answerVerdict(roll: Pick<DiceResult, "formula" | "faces">, resul
 
 /**
  * The reading under the field (8.2): "2d6+3, fire: 5 to 15", with the typed
- * mode, or the refusal's words. Null for an empty field. `range` is the
- * text's end, ": 5 to 15", which the one line under the field keeps whole
- * when a long formula or label has to be cut.
+ * mode, or the refusal's words. Several damage types read as the HP entry
+ * writes them, "2d6 Fire + 1d8 Cold: 3 to 20". Null for an empty field.
+ * `range` is the text's end, ": 5 to 15", which the one line under the
+ * field keeps whole when a long formula or label has to be cut.
  */
 export function readingOf(text: string): { ok: true; text: string; range: string } | { ok: false; error: string } | null {
   if (text.trim() === "") return null;
-  const parsed = parseRollText(text);
-  if (!parsed.ok) return { ok: false, error: parsed.error };
-  const adv = parsed.sources.some((s) => s.kind === "adv");
-  const dis = parsed.sources.some((s) => s.kind === "dis");
+  const read = typedRolls(text);
+  if (!read.ok) return read;
+  const sources = read.rolls.flatMap((r) => r.sources ?? []);
+  const adv = sources.some((s) => s.kind === "adv");
+  const dis = sources.some((s) => s.kind === "dis");
   const mode: AdvantageMode | undefined = adv && !dis ? "adv" : dis && !adv ? "dis" : undefined;
-  let formula = parsed.formula;
-  if (mode) {
-    const applied = applyMode(formula, mode);
+  const shown: string[] = [];
+  let [min, max] = [0, 0];
+  for (const roll of read.rolls) {
+    const parsed = parseFormula(roll.formula);
+    const applied = parsed.ok && mode ? applyMode(parsed.formula, mode) : parsed;
     if (!applied.ok) return { ok: false, error: applied.error };
-    formula = applied.formula;
+    const lies = formulaRange(applied.formula);
+    min += lies.min;
+    max += lies.max;
+    shown.push(`${formatFormula(applied.formula, mode)}${read.rolls.length > 1 && roll.type ? ` ${damageTypeName(roll.type)}` : ""}`);
   }
-  const { min, max } = formulaRange(formula);
-  const label = parsed.label !== undefined ? `, ${parsed.label}` : "";
+  const label = read.rolls.length === 1 && read.rolls[0]!.label !== undefined ? `, ${read.rolls[0]!.label}` : "";
   const range = `: ${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`;
-  return { ok: true, text: `${formatFormula(formula, mode)}${label}${range}`, range };
+  return { ok: true, text: `${shown.join(" + ")}${label}${range}`, range };
 }
 
 /** The damage type a word names after an amount in the HP entry, by the entry's own reading (parseParts), or undefined. */
@@ -199,26 +208,109 @@ function typeWord(word: string): DamageType | undefined {
 function wordsType(label: string): DamageType | undefined {
   const words = label.match(/[\p{L}-]+/gu) ?? [];
   const named = words.map(typeWord);
-  const at = named.findIndex((type, i) => type !== undefined && (i === words.length - 1 || words[i + 1]!.toLowerCase() === "damage"));
+  const at = named.findIndex((type, i) => type !== undefined && (i === words.length - 1 || DAMAGE_WORD.test(words[i + 1]!)));
   const type = named[at];
   return named.every((other) => other === undefined || other === type) ? type : undefined;
 }
 
+/** What the Dice field's text rolls: one roll, or one for each damage type it names, as a block's Damage sends them (damageRolls). */
+export type TypedRolls = { ok: true; rolls: PanelRoll[] } | { ok: false; error: string };
+
+/** A type with its "damage", at the start of the words left to read. */
+const TYPE_AHEAD = new RegExp(`^(${DAMAGE_TYPES.join("|")})\\b(?:\\s+(?:damage|dmg)\\b)?`, "i");
+/** After a type, a number that is added or has a type of its own: "fire + 3", "fire and 5 cold". "fire 3 targets" is neither. */
+const AMOUNT_AHEAD = new RegExp(`^\\s*[+\\-\\u2212]\\s*\\d|^(?:[\\s,;&]|and\\b|plus\\b)*\\d+\\s+(?:${DAMAGE_TYPES.join("|")})\\b`, "i");
+/** What may stand between two parts: "+", a comma, "and", or a space before dice. */
+const JOIN_AHEAD = /^(?:[\s,;&]|and\b|plus\b)*([+\-\u2212]?)\s*(?=\d|d\d|d%)/i;
+const DICE_AMONG = /(?:^|[^\p{L}\p{N}])\d*d(?:\d+|%)/iu;
+
 /**
- * The roll a typed formula sends. Its words are the only ones a damage type
+ * Whether words hold something that was meant to be rolled: dice, or a
+ * number added. What stands in parentheses is a remark, a dash may join
+ * words ("Stealth - 2 goblins"), and a tight "+1" to "+3" after a name is a
+ * magic item's ("Longsword +1").
+ */
+function holdsMore(words: string): boolean {
+  const said = words.replace(/\([^)]*\)/g, " ");
+  const type = TYPE_AHEAD.exec(said);
+  if (DICE_AMONG.test(said) || /\s[-\u2212]\s*\d+$/.test(said) || (type && AMOUNT_AHEAD.test(said.slice(type[0].length)))) return true;
+  return [...said.matchAll(/\+(\s*)(\d+)/g)].some(([, space, n]) => space !== "" || Number(n) > 3);
+}
+
+/**
+ * Dice and types that go on past the first formula: "2d6 fire + 1d8 cold".
+ * A part with no type of its own goes with the one before it, so "2d6 fire
+ * + 3" is 2d6+3 fire. All of it is read or none is rolled: the rest once
+ * stood in the label, and the roll was short by it without a word. A d20 is
+ * a test and no part of a damage.
+ */
+function severalRolls(first: Formula, words: string): TypedRolls {
+  // Cut to the one line under the field, which is 34 letters long on the narrowest phone.
+  const unread = (from: string): TypedRolls => ({ ok: false, error: `Not understood: ${from.trim().length > 18 ? `${cutText(from.trim(), 17)}…` : from.trim()}` });
+  const parts: { terms: Formula; type?: DamageType; said?: string }[] = [{ terms: first }];
+  // The scan takes a comma glued to a number for a typo.
+  let rest = words.replace(/(?<=\d)[,;&]/g, " $&");
+  for (;;) {
+    const part = parts.at(-1)!;
+    const type = TYPE_AHEAD.exec(rest);
+    if (type) {
+      if (part.terms[0]!.sign === -1) return unread(rest);
+      part.type = type[1]!.toLowerCase() as DamageType;
+      part.said = type[0];
+      rest = rest.slice(type[0].length);
+    }
+    if (rest.trim() === "") break;
+    const join = JOIN_AHEAD.exec(rest);
+    const read = join ? scan(rest.slice(join[0].length)) : null;
+    if (!join || !read || read.error || read.terms.length === 0) return unread(rest);
+    const [head, ...more] = read.terms;
+    parts.push({ terms: join[1] === "" || join[1] === "+" ? read.terms : [{ ...head!, sign: head!.sign === 1 ? -1 : 1 }, ...more] });
+    rest = read.rest.trimStart();
+  }
+  if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return unread(words);
+  const byType = new Map<DamageType, Formula>();
+  let type = parts.find((part) => part.type)?.type;
+  if (!type) return unread(words);
+  for (const part of parts) {
+    type = part.type ?? type;
+    byType.set(type, [...(byType.get(type) ?? []), ...part.terms]);
+  }
+  const names = [...byType.keys()].map(damageTypeName);
+  const all = `${names.slice(0, -1).join(", ")} and ${names.at(-1)!} damage`;
+  const head = names.some((name) => `${all}, ${name}`.length > LIMITS.diceLabelChars) ? "Damage" : all;
+  const rolls: PanelRoll[] = [];
+  for (const [of, terms] of byType) {
+    const formula = parseFormula(formatFormula(terms));
+    if (!formula.ok) return { ok: false, error: diceCount(terms) === 0 ? `Needs dice: ${formatFormula(terms)} ${damageTypeName(of)}` : formula.error };
+    const label = byType.size === 1 ? parts.find((part) => part.said)!.said! : `${head}, ${damageTypeName(of)}`;
+    rolls.push({ formula: formatFormula(formula.formula), label, type: of, sources: [] });
+  }
+  return { ok: true, rolls };
+}
+
+/**
+ * The rolls a typed text sends. Its words are the only ones a damage type
  * is ever read from, here and once, and the roll carries it from then on, so
  * a creature's defenses count as for "10 slashing" in the HP entry. An
  * attack's or a sheet's roll is named by whoever wrote it, and "Sphere of
  * Force damage" says nothing of its type.
  */
-export function typedRoll(parsed: Extract<ReturnType<typeof parseRollText>, { ok: true }>): PanelRoll {
+export function typedRolls(text: string): TypedRolls {
+  const read = splitRollText(text);
+  if (!read.ok) return read;
+  if (holdsMore(read.words)) {
+    const several = severalRolls(read.formula, read.words);
+    return several.ok && read.sources.length > 0 ? { ok: false, error: FORMULA_ERRORS.mode } : several;
+  }
+  const parsed = parseRollText(text);
+  if (!parsed.ok) return parsed;
   const roll: PanelRoll = { formula: formatFormula(parsed.formula), sources: parsed.sources };
-  if (parsed.label === undefined) return roll;
+  if (parsed.label === undefined) return { ok: true, rolls: [roll] };
   roll.label = parsed.label;
   // "1d20+5 save vs fire" is no damage, and a roll with a type takes no Advantage when it is repeated (modeRepeat).
-  const type = acceptsRollMode(roll.formula) && !/\bdamage\b/i.test(parsed.label) ? undefined : wordsType(parsed.label);
+  const type = acceptsRollMode(roll.formula) && !DAMAGE_WORD.test(parsed.label) ? undefined : wordsType(parsed.label);
   if (type) roll.type = type;
-  return roll;
+  return { ok: true, rolls: [roll] };
 }
 
 /**

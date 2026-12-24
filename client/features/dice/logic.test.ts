@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { parseRollText } from "#shared/dice/formula.ts";
 import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
-import { answerVerdict, askedFormula, askedRoll, collapseBare, findRolls, headerRoll, readingOf, recentRolls, stepHistory, typedRoll, withHistory, type RecentRow } from "./logic.ts";
+import { answerVerdict, askedFormula, askedRoll, collapseBare, findRolls, headerRoll, readingOf, recentRolls, stepHistory, typedRolls, withHistory, type RecentRow } from "./logic.ts";
 import { parseHpInput } from "../tokens/hpInput.ts";
 import type { ReceiptLookup } from "../../lib/api.ts";
 import { ReceiptTracker, refusalWords } from "./useReceipt.ts";
@@ -135,9 +134,10 @@ describe("the field", () => {
   });
 
   const sentFor = (text: string) => {
-    const parsed = parseRollText(text);
-    assert.ok(parsed.ok, text);
-    return typedRoll(parsed);
+    const typed = typedRolls(text);
+    assert.ok(typed.ok, text);
+    assert.equal(typed.rolls.length, 1, text);
+    return typed.rolls[0]!;
   };
 
   test("a typed roll goes with the damage type its words name, as the HP entry reads it after an amount", () => {
@@ -162,6 +162,90 @@ describe("the field", () => {
     assert.equal(sentFor("1d20+5 save vs fire").type, undefined);
     assert.equal(sentFor("1d20+5 save vs fire adv").type, undefined);
     assert.equal(sentFor("1d20 fire damage").type, "fire");
+  });
+
+  test("dmg says damage as the word does", () => {
+    assert.equal(sentFor("2d6+3 Fire dmg").type, "fire");
+    assert.equal(sentFor("2d6 Longsword slashing dmg").type, "slashing");
+    assert.equal(sentFor("1d20 fire dmg").type, "fire");
+    assert.equal(sentFor("2d6 fire dmgs").type, undefined);
+  });
+
+  /** The rolls of a text as "formula type", its labels, and the reading under the field. */
+  const severalFor = (text: string) => {
+    const typed = typedRolls(text);
+    assert.ok(typed.ok, `${text}: ${typed.ok ? "" : typed.error}`);
+    const read = readingOf(text);
+    return { rolls: typed.rolls.map((r) => `${r.formula} ${r.type}`), labels: typed.rolls.map((r) => r.label), reading: read?.ok && read.text };
+  };
+
+  test("each damage type typed rolls its own dice, as a block's damage does, and the field reads them all before the roll", () => {
+    assert.deepEqual(severalFor("2d6 fire + 1d8 cold"), {
+      rolls: ["2d6 fire", "1d8 cold"],
+      labels: ["Fire and Cold damage, Fire", "Fire and Cold damage, Cold"],
+      reading: "2d6 Fire + 1d8 Cold: 3 to 20",
+    });
+    for (const text of ["2d6 fire and 1d8 cold", "2d6 fire, 1d8 cold", "2d6 fire 1d8 cold", "2d6 fire plus 1d8 cold", "2d6 fire damage + 1d8 cold damage", "2d6 FIRE dmg+1d8 Cold dmg", "2d6 fire, and 1d8 cold"]) {
+      assert.deepEqual(severalFor(text).rolls, ["2d6 fire", "1d8 cold"], text);
+    }
+    assert.deepEqual(severalFor("1d8+3 slashing + 2d8+1 radiant + 1d6 necrotic").rolls, ["1d8+3 slashing", "2d8+1 radiant", "1d6 necrotic"]);
+    assert.equal(severalFor("1d8+3 slashing + 2d8 radiant + 1d6 necrotic").labels[1], "Slashing, Radiant and Necrotic damage, Radiant");
+  });
+
+  test("the rolls of one typed damage read as one damage everywhere, so their chips add up", () => {
+    const { labels } = severalFor("1d8 bludgeoning + 1d6 lightning + 1d4 slashing + 1d10 thunder");
+    assert.deepEqual(labels, ["Damage, Bludgeoning", "Damage, Lightning", "Damage, Slashing", "Damage, Thunder"], "four long names do not fit a label");
+    for (const text of ["2d6 fire + 1d8 cold", "1d8 bludgeoning + 1d6 lightning + 1d4 slashing + 1d10 thunder"]) {
+      const rolls = severalFor(text).labels.map((label): DiceRoll => ({ formula: "1d8", faces: [4], total: 4, label: label! }));
+      assert.equal(headerRoll(rolls)?.total, 4 * rolls.length, text);
+    }
+  });
+
+  test("a part with no type goes with the one before it, and one type typed twice is one roll", () => {
+    assert.deepEqual(severalFor("2d6 fire + 3"), { rolls: ["2d6+3 fire"], labels: ["fire"], reading: "2d6+3, fire: 5 to 15" });
+    assert.deepEqual(severalFor("2d6 fire damage +1").rolls, ["2d6+1 fire"]);
+    assert.deepEqual(severalFor("2d6 fire - 1 + 1d4").rolls, ["2d6-1+1d4 fire"]);
+    assert.deepEqual(severalFor("2d6 fire - 1, 1d8 cold").rolls, ["2d6-1 fire", "1d8 cold"]);
+    assert.deepEqual(severalFor("2d6 fire + 1d8 cold + 1d4 fire").rolls, ["2d6+1d4 fire", "1d8 cold"]);
+    assert.deepEqual(severalFor("2d6 and 1d8 cold").rolls, ["2d6+1d8 cold"]);
+  });
+
+  test("dice or a number that cannot be read refuse the whole roll and say what was not understood", () => {
+    for (const [text, words] of [
+      ["2d6 fire + 1d8 cld", "cld"],
+      ["2d6 fir + 1d8 cold", "fir + 1d8 cold"],
+      ["1d20+5 attack + 1d4", "attack + 1d4"],
+      ["1d20+5 to hit + 1d4 bless", "to hit + 1d4 bless"],
+      ["1d20+5 Longsword to hit + 1d4", "Longsword to hit …"],
+      ["1d20+5 Stealth + 2", "Stealth + 2"],
+      ["1d20+5 Stealth +5", "Stealth +5"],
+      ["1d20 save -2", "save -2"],
+      ["2d6 fire + 1d8cold", "+ 1d8cold"],
+      ["2d6 fire - 1d8 cold", "cold"],
+      ["2d6 fire + 3 cold goblins", "goblins"],
+      ["1d20+5 and 1d8", "and 1d8"],
+      ["1d20 fire + 1d8 cold", "fire + 1d8 cold"],
+      ["2d6 1d8", "1d8"],
+      ["2d6 fire + 1d", "+ 1d"],
+    ] as const) {
+      const typed = typedRolls(text);
+      assert.deepEqual(typed, { ok: false, error: `Not understood: ${words}` }, text);
+      assert.deepEqual(readingOf(text), typed, text);
+    }
+    for (const text of ["2d6 fire + 3 cold", "2d6 fire and 3 cold", "2d6 fire 3 cold"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Needs dice: 3 Cold" }, text);
+    assert.deepEqual(typedRolls("2d6 fire + 1d8 cold adv"), { ok: false, error: "Adv or Dis needs one d20." });
+    assert.deepEqual(typedRolls("60d6 fire + 60d6 fire"), { ok: false, error: "Roll 1 to 100 dice, as 1d20+5." });
+  });
+
+  test("words that only look like more stay the roll's name", () => {
+    for (const text of ["1d20+6 Longsword +1", "1d8+4 slashing Longsword +2", "1d20+5 Longsword (1d8+3 slashing)", "1d20+5 Stealth - 2 goblins", "2d6 Fire Bolt 2nd level", "2d6 fire 3 targets", "1d20+5 save DC 15", "1d20 AC 15-17", "1d6 x2", "1d20 fu44a closed", "1d6 ra-1", "4d6 Fire and cold"]) {
+      const typed = typedRolls(text);
+      assert.ok(typed.ok && typed.rolls.length === 1, text);
+      assert.equal(typed.rolls[0]!.label, text.slice(text.indexOf(" ") + 1), text);
+    }
+    assert.deepEqual(typedRolls(`1d20 ${"x".repeat(61)}`), { ok: false, error: "Label: 60 characters at most." });
+    const long = "1d6 bludgeoning damage + 1d6 lightning damage + 1d6 necrotic damage + 1d6 force damage";
+    assert.equal(severalFor(long).rolls.length, 4, "several types may be longer than a label");
   });
 
   test("Again sends the formula as asked, the mode beside it", () => {

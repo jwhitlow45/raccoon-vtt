@@ -99,7 +99,7 @@ type Formula = (DiceTerm | NumberTerm)[]        // 1 to 20 terms, at least one d
 type AdvantageMode = 'adv' | 'dis'
 
 parseFormula(text)   // { ok: true, formula } | { ok: false, error }: dice and numbers alone, words refused
-parseRollText(text)  // { ok: true, formula, sources, label? } | { ok: false, error }: the Dice field's text
+parseRollText(text)  // { ok: true, formula, sources, label? } | { ok: false, error }: the Dice field's text, whose words may hold more parts (client/features/dice/logic.ts typedRolls)
 parseExtra(text)     // roll.dice's extra: dice and numbers to add, no die needed, a bare first term adding
 applyMode(formula, mode)            // { ok: true, formula } | { ok: false, error }
 formatFormula(formula, mode?)       // canonical "1d20+5": lowercase, no spaces, every count and n written

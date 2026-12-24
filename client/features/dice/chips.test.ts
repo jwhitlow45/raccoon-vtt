@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
+import { typedRolls } from "./logic.ts";
 import { hpChips } from "./options.ts";
 import { rollChip } from "./targets.ts";
 
@@ -125,6 +126,22 @@ describe("a typed roll with a damage type and not the word damage", () => {
     assert.deepEqual([chip?.amount, chip?.text, chip?.parts], [9, "Use 9 (fire)", [{ amount: 9, type: "fire" }]]);
     assert.deepEqual(hpChips(log, "me", "heal", opts()), []);
     assert.deepEqual(rollChip(log)?.parts, [{ amount: 9, type: "fire" }], "and chips under Apply to");
+  });
+
+  test("dmg counts as the word damage does", () => {
+    for (const label of ["dmg", "Longsword DMG"]) {
+      const log = [line("me", [roll(label, 9)])];
+      assert.equal(hpChips(log, "me", "damage", opts())[0]?.amount, 9, label);
+      assert.equal(rollChip(log)?.amount, 9, label);
+    }
+  });
+
+  test("two types typed are one chip with both parts", () => {
+    const typed = typedRolls("2d6 fire + 1d8 cold");
+    assert.ok(typed.ok);
+    const log = [line("me", typed.rolls.map((r, i) => roll(r.label, [9, 4][i]!)).map((r, i) => ({ ...r, type: typed.rolls[i]!.type! })))];
+    assert.deepEqual(rollChip(log)?.parts, [{ amount: 9, type: "fire" }, { amount: 4, type: "cold" }]);
+    assert.equal(hpChips(log, "me", "damage", opts())[0]?.amount, 13);
   });
 
   test("is none where it is a d20's, a healing roll or one with no type", () => {
