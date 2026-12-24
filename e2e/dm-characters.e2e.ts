@@ -456,6 +456,25 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     assert.deepEqual(names(), [FACE, SPY]);
   });
 
+  test("dm-characters-2c. a new picture on the page stays there, and the line under Image says so", async () => {
+    const { page: dm } = seats.dm;
+    const pictures = () => [state().characters[run.spy]?.defaultImage ?? null, state().tokens[run.spyToken]?.image ?? null];
+    const before = pictures();
+    const image = await group(await characterPage(dm, SPY), "Image");
+    await image.getByText("Its tokens keep their own pictures.", { exact: true }).waitFor();
+    await image.getByRole("button", { name: /^(Add|Change) image$/ }).click();
+    const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
+    await picker.getByRole("tab", { name: "Icons", exact: true }).click();
+    await picker.getByRole("list", { name: "Icons" }).getByRole("button").first().click();
+    await picker.getByRole("button", { name: "Use", exact: true }).click();
+    await waitFor("the page's picture", () => (pictures()[0] && JSON.stringify(pictures()[0]) !== JSON.stringify(before[0])) || null);
+    assert.deepEqual(pictures()[1], before[1]);
+    const other = await group(await characterPage(dm, "Thorn"), "Image");
+    await other.getByRole("button", { name: /^(Add|Change) image$/ }).waitFor();
+    assert.equal(await other.getByText(/keeps? (its|their) own/).count(), 0);
+    await ops.send({ t: "character.update", characterId: run.spy, patch: { defaultImage: before[0] } });
+  });
+
   test("dm-characters-3. the switches say what players read, and a condition says no more than how long is left", async () => {
     const { page: dm } = seats.dm;
     const { page: pat } = seats.pat;
