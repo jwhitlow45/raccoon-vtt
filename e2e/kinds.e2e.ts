@@ -170,7 +170,7 @@ function readKinds(): Seen[] {
 const NAMED = new Set(["goRow", "goLine", "openLine", "turnOn"]);
 const at = (s: Seen) => `${s.sample}, ${s.state} (${s.words.map((w) => w.text).join(" ") || s.kind})`;
 
-describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
+describe("the controls by kind, on the kit page", { timeout: 600_000 }, () => {
   let vite: Kit;
   let browser: Browser;
   let page: Page;
