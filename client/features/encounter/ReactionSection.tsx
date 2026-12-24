@@ -1,5 +1,5 @@
 import type { RoomState } from "#shared/model.ts";
-import { Switch } from "../../components/Switch.tsx";
+import { TurnOn } from "../../components/kinds/index.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { ownsToken } from "../tokens/access.ts";
 import type { SelfRef } from "../tokens/durations.ts";
@@ -33,9 +33,9 @@ export function reactionFor(view: Pick<RoomState, "tokens" | "characters" | "enc
 }
 
 /**
- * Combat's Reaction section on the token panel and a character's page: the
- * tracker row's Reaction used switch alone, while the creature has a
- * Reaction in the fight that this viewer may mark. Ready keeps its one
+ * The Reaction on the token panel and a character's page: the tracker row's
+ * Reaction used switch alone, on one line with no title of its own, while
+ * the creature has a Reaction in the fight that this viewer may mark. Ready keeps its one
  * editor, Conditions' Readied (D-261024-40).
  */
 export function ReactionSection(props: { self: SelfRef; name: string }) {
@@ -46,10 +46,10 @@ export function ReactionSection(props: { self: SelfRef; name: string }) {
   const answer = tokens && characters ? reactionFor({ tokens, characters, encounter: encounter ?? null }, you, props.self) : null;
   if (!answer) return null;
   return (
-    <Section title="Reaction">
+    <Section>
       {/* Named for its creature, as the uses list is: a companion sharing its character's turn holds a Reaction of its own. */}
       <div role="group" aria-label={`${props.name}'s reaction`}>
-        <ReactionSwitch answer={answer} dm={you?.role === "dm"} />
+        <ReactionSwitch answer={answer} dm={you?.role === "dm"} brief />
       </div>
     </Section>
   );
@@ -57,37 +57,37 @@ export function ReactionSection(props: { self: SelfRef; name: string }) {
 
 /**
  * The Reaction used switch, in the tracker row's words wherever it stands:
- * a row's options, a companion's sub-row and the Combat section. The DM's
+ * a row's options, a companion's sub-row, a creature's panel and page. The DM's
  * and a companion's own are patches this device predicts. A player's row
- * waits for the server (design 7.4), busy until it answers.
+ * waits for the server (design 7.4), busy until it answers. `brief` keeps
+ * when it clears to the tooltip and the description, for the panel, where
+ * the line under it would push the stat block down.
  */
-export function ReactionSwitch(props: { answer: ReactionTarget; dm: boolean }) {
+export function ReactionSwitch(props: { answer: ReactionTarget; dm: boolean; brief?: boolean }) {
   const { answer } = props;
   const actions = useRoomActions();
   const send = useSend();
   const used = useRoomView((s) =>
     answer.kind === "companion" ? s.view?.tokens[answer.tokenId]?.companion?.reactionUsed === true : s.view?.encounter?.entries.find((e) => e.id === answer.entryId)?.reactionUsed === true,
   );
+  const says = (when: string) => (props.brief === true ? { hint: when } : { help: when });
   if (answer.kind === "companion") {
     return (
-      <Switch
-        label="Reaction used"
-        help="Its own, which clears when its character's turn starts"
-        checked={used}
-        onChange={(on) => actions.dispatch({ t: "token.update", tokenId: answer.tokenId, patch: { companionReaction: on } })}
-      />
+      <TurnOn on={used} {...says("Its own, which clears when its character's turn starts")} onChange={(on) => actions.dispatch({ t: "token.update", tokenId: answer.tokenId, patch: { companionReaction: on } })}>
+        Reaction used
+      </TurnOn>
     );
   }
   if (props.dm) {
-    return <Switch label="Reaction used" help="Clears at the start of its turn" checked={used} onChange={(reactionUsed) => actions.dispatch({ t: "encounter.update", entryId: answer.entryId, patch: { reactionUsed } })} />;
+    return (
+      <TurnOn on={used} {...says("Clears at the start of its turn")} onChange={(reactionUsed) => actions.dispatch({ t: "encounter.update", entryId: answer.entryId, patch: { reactionUsed } })}>
+        Reaction used
+      </TurnOn>
+    );
   }
   return (
-    <Switch
-      label="Reaction used"
-      help="Clears at the start of your turn"
-      checked={used}
-      busy={send.waiting}
-      onChange={(reactionUsed) => send.send({ t: "encounter.update", entryId: answer.entryId, patch: { reactionUsed } })}
-    />
+    <TurnOn on={used} {...says("Clears at the start of your turn")} busy={send.waiting} busyWords="Saving" onChange={(reactionUsed) => send.send({ t: "encounter.update", entryId: answer.entryId, patch: { reactionUsed } })}>
+      Reaction used
+    </TurnOn>
   );
 }
