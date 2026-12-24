@@ -261,10 +261,10 @@ export function PaneDockRow(props: { ref?: Ref<HTMLDivElement>; pane: RefObject<
  * name, whose tap shows the bar as "Show Thorn actions" does, with no
  * close of its own, so the header holds one close, the sheet's. Then the
  * alerts summary. The sheet's title shrinks first, down to a few letters,
- * then the button's name and the summary's text. Where that would cut the
- * names in a sheet that fills the screen, they take a row of their own
- * (SheetHeader.tsx actionsSqueezed). Each starts with a small
- * arrow up, since its tap brings a card back over the map. Each is marked as the
+ * then the button's name and the summary's text. Each starts with a small
+ * arrow up, since its tap brings a card back over the map. Where that would
+ * cut the names in a sheet that fills the screen, they take a row of their
+ * own (SheetHeader.tsx actionsSqueezed). Each is marked as the
  * dock's (`data-rvtt-dock-action`), for the checks that find the dock
  * wherever it stands.
  */
@@ -274,7 +274,7 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
   return (
     <>
       {bar ? (
-        <Button ref={props.showRef} size="sm" aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={headerButton} data-rvtt-dock-action="">
+        <Button ref={props.showRef} size="sm" aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={{ ...headerButton, gap: theme.space(1.5) }} data-rvtt-dock-action="">
           <Icon name="chevronUp" size="sm" />
           <span style={ellipsis}>{bar.text}</span>
         </Button>
