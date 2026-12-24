@@ -16,7 +16,7 @@ import { undoSetup } from "./helpers/undoScope.ts";
  * the real server serving the production build. Dana the DM is at a desk,
  * Pat is on a phone.
  * - cs-1: New character, then Create, shows four steps on a page nobody typed a class, a score or a roll into.
- * - cs-2: Classes: Fighter 3 saved, the step done, and focus on the next step.
+ * - cs-2: Classes: Fighter 3 saved, its lines following the level as it is typed, the step done, and focus on the next step.
  * - cs-3: the stat block, which Attacks waits for, with the level the classes gave and HP left alone.
  * - cs-4: Attacks: the editor opens on a weapon whose section is in view, and once it is saved the steps leave, with focus on the name.
  * - cs-10: an editor open as a tablet turns across 900 px: the first Back asks about what was typed, and the second closes the editor alone.
@@ -293,9 +293,17 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     const pick = sheet.getByRole("group", { name: "New class" }).getByRole("combobox", { name: "Class" });
     await focused(pick, "the first row's Class");
     await pick.selectOption("fighter");
-    const plus = sheet.getByRole("button", { name: "Fighter level plus 1" });
-    await plus.click();
-    await plus.click();
+    // The lines under the row follow the number, and Enter keeps it with the sheet open and focus on it.
+    const level = sheet.getByRole("textbox", { name: "Fighter level", exact: true });
+    await level.click();
+    await dm.keyboard.type("2");
+    await sheet.getByText("Hit Point Dice: 2 d10.", { exact: true }).waitFor();
+    await sheet.getByText(/^Level 2 in all\./).waitFor();
+    await dm.keyboard.press("Enter");
+    await focused(level, "the level after Enter");
+    assert.equal(await sheet.count(), 1, "Enter sent the sheet");
+    assert.equal(ilsa()?.classes, undefined);
+    await sheet.getByRole("button", { name: "Fighter level plus 1" }).click();
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await sheet.waitFor({ state: "detached" });
     await step(panel, "classes").getByText("Fighter 3", { exact: true }).waitFor();

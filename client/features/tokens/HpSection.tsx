@@ -17,6 +17,7 @@ import { critSent, nextRestMode, REST_FIELD_MIN, type EntryStatus } from "../../
 import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
+import { keyboardFocus } from "../../lib/inputModality.ts";
 import { hpDisplay, hpLabel, hpText, type HpView } from "../../lib/tokenView.ts";
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
@@ -187,6 +188,12 @@ export function HpEntry(props: {
       props.brief?.onUsed();
     };
     const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at });
+    if (next.applied) {
+      // Apply turns off with the field empty again, and a focused button that turns off drops the focus to the page. The field is where the next amount goes, as after Enter in it. A press that sent nothing leaves it on Apply.
+      const form = formRef.current;
+      const on = form?.ownerDocument.activeElement;
+      if (on?.matches('[type="submit"]') && form?.contains(on) && keyboardFocus(on)) field.current?.focus();
+    }
     setEntry(next.state);
     if (next.applied) props.onApplied?.();
   };
@@ -721,6 +728,7 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
               min={0}
               max={MAX_HP_AMOUNT}
               onCommit={(n) => n !== null && actions.dispatch({ t: "actor.hp", target, change: { kind: "temp", amount: n } })}
+              enterStays
             />
           </LabeledNumber>
         </div>

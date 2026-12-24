@@ -824,6 +824,42 @@ const damage = (seq: number, by: string, total: number, label: string): LogEntry
     data: { type: "dice", by, to: "all", rolls: [{ formula: "2d6", faces: [total - 4], total: total - 4, label, type: "fire" }, { formula: "1d4", faces: [4], total: 4, label, type: "cold" }] },
   }) as LogEntry;
 
+describe("where focus is after Apply", () => {
+  const typed = async (text: string) => {
+    const p = await panel({ token: "t1" });
+    p.field("HP change")!.focus();
+    await type(text);
+    return p;
+  };
+
+  test("by keys it goes to the empty field, where a second Enter has nothing to send", async () => {
+    const p = await typed("9");
+    await press("Tab");
+    assertFocus(p.button("Apply"));
+    await p.apply();
+    assert.equal(p.sent.length, 1);
+    assertFocus(p.field("HP change")!);
+    assert.equal(p.field("HP change")!.value, "");
+    assert.equal(p.button("Apply")!.disabled, true);
+  });
+
+  test("an amount it refuses leaves it on Apply", async () => {
+    const p = await typed("abc");
+    await press("Tab");
+    await p.apply();
+    assert.deepEqual(p.sent, []);
+    assertFocus(p.button("Apply"));
+  });
+
+  test("a click or a tap opens no field, and so no on-screen keyboard", async () => {
+    const p = await typed("9");
+    await pointer(p.button("Apply")!);
+    await p.apply();
+    assert.equal(p.sent.length, 1);
+    assert.ok(page.activeElement !== p.field("HP change"));
+  });
+});
+
 describe("HP in the band is the same HP", () => {
   test("what is typed in it goes out once, and the band and Combat's fields read the answer", async () => {
     const p = await panel({ token: "t1" });

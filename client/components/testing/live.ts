@@ -44,6 +44,9 @@ export class LiveNode {
   get page(): LivePage {
     return this.#held.page;
   }
+  get ownerDocument(): LivePage {
+    return this.page;
+  }
   get isConnected(): boolean {
     for (let node: LiveNode | null = this; node; node = node.parent) if (node === this.page.body) return true;
     return false;
@@ -71,6 +74,12 @@ export class LiveNode {
     for (let node: LiveNode | null = this; node; node = node.parent) if (attribute === undefined ? node.type === selector : node.props[attribute] !== undefined) return node;
     return null;
   }
+  /** An attribute with its value, such as '[type="submit"]', or ":focus-visible", which any focus is here. */
+  matches(selector: string): boolean {
+    if (selector === ":focus-visible") return this.page.activeElement === this;
+    const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector) ?? [];
+    return name !== undefined && this.props[name] === value;
+  }
   querySelector(): null {
     return null;
   }
@@ -86,6 +95,8 @@ export class LiveNode {
 
 export class LivePage {
   readonly body: LiveNode;
+  /** Carries no mark of a pointer (lib/inputModality.ts), so focus here counts as the keyboard's. */
+  readonly documentElement = { getAttribute: (): null => null };
   activeElement: LiveNode | null = null;
   constructor() {
     this.body = new LiveNode(this, "body", {});

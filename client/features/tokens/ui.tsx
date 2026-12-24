@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "../../components/Button.tsx";
 import type { IconName } from "../../components/Icon.tsx";
 import { buttonLook } from "../../components/looks.ts";
@@ -6,7 +7,9 @@ import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as Fi
 import { useHeld } from "../../components/Held.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
 import { isComposing } from "../../lib/composing.ts";
+import { hasKeyboard, isCoarsePointer } from "../../lib/device.ts";
 import { useEscapeDiscard } from "../../lib/escape.ts";
+import { handFocusNow } from "../../lib/handFocus.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { passWords } from "../../lib/pointerWords.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
@@ -269,6 +272,12 @@ type NumberFieldProps = {
   onPending?(value: number | null | undefined): void;
   /** True from the first keystroke until the field is left, for a caller that must not take the field away meanwhile. */
   onTyping?(typing: boolean): void;
+  /**
+   * Enter saves the number and leaves focus in the field, where it falls to
+   * the page otherwise. Where touch is all there is, Enter lets go as ever,
+   * since that is what closes the on-screen keyboard.
+   */
+  enterStays?: boolean;
   /** Escape dropped what the field held, told within the key itself: a sheet over the whole screen closes on that key, before anything is drawn again. */
   onDiscard?(): void;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
@@ -289,6 +298,15 @@ export function numberCommit(draft: string, field: Pick<NumberFieldProps, "value
   if (!Number.isFinite(n)) return { shows: text };
   const clamped = Math.min(field.max, Math.max(field.min, Math.round(n)));
   return clamped === field.value ? { shows: String(clamped) } : { shows: String(clamped), sends: clamped };
+}
+
+/** Lets go of a number field as Enter does, and has it take focus back unless what the number brought up took it. */
+function leaveAndReturn(box: HTMLInputElement, label: string): void {
+  const section = box.closest("section");
+  // Drawn at once, so a question the number asks has its focus by now, and the number is selected as it was saved, clamped.
+  flushSync(() => box.blur());
+  if (!box.isConnected) handFocusNow(section, box, [`input[aria-label="${label}"]`]);
+  else if (document.activeElement === document.body) box.focus();
 }
 
 /**
@@ -369,7 +387,13 @@ export function DraftNumber(props: NumberFieldProps & { align: "right" | "center
       onKeyDown={(e) => {
         const composing = isComposing(e.nativeEvent);
         byKey.current = !composing && (e.key === "Enter" || e.key === "Tab");
-        if (e.key === "Enter" && !composing) e.currentTarget.blur();
+        if (e.key === "Enter" && !composing) {
+          if (props.enterStays && (!isCoarsePointer() || hasKeyboard())) {
+            // The key would go on to send the form the field stands in, which it never reached with the field left.
+            e.preventDefault();
+            leaveAndReturn(e.currentTarget, props.label);
+          } else e.currentTarget.blur();
+        }
         if (focus.onKeyDown(e)) props.onDiscard?.();
       }}
       onKeyUp={() => {
@@ -483,6 +507,8 @@ export function Stepper(props: {
   disabled?: boolean;
   /** What is typed and not yet committed, as NumberField tells it. */
   onPending?(value: number | null | undefined): void;
+  /** As NumberField's. */
+  enterStays?: boolean;
 }) {
   const set = (n: number) => {
     const next = Math.min(props.max, Math.max(props.min, n));
@@ -501,6 +527,7 @@ export function Stepper(props: {
         disabled={props.disabled}
         onCommit={(n) => n !== null && set(n)}
         onPending={props.onPending}
+        enterStays={props.enterStays}
         width={76}
         align="center"
       />

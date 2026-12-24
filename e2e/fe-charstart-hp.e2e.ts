@@ -16,7 +16,7 @@ import { undoSetup } from "./helpers/undoScope.ts";
  * the production build. Dana the DM is at a desk, Pat is on a phone.
  * - ch-1: 10 of 10 raised to 24: Enter goes to the words, Fill gives 24 of 24, and the next digit replaces the number.
  * - ch-2: 7 of 10: Keep, Cancel, Escape in the row, and Escape in the field.
- * - ch-3: a creature with no HP yet: Fill and Cancel, and focus in the field drawn next.
+ * - ch-3: a creature with no HP yet: Fill and Cancel, and focus in the field drawn next. A lower maximum, Temporary HP and Apply by keys leave focus in their field.
  * - ch-4: another number typed while the row shows, and Cancel from a field entered again.
  * - ch-5: changes from elsewhere: down with focus on Fill and with focus on the map's controls, and 12 then 30.
  * - ch-6: a commit by a tap elsewhere: said once in the room's voice, with the row's look at 390 and 320 px.
@@ -316,7 +316,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await focused(field, "Max HP after Keep");
   });
 
-  test("ch-3. a creature with no HP yet: Fill and Cancel only, and focus goes to the field the section draws next", async () => {
+  test("ch-3. a creature with no HP yet: Fill and Cancel only, and focus goes to the field the section draws next, and stays in the fields after a lower number and Apply", async () => {
     const panel = await tokenPanel(dm, run.goblin, "Goblin");
     await panel.getByText("No HP yet.", { exact: true }).waitFor();
     await maxOf(panel).click();
@@ -333,6 +333,34 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     assert.equal(await maxOf(panel).inputValue(), "3");
     await dm.keyboard.press("Escape");
     await tokenAt(run.goblin.id, 24, 24, "the goblin");
+
+    // A lower one asks nothing, and Enter leaves focus where it is, as it does beside it and as Apply by keys gives it back to its field.
+    await maxOf(panel).click();
+    await dm.keyboard.type("20");
+    await dm.keyboard.press("Enter");
+    await tokenAt(run.goblin.id, 20, 20, "the goblin, lowered");
+    await focused(maxOf(panel), "Max HP after a lower number");
+    assert.equal(await marked(maxOf(panel)), "[20]");
+    const temporary = panel.getByRole("textbox", { name: "Temporary HP", exact: true });
+    await dm.keyboard.press("Tab");
+    await focused(temporary, "Temporary HP after Tab");
+    await dm.keyboard.type("5");
+    await dm.keyboard.press("Enter");
+    await waitFor("5 Temporary HP", async () => ((await marked(temporary)) === "[5]" ? true : null));
+    await focused(temporary, "Temporary HP");
+    await dm.keyboard.type("0");
+    await dm.keyboard.press("Enter");
+    const change = panel.getByRole("textbox", { name: "HP change", exact: true });
+    await change.click();
+    await dm.keyboard.type("3");
+    await dm.keyboard.press("Tab");
+    await focused(panel.getByRole("button", { name: "Apply", exact: true }), "Apply after Tab");
+    await dm.keyboard.press("Enter");
+    await tokenAt(run.goblin.id, 17, 20, "the goblin, hit");
+    await focused(change, "HP change after Apply by keys");
+    await dm.keyboard.press("Enter");
+    await dm.keyboard.press("Escape");
+    await tokenAt(run.goblin.id, 17, 20, "the goblin after an empty Enter");
   });
 
   test("ch-4. a number typed while the row shows is the one that counts, and Cancel works from a field entered again", async () => {

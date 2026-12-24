@@ -219,7 +219,7 @@ function ClassRowFields(props: { row: ClassRow; level: number; rows: readonly Cl
         ))}
       </Select>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space(2) }}>
-        <Stepper label={`${name} level`} value={row.level} step={1} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} onPending={props.onPendingLevel} />
+        <Stepper label={`${name} level`} value={row.level} step={1} min={1} max={MAX_LEVEL} onChange={(level) => props.onChange({ level })} onPending={props.onPendingLevel} enterStays />
         <SmallButton icon="delete" label={row.id === null ? "Remove new class" : `Remove ${name}`} onClick={props.onRemove} />
       </div>
       {row.id === "other" ? (
