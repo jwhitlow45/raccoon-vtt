@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type BrowserContextOptions
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, TURN_BOX, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { pressKeyFast } from "./helpers/pace.ts";
@@ -510,8 +511,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
       await openSideTab(desk, "Characters");
       const panel = desk.getByRole("tabpanel", { name: "Characters" });
       await panel.getByRole("button", { name: /^Nan/ }).first().click();
-      const fold = panel.getByRole("button", { name: "Players", exact: true });
-      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+      await openGroup(panel, "Players");
       const row = (name: string) => panel.getByRole("checkbox", { name, exact: true }).locator("xpath=ancestor::label[1]");
       await row("Ana").scrollIntoViewIfNeeded();
       const under = await clickTwice(desk, row("Ana"));

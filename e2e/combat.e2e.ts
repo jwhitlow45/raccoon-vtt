@@ -2152,7 +2152,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           ["Ready", row.getByRole("textbox", { name: "Trigger for the Ready action" })],
           ["Row hidden from players", row.getByRole("switch", { name: /^Row hidden from players/ })],
           // The boss has no stat block, so its row offers no In lair (GP2-1). usesSurfaces.test.ts places In lair among the options.
-          ["Initiative roll reminder", row.getByRole("group", { name: "Initiative roll reminder" })],
+          ["Initiative roll reminder", row.getByRole("radiogroup", { name: "Initiative roll reminder" })],
           ["Remove", row.getByRole("button", { name: "Remove from the fight" })],
         ]);
         assert.equal(await row.getByRole("switch", { name: /^In lair/ }).count(), 0, `${at}: In lair on a creature with no stat block`);
@@ -2275,7 +2275,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.deepEqual(off, [], "out of line by more than 1 px");
   });
 
-  test("fu33-b. a legendary row in its lair, Lair its only tag beside LA 10/10 and LR 9/10, in line within 1 px at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%: at 390 x 844 LA with LR is alone under AC, HP and Lair by need, since Lair with them runs wider than the line, and Lair never stands alone where they fit beside it; and the check still flags a last part that could share its line (FU32-LAIR-ALONE)", async () => {
+  test("fu33-b. a legendary row in its lair, Lair its only tag beside LA 10/10 and LR 9/10, in line within 1 px at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%: Lair, LA and LR wrap as one part, so Lair never stands alone where they fit beside it; and the check still flags a last part that could share its line (FU32-LAIR-ALONE)", async () => {
     const boss = { id: uuidv7(), entryId: namedId("fu33-boss") };
     const order = dmSocket.state?.meta.settings.playersSeeOrder ?? "all";
     // Players see the whole order, so the row is no secret and Lair is its only tag, as live play saw it.
@@ -2305,16 +2305,16 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           const leaves = [...desc.querySelectorAll("span")].filter((el) => el.children.length === 0 && el.getBoundingClientRect().width > 1);
           const tag = (text: string) => leaves.find((el) => el.textContent === text)!;
           const box = tag("Lair").getBoundingClientRect();
-          const pair = tag("LA 10/10").closest("[data-line-part]")!.getBoundingClientRect();
+          const others = [tag("LA 10/10"), tag("LR 9/10")].map((el) => el.getBoundingClientRect().width);
           const beside = leaves.filter((el) => {
             const b = el.getBoundingClientRect();
             const middle = (b.top + b.bottom) / 2;
             return el !== tag("Lair") && middle > box.top && middle < box.bottom;
           });
-          const gap = parseFloat(doc.defaultView!.getComputedStyle(desc).columnGap) || 0;
-          return { alone: beside.length === 0, fits: box.width + gap + pair.width <= desc.getBoundingClientRect().width + 0.5 };
+          const gap = parseFloat(doc.defaultView!.getComputedStyle(tag("Lair").closest("[data-line-part]")!).columnGap) || 0;
+          return { alone: beside.length === 0, fits: others.some((width) => box.width + gap + width <= desc.getBoundingClientRect().width + 0.5) };
         });
-        if (lair.alone && lair.fits) off.push(`${at}: Lair alone on its line, though LA and LR fit beside it`);
+        if (lair.alone && lair.fits) off.push(`${at}: Lair alone on its line, though LA or LR fits beside it`);
         await shots.take(dm, `fu33-lair-row-${view.width}-${Math.round(view.scale * 100)}`);
       }
       // Three drawn rows of three parts, 158 px across as the row's line is at 390 x 844: the last part alone where the part before it fits beside it, alone by need, and alone where the part before it grows to fill its line, though at its content's 38 px it fits beside the last (review FU33-O3).
@@ -2965,7 +2965,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       // A start can change the turn, so it shows once the server takes it, and the button that waits is the pressed one in New fight.
       const fresh = page.locator("section").filter({ has: page.locator('[data-search="tracker.new-fight"]') }).last();
       const waiting = fresh.locator('button[aria-busy="true"]');
-      await waiting.locator(".rvtt-spin").waitFor();
+      await waiting.locator(".rvtt-spin").filter({ visible: true }).waitFor();
       assert.equal(await waiting.count(), 1, "a button other than the pressed one waits");
       assert.match(await waiting.innerText(), /^Everyone here \(\d+\)$/, "the pressed button keeps its words");
       await shots.take(page, "qe-5-rolling");
@@ -3064,6 +3064,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("no fight", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
     await openSideTab(page, "Initiative");
     const roll = page.getByRole("switch", { name: /^Roll monsters' Initiative/ });
+    await pressSettled();
     await roll.click();
     await waitFor("the switch off", async () => ((await roll.getAttribute("aria-checked")) === "false" ? true : null));
     try {
@@ -3098,6 +3099,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       // The switch sits under New fight, which shows again once the fight is over.
       await ops.send({ t: "encounter.end" }).catch(() => {});
       await waitFor("no fight", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
+      await roll.waitFor();
+      await pressSettled();
       if ((await roll.getAttribute("aria-checked")) === "false") await roll.click();
       await waitFor("the switch on", async () => ((await roll.getAttribute("aria-checked")) === "true" ? true : null));
     }
@@ -3110,6 +3113,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("no fight", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
       await openSideTab(page, "Initiative");
       const roll = page.getByRole("switch", { name: /^Roll monsters' Initiative/ });
+      await pressSettled();
       await roll.click();
       await waitFor("the switch off", async () => ((await roll.getAttribute("aria-checked")) === "false" ? true : null));
       assert.equal(await page.evaluate((key) => localStorage.getItem(key), `rvtt.autoInitiativeStart.${run.roomId}`), "off");
@@ -3120,6 +3124,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       assert.equal(sentOps(wire, "dice.roll"), rolls, "the start rolled with the switch off");
       assert.ok(fightRows()!.monsters.every((v) => v === null), "a monster got a value with the switch off");
       await ops.send({ t: "encounter.end" });
+      await roll.waitFor();
+      await pressSettled();
       await roll.click();
       await waitFor("the switch on", async () => ((await roll.getAttribute("aria-checked")) === "true" ? true : null));
       assert.deepEqual(qe.console.errors, [], "the routed DM computer logged errors");
@@ -3506,7 +3512,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     };
     try {
       await setUp(dm, dmCdp, { ...DESK, scale: 1 });
-      await death.getByText("Waiting for Regeneration", { exact: true }).waitFor();
+      // Once for the eye. Roll says it again to a screen reader alone.
+      await death.getByText("Waiting for Regeneration", { exact: true }).filter({ visible: true }).waitFor();
       await turn.waitFor();
 
       // fe-52 regen, and Dismiss by keyboard hands focus to the next card.
@@ -3670,6 +3677,7 @@ describe("raccoon-vtt: one Initiative row a creature", { timeout: 300_000 }, () 
     assert.equal(socket.state?.tokens[rows.sb], undefined, "the copy of the road lacks Shade B, whose row it holds");
     await openSideTab(page, "Initiative");
     const offered = async (label: string) => {
+      await trackerFold(page, "Add creatures");
       await waitFor(`${label}: Everyone here (1)`, async () => ((await everyone().count()) > 0 && (await everyone().innerText()).includes("(1)") ? true : null));
     };
     await offered("on the road");
