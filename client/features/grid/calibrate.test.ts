@@ -16,6 +16,7 @@ import {
   nudgeBox,
   standingBox,
   steppedBox,
+  stoppedAtEdge,
   boxSides,
   boxAt,
   resizeBox,
@@ -301,7 +302,7 @@ describe("a box placed by a calibration stands for it", () => {
  */
 describe("a run of nudges from a saved grid", () => {
   const SHAPES = [SQUARES, gridOfShape("hexRows"), gridOfShape("hexColumns")];
-  const near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
+  const near = (a: number, b: number, tol = 1e-4) => Math.abs(a - b) < tol;
 
   function run(seed: number) {
     let n = seed;
@@ -309,166 +310,89 @@ describe("a run of nudges from a saved grid", () => {
     const int = (lo: number, hi: number) => lo + Math.floor(random() * (hi - lo + 1));
     const g = SHAPES[seed % 3]!;
     const cellPx = int(20, 200);
-    // Within 3 px of either end of a cell, on either side of it.
-    // Thirds, as a file's calibration can hold more digits than the box writes.
-    const end = () => (random() < 0.5 ? 0 : cellPx) + int(-900, 900) / 300;
-    // A hex grid never starts before the image (`HEX_ORIGIN`).
-    const at = () => (isHex(g) ? Math.abs(end()) : end());
-    const saved = { cellPx, originPx: { x: at(), y: at() } };
-    let box = standingBox(saved, boxAt(saved, g, { x: int(0, 30), y: int(0, 30) }));
-    const step = (dx: number, dy: number, dsize: number) => {
-      box = steppedBox(calibrationFromBox(box, g), box, dx, dy, dsize, g);
-    };
-    return { g, saved, random, int, step, box: () => box, cal: () => calibrationFromBox(box, g) };
+    // Within 3 px of either end of a cell, never before the image, in thirds, as a file can hold more digits than the box writes.
+    const end = () => Math.abs((random() < 0.5 ? 0 : cellPx) + int(-900, 900) / 300);
+    const saved = { cellPx, originPx: { x: end(), y: end() } };
+    const box = standingBox(saved, boxAt(saved, g, { x: int(0, 30), y: int(0, 30) }));
+    return { g, saved, int, box };
   }
 
-  /** The cell of a point of the art, and how far into it, in cells. */
-  const world = (cal: Calibration, p: { x: number; y: number }) => canonicalToWorld(cal, p);
+  const MOVES = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
-  test("moves, and size steps that cancel, leave every place its cell but for the steps moved", () => {
-    for (let seed = 1; seed <= 3000; seed++) {
+  test("a move adds its step and leaves the other axis as it was, and an ordinary map stops at the edge", () => {
+    for (let seed = 1; seed <= 1500; seed++) {
       const t = run(seed);
-      // Where a hex grid stops at the image's edge is tested below.
-      if (isHex(t.g) && Math.min(t.saved.originPx.x, t.saved.originPx.y) < 25) continue;
-      const total = { x: 0, y: 0 };
-      let sizes = 0;
-      const length = t.int(1, 12);
-      for (let i = 0; i < length; i++) {
-        const kind = t.int(0, 5);
-        if (kind >= 4) {
-          const ds = kind === 4 ? 1 : -1;
-          sizes += ds;
-          t.step(0, 0, ds);
-        } else {
-          const [dx, dy] = [[-1, 0], [1, 0], [0, -1], [0, 1]][kind] as [number, number];
-          total.x += dx;
-          total.y += dy;
-          t.step(dx, dy, 0);
+      const edge = (["stop", "reduce", "free"] as const)[t.int(0, 2)]!;
+      let box = t.box;
+      for (let i = t.int(1, 12); i > 0; i--) {
+        const was = calibrationFromBox(box, t.g);
+        const [dx, dy] = MOVES[t.int(0, 3)]!;
+        const far = t.int(0, 4) === 0 ? t.saved.cellPx : 1;
+        box = steppedBox(was, box, dx * far, dy * far, 0, t.g, edge);
+        const cal = calibrationFromBox(box, t.g);
+        const at = `seed ${seed} ${edge}: ${JSON.stringify(cal)} from ${JSON.stringify(was)} by ${dx * far},${dy * far}`;
+        const stops = edge !== "free" || isHex(t.g);
+        for (const [axis, d] of [["x", dx * far], ["y", dy * far]] as const) {
+          const want = stops ? Math.max(0, was.originPx[axis] + d) : was.originPx[axis] + d;
+          if (d === 0) assert.equal(cal.originPx[axis], was.originPx[axis], at);
+          else assert.ok(near(cal.originPx[axis], want), at);
         }
-      }
-      const resized = sizes !== 0;
-      for (; sizes !== 0; sizes -= Math.sign(sizes)) t.step(0, 0, -Math.sign(sizes));
-      const cal = t.cal();
-      const at = `seed ${seed}${resized ? ", resized" : ""}`;
-      assert.ok(near(cal.cellPx, t.saved.cellPx), at);
-      assert.ok(near(cal.originPx.x, t.saved.originPx.x + total.x), `${at} x ${cal.originPx.x} from ${t.saved.originPx.x} by ${total.x}`);
-      assert.ok(near(cal.originPx.y, t.saved.originPx.y + total.y), `${at} y`);
-      for (const p of [{ x: 0.5, y: 0.5 }, { x: t.int(0, 2000), y: t.int(0, 2000) }]) {
-        const before = world(t.saved, p);
-        const after = world(cal, p);
-        assert.ok(near(after.x, before.x - total.x / t.saved.cellPx) && near(after.y, before.y - total.y / t.saved.cellPx), at);
+        assert.equal(cal.cellPx, was.cellPx, at);
+        if (stops) assert.ok(!cameWithGrid({ map: cal as never }), at);
+        const past = [was.originPx.x + dx * far, was.originPx.y + dy * far];
+        // Right on the hundredth is rounding either way.
+        if (past.every((v) => Math.abs(v + 0.01) > 1e-6)) assert.equal(stoppedAtEdge(box), stops && past.some((v) => v < -0.01), at);
       }
     }
   });
 
-  test("an axis no nudge moved keeps its number exactly", () => {
-    for (let seed = 1; seed <= 600; seed++) {
+  test("a size step never moves the box's middle against the lines, except where it stops at the edge", () => {
+    let stopped = 0;
+    for (let seed = 1; seed <= 1800; seed++) {
       const t = run(seed);
-      const across = seed % 2 === 0;
-      for (let i = t.int(1, 6); i > 0; i--) t.step(across ? (t.random() < 0.5 ? -1 : 1) : 0, across ? 0 : t.random() < 0.5 ? -1 : 1, 0);
-      const kept = across ? "y" : "x";
-      assert.equal(t.cal().originPx[kept], t.saved.originPx[kept], `seed ${seed}`);
-      assert.equal(t.cal().cellPx, t.saved.cellPx);
-    }
-  });
-
-  test("a size step draws the grid grown about the box's middle, from the origin nearest where the moves before it left it", () => {
-    for (let seed = 1; seed <= 1200; seed++) {
-      const t = run(seed);
-      // Moves of up to some cells, which the run counts from afterwards.
-      const move = { x: t.int(-3, 3) * t.saved.cellPx, y: t.int(-3, 3) * t.saved.cellPx };
-      t.step(move.x, move.y, 0);
-      const from = { x: t.saved.originPx.x + move.x, y: t.saved.originPx.y + move.y };
-      if (isHex(t.g)) Object.assign(from, { x: Math.max(0, from.x), y: Math.max(0, from.y) });
-      // Large steps, so the grown grid lies whole cells from where the run counts from.
-      for (let i = t.int(1, 4); i > 0; i--) {
-        const was = t.cal();
-        const box = t.box();
+      const edge = seed % 2 ? "stop" : "reduce";
+      const ds = t.int(0, 1) ? 1 : -1;
+      let box = t.box;
+      for (let i = t.int(1, 40); i > 0; i--) {
+        const was = calibrationFromBox(box, t.g);
         const { w, h } = boxSides(box, t.g);
         const mid = { x: box.x + w / 2, y: box.y + h / 2 };
-        t.step(0, 0, t.int(-box.size / 3, box.size));
-        const cal = t.cal();
-        // Stopped at the image's edge, which is tested below.
-        if (isHex(t.g) && (cal.originPx.x === 0 || cal.originPx.y === 0)) break;
-        const k = cal.cellPx / was.cellPx;
-        const grown = { x: mid.x - (mid.x - was.originPx.x) * k, y: mid.y - (mid.y - was.originPx.y) * k };
-        const d = { x: cal.originPx.x - grown.x, y: cal.originPx.y - grown.y };
-        const whole = (v: number) => Math.abs(v - Math.round(v)) < 1e-4;
-        const at = `seed ${seed}: ${JSON.stringify(cal)} from ${JSON.stringify(from)}`;
-        // The same lines: whole cells apart, or on hexes whole rows, each half a hex along, then whole hexes.
-        if (!isHex(t.g)) assert.ok(whole(d.x / cal.cellPx) && whole(d.y / cal.cellPx), at);
-        else {
-          const [along, across] = t.g.orient === "rows" ? [d.x, d.y] : [d.y, d.x];
-          const down = across / (HEX_S * cal.cellPx);
-          assert.ok(whole(down) && whole(along / cal.cellPx - down / 2), at);
-        }
-        const reach = cal.cellPx * 0.6;
-        assert.ok(Math.abs(cal.originPx.x - from.x) <= reach && Math.abs(cal.originPx.y - from.y) <= reach, at);
-      }
-    }
-  });
-
-  test("on hexes the grid never starts before the image, and stops at the edge without taking another cell's number", () => {
-    for (let seed = 1; seed <= 1200; seed++) {
-      const t = run(seed);
-      if (!isHex(t.g)) continue;
-      const want = { ...t.saved.originPx };
-      for (let i = t.int(1, 12); i > 0; i--) {
-        const [dx, dy] = [[-1, 0], [1, 0], [0, -1], [0, 1]][t.int(0, 3)] as [number, number];
-        t.step(dx * t.int(1, 3), dy * t.int(1, 3), 0);
-        const at = t.cal().originPx;
-        assert.ok(at.x >= 0 && at.y >= 0, `seed ${seed}: ${JSON.stringify(at)}`);
-        // A move never goes the other way, and never a whole cell along.
-        assert.ok((dx === 0 ? at.x === want.x : (at.x - want.x) * dx >= 0 && Math.abs(at.x - want.x) <= 3.0001), `seed ${seed} x`);
-        assert.ok((dy === 0 ? at.y === want.y : (at.y - want.y) * dy >= 0 && Math.abs(at.y - want.y) <= 3.0001), `seed ${seed} y`);
-        Object.assign(want, at);
-      }
-      for (let i = 0; i < 5; i++) {
-        t.step(0, 0, t.int(-1, 1) * 30);
-        assert.ok(t.cal().originPx.x >= 0 && t.cal().originPx.y >= 0, `seed ${seed} sized`);
-      }
-    }
-  });
-
-  test("the box stays on the lines where a hex grid stops", () => {
-    for (const g of [gridOfShape("hexRows"), gridOfShape("hexColumns")]) {
-      const saved = { cellPx: 100, originPx: { x: 0, y: 0 } };
-      const box = standingBox(saved, boxAt(saved, g, { x: 4, y: 3 }));
-      for (const [dx, dy] of [[-1, 0], [0, -1]] as const) {
-        const held = steppedBox(saved, box, dx, dy, 0, g);
-        assert.deepEqual([held.x, held.y, calibrationFromBox(held, g)], [box.x, box.y, saved]);
-      }
-    }
-  });
-
-  test("no run of nudges makes a map that did not come with its grid read as a file's", () => {
-    for (let seed = 1; seed <= 3000; seed++) {
-      const t = run(seed);
-      const edge = seed % 2 ? "stop" : "wrap";
-      // A saved ordinary map starts at or after the image's corner.
-      const saved = { cellPx: t.saved.cellPx, originPx: { x: Math.abs(t.saved.originPx.x), y: Math.abs(t.saved.originPx.y) } };
-      let box = standingBox(saved, boxAt(saved, t.g, { x: t.int(0, 30), y: t.int(0, 30) }));
-      const moved = { x: 0, y: 0 };
-      let sized = false;
-      for (let i = t.int(1, 60); i > 0; i--) {
-        const [dx, dy, ds] = [[-1, 0, 0], [0, -1, 0], [-1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]][t.int(0, 6)] as [number, number, number];
-        const far = ds === 0 && t.int(0, 9) === 0 ? t.saved.cellPx * t.int(1, 3) : 1;
-        box = steppedBox(calibrationFromBox(box, t.g), box, dx * far, dy * far, ds, t.g, edge);
+        box = steppedBox(was, box, 0, 0, ds, t.g, edge);
         const cal = calibrationFromBox(box, t.g);
-        assert.ok(!cameWithGrid({ map: cal as never }), `seed ${seed} ${edge}: ${JSON.stringify(cal)}`);
-        sized ||= ds !== 0;
-        moved.x += dx * far;
-        moved.y += dy * far;
-      }
-      // Wrapped on squares with no size step, the lines are where the moves put them.
-      if (edge === "wrap" && !isHex(t.g) && !sized) {
-        const at = calibrationFromBox(box, t.g).originPx;
-        for (const axis of ["x", "y"] as const) {
-          const off = (at[axis] - saved.originPx[axis] - moved[axis]) / saved.cellPx;
-          assert.ok(Math.abs(off - Math.round(off)) < 1e-4, `seed ${seed} ${axis} ${off}`);
+        const at = `seed ${seed} ${edge} ${ds}: ${JSON.stringify(cal)} from ${JSON.stringify(was)}`;
+        assert.ok(cal.originPx.x >= 0 && cal.originPx.y >= 0, at);
+        if (stoppedAtEdge(box)) {
+          assert.equal(edge, "stop", at);
+          assert.ok(cal.originPx.x === 0 || cal.originPx.y === 0, at);
+          stopped++;
+          continue;
+        }
+        const before = canonicalToWorld(was, mid);
+        const after = canonicalToWorld(cal, mid);
+        const d = { x: after.x - before.x, y: after.y - before.y };
+        if (edge === "stop") assert.ok(near(d.x, 0, 0.02) && near(d.y, 0, 0.02), at);
+        else {
+          // The same spot among the lines: whole cells away, or on hexes whole rows, each half a hex along, then whole hexes.
+          const whole = (v: number) => near(v, Math.round(v), 0.02);
+          if (!isHex(t.g)) assert.ok(whole(d.x) && whole(d.y), at);
+          else {
+            const [along, across] = t.g.orient === "rows" ? [d.x, d.y] : [d.y, d.x];
+            const down = across / HEX_S;
+            assert.ok(whole(down) && whole(along - Math.round(down) / 2), at);
+          }
+          assert.ok(cal.originPx.x < cal.cellPx && cal.originPx.y < cal.cellPx, at);
         }
       }
     }
+    assert.ok(stopped > 0, "no run reached the edge");
+  });
+
+  test("on a map that came with its grid a size step keeps the cells, before the image too", () => {
+    const saved = { cellPx: 70, originPx: { x: 0, y: 0 } };
+    const box = standingBox(saved, boxAt(saved, SQUARES, { x: 15, y: 10 }));
+    const cal = calibrationFromBox(steppedBox(saved, box, 0, 0, 3));
+    assert.equal(cal.cellPx, 71);
+    assert.ok(cal.originPx.x < -15 && cal.originPx.y < -10, JSON.stringify(cal));
   });
 
   test("the reviewed case: a nudge down leaves an origin 2 px under a whole cell across", () => {
@@ -476,6 +400,29 @@ describe("a run of nudges from a saved grid", () => {
     const box = standingBox(saved, boxAt(saved, SQUARES, { x: 4, y: 4 }));
     assert.deepEqual(calibrationFromBox(steppedBox(saved, box, 0, 1, 0)).originPx, { x: 98, y: 1 });
     assert.deepEqual(calibrationFromBox(steppedBox(saved, box, 2, 0, 0)).originPx, { x: 100, y: 0 });
-    assert.deepEqual(calibrationFromBox(steppedBox({ cellPx: 100, originPx: { x: 0, y: 0 } }, box, -1, 0, 0)).originPx, { x: -1, y: 0 });
+  });
+
+  test("a box dragged a few pixels off steps with its corner on the lines it shows", () => {
+    const box = { x: 264, y: 258, size: 261 };
+    const moved = steppedBox(calibrationFromBox(box), box, 1, 0, 0);
+    assert.deepEqual([moved, calibrationFromBox(moved)], [{ x: 262, y: 261, size: 261 }, { cellPx: 87, originPx: { x: 1, y: 0 } }]);
+  });
+
+  test("past where a move stops, a dragged box starts the grid", () => {
+    const dragged = { x: 331, y: 261, size: 261 };
+    assert.deepEqual(calibrationFromBox(dragged).originPx, { x: 70, y: 0 });
+    assert.deepEqual(calibrationFromBox(steppedBox(calibrationFromBox(dragged), dragged, -1, 0, 0, SQUARES, "stop")).originPx, { x: 69, y: 0 });
+  });
+
+  test("the box stays on the lines where a grid stops", () => {
+    for (const g of SHAPES) {
+      const saved = { cellPx: 100, originPx: { x: 0, y: 0 } };
+      const box = standingBox(saved, boxAt(saved, g, { x: 4, y: 3 }));
+      for (const [dx, dy] of [[-1, 0], [0, -1]] as const) {
+        const held = steppedBox(saved, box, dx, dy, 0, g, "stop");
+        assert.ok(near(held.x, box.x) && near(held.y, box.y) && stoppedAtEdge(held), `${held.x},${held.y}`);
+        assert.deepEqual(calibrationFromBox(held, g), saved);
+      }
+    }
   });
 });

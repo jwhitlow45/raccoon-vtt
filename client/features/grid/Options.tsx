@@ -1,6 +1,7 @@
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
-import type { Scene } from "#shared/model.ts";
+import type { RoomState, Scene } from "#shared/model.ts";
+import type { ProjectedState } from "#shared/project.ts";
 import { cameWithGrid, cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
@@ -10,7 +11,7 @@ import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
-import { calibrationFromBox, fitBounds, sameCalibration, steppedBox, type CalBox } from "./calibrate.ts";
+import { calibrationFromBox, fitBounds, sameCalibration, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
 import { boxCalibration, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
@@ -33,29 +34,91 @@ export function gridLine(input: { slow: boolean; stopped?: string | null; note: 
 /** One canonical pixel per nudge: on the largest maps a thirtieth of a square or less. */
 const STEP = 1;
 
-/** Why a nudge at the image's edge did nothing. */
-export const STOPPED = {
-  hex: "A hex grid stops at the image's top-left edge.",
-  squares: "Stops at the image's edge while the scene has things on it.",
-};
-
-type OnScenes = Record<string, { sceneId: string }>;
+/** Why a nudge went no further at the image's edge. */
+export const STOPPED = "Stops at the image's edge. Drag the box to start the grid elsewhere.";
 
 /**
- * Whether anything stands on the scene's cells, so that giving them other
- * numbers would move it against the art.
+ * How each part of a room's state is kept on a scene's cells, so that
+ * giving them other numbers would move it against the art: by the scene it
+ * names, by the scene it is keyed by, or not at all. A new part must be
+ * listed here, or the typecheck fails.
  */
+export const KEPT_BY: Record<keyof RoomState | keyof ProjectedState, "scene" | "key" | "chunk" | "link" | "fall" | null> = {
+  buildChunks: "chunk",
+  // What players remember of the map, by cell.
+  memory: "scene",
+  memoryBy: "scene",
+  labels: "scene",
+  stamps: "scene",
+  lights: "scene",
+  pins: "scene",
+  drawings: "scene",
+  templates: "scene",
+  tokens: "scene",
+  traps: "scene",
+  fogTiles: "scene",
+  fogAll: "scene",
+  exploredTiles: "scene",
+  exploredAny: "scene",
+  exploredBy: "scene",
+  fogDrafts: "key",
+  floorLinks: "link",
+  falls: "fall",
+  // The scene itself: a floor's cells line up with the other floors' (`standsOn`).
+  scenes: null,
+  // Worked out from what is listed above.
+  sight: null,
+  sightAll: null,
+  holders: null,
+  // Nothing in these has a place on a scene.
+  saveOutcomes: null,
+  meta: null,
+  members: null,
+  characters: null,
+  encounter: null,
+  encounterHistory: null,
+  handouts: null,
+  handoutDocs: null,
+  log: null,
+  trapLog: null,
+  trapSeen: null,
+  reminded: null,
+  dmLogShed: null,
+  monsters: null,
+  srdImages: null,
+  savedEncounters: null,
+  journal: null,
+  rolls: null,
+  casts: null,
+  companionBlocks: null,
+  playedScenes: null,
+  memoryShared: null,
+  openFloors: null,
+  numbering: null,
+  clock: null,
+  sounds: null,
+  playlists: null,
+  playing: null,
+};
+
+type Kept = { sceneId?: string; to?: string; from?: string } & Record<string, unknown>;
+
+/** Whether anything stands on the scene's cells. */
 export function standsOn(view: object, sceneId: string): boolean {
-  const room = view as Partial<Record<"tokens" | "templates" | "drawings" | "labels" | "stamps" | "lights" | "pins" | "traps" | "fogTiles", OnScenes>> & {
-    fogDrafts?: Record<string, unknown>;
-    buildChunks?: Record<string, { sceneId: string } & Record<string, unknown>>;
-  };
-  const things = [room.tokens, room.templates, room.drawings, room.labels, room.stamps, room.lights, room.pins, room.traps, room.fogTiles];
-  if (things.some((all) => Object.values(all ?? {}).some((t) => t.sceneId === sceneId))) return true;
-  if (room.fogDrafts && Object.hasOwn(room.fogDrafts, sceneId)) return true;
+  const room = view as Record<string, Record<string, Kept> | undefined> & { scenes?: Record<string, { floor?: unknown }> };
+  if (room.scenes?.[sceneId]?.floor !== undefined) return true;
   // A chunk stays behind after its last wall or painted cell is erased.
   const built = ["cells", "edges", "walls", "heights", "up", "rough"];
-  return Object.values(room.buildChunks ?? {}).some((c) => c.sceneId === sceneId && built.some((part) => Object.keys((c[part] as object | undefined) ?? {}).length > 0));
+  return Object.entries(KEPT_BY).some(([part, by]) => {
+    if (by === null) return false;
+    const all = room[part] ?? {};
+    if (by === "key") return Object.hasOwn(all, sceneId);
+    return Object.values(all).some(
+      (t) =>
+        (t.sceneId === sceneId || (by === "link" && t.to === sceneId) || (by === "fall" && t.from === sceneId)) &&
+        (by !== "chunk" || built.some((k) => Object.keys((t[k] as object | undefined) ?? {}).length > 0)),
+    );
+  });
 }
 
 /**
@@ -83,7 +146,7 @@ export default function GridOptions() {
   const fitScene = useStore(gridState, (s) => s.fitScene);
   const found = useStore(gridState, (s) => s.found);
   const finding = useStore(gridState, (s) => s.finding);
-  const occupied = useRoomView((s) => (s.sceneId && s.floorView ? standsOn(s.floorView, s.sceneId) : false));
+  const occupied = useRoomView((s) => (s.sceneId && s.view ? standsOn(s.view, s.sceneId) : false));
   const stopped = useStore(gridState, (s) => s.stopped);
   const actions = useRoomActions();
   const findGrid = useFindGrid();
@@ -130,11 +193,11 @@ export default function GridOptions() {
   const nudge = (dx: number, dy: number, dsize: number) => {
     endFinding(gridState, sceneId);
     // The step is taken from `cal`, the grid on screen.
-    const edge = cameWithGrid(scene) ? "free" : occupied ? "stop" : "wrap";
+    const edge = cameWithGrid(scene) ? "free" : occupied ? "stop" : "reduce";
     const next = steppedBox(cal, box, dx, dy, dsize, grid, edge);
     // A move that leaves the grid as it was is at the edge. The box stays, so what the line said of it still holds.
     const stuck = dsize === 0 && sameCalibration(calibrationFromBox(next, grid), cal);
-    gridState.setState(stuck ? { stopped: box } : { box: next, stopped: null });
+    gridState.setState(stuck ? { stopped: box } : { box: next, stopped: stoppedAtEdge(next) ? next : null });
   };
   const waiting = changed || resize;
   const saved = applied?.box === box && applied.found === found && !waiting;
@@ -143,6 +206,7 @@ export default function GridOptions() {
   const note = left?.box === box ? left : null;
 
   const apply = () => {
+    gridState.setState({ stopped: null });
     applyGrid({ actions, store: gridState, sceneId, cal: changed ? cal : null, bounds: resize ? bounds : null });
     setApplied({ box, found });
   };
@@ -161,7 +225,7 @@ export default function GridOptions() {
     putBack({ actions, store: gridState, scene: now, fallback, refusal: (to) => refusal(now, to) });
   };
 
-  const line = gridLine({ slow, stopped: stopped === box ? (hex ? STOPPED.hex : STOPPED.squares) : null, note, saved: saved ? `Grid saved at ${formatPx(cal.cellPx)} px per ${cell}.` : null, waiting, grid });
+  const line = gridLine({ slow, stopped: stopped === box ? STOPPED : null, note, saved: saved ? `Grid saved at ${formatPx(cal.cellPx)} px per ${cell}.` : null, waiting, grid });
   // After an import's find applied a grid, or switched the shape and offered its grid, Use default puts back what the scene had.
   const fallback = note?.outcome === "applied" || note?.switched ? note.fallback : undefined;
 

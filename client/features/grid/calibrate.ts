@@ -78,72 +78,73 @@ export function standingBox(cal: Calibration, box: CalBox): CalBox {
   return box;
 }
 
-/**
- * The origin each nudged box's run of nudges counts from: the one saved or
- * drawn before the first, moved by the steps since.
- */
-const countsFrom = new WeakMap<CalBox, Point>();
+/** The boxes whose last step was stopped at the image's edge. */
+const atEdge = new WeakSet<CalBox>();
+
+export function stoppedAtEdge(box: CalBox): boolean {
+  return atEdge.has(box);
+}
 
 /**
  * A box after one nudge of it, standing for `cal`, the grid it showed, with
- * that step made. Nothing is snapped or brought back within one cell, since
- * an origin moved a whole cell along draws the same lines and gives every
- * place on the map the next cell's number. A move adds its step to the
- * origin, so the axis it leaves alone keeps its number. A size step grows
- * the cells about the box's middle and takes, of the origins that draw
- * those lines, the one nearest where the run of nudges counts from.
+ * that step made. A move adds its step to the origin, so the axis it leaves
+ * alone keeps its number. A size step grows the cells about the box's
+ * middle, so the lines never jump under it. An origin moved a whole cell
+ * along draws the same lines and gives every place on the map the next
+ * cell's number, so `edge` says what may happen to it:
  *
- * The origin that keeps every cell's number can lie before the image, which
- * `edge` settles:
+ * - "free": anything, on a map that came with its own grid.
+ * - "stop": it keeps the numbers and stops at the image's edge. An origin
+ *   before the image would mark an ordinary map as one that came with its
+ *   grid (shared/rules/grid.ts `cameWithGrid`).
+ * - "reduce": with nothing on the scene to move against, a size step takes
+ *   the first origin at or after the edge that draws the same lines. A move
+ *   still stops there.
  *
- * - "free": it stays there, on a map that came with its own grid.
- * - "stop": the grid and the box stop at the image's edge. Hexes always do,
- *   since the server holds them there (`HEX_ORIGIN`).
- * - "wrap": it comes back a whole cell along, on squares with nothing on
- *   them to move against.
- *
- * On a map that did not come with its grid, an origin before the image would
- * mark it as one that did (shared/rules/grid.ts `cameWithGrid`).
+ * Hexes always stop, since the server holds them there (`HEX_ORIGIN`).
  */
-export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number, dsize: number, g: Grid = SQUARES, edge: "free" | "stop" | "wrap" = "free"): CalBox {
-  const next = nudgeBox(box, dx, dy, dsize, g);
-  const was = countsFrom.get(box) ?? cal.originPx;
-  const from = { x: was.x + dx, y: was.y + dy };
+export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number, dsize: number, g: Grid = SQUARES, edge: "free" | "stop" | "reduce" = "free"): CalBox {
+  // A box dragged by hand can stand a few pixels off the lines it shows (ORIGIN_SNAP), so the step is taken from them.
+  const on = onLines(cal, box, g);
+  const next = nudgeBox(on, dx, dy, dsize, g);
   let { cellPx, originPx } = cal;
   if (dsize !== 0) {
     cellPx = round(Math.min(MAX_CELL_PX, Math.max(MIN_CELL_PX, next.size / BOX_CELLS)), 4);
     const k = cellPx / cal.cellPx;
-    const { w, h } = boxSides(box, g);
-    const mid = { x: box.x + w / 2, y: box.y + h / 2 };
-    originPx = nearestOrigin({ x: mid.x - (mid.x - originPx.x) * k, y: mid.y - (mid.y - originPx.y) * k }, from, cellPx, g);
+    const { w, h } = boxSides(on, g);
+    const mid = { x: on.x + w / 2, y: on.y + h / 2 };
+    originPx = { x: mid.x - (mid.x - originPx.x) * k, y: mid.y - (mid.y - originPx.y) * k };
+    if (edge === "reduce") originPx = reducedOrigin(originPx, cellPx, g);
   }
   // A move leaves the other axis as it was, to the last digit. Adding 0 makes the -0 a hair under zero rounds to 0.
   const tidy = (v: number, step: number) => (step !== 0 || dsize !== 0 ? round(v + step, 6) + 0 : v);
   const to = { x: tidy(originPx.x, dx), y: tidy(originPx.y, dy) };
-  const stops = isHex(g) || edge === "stop";
-  const wraps = !stops && edge === "wrap";
-  const within = (v: number) => (stops ? Math.max(0, v) : wraps && v < 0 ? round(v + Math.ceil(-v / cellPx) * cellPx, 6) : v);
-  // A wrapped run goes on from where its moves put it, so a press back past the edge undoes the one that wrapped.
-  const at = wraps ? nearestOrigin(to, from, cellPx, g) : to;
-  const held = { x: within(at.x), y: within(at.y) };
-  // A wrapped grid draws the same lines, so only a stopped one takes the box with it.
-  const back = stops ? { x: held.x - to.x, y: held.y - to.y } : { x: 0, y: 0 };
-  const stepped = standingBox({ cellPx, originPx: held }, { x: next.x + back.x, y: next.y + back.y, size: next.size });
-  countsFrom.set(stepped, from);
+  const stops = isHex(g) || edge !== "free";
+  const held = stops ? { x: Math.max(0, to.x), y: Math.max(0, to.y) } : to;
+  const stepped = standingBox({ cellPx, originPx: held }, { x: next.x + held.x - to.x, y: next.y + held.y - to.y, size: next.size });
+  // Under a hundredth of a pixel is rounding, not a stop the DM would see.
+  if (held.x - to.x > 0.01 || held.y - to.y > 0.01) atEdge.add(stepped);
   return stepped;
 }
 
-/** Of the origins that draw the same lines as `origin`, the one nearest `to`: whole cells away, or on hexes whole rows, each half a hex along, and then whole hexes. */
-function nearestOrigin(origin: Point, to: Point, cellPx: number, g: Grid): Point {
-  const whole = (v: number, target: number, step: number) => v + Math.round((target - v) / step) * step;
-  if (!isHex(g)) return { x: whole(origin.x, to.x, cellPx), y: whole(origin.y, to.y, cellPx) };
+/** The box moved onto the grid it shows. It keeps its own size, since one rebuilt from a rounded cell size would drift as the sizes add up. */
+function onLines(cal: Calibration, box: CalBox, g: Grid): CalBox {
+  const { w, h } = boxSides(box, g);
+  const cell = canonicalToWorld(cal, { x: box.x + w / 2, y: box.y + h / 2 });
+  const at = isHex(g) ? boxAt(cal, g, cell) : boxAtCell(cal, Math.floor(cell.x) - 1, Math.floor(cell.y) - 1);
+  const its = boxSides(at, g);
+  return { x: at.x + (its.w - w) / 2, y: at.y + (its.h - h) / 2, size: box.size };
+}
+
+/** The first origin at or after the image's corner that draws the same lines: whole cells away, or on hexes whole rows, each half a hex along, and then whole hexes. */
+function reducedOrigin(origin: Point, cellPx: number, g: Grid): Point {
+  const within = (v: number, step: number) => (step - mod(v, step) < 1e-3 ? 0 : mod(v, step));
+  if (!isHex(g)) return { x: within(origin.x, cellPx), y: within(origin.y, cellPx) };
   const rows = g.orient === "rows";
   const [along, across] = rows ? [origin.x, origin.y] : [origin.y, origin.x];
-  const [toAlong, toAcross] = rows ? [to.x, to.y] : [to.y, to.x];
   const rowPx = HEX_S * cellPx;
-  const down = Math.round((toAcross - across) / rowPx);
-  const a = whole(along + (down * cellPx) / 2, toAlong, cellPx);
-  const b = across + down * rowPx;
+  const b = within(across, rowPx);
+  const a = within(along + (Math.round((b - across) / rowPx) * cellPx) / 2, cellPx);
   return rows ? { x: a, y: b } : { x: b, y: a };
 }
 

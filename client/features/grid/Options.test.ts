@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -22,7 +23,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { gridOfShape, SQUARES } = await import("#shared/rules/grid.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { OptionsStrip } = await import("../measure/controls.tsx");
-const { default: GridOptions, gridLine, standsOn, STOPPED } = await import("./Options.tsx");
+const { default: GridOptions, gridLine, standsOn, STOPPED, KEPT_BY } = await import("./Options.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
 const { boxCalibration, gridSlot } = await import("./store.ts");
 const { theme } = await import("../../lib/theme.ts");
@@ -293,6 +294,9 @@ describe("the line and Apply agree", () => {
 describe("Line up grid's nudges at the image's edge", () => {
   const map = { assetId: "a1", widthPx: 1740, heightPx: 870, cellPx: 87, originPx: { x: 0, y: 0 } };
 
+  const roomStore = (view: ReturnType<typeof room>) => createStore(() => ({ view, floorView: view, sceneId: "s1", you: { memberId: "dm1", role: "dm" } }));
+  const gridState = (scope: InstanceType<typeof RoomScope>) => scope.get(gridSlot);
+
   function nudged(labels: string[], start = { x: 261, y: 261, size: 261 }, gridShape?: "hexRows", scene: { gridFromFile?: true; token?: boolean; at?: { x: number; y: number } } = {}) {
     const scope = new RoomScope();
     const store = scope.get(gridSlot);
@@ -301,7 +305,7 @@ describe("Line up grid's nudges at the image's edge", () => {
     const view = room();
     view.scenes.s1 = { ...view.scenes.s1!, map: { ...map, originPx: scene.at ?? map.originPx }, ...(gridShape ? { gridShape } : {}), ...(scene.gridFromFile ? { gridFromFile: true } : {}) };
     view.tokens = scene.token ? ({ t1: { id: "t1", sceneId: "s1" } } as never) : {};
-    const room_ = createStore(() => ({ view, floorView: view, sceneId: "s1", you: { memberId: "dm1", role: "dm" } }));
+    const room_ = roomStore(view);
     const grid = gridShape ? gridOfShape(gridShape) : SQUARES;
     for (const label of labels) {
       const tree = rendered(GridOptions, {}, (child: ReactElement) =>
@@ -310,11 +314,20 @@ describe("Line up grid's nudges at the image's edge", () => {
       const rows = tree.props.children[0]!.props.slots.find((s) => s && s.id === "nudge")!.control.props.children;
       rows.flatMap((row) => row.props.children).find((b) => b.props.label === label)!.props.onClick();
     }
-    last = { room_, scope };
+    last = { store, room_, scope };
     return boxCalibration(store.getState().box!, null, "s1", grid);
   }
 
-  let last: { room_: unknown; scope: InstanceType<typeof RoomScope> };
+  let last: { store: ReturnType<typeof gridState>; room_: ReturnType<typeof roomStore>; scope: InstanceType<typeof RoomScope> };
+
+  /** Presses Apply, taking down what it sends. */
+  function press(sent: unknown[]) {
+    const { room_, scope } = last;
+    const tree = rendered(GridOptions, {}, (child: ReactElement) =>
+      createElement(RoomProvider, { store: room_ as never, actions: { dispatch: (op: unknown) => sent.push(op) } as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }),
+    ) as unknown as { props: { children: { props: { slots: { id: string; control: { props: { children: { props: { onClick(): void } } } } }[] } }[] } };
+    tree.props.children[0]!.props.slots.find((x) => x && x.id === "apply")!.control.props.children.props.onClick();
+  }
 
   /** The options line's words after the last run of nudges. */
   function said(): unknown {
@@ -333,25 +346,30 @@ describe("Line up grid's nudges at the image's edge", () => {
     assert.deepEqual(nudged(["Nudge the box down", "Nudge the box down"]), { cellPx: 87, originPx: { x: 0, y: 2 } });
   });
 
-  test("on an empty map left at the edge comes round a whole square, so it never reads as a file's", () => {
-    assert.deepEqual(nudged(["Nudge the box left"]), { cellPx: 87, originPx: { x: 86, y: 0 } });
-    assert.deepEqual(nudged(["Nudge the box up", "Nudge the box up"]), { cellPx: 87, originPx: { x: 0, y: 85 } });
-    assert.notEqual(said(), STOPPED.squares);
-    // The press back undoes the one that wrapped.
-    assert.deepEqual(nudged(["Nudge the box left", "Nudge the box right"]), { cellPx: 87, originPx: { x: 0, y: 0 } });
-  });
-
-  test("with something on the scene it stops at the edge and the line says why", () => {
-    for (const label of ["Nudge the box left", "Nudge the box up"]) {
-      assert.deepEqual(nudged([label], undefined, undefined, { token: true }), { cellPx: 87, originPx: { x: 0, y: 0 } });
-      assert.equal(said(), STOPPED.squares);
+  test("an ordinary map stops at the edge, empty or not, and the line says why until the grid moves", () => {
+    for (const scene of [{}, { token: true }]) {
+      for (const label of ["Nudge the box left", "Nudge the box up"]) {
+        assert.deepEqual(nudged([label], undefined, undefined, scene), { cellPx: 87, originPx: { x: 0, y: 0 } });
+        assert.equal(said(), STOPPED);
+      }
+      nudged(["Nudge the box left", "Nudge the box right"], undefined, undefined, scene);
+      assert.notEqual(said(), STOPPED);
     }
-    nudged(["Nudge the box left", "Nudge the box right"], undefined, undefined, { token: true });
-    assert.notEqual(said(), STOPPED.squares);
     // A file's grid from before the mark, by its origin, moves as it likes.
     const file = { ...map, originPx: { x: -13, y: 0 } };
     const start = standingBox(file, boxAt(file, SQUARES, { x: 3, y: 3 }));
     assert.deepEqual(nudged(["Nudge the box left"], start, undefined, { token: true, at: file.originPx }).originPx, { x: -14, y: 0 });
+  });
+
+  test("a size step on an empty scene takes the same lines from inside the first square, and with a token stops at the edge and says so", () => {
+    const larger = ["Make the squares larger"];
+    const empty = nudged(larger);
+    assert.ok(empty.originPx.x > 80 && empty.originPx.y > 80, JSON.stringify(empty));
+    assert.notEqual(said(), STOPPED);
+    assert.deepEqual(nudged(larger, undefined, undefined, { token: true }).originPx, { x: 0, y: 0 });
+    assert.equal(said(), STOPPED);
+    press([]);
+    assert.notEqual(said(), STOPPED, "Apply ends the words");
   });
 
   test("a box dragged a little off the edge steps from the lines drawn, not from where the finger left it", () => {
@@ -378,17 +396,27 @@ describe("Line up grid's nudges at the image's edge", () => {
     // A hex grid starts at or after the image's corner, so it stops there.
     assert.deepEqual(up.originPx, { x: 0, y: 0 });
     nudged(["Nudge the box up"], start, "hexRows");
-    assert.equal(said(), STOPPED.hex);
+    assert.equal(said(), STOPPED);
     assert.deepEqual(nudged(["Nudge the box down"], start, "hexRows").originPx, { x: 0, y: 1 });
   });
 
-  test("what stands on a scene: anything on its cells, and not an erased chunk or another scene's things", () => {
+  test("what stands on a scene: anything kept by its cells, and not an erased chunk or another scene's things", () => {
     assert.equal(standsOn({}, "s1"), false);
     assert.equal(standsOn({ tokens: { t: { sceneId: "s2" } }, buildChunks: { c: { sceneId: "s1", cells: {}, edges: {}, walls: [] } } }, "s1"), false);
-    for (const key of ["tokens", "templates", "drawings", "labels", "stamps", "lights", "pins", "traps", "fogTiles"])
-      assert.equal(standsOn({ [key]: { a: { sceneId: "s1" } } }, "s1"), true, key);
+    for (const [part, by] of Object.entries(KEPT_BY)) if (by === "scene") assert.equal(standsOn({ [part]: { a: { sceneId: "s1" } } }, "s1"), true, part);
     assert.equal(standsOn({ fogDrafts: { s1: {} } }, "s1"), true);
     for (const part of ["cells", "edges", "heights", "up", "rough"]) assert.equal(standsOn({ buildChunks: { c: { sceneId: "s1", [part]: { "0,0": 1 } } } }, "s1"), true, part);
     assert.equal(standsOn({ buildChunks: { c: { sceneId: "s1", walls: [{}] } } }, "s1"), true);
+    assert.equal(standsOn({ floorLinks: { l: { sceneId: "s2", to: "s1" } } }, "s1"), true, "a stair that ends here");
+    assert.equal(standsOn({ falls: { f: { sceneId: "s2", from: "s1" } } }, "s1"), true);
+    assert.equal(standsOn({ scenes: { s1: { floor: { of: "s1", level: 0 } } } }, "s1"), true, "a floor lines up with the others");
+  });
+
+  test("every part of the room's state is listed as kept on cells or not", () => {
+    const model = readFileSync(new URL("../../../shared/model.ts", import.meta.url), "utf8");
+    const state = model.slice(model.indexOf("export type RoomState = {"));
+    const parts = [...state.slice(0, state.indexOf("\n};")).matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]!);
+    assert.ok(parts.length > 30);
+    for (const part of parts) assert.ok(part in KEPT_BY, `${part} is not listed in KEPT_BY`);
   });
 });
