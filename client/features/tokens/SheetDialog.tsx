@@ -21,6 +21,7 @@ export function SheetDialog(props: {
   footer?: ReactNode;
   status?: DialogProps["status"];
   statusGrow?: DialogProps["statusGrow"];
+  statusAbove?: DialogProps["statusAbove"];
 }) {
   return (
     <Dialog
@@ -33,6 +34,7 @@ export function SheetDialog(props: {
       footer={props.footer}
       status={props.status}
       statusGrow={props.statusGrow}
+      statusAbove={props.statusAbove}
       bodyStyle={{ fontSize: theme.font.body14 }}
     >
       {props.children}

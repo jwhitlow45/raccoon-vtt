@@ -5,6 +5,7 @@ import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
+import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ErrorText, Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -391,9 +392,11 @@ export function CompanionForm(props: {
         <Button variant="primary" size="sm" busy={waiting} disabled={!placement?.ok} aria-describedby="companion-where" onClick={add} style={{ flex: "1 1 auto" }}>
           {waiting ? "Adding…" : "Add and place"}
         </Button>
-        <Button size="sm" armed={leave.asking} onClick={leave.press} style={{ flex: "1 1 auto" }}>
-          {leave.asking ? DISCARD : "Cancel"}
-        </Button>
+        <AskingSpot asks={leave.asking} grow>
+          <Button size="sm" armed={leave.asking} onClick={leave.press} style={{ flex: "1 1 auto" }}>
+            {leave.asking ? DISCARD : "Cancel"}
+          </Button>
+        </AskingSpot>
       </div>
       {where ? <Help id="companion-where">{where}</Help> : null}
       {choosing ? <ChooseBlockDialog character={character} name={draft.name} onChoose={choose} onClose={() => setChoosing(false)} /> : null}

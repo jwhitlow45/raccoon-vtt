@@ -4,6 +4,7 @@ import { handoutPages } from "#shared/handouts.ts";
 import { imageAssetId } from "#shared/imageRef.ts";
 import type { Handout, HandoutDoc, MapVideo, Scene } from "#shared/model.ts";
 import { drawnSize } from "#shared/videoGeometry.ts";
+import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { useHeld } from "../../components/Held.tsx";
@@ -856,19 +857,21 @@ function TwoTapDelete(props: { busy: boolean; confirm: string; onConfirm(): void
     return () => clearTimeout(timer);
   }, [armed]);
   return (
-    <Button
-      ref={props.buttonRef}
-      size="sm"
-      variant="danger"
-      armed={armed && !props.busy}
-      busy={props.busy}
-      onClick={() => {
-        if (!armed) return setArmed(true);
-        setArmed(false);
-        props.onConfirm();
-      }}
-    >
-      {props.busy ? "Deleting…" : armed ? props.confirm : props.children}
-    </Button>
+    <AskingSpot asks={armed && !props.busy}>
+      <Button
+        ref={props.buttonRef}
+        size="sm"
+        variant="danger"
+        armed={armed && !props.busy}
+        busy={props.busy}
+        onClick={() => {
+          if (!armed) return setArmed(true);
+          setArmed(false);
+          props.onConfirm();
+        }}
+      >
+        {props.busy ? "Deleting…" : armed ? props.confirm : props.children}
+      </Button>
+    </AskingSpot>
   );
 }

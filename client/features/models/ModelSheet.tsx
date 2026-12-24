@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObj
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { ImageRef } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
-import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -267,17 +267,18 @@ function OpenSheet(props: SheetProps) {
       opener={props.opener}
       width={theme.layout.dialog.sm}
       statusGrow
+      statusAbove={armed}
       status={armed ? <DiscardQuestion /> : null}
       footer={
         pending ? (
-          <>
-            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={state.saving ? close : leave} style={{ flex: "1 1 auto" }}>
+          <div style={ONE_ROW}>
+            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={state.saving ? close : leave} style={ONE_ROW_CANCEL}>
               {armed ? DISCARD_MODEL : "Cancel"}
             </Button>
             <Button variant="primary" busy={state.saving} disabled={!session.canSave && !state.saving} onClick={save} style={{ flex: "1 1 auto" }}>
               {state.saving ? "Saving…" : "Save"}
             </Button>
-          </>
+          </div>
         ) : undefined
       }
     >

@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { clockNow } from "#shared/calendar.ts";
 import type { Character, CreatureSize, Member } from "#shared/model.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
+import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Empty } from "../../components/Empty.tsx";
@@ -578,9 +579,11 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
         <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(null)}>
           Create
         </Button>
-        <Button size="sm" armed={leave.asking} style={{ flex: "1 1 auto" }} onClick={leave.press}>
-          {leave.asking ? DISCARD : "Cancel"}
-        </Button>
+        <AskingSpot asks={leave.asking} grow>
+          <Button size="sm" armed={leave.asking} style={{ flex: "1 1 auto" }} onClick={leave.press}>
+            {leave.asking ? DISCARD : "Cancel"}
+          </Button>
+        </AskingSpot>
       </div>
     </div>
   );

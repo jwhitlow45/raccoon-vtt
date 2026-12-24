@@ -4,7 +4,7 @@ import { CLASS_NAMES, type ClassId } from "#shared/rules/classResources.ts";
 import { MAX_LEVEL, THIRD_CLASSES, THIRD_FROM } from "#shared/rules/spellSlots.ts";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
-import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -139,6 +139,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
       opener={props.opener}
       width={theme.layout.dialog.md}
       statusGrow
+      statusAbove={armed}
       status={
         armed ? (
           <DiscardQuestion />
@@ -149,14 +150,14 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
         ) : null
       }
       footer={
-        <>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={{ flex: "1 1 auto" }}>
+        <div style={ONE_ROW}>
+          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
             {armed ? DISCARD : "Cancel"}
           </Button>
           <Button variant="primary" type="submit" form={formId} busy={sending} disabled={patch === null} style={{ flex: "1 1 auto" }}>
             {mainLabel}
           </Button>
-        </>
+        </div>
       }
     >
       <UnsavedInput unsaved={dirty} />

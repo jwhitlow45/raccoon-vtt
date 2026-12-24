@@ -2,6 +2,7 @@ import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useState } from "react";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Help } from "../../components/Panel.tsx";
@@ -58,22 +59,24 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
           <Button size="sm" busy={fire.waiting} onClick={() => fire.send(fireOps({ target, effectId: readied.id, answer }))}>
             It fired: Reaction used
           </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            armed={confirmDrop}
-            busy={drop.waiting}
-            onClick={() => {
-              if (!confirmDrop) {
-                setConfirmDrop(true);
-                return;
-              }
-              setConfirmDrop(false);
-              drop.send({ t: "actor.effect.remove", target, effectId: readied.id });
-            }}
-          >
-            {confirmDrop ? pointerWords("Tap again to drop it") : "Drop it"}
-          </Button>
+          <AskingSpot asks={confirmDrop}>
+            <Button
+              size="sm"
+              variant="danger"
+              armed={confirmDrop}
+              busy={drop.waiting}
+              onClick={() => {
+                if (!confirmDrop) {
+                  setConfirmDrop(true);
+                  return;
+                }
+                setConfirmDrop(false);
+                drop.send({ t: "actor.effect.remove", target, effectId: readied.id });
+              }}
+            >
+              {confirmDrop ? pointerWords("Tap again to drop it") : "Drop it"}
+            </Button>
+          </AskingSpot>
         </div>
       </div>
     );

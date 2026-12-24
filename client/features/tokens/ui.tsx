@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import type { IconName } from "../../components/Icon.tsx";
 import { buttonLook } from "../../components/looks.ts";
@@ -571,7 +572,7 @@ export function ConfirmButton(props: {
   }, [armed]);
   const confirm = passWords(props.confirm, props.worded);
   const label = armed ? confirm : props.label;
-  return (
+  const button = (
     <Button
       size="sm"
       variant="danger"
@@ -590,12 +591,14 @@ export function ConfirmButton(props: {
       }}
       style={{
         flex: props.grow ? 1 : "none",
-        ...(props.wrap ? { minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" } : { whiteSpace: "nowrap" }),
+        ...(props.wrap || (armed && !props.grow) ? { minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" } : { whiteSpace: "nowrap" }),
       }}
     >
       {armed ? confirm : props.children}
     </Button>
   );
+  // One that fills its line, or may, has its place already.
+  return props.grow || props.wrap ? button : <AskingSpot asks={armed}>{button}</AskingSpot>;
 }
 
 const NOTE_COLOR = { muted: undefined, info: theme.color.text, error: theme.color.dangerText } as const;

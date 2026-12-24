@@ -57,6 +57,10 @@ import { pressFast } from "./helpers/pace.ts";
  *   move that warns, and by Enter in the search.
  * - DO26: a question in a line beside its button takes none either, where
  *   another's stood there before or a screen reader makes both presses.
+ * - DO27: a trash can that asks in the Journal still stands under the finger,
+ *   however little room its line has, so a second tap a moment later answers.
+ * - DO28: so does Cancel in a dialog and in a panel's form, where Set, Create
+ *   or Add and place came to stand under it.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -235,6 +239,17 @@ async function openThorn(): Promise<Locator> {
   await ana.waitForTimeout(SETTLED_MS);
   if (!(await rest.isVisible())) await tap(sheet.getByRole("button", { name: /^Thorn/ }).first());
   return sheet;
+}
+
+/** Taps a button that asks in place, sees its question under the same spot, and answers with a second tap there a moment later. */
+async function answersInPlace(page: Page, control: Locator, question: RegExp, what: string): Promise<void> {
+  const spot = await middleOf(control);
+  await tap(control);
+  await page.waitForTimeout(100);
+  assert.match(await standsAt(page, spot), question, what);
+  await shots.take(page, what);
+  await page.waitForTimeout(SETTLED_MS);
+  await page.touchscreen.tap(spot.x, spot.y);
 }
 
 async function openSetTime(): Promise<Locator> {
@@ -425,8 +440,8 @@ describe("double tap: nothing that came up under the first tap is pressed by the
       await at(dm, size, scale);
       const dialog = await openSetTime();
       await dialog.getByLabel("Day", { exact: true }).fill("9");
-      // The question takes a line of its own, and Set comes to stand where Cancel did.
-      assert.deepEqual(await tapTwice(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Set /), ["Cancel"], `${size.width} px`);
+      // The question takes a line of its own, and Cancel asks where it stood.
+      assert.deepEqual(await tapTwice(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? /), ["Cancel"], `${size.width} px`);
       assert.ok(await dialog.isVisible(), `${size.width} px: the second tap threw the change away`);
       // A tap of its own answers the question.
       await tap(dialog.getByRole("button", { name: /^Discard changes/ }).first());
@@ -893,6 +908,55 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     assert.ok(await dialog.getByText("Throw away your changes?").isVisible(), "the change stays");
     await tap(dialog.getByRole("button", { name: /^Close/ }));
     await dialog.waitFor({ state: "detached" });
+  });
+
+  test("do-27. a page's and a block's trash can in the Journal ask under the finger, at 390 px at 100%, 130% and 200%, and a tap a moment later answers", async () => {
+    for (const scale of [1, 1.3, 2]) {
+      const page = uuidv7();
+      const block = (n: number) => ({ id: page.replaceAll("-", "").slice(-11) + n, text: `Part ${n}` });
+      await ops.send({ t: "journal.create", page: { id: page, title: "Lost letter", access: "dm", blocks: [block(1), block(2)] } });
+      await at(dm, TALL, scale);
+      const journal = await openSheet(dm, "Journal");
+      await tap(journal.getByRole("button", { name: /^Lost letter/ }));
+      const editor = dm.getByRole("dialog", { name: "Edit Lost letter", exact: true });
+      await tap(journal.getByRole("button", { name: "Edit", exact: true }));
+      await answersInPlace(dm, editor.getByRole("button", { name: "Delete block 1", exact: true }), /^Delete it\? @/, `do-27-block-${scale * 100}`);
+      await editor.getByRole("region", { name: "Block 2" }).waitFor({ state: "detached" });
+      await tap(editor.getByRole("button", { name: "Save", exact: true }));
+      await editor.waitFor({ state: "detached" });
+      await answersInPlace(dm, journal.getByRole("button", { name: "Delete page", exact: true }), /^Delete the page\? @/, `do-27-page-${scale * 100}`);
+      await waitFor("the page to go", () => (state().journal[page] ? null : true));
+    }
+  });
+
+  test("do-28. Cancel asks where it stood in a dialog and in a panel's form, and a second tap there a moment later leaves", async () => {
+    const time = JSON.stringify(state().clock);
+    const characters = Object.keys(state().characters).length;
+    const tokens = Object.keys(state().tokens).length;
+    for (const scale of [1, 1.3, 2]) {
+      await at(dm, TALL, scale);
+      const dialog = await openSetTime();
+      await dialog.getByLabel("Day", { exact: true }).fill("9");
+      await answersInPlace(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-time-${scale * 100}`);
+      await dialog.waitFor({ state: "detached" });
+
+      await at(dm, TALL, scale);
+      const sheet = await openSheet(dm, "Characters");
+      await tap(sheet.getByRole("button", { name: /^New character/ }).first());
+      await sheet.getByLabel("Name", { exact: true }).fill("Nobody");
+      await answersInPlace(dm, sheet.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-character-${scale * 100}`);
+      await sheet.getByLabel("Name", { exact: true }).waitFor({ state: "detached" });
+
+      await at(ana, TALL, scale);
+      const thorn = await openThorn();
+      await tap(thorn.getByRole("button", { name: "Add a companion", exact: true }));
+      await thorn.getByLabel("Name", { exact: true }).fill("Wolf");
+      await answersInPlace(ana, thorn.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-companion-${scale * 100}`);
+      await thorn.getByRole("button", { name: "Add a companion", exact: true }).waitFor();
+    }
+    assert.equal(JSON.stringify(state().clock), time, "the time stands");
+    assert.equal(Object.keys(state().characters).length, characters, "nobody was made");
+    assert.equal(Object.keys(state().tokens).length, tokens, "nor placed");
   });
 
   test("do-99. nothing was logged to the console", () => {

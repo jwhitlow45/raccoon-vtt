@@ -462,6 +462,7 @@ page.documentElement.appendChild(page.body);
 let frames: (() => void)[] = [];
 
 Object.assign(globalThis, {
+  getComputedStyle: (el: PageElement) => ({ width: `${el.getBoundingClientRect().width}px` }),
   window: fakeWindow,
   document: page,
   HTMLElement: PageElement,

@@ -269,6 +269,9 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
   { what: "the header's Back", asks: /\barmed: [^,;]*\?/, files: ["client/features/encounters/EncountersPanel.tsx", "client/features/panels.ts", "client/features/tokens/CharactersPanel.tsx", "client/features/tokens/CompanionsSection.tsx"] },
 ];
 
+/** Asking Buttons with nothing round them where they are written: a sound's Delete, alone on its line, and the ConfirmButton, which goes into its box below. */
+const IN_PLACE_ALREADY = ["client/features/sound/panel/SoundPage.tsx", "client/features/tokens/ui.tsx"];
+
 /** Words that ask for another press, and the files that hold some and no control that waits. */
 const WORDS = /\b(?:(?:Tap|Click|Press) (?:Apply )?again|press again|Sure\?)/;
 const WORDS_ONLY: Record<string, string> = {
@@ -301,6 +304,20 @@ describe("every question asked in place", () => {
     const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{[\w.]+ \? DISCARD\b/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
     assert.ok(turning.length >= 5, "Cancel in the forms and the dialogs");
     assert.deepEqual(turning.filter((b) => !b.armed), []);
+  });
+
+  test("and stays where it was pressed, by AskingSpot or in a row of its own under its dialog's question", () => {
+    const loose = files.flatMap((f) =>
+      [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{(armed|[\w.]+asking|confirmDrop) \? /g)]
+        .filter((m) => /\sarmed=/.test(m[1]!))
+        .filter((m) => !new RegExp(`<AskingSpot asks=\\{${m[2]!.replace(".", "\\.")}\\b[^>]*>\\s*$`).test(f.text.slice(0, m.index)) && !(f.text.includes("statusAbove={armed}") && /<div style=\{ONE_ROW\}>\s*$/.test(f.text.slice(0, m.index))))
+        .map(() => f.path),
+    );
+    assert.deepEqual(loose, IN_PLACE_ALREADY);
+    // The ones used in many rows go into the box themselves. A tool's own (measure/controls.tsx) keeps room for its question from the start.
+    const shared = files.flatMap((f) => [...f.text.matchAll(/\nexport function ConfirmButton\(|\nfunction TwoTapDelete\(/g)].map((m) => ({ path: f.path, body: f.text.slice(m.index).split("\n}\n")[0]! })));
+    assert.deepEqual(shared.filter((c) => !/<AskingSpot asks=\{armed\b/.test(c.body)).map((c) => c.path), ["client/features/measure/controls.tsx"]);
+    assert.equal(shared.length, 4);
   });
 
   test("with a control of its own around a Button or the hook", () => {

@@ -158,12 +158,13 @@ export function SoundPage(props: { sound: Sound; onDeleted(): void }) {
       </Actions>
       <Help>{LISTEN_HELP}</Help>
       <Section label="Delete" tone="danger">
-        {armed ? <Note>{deleteSoundAsk(name)}</Note> : null}
         <Actions>
           <Button size="sm" variant="danger" armed={armed} onBlur={() => setArmed(false)} onClick={remove}>
             {armed ? `Delete ${name}` : "Delete"}
           </Button>
         </Actions>
+        {/* Under the button, which stays under the finger for the tap that answers. */}
+        {armed ? <Note>{deleteSoundAsk(name)}</Note> : null}
       </Section>
     </div>
   );

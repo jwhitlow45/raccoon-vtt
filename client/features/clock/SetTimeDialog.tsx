@@ -2,7 +2,7 @@ import { useState, type RefObject } from "react";
 import { clockNow } from "#shared/calendar.ts";
 import type { RoomClock } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
-import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
+import { Dialog, DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
 import { DISCARD, useDiscard } from "./useDiscard.ts";
@@ -67,16 +67,17 @@ export function SetTimeDialog(props: { clock: RoomClock; opener: RefObject<HTMLE
       width="sm"
       phone="sheet"
       backClose
+      statusAbove={armed}
       status={armed ? <DiscardQuestion /> : undefined}
       footer={
-        <>
-          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={{ flex: "1 1 auto" }}>
+        <div style={ONE_ROW}>
+          <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
             {armed ? DISCARD : "Cancel"}
           </Button>
           <Button variant="primary" onClick={set} style={{ flex: "1 1 auto" }}>
             Set
           </Button>
-        </>
+        </div>
       }
     >
       <form

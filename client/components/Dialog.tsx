@@ -36,6 +36,14 @@ export type DialogProps = {
    * not grow by default. Off, the status keeps its usual flex sizing.
    */
   statusGrow?: boolean;
+  /**
+   * The status takes a line of its own over the buttons: for the question
+   * of a Cancel that turns into its answer. Beside the buttons it pushed
+   * them along, and the main button came to stand under the finger that
+   * had pressed Cancel. Such a footer keeps its buttons in one row
+   * (`ONE_ROW`), so a longer Cancel sends none to the next line either.
+   */
+  statusAbove?: boolean;
   /** The card's width on a computer: `layout.dialog.sm`, `md`, `lg` or `xl`. */
   width?: DialogWidth;
   /**
@@ -84,6 +92,11 @@ export const BODY_PAD = theme.space(4);
 
 /** The footer status's share of its line's spare room under `statusGrow`, so far over a button's 1 that a button beside it grows by less than a pixel. */
 const STATUS_GROW = 999;
+
+/** A footer's buttons in one row whatever their words, for a Cancel that asks in place (`statusAbove`). */
+export const ONE_ROW: CSSProperties = { display: "flex", flex: "1 1 auto", minWidth: 0, gap: theme.space(2) };
+/** The Cancel in that row: as wide as its longest word at least, since a long main button beside it squeezes it at a large interface size. */
+export const ONE_ROW_CANCEL: CSSProperties = { flex: "1 1 auto", minWidth: "min-content" };
 
 /**
  * A row at the end of a dialog's body that stays in view while the body
@@ -301,7 +314,7 @@ export function Dialog(props: DialogProps) {
               }}
             >
               {props.status ? (
-                <span style={{ flex: `${props.statusGrow ? STATUS_GROW : 1} 1 160px`, minWidth: 0, fontSize: theme.font.small, color: theme.color.textMuted, lineHeight: theme.leading.body }}>{props.status}</span>
+                <span style={{ flex: props.statusAbove ? "1 0 100%" : `${props.statusGrow ? STATUS_GROW : 1} 1 160px`, minWidth: 0, fontSize: theme.font.small, color: theme.color.textMuted, lineHeight: theme.leading.body }}>{props.status}</span>
               ) : null}
               {props.footer}
             </footer>

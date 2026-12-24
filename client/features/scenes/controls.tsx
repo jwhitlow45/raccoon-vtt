@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { AskingSpot } from "../../components/AskingSpot.tsx";
 import { Button } from "../../components/Button.tsx";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
@@ -186,7 +187,7 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
     return () => clearTimeout(t);
   }, [armed]);
   const label = armed ? passWords(props.confirm, props.worded) : props.label;
-  return (
+  const button = (
     <Button
       size="sm"
       variant="danger"
@@ -207,10 +208,12 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
           ? { flex: "0 1 auto", minWidth: 0, maxWidth: "100%" }
           : props.wrap
             ? { flex: "none", minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" }
-            : { flex: "none", whiteSpace: "nowrap" }
+            : { flex: "none", whiteSpace: armed ? "normal" : "nowrap" }
       }
     >
       {props.shrink ? <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span> : label}
     </Button>
   );
+  // One that gives way in its line, or wraps in it, has its place already.
+  return props.shrink || props.wrap ? button : <AskingSpot asks={armed}>{button}</AskingSpot>;
 }

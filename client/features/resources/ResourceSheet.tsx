@@ -5,7 +5,7 @@ import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { Button } from "../../components/Button.tsx";
 import { Checkbox } from "../../components/Checkbox.tsx";
-import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
 import { FieldRow, Input, NUMBER_FIELD_WIDTH, Select } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -171,6 +171,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
         opener={props.opener}
         width={theme.layout.dialog.md}
         statusGrow
+        statusAbove={armed}
         status={
           armed ? (
             <DiscardQuestion />
@@ -181,14 +182,14 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
           ) : null
         }
         footer={
-          <>
-            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={{ flex: "1 1 auto" }}>
+          <div style={ONE_ROW}>
+            <Button variant={armed ? "danger" : "secondary"} armed={armed} onClick={leave} style={ONE_ROW_CANCEL}>
               {armed ? DISCARD : "Cancel"}
             </Button>
             <Button variant="primary" type="submit" form={formId} busy={sending} disabled={gone} style={{ flex: "1 1 auto" }}>
               {sending ? "Saving…" : mainLabel}
             </Button>
-          </>
+          </div>
         }
       >
         <UnsavedInput unsaved={unsaved} />
