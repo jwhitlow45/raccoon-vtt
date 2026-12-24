@@ -217,6 +217,8 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     assert.equal(socket.state!.encounter?.entries.length, CREATURES.length, "the second tap changed who fights");
 
     await fight();
+    // What the new fight brought under a finger takes no press for a moment (client/components/rowsInPlace.ts).
+    await pressSettled();
     await doubleTap(button("End the fight"));
     await button("End the fight?").waitFor();
     await pressSettled();

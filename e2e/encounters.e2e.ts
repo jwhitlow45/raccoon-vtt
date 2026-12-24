@@ -663,7 +663,11 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
         // The panel stays open as the window narrows, as a sheet, and widens again.
         const wide = size === SIZES[0];
         const panel = wide ? dm.getByRole("tabpanel", { name: sideTabName("Encounters") }) : dm.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
-        if (wide) await openEncounters(dm);
+        if (wide) {
+          // The window has just widened, and which way opens the panel depends on the side panel standing there.
+          await dm.getByRole("tablist", { name: "Panels" }).waitFor();
+          await openEncounters(dm);
+        }
         await panel.waitFor();
         await panel.getByRole("button", { name: "New encounter", exact: true }).click();
         const place = panel.getByRole("button", { name: "Place on the map", exact: true });

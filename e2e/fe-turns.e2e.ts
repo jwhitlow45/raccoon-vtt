@@ -251,7 +251,8 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await sheet.getByText("End the fight", { exact: true }).first().waitFor();
     await dm.keyboard.press("Enter");
     await sheet.waitFor({ state: "detached" });
-    await waitFor("focus on End the fight", async () => ((await focused()) === "End the fight" ? true : null));
+    // The search's Enter is the first press on it, so it asks.
+    await waitFor("focus on End the fight, asking", async () => ((await focused()) === ENDS ? true : null));
     assert.ok(await form.isVisible(), "the search closed the form");
     assert.ok(dmSocket.state?.encounter, "the search ended the fight");
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -367,7 +368,9 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await endButton(ENDS).waitFor();
     await shots.take(dm, "fe-turns-7b-held-enter-arms");
     assert.ok(dmSocket.state?.encounter, "a held Enter ended the fight");
-    await endButton().waitFor({ timeout: 8_000 });
+    // A question put by a key stands while the button keeps the focus (client/components/kinds/asking.ts).
+    await dm.keyboard.press("Escape");
+    await endButton().waitFor();
 
     await tapCell(dm, BOUNDS, { x: 8, y: 9 });
     await openSideTab(dm, "Token");
@@ -384,8 +387,8 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await openSideTab(dm, "Initiative");
     await endButton().click();
     await endButton(ENDS).waitFor();
-    // It stands down by itself.
-    await endButton().waitFor({ timeout: 8_000 });
+    // Put by a click, it stands down by itself after ten seconds.
+    await endButton().waitFor({ timeout: 15_000 });
     await endButton().focus();
     await dm.keyboard.press("Enter");
     await endButton(ENDS).waitFor();
@@ -468,6 +471,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     for (const { by, typed } of cases) {
       const what = `${by}, ${typed ?? "nothing"} typed`;
       await fight();
+      await pressSettled();
       if (typed === "between boxes") {
         await press((await trackerFold(tracker(), "Initiative values")).getByRole("button", { name: "Type several values", exact: true }), by);
         await waitFor("the first box", async () => ((await label()) === "Morgan Initiative" ? true : null));
