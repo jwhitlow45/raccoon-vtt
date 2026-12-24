@@ -387,6 +387,19 @@ describe("Line up grid's nudges at the image's edge", () => {
     assert.deepEqual(boxCalibration(last.store.getState().box!, null, "s1", SQUARES).originPx, { x: 100, y: 0 });
   });
 
+  test("Apply on an occupied scene sends a drag as it shows, after a size step too", () => {
+    for (const steps of [[], ["Make the squares larger"]]) {
+      nudged(steps, { x: 1305, y: 696, size: 261 });
+      const at = last.room_.getState();
+      const view = { ...at.view, scenes: { s1: { ...at.view.scenes.s1!, map: { ...map, cellPx: 100, originPx: { x: 90, y: 0 } } } }, tokens: { t1: { id: "t1", sceneId: "s1" } } };
+      last.room_.setState({ view: view as never, floorView: view as never });
+      last.store.setState({ box: { x: 310, y: 300, size: 300 } });
+      const sent: { t: string; originPx?: unknown }[] = [];
+      press(sent);
+      assert.deepEqual(sent.find((op) => op.t === "scene.setGrid")?.originPx, { x: 10, y: 0 });
+    }
+  });
+
   test("a box dragged a little off the edge steps from the lines drawn, not from where the finger left it", () => {
     assert.deepEqual(nudged(["Nudge the box right"], { x: 264, y: 258, size: 261 }), { cellPx: 87, originPx: { x: 1, y: 0 } });
   });

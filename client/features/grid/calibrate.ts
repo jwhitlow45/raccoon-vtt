@@ -85,6 +85,13 @@ export function stoppedAtEdge(box: CalBox): boolean {
   return atEdge.has(box);
 }
 
+/** The boxes of a draft whose size step took other cell numbers than the grid it grew from. */
+const renumbered = new WeakSet<CalBox>();
+
+export function renumberedBox(box: CalBox): boolean {
+  return renumbered.has(box);
+}
+
 /**
  * A box after one nudge of it, standing for `cal`, the grid it showed, with
  * that step made. A move adds its step to the origin, so the axis it leaves
@@ -108,6 +115,7 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
   const on = onLines(cal, box, g);
   const next = nudgeBox(on, dx, dy, dsize, g);
   let { cellPx, originPx } = cal;
+  let numbers = renumbered.has(box);
   if (dsize !== 0) {
     cellPx = round(Math.min(MAX_CELL_PX, Math.max(MIN_CELL_PX, next.size / BOX_CELLS)), 4);
     const k = cellPx / cal.cellPx;
@@ -120,7 +128,10 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
       const both = hair(originPx.x) && hair(originPx.y);
       const held = (v: number) => v < 0 && (isHex(g) ? both : v > -ORIGIN_SNAP * cellPx);
       const to = reducedOrigin(originPx, cellPx, g);
+      const grown = originPx;
       originPx = isHex(g) ? (both ? { x: Math.max(0, originPx.x), y: Math.max(0, originPx.y) } : to) : { x: held(originPx.x) ? 0 : to.x, y: held(originPx.y) ? 0 : to.y };
+      // Whole cells apart, so half a cell tells them from a hold at the corner.
+      numbers ||= Math.abs(originPx.x - grown.x) > cellPx / 2 || Math.abs(originPx.y - grown.y) > cellPx / 2;
     }
   }
   // A move leaves the other axis as it was, to the last digit. Adding 0 makes the -0 a hair under zero rounds to 0.
@@ -131,6 +142,7 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
   const stepped = standingBox({ cellPx, originPx: held }, { x: next.x + held.x - to.x, y: next.y + held.y - to.y, size: next.size });
   // Under a hundredth of a pixel is rounding, not a stop the DM would see.
   if (held.x - to.x > 0.01 || held.y - to.y > 0.01) atEdge.add(stepped);
+  if (numbers) renumbered.add(stepped);
   return stepped;
 }
 
@@ -163,9 +175,11 @@ export function nearestLines(cal: Calibration, saved: Point, g: Grid = SQUARES):
   const [toAlong, toAcross] = rows ? [saved.x, saved.y] : [saved.y, saved.x];
   const rowPx = HEX_S * cellPx;
   const down = Math.round((toAcross - across) / rowPx);
-  const a = whole(along + (down * cellPx) / 2, toAlong, cellPx);
-  const b = round(across + down * rowPx, 6) + 0;
-  return a < -0.01 || b < -0.01 ? cal : { cellPx, originPx: rows ? { x: a, y: b } : { x: b, y: a } };
+  // The server refuses any origin below 0, so only a rounding rest counts as 0.
+  const rest = (v: number) => (v < 0 && v > -1e-4 ? 0 : v);
+  const a = rest(whole(along + (down * cellPx) / 2, toAlong, cellPx));
+  const b = rest(round(across + down * rowPx, 6) + 0);
+  return a < 0 || b < 0 ? cal : { cellPx, originPx: rows ? { x: a, y: b } : { x: b, y: a } };
 }
 
 /** The first origin at or after the image's corner that draws the same lines: whole cells away, or on hexes whole rows, each half a hex along, and then whole hexes. */

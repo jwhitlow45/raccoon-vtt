@@ -414,6 +414,11 @@ describe("a run of nudges from a saved grid", () => {
     }
   });
 
+  test("on hexes a candidate a hair before the image is refused", () => {
+    const cal = { cellPx: 100, originPx: { x: 80, y: 100 * HEX_S - 0.00254 } };
+    assert.deepEqual(nearestLines(cal, { x: 30, y: 0 }, gridOfShape("hexRows")), cal);
+  });
+
   test("on a map that came with its grid a size step keeps the cells, before the image too", () => {
     const saved = { cellPx: 70, originPx: { x: 0, y: 0 } };
     const box = standingBox(saved, boxAt(saved, SQUARES, { x: 15, y: 10 }));
