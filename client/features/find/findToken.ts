@@ -21,11 +21,15 @@ export const FIND_ROOM_CELLS = 1;
 
 const KIND_ORDER: Record<Token["kind"], number> = { pc: 0, npc: 1, monster: 1, object: 2 };
 
+/** Player characters first, then other creatures, then objects, each by id. */
+export function byFindOrder(a: Pick<Token, "id" | "kind">, b: Pick<Token, "id" | "kind">): number {
+  return KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 /**
  * The token a press finds: the next one this member owns on the scene after
- * the one found last, wrapping round. Player characters come first, then
- * other creatures, then objects, each by id. Ownership counts through a
- * character, as on the server.
+ * the one found last, wrapping round, in `byFindOrder`. Ownership counts
+ * through a character, as on the server.
  * With floors, the next one on any floor the player holds (D-261107-222),
  * and the caller shows the floor the token stands on. Null when they own
  * none there.
@@ -38,7 +42,7 @@ export function nextOwnToken(input: {
 }): Token | null {
   const own = Object.values(input.view.tokens)
     .filter((t) => sameScene(input.view, t.sceneId, input.sceneId) && ownsToken(input.view, input.memberId, t))
-    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(byFindOrder);
   if (own.length === 0) return null;
   const last = own.findIndex((t) => t.id === input.lastId);
   return own[(last + 1) % own.length] ?? null;
@@ -49,13 +53,15 @@ export function findRect(token: Pick<Token, "x" | "y" | "size" | "w" | "h" | "nu
   return grownBy(tokenRect(token), FIND_ROOM_CELLS);
 }
 
-function tokenRect(token: Pick<Token, "x" | "y" | "size" | "w" | "h" | "nudge">): Rect {
+/** A token's drawn box, in cells. */
+export function tokenRect(token: Pick<Token, "x" | "y" | "size" | "w" | "h" | "nudge">): Rect {
   const fp = footprint(token);
   const at = drawnAt(null, token);
   return { x: at.x, y: at.y, width: fp.w, height: fp.h };
 }
 
-function grownBy(rect: Rect, cells: number): Rect {
+/** A box with this many cells more on every side. */
+export function grownBy(rect: Rect, cells: number): Rect {
   return { x: rect.x - cells, y: rect.y - cells, width: rect.width + cells * 2, height: rect.height + cells * 2 };
 }
 

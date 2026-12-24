@@ -382,7 +382,9 @@ describe("the board's view (ISO-5's hooks)", () => {
   });
 
   test("the test hook picks for the display by the view it is given, not by its camera, which comes later", () => {
-    assert.match(read("canvas/Stage.tsx"), /useIsoTestHook\(props\.view !== undefined \? displayViewKey\(roomId\) : viewKey\(roomId\), scene\.id, preview \? scope\.get\(previewViewSlot\) : null\);/);
+    const stage = read("canvas/Stage.tsx");
+    assert.match(stage, /const display = props\.view !== undefined;/);
+    assert.match(stage, /useIsoTestHook\(display \? displayViewKey\(roomId\) : viewKey\(roomId\), scene\.id, preview \? scope\.get\(previewViewSlot\) : null\);/);
   });
 
   test("the board shows this device's pick now that Isometric is offered, and Top-down again if the switch is ever turned off", async () => {

@@ -1,7 +1,10 @@
 import type { Scene } from "#shared/model.ts";
-import { cameraForView, holdStill, rectClear, sameCamera, type Camera, type Insets, type Size } from "../lib/camera.ts";
-import { toView, type View, type ViewBox } from "../lib/view.ts";
-import { heldPoint, type BoardPick } from "./boardPick.ts";
+import { cameraForView, holdStill, rectClear, sameCamera, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
+import { toView, viewBox, type View, type ViewBox } from "../lib/view.ts";
+import { grownBy, tokenRect } from "../features/find/findToken.ts";
+import { heldPoint, liftIn, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
+import { clearMap, type Cover } from "./clearMap.ts";
+import { around, firstCamera, fitCamera, focusOn, middleOf, type First, type FirstFocus } from "./firstView.ts";
 
 type Ref<T> = { current: T };
 type Selected = Parameters<typeof heldPoint>[2];
@@ -87,9 +90,10 @@ export function holdViewStill<T extends NonNullable<Selected>>(a: {
    * map's corners: Isometric's diamond is wider than the same map seen from above, so a 14 x 9 map held at its
    * Top-down zoom runs past a phone's edges. Leaving Isometric for Top-down (`leaving`) refits a map still at its
    * fit whatever the held camera shows, since the Isometric zoom sits well under Top-down's fit. Null keeps the
-   * held camera.
+   * held camera. A scene's first view frames itself anew (`acrossFirst`), and reads whether this is a turn inside
+   * Isometric and whether the selected token showed.
    */
-  refit?(before: Camera, held: Camera, leaving: boolean): { cam: Camera } | null;
+  refit?(before: Camera, held: Camera, leaving: boolean, now: { turn: boolean; selected: boolean }): { cam: Camera } | null;
   setCam(c: Camera): void;
 }): void {
   const before = a.viewSeen.current;
@@ -103,7 +107,7 @@ export function holdViewStill<T extends NonNullable<Selected>>(a: {
   const selected = a.selected();
   const held = heldPoint(was, now, selected, s, a.insets, (pick) => !selected || a.stands(pick, selected));
   const still = holdStill(c, toView(before, held.at, held.before), toView(a.shown, held.at, held.after));
-  const refit = a.refit?.(c, still, before.kind === "isometric" && a.shown.kind === "topDown") ?? null;
+  const refit = a.refit?.(c, still, before.kind === "isometric" && a.shown.kind === "topDown", { turn: before.kind === a.shown.kind, selected: !!selected && ringShows(was, selected, s, a.insets, a.stands(was, selected)) }) ?? null;
   const next = refit ? refit.cam : still;
   a.pendingCam.current = null;
   a.fitted.current = refit;
@@ -147,4 +151,181 @@ export function refitAcrossView<F extends { cam: Camera }>(a: {
   if (!a.fitted || !a.size || !sameCamera(a.before, a.fitted.cam)) return null;
   if (!a.leaving && rectClear(a.held, a.box(a.held.scale), a.size, a.clear)) return null;
   return a.fit();
+}
+
+/** How a phone or a tablet is held, as the screen itself says it, or null in a browser that does not. The window's own shape would count an on-screen keyboard as a turn. */
+export type Held = "portrait" | "landscape" | null;
+
+export function screenHeld(): Held {
+  const type = (globalThis as { screen?: { orientation?: { type?: string } } }).screen?.orientation?.type;
+  return type?.startsWith("portrait") ? "portrait" : type?.startsWith("landscape") ? "landscape" : null;
+}
+
+/** What a fit reads as it is worked out: the canvas, the scene, the bars over it, the view shown and the board under it. */
+export type Board = {
+  size: Size;
+  bounds: { w: number; h: number };
+  bars: Insets;
+  view: View;
+  /** The interface size. */
+  ui: number;
+  held: Held;
+  /** The highest drawn ground in a rectangle at a zoom, in cells, which raises the top of the box a fit frames in Isometric (docs/design/design-v1-isometric-view.md 4.2). */
+  lift(rect: Rect, scale: number): number;
+  /** The box the tokens in a rectangle stand in at a zoom, for a first view's focus. The rectangle's own where it is left out. */
+  seat?(rect: Rect, scale: number): ViewBox;
+};
+
+/** A scene's first view, as its fit keeps it for the refits to come. */
+export type FirstView = Required<First> & {
+  /** The box it centered. */
+  at: Rect;
+  /** How the device was held when its line was last tested. */
+  held: Held;
+  /** What the scene opened with, which each view switch starts from again. */
+  opened: { target: Rect | null; focus: FirstFocus };
+};
+
+/**
+ * A fitted camera, the canvas and scene sizes it was fitted to, and what it
+ * fits: a part of the scene (a player's "Fit map" under fog), or the whole
+ * scene when `target` is null, which follows the scene's size. `covers` are
+ * what the fit kept clear of (canvas/covers.ts), kept with it, so a panel,
+ * a card or the token window that opens or closes later never moves the
+ * fitted map, while the bars over the map growing still refit it. A new
+ * canvas size or interface size (`zoom`) measures them anew for the refit.
+ * A new scene size does not: the scene fits again where it stood, not over
+ * the sheet its grid was just lined up in, which is about to close.
+ *
+ * `first` marks the view a scene opened on (canvas/firstView.ts), which can
+ * be closer than its target. Its boxes are those it opened with, so a token
+ * that moves later never moves the map.
+ */
+export type Fit = { cam: Camera; size: Size; bounds: Scene["bounds"]; target: Rect | null; covers: readonly Cover[]; zoom: number; first?: FirstView };
+
+/** What a fit frames in: the clear map (canvas/clearMap.ts), or the bars alone under a sheet that fills the screen, where nobody sees the map until it closes. */
+export function fitClear(size: Size, bars: Insets, covers: readonly Cover[], ui: number): Insets {
+  const clear = clearMap(size, bars, covers, ui);
+  return clear === "wait" ? bars : clear;
+}
+
+const wholeOf = ({ bounds }: Pick<Board, "bounds">): Rect => ({ x: 0, y: 0, width: bounds.w, height: bounds.h });
+
+const boxOn = (board: Board) => (rect: Rect, scale: number) => viewBox(board.view, rect, board.lift(rect, scale));
+
+export function fitScene(board: Board, target: Rect | null = null, covers: readonly Cover[] = []): Fit {
+  const cam = fitCamera(board.size, fitClear(board.size, board.bars, covers, board.ui), (scale) => boxOn(board)(target ?? wholeOf(board), scale));
+  return { cam, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui };
+}
+
+type Asked = { target: Rect | null; first: First; opened: FirstView["opened"]; held: Held };
+
+function fitFirst(board: Board, { target, first, opened, held }: Asked, covers: readonly Cover[]): Fit {
+  const whole = wholeOf(board);
+  const { cam, zoomed, at } = firstCamera({
+    viewport: board.size, clear: fitClear(board.size, board.bars, covers, board.ui),
+    box: boxOn(board), ...(board.seat ? { seat: board.seat } : {}),
+    target: target ?? whole, whole, first, ui: board.ui, iso: board.view.kind === "isometric",
+  });
+  return { cam, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui, first: { group: first.group, anchor: first.anchor, zoomed, at, held, opened } };
+}
+
+/** The view a scene opens on, `target` null for the whole scene. */
+export function openFirst(board: Board, target: Rect | null, focus: FirstFocus, covers: readonly Cover[]): Fit {
+  return fitFirst(board, { target, first: focus, opened: { target, focus }, held: board.held }, covers);
+}
+
+/** How long after a new size the fitted map follows the measures of the new layout as they arrive. */
+export const SETTLE_MS = 1_000;
+
+/**
+ * The moment after a change of the layout through which a fit measures
+ * every cover anew, until `until`. `shows` says whether the token bar showed
+ * as it began, and until `lineUntil` a first view tests which side of its
+ * line it is on. A resize that comes later in the same moment does not make
+ * that longer: a side panel dragged on from there must not tip the map from
+ * one side to the other.
+ *
+ * `opening` marks the moment after a scene opened on its first view, which
+ * that view alone follows. A viewer who presses Fit the map within it has a
+ * fit like any other, which a tool's options do not move.
+ */
+export type Settle = { until: number; shows: boolean; lineUntil: number; opening?: true };
+
+/** The settle that counts for a fit now: a new one where the canvas, the interface size or the way the device is held has changed since, else the one still running, or null. */
+export function settleNow(fit: Fit, board: Board, running: Settle | null, now: number, shows: () => boolean): Settle | null {
+  const still = running && now <= running.until && (fit.first || !running.opening) ? running : null;
+  const turned = fit.first !== undefined && board.held !== fit.first.held;
+  const line = turned || board.ui !== fit.zoom;
+  if (!line && board.size.width === fit.size.width && board.size.height === fit.size.height) return still;
+  return { until: now + SETTLE_MS, shows: shows(), lineUntil: line ? now + SETTLE_MS : (still?.lineUntil ?? -Infinity) };
+}
+
+/**
+ * A fit worked out again for the board as it is now, or null where it still
+ * stands. Within a settle it always is, against `covers` as they are drawn.
+ * After one the bars can have changed: a fit moves once its target no
+ * longer shows whole, and a first view that is zoomed in once what it
+ * centered no longer shows, so a tool's options do not jog the map. So can
+ * the scene's size, which it always follows, a first view with no token to
+ * center to the new middle.
+ */
+export function refitted(fit: Fit, board: Board, settle: Settle | null, now: number, covers: (shows: boolean) => readonly Cover[]): Fit | null {
+  const sameScene = board.bounds.w === fit.bounds.w && board.bounds.h === fit.bounds.h;
+  if (!settle && sameScene && fitShows(fit, fit.cam, board)) return null;
+  const over = settle ? covers(settle.shows) : fit.covers;
+  const { first } = fit;
+  if (!first) return fitScene(board, fit.target, over);
+  const line = settle !== null && now <= settle.lineUntil;
+  const was = wholeOf(fit);
+  const follow = (focus: FirstFocus) => (sameScene || focus.group.width !== was.width || focus.group.height !== was.height ? focus : middleOf(wholeOf(board)));
+  const { group, anchor } = follow(first);
+  const opened = { target: first.opened.target, focus: follow(first.opened.focus) };
+  return fitFirst(board, { target: fit.target, first: { group, anchor, ...(line ? {} : { zoomed: first.zoomed }) }, opened, held: line ? board.held : first.held }, over);
+}
+
+/** Whether a camera shows what the fit holds clear: all of its target, or what a zoomed first view centered. */
+function fitShows(fit: Fit, cam: Camera, board: Board): boolean {
+  const box = fit.first?.zoomed ? (board.seat ?? boxOn(board))(fit.first.at, cam.scale) : boxOn(board)(fit.target ?? wholeOf(board), cam.scale);
+  return rectClear(cam, box, board.size, fitClear(board.size, board.bars, fit.covers, board.ui));
+}
+
+/**
+ * An untouched first view in the view just switched to, on the side of the
+ * line it is on. The selected token, where it showed (`selected`, its box in
+ * cells), becomes what it centers, and the target grows to hold it with a
+ * cell round it, so neither the middle nor the edges can lose it. Both start
+ * from what the scene opened with, so switching back and forth never widens
+ * the target step by step.
+ *
+ * `turned` is the held camera of a turn inside Isometric, which keeps its
+ * point on screen as any turn does while what the view holds still shows.
+ */
+export function acrossFirst(fit: Fit & { first: FirstView }, board: Board, selected: Rect | null, turned: Camera | null): Fit {
+  const { opened, zoomed, held } = fit.first;
+  const target = selected ? around([opened.target ?? wholeOf(board), grownBy(selected, 1)]) : opened.target;
+  const focus = selected ? focusOn(selected) : opened.focus;
+  const next = fitFirst(board, { target, first: { ...focus, zoomed }, opened, held }, fit.covers);
+  if (!turned) return next;
+  const here = { ...next, cam: turned };
+  return fitShows(here, turned, board) ? here : next;
+}
+
+/**
+ * The box a first view's focus draws in, for `Board.seat`: its rectangle in
+ * Top-down, and in Isometric the ground each token in it covers, raised to
+ * where that token's ring draws, so a creature in the air is what lands in
+ * the middle and not the ground far under it.
+ */
+export function seatBox<T extends NonNullable<Selected>>(pick: BoardPick, tokens: Iterable<T>, stands: (token: T) => boolean, rect: Rect): ViewBox {
+  const flat = viewBox(pick.view, rect, liftIn(pick.heights, rect));
+  if (pick.view.kind === "topDown") return flat;
+  const bodies: ViewBox[] = [];
+  for (const t of tokens) {
+    const r = tokenRect(t);
+    if (r.x < rect.x || r.y < rect.y || r.x + r.width > rect.x + rect.width || r.y + r.height > rect.y + rect.height) continue;
+    const ground = viewBox(pick.view, r);
+    bodies.push({ ...ground, y: ground.y + toView(pick.view, { x: 0, y: 0 }, tokenBase(pick, t, stands(t))).y });
+  }
+  return bodies.length > 0 ? around(bodies) : flat;
 }

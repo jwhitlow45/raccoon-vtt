@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { room, scene } from "#shared/testutil.ts";
+import { room, scene, token } from "#shared/testutil.ts";
 import { cameraForView, fitRect, NO_INSETS, rectClear, viewToScreen, type Camera, type Rect, type Size } from "../lib/camera.ts";
 import { RoomScope } from "../state/scope.ts";
 import { isometric, TOP_DOWN, toView, viewBox, type View } from "../lib/view.ts";
 import { boardPickFor, DrawnHeightsMemo } from "./boardPick.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
-import { fitUnder, holdViewStill, openSceneCamera, refitAcrossView } from "./sceneCamera.ts";
+import { middleOf, focusOn, type FirstFocus } from "./firstView.ts";
+import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
 
 // Run the scene and view effects in their real commit order (the scene's
 // first, as Stage declares them). Camera math and ground picking stay real,
@@ -234,4 +235,276 @@ test("a map lent from its fit still stands on it, until a hand or a new fit chan
   assert.equal(fitUnder(lent.cam, fit, null), null);
   assert.equal(fitUnder(lent.cam, { cam: { ...fit.cam } }, lent), null, "fitted again since");
   assert.equal(fitUnder(lent.cam, null, lent), null, "a move of the app's took the map elsewhere");
+});
+
+/*
+ * A scene's first view through what the layout does to it, as Stage runs
+ * it: the settle read, then the refit, on a clock of its own.
+ */
+const START = { w: 30, h: 20 };
+const CENTER = { x: 14.5, y: 9.5, width: 1, height: 1 };
+const middleOnly: FirstFocus = { group: { x: 0, y: 0, width: 30, height: 20 }, anchor: CENTER };
+
+function firstView(size: Size, opts: { bounds?: { w: number; h: number }; view?: View; focus?: FirstFocus; target?: Rect | null; bars?: Partial<Board["bars"]>; held?: Board["held"] } = {}) {
+  let board: Board = { size, bounds: opts.bounds ?? START, bars: { top: 52, right: 0, bottom: 60, left: 0, ...opts.bars }, view: opts.view ?? TOP_DOWN, ui: 1, held: opts.held === undefined ? "landscape" : opts.held, lift: () => 0 };
+  let now = 0;
+  let fit: Fit = openFirst(board, opts.target ?? null, opts.focus ?? middleOnly, []);
+  let settle: Settle | null = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS };
+  const run = () => {
+    settle = settleNow(fit, board, settle, now, () => false);
+    const next = refitted(fit, board, settle, now, () => []);
+    if (next) fit = next;
+  };
+  return {
+    get fit() { return fit; },
+    get cam() { return fit.cam; },
+    get board() { return board; },
+    /** Lets time pass, by default past every moment that still settles. */
+    wait(ms = SETTLE_MS + 1) { now += ms; },
+    change(next: Partial<Board>) {
+      board = { ...board, ...next };
+      run();
+      return fit.cam;
+    },
+    ask: run,
+    look(view: View, selected: Rect | null = null, turned: Camera | null = null) {
+      board = { ...board, view };
+      fit = acrossFirst({ ...fit, first: fit.first! }, board, selected, turned);
+      return fit.cam;
+    },
+    shows(rect: Rect) { return rectClear(fit.cam, viewBox(board.view, rect), board.size, board.bars); },
+  };
+}
+
+test("bars measured after the first frame place a first view again, at the same zoom", () => {
+  const v = firstView({ width: 390, height: 844 });
+  assert.deepEqual(v.cam, { x: -300, y: 88, scale: 33 });
+  v.wait(100);
+  assert.deepEqual(v.change({ bars: { top: 90, right: 0, bottom: 60, left: 0 } }), { x: -300, y: 107, scale: 33 }, "a turn band under the top bar");
+  v.wait();
+  assert.deepEqual(v.change({ bars: { top: 52, right: 0, bottom: 60, left: 0 } }), { x: -300, y: 107, scale: 33 }, "once settled, a bar that goes moves nothing");
+});
+
+test("a first view near the line is tested on the bars that come through its opening, and never after", () => {
+  // 25.2 px a square under the bars alone, and 23.3 once the turn band stands under them.
+  const size = { width: 1200, height: 664 };
+  const v = firstView(size);
+  assert.equal(v.fit.first!.zoomed, false);
+  v.wait(200);
+  assert.equal(v.change({ bars: { top: 90, right: 0, bottom: 60, left: 0 } }).scale, 33);
+  const late = firstView(size);
+  late.wait();
+  const cam = late.change({ bars: { top: 90, right: 0, bottom: 60, left: 0 } });
+  assert.equal(late.fit.first!.zoomed, false, "the whole map still, a little smaller");
+  assert.ok(Math.abs(cam.scale - 23.3) < 0.01, `${cam.scale}`);
+});
+
+test("a tool's options jog no zoomed first view while what it centered shows, and place it again once it does not", () => {
+  const own = { x: 3, y: 18, width: 1, height: 1 };
+  const v = firstView({ width: 390, height: 844 }, { bounds: { w: 60, h: 40 }, focus: focusOn(own) });
+  v.wait();
+  const { cam } = v;
+  assert.equal(v.change({ bars: { top: 52, right: 0, bottom: 150, left: 0 } }), cam, "the very same camera");
+  v.change({ bars: { top: 52, right: 0, bottom: 420, left: 0 } });
+  assert.notDeepEqual(v.cam, cam);
+  assert.equal(v.cam.scale, 33);
+  assert.ok(v.shows(own));
+  // With nothing to center, the map's own middle stands for it, or every tool would move the map.
+  const plain = firstView({ width: 390, height: 844 });
+  plain.wait();
+  const before = plain.cam;
+  assert.equal(plain.change({ bars: { top: 52, right: 0, bottom: 150, left: 0 } }), before);
+});
+
+test("a new size of the scene fits it again where it stands, at once and against the covers it had", () => {
+  const v = firstView({ width: 390, height: 844 });
+  v.wait();
+  // The grid lined up: 24 x 16 squares, where 30 x 20 were guessed.
+  const cam = v.change({ bounds: { w: 24, h: 16 } });
+  assert.equal(cam.scale, 33, "the side of the line it was on");
+  assert.deepEqual([cam.x + 12 * 33, cam.y + 8 * 33], [195, 52 + 732 / 2], "the new middle in the middle");
+  assert.deepEqual(v.fit.bounds, { w: 24, h: 16 });
+  // A new middle from then on, for a switch of view too.
+  assert.deepEqual(v.fit.first!.opened.focus, middleOf({ x: 0, y: 0, width: 24, height: 16 }));
+  const own = { x: 3, y: 5, width: 1, height: 1 };
+  const player = firstView({ width: 390, height: 844 }, { focus: focusOn(own) });
+  player.wait();
+  player.change({ bounds: { w: 24, h: 16 } });
+  assert.deepEqual(player.fit.first!.at, own, "a token stays what it centers");
+  // A new scene size is no new layout, so no cover is measured again.
+  const fit = openFirst(v.board, null, middleOnly, []);
+  assert.equal(settleNow(fit, { ...v.board, bounds: { w: 30, h: 20 } }, null, 0, () => false), null);
+  for (const size of [{ width: 400, height: 844 }, { width: 390, height: 700 }]) assert.ok(settleNow(fit, { ...v.board, size }, null, 0, () => false), "a new size of the canvas is one");
+});
+
+test("the moment after a scene opens is its first view's alone: Fit the map pressed within it is a fit like any other", () => {
+  const { board, fit } = firstView({ width: 390, height: 844 });
+  const opening: Settle = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS, opening: true };
+  assert.equal(settleNow(fit, board, opening, 10, () => false), opening);
+  const options = { ...board, bars: { ...board.bars, bottom: 112 } };
+  const whole = fitScene(board, null, []);
+  assert.equal(refitted(whole, options, settleNow(whole, options, opening, 10, () => false), 10, () => []), null, "a tool's options move it nowhere");
+  // A new size starts a moment that any fit follows.
+  const wider = settleNow(whole, { ...board, size: { width: 400, height: 844 } }, opening, 10, () => false)!;
+  assert.equal(settleNow({ ...whole, size: { width: 400, height: 844 } }, { ...board, size: { width: 400, height: 844 } }, wider, 20, () => false), wider);
+});
+
+test("a side panel dragged wider never tips a whole map into a zoomed one, however long the drag", () => {
+  const v = firstView({ width: 920, height: 800 });
+  assert.ok(Math.abs(v.cam.scale - 29.07) < 0.01);
+  // It starts while the scene still settles, and goes on long past that.
+  v.wait(900);
+  for (let width = 920; width >= 780; width -= 10) {
+    v.wait(200);
+    v.change({ size: { width, height: 800 } });
+    assert.equal(v.fit.first!.zoomed, false, `${width} px`);
+  }
+  assert.ok(Math.abs(v.cam.scale - 24.4) < 0.01, `${v.cam.scale}`);
+});
+
+test("a turned screen and a new interface size test the line again, whichever of the size and the turn comes first", () => {
+  const upright = { width: 820, height: 1106 };
+  const flat = { width: 1106, height: 740 };
+  for (const order of [["held", "size"], ["size", "held"]] as const) {
+    const v = firstView(upright, { held: "portrait", bounds: { w: 40, h: 20 } });
+    assert.equal(v.fit.first!.zoomed, true);
+    v.wait();
+    for (const what of order) {
+      v.change(what === "held" ? { held: "landscape" } : { size: flat });
+      v.wait(50);
+    }
+    assert.equal(v.fit.first!.zoomed, false, order.join(" then "));
+    v.wait();
+    v.change({ size: { ...flat, width: 900 } });
+    assert.equal(v.fit.first!.zoomed, false, "a resize after it keeps the side");
+  }
+  const v = firstView({ width: 920, height: 800 });
+  v.wait();
+  assert.equal(v.change({ ui: 2, bars: { top: 104, right: 0, bottom: 120, left: 0 } }).scale, 66);
+  v.wait();
+  assert.ok(v.change({ ui: 1, bars: { top: 52, right: 0, bottom: 60, left: 0 } }).scale < 30);
+});
+
+test("a browser that never says how it is held keeps its side through every resize", () => {
+  const v = firstView({ width: 820, height: 1106 }, { held: null, bounds: { w: 40, h: 20 } });
+  v.wait();
+  v.change({ size: { width: 1106, height: 740 } });
+  assert.equal(v.fit.first!.zoomed, true);
+  const { screen } = globalThis as { screen?: unknown };
+  const put = (value: unknown) => Object.defineProperty(globalThis, "screen", { value, configurable: true, writable: true });
+  try {
+    for (const [value, held] of [[undefined, null], [{}, null], [{ orientation: {} }, null], [{ orientation: { type: "portrait-secondary" } }, "portrait"], [{ orientation: { type: "landscape-primary" } }, "landscape"]] as const) {
+      put(value);
+      assert.equal(screenHeld(), held);
+    }
+  } finally {
+    put(screen);
+  }
+});
+
+test("a whole map in Isometric stays whole while a tool shows it from above, and again after", () => {
+  // 40 x 30 beside a side panel at 1440 x 900: whole in both views, though from above it lies just under the line.
+  const v = firstView({ width: 1080, height: 893 }, { bounds: { w: 40, h: 30 }, view: isometric(0) });
+  const iso = v.cam;
+  assert.ok(Math.abs(iso.scale - 20.85) < 0.01, `${iso.scale}`);
+  v.wait();
+  const above = v.look(TOP_DOWN);
+  assert.ok(above.scale < 24.75 && above.scale > 24, `${above.scale}`);
+  assert.ok(v.shows({ x: 0, y: 0, width: 40, height: 30 }));
+  assert.deepEqual(v.look(isometric(0)), iso);
+});
+
+test("a switch holds the selected token and what the scene opened with, and never the fog revealed since", () => {
+  const own = { x: 12, y: 8, width: 1, height: 1 };
+  const picked = { x: 14, y: 3, width: 1, height: 1 };
+  const target = { x: 11, y: 7, width: 3, height: 3 };
+  const v = firstView({ width: 390, height: 844 }, { focus: focusOn(own), target });
+  const opened = v.cam;
+  v.wait();
+  const seen: Camera[] = [];
+  for (let i = 0; i < 10; i++) {
+    seen.push(v.look(i % 2 === 0 ? isometric(0) : TOP_DOWN, picked));
+    assert.deepEqual(v.fit.target, { x: 11, y: 2, width: 5, height: 8 });
+    assert.ok(v.shows(own) && v.shows(picked), `switch ${i + 1}`);
+    assert.deepEqual(seen[i], seen[i % 2], "the same two cameras each time");
+  }
+  v.look(TOP_DOWN, { x: 13, y: 12, width: 1, height: 1 });
+  assert.deepEqual(v.fit.target, { x: 11, y: 7, width: 4, height: 7 }, "another token picked grows what the scene opened with, not the last frame");
+  assert.deepEqual(v.look(TOP_DOWN), opened, "with nothing selected, the opening's own frame");
+});
+
+test("a zoomed view centers the selected token on a switch, one near the map's edge whole", () => {
+  const v = firstView({ width: 390, height: 844 });
+  v.wait();
+  for (const picked of [{ x: 20, y: 0, width: 1, height: 1 }, { x: 29, y: 19, width: 1, height: 1 }, { x: -3, y: 9, width: 2, height: 2 }]) {
+    for (const view of [isometric(1), TOP_DOWN]) {
+      v.look(view, picked);
+      assert.equal(v.fit.first!.zoomed, true);
+      assert.ok(v.shows(picked), JSON.stringify({ picked, view }));
+    }
+  }
+});
+
+test("a turn inside Isometric holds its point while what the view centered shows, and the first view goes on from there", () => {
+  const own = { x: 12, y: 8, width: 1, height: 1 };
+  const v = firstView({ width: 390, height: 844 }, { focus: focusOn(own), view: isometric(0) });
+  v.wait();
+  const kept = { ...v.cam, x: 195 - viewBox(isometric(1), own).x * v.cam.scale, y: 300 - viewBox(isometric(1), own).y * v.cam.scale };
+  assert.equal(v.look(isometric(1), null, kept), kept);
+  assert.equal(v.look(TOP_DOWN).scale, 33, "still a first view");
+  v.look(isometric(0));
+  const lost = { ...kept, x: kept.x - 2_000 };
+  assert.notEqual(v.look(isometric(1), null, lost), lost);
+  assert.ok(v.shows(own));
+});
+
+test("a plain fit asks nothing of the line: Fit the map still frames the whole target through a turn", () => {
+  const board: Board = { size: { width: 390, height: 844 }, bounds: START, bars: { top: 52, right: 0, bottom: 60, left: 0 }, view: TOP_DOWN, ui: 1, held: "portrait", lift: () => 0 };
+  const fit = fitScene(board);
+  assert.ok(Math.abs(fit.cam.scale - 11.4) < 0.01);
+  const turned: Board = { ...board, size: { width: 844, height: 390 }, held: "landscape" };
+  assert.equal(settleNow(fit, { ...board, held: "landscape" }, null, 0, () => false), null, "the turn alone is nothing to it");
+  const next = refitted(fit, turned, settleNow(fit, turned, null, 0, () => false), 0, () => [])!;
+  assert.equal(next.first, undefined);
+  assert.ok(rectClear(next.cam, viewBox(TOP_DOWN, { x: 0, y: 0, width: 30, height: 20 }), turned.size, turned.bars));
+});
+
+test("the switch tells the refit whether the selected token showed, and a turn inside Isometric from a change of view", () => {
+  const current = scene("hall", { bounds: { w: 30, h: 20 } });
+  const goblin = token("goblin", { sceneId: current.id, x: 4, y: 4 });
+  const state = room({ scenes: { hall: current }, tokens: { goblin } });
+  const heights = new DrawnHeightsMemo();
+  const size = { width: 390, height: 844 };
+  const asked: { turn: boolean; selected: boolean }[] = [];
+  const go = (from: View, to: View, cam: Camera, selected = true) =>
+    holdViewStill({
+      shown: to, viewSeen: { current: from }, pendingCam: { current: null }, cam: { current: cam }, size: { current: size }, fitted: { current: null }, insets: { top: 52, right: 0, bottom: 60, left: 0 },
+      pick: (view, camera, s) => boardPickFor({ room: state, scene: current, role: "dm", fog: false, view, camera, lowPower: false, canvasHeight: s.height }, heights),
+      selected: () => (selected ? goblin : undefined),
+      stands: () => true,
+      refit: (_before, _held, _leaving, now) => { asked.push(now); return null; },
+      setCam: () => {},
+    });
+  go(TOP_DOWN, isometric(0), { x: 0, y: 0, scale: 33 });
+  go(TOP_DOWN, isometric(0), { x: 0, y: -132, scale: 33 });
+  go(TOP_DOWN, isometric(0), { x: 0, y: 0, scale: 33 }, false);
+  go(isometric(0), isometric(1), { x: 100, y: 100, scale: 33 });
+  assert.deepEqual(asked, [{ turn: false, selected: true }, { turn: false, selected: false }, { turn: false, selected: false }, { turn: true, selected: true }]);
+});
+
+test("a first view's focus in Isometric is where its tokens draw, a creature in the air at its own height", () => {
+  const current = scene("hall", { bounds: { w: 30, h: 20 } });
+  const bat = token("bat", { sceneId: current.id, x: 4, y: 4, elevation: 30 });
+  const rat = token("rat", { sceneId: current.id, x: 9, y: 9 });
+  const state = room({ scenes: { hall: current }, tokens: { bat, rat } });
+  const pickOf = (view: View) => boardPickFor({ room: state, scene: current, role: "dm", fog: false, view, camera: { x: 0, y: 0, scale: 23 }, lowPower: false, canvasHeight: 844 }, new DrawnHeightsMemo());
+  const at = (x: number, y: number) => ({ x, y, width: 1, height: 1 });
+  const seat = (view: View, rect: Rect) => seatBox(pickOf(view), [bat, rat], () => true, rect);
+  assert.deepEqual(seat(TOP_DOWN, at(4, 4)), viewBox(TOP_DOWN, at(4, 4)));
+  const iso = isometric(0);
+  const flat = viewBox(iso, at(4, 4));
+  const raised = seat(iso, at(4, 4));
+  assert.ok(Math.abs(flat.y - raised.y - 6 * 0.8660254037844386) < 1e-9 && raised.height === flat.height, JSON.stringify({ flat, raised }));
+  assert.deepEqual(seat(iso, at(9, 9)), viewBox(iso, at(9, 9)));
+  assert.deepEqual(seat(iso, at(20, 2)), viewBox(iso, at(20, 2)), "a spot its token has left is the ground there");
 });

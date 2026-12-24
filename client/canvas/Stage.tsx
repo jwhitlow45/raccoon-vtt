@@ -6,6 +6,7 @@ import { useStore } from "zustand";
 import { flushSync } from "react-dom";
 import { Layer, Stage } from "react-konva";
 import { DEFAULT_SETTINGS, type RoomState, type Scene, type Token } from "#shared/model.ts";
+import { partysToken } from "#shared/players.ts";
 import { holderOf as linkedHolder, linkHolds } from "#shared/rules/attach.ts";
 import { labelBox } from "#shared/rules/labels.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
@@ -16,6 +17,7 @@ import { LabelPaneHost } from "../features/builder/LabelPaneHost.tsx";
 import { ReadoutHost } from "../features/builder/heights/ReadoutHost.tsx";
 import { measureLabel as measureMapLabel } from "../features/builder/draw.ts";
 import { turnToken, useFollowTurn } from "../features/encounter/followTurn.ts";
+import { useShowView } from "../features/dm/tableDisplay.ts";
 import { requestPan, watchPans } from "../features/encounter/pan.ts";
 import { stageCameraSlot } from "../features/scenes/stageCamera.ts";
 import { CONTROLLERS, layersOf, type LayerProps } from "../features/layers.ts";
@@ -40,12 +42,10 @@ import {
   cameraAt,
   cameraForView,
   holdStill,
-  fitRect,
   heldCamera,
   keepInView,
   NO_INSETS,
   panBy,
-  rectClear,
   sameCamera,
   sceneMinScale,
   screenToView,
@@ -69,7 +69,6 @@ import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { GROUND, isEcho } from "../lib/doubleTap.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
-import { DECOR_MIN_PX } from "../lib/tokenView.ts";
 import { BoardViewContext, boardPxOf, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
 import { useBoardFontEpoch } from "./boardFont.ts";
 import { useBoardText, type TokenText } from "./useBoardText.ts";
@@ -102,8 +101,9 @@ import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
+import { firstFocus, openlyPartys } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { fitUnder, holdViewStill, refitAcrossView, type Lent } from "./sceneCamera.ts";
+import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -113,7 +113,7 @@ import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
-import { tokenTarget } from "../features/find/findToken.ts";
+import { tokenRect, tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
 import { FogStripes } from "./FogStripes.tsx";
 import { MapLayer, SharedMapImage } from "./layers/MapLayer.tsx";
@@ -129,8 +129,6 @@ import { TokenDecor, TokenInteractionContext, TokenNode, type IsoToken, type Tok
 import { labelsOf } from "../state/labels.ts";
 
 const EMPTY_TOKENS: Record<string, Token> = {};
-/** How long after a new size the fitted map follows the measures of the new layout as they arrive. */
-const SETTLE_MS = 1_000;
 const EMPTY_TILES: RoomState["fogTiles"] = {};
 const EMPTY_MAP_LABELS: RoomState["labels"] = {};
 const NOT_CARRIED: ReadonlySet<string> = new Set();
@@ -198,49 +196,12 @@ function sceneRect(scene: Scene) {
   return { x: 0, y: 0, width: scene.bounds.w, height: scene.bounds.h };
 }
 
-/**
- * A fitted camera, the canvas and scene sizes it was fitted to, and what it
- * fits: a part of the scene (a player's "Fit map" under fog), or the whole
- * scene when `target` is null, which follows the scene's size. `covers` are
- * what the fit kept clear of (canvas/covers.ts), kept with it, so a panel,
- * a card or the token window that opens or closes later never moves the
- * fitted map, while the bars over the map growing still refit it. A new
- * canvas size or interface size (`zoom`) measures them anew for the refit.
- * A new scene size does not: the scene fits again where it stood, not over
- * the sheet its grid was just lined up in, which is about to close.
- */
-type Fit = { cam: Camera; size: Size; bounds: Scene["bounds"]; target: Rect | null; covers: readonly Cover[]; zoom: number };
-
-/** What a fit frames in: the clear map (canvas/clearMap.ts), or the bars alone under a sheet that fills the screen, where nobody sees the map until it closes. */
-function fitClear(size: Size, insets: Insets, covers: readonly Cover[]): Insets {
-  const clear = clearMap(size, insets, covers, uiScale());
-  return clear === "wait" ? insets : clear;
-}
-
-/**
- * `lift` gives the highest drawn ground inside a rectangle at a zoom, in
- * cells (boardPick.ts liftIn), which raises the top of the box a fit
- * frames in Isometric (docs/design/design-v1-isometric-view.md 4.2). Heights
- * stand only from a zoom on (ISO-D12), so the box is fitted flat first,
- * then again with the lift at the zoom that fit gives.
- *
- * The usual 24 px round the scene give way where they alone would keep the
- * creatures' names, initials and HP bars and the traps' names off the map
- * (DECOR_MIN_PX). On a phone held sideways the turn band takes just those
- * 48 px as a fight starts.
- */
-function fitScene(size: Size, scene: Scene, insets: Insets, view: View, target: Rect | null = null, covers: readonly Cover[] = [], lift: Lift = NO_LIFT): Fit {
-  const rect = target ?? sceneRect(scene);
-  const clear = fitClear(size, insets, covers);
-  let cam = fitRect(size, viewBox(view, rect), 24, clear, DECOR_MIN_PX);
-  const up = lift(rect, cam.scale);
-  if (up > 0) cam = fitRect(size, viewBox(view, rect, up), 24, clear, DECOR_MIN_PX);
-  return { cam, size, bounds: scene.bounds, target, covers, zoom: uiScale() };
-}
-
 /** The highest drawn ground in a rectangle at a zoom, in cells. */
-type Lift = (rect: Rect, scale: number) => number;
+type Lift = Board["lift"];
 const NO_LIFT: Lift = () => 0;
+
+/** A fit's target, null where it is the whole scene, whose size the fit then follows. */
+const wholeToNull = (target: Rect, { bounds }: Pick<Scene, "bounds">) => (target.width === bounds.w && target.height === bounds.h ? null : target);
 
 /**
  * The map canvas (design section 14.2): at most four Konva layers.
@@ -313,6 +274,7 @@ export function MapStage(props: {
   const sightMode = useSightMode(scene, role);
   const settings = useRoomView((s) => s.floorView?.meta.settings);
   const encounter = useRoomView((s) => s.floorView?.encounter ?? null);
+  const followedByPlayers = useRoomView((s) => s.view?.meta.view.follow === true);
   const selectedId = useRoomView((s) => s.local.selectedId);
   const selectedIds = useRoomView((s) => s.local.selectedIds);
   const multi = useRoomView((s) => s.local.multi);
@@ -332,8 +294,10 @@ export function MapStage(props: {
   const roomId = useRoomView((s) => s.roomId);
   const roomChoice = useRoomViewChoice();
   // A table display is the board given its own view, whether or not its camera has arrived yet.
+  const display = props.view !== undefined;
+  const showsView = useShowView(roomId);
   const preview = usePreview() !== null;
-  useIsoTestHook(props.view !== undefined ? displayViewKey(roomId) : viewKey(roomId), scene.id, preview ? scope.get(previewViewSlot) : null);
+  useIsoTestHook(display ? displayViewKey(roomId) : viewKey(roomId), scene.id, preview ? scope.get(previewViewSlot) : null);
   const shown: View = props.view ?? roomChoice.shown;
   const isoShown = shown.kind === "isometric";
   const shownRef = useRef(shown);
@@ -499,7 +463,7 @@ export function MapStage(props: {
     openFramed(scope.get(fitSlot), {
       size, scene, shown: shownRef, viewSeen: viewSeenRef, cameraScene: cameraSceneRef, pendingCam: pendingCamRef, fitted: fittedRef, cam: camRef,
       groundUnder: (at, zoom) => groundUnderRef.current(at, zoom),
-      fit: (frame) => fitScene(size!, scene, insetsRef.current, shownRef.current, frame, [], liftRef.current),
+      fit: (frame) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!)),
       setCam,
     });
   }, [size, scene]);
@@ -518,21 +482,27 @@ export function MapStage(props: {
         boardPickFor({ room: store.getState().floorView, scene: sceneRef.current, role, fog: fogRef.current.on, view, camera, lowPower: lowPowerRef.current, canvasHeight: s.height }, heightsMemoRef.current),
       selected: () => tokensByIdRef.current.get(store.getState().local.selectedId ?? ""),
       stands: (pick, selected) => standsFor(pick, aboveFogRef.current)(selected),
-      refit: (before, held, leaving) => {
+      refit: (before, held, leaving, now) => {
         const f = fittedRef.current;
         const current = sceneRef.current;
         const s = sizeRef.current;
         const box = f?.target ?? sceneRect(current);
         // A lent map fits anew in the other view, and what it was lent to asks again.
-        if (s && f && isLent(before)) {
+        const lent = isLent(before);
+        if (s && f?.first && fitNowUnder(before)) {
+          if (lent) askAgainRef.current();
+          const token = now.selected ? tokensByIdRef.current.get(store.getState().local.selectedId ?? "") : undefined;
+          return acrossFirst({ ...f, first: f.first }, boardRef.current(s), token && maySeatRef.current(token) ? tokenRect(token) : null, now.turn && !lent ? held : null);
+        }
+        if (s && f && lent) {
           askAgainRef.current();
-          return fitScene(s, current, insetsRef.current, shownRef.current, f.target, f.covers, liftRef.current);
+          return fitScene(boardRef.current(s), f.target, f.covers);
         }
         return refitAcrossView({
           before, held, leaving, fitted: f, size: s,
-          clear: s ? fitClear(s, insetsRef.current, f?.covers ?? []) : insetsRef.current,
+          clear: s ? fitClear(s, insetsRef.current, f?.covers ?? [], uiScale()) : insetsRef.current,
           box: (scale) => viewBox(shownRef.current, box, liftRef.current(box, scale)),
-          fit: () => fitScene(s!, current, insetsRef.current, shownRef.current, f!.target, f!.covers, liftRef.current),
+          fit: () => fitScene(boardRef.current(s!), f!.target, f!.covers),
         });
       },
       setCam,
@@ -606,9 +576,11 @@ export function MapStage(props: {
    * one of them fits the map again against the covers as they stand,
    * whether or not the bar has opened or closed since, which never moves a
    * fitted map. Once the moment is over, or the viewer moved the camera,
-   * the fit keeps the covers it had.
+   * the fit keeps the covers it had. A scene that opens on its first view
+   * settles in the same way, since its bars and cards measure themselves
+   * after its first frame (canvas/sceneCamera.ts Settle).
    */
-  const settleRef = useRef<{ until: number; shows: boolean } | null>(null);
+  const settleRef = useRef<Settle | null>(null);
   const refitRef = useRef(() => {});
   /**
    * A change of the bars under a held pointer refits as the last one lifts,
@@ -620,25 +592,23 @@ export function MapStage(props: {
   refitRef.current = () => {
     if (owed.pressed) {
       refitWaits.current = true;
-      if (settleRef.current && performance.now() <= settleRef.current.until) settleRef.current = { ...settleRef.current, until: Infinity };
+      const running = settleRef.current;
+      const now = performance.now();
+      if (running && now <= running.until) settleRef.current = { ...running, until: Infinity, lineUntil: now <= running.lineUntil ? Infinity : running.lineUntil };
       return;
     }
     const s = sizeRef.current;
     const current = sceneRef.current;
-    const bars = insetsRef.current;
     const live = pendingCamRef.current ?? camRef.current;
     const fitted = live && fitNowUnder(live);
     if (!s || !fitted || cameraSceneRef.current !== current.id) return;
     const c = fitted.cam;
     const lent = isLent(live);
     const now = performance.now();
-    const z = uiScale();
-    if (s.width !== fitted.size.width || s.height !== fitted.size.height || z !== fitted.zoom) settleRef.current = { until: now + SETTLE_MS, shows: barShowsRef.current() };
-    const settle = settleRef.current && now <= settleRef.current.until ? settleRef.current : null;
-    const next = fitScene(s, current, bars, shownRef.current, fitted.target, settle ? coversRef.current(s, "fresh", settle.shows) : fitted.covers, liftRef.current);
-    const box = fitted.target ?? sceneRect(current);
-    const sameScene = current.bounds.w === fitted.bounds.w && current.bounds.h === fitted.bounds.h;
-    if (!settle && sameScene && rectClear(c, viewBox(shownRef.current, box, liftRef.current(box, c.scale)), s, fitClear(s, bars, fitted.covers))) return;
+    const board = boardRef.current(s);
+    settleRef.current = settleNow(fitted, board, settleRef.current, now, barShowsRef.current);
+    const next = refitted(fitted, board, settleRef.current, now, (shows) => coversRef.current(s, "fresh", shows));
+    if (!next) return;
     fittedRef.current = next;
     if (sameCamera(next.cam, c)) {
       if (lent) lentRef.current = { fit: next, cam: live };
@@ -650,6 +620,13 @@ export function MapStage(props: {
   };
   const { top, right, bottom, left } = insets;
   useLayoutEffect(() => refitRef.current(), [size, scene, top, right, bottom, left]);
+  // The screen can say it has turned after the canvas took its new size, and nothing else may ask for the refit then.
+  useEffect(() => {
+    const orientation = (window.screen as { orientation?: ScreenOrientation }).orientation;
+    const onTurn = () => refitRef.current();
+    orientation?.addEventListener("change", onTurn);
+    return () => orientation?.removeEventListener("change", onTurn);
+  }, []);
   useEffect(
     () =>
       scope.get(barDockSlot).subscribe((now, before) => {
@@ -747,15 +724,7 @@ export function MapStage(props: {
   useEffect(() => {
     const slot = scope.get(fitSlot);
     const fitNow = ({ viewport }: MapNow) => {
-      const current = sceneRef.current;
-      const player = role === "player";
-      const revealed = player && fogRef.current.on ? revealedMask(current.bounds, current.id, fogRef.current.tiles) : null;
-      const own = player
-        ? [...tokensByIdRef.current.values()].filter((t) => ownsTokenRef.current(t)).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h }))
-        : [];
-      const target = fitTarget({ bounds: current.bounds, revealed, own });
-      const whole = target.width === current.bounds.w && target.height === current.bounds.h;
-      fittedRef.current = fitScene(viewport, current, insetsRef.current, shownRef.current, whole ? null : target, coversRef.current(viewport, "opening"), liftRef.current);
+      fittedRef.current = fitScene(boardRef.current(viewport), wholeToNull(targetRef.current(), sceneRef.current), coversRef.current(viewport, "opening"));
       pendingCamRef.current = null;
       setCam(fittedRef.current.cam);
     };
@@ -772,7 +741,7 @@ export function MapStage(props: {
       });
     const clear = () => {
       const s = sizeRef.current;
-      return s ? fitClear(s, insetsRef.current, coversRef.current(s, "drawn")) : insetsRef.current;
+      return s ? fitClear(s, insetsRef.current, coversRef.current(s, "drawn"), uiScale()) : insetsRef.current;
     };
     slot.fit = fit;
     slot.show = show;
@@ -1117,6 +1086,41 @@ export function MapStage(props: {
   /** The drawn ground under a world point at a zoom, in cells, where a world point with a zoom is centered (a starting view, Look here, a pan to a token: 4.2). */
   const groundUnderRef = useRef<(p: Point, scale: number) => number>(() => 0);
   groundUnderRef.current = (p, scale) => drawnAt(pickOfRef.current({ x: 0, y: 0, scale }), p);
+  /** What a fit reads of this canvas now (canvas/sceneCamera.ts Board). */
+  const boardRef = useRef<(size: Size) => Board>(null!);
+  boardRef.current = (at) => ({
+    size: at, bounds: sceneRef.current.bounds, bars: insetsRef.current, view: shownRef.current, ui: uiScale(), held: screenHeld(), lift: liftRef.current,
+    seat: (rect, scale) => {
+      const pick = pickOfRef.current({ x: 0, y: 0, scale });
+      return seatBox(pick, tokensByIdRef.current.values(), standsFor(pick, aboveFogRef.current), rect);
+    },
+  });
+  /** What Fit the map frames (lib/fitTarget.ts): the whole scene, or for a player under fog what is revealed and their own tokens. */
+  const targetRef = useRef<() => Rect>(null!);
+  targetRef.current = () => {
+    const { id, bounds } = sceneRef.current;
+    const player = role === "player";
+    const revealed = player && fogRef.current.on ? revealedMask(bounds, id, fogRef.current.tiles) : null;
+    const own = player ? [...tokensByIdRef.current.values()].filter((t) => ownsTokenRef.current(t)).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
+    return fitTarget({ bounds, revealed, own });
+  };
+  /** Whether the map may center a token of its own accord: any, but while other screens follow it (canvas/firstView.ts openlyPartys). */
+  const maySeatRef = useRef<(t: ViewToken) => boolean>(() => true);
+  const people = { members: members ?? {}, characters: characters ?? {} } as Pick<RoomState, "members" | "characters">;
+  const shared = role === "dm" && (followedByPlayers || showsView);
+  maySeatRef.current = (t) => !shared || openlyPartys(people, t);
+  /** A scene's first view (canvas/firstView.ts), and the moment through which its bars and cards may still place it. */
+  const openFirstRef = useRef<(size: Size) => Fit>(null!);
+  openFirstRef.current = (at) => {
+    const now = performance.now();
+    const shows = barShowsRef.current();
+    settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true };
+    const target = targetRef.current();
+    const { floorView } = store.getState();
+    const actingId = role === "dm" ? turnToken(floorView?.encounter, floorView?.tokens ?? {}, scene.id) : null;
+    const focus = firstFocus({ role, bounds: scene.bounds, target, actingId, tokens: [...tokensByIdRef.current.values()].filter((t) => maySeatRef.current(t)), party: (t) => partysToken(people, t), owns: (t) => ownsTokenRef.current(t) });
+    return openFirst(boardRef.current(at), wholeToNull(target, scene), focus, coversRef.current(at, "fresh", shows));
+  };
   /** Walls, doors and ledges stopping a player's drag (features/movement/stageHooks.ts). */
   const dragStops = useDragStops(role);
   const dragStopsRef = useRef(dragStops);
@@ -1414,7 +1418,7 @@ export function MapStage(props: {
     // A tool's key moves nothing of the tool's while it follows a pointer (docs/design/design-v1-tool-cycle.md 2.7).
     const busy = () => toolPointerRef.current !== null;
     // The clear map is where a placement with no tap lands and its marker stays (D-261222-142).
-    const clearInsets = (s: Size) => fitClear(s, insetsRef.current, coversRef.current(s, "drawn"));
+    const clearInsets = (s: Size) => fitClear(s, insetsRef.current, coversRef.current(s, "drawn"), uiScale());
     const clear = () => (sizeRef.current ? clearBox(sizeRef.current, clearInsets(sizeRef.current)) : null);
     const middle = () => {
       const s = sizeRef.current;
@@ -1743,7 +1747,11 @@ export function MapStage(props: {
         owed.lift();
         if (refitWaits.current) {
           refitWaits.current = false;
-          if (settleRef.current?.until === Infinity) settleRef.current = { ...settleRef.current, until: performance.now() + SETTLE_MS };
+          const paused = settleRef.current;
+          if (paused?.until === Infinity) {
+            const until = performance.now() + SETTLE_MS;
+            settleRef.current = { ...paused, until, lineUntil: paused.lineUntil === Infinity ? until : paused.lineUntil };
+          }
           refitRef.current();
         }
         if (owed.owed) settleOwed();

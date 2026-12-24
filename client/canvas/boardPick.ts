@@ -305,14 +305,17 @@ export class DrawnHeightsMemo {
  */
 export function heldPoint(was: BoardPick, now: BoardPick, selected: SeatedToken | undefined, viewport: Size, insets: Insets, stands: (pick: BoardPick) => boolean = () => true): { at: Point; before: number; after: number } {
   const clear = { x0: insets.left, y0: insets.top, x1: viewport.width - insets.right, y1: viewport.height - insets.bottom };
-  if (selected) {
-    const ring = ringCenter(was, selected, stands(was));
-    if (ring.x >= clear.x0 && ring.x <= clear.x1 && ring.y >= clear.y0 && ring.y <= clear.y1) {
-      const fp = footprint(selected);
-      return { at: { x: selected.x + fp.w / 2, y: selected.y + fp.h / 2 }, before: tokenBase(was, selected, stands(was)), after: tokenBase(now, selected, stands(now)) };
-    }
+  if (selected && ringShows(was, selected, viewport, insets, stands(was))) {
+    const fp = footprint(selected);
+    return { at: { x: selected.x + fp.w / 2, y: selected.y + fp.h / 2 }, before: tokenBase(was, selected, stands(was)), after: tokenBase(now, selected, stands(now)) };
   }
   const press = pickWalk(was, { x: (clear.x0 + clear.x1) / 2, y: (clear.y0 + clear.y1) / 2 });
   // The surface the press met in the view after, a stair's tread where one steps, as the walk meets treads.
   return { at: press.point, before: press.z, after: now.view.kind === "topDown" ? 0 : surfaceAt(now.heights, press.point) };
+}
+
+/** Whether a token's ring shows in the part of the canvas `insets` leave clear. */
+export function ringShows(pick: BoardPick, token: SeatedToken, viewport: Size, insets: Insets, stands: boolean): boolean {
+  const ring = ringCenter(pick, token, stands);
+  return ring.x >= insets.left && ring.x <= viewport.width - insets.right && ring.y >= insets.top && ring.y <= viewport.height - insets.bottom;
 }
