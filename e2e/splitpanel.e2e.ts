@@ -670,7 +670,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await bottomPane(dm, "Token").waitFor();
     assert.equal(await topPane(dm, "Initiative").count(), 1, "Initiative stays on top");
     await waitFor("focus on the stat block's disclosure, below", async () => {
-      const ok = await js<boolean>(dm, `const a = document.activeElement; return !!a && a.getAttribute("aria-expanded") === "true" && (a.textContent ?? "").trim() === "Stat block" && !!a.closest("[role=group]");`);
+      const ok = await js<boolean>(dm, `const a = document.activeElement; return !!a && a.getAttribute("aria-expanded") === "true" && (a.querySelector("[data-words]")?.textContent ?? "").trim() === "Stat block" && !!a.closest("[data-stat-block]");`);
       return ok ? true : null;
     });
     await dm.keyboard.press("Escape");

@@ -127,11 +127,11 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
   test("4. beside a sideways sheet, the token window moved off its spot, with and without an elevation badge: a header in one row and Apply clear of the fade, or folded into the sheet's header", { skip: ONLY === "player" }, async () => {
     setShotPage(dm);
     await setFight("none");
-    // Phones sideways at 100% and 130% (W5B-P-3). The badge leaves a header too narrow for it for the vitals line, then the grip gives way to its dots, since the DM's phone has no arrow keys.
+    // Phones sideways at 100% and 130% (W5B-P-3). The header holds the menu, so the badge leaves a narrow one for the vitals line, then the grip gives way to its dots, since the DM's phone has no arrow keys.
     const cases = [
-      { size: { width: 667, height: 375, insets: {} }, scale: 1, badge: "header", grip: "button", fold: false },
-      { size: { width: 844, height: 390, insets: { side: 47, bottom: 21 } }, scale: 1.3, badge: "vitals", grip: "button", fold: false },
-      { size: { width: 844, height: 390, insets: { side: 47, bottom: 21 } }, scale: 1.3, badge: null, grip: "button", fold: false },
+      { size: { width: 667, height: 375, insets: {} }, scale: 1, badge: "vitals", grip: "button", fold: false },
+      { size: { width: 844, height: 390, insets: { side: 47, bottom: 21 } }, scale: 1.3, badge: "vitals", grip: "dots", fold: false },
+      { size: { width: 844, height: 390, insets: { side: 47, bottom: 21 } }, scale: 1.3, badge: null, grip: "dots", fold: false },
       { size: { width: 667, height: 375, insets: {} }, scale: 1.3, badge: "vitals", grip: "dots", fold: false },
       { size: { width: 667, height: 375, insets: {} }, scale: 1.3, badge: null, grip: "dots", fold: false },
       { size: { width: 480, height: 320, insets: { side: 47, bottom: 21 } }, scale: 1, badge: "vitals", grip: "button", fold: true },

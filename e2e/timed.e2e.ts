@@ -9,6 +9,7 @@ import type { Effect } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { openHpFields } from "./helpers/groups.ts";
 
 /**
  * Time spans on effects (docs/design/design-v1-calendar-c2c3.md 3), on the
@@ -615,7 +616,7 @@ describe("time spans on effects", () => {
     assert.equal(await typeOver(section.getByLabel("Spell", { exact: true }), patch(id, { spell: "Web" }), "Web", "Fly"), "Fly", "the effect form's own text field");
     await section.getByRole("button", { name: "Back", exact: true }).click();
     await section.locator(`[data-effect-row="${tired}"]`).click();
-    assert.equal(await typeOver(section.getByLabel("Exhaustion level", { exact: true }), patch(tired, { level: 3 }), "3", "5"), "5", "a stepper");
+    assert.equal(await typeOver(section.getByRole("textbox", { name: "Exhaustion level", exact: true }), patch(tired, { level: 3 }), "3", "5"), "5", "a stepper");
     await section.getByRole("button", { name: "Back", exact: true }).click();
 
     const card = (change: { name?: string; actor?: { dmNotes: string } }) => () => ops.send({ t: "character.update", characterId: run.bree, patch: change });
@@ -692,6 +693,7 @@ describe("time spans on effects", () => {
 
   test("fe1-cond-6. a key typed while a selected number follows another device is kept, so the next key adds to it", async () => {
     const panel = await openCard(dm, run.bree);
+    await openHpFields(panel);
     const max = panel.getByLabel("Max HP", { exact: true });
     // Real keys. A key placed by a script inside the draw would test nothing: the note, the draw and the selection are one
     // task, and no key lands in it. Each round moves the key a little toward the moment the change is drawn, so the rounds
@@ -732,6 +734,7 @@ describe("time spans on effects", () => {
 
   test("fe1-cond-7. a number following another device never touches a box of someone else's that has focus", async () => {
     const panel = await openCard(dm, run.bree);
+    await openHpFields(panel);
     await maxHp(30)();
     const max = panel.getByLabel("Max HP", { exact: true });
     await waitFor("Max HP", async () => ((await max.inputValue()) === "30" ? true : null));

@@ -210,6 +210,7 @@ async function thornsPage(): Promise<Locator> {
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
+  await openGroup(sheet, "Uses and rest");
   return sheet;
 }
 

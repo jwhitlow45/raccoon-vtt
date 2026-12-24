@@ -921,7 +921,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       const pane = wideDm.getByRole("tabpanel", { name: /^Initiative/ });
       await pane.getByRole("button", { name: /^Goblin 1 options/ }).click();
       await wideDm.getByRole("button", { name: "Stat block", exact: true }).first().click();
-      await wideDm.getByText("Goblin Warrior", { exact: false }).first().waitFor();
+      await wideDm.getByText("Goblin Warrior", { exact: false }).filter({ visible: true }).first().waitFor();
       await wideDm.waitForTimeout(400);
       await shots.take(wideDm, "pa-9-stat-block-640");
       await reloadAt(wideDm, { width: null });

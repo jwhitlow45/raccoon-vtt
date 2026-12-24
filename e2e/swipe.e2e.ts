@@ -757,6 +757,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     // A companion being added, a field changed and blurred.
     sheet = await openPanel(dm, "Characters");
     await sheet.getByRole("button", { name: /Thorn/ }).first().click();
+    await openGroup(sheet, "Companions");
     const add = sheet.getByRole("button", { name: /^Add a companion/ }).first();
     await add.scrollIntoViewIfNeeded();
     await add.click();
@@ -863,6 +864,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await asks.first().click();
     // Add a companion: HP typed, never blurred.
     await sheet.getByRole("button", { name: /Thorn/ }).first().click();
+    await openGroup(sheet, "Companions");
     const add = sheet.getByRole("button", { name: /^Add a companion/ }).first();
     await add.scrollIntoViewIfNeeded();
     await add.click();
@@ -1506,7 +1508,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await shots.take(dm, `fe15-c-dock-in-header-${view.width}-${view.scale * 100}`);
         const now = await headerOf(sheet);
         assertOwnRow(now, "Goblin 1", where);
-        assert.ok(Math.abs(now.buttons[1]!.top - now.buttons[2]!.top) <= 0.5, `${where}: two short names share one row`);
+        const [, token, save] = now.buttons;
+        const fits = token!.right - token!.left + 4 + save!.right - save!.left <= now.width - 2 * token!.left;
+        assert.equal(Math.abs(token!.top - save!.top) <= 0.5, fits, `${where}: two names share one row where both fit it, else each has its own`);
         // Tab meets them after Back and before Expand sheet, as in one row.
         await sheet.getByRole("button", { name: "All panels" }).focus();
         for (const b of now.buttons.slice(1)) {
@@ -2558,6 +2562,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     if (await back.count()) await back.click();
     await sheet.getByRole("button", { name: "New character", exact: true }).waitFor();
     await sheet.getByRole("button", { name: /Thorn/ }).first().click();
+    await openGroup(sheet, "Companions");
     const add = sheet.getByRole("button", { name: /^Add a companion/ }).first();
     await add.scrollIntoViewIfNeeded();
     await add.click();
