@@ -195,7 +195,9 @@ for (const [way, how] of ways) {
         assert.deepEqual(p.sent, [], "nothing goes while it is typed");
         await p[way]();
         assert.equal(p.shows(), "Bo");
-        assert.equal(p.sentTo("ana").length, 1, "Ana's is sent, once, and the server refuses it if she is gone");
+        // A name is sent for her and her tokens together, so with her gone there is nothing to send.
+        const none = label === "Character name" && way === "deleted";
+        assert.equal(p.sentTo("ana").length, none ? 0 : 1, "Ana's is sent, once, and the server refuses it if she is gone");
         if (way !== "deleted") assert.equal(kept(p.stored("ana")!), typed);
         await leave();
         assert.equal(p.sentTo("ana").length, p.sent.length, "and nothing for anyone else, not even as Bo's page closes");

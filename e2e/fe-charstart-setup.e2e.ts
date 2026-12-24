@@ -435,8 +435,19 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     await focused(panel.getByRole("button", { name: "Osric, rename", exact: true }), "the new name");
     const names = () => [patSocket.state?.tokens[run.oswinToken]?.name, patSocket.state?.tokens[run.stranger]?.name].join(", ");
     await waitFor("Osric's token on Pat's phone", () => (names() === "Osric, Old Sailor" ? true : null));
+    const oswinAgain = () => waitFor("Oswin again", () => (names() === "Oswin, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Oswin" ? true : null));
     await undoSetup(dm);
-    await waitFor("Oswin again", () => (names() === "Oswin, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Oswin" ? true : null));
+    await oswinAgain();
+
+    // The name in Stats does the same.
+    panel = await danasPage(run.oswin, "Oswin");
+    const stats = panel.getByRole("button", { name: "Stats", exact: true });
+    if ((await stats.getAttribute("aria-expanded")) === "false") await stats.click();
+    await field.fill("Osric");
+    await field.blur();
+    await waitFor("Osric's token on Pat's phone from Stats", () => (names() === "Osric, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Osric" ? true : null));
+    await undoSetup(dm);
+    await oswinAgain();
   });
 
   test("cs-8. a new character's save waits for a typed bonus on Pat's phone, and rolls with the one typed", async () => {

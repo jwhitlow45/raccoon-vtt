@@ -110,6 +110,8 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   const fold = (key: FoldKey) => ({ open: folds[key], onToggle: () => slot.tap(key, !folds[key], !preview) });
   const update = (patch: CharacterPatch) => actions.dispatch({ t: "character.update", characterId: character.id, patch });
   const patchActor = (patch: ActorPatch) => update({ actor: patch });
+  /** The page's head and Stats each hold the name, and both rename the character with its tokens that go by it. */
+  const rename = (name: string) => characterRename(store, actions, character.id, name);
 
   /**
    * A new portrait also goes on this character's tokens in view that still
@@ -173,7 +175,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             key={id}
             picture={characterPicture(character)}
             name={character.name}
-            rename={access.canEdit("name") ? { value: character.name, label: "Character name", onRename: (name) => characterRename(store, actions, character.id, name) } : null}
+            rename={access.canEdit("name") ? { value: character.name, label: "Character name", onRename: rename } : null}
             line={kindLine(characterKind(character), sizeText(character.size, { w: cells, h: cells }, feetPerCell))}
             focusable
             tags={[]}
@@ -230,7 +232,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
           <Group key={id} label="Stats" icon="stats" search="character.stats" {...fold("page.stats")}>
             {access.canEdit("name") ? (
               <FieldRow label="Name" fill>
-                <TextField label="Character name" value={character.name} maxLength={80} onCommit={(v) => v.trim() && update({ name: v.trim() })} />
+                <TextField label="Character name" value={character.name} maxLength={80} onCommit={rename} />
               </FieldRow>
             ) : null}
             {access.dm ? (

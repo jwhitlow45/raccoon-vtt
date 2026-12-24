@@ -1,3 +1,4 @@
+import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
@@ -5,7 +6,10 @@ import { canApply } from "#shared/permissions.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, P1, P2, apply, character, room, token } from "#shared/testutil.ts";
+import { elements, stands, tower } from "../party/table.testutil.ts";
 import { characterRename, characterRenameOps, tokenRename, tokenRenameOps } from "./characterRename.ts";
+
+const { CharacterPage } = await import("./CharacterCard.tsx");
 
 const may = { canUseAsset: () => true };
 
@@ -104,4 +108,23 @@ test("a rename of several names is one undo step, and of one name needs no group
   sent.length = 0;
   characterRename({ getState: () => ({ view: null, you: null }) }, actions, "hero", "Mira");
   assert.deepEqual(sent, []);
+});
+
+test("both names on a character's page rename it with its tokens, and neither a disguise", () => {
+  const view = tower((s) => {
+    s.tokens.t1 = stands("t1", "g");
+    s.tokens.masked = stands("masked", "g", { name: "Old Sailor" });
+  });
+  const noop = () => {};
+  const sent: ClientOp[] = [];
+  const drawn = elements(view, { dispatch: (op) => sent.push(op) }, () => CharacterPage({ character: view.characters.thorn!, close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null }));
+  const head = drawn.find((e) => e.props.rename)!.props.rename as { onRename(name: string): void };
+  const stats = drawn.find((e) => e.props.label === "Character name")!.props as { onCommit(name: string): void };
+  for (const save of [head.onRename, stats.onCommit]) {
+    sent.length = 0;
+    for (const same of ["", "  ", "Thorn"]) save(same);
+    assert.deepEqual(sent, []);
+    save(" Thorn Ashdown ");
+    assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown", "t1=Thorn Ashdown"]);
+  }
 });
