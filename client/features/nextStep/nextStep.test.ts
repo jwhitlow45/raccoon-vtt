@@ -355,6 +355,28 @@ describe("names", () => {
     assert.deepEqual([s.buttons[0]!.text, s.buttons[0]!.whole], [`Place ${LONG_CUT}`, `Place ${LONG}`]);
   });
 
+  test("a creature lent to them that plays a character the DM keeps out of the party is asked in by the token's name, as one that plays none is", () => {
+    const asked = (change: (s: RoomState) => void) =>
+      step(
+        fight(
+          table((s) => {
+            s.tokens.guard = mule({ id: "guard", name: "Harbor master" });
+            s.tokens.gob = goblin();
+            change(s);
+          }),
+          "gob",
+        ),
+      );
+    const plain = asked(() => {});
+    assert.deepEqual(read(plain), ["join", "A fight is on, and Harbor master is not in it yet.", "Join the fight"]);
+    const played = asked((s) => {
+      s.characters.spy = character("spy", { name: "Korvath", ownerIds: [] });
+      s.tokens.guard!.actor = { ref: "spy" };
+    });
+    assert.deepEqual(read(played), read(plain));
+    assert.deepEqual(played?.buttons, plain?.buttons);
+  });
+
   test("a creature with a number is asked in by its label", () => {
     const state = table((s) => {
       s.tokens.gob = mule({ id: "gob", name: "Goblin of the Windswept Hills", number: 2 });
