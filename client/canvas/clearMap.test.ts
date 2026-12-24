@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { NO_INSETS, type Camera, type Rect } from "../lib/camera.ts";
 import { TOP_DOWN, toView, viewBox } from "../lib/view.ts";
-import { clearBeforeFloor, clearMap, clearMiddle, fitScale, frameCamera, gather, readableCellPx, ruleZ, underFloor, type Cover, type Target } from "./clearMap.ts";
+import { clearBeforeFloor, clearMap, clearMiddle, fitScale, frameCamera, readableCellPx, ruleZ, underFloor, type Cover, type Target } from "./clearMap.ts";
 
 const PHONE = { width: 390, height: 844 };
 const PHONE_BARS = { ...NO_INSETS, top: 52, bottom: 60 };
@@ -214,61 +214,6 @@ describe("a move that keeps the zoom", () => {
     const moved = frameCamera(LAPTOP, clear, at(wide), camera(wide, 300, 500, 300), "shift");
     assert.equal(moved.x, camera(wide, middle.x, 0, 300).x);
     assert.equal(moved.y, camera(wide, 0, 446, 300).y, "the 244 px spare above and below hold it off the foot");
-  });
-});
-
-describe("the tokens a phone's Token panel asks for come up over its sheet", () => {
-  const PHONE = { width: 390, height: 844 };
-  const BARS = { top: 52, right: 0, bottom: 60, left: 0 };
-  const OPEN = { ...BARS, bottom: 464 };
-  const at = (x: number, y: number): Target => {
-    const box = { x, y, width: 1, height: 1 };
-    return { body: viewBox(TOP_DOWN, box), grown: viewBox(TOP_DOWN, { x: x - 1, y: y - 1, width: 3, height: 3 }), middle: toView(TOP_DOWN, { x: x + 0.5, y: y + 0.5 }), cell: 1 };
-  };
-  const spot = (cam: Camera, x: number, y: number) => ({ x: cam.x + x * cam.scale, y: cam.y + y * cam.scale });
-
-  test("by the shortest pan at the zoom the map has, where they fit", () => {
-    const cam = { x: 0, y: 300, scale: 30 };
-    const next = gather(PHONE, BARS, OPEN, [at(3, 5), at(8, 7)], cam, 5);
-    assert.equal(next.scale, 30);
-    assert.equal(next.x, 0, "across, they showed already");
-    assert.equal(spot(next, 0, 9).y, 380, "the lowest one's cell of room ends at the sheet");
-  });
-
-  test("zoomed out only as far as they need, and never past the scene's own farthest zoom", () => {
-    const cam = { x: 0, y: 60, scale: 30 };
-    const targets = [at(1, 1), at(10, 20)];
-    const next = gather(PHONE, BARS, OPEN, targets, cam, 5);
-    assert.ok(Math.abs(next.scale - 328 / 22) < 1e-9, String(next.scale));
-    assert.ok(spot(next, 0, 0).y >= 52 - 1e-6 && spot(next, 0, 22).y <= 380 + 1e-6);
-    assert.equal(gather(PHONE, BARS, OPEN, targets, cam, 20).scale, 20);
-  });
-
-  test("a token that fits at this zoom, though not with a cell round it, keeps the zoom and takes what room there is", () => {
-    const next = gather(PHONE, BARS, OPEN, [at(1, 3)], { x: 0, y: 60, scale: 120 }, 5);
-    assert.equal(next.scale, 120);
-    assert.deepEqual([spot(next, 0, 3).y, spot(next, 0, 4).y], [156, 276], "104 px over it and under it");
-  });
-
-  test("nothing moves where they all show, nor where none showed before the sheet", () => {
-    const cam = { x: 0, y: 100, scale: 30 };
-    assert.equal(gather(PHONE, BARS, OPEN, [at(3, 3)], cam, 5), cam);
-    assert.equal(gather(PHONE, BARS, OPEN, [at(40, 3)], cam, 5), cam);
-    assert.equal(gather(PHONE, BARS, OPEN, [], cam, 5), cam);
-  });
-
-  test("tokens that show without their room round them are no reason to move or zoom", () => {
-    const cam = { x: 0, y: 60, scale: 30 };
-    // Their boxes end 10 px over the sheet, and the cell of room under it.
-    const low = at(3, 9 + 1 / 3);
-    assert.equal(spot(cam, 0, 10 + 1 / 3).y, 370);
-    assert.equal(gather(PHONE, BARS, OPEN, [low], cam, 5), cam);
-    assert.equal(gather(PHONE, BARS, OPEN, [at(1, 0), low, at(11, 5)], cam, 5), cam);
-  });
-
-  test("a token off the screen is no reason to leave the ones that showed", () => {
-    const cam = { x: 0, y: 300, scale: 30 };
-    assert.deepEqual(gather(PHONE, BARS, OPEN, [at(3, 5), at(80, 80)], cam, 5), gather(PHONE, BARS, OPEN, [at(3, 5)], cam, 5));
   });
 });
 

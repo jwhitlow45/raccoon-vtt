@@ -91,7 +91,7 @@ import { liveCameraSlot, showGestureCamera, useChromeCamera, type ChromeAt, type
 import { addsToSelection, barDismiss, frontToBack, nextUnderTap } from "../state/selection.ts";
 import { sayTool } from "../state/toolbar.ts";
 import { hexNudge, stageKeysSlot } from "../state/shortcuts.ts";
-import { sheetOpen as sheetIsOpen, type LocalUi, type Opening, type RoomView } from "../state/types.ts";
+import { sheetOpen as sheetIsOpen, type Opening, type RoomView } from "../state/types.ts";
 import { dockSlot, foldsUnderSheet, sideSheetRoom } from "../pages/fold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { dragLineSlot, placeFreelySlot } from "../state/store.ts";
@@ -100,7 +100,7 @@ import { dragCapRefusal, draggedIds, groupMove, type FrameFields } from "./dragF
 import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
-import { clearBeforeFloor, clearMap, drawnSize, frameCamera, gather, readableCell, type Cover } from "./clearMap.ts";
+import { clearBeforeFloor, clearMap, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { fitUnder, holdViewStill, refitAcrossView, type Lent } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
@@ -150,9 +150,6 @@ const Frozen = memo(
   },
   (prev, next) => prev.frozen && next.frozen,
 );
-
-/** Whether a phone's sheet shows the Token panel, or the side panel would. */
-const tokenSheetOpen = ({ local }: { local: LocalUi }) => sheetIsOpen(local) && !local.panelList && local.panel === "token";
 
 /** What a drag that starts on a token moves (docs/design/design-v1-attach.md 4.2). */
 type DragParts = {
@@ -409,9 +406,9 @@ export function MapStage(props: {
    */
   const fittedRef = useRef<Fit | null>(null);
   /**
-   * The shift a fitted map is lent to, for the token bar or for a phone's
-   * Token panel (sceneCamera.ts Lent). The map still counts as fitted and
-   * stands fitted again once what asked is gone, so a tap on a token at one
+   * The shift a fitted map is lent to, for the token bar (sceneCamera.ts
+   * Lent). The map still counts as fitted and stands fitted again once the
+   * bar is gone, so a tap on a token at one
    * edge never costs the DM the other edge for good (D-261223-271).
    */
   const lentRef = useRef<Lent<Fit> | null>(null);
@@ -892,39 +889,11 @@ export function MapStage(props: {
   );
 
   /*
-   * A phone's Token panel opened with nothing selected says to tap a token,
-   * so the tokens that showed before it opened show above it: a fitted map
-   * could stand almost wholly behind the sheet. Letting go of a token with
-   * the panel open moves nothing, since the map then stands where the
-   * viewer tapped it. A fitted map is only lent to the panel. A panel over
-   * the whole screen leaves the move owed, and it is for nothing once that
-   * has closed.
-   */
-  const tokenSheet = useRoomView(tokenSheetOpen);
-  const gatherAbove = useCallback(() => {
-    const asks = ({ local }: { local: LocalUi }) => tokenSheetOpen({ local }) && local.selectedId === null && layoutSize(window, uiScale()).width < theme.layout.wideMinWidth;
-    if (!asks(store.getState())) return;
-    owe(sceneRef.current.id, ({ viewport, bars, clear, pick }) => {
-      if (!asks(store.getState())) return;
-      const { bounds } = sceneRef.current;
-      const fit = fitNowUnder(pick.camera);
-      const from = fit ? fit.cam : pick.camera;
-      const on = pickOfRef.current(from);
-      const next = gather(viewport, bars, clear, [...tokensByIdRef.current.values()].map((t) => tokenTarget(on, t, bounds)), from, gestureRef.current.minScale);
-      if (fit) lend(fit, next);
-      else if (next !== from) moveClear(next);
-    });
-  }, [store, owe, moveClear, lend]);
-  useEffect(() => {
-    if (tokenSheet) gatherAbove();
-  }, [tokenSheet, gatherAbove]);
-
-  /*
    * A lent map stands fitted again in the frame that what it was lent to
    * goes, and as Multi-select starts beside a token window, whose viewer
    * needs to see the other tokens. An upright phone's strip stays over the
    * map's foot meanwhile, so there the map holds still (D-261024-22): moved
-   * back, it would put tokens to gather under the strip. A drag hides the
+   * back, it would put the tokens to tap next under the strip. A drag hides the
    * token bar and keeps it, and one that ends the selection some other way
    * leaves the map lent, so no drag or drop gives anything back. A hand on
    * the map comes first (owedMove.ts).
@@ -932,20 +901,17 @@ export function MapStage(props: {
   const barStands = actionBar && selecting && selectedId !== null;
   const barKeepsRef = useRef<() => boolean>(() => false);
   barKeepsRef.current = () => barStands && (!multi || scope.get(barDockSlot).getState().heldMode === "span");
-  const keepsLentRef = useRef<() => boolean>(() => false);
-  keepsLentRef.current = () => barKeepsRef.current() || (tokenSheet && layoutSize(window, uiScale()).width < theme.layout.wideMinWidth);
   useLayoutEffect(() => {
-    if (!lentRef.current || keepsLentRef.current() || owed.owed || dragRef.current) return;
+    if (!lentRef.current || barKeepsRef.current() || owed.owed || dragRef.current) return;
     owe(scene.id, ({ pick }) => {
       const fit = fitNowUnder(pick.camera);
-      if (fit && !keepsLentRef.current()) lend(fit, fit.cam);
+      if (fit && !barKeepsRef.current()) lend(fit, fit.cam);
     });
-  }, [barStands, multi, tokenSheet, scene.id, owed, owe, lend]);
-  /** Has the bar or the Token panel ask for its room again, once the fit under a lent map has changed. */
+  }, [barStands, multi, scene.id, owed, owe, lend]);
+  /** Has the bar ask for its room again, once the fit under a lent map has changed. */
   const askAgainRef = useRef(() => {});
   askAgainRef.current = () => {
     if (barKeepsRef.current() && selectedId !== null) scope.get(barDockSlot).setState({ clearRequest: { tokenId: selectedId } });
-    else gatherAbove();
   };
 
   // The DM's camera follows the turn when this device asks for it (followTurn.ts).

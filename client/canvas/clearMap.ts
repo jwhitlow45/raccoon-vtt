@@ -212,35 +212,3 @@ function shiftOf(free: Span, body: Span, grown: Span): number {
   if (body.to + after > free.to) return free.to - after - body.to;
   return 0;
 }
-
-/**
- * The camera that shows, in the clear map, every target that showed between
- * the bars: the shortest pan where they fit at the zoom the map has, else
- * zoomed out until they do with their room, never past `minScale`. Their
- * own boxes decide (D-261223-114): the room round them is no reason to zoom.
- * A viewer looking at a part of the map with none keeps it, and so does one
- * who sees them all.
- */
-export function gather(viewport: Size, bars: Insets, clear: Insets, targets: readonly Target[], current: Camera, minScale: number): Camera {
-  const showed = targets.filter(({ middle }) => {
-    const p = viewToScreen(current, middle);
-    return p.x >= bars.left && p.x <= viewport.width - bars.right && p.y >= bars.top && p.y <= viewport.height - bars.bottom;
-  });
-  if (showed.length === 0) return current;
-  const body = around(showed.map((t) => t.body));
-  const drawn = onScreen(current, body);
-  const across: Span = { from: clear.left, to: viewport.width - clear.right };
-  const down: Span = { from: clear.top, to: viewport.height - clear.bottom };
-  if (shows(across, drawn.x, drawn.x) && shows(down, drawn.y, drawn.y)) return current;
-  const grown = around(showed.map((t) => t.grown));
-  const middle = { x: grown.x + grown.width / 2, y: grown.y + grown.height / 2 } as ViewPoint;
-  const { w, h } = roomOf(viewport, clear);
-  if (current.scale <= Math.min(w / body.width, h / body.height)) return frameCamera(viewport, clear, { body, grown, middle, cell: 1 }, current, "shift");
-  return cameraAt(clearMiddle(viewport, clear), middle, Math.min(current.scale, Math.max(minScale, Math.min(w / grown.width, h / grown.height))));
-}
-
-function around(boxes: readonly ViewBox[]): ViewBox {
-  const x = Math.min(...boxes.map((b) => b.x));
-  const y = Math.min(...boxes.map((b) => b.y));
-  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y } as ViewBox;
-}

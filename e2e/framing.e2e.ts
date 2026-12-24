@@ -12,10 +12,9 @@ import { outlinerRow } from "./helpers/outliner.ts";
  * Every move of the map the app makes for the viewer lands in the part of
  * the map nothing covers (client/canvas/clearMap.ts): Fit, Find my token,
  * an Outliner or tracker row, the turn, Look here, Follow me and Bring
- * everyone here, a tap that opens the token window, and a phone's Token
- * panel with nothing selected. Each is read from the page as drawn: the
- * camera, and the boxes of the bars, the open sheet, the row on its edge,
- * the token window and the alert cards.
+ * everyone here, and a tap that opens the token window. Each is read from
+ * the page as drawn: the camera, and the boxes of the bars, the open sheet,
+ * the row on its edge, the token window and the alert cards.
  */
 
 const PHONE = { width: 390, height: 844, scale: 1 };
@@ -484,44 +483,30 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await ops.send({ t: "view.follow", follow: false });
   });
 
-  test("12. a phone's Token panel with nothing selected shows the tokens above it to tap, and a fitted map is whole again once the panel and the token it picked are gone", async () => {
+  test("12. a phone's Token panel moves nothing as it opens and closes with nothing selected, and a fitted map is whole again once the token picked under it is let go", async () => {
     await setUp(dm, PHONE);
     await fit(dm);
     const fitted = (await readCamera(dm))!;
+    const opensAndCloses = async (what: string) => {
+      await holds(dm, `${what}: opening it`, () => openPanel(dm, "Token"));
+      await holds(dm, `${what}: closing it`, () => closeSheet(dm, "Token"));
+    };
+    await opensAndCloses("a fitted map");
+    // Pinched in: the zoom the DM chose stays theirs.
+    await zoomTo(dm, 34);
+    await opensAndCloses("a map the DM moved");
+    // One tap picks a creature through the panel that asks for it.
+    await fit(dm);
     await openPanel(dm, "Token");
-    await dm.waitForTimeout(400);
     const mid = await middleOverSheet(dm);
-    for (const t of [run.thorn, ...goblins, run.far]) {
-      const at = await spot(dm, t);
-      assert.ok(at.y > mid.top && at.y < mid.foot && at.x > 0 && at.x < PHONE.width, `${JSON.stringify(t)} shows over the panel: ${JSON.stringify({ at, mid })}`);
-    }
-    await shots.take(dm, "framing-token-panel-390");
-    // One tap picks a creature through the panel that asked for it.
     const p = await spot(dm, goblins[1]!);
+    assert.ok(p.y > mid.top && p.y < mid.foot, `Raider 2 shows over the panel: ${JSON.stringify({ p, mid })}`);
     await dm.mouse.click(p.x, p.y);
     await dm.locator('section[aria-label="Token"]').getByText("Raider 2").first().waitFor();
     await holds(dm, "closing it, with a token selected", () => closeSheet(dm, "Token"));
     await dm.keyboard.press("Escape");
     await dm.waitForTimeout(400);
     assert.deepEqual(await readCamera(dm), fitted, "the whole map again");
-    // A map the viewer moved stays where the panel left it.
-    await zoomTo(dm, 60);
-    await openPanel(dm, "Token");
-    await dm.waitForTimeout(400);
-    await holds(dm, "closing it, on a map the DM moved", () => closeSheet(dm, "Token"));
-    // Over the whole screen it shows no map to bring the tokens into, so nothing is left to do once it closes.
-    await setUp(dm, { width: 667, height: 375, scale: 1.3 });
-    await fight([run.thorn.id]);
-    await dm.waitForTimeout(500);
-    await zoomTo(dm, 40);
-    await putUnder(dm, goblins[0]!.id, { x: 655, y: 187 });
-    const kept = await readCamera(dm);
-    await openPanel(dm, "Token");
-    const sheet = (await over(dm)).sheet;
-    assert.ok(sheet && sheet.right - sheet.left > 660, `the panel fills the screen: ${JSON.stringify(sheet)}`);
-    await closeSheet(dm, "Token");
-    await dm.waitForTimeout(400);
-    assert.deepEqual(await readCamera(dm), kept, "closing a panel over the whole screen");
   });
 
   test("13. on a phone, Find my token lands clear of a roll card at the screen's foot", async () => {
@@ -748,7 +733,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     assert.deepEqual(await readCamera(dm), shifted);
   });
 
-  test("17. Follow me sends nothing for what the DM's own screen does to the map: the Token panel, the side panel, and a token window opening and closing", async () => {
+  test("17. Follow me sends nothing for what the DM's own screen does to the map: the side panel, and a token window opening and closing", async () => {
     const edge = await putAt(goblins[0]!.id, { x: bounds().w - 1, y: 10 });
     await setUp(player, { width: 1180, height: 820, scale: 1 });
     const looksElsewhere = async () => {
@@ -765,12 +750,6 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     };
     try {
       await ops.send({ t: "view.follow", follow: true });
-      await setUp(dm, PHONE);
-      await fit(dm);
-      await looksElsewhere();
-      await moves("the Token panel", () => openPanel(dm, "Token"));
-      await closeSheet(dm, "Token");
-
       await setUp(dm, DESK);
       await fit(dm);
       await looksElsewhere();

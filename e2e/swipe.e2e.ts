@@ -1392,7 +1392,6 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
           if (scale === 1) await shots.take(dm, `fe15-a-${width}x${height}-${name.toLowerCase()}`);
           const on = await bodyPoint(sheet);
           await dm.mouse.move(on.x, on.y);
-          // Read with the panel open: Token with nothing selected brings the tokens up over it (e2e/framing.e2e.ts 12).
           const camera = await readCamera(dm);
           await dm.mouse.wheel(0, 300);
           await dm.mouse.wheel(0, -120);
