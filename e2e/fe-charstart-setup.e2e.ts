@@ -432,7 +432,9 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     assert.equal(await sheet.count(), 0, "the sheet opened again by itself");
   });
 
-  test("cs-7. a character renamed from its page takes the token named like it and not its disguise, and one Undo setup gives both names back", async () => {
+  test("cs-7. a character of the party renamed from its page takes the token named like it and not its disguise, and one Undo setup gives both names back", async () => {
+    // Out of the party, its tokens keep names of their own.
+    await ops.send({ t: "character.update", characterId: run.oswin, patch: { party: true } });
     panel = await danasPage(run.oswin, "Oswin");
     const name = panel.getByRole("button", { name: "Oswin, rename", exact: true });
     await name.click();
