@@ -1,4 +1,4 @@
-import { PRESS_AGAIN_MS, STAYING_KEYS } from "./pressAgain.ts";
+import { NEAR_PX, PRESS_AGAIN_MS, STAYING_KEYS } from "./pressAgain.ts";
 
 /**
  * The second half of a double tap, all over the page. The first tap opens a
@@ -49,9 +49,6 @@ export function isEcho(pointerdown: Event): boolean {
 const PLACE = `dialog, [popover], [${SHOWS_ATTR}], [data-press-ground]`;
 const CONTROL = "button, a[href], label, summary, input, select, textarea, [role='button'], [role='tab'], [role='option'], [role='treeitem'], [role^='menuitem']";
 const TEXT = "textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='range'])";
-
-/** A thumb's second tap lands this close to its first: a button's height. */
-const NEAR_PX = 44;
 
 /** A mouse stays put in a double click. Its next click a little further on is aimed, such as at the first row of a menu it has just opened. */
 const NEAR_MOUSE_PX = 8;

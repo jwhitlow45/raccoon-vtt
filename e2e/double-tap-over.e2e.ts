@@ -45,7 +45,7 @@ import { pressFast } from "./helpers/pace.ts";
  * - DO18: a drag or a pinch that starts where a sheet has just closed moves
  *   the map, though a tap there does nothing.
  * - DO19: a second tap beside the first presses nothing that has only just
- *   come up there.
+ *   come up there, and one further off picks it.
  * - DO20: quick presses all count on a stepper and on the dice.
  * - DO21: with the eraser on, a double tap on a sheet's cross erases nothing
  *   behind it, and a drag that starts there does.
@@ -664,21 +664,26 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     }
   });
 
-  test("do-19. a second tap 40 px beside the first presses nothing in the options that the first brought up there", async () => {
+  test("do-19. of the options a tool brought up, a second tap 26 px beside the first presses nothing, and one 40 px off, 350 ms later, picks what it lands on", async () => {
     await at(dm, TALL, 1);
     const ruler = dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Ruler/ });
-    const spot = await middleOf(ruler);
-    const beside = { x: spot.x, y: spot.y - 42 };
-    await dm.waitForTimeout(SETTLED_MS);
-    await hearClicks(dm);
-    const first = Date.now() / 1000;
-    await touch(dm, spot, first);
-    await waitFor("the ruler's Shared above it", async () => (/^Shared/.test(await standsAt(dm, beside)) ? true : null), 5_000);
-    assert.match(await standsAt(dm, spot), /^Ruler/, "the opener is still under the first tap");
-    await touch(dm, beside, first + HELD_S + TAPS_APART_S);
-    await dm.waitForTimeout(800);
-    assert.deepEqual(await dm.evaluate<string[]>("window.e2eClicks"), ["Ruler"]);
-    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
+    for (const [off, apart, heard] of [[26, TAPS_APART_S, ["Ruler"]], [40, 0.35, ["Ruler", "Shared"]]] as const) {
+      // High on the button, which leaves the options that near.
+      const box = (await ruler.boundingBox())!;
+      const spot = { x: box.x + box.width / 2, y: box.y + 6 };
+      const beside = { x: spot.x, y: spot.y - off };
+      await dm.waitForTimeout(SETTLED_MS);
+      await hearClicks(dm);
+      const first = Date.now() / 1000;
+      await touch(dm, spot, first);
+      await waitFor("the ruler's Shared above it", async () => (/^Shared/.test(await standsAt(dm, beside)) ? true : null), 5_000);
+      assert.match(await standsAt(dm, spot), /^Ruler/, "the opener is still under the first tap");
+      await touch(dm, beside, first + HELD_S + apart);
+      await dm.waitForTimeout(800);
+      assert.deepEqual(await dm.evaluate<string[]>("window.e2eClicks"), heard, `${off} px off`);
+      if (off === 40) await touch(dm, beside, Date.now() / 1000);
+      await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
+    }
   });
 
   test("do-20. quick presses all count on a stepper, on the dice, and on one die after another", async () => {

@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, ElementHandle, Keyboard, Locator, Page } from "playwright-core";
-import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
+import { NEAR_PX, PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
 
 /**
  * Keeps a test's presses as far apart as a person's. A script presses what
@@ -20,9 +20,6 @@ import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * presses the page itself (`page.touchscreen`, `page.mouse`), which this
  * leaves alone too.
  */
-
-/** Within a finger's reach of the last press, for a mouse too. */
-const NEAR_PX = 44;
 
 /** Past the half second, with room for the time the next press takes to reach the page. */
 const APART_MS = PRESS_AGAIN_MS + 50;
@@ -186,6 +183,7 @@ async function waitItsTurn(page: Page, control: Pressed, position?: Spot): Promi
   await control.scrollIntoViewIfNeeded({ timeout: APART_MS }).catch(() => undefined);
   const box = await control.boundingBox({ timeout: APART_MS }).catch(() => null);
   const at = position ?? (box && { x: box.width / 2, y: box.height / 2 });
+  // Within a finger's reach, for a mouse too.
   if (box && at && Math.hypot(box.x + at.x - last.x, box.y + at.y - last.y) > NEAR_PX) return;
   await page.waitForTimeout(APART_MS - last.ago);
 }

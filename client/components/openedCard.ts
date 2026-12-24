@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
-import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
+import { NEAR_PX, PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { pressedOn, usePressGuard } from "./rowsInPlace.ts";
 
 /** A press's place on screen. */
@@ -7,9 +7,6 @@ export type PressPlace = { x: number; y: number };
 
 /** How a card came up by a press elsewhere: which card, where that press landed, and when the card was drawn, or null until it is. */
 export type Opening = PressPlace & { id: string; at: number | null };
-
-/** The second tap of a double tap lands this close to the first: a button's height. */
-const NEAR_PX = 44;
 
 /** Whether a press in the card is the other half of a double tap on what opened it, whose card came up under the finger. */
 export function secondTapOnOpener(opening: Opening, press: PressPlace & { at: number }): boolean {

@@ -16,6 +16,14 @@
 /** Two presses closer than this are one: a double tap never counts as a second press. Windows takes two clicks up to half a second apart as a double click, so no less. */
 export const PRESS_AGAIN_MS = 500;
 
+/**
+ * A finger's second tap lands this close to its first, in px. Two controls of
+ * a finger's size stand 44 px and more from middle to middle, so a pick from
+ * what the first tap brought up beside it, such as a tool's option, lands
+ * further off, though neither tap hits its middle.
+ */
+export const NEAR_PX = 28;
+
 /** Nobody sees what has just been drawn and presses it sooner than this. */
 export const UNSEEN_MS = 250;
 
