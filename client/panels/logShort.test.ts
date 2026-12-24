@@ -9,6 +9,9 @@ import { room } from "#shared/testutil.ts";
 
 Object.assign(globalThis, { getComputedStyle: (el: unknown) => ({ overflowY: el === page.body.querySelector("[data-pane-body]") ? "auto" : "visible" }) });
 
+// What the panel sends up to its scroller, as the page takes it.
+Object.assign(globalThis, { Event: PageEvent });
+
 /** What the panel watches for a change of height, told by the test. */
 const watched = new Set<() => void>();
 Object.assign(globalThis, {
@@ -37,11 +40,18 @@ const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", fro
 const LINE = 49;
 const HEAD = 52;
 const FORM = 129;
+/** The message field's height, and what of the composer stands under it. */
+const FIELD = 44;
+const UNDER = 24;
 
 type Pane = PageElement & { scrollTop: number; scrollHeight: number; clientHeight: number; offsetWidth: number };
 
+/** Takes the last panel off the page, for a test that failed before it did. */
+let unmount: (() => Promise<void>) | null = null;
+
 /** The panel over `count` lines in a pane `height` px tall that draws at `zoom`, laid out as the browser does. The last of them is `long` px taller than the others. */
 async function log(count: number, height: number, zoom = 1, long = 0) {
+  await unmount?.();
   const scope = new RoomScope();
   const base = room();
   const lines = Array.from({ length: count }, (_, i) => line(i + 1));
@@ -58,14 +68,18 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
   const most = () => Math.max(0, scrollHeight() - tall);
   Object.defineProperties(pane, {
     clientHeight: { get: () => tall },
-    scrollHeight: { get: scrollHeight },
+    scrollHeight: { get: () => (tall === 0 ? 0 : scrollHeight()) },
     offsetWidth: { get: () => 300 },
     scrollTop: { get: () => top, set: (to: number) => (top = Math.min(Math.max(0, to), most())) },
     getBoundingClientRect: { value: () => ({ top: 100, bottom: 100 + tall * zoom, left: 0, right: 300 * zoom, width: 300 * zoom }) },
   });
   const rects = PageElement.prototype.getBoundingClientRect;
-  // Only the list's rows have a place of their own: the newest is the last.
+  // Only the list's rows and the message field have a place of their own: the newest row is the last.
   PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
+    if (this.nodeName === "INPUT" && this.getAttribute("enterkeyhint") !== null) {
+      const from = 100 + (scrollHeight() - UNDER - FIELD - top) * zoom;
+      return { top: from, bottom: from + FIELD * zoom, left: 0, right: 200 * zoom, width: 200 * zoom, height: FIELD * zoom };
+    }
     if (this.nodeName !== "LI") return rects.call(this);
     const at = [...this.parentElement!.children].indexOf(this);
     const from = 100 + (HEAD + at * LINE + (at >= count ? long : 0) - top) * zoom;
@@ -74,19 +88,39 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
   };
   Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? FORM : 0; } });
   const reactRoot = createRoot(pane as never);
-  reactRoot.render(
-    createElement(RoomProvider, {
-      store: store as never,
-      actions: { dispatch: () => 1 } as never,
-      ui: { holdReload() {} } as never,
-      assets: { url: () => "" } as never,
-      children: createElement(RoomScopeProvider, { scope, children: createElement(LogPanel, {} as never) }),
-    }),
-  );
-  await settled();
+  const open = async (shown = true) => {
+    reactRoot.render(
+      createElement(RoomProvider, {
+        store: store as never,
+        actions: { dispatch: () => 1 } as never,
+        ui: { holdReload() {} } as never,
+        assets: { url: () => "" } as never,
+        children: createElement(RoomScopeProvider, { scope, children: shown ? createElement(LogPanel, {} as never) : null }),
+      }),
+    );
+    await settled();
+  };
+  await open();
+  const end = async () => {
+    unmount = null;
+    reactRoot.unmount();
+    await settled();
+    scope.dispose();
+    at.remove();
+    PageElement.prototype.getBoundingClientRect = rects;
+    delete (PageElement.prototype as { offsetHeight?: number }).offsetHeight;
+  };
+  unmount = end;
   const told = () => pane.dispatchEvent(new PageEvent("scroll", { bubbles: false }));
   return {
     pane,
+    /** Another panel in the pane while `meanwhile` runs, and the Log again, where the pane puts it: at `to`. */
+    away: async (to: number, meanwhile: () => Promise<void>) => {
+      await open(false);
+      await meanwhile();
+      top = to;
+      await open();
+    },
     composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
     field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
     /** Where the newest line starts under the pane's top. */
@@ -96,6 +130,17 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
     scroll: async (to: number) => {
       pane.scrollTop = to;
       told();
+      await settled();
+    },
+    /** The sheet or side panel around it hidden while `meanwhile` runs, the panel still drawn, and shown again. */
+    hidden: async (meanwhile: () => Promise<void>) => {
+      const was = { tall, top };
+      tall = 0;
+      told();
+      for (const tell of watched) tell();
+      await meanwhile();
+      ({ tall, top } = was);
+      for (const tell of watched) tell();
       await settled();
     },
     /** A scroll of the reader's own, by a finger or a wheel. */
@@ -122,14 +167,7 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       await settled();
       told();
     },
-    end: async () => {
-      reactRoot.unmount();
-      await settled();
-      scope.dispose();
-      at.remove();
-      PageElement.prototype.getBoundingClientRect = rects;
-      delete (PageElement.prototype as { offsetHeight?: number }).offsetHeight;
-    },
+    end,
   };
 }
 
@@ -175,24 +213,80 @@ test("where the composer all but fits under the newest line, a reader at it stay
   await l.end();
 });
 
-test("in a short pane a message sent from the field leaves the reader at the field, and one sent with the field left shows it go in", async () => {
-  const l = await log(20, 119);
-  const send = async () => {
+test("in a short pane a sent message shows itself, wherever the focus is, and the replies after it, until its writer types on", async () => {
+  for (const by of ["Enter", "Send", "a tap that leaves the field"] as const) {
+    const l = await log(20, 119);
+    l.field().focus();
+    await l.scroll(100_000);
+    await type("Hold the door.");
+    assert.equal(l.left(), 0);
+    const send = l.composer().querySelectorAll("button").at(-1)!;
+    if (by === "Send") send.focus();
+    else if (by !== "Enter") l.field().blur();
+    // A browser clicks Send for Enter too.
+    send.dispatchEvent(new PageEvent("click", { bubbles: true }));
     l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
     await settled();
     await l.say();
+    assert.equal(l.newest(), 4, `${by}: their own line stayed out of view`);
+    await l.say();
+    assert.equal(l.newest(), 4, `${by}: the reply stayed out of view`);
+    // The keyboard goes.
+    await l.resize(160);
+    assert.equal(l.newest(), 4, `${by}: the line went with the keyboard`);
+    await l.resize(119);
+    l.field().focus();
+    await type("Now!");
+    assert.equal(l.left(), 0, `${by}: the field stayed out of view of whoever types on`);
+    await l.say();
+    assert.equal(l.left(), 0, `${by}: a line took the field from whoever types on`);
+    await l.end();
+  }
+});
+
+test("a pane with less room than the field and what stands under it shows the field from its top", async () => {
+  for (const zoom of [1, 1.3]) {
+    const l = await log(20, 160, zoom);
+    l.field().focus();
+    await l.scroll(100_000);
+    // Between the keyboard and a notice.
+    await l.resize(41);
+    const top = () => (l.field().getBoundingClientRect().top! - 100) / zoom;
+    assert.equal(Math.round(top()), 4);
+    await l.say();
+    assert.equal(Math.round(top()), 4, "a line pushed the field out of view");
+    await l.end();
+  }
+});
+
+test("a reader who left the log at its end finds it there, be it that all of it showed, and one further up finds their place", async () => {
+  const more = (l: { say(): Promise<void> }) => async () => {
+    for (let n = 0; n < 40; n++) await l.say();
   };
-  await l.scroll(100_000);
-  l.field().focus();
-  await type("Hold the door.");
-  await send();
-  assert.equal(l.left(), 0);
-  await type("Now!");
-  // As a tap on Send does on an iPhone.
-  l.field().blur();
-  await send();
-  assert.equal(l.newest(), 4);
-  await l.end();
+  // A new room's few lines, which the pane shows without a scroll and so puts back at its top.
+  const few = await log(2, 400);
+  assert.equal(few.pane.scrollTop, 0);
+  await few.away(0, more(few));
+  assert.equal(few.left(), 0, "opened at the oldest line");
+  await few.say();
+  assert.equal(few.left(), 0);
+  await few.end();
+  // Too short for a line, where the end is above the pane's own.
+  const short = await log(20, 119);
+  await short.away(short.pane.scrollTop, more(short));
+  assert.equal(short.newest(), 4);
+  await short.end();
+  const hidden = await log(20, 400);
+  await hidden.hidden(more(hidden));
+  assert.equal(hidden.left(), 0, "shown again above the lines that came");
+  await hidden.end();
+  const up = await log(20, 400);
+  await up.scroll(200);
+  await up.away(200, more(up));
+  assert.equal(up.pane.scrollTop, 200);
+  await up.hidden(more(up));
+  assert.equal(up.pane.scrollTop, 200);
+  await up.end();
 });
 
 test("a pane made short under the field in use shows the composer, and under a reader its newest line", async () => {
@@ -269,7 +363,7 @@ test("in a short pane a line that comes while somebody writes leaves them at the
     l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
     await settled();
     await l.say();
-    assert.equal(l.left(), 0, `${count} lines, ${how}: their own line took the field out of view`);
+    assert.equal(l.newest(), 4, `${count} lines, ${how}: their own line stayed out of view`);
     await l.scroll(0);
     if (count > 0) {
       await l.say();

@@ -27,7 +27,7 @@ import { ExportLog } from "../features/log/ExportLog.tsx";
 import { useLogNames } from "../features/log/names.ts";
 import { useOwnNames } from "../features/log/ownNames.ts";
 import { TakeBack } from "../features/encounter/HpLog.tsx";
-import type { PanelProps } from "../features/panels.ts";
+import { takeOverPanelScroll, type PanelProps } from "../features/panels.ts";
 import { historyKey, HistoryWindow, type HistoryState } from "./historyWindow.ts";
 import { logPage, pageErrorText } from "./olderLog.ts";
 import { memberInk } from "../lib/accent.ts";
@@ -36,6 +36,7 @@ import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
 import { useUnsavedInput } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
+import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
 import { useRoomActions, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
@@ -56,10 +57,18 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-/** How far a pane is scrolled past where its newest line stands at the log's end in a short pane, in the pane's own px. Below 0 it is not there yet. */
-function pastNewest(pane: HTMLElement, line: Element): number {
+/**
+ * Whether the reader is at the log's end, kept with the room while another
+ * panel shows. The place a sheet or side panel keeps (features/panels.ts
+ * scrollOf) can't tell: a log that fits its pane has no scroll, and one in
+ * a short pane ends above the pane's own end.
+ */
+const logEndSlot = scopeSlot(() => ({ current: true }));
+
+/** How far a pane is scrolled past where `part` stands at its top, as the newest line does at the log's end in a short pane, in the pane's own px. Below 0 it is not there yet. */
+function pastTop(pane: HTMLElement, part: Element): number {
   const box = pane.getBoundingClientRect();
-  return LINE_TOP - (line.getBoundingClientRect().top - box.top) / effectiveZoom(pane, box.width);
+  return LINE_TOP - (part.getBoundingClientRect().top - box.top) / effectiveZoom(pane, box.width);
 }
 
 /**
@@ -109,7 +118,9 @@ export default function LogPanel(_props: PanelProps) {
   asked.current = { roomId, viewer };
 
   const listRef = useRef<HTMLOListElement>(null);
-  const atEnd = useRef(true);
+  const kept = useScopedIfAny(logEndSlot);
+  const own = useRef(true);
+  const atEnd = kept ?? own;
   const sentRef = useRef(false);
   // The row at the top of the reader's view, and the rows it was taken among: it is put back only once
   // those rows have changed, since a commit that only drew new live lines can come between.
@@ -162,12 +173,18 @@ export default function LogPanel(_props: PanelProps) {
   const [short, setShort] = useState(false);
   const shortRef = useRef(short);
   const atComposer = useRef(false);
-  // Whether the focus in the composer means somebody writes there. A phone's Back hides the keyboard and leaves the focus, so a drag or a wheel in the pane ends it, until the field is focused, tapped or typed in again (as lib/keyboardInset.ts useFieldInView).
+  // Whether the focus in the composer means somebody writes there. A phone's Back hides the keyboard and leaves the focus, so a drag or a wheel in the pane ends it, as sending does, until the field is focused, tapped or typed in again (as lib/keyboardInset.ts useFieldInView).
   const atField = useRef(false);
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
-    if (!shortRef.current || atComposer.current) el.scrollTop = el.scrollHeight;
-    else if (newest) startInScrollBox(newest, LINE_TOP);
+    if (shortRef.current && !atComposer.current) {
+      if (newest) startInScrollBox(newest, LINE_TOP);
+      return;
+    }
+    el.scrollTop = el.scrollHeight;
+    // Between a keyboard and a notice there can be less room than the field and what stands under it: then the field shows from its top.
+    const over = shortRef.current && composerRef.current ? pastTop(el, composerRef.current) : 0;
+    if (over > 0) el.scrollTop -= over;
   };
 
   // Stay at the bottom while the reader is there, and always after sending.
@@ -181,7 +198,7 @@ export default function LogPanel(_props: PanelProps) {
     /** Where the reader is: at the log's end or not, and past its newest line, at a composer that scrolls. */
     const read = () => {
       const newest = listRef.current?.lastElementChild;
-      const past = !shortRef.current ? null : newest ? pastNewest(el, newest) : 0;
+      const past = !shortRef.current ? null : newest ? pastTop(el, newest) : 0;
       const left = el.scrollHeight - el.scrollTop - el.clientHeight;
       atEnd.current = past === null ? left < 48 : past > -48;
       // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
@@ -190,6 +207,13 @@ export default function LogPanel(_props: PanelProps) {
     const taken = () => {
       atField.current = true;
     };
+    // A sent message showed itself, and whoever goes on typing sees the field again.
+    const typed = () => {
+      atField.current = true;
+      if (!shortRef.current || !atEnd.current || atComposer.current) return;
+      atComposer.current = true;
+      toEnd(el);
+    };
     const dragged = () => {
       atField.current = false;
     };
@@ -197,24 +221,27 @@ export default function LogPanel(_props: PanelProps) {
     let was = { pane: 0, foot: 0 };
     const resized = () => {
       const now = { pane: el.clientHeight, foot: foot.offsetHeight };
-      // Hidden with its sheet, the pane has no height to go by.
-      if (now.pane === 0 || (now.pane === was.pane && now.foot === was.foot)) return;
+      if (now.pane === was.pane && now.foot === was.foot) return;
       const opened = was.pane === 0;
       const grew = now.pane > was.pane;
       was = now;
+      // Hidden with its sheet, the pane has no height to go by, and it opens again as it shows.
+      if (now.pane === 0) return;
       const next = now.pane - now.foot < LINE_ROOM;
       const turned = next !== shortRef.current;
       // Under the keyboard, which comes up for the field, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
       const writing = !opened && ((atField.current && foot.contains(document.activeElement)) || (!turned && atComposer.current));
       shortRef.current = next;
       setShort(next);
-      // It opens where the sheet or side panel put it (features/panels.ts usePanelScroll). And a pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
+      // It opens at its end for a reader who left it there, whatever came meanwhile, and for one further up where the sheet or side panel put it (features/panels.ts usePanelScroll). And a pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
       const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
-      if (opened || (!atEnd.current && (grew || bottom))) read();
+      if (opened && atEnd.current) takeOverPanelScroll(el);
+      else if (opened || (!atEnd.current && (grew || bottom))) read();
       atComposer.current = writing;
-      if (atEnd.current && (turned || !opened)) toEnd(el);
+      if (atEnd.current) toEnd(el);
     };
     const onScroll = () => {
+      if (el.clientHeight === 0) return;
       // Told after the pane changed its height, of a scroll from before: no reader left the end by it.
       if (was.pane !== 0 && el.clientHeight !== was.pane) return resized();
       read();
@@ -225,12 +252,14 @@ export default function LogPanel(_props: PanelProps) {
     observer?.observe(el);
     observer?.observe(foot);
     el.addEventListener("scroll", onScroll, { passive: true });
-    for (const type of ["focusin", "click", "input"]) foot.addEventListener(type, taken);
+    for (const type of ["focusin", "click"]) foot.addEventListener(type, taken);
+    foot.addEventListener("input", typed);
     for (const type of ["touchmove", "wheel"]) el.addEventListener(type, dragged, { passive: true });
     return () => {
       observer?.disconnect();
       el.removeEventListener("scroll", onScroll);
-      for (const type of ["focusin", "click", "input"]) foot.removeEventListener(type, taken);
+      for (const type of ["focusin", "click"]) foot.removeEventListener(type, taken);
+      foot.removeEventListener("input", typed);
       for (const type of ["touchmove", "wheel"]) el.removeEventListener(type, dragged);
     };
   }, []);
@@ -250,7 +279,7 @@ export default function LogPanel(_props: PanelProps) {
         return;
       }
     }
-    // Somebody who writes stays at the composer, whatever the last scroll told. Sent, and the field left, as a tap on Send leaves it on an iPhone: the reader sees the message go in.
+    // Somebody who writes stays at the composer, whatever the last scroll told, and who has sent sees the message go in.
     const writing = atField.current && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
     if (writing || sentRef.current) atComposer.current = writing;
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
@@ -340,6 +369,7 @@ export default function LogPanel(_props: PanelProps) {
         scrolls={short}
         onSend={(op) => {
           sentRef.current = true;
+          atField.current = false;
           // A message goes to the live log, so the reader goes there with it.
           if (apart) win.latest();
           return actions.dispatch(op) !== null;

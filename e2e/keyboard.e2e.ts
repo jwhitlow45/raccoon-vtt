@@ -1143,6 +1143,13 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
         await send.tap();
         await sheet.getByText(`Hold the door, ${view.width}.`).waitFor({ state: "attached" });
         assert.equal(await message.inputValue(), "", `${where}: the message stayed in the field`);
+        // The tap left the focus on Send, and what was said shows, with the keyboard up and once it is gone.
+        const said = sheet.getByRole("listitem").filter({ hasText: `Hold the door, ${view.width}.` });
+        await wholeInView(sheet, { "the sent message": said }, `${where}, sent`);
+        await closeKeys(pat, view);
+        // wholeInView reads the body once, so the sheet has to stand first.
+        await pat.waitForTimeout(400);
+        await wholeInView(sheet, { "the sent message": said }, `${where}, sent, the keyboard gone`);
       } finally {
         await closeKeys(pat, view);
       }

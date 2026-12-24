@@ -151,7 +151,7 @@ async function wholeIn(pane: Locator, controls: Record<string, Locator>, where: 
 
 /** `row` of the Log whole in its pane and over the composer. */
 async function overField(sheet: Locator, row: Locator, where: string): Promise<void> {
-  await wholeIn(sheet.locator("[data-pane-body]"), { "the newest line": row.last() }, where);
+  await wholeIn(sheet.locator("form").last().locator("xpath=ancestor::*[@data-pane-body][1]"), { "the newest line": row.last() }, where);
   const line = (await row.last().boundingBox())!;
   const form = (await sheet.locator("form").last().boundingBox())!;
   assert.ok(line.y + line.height <= form.y + 0.5, `${where}: the newest line ends at ${Math.round(line.y + line.height)}, under the composer from ${Math.round(form.y)}`);
@@ -249,9 +249,13 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     await shots.take(dm, "fe15-foot-1-side");
   });
 
-  test("0b. a Log long enough to scroll anywhere", async () => {
+  test("0b. a Log long enough to scroll anywhere, and on the DM's tab at its newest line, though it was left with all its lines in view", async () => {
+    await openSideTab(dm, "Dice");
     for (let i = 0; i < 40; i++) await ops.send({ t: "log.chat", text: `Aboleth ${i + 1} is back on their feet.` });
     await waitFor("the chat in the DM's view", () => ((dmSocket.state?.log.length ?? 0) >= 40 ? true : null));
+    await openSideTab(dm, "Log");
+    const tab = dm.getByRole("tabpanel", { name: sideTabName("Log") });
+    await overField(tab, tab.getByRole("listitem").filter({ hasText: "Aboleth 40 is back" }), "the Log's tab, opened again");
     await setUp(pat, { width: 390, height: 844, scale: 1 });
   });
 
