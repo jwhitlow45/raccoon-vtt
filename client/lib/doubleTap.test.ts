@@ -58,13 +58,15 @@ function page() {
   const body = new Box(null, "body");
   const host = new EventTarget();
   const now = { under: body as Box, focus: body as Box };
+  /** What stands over a point besides the buttons. */
+  const solid = new Set<Box>();
   /** At the spot itself, what the test says stands there. Round it, the button drawn last over a point. */
   const elementAt = (x: number, y: number) =>
     x === SPOT.x && y === SPOT.y
       ? now.under
       : (body
           .drawn()
-          .filter((b) => b.marks.has("button"))
+          .filter((b) => b.marks.has("button") || solid.has(b))
           .findLast((b) => {
             const box = b.getBoundingClientRect();
             return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
@@ -103,7 +105,7 @@ function page() {
     assert.equal(down, up, "a key is heard whole or not at all");
     return down;
   };
-  return { body, now, send, tap, key, /** Whether the last press was one whose tap the map does nothing with. */ echoed: () => echo };
+  return { body, now, send, tap, key, solid: (box: Box) => void solid.add(box), /** Whether the last press was one whose tap the map does nothing with. */ echoed: () => echo };
 }
 
 describe("the second tap of a double tap", () => {
@@ -263,6 +265,30 @@ describe("the second tap of a double tap", () => {
       const popover = card === "none" ? null : new Box(p.body, "[popover]");
       if (card === "under the first") p.now.under = popover!;
       assert.equal(p.tap(1200, { x: 40 }, card === "there" ? popover! : p.body), card === "none", card);
+    }
+  });
+
+  test("on the map beside a button that went counts where the map was in sight, a little aside of the first tap", () => {
+    // How far aside, what lay over the map there, and whether the tap means something.
+    for (const [x, over, counts] of [[30, null, true], [23, null, true], [21, null, false], [12, null, false], [30, "button", false], [30, "div", false]] as const) {
+      const p = page();
+      const map = new Box(p.body, "[data-press-ground]");
+      p.solid(map);
+      map.width = 200;
+      map.at.x = -80;
+      const caster = new Box(map, "button");
+      const cover = over && new Box(map, over);
+      if (cover) {
+        p.solid(cover);
+        cover.at.x = 30;
+      }
+      p.now.under = caster;
+      assert.equal(p.tap(1000), true);
+      caster.gone = true;
+      if (cover) cover.gone = true;
+      p.now.under = map;
+      p.tap(1300, { x }, map);
+      assert.equal(p.echoed(), !counts, `${x} px aside of it, with ${over ?? "nothing"} over the map`);
     }
   });
 

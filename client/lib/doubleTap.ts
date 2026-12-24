@@ -9,8 +9,9 @@ import { PRESS_AGAIN_MS, STAYING_KEYS } from "./pressAgain.ts";
  * So within half a second and a finger's width of the first, a tap counts
  * only on the control it pressed or on one that stood in that same spot
  * before it, with nothing over it. On open ground it counts where nothing
- * came, went or moved. A refused press reaches nothing on the page, so a
- * control that acts as the finger comes down never hears of it.
+ * came, went or moved, and a little aside of a control that did where that
+ * ground was in sight before. A refused press reaches nothing on the page,
+ * so a control that acts as the finger comes down never hears of it.
  *
  * The map hears every press, since a pan or a pinch may start with one.
  * It asks `isEcho` whether that press's tap is meant for it.
@@ -55,6 +56,9 @@ const NEAR_PX = 44;
 /** A mouse stays put in a double click. Its next click a little further on is aimed, such as at the first row of a menu it has just opened. */
 const NEAR_MOUSE_PX = 8;
 
+/** On ground, a second tap further than this from the first is no slip of the finger but aimed. */
+const ASIDE_PX = 22;
+
 /** How far apart the spots round a press are looked at for what stands there: less than the narrowest control. */
 const LOOK_PX = 11;
 
@@ -77,7 +81,7 @@ type Under = { place: PressEl | null; shows: string | null; asks: boolean };
 /** A control as it stood. */
 type Stood = Under & { box: Box };
 
-type Seen = Spot & { control: PressEl | null };
+type Seen = Spot & { el: PressEl | null; control: PressEl | null };
 
 type Press = Under & {
   /** The spot, or null for a press by keys. */
@@ -125,32 +129,37 @@ function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt:
     for (let j = -steps; j <= steps; j++) {
       if (Math.hypot(i, j) > steps) continue;
       const [x, y] = [spot.x + i * LOOK_PX, spot.y + j * LOOK_PX];
-      const other = controlOf(elementAt(x, y));
-      seen.push({ x, y, control: other });
+      const el = elementAt(x, y);
+      const other = controlOf(el);
+      seen.push({ x, y, el, control: other });
       if (other !== null && other !== control && !beside.has(other)) beside.set(other, { ...under(other), box: other.getBoundingClientRect() });
     }
   }
   return { beside, seen };
 }
 
-/** Whether a control was in sight at a spot of its box, and not something over it: what the nearest spot looked at in that box showed. */
-function inSight(first: Press, control: PressEl, box: Box, spot: Spot): boolean {
+const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** What was in sight nearest to a spot, of the spots looked at in a box or anywhere. */
+function nearestTo(spot: Spot, seen: readonly Seen[], box?: Box): Seen | null {
   let nearest: Seen | null = null;
-  for (const at of first.seen) {
-    if (holds(box, at) && (nearest === null || Math.hypot(at.x - spot.x, at.y - spot.y) < Math.hypot(nearest.x - spot.x, nearest.y - spot.y))) nearest = at;
-  }
-  return nearest?.control === control;
+  for (const at of seen) if ((!box || holds(box, at)) && (nearest === null || apart(at, spot) < apart(nearest, spot))) nearest = at;
+  return nearest;
 }
 
 /** Whether a second tap on `target`, made at `spot`, is meant for what stands there. `now` is what stands where the first landed. */
 function meant(first: Press, now: PressEl | null, target: PressEl | null, spot: Spot): boolean {
   const pressed = controlOf(target);
   const here = under(target);
-  // Not where the control under the first went or moved: a phone hands a tap that nearly meets a button on to the ground beside it.
-  if (pressed === null) return samePlace(first, here) && (first.control === null || first.control.contains(now));
+  if (pressed === null) {
+    if (!samePlace(first, here)) return false;
+    if (first.control === null || first.control.contains(now)) return true;
+    // The control under the first went or moved, and nothing came up there. Ground beside it that was in sight all along may be meant, as a creature on the map is right after the button that asks for one. Not so close to the first tap: a phone hands one that nearly meets a button on to that, and the next to the ground.
+    return samePlace(first, under(now)) && apart(first.spot!, spot) > ASIDE_PX && !holds(first.box!, spot) && nearestTo(spot, first.seen)?.el === target;
+  }
   if (pressed === first.control) return placeStays(first, here);
   const stood = first.beside.get(pressed);
-  if (stood === undefined || !holds(stood.box, spot) || !inSight(first, pressed, stood.box, spot) || !placeStays(stood, here)) return false;
+  if (stood === undefined || !holds(stood.box, spot) || nearestTo(spot, first.seen, stood.box)?.control !== pressed || !placeStays(stood, here)) return false;
   // Right at the edge of the control pressed, the nearest spot may lie past it. What it covered was out of sight to there, unless that stands in it, as a row's button does.
   return first.box === null || !holds(first.box, spot) || first.control!.contains(pressed);
 }
@@ -203,7 +212,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const { clientX: x, clientY: y } = e;
     const control = controlOf(target);
     const near = reach(e);
-    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && Math.hypot(x - last!.spot.x, y - last!.spot.y) <= near && !meant(last!, elementAt(last!.spot.x, last!.spot.y), target, { x, y });
+    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= near && !meant(last!, elementAt(last!.spot.x, last!.spot.y), target, { x, y });
     // A bar of buttons may stand in the map's own element.
     echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
     refusing = refused && !echoing;
@@ -219,7 +228,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const spot = last?.spot ?? null;
     if (spot === null) return;
     // A drag is no tap.
-    if (Math.hypot(e.clientX - spot.x, e.clientY - spot.y) > NEAR_PX) last = null;
+    if (apart({ x: e.clientX, y: e.clientY }, spot) > NEAR_PX) last = null;
     else if (!echoing) letGo(e.timeStamp, () => pointed(elementAt(spot.x, spot.y), spot, reach(e), e.timeStamp));
   });
   on("pointercancel", (event) => {
