@@ -566,7 +566,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(list), "gone", "the Panels list stayed");
   });
 
-  test("3. taps stay the browser's: 2, 4 and 6 px of jitter cancel no move, and Close and a checkbox each act once", async () => {
+  test("3. taps stay the browser's: 2, 4 and 6 px of jitter cancel no move, and Close and a switch each act once", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     await recordMoves(dm);
     let sheet = await openPanel(dm, "Chat");
@@ -580,15 +580,15 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     sheet = await openPanel(dm, "Chat");
     await steadyRect(sheet);
     await recordMoves(dm);
-    const box = sheet.locator('input[type="checkbox"]').first();
+    const box = sheet.getByRole("switch", { name: "Messages only" });
     const was = await box.isChecked();
     const clicks = await countClicks(box);
     await jitterTap(dmCdp, dm, await middleOf(box), [2, 4, 6]);
-    await waitFor("the checkbox to flip", async () => (await box.isChecked()) !== was || null, 3_000);
-    assert.equal(await clicks(), 1, "the checkbox heard more or less than one click");
+    await waitFor("the switch to flip", async () => (await box.isChecked()) !== was || null, 3_000);
+    assert.equal(await clicks(), 1, "the switch heard more or less than one click");
     assert.ok((await recordedMoves(dm)).every((cancelled) => !cancelled));
     await jitterTap(dmCdp, dm, await middleOf(box), []);
-    await waitFor("the checkbox back", async () => (await box.isChecked()) === was || null, 3_000);
+    await waitFor("the switch back", async () => (await box.isChecked()) === was || null, 3_000);
     await sheet.getByRole("button", { name: "Close Chat" }).click();
   });
 
@@ -1598,7 +1598,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await pane.getByRole("button", { name: /^Close/ }).click();
   });
 
-  test("13. a second touch during the slide reaches nothing: a checkbox does not flip, and Close and Export do nothing", async () => {
+  test("13. a second touch during the slide reaches nothing: a switch does not flip, and Close and Export do nothing", async () => {
     await setUp(dm, { width: 375, height: 667, scale: 1 });
     const sheet = await openPanel(dm, "Chat");
     const rest = await steadyRect(sheet);
@@ -1646,7 +1646,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       }
       assert.fail(`${what}: the tap never landed during the slide`);
     };
-    const box = sheet.locator('input[type="checkbox"]').first();
+    const box = sheet.getByRole("switch", { name: "Messages only" });
     const was = await box.isChecked();
     // A control that acts on its press, as a stepper or a drag handle does, hears no pointerdown either.
     await box.evaluate((el) => {
@@ -1655,9 +1655,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       (el as unknown as { addEventListener(t: string, fn: () => void): void }).addEventListener("pointerdown", () => g.__boxDowns++);
     });
     const downs = () => dm.evaluate(() => (globalThis as unknown as { __boxDowns: number }).__boxDowns);
-    await midSlide(box, "checkbox", "the checkbox");
-    assert.equal(await box.isChecked(), was, "a checkbox flipped under a sheet in its slide");
-    assert.equal(await downs(), 0, "the checkbox heard a pointerdown during the slide");
+    await midSlide(box, "button", "the switch");
+    assert.equal(await box.isChecked(), was, "a switch flipped under a sheet in its slide");
+    assert.equal(await downs(), 0, "the switch heard a pointerdown during the slide");
     const close = sheet.getByRole("button", { name: "Close Chat" });
     await midSlide(close, "Close Chat", "Close");
     assert.ok(await sheet.isVisible(), "Close acted during the slide");
@@ -1668,7 +1668,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     // At rest the same taps act at once.
     await box.scrollIntoViewIfNeeded();
     await jitterTap(dmCdp, dm, await middleOf(box), []);
-    await waitFor("the checkbox to flip at rest", async () => (await box.isChecked()) !== was || null, 3_000);
+    await waitFor("the switch to flip at rest", async () => (await box.isChecked()) !== was || null, 3_000);
     assert.equal(await downs(), 1);
     await jitterTap(dmCdp, dm, await middleOf(box), []);
     await close.scrollIntoViewIfNeeded();

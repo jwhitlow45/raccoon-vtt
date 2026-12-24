@@ -5,11 +5,11 @@ import type { LogEntry } from "#shared/model.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
 import { MAX_CHAT, type ClientOp } from "#shared/protocol.ts";
 import { Button } from "../components/Button.tsx";
-import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
 import { Input, Select } from "../components/Field.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { stickyPaneFoot } from "../components/Sheet.tsx";
+import { Switch } from "../components/Switch.tsx";
 import {
   mergeLog,
   personName,
@@ -409,16 +409,17 @@ export default function LogPanel(props: PanelProps) {
         <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
           <Button
             size="sm"
+            variant="quiet"
             icon="download"
-            iconOnly="fine"
             disabled={preview !== null}
             title={preview ? "Not available while viewing as a player." : "Save the log as a Markdown file."}
             onClick={() => setExporting(true)}
           >
             Export
           </Button>
-          {/* A filter of what shows, so a checkbox rather than a switch (docs/design/design-v1-visual.md 3.7). */}
-          <Checkbox label="Messages only" search="log.chat-only" checked={chatOnly} onChange={setChatOnly} />
+          <div style={{ flex: "none" }}>
+            <Switch label="Messages only" search="log.chat-only" checked={chatOnly} onChange={setChatOnly} />
+          </div>
         </div>
       </div>
       {entries.length === 0 ? <Empty>No messages yet. Messages, whispers and the log of what happens at the table show here.</Empty> : null}
@@ -545,7 +546,7 @@ function Newer(props: { state: HistoryState; latestRef: Ref<HTMLButtonElement>; 
           {state.loading === "newer" ? "Loading…" : "Show newer"}
         </Button>
       ) : null}
-      <Button ref={props.latestRef} size="sm" variant="primary" onClick={props.onLatest}>
+      <Button ref={props.latestRef} size="sm" variant="quiet" icon="arrowDown" onClick={props.onLatest}>
         Back to latest
       </Button>
       <Failed state={state} dir="newer" />
@@ -856,7 +857,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
         ) : null}
         {reply && line ? (
           <FieldLine id={lineId} text={line.text} alert={line.gone} aside={aside}>
-            <Button size="sm" aria-label={`End reply to ${replyName(reply, members)}`} onClick={() => end(true)} style={{ flex: "none" }}>
+            <Button size="sm" variant="quiet" icon="close" aria-label={`End reply to ${replyName(reply, members)}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               End reply
             </Button>
           </FieldLine>

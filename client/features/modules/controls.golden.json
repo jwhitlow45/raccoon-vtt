@@ -353,7 +353,7 @@
   "Time, Sound, Initiative, Log, Members / the Log / dm": {
     "button \"Show older\"": "core",
     "button \"Export\"": "core",
-    "input[checkbox] \"Messages only\"": "core",
+    "button[role=switch] \"Messages only\" @log.chat-only": "core",
     "select \"Send to\" @log.send-to": "core",
     "input[text] \"Message\" @log.message": "core",
     "button \"Send\"": "core"
@@ -361,7 +361,7 @@
   "Time, Sound, Initiative, Log, Members / the Log / player": {
     "button \"Show older\"": "core",
     "button \"Export\"": "core",
-    "input[checkbox] \"Messages only\"": "core",
+    "button[role=switch] \"Messages only\" @log.chat-only": "core",
     "select \"Send to\" @log.send-to": "core",
     "input[text] \"Message\" @log.message": "core",
     "button \"Send\"": "core"
