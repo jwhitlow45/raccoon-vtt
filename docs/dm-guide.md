@@ -1190,11 +1190,11 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 1. Press **New encounter** and give it a name ("Ambush at the ford").
 2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster once for each copy you want. It stays under your finger while you tap, and shows how many the encounter holds so far, such as "×2". Each line above has a count you can change, and a trash can, which asks before it takes the line out. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
 3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, outlines the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, press **Edit the party** and set rows of "Characters" at "Their level".
-4. Press **Save encounter**. When you change it later, the button reads **Save changes**. **Delete encounter** is in the **⋯** at the top of the panel.
+4. Press **Save** at the foot of the panel. It reads **Saved** until you change something. **Delete encounter** is in the **⋯** at the top of the panel.
 
 You don't have to finish an encounter in one go. If you switch to another panel, say to set a level on a character's card, or close the sheet on your phone, **Encounters** shows the editor as you left it when you come back. The back button is how you leave the editor, and it asks "Discard changes?" first when you have changes you haven't saved. **Leave room** asks too, but reloading the page loses those changes, so save before you do.
 
-If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save changes** if you want to keep them, because your list replaces theirs.
+If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save** if you want to keep them, because your list replaces theirs.
 
 **Placing an encounter.** Open the encounter, then press **Place on the map** at the foot of the panel and tap the map (or [use the marker](#monsters)). **Placement** holds the ways to do it:
 
@@ -2840,7 +2840,7 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 **Building it**
 
 1. In **Scenes**, under **New scene**, pick **Map image**, choose the forest road image, and press **Upload and create**. If its file name has no size in it, **Line up grid** opens: fit the box over 3 by 3 squares and press **Apply**.
-2. In **Encounters**, press **New encounter** and name it "Road ambush". Add Goblin Warrior ×4, Goblin Boss ×1 and Wolf ×2. The XP budget shows how hard the fight is for the party. Press **Save encounter**.
+2. In **Encounters**, press **New encounter** and name it "Road ambush". Add Goblin Warrior ×4, Goblin Boss ×1 and Wolf ×2. The XP budget shows how hard the fight is for the party. Press **Save**.
 3. In **Placement**, tick **Hidden from players**, press **Place on the map**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
 4. In **Characters**, use **Place a token** to put each character at the west end of the road.
 5. Pick the **Fog** tool with **Clear fog** and **Rectangle**, drag over the road, the party and the trees where the goblins wait, and press **Reveal to players**. Clearing the fog doesn't reveal the goblins, because hidden tokens stay hidden even on open ground. You clear their ground now because a token that is revealed later still can't be seen while it stands under fog.

@@ -1455,8 +1455,8 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
 - The order runs high to low.
   - Dragging rows settles ties.
   - A round counter, Start, Next and Previous run the fight.
-  - On a phone held upright the round, Previous and Next, or End turn, stand in a foot under everything else in the panel, where a thumb reaches them. They stay in one place whatever turn it is, however long the name of the creature whose turn it is, and while a notice shows.
-  - In the side panel and a short sheet, such as a phone's held sideways, the round counter and its buttons stay at the top while the order scrolls under them, and scroll away once the order has passed.
+  - On a phone held upright the round, Previous and Next, or End turn, stand in a foot under everything else in the panel, where a thumb reaches them. They stay in one place whatever turn it is, however long the name of the creature whose turn it is, and while a notice shows. The foot needs 200 px of the panel left over it.
+  - In the side panel, and in a sheet too short for that foot, such as a phone's held sideways or with the interface at 130%, the round counter and its buttons stay at the top while the order scrolls under them, and scroll away once the order has passed.
     - They stay put only while there is room for them and two rows under them, shrinking to one line where the full ones would not leave that much.
     - The one line never cuts the round or its timer short, and only the words after them end in "…": where it has no room for the round and its timer beside the buttons, they show in full and scroll away with the order, and the one line comes back once a shorter timer or round leaves it room, as when Next starts a turn whose time is not yet up.
     - Where a narrow panel has no room for the round or its timer beside its buttons, the buttons go under them.
@@ -1569,7 +1569,9 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Place on the map waits for a tap on the map, or takes the placement marker by keyboard (see Tokens).
   - Place in the middle of the view places at once and ends a placement that still waits, so a later tap on the map does not place the encounter again.
   - An encounter whose monsters were all deleted from the room places nothing and says so, such as "Goblin ambush has no monsters left, so nothing was placed."
-- **Save encounter** saves a new encounter. A saved one reads "Saved", and "Save changes" once the DM changes something in its editor.
+- **Place on the map** and **Save** stand in a foot of the editor, with the encounter's XP and what it means for the party over them. The solid one is the next step: Save while something is unsaved, then Place on the map, while Save reads "Saved". One that can't be pressed says why, such as "Name it to save it."
+- Placement, Party and XP budget fold, each with its value in its line, and this device remembers which are open. Delete encounter is in the page's three dots.
+- The trash can on a monster's line or a party level asks by a second tap.
 - An encounter can be saved from another device while its editor is open, by another DM or by the same one.
   - Its name, its monsters and its party each show the newly saved ones, unless this DM has changed that part and not saved it.
   - A save sends only the parts changed in that editor, so renaming an encounter keeps the monsters another DM added meanwhile.
