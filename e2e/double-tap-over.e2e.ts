@@ -95,9 +95,9 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await tap(sheet.getByText("Crypt", { exact: true }).first());
     const remove = sheet.getByRole("button", { name: /^Remove / });
     const spot = await middleOf(remove.first());
-    await tapSpotTwice(dm, spot, /^Remove Goblin Boss\?$/);
+    await tapSpotTwice(dm, spot, /^Remove Goblin Boss\? @/);
     assert.equal(await remove.count(), 2, "both lines are left");
-    await tapSpotTwice(dm, spot, /^Remove Goblin Warrior$/);
+    await tapSpotTwice(dm, spot, /^Remove Goblin Warrior @/);
     assert.equal(await remove.count(), 1, "one line is left");
     assert.equal(await remove.first().getAttribute("aria-label"), "Remove Goblin Warrior", "and it asks nothing");
     assert.equal(state().savedEncounters?.[encounter]?.monsters.length, 2, "the saved encounter is as it was");
