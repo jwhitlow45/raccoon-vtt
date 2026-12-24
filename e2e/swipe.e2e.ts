@@ -82,8 +82,7 @@ function actor(hp = 20) {
   return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 0, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
 }
 
-/** Sets the window and the interface size, then loads the room again. */
-/** When each of the DM's room sockets opened: each takes a snapshot from their session's budget (server/rooms/budgets.ts). */
+/** When each of the DM's room sockets opened, `ops` too: each takes a snapshot from their session's budget (server/rooms/budgets.ts). */
 const dmSnapshots: number[] = [];
 /** The test notes a socket a little before the server counts its snapshot, so an entry leaves the server's window this much later. */
 const SNAPSHOT_SLACK_MS = 2_000;
@@ -103,11 +102,12 @@ async function underSnapshotBudget(page: Page): Promise<void> {
   }
 }
 
+/** Sets the window and the interface size, then loads the room again. */
 async function setUp(page: Page, view: { width: number; height: number; scale: number }): Promise<void> {
-  if (page === dm) await underSnapshotBudget(page);
   await page.setViewportSize({ width: view.width, height: view.height });
   await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   for (let attempt = 1; ; attempt++) {
+    if (page === dm) await underSnapshotBudget(page);
     try {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       break;
@@ -473,6 +473,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     run.patId = ((await done.json()) as { member: { id: string } }).member.id;
 
     const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    dmSnapshots.push(Date.now());
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
     const token = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...extra } });
