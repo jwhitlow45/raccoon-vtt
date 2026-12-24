@@ -140,7 +140,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/panel/SoundPanel.tsx", sites: 28, ...ROOM_PANELS },
   { file: "client/features/sound/panel/StorageLine.tsx", sites: 1, ...ROOM_PANELS },
   { file: "client/features/sound/panel/controls.tsx", sites: 1, ...ROOM_PANELS },
-  { file: "client/panels/LogPanel.tsx", sites: 14, ...ROOM_PANELS },
+  { file: "client/panels/LogPanel.tsx", sites: 19, ...ROOM_PANELS },
   { file: "client/panels/MembersPanel.tsx", sites: 11, ...ROOM_PANELS },
   { file: "client/panels/TrackerPanel.tsx", sites: 53, ...ROOM_PANELS },
   // Characters
@@ -186,7 +186,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 2, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 87, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 88, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 16, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
@@ -1484,6 +1484,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/LogPanel.tsx#LogPanel",
   "client/panels/LogPanel.tsx#Newer",
   "client/panels/LogPanel.tsx#Older",
+  "client/panels/LogPanel.tsx#ReplyTo",
   "client/panels/MembersPanel.tsx#ColorPicker",
   "client/panels/MembersPanel.tsx#MembersPanel",
   "client/panels/MenuPanel.tsx#FloorRow",
