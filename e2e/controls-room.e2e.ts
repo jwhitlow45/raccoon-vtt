@@ -293,10 +293,11 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
       const menu = await openSheet("Menu");
       const card = menu.getByRole("button", { name: /^X-card/ });
       const lines = menu.getByRole("button", { name: /^(Members|This device|Room settings)/ });
-      const tops = async () => Promise.all((await lines.all()).map(async (l) => Math.round((await boxOf(l, "a line")).y)));
+      const tops = async (from = 0) => Promise.all((await lines.all()).map(async (l) => Math.round((await boxOf(l, "a line")).y - from)));
       // Once the sheet has come up and stands still.
       await card.tap({ trial: true });
       const before = await tops();
+      const underCard = await tops((await boxOf(card, "the X-card")).y);
       assert.ok(before.length >= 3, `only ${before.length} lines found`);
       const finger = middle(await boxOf(card, "the X-card"));
       await card.tap();
@@ -307,7 +308,8 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
       await shots.take(dm, `controls-room-xcard-${scale * 100}`);
       await menu.getByRole("button", { name: "Cancel", exact: true }).tap();
       await send.waitFor({ state: "detached" });
-      assert.deepEqual(await tops(), before);
+      // Counted from the card, since the tap on Cancel first scrolls it into view where the sheet's foot cuts it.
+      assert.deepEqual(await tops((await boxOf(card, "the X-card")).y), underCard, "a line moved as the X-card closed");
     });
 
   test("cr-2. a double tap on Remove, Sign out or Delete room takes nothing, and the red button lies away from the finger, at the right end", async () => {
