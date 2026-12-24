@@ -1,15 +1,16 @@
 import { useMemo, useRef } from "react";
 import type { Actor, Character } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
-import { boardSizes } from "../lib/boardScale.ts";
-import { focusLines, focusStyle, labelStyle, linesSize, placeLabels, showsNumberBadge, widestLabel, type Box, type LabelInput, type LabelLine, type Obstacle, type PlacedLabel } from "../lib/boardText.ts";
-import { badgeNumber, labelOf, type Labels } from "../lib/labels.ts";
+import { boardSizes, screenPx } from "../lib/boardScale.ts";
+import { focusLines, focusStyle, grow, holds, labelStyle, overlaps, placeLabels, showsNumberBadge, type Box, type LabelInput, type LabelLine, type Obstacle, type PlacedLabel } from "../lib/boardText.ts";
+import { badgeNumber, labelOf, type Label, type Labels } from "../lib/labels.ts";
 import { drawnAt, footprint, type ViewToken } from "../lib/scene.ts";
 import { DECOR_MIN_PX, healthState, hpDisplay, type HpDisplay } from "../lib/tokenView.ts";
 import { pillReach } from "../features/measure/Pill.tsx";
 import type { PillSpec } from "./boardView.ts";
 import { useLabels } from "../state/labels.ts";
 import { measureLabel } from "./measureText.ts";
+import { PLATE_PAD, PLATE_STROKE, plateBounds } from "./textBoxes.ts";
 import { bloodiedNotch, numberBadgeWidth, shieldAc, tokenMarks, type Notch, type TokenMarks } from "./tokenMarks.ts";
 
 /** A block of label lines, placed in screen pixels from the token's top-left corner. */
@@ -60,10 +61,10 @@ export function pillObstacles(pills: readonly PillSpec[], scale: number, boardPx
  * layout is kept for the next, whose labels hold their shapes and sides
  * while they fit, so a pinch does not shuffle them.
  *
- * Plates are laid over the result afterwards. A hover on a desktop shows
- * its token's plate without placing anything again (decided 2026-10-14), so
- * labels under a crowd hold still while the mouse moves over it. Only a
- * selection places first.
+ * The selected token's plate is placed as its label is, and first. A hover
+ * on a desktop finds its token's plate a clear side against the layout as
+ * it shows, without placing anything again (decided 2026-10-14), so labels
+ * under a crowd hold still while the mouse moves over it.
  */
 export type BoardTextInput = {
   tokens: readonly ViewToken[];
@@ -74,11 +75,13 @@ export type BoardTextInput = {
   activeTokenId: string | null;
   /** The selected token, placed first. */
   selectedId: string | null;
-  /** The tokens whose plate shows: hovered on a desktop, or selected while no action bar shows its name. */
+  /** The tokens whose plate shows: the hovered one on a desktop, and the selected one. */
   plateIds: ReadonlySet<string>;
   pills: readonly PillSpec[];
   /** The board's visible width in screen px (boardView.ts boardPxOf): the cap those pills' names are cut to, so the boxes labels keep off are the boxes drawn. */
   boardPx: number | null;
+  /** The height the bars leave clear, in screen px, which bounds a plate's lines as `boardPx` does. */
+  boardHeightPx?: number | null;
   /** The DM's labels on the map as this viewer has them, in cells. */
   mapLabels: readonly Box[];
   /** Whether a token's padlock shows (Stage.tsx), which shares the bottom left corner with the AC shield. */
@@ -95,86 +98,147 @@ export type BoardTextInput = {
    * at its cell.
    */
   place?: (t: ViewToken) => { x: number; y: number; ring?: Box };
-  /** The screen's left and right in the layout's pixels (Top-down's board only), which a label stays between so a long name beside the screen's edge is cut by the layout, not by the screen. */
-  within?: Pick<Box, "x0" | "x1">;
+  /** The clear board between the bars in the layout's pixels (Top-down's board only), which a label or a plate stays inside, so a long name beside an edge is cut by the layout and not by the screen, and none lies under a bar. */
+  within?: Box;
 };
 
-/**
- * How far off the screen a token can stand and still push a label onto it:
- * the widest label its style draws (boardText.ts widestLabel, which grows with
- * a large token's own width) past the gap.
- */
-export function edgeReach(sizes: Parameters<typeof labelStyle>[0] & { gapPx: number }, tokenPx: number, scale: number): number {
-  return widestLabel(labelStyle(sizes, tokenPx, scale)) + sizes.gapPx;
+/** Where a token's label and plate go: its box in the layout's pixels, and how near they come above, below and beside it. */
+type Seat = Pick<LabelInput, "box" | "belowY" | "aboveY" | "sideTopY">;
+
+/** What one token's plate needs besides its place. Undefined where the board has no room for one line of it. */
+function platePart(label: Label, hp: string | null, sizes: ReturnType<typeof boardSizes>, board: { width: number; height: number } | null): Pick<LabelInput, "style" | "plate"> | undefined {
+  const style = focusStyle(sizes);
+  // A few pixels are left at each side, so the plate's rounded edge never touches the bars'.
+  const room = board && { width: board.width - PLATE_STROKE - 8, height: board.height - 2 * PLATE_PAD - PLATE_STROKE - 8 };
+  const lines = focusLines({ name: label.name, tag: label, hp, style }, measureLabel, room);
+  return lines ? { style, plate: { lines, bounds: boundsOf } } : undefined;
+}
+
+const boundsOf = (b: Box): Box => plateBounds({ x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 });
+
+const linesAt = (p: PlacedLabel, box: Box): PlacedLines => ({ lines: p.lines, x: p.box.x0 - box.x0, y: p.box.y0 - box.y0, width: p.box.x1 - p.box.x0, height: p.box.y1 - p.box.y0 });
+
+const boardRoom = (width: number | null, height: number | null | undefined) => (width === null ? null : { width, height: height ?? Infinity });
+
+/** The box a token's words cover in the layout's pixels, its plate standing for its label, or null with neither. */
+function wordsBox(text: TokenText, { box }: Seat): Box | null {
+  const b = text.plate ? plateBounds(text.plate) : text.label && { x0: text.label.x, y0: text.label.y, x1: text.label.x + text.label.width, y1: text.label.y + text.label.height };
+  return b && { x0: b.x0 + box.x0, y0: b.y0 + box.y0, x1: b.x1 + box.x0, y1: b.y1 + box.y0 };
 }
 
 export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
-  // The last layout and the font it was measured in, read and written inside the layout on purpose: its shapes steer the next one, never trigger one.
-  const previous = useRef<{ fontEpoch: number; placed: Map<string, PlacedLabel> }>({ fontEpoch: input.fontEpoch, placed: new Map() });
+  // The last layout and the sizes and font it was measured in, read and written inside the layout on purpose: its shapes steer the next one, never trigger one.
+  const previous = useRef<{ measured: string; placed: Map<string, PlacedLabel> }>({ measured: "", placed: new Map() });
   const roomLabels = useLabels();
-  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx, mapLabels, lockShown, fontEpoch, place } = input;
-  const left = input.within?.x0;
-  const right = input.within?.x1;
+  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, within } = input;
+  const plated = selectedId !== null && plateIds.has(selectedId);
   const labels = input.labels ?? roomLabels;
+  // The layouts at the clear board's edge, kept while they run on, and each token's text as they last gave it.
+  const edge = useRef<Map<string, PlacedLabel> | null>(null);
+  const edgeText = useRef<Map<string, TokenText>>(new Map());
   const layout = useMemo(() => {
-    // A new font is a new measure, so labels are laid out afresh, not held to shapes measured in the old one.
-    const kept = previous.current.fontEpoch === fontEpoch ? previous.current.placed : undefined;
-    const laid = layoutBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels }, kept);
-    previous.current = { fontEpoch, placed: laid.placed };
+    // A new font or interface size is a new measure, so labels are laid out afresh, not held to shapes measured in the old one.
+    const measured = `${fontEpoch}:${screenPx(100)}`;
+    const kept = previous.current.measured === measured ? previous.current.placed : undefined;
+    if (!kept) edge.current = null;
+    const laid = layoutBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels }, kept);
+    previous.current = { measured, placed: laid.placed };
     return laid;
-  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels]);
+  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels]);
 
   /*
-   * A pan moves the screen's sides over the labels, so it must not lay them
+   * A pan moves the clear board over the labels, so it must not lay them
    * all out again (see the pills above): at 200 tokens that cost 5 ms a frame.
-   * Only while a label crosses a side, the tokens near the screen are laid
-   * out again with the sides, and their labels replace the others'.
+   * Only while words cross an edge, or lie wholly past one though their
+   * token shows, are the tokens that reach the clear board laid out again
+   * inside it, and their words replace the others'. Nothing else can meet a
+   * box inside it.
    */
-  const edge = useRef<Map<string, PlacedLabel>>(new Map());
   const shown = useMemo(() => {
-    if (left === undefined || right === undefined) return layout.out;
+    const clear = within && within.x1 > within.x0 && within.y1 > within.y0 ? within : null;
+    if (!clear) return layout.out;
+    const { out, meta, sizes, placed } = layout;
+    const plate = selectedId === null ? undefined : out.get(selectedId)?.plate;
+    /** The selected token's own body has left the clear board, so its plate would name other ground. */
+    const left = plate ? !overlaps(meta.get(selectedId!)!.seat.box, clear) : false;
     const crossing = (id: string, text: TokenText) => {
-      const m = layout.meta.get(id);
-      if (!m || !text.label) return false;
-      const x0 = m.ox + text.label.x;
-      const x1 = x0 + text.label.width;
-      return (x0 < left && x1 > left) || (x0 < right && x1 > right);
+      const { seat } = meta.get(id)!;
+      const box = wordsBox(text, seat);
+      if (!box) return false;
+      if (left && id === selectedId) return overlaps(box, clear);
+      return !holds(clear, box) && (overlaps(box, clear) || overlaps(seat.box, clear));
     };
-    if (![...layout.out].some(([id, text]) => crossing(id, text))) return layout.out;
-    const near = tokens.filter((t) => {
-      const m = layout.meta.get(t.id);
-      if (!m) return false;
-      const reach = edgeReach(layout.sizes, m.widthPx, scale);
-      return m.ox + m.widthPx > left - reach && m.ox < right + reach;
-    });
-    const edged = layoutBoardText({ tokens: near, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels, within: { x0: left, x1: right } }, edge.current);
-    edge.current = edged.placed;
-    const out = new Map(layout.out);
-    for (const [id, text] of edged.out) {
-      const was = out.get(id);
-      if (was) out.set(id, { ...was, label: text.label, numberBadge: text.numberBadge });
+    if (![...out].some(([id, text]) => crossing(id, text))) {
+      edge.current = null;
+      edgeText.current = NO_TEXT;
+      return left ? new Map(out).set(selectedId!, { ...out.get(selectedId!)!, plate: null }) : out;
     }
-    return out;
-  }, [layout, left, right, tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, fontEpoch, place, labels]);
+    const reach = grow(clear, sizes.gapPx);
+    const near = tokens.filter((t) => {
+      const { box } = meta.get(t.id)!.seat;
+      const text = out.get(t.id)!;
+      const words = wordsBox(text, meta.get(t.id)!.seat);
+      return overlaps(box, reach) || (words !== null && overlaps(words, reach)) || (text.marks?.boxes.some((m) => overlaps({ x0: m.x0 + box.x0, y0: m.y0 + box.y0, x1: m.x1 + box.x0, y1: m.y1 + box.y0 }, reach)) ?? false);
+    });
+    // A token that comes to the edge holds the shape it had away from it.
+    const kept = edge.current ? new Map([...placed, ...edge.current]) : placed;
+    const edged = layoutBoardText({ tokens: near, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels, within: clear }, kept);
+    edge.current = edged.placed;
+    const next = new Map(out);
+    if (left) next.set(selectedId!, { ...out.get(selectedId!)!, plate: null });
+    for (const [id, text] of edged.out) {
+      const was = out.get(id)!;
+      const now = { ...was, label: text.label, plate: text.plate, numberBadge: text.numberBadge };
+      const before = edgeText.current.get(id);
+      // The same text stays the same object, so a pan draws again only the words it changes.
+      next.set(id, sameText(was, now) ? was : before && sameText(before, now) ? before : now);
+    }
+    edgeText.current = next;
+    return next;
+  }, [layout, within, tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels]);
 
+  const hovered = useRef<Map<string, PlacedLabel>>(new Map());
   return useMemo(() => {
-    if (plateIds.size === 0) return shown;
-    const { meta, sizes } = layout;
-    const style = focusStyle(sizes);
-    const out = new Map(shown);
+    const { meta, sizes, fixed } = layout;
+    const kept = hovered.current;
+    hovered.current = new Map();
+    let out: Map<string, TokenText> | null = null;
     for (const id of plateIds) {
       const m = meta.get(id);
-      const text = out.get(id);
+      const text = (out ?? shown).get(id);
       const t = tokens.find((x) => x.id === id);
-      if (!m || !text || !t) continue;
+      if (!m || !text || !t || text.plate || (within && !overlaps(m.seat.box, within))) continue;
       const label = labelOf(labels, t);
-      const lines = focusLines({ name: label.name, tag: label, hp: m.hpLine, style }, measureLabel);
-      const size = linesSize(lines, style, measureLabel);
-      const top = Math.max(text.marks ? text.marks.belowY : text.heightPx + sizes.gapPx, m.ringBottom !== null ? m.ringBottom + sizes.gapPx : -Infinity);
-      out.set(id, { ...text, plate: { lines, x: m.widthPx / 2 - size.width / 2, y: top + 2, width: size.width, height: size.height } });
+      const part = platePart(label, m.hpLine, sizes, boardRoom(boardPx, boardHeightPx));
+      if (!part) continue;
+      const others: Obstacle[] = [...fixed];
+      for (const [other, words] of out ?? shown) {
+        const box = other === id ? null : wordsBox(words, meta.get(other)!.seat);
+        if (box) others.push({ box, kind: "pill" });
+      }
+      const placed = placeLabels([{ id, ...m.seat, name: label.name, tag: label, hp: m.hpLine, alert: false, rank: 0, sides: true, nameOnly: false, ...part }], others, measureLabel, kept, within);
+      const at = placed.get(id)!;
+      hovered.current.set(id, at);
+      out ??= new Map(shown);
+      out.set(id, { ...text, plate: linesAt(at, m.seat.box) });
     }
-    return out;
-  }, [layout, shown, plateIds, tokens, labels]);
+    return out ?? shown;
+  }, [layout, shown, within, plateIds, tokens, labels, boardPx, boardHeightPx]);
+}
+
+const NO_TEXT: Map<string, TokenText> = new Map();
+
+function sameText(a: TokenText, b: TokenText): boolean {
+  return (
+    a.widthPx === b.widthPx && a.heightPx === b.heightPx && a.footPx === b.footPx && a.hp === b.hp && a.marks === b.marks && a.notch === b.notch &&
+    a.numberBadge?.number === b.numberBadge?.number && a.numberBadge?.preview === b.numberBadge?.preview &&
+    sameLines(a.label, b.label) && sameLines(a.plate, b.plate)
+  );
+}
+
+function sameLines(a: PlacedLines | null, b: PlacedLines | null): boolean {
+  if (!a || !b) return a === b;
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.lines.length === b.lines.length && a.lines.every((line, i) => line.text === b.lines[i]!.text && line.px === b.lines[i]!.px && line.kind === b.lines[i]!.kind);
 }
 
 /**
@@ -182,14 +246,15 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
  * marks and label at once, `kept` the last layout's labels, whose shapes
  * and sides hold while they fit.
  */
-export function layoutBoardText(input: Omit<BoardTextInput, "plateIds">, kept: Map<string, PlacedLabel> | undefined) {
-  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, pills, boardPx, mapLabels, lockShown, place, within, labels } = input;
+export function layoutBoardText(input: Omit<BoardTextInput, "plateIds"> & { /** Whether the selected token's plate takes its label's place. */ plated?: boolean }, kept: ReadonlyMap<string, PlacedLabel> | undefined) {
+  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, place, within, labels } = input;
   const sizes = boardSizes(scale);
   const out = new Map<string, TokenText>();
   const labelInputs: LabelInput[] = [];
   const obstacles = pillObstacles(pills, scale, boardPx);
   for (const b of mapLabels) obstacles.push({ box: { x0: b.x0 * scale, y0: b.y0 * scale, x1: b.x1 * scale, y1: b.y1 * scale }, kind: "map" });
-  const meta = new Map<string, { widthPx: number; ox: number; oy: number; hpLine: string | null; image: boolean; number: number | undefined; preview: boolean; ringBottom: number | null }>();
+  const meta = new Map<string, { widthPx: number; seat: Seat; hpLine: string | null; image: boolean; number: number | undefined; preview: boolean }>();
+  let plate: string | null = null;
   for (const t of tokens) {
     const label = labelOf(labels, t);
     const badge = badgeNumber(label);
@@ -232,16 +297,22 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds">, kept: M
     const own = t.kind === "pc" || ownsToken(t);
     const rank = t.id === selectedId ? 3 : t.id === activeTokenId ? 2 : own ? 1 : 0;
     const hpLine = hp.kind === "label" ? hp.label : hp.kind === "bar" ? (hp.text ?? null) : null;
-    meta.set(t.id, { widthPx, ox, oy, hpLine, image: !!t.image, number: badge, preview: label.number === undefined && label.preview !== undefined, ringBottom: ring ? ring.y1 - oy : null });
-    out.set(t.id, { widthPx, heightPx, ...(ring ? { footPx: ring.y1 - oy } : {}), hp, marks, label: null, plate: null, numberBadge: null, notch: bloodiedNotch(state, widthPx, heightPx, sizes.ringPx) });
-    // Under the marks' size only the acting creature and the viewer's own tokens try for a name.
-    if (!big && rank < 2 && !ownsToken(t)) continue;
-    labelInputs.push({
-      id: t.id,
+    const seat: Seat = {
       box,
       belowY: Math.max(oy + (marks ? marks.belowY : heightPx + sizes.gapPx), ring ? ring.y1 + sizes.gapPx : -Infinity),
       aboveY: oy + (marks ? marks.aboveY : -sizes.gapPx),
       sideTopY: marks ? oy + marks.sideTopY : undefined,
+    };
+    meta.set(t.id, { widthPx, seat, hpLine, image: !!t.image, number: badge, preview: label.number === undefined && label.preview !== undefined });
+    out.set(t.id, { widthPx, heightPx, ...(ring ? { footPx: ring.y1 - oy } : {}), hp, marks, label: null, plate: null, numberBadge: null, notch: bloodiedNotch(state, widthPx, heightPx, sizes.ringPx) });
+    // Under the marks' size only the acting creature and the viewer's own tokens try for a name.
+    if (!big && rank < 2 && !ownsToken(t)) continue;
+    // A token off the clear board has no plate, so a pan away from the selection leaves no name over other ground.
+    const part = plated && t.id === selectedId && (!within || overlaps(box, within)) ? platePart(label, hpLine, sizes, boardRoom(boardPx, boardHeightPx)) : undefined;
+    if (part) plate = t.id;
+    labelInputs.push({
+      id: t.id,
+      ...seat,
       name: label.name,
       tag: label,
       hp: hpLine,
@@ -250,19 +321,18 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds">, kept: M
       sides: rank >= 2,
       nameOnly: !big,
       style: labelStyle(sizes, widthPx, scale),
+      ...part,
     });
   }
   const placed = placeLabels(labelInputs, obstacles, measureLabel, kept, within);
   for (const [id, p] of placed) {
     const m = meta.get(id)!;
     const text = out.get(id)!;
-    if (p.lines.length > 0) {
-      text.label = { lines: p.lines, x: p.box.x0 - m.ox, y: p.box.y0 - m.oy, width: p.box.x1 - p.box.x0, height: p.box.y1 - p.box.y0 };
-    }
+    if (p.lines.length > 0) text[id === plate ? "plate" : "label"] = linesAt(p, m.seat.box);
     text.numberBadge = badgeOf(m, p);
   }
   for (const [id, m] of meta) if (!placed.has(id)) out.get(id)!.numberBadge = badgeOf(m, undefined);
-  return { out, meta, sizes, placed };
+  return { out, meta, sizes, placed, fixed: obstacles };
 }
 
 function badgeOf(m: { image: boolean; number: number | undefined; preview: boolean; widthPx: number }, label: PlacedLabel | undefined): TokenText["numberBadge"] {

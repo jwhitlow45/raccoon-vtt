@@ -155,6 +155,7 @@ export const TokenNode = memo(function TokenNode(props: DecorProps & {
   const at = drawnAt(gridOfShape(gridShape), token);
   const rules = useRulesOutline(props.rulesOutline === true, gridShape, token);
   const ground = iso ? liftInPlane(iso.turn, iso.ground) : null;
+  const dim = iso?.dim ? theme.relief.hiddenOpacity : token.visibility === "dm" ? 0.5 : 1;
   /*
    * A drag moves the node by hand, and a drop puts it where the plan lands
    * it (Stage.tsx landDrop). react-konva then sets only the coordinates
@@ -180,7 +181,7 @@ export const TokenNode = memo(function TokenNode(props: DecorProps & {
         x={at.x}
         y={at.y}
         draggable={draggable}
-        opacity={iso?.dim ? theme.relief.hiddenOpacity : token.visibility === "dm" ? 0.5 : 1}
+        opacity={dim}
         clipFunc={iso && iso.pits.length > 0 ? (ctx) => clipToOpenings(ctx, iso, token) : undefined}
         onPointerClick={(e) => interaction?.select(token.id, addsToSelection(e.evt, APPLE))}
         onMouseEnter={() => interaction?.hover(token.id)}
@@ -199,7 +200,7 @@ export const TokenNode = memo(function TokenNode(props: DecorProps & {
             <>
               <FootprintPress rects={pressRects(iso.turn, iso.press)} />
               <Group {...liftInPlane(iso.turn, iso.ground)}>
-                {props.decor ? <DecorParts token={token} effects={actor?.effects ?? []} scale={scale} text={props.text} lockMark={props.lockMark} part="all" /> : null}
+                {props.decor ? <DecorParts token={token} effects={actor?.effects ?? []} scale={scale} text={props.text} lockMark={props.lockMark} part="all" dim={dim} /> : null}
               </Group>
             </>
           ) : (
@@ -214,7 +215,7 @@ export const TokenNode = memo(function TokenNode(props: DecorProps & {
               selected={selected}
               hexes={hexes}
               iso={iso}
-              decor={props.decor ? <DecorParts token={token} effects={actor?.effects ?? []} scale={scale} text={props.text} lockMark={props.lockMark} part="all" /> : null}
+              decor={props.decor ? <DecorParts token={token} effects={actor?.effects ?? []} scale={scale} text={props.text} lockMark={props.lockMark} part="all" dim={dim} /> : null}
             />
           )
         ) : props.inset ? (
@@ -234,7 +235,7 @@ export const TokenNode = memo(function TokenNode(props: DecorProps & {
         ) : (
           <TokenFace token={token} actor={actor} w={fp.w} h={fp.h} scale={scale} face={face} active={active} selected={selected} hexes={hexes} />
         )}
-        {props.decor && !iso ? <DecorParts token={token} effects={actor?.effects ?? []} scale={scale} text={props.text} lockMark={props.lockMark} part="all" /> : null}
+        {props.decor && !iso ? <DecorParts token={token} effects={actor?.effects ?? []} scale={scale} text={props.text} lockMark={props.lockMark} part="all" dim={dim} /> : null}
       </Group>
       {/* Beside the node, never in it: a drag moves the node with the pointer, and the outline stays on the box the rules count (SNAPBUILD-ASTRA-03). */}
       {rules ? <RulesOutline tokenId={token.id} box={rules} scale={scale} ground={ground} /> : null}
@@ -479,7 +480,8 @@ export const TokenDecor = memo(function TokenDecor(props: DecorProps & {
   // On its token's drawn spot (snap-off 6.2), as useBoardText laid it out.
   const at = drawnAt(gridOfShape(gridShape), token);
   return (
-    <Group x={props.atX ?? at.x} y={props.atY ?? at.y} opacity={token.visibility === "dm" ? 0.5 : 1} listening={false}>
+    // A hidden token's plate stays solid, since what it covers would show through its words. Its body is dim, which says it is hidden.
+    <Group x={props.atX ?? at.x} y={props.atY ?? at.y} opacity={token.visibility === "dm" && props.part !== "plate" ? 0.5 : 1} listening={false}>
       <DecorParts {...props} effects={effects} />
     </Group>
   );
@@ -492,6 +494,8 @@ function DecorParts(props: DecorProps & {
   effects: readonly Effect[];
   scale: number;
   part: "marks" | "label" | "plate" | "all";
+  /** The opacity of the node this draws in, which a plate undoes: it stays solid over what it covers. */
+  dim?: number;
 }) {
   const { token, scale, part, text } = props;
   if (!text) return null;
@@ -508,7 +512,12 @@ function DecorParts(props: DecorProps & {
       {marks && text.marks?.ac ? <AcMark ac={text.marks.ac} /> : null}
       {marks && text.marks?.bar && text.hp.kind === "bar" ? <HpBar box={text.marks.bar} fraction={text.hp.fraction} /> : null}
       {label && text.label && !text.plate ? <Lines block={text.label} /> : null}
-      {plate && text.plate ? <Lines block={text.plate} plate /> : null}
+      {plate && text.plate ? (
+        // Konva multiplies opacities down the tree.
+        <Group opacity={1 / (props.dim ?? 1)}>
+          <Lines block={text.plate} plate />
+        </Group>
+      ) : null}
     </Group>
   );
 }

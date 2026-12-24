@@ -8,7 +8,9 @@ import {
   focusLines,
   isCutOf,
   focusStyle,
+  holds,
   labelStyle,
+  lineHeight,
   MIN_CUT_LETTERS,
   overlaps,
   placeLabels,
@@ -26,6 +28,7 @@ import {
   type Side,
 } from "./boardText.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
+import { chance, int, pick, rng } from "#shared/testutil.ts";
 import type { NameTag } from "./labels.ts";
 
 /** Every character is half an em wide, so 12 px text is 6 px a character. */
@@ -174,7 +177,7 @@ describe("a DM's brackets and a disguise", () => {
 
   test("a focus plate too narrow for a disguise whole keeps its number on the last line", () => {
     const style = focusStyle(boardSizes(40));
-    const lines = focusLines({ name: "Orc", tag: { as: "Grand Inquisitor Malachar the Unrelenting of the Thornwood Deeps and the Ashen Wastes Beyond", number: 12 }, hp: null, style }, measure).map((l) => l.text);
+    const lines = focusLines({ name: "Orc", tag: { as: "Grand Inquisitor Malachar the Unrelenting of the Thornwood Deeps and the Ashen Wastes Beyond", number: 12 }, hp: null, style }, measure)!.map((l) => l.text);
     assert.ok(lines.at(-1)!.endsWith(" 12)"), JSON.stringify(lines));
     for (const line of lines) assert.ok(measure(line, SHAPE_PX) <= style.room.maxEm * SHAPE_PX, `"${line}" fits the plate`);
   });
@@ -578,12 +581,180 @@ describe("a smooth zoom", () => {
     for (const ui of [1, 1.3]) {
       for (const em of emsAround(c)) {
         for (const [f, measure] of fonts(em).entries()) {
-          const plate = (cell: number) => focusLines({ name, hp: "18/24", style: focusStyle(boardSizes(cell, ui)) }, measure).map((l) => l.text);
+          const plate = (cell: number) => focusLines({ name, hp: "18/24", style: focusStyle(boardSizes(cell, ui)) }, measure)!.map((l) => l.text);
           const what = `the plate, ${em.toFixed(4)} em a letter${f ? " snapped" : ""}, at ${ui * 100}%`;
           assertSettles(cells.map(plate), `${what}, zooming in`);
           assertSettles([...cells].reverse().map(plate), `${what}, zooming out`);
         }
       }
     }
+  });
+});
+
+describe("the focus plate's lines in a small board", () => {
+  const s = focusStyle(boardSizes(40));
+  const row = lineHeight(s.namePx, s.leading);
+  const hpRow = lineHeight(s.hpPx, s.leading);
+  const name = "Owlbear Matriarch of the Thornwood Deeps";
+  const lines = (width: number, height: number, more: { name?: string; hp?: string | null } = {}) =>
+    focusLines({ name, tag: { number: 12 }, hp: "18/24", style: s, ...more }, measure, { width, height })?.map((l) => l.text) ?? null;
+
+  test("a board as wide as the plate's own cap changes nothing", () => {
+    const free = focusLines({ name, tag: { number: 12 }, hp: "18/24", style: s }, measure)!.map((l) => l.text);
+    assert.deepEqual(lines(16 * s.namePx, 600), free);
+    assert.deepEqual(free, ["Owlbear Matriarch of", "the Thornwood Deeps 12", "18/24"]);
+  });
+
+  test("a narrower one wraps the name to what is drawn, never past it, even in a font its rounding draws wider", () => {
+    // 6% wider at the drawn size than at the size shapes are decided at.
+    const hinted: Measure = (text, px) => measure(text, px) * (px === SHAPE_PX ? 1 : 1.06);
+    for (let width = 60; width <= 230; width++) {
+      const got = focusLines({ name, tag: { number: 12 }, hp: "18/24", style: s }, hinted, { width, height: 600 });
+      for (const l of got ?? []) assert.ok(hinted(l.text, l.px) <= width - 2 * s.padX, `"${l.text}" on a board ${width} px wide`);
+      if (width > 100) assert.ok(got!.some((l) => l.text.endsWith("12")), `the number at ${width} px`);
+    }
+  });
+
+  test("a low one loses the HP first, then name lines, the number kept, and has no plate for no line", () => {
+    const three = "Bartholomew the Extraordinarily Patient Keeper of the Lower Gatehouse";
+    const at = (height: number) => lines(400, height, { name: three });
+    assert.equal(at(3 * row + hpRow)!.length, 4);
+    assert.deepEqual(at(3 * row + hpRow - 1), at(3 * row + hpRow)!.slice(0, 3), "the HP goes");
+    const two = at(3 * row - 1)!;
+    assert.equal(two.length, 2);
+    assert.ok(two[1]!.endsWith("… 12"), two[1]);
+    const one = at(2 * row - 1)!;
+    assert.equal(one.length, 1);
+    assert.ok(one[0]!.startsWith("Bartholomew") && one[0]!.endsWith("… 12"), one[0]);
+    assert.equal(at(row - 1), null);
+    assert.equal(lines(50, 600), null, "nor for a line not even a cut fits");
+    assert.deepEqual(lines(70, 600, { name: "Orc", hp: "Nonlethal 118/124" }), ["Orc 12"], "an HP line wider than the board");
+  });
+});
+
+/** A token's focus plate as useBoardText.ts hands it over, each px of padding and outline counted. */
+const bounds = (b: Box): Box => ({ x0: b.x0 - 0.5, y0: b.y0 - 3.5, x1: b.x1 + 0.5, y1: b.y1 + 3.5 });
+function plated(input: LabelInput, hp: string | null = null): LabelInput {
+  const s = focusStyle(boardSizes(40));
+  return { ...input, rank: 3, style: s, plate: { lines: focusLines({ name: input.name, ...(input.tag ? { tag: input.tag } : {}), hp, style: s }, measure)!, bounds } };
+}
+
+describe("the focus plate", () => {
+  /** A selected token in the middle, and what stands round it. */
+  function select(around: Obstacle[], previous?: ReadonlyMap<string, PlacedLabel>, within?: Box, others: LabelInput[] = []) {
+    const { inputs, obstacles } = board(40, [{ id: "sel", x: 10, y: 10, name: "Goblin Warrior", number: 2 }]);
+    const placed = placeLabels([...others, plated(inputs[0]!, "7/7")], [...obstacles, ...around], measure, previous, within);
+    return { placed, plate: placed.get("sel")!, box: bounds(placed.get("sel")!.box) };
+  }
+  const block = (x0: number, y0: number, x1: number, y1: number, kind: Obstacle["kind"] = "body", owner = "other"): Obstacle => ({ box: { x0, y0, x1, y1 }, owner, kind });
+  const under = block(400, 450, 440, 490);
+  const over = block(400, 350, 440, 390);
+  const right = block(450, 400, 490, 440);
+  const left = block(350, 400, 390, 440);
+
+  test("goes below, above, right or left of its token, the first that covers nothing", () => {
+    for (const [around, side] of [[[], "below"], [[under], "above"], [[under, over], "right"], [[under, over, right], "left"]] as const) {
+      const { plate, box } = select([...around]);
+      assert.equal(plate.side, side);
+      assert.equal(plate.covers, undefined);
+      for (const o of around) assert.ok(!overlaps(box, o.box), `${side} clears ${JSON.stringify(o.box)}`);
+    }
+  });
+
+  test("keeps off a mark, a pill and a label on the map as it does a body, and its own token's marks", () => {
+    for (const kind of ["mark", "pill", "map"] as const) assert.equal(select([{ ...under, kind }]).plate.side, "above", kind);
+    // Its own HP bar hangs under the token, which a plate below stands clear of by a hair.
+    const bar = block(400, 434, 440, 441.4, "mark", "sel");
+    assert.equal(select([bar]).plate.side, "below");
+    assert.equal(select([{ ...bar, box: { ...bar.box, y1: 443 } }]).plate.side, "above");
+  });
+
+  test("with no clear side lies below over what is there, inside the clear board, and later labels still keep off it", () => {
+    const crowd = [under, over, right, left];
+    const { plate } = select(crowd);
+    assert.equal(plate.covers, true);
+    assert.equal(plate.side, "below");
+    const within = { x0: 300, y0: 200, x1: 445, y1: 460 };
+    const { inputs } = board(40, [{ id: "pal", x: 9.5, y: 8, name: "Thorn", rank: 1 }]);
+    const slid = select(crowd, undefined, within, inputs);
+    assert.ok(holds(within, slid.box), JSON.stringify(slid.box));
+    assert.ok(slid.box.x1 === within.x1 && slid.box.y1 === within.y1, "moved no further than it must");
+    const pal = slid.placed.get("pal")!;
+    assert.ok(pal.lines.length === 0 || !overlaps(pal.box, slid.box));
+  });
+
+  test("a side past the clear board is no side", () => {
+    assert.equal(select([], undefined, { x0: 0, y0: 0, x1: 1000, y1: 460 }).plate.side, "above");
+    assert.equal(select([], undefined, { x0: 0, y0: 380, x1: 1000, y1: 460 }).plate.side, "right");
+  });
+
+  test("holds its side through a zoom and a change of its HP, and leaves it once something stands there", () => {
+    const first = select([under]);
+    const again = select([], first.placed);
+    assert.equal(again.plate.side, "above", "room below again does not flip it");
+    assert.equal(select([over], first.placed).plate.side, "below");
+    const covering = select([under, over, right, left]);
+    assert.equal(select([], covering.placed).plate.covers, undefined, "nor does a plate go on covering");
+    // One hair more than the gap is not yet clear room, or a pinch would throw a covering plate from side to side.
+    const w = bounds(first.plate.box).x1 - bounds(first.plate.box).x0;
+    const beside = (gap: number) => block(440 + 3 + w + gap, 400, 440 + 3 + w + gap + 40, 440);
+    assert.equal(select([under, over, left, beside(3.5)], covering.placed).plate.covers, true);
+    assert.equal(select([under, over, left, beside(3.5)]).plate.side, "right", "a plate just shown takes it");
+    assert.equal(select([under, over, left, beside(40)], covering.placed).plate.side, "right");
+  });
+
+  test("a label placed after the plate has gone is laid out afresh", () => {
+    const { inputs, obstacles } = board(40, [{ id: "sel", x: 10, y: 10, name: "Goblin Warrior", number: 2 }]);
+    const { placed } = select([under]);
+    assert.deepEqual(placeLabels(inputs, obstacles, measure, placed), placeLabels(inputs, obstacles, measure));
+  });
+
+  test("in random crowds covers something only where every side does, lies in the clear board, and no label covers it", () => {
+    let covered = 0;
+    for (let seed = 1; seed <= 1500; seed++) {
+      const r = rng(seed);
+      const cell = int(r, 12, 60);
+      const specs: Spec[] = Array.from({ length: int(r, 1, 14) }, (_, i) => ({ id: `t${i}`, x: int(r, 0, 9), y: int(r, 0, 9), size: pick(r, [1, 1, 1, 2, 3]), name: pick(r, ["Goblin", "Kobold Scale Sorcerer", "Thorn", "Owlbear Matriarch of the Thornwood"]), rank: i % 3 }));
+      const { inputs, obstacles } = board(cell, specs);
+      for (let i = int(r, 0, 4); i > 0; i--) {
+        const x0 = int(r, 0, 9 * cell);
+        const y0 = int(r, 0, 9 * cell);
+        obstacles.push({ box: { x0, y0, x1: x0 + int(r, 10, 160), y1: y0 + int(r, 10, 24) }, kind: pick(r, ["pill", "map", "mark"] as const) });
+      }
+      const sel = plated(inputs[0]!, chance(r, 0.5) ? "7/7" : null);
+      const within = chance(r, 0.7) ? { x0: int(r, -60, 60), y0: int(r, -60, 60), x1: int(r, 6 * cell + 200, 10 * cell + 300), y1: int(r, 6 * cell + 100, 10 * cell + 200) } : undefined;
+      const label = `seed ${seed}`;
+      const placed = placeLabels([sel, ...inputs.slice(1)], obstacles, measure, undefined, within);
+      const at = placed.get("t0")!;
+      const box = bounds(at.box);
+      const hits = obstacles.filter((o) => !(o.owner === "t0" && o.kind === "body") && overlaps(box, o.box));
+      if (at.covers) covered++;
+      else assert.deepEqual(hits, [], `${label}: covers without saying so`);
+      if (within) assert.ok(box.x0 >= within.x0 - 1e-6 && box.x1 <= within.x1 + 1e-6 && box.y0 >= within.y0 - 1e-6 && box.y1 <= within.y1 + 1e-6, `${label}: leaves the clear board`);
+      if (at.covers) {
+        // The plate at each side, told from where it lies over its own token's.
+        const w = at.box.x1 - at.box.x0;
+        const h = at.box.y1 - at.box.y0;
+        const b = sel.box;
+        const cx = (b.x0 + b.x1) / 2;
+        const cy = (b.y0 + b.y1) / 2;
+        const g = sel.style.gapPx;
+        const sides: Box[] = [
+          { x0: cx - w / 2, y0: sel.belowY + 2, x1: cx + w / 2, y1: sel.belowY + 2 + h },
+          { x0: cx - w / 2, y0: sel.aboveY - 2 - h, x1: cx + w / 2, y1: sel.aboveY - 2 },
+          { x0: b.x1 + g, y0: cy - h / 2, x1: b.x1 + g + w, y1: cy + h / 2 },
+          { x0: b.x0 - g - w, y0: cy - h / 2, x1: b.x0 - g, y1: cy + h / 2 },
+        ].map(bounds);
+        for (const side of sides) {
+          const near = { x0: side.x0 - g, y0: side.y0 - g, x1: side.x1 + g, y1: side.y1 + g };
+          const clear = (!within || holds(within, side)) && !obstacles.some((o) => o.owner !== "t0" && overlaps(near, o.box));
+          assert.equal(clear, false, `${label}: a side was clear`);
+        }
+      }
+      for (const [id, p] of placed) if (id !== "t0" && p.lines.length > 0) assert.ok(!overlaps(p.box, box), `${label}: ${id}'s label covers the plate`);
+      // Laid out again on its own result, it stands still.
+      assert.deepEqual(placeLabels([sel, ...inputs.slice(1)], obstacles, measure, placed, within).get("t0")!.box, at.box, `${label}: holds still`);
+    }
+    assert.ok(covered > 50 && covered < 1200, `${covered} crowds left no side clear`);
   });
 });

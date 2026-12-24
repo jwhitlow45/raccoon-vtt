@@ -18,8 +18,9 @@ import { countText, labelSuffix, type NameTag } from "./labels.ts";
  * - No label covers another token's body, chips, badge or HP bar, the move
  *   marker, an area's name, a label written on the map, or a label placed
  *   before it, at any zoom. Map labels keep their place: a token's label
- *   moves or gives way instead. Only
- *   the focus plate of a selected or hovered token may cover the board.
+ *   moves or gives way instead. The focus plate of a selected or hovered
+ *   token keeps off the same things on any side of its token that is clear,
+ *   and covers what is there only where none is.
  * - Labels are placed one at a time, most important first. A label tries
  *   below its token, then above it (the acting creature also tries its
  *   sides), and gives up its HP before its name. A creature that is
@@ -120,11 +121,6 @@ export function labelStyle(
   };
 }
 
-/** The widest box a label in this style can draw: a cut name stays within `maxWidth`, while a whole name wraps to `wrapEm`, which grows with the token and can be wider. */
-export function widestLabel(style: Pick<LabelStyle, "maxWidth" | "namePx" | "padX" | "room">): number {
-  return Math.max(style.maxWidth, style.room.wrapEm * style.namePx + 2 * style.padX) + 2;
-}
-
 /** The focus plate's style: the focus sizes, up to 16 ems a line, on a plate padded 6 px each side, the HP always on its own line. */
 export function focusStyle(sizes: Pick<BoardSizes, "focusNamePx" | "focusHpPx" | "gapPx" | "stepPx" | "unrounded">): LabelStyle {
   const padX = 6;
@@ -166,6 +162,8 @@ export type LabelInput = {
   /** A token too small on screen for its HP line: only its name may show. */
   nameOnly: boolean;
   style: LabelStyle;
+  /** The focus plate that takes this label's place, `style` being its own: its lines, and all it covers with those lines in a box (canvas/textBoxes.ts plateBounds). */
+  plate?: { lines: readonly LabelLine[]; bounds(lines: Box): Box };
 };
 
 export type PlacedLabel = {
@@ -178,6 +176,8 @@ export type PlacedLabel = {
   cut: boolean;
   /** The text it was laid out from, so the next layout can tell a renamed token or new HP from a zoom. */
   source: string;
+  /** A plate no side of its token had room for, laid over what is there. */
+  covers?: true;
 };
 
 const ELLIPSIS = "…";
@@ -455,17 +455,21 @@ export function linesSize(lines: readonly LabelLine[], style: Pick<LabelStyle, "
   };
 }
 
+/** How much further from its token's marks a plate's lines stand than a label's, so the plate's padding stays off them. */
+const PLATE_DROP = 2;
+
 function boxAt(input: LabelInput, side: Side, width: number, height: number): Box {
   const cx = (input.box.x0 + input.box.x1) / 2;
   const cy = (input.box.y0 + input.box.y1) / 2;
   const gap = input.style.gapPx;
+  const drop = input.plate ? PLATE_DROP : 0;
   // A side label is centered on its token, but never higher than the bottom of its own chips, which can run past a small token's edge.
-  const sideY0 = Math.max(cy - height / 2, input.sideTopY ?? Number.NEGATIVE_INFINITY);
+  const sideY0 = Math.max(cy - height / 2, (input.sideTopY ?? Number.NEGATIVE_INFINITY) + drop);
   switch (side) {
     case "below":
-      return { x0: cx - width / 2, y0: input.belowY, x1: cx + width / 2, y1: input.belowY + height };
+      return { x0: cx - width / 2, y0: input.belowY + drop, x1: cx + width / 2, y1: input.belowY + drop + height };
     case "above":
-      return { x0: cx - width / 2, y0: input.aboveY - height, x1: cx + width / 2, y1: input.aboveY };
+      return { x0: cx - width / 2, y0: input.aboveY - drop - height, x1: cx + width / 2, y1: input.aboveY - drop };
     case "right":
       return { x0: input.box.x1 + gap, y0: sideY0, x1: input.box.x1 + gap + width, y1: sideY0 + height };
     case "left":
@@ -477,8 +481,21 @@ export function overlaps(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 }
 
-function grow(b: Box, by: number): Box {
+export function grow(b: Box, by: number): Box {
   return { x0: b.x0 - by, y0: b.y0 - by, x1: b.x1 + by, y1: b.y1 + by };
+}
+
+/** Whether `inner` lies inside `outer`, its edges included. */
+export function holds(outer: Box, inner: Box): boolean {
+  return inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1;
+}
+
+/** `box` moved the least that brings `bounds`, all it covers, inside `within`. */
+function slidInside(box: Box, bounds: Box, within: Box): Box {
+  const along = (lo: number, hi: number, from: number, to: number) => (lo < from ? from - lo : hi > to ? to - hi : 0);
+  const dx = along(bounds.x0, bounds.x1, within.x0, within.x1);
+  const dy = along(bounds.y0, bounds.y1, within.y0, within.y1);
+  return { x0: box.x0 + dx, y0: box.y0 + dy, x1: box.x1 + dx, y1: box.y1 + dy };
 }
 
 /**
@@ -519,14 +536,18 @@ const STEP_Y = 4;
  * no label of their own) and marks, and the other layers' pills. A label
  * keeps off all of them but its own body. `previous` is the last layout's
  * result, whose shapes and sides hold as KEEP_CLEARANCE_PX says. `within`
- * is the screen's left and right in the same pixels, where the viewer has one.
+ * is the part of the screen the bars leave clear, in the same pixels, where
+ * the viewer has one.
+ *
+ * A plate tries the four sides of its token, the one it held first, and
+ * where none is clear lies below, slid inside `within`, over what is there.
  */
 export function placeLabels(
   inputs: readonly LabelInput[],
   obstacles: readonly Obstacle[],
   measure: Measure,
   previous?: ReadonlyMap<string, PlacedLabel>,
-  within?: Pick<Box, "x0" | "x1">,
+  within?: Box,
 ): Map<string, PlacedLabel> {
   const natural = new Map(inputs.map((input) => [input.id, measure(fullName(input.name, input.tag), SHAPE_PX)]));
   const order = [...inputs].sort(
@@ -542,27 +563,45 @@ export function placeLabels(
   for (const input of order) {
     const s = input.style;
     const gap = s.gapPx;
+    // A plate's edge stands nearer its own token's marks than a label does, so it only has to miss them.
+    const ownGap = input.plate ? 0 : gap;
     const free = (box: Box, clearance: number) => {
-      // A label stays between the screen's sides, so a long name beside the edge is cut with an ellipsis or goes to another side, never cut off by the screen.
-      if (within && (box.x0 < within.x0 || box.x1 > within.x1)) return false;
+      // A label stays inside the clear board, so a long name beside the edge is cut with an ellipsis or goes to another side, never cut off by the screen or a bar.
+      if (within && !holds(within, box)) return false;
       const probe = grow(box, clearance);
-      return !placed.some((p) => overlaps(probe, p)) && !obstacles.some((o) => !(o.kind === "body" && o.owner === input.id) && overlaps(probe, o.box));
+      const own = grow(box, Math.min(clearance, ownGap));
+      return !placed.some((p) => overlaps(probe, p)) && !obstacles.some((o) => (o.owner === input.id ? o.kind !== "body" && overlaps(own, o.box) : overlaps(probe, o.box)));
     };
     const fits: Fits = (box) => free(box, gap);
     const still: Fits = (box) => free(box, KEEP_CLEARANCE_PX);
     // Spare room for one step's jump of this text and the text beside it, since a step widens a text by stepPx for each em of its
     // width, half on each side. None from the label's own token, whose marks it sits against by design.
     const clearly: Fits = (box) => {
-      if (within && (box.x0 < within.x0 || box.x1 > within.x1)) return false;
+      if (within && !holds(within, box)) return false;
       const probe = grow(box, gap);
+      const own = grow(box, ownGap);
       const selfEm = (box.x1 - box.x0) / s.namePx;
       const off = (other: Box, otherEm: number) => {
         const x = ((selfEm + otherEm) * s.stepPx) / 2;
         const y = STEP_Y * s.stepPx;
         return overlaps({ x0: probe.x0 - x, y0: probe.y0 - y, x1: probe.x1 + x, y1: probe.y1 + y }, other);
       };
-      return !placed.some((p) => off(p, (p.x1 - p.x0) / s.namePx)) && !obstacles.some((o) => (o.owner === input.id ? o.kind !== "body" && overlaps(probe, o.box) : off(o.box, 0)));
+      return !placed.some((p) => off(p, (p.x1 - p.x0) / s.namePx)) && !obstacles.some((o) => (o.owner === input.id ? o.kind !== "body" && overlaps(own, o.box) : off(o.box, 0)));
     };
+    if (input.plate) {
+      const { lines, bounds } = input.plate;
+      const { width, height } = linesSize(lines, s, measure);
+      const at = (side: Side) => boxAt(input, side, width, height);
+      const last = previous?.get(input.id);
+      const kept = last?.source === PLATE_SOURCE ? last : undefined;
+      const held = kept && still(bounds(at(kept.side))) ? kept.side : undefined;
+      const side = held ?? PLATE_SIDES.find((x) => (kept?.covers ? clearly : fits)(bounds(at(x))));
+      const below = at("below");
+      const box = side ? at(side) : within ? slidInside(below, bounds(below), within) : below;
+      placed.push(bounds(box));
+      out.set(input.id, { lines: [...lines], box, side: side ?? "below", nameShown: true, hpShown: lines.some((l) => l.kind === "hp"), cut: false, source: PLATE_SOURCE, ...(side ? {} : { covers: true }) });
+      continue;
+    }
     const sides: Side[] = input.sides ? ["below", "above", "right", "left"] : ["below", "above"];
     const levels = templates(input, measure);
     const source = [input.name, tagKey(input.tag), input.nameOnly ? null : input.hp, input.alert].join("\u0000");
@@ -615,6 +654,10 @@ export function placeLabels(
   }
   return out;
 }
+
+/** What a placed plate says it was laid out from. New HP or a new name leaves it on its side, and the label back in its place is laid out afresh. */
+const PLATE_SOURCE = "plate";
+const PLATE_SIDES: readonly Side[] = ["below", "above", "right", "left"];
 
 type Fits = (box: Box) => boolean;
 
@@ -751,22 +794,36 @@ function area(b: Box): number {
  * name wrapped onto up to three lines (cut on the last only if it still
  * does not fit, since the action bar's header is the full reveal), then its
  * HP. Shaped at SHAPE_PX like a label.
+ *
+ * `room` is the most the lines may take of the clear board, in screen
+ * pixels. In a low one the HP goes first, then the name takes two lines,
+ * then one. Null where not even one line of it fits.
  */
-export function focusLines(input: Pick<LabelInput, "name" | "tag" | "hp" | "style">, measure: Measure): LabelLine[] {
+export function focusLines(input: Pick<LabelInput, "name" | "tag" | "hp" | "style">, measure: Measure, room?: { width: number; height: number } | null): LabelLine[] | null {
   const s = input.style;
-  const width = s.room.maxEm * SHAPE_PX;
-  const name = (text: string): LabelLine => ({ text, px: s.namePx, kind: "name" });
-  let lines = wrapWhole(input.name, input.tag, width, 3, SHAPE_PX, measure);
-  if (!lines) {
-    // The name's own lines lead, and the last carries the rest of it cut with all that follows it, so the number is never lost.
-    const own = wrapWhole(input.name, undefined, width, Number.MAX_SAFE_INTEGER, SHAPE_PX, measure) ?? [input.name.trim()];
-    const lead = own.slice(0, Math.min(2, own.length - 1));
-    const base = own.slice(lead.length).join(" ");
-    const suffix = input.tag === undefined ? "" : labelSuffix(input.tag);
-    const last = cutName(base, input.tag, width, SHAPE_PX, measure) ?? `${[...base].slice(0, MIN_CUT_LETTERS).join("")}${ELLIPSIS}${suffix}`;
-    lines = [...lead, last];
-  }
-  const out = lines.map(name);
-  if (input.hp) out.push({ text: input.hp, px: s.hpPx, kind: "hp" });
+  const most = room ? room.width - 2 * s.padX : Infinity;
+  // A narrow board's own width binds in drawn pixels, so there the lines are measured as drawn: a font's rounding must not push them past it.
+  const drawn = most < s.room.maxEm * s.namePx;
+  const px = drawn ? s.namePx : SHAPE_PX;
+  const height = lineHeight(s.namePx, s.leading);
+  const names = focusName(input, drawn ? most : s.room.maxEm * SHAPE_PX, px, room ? Math.min(3, Math.floor(room.height / height)) : 3, measure);
+  if (!names || (drawn && names.some((text) => measure(text, px) > most))) return null;
+  const out = names.map((text): LabelLine => ({ text, px: s.namePx, kind: "name" }));
+  const hpFits = !room || (names.length * height + lineHeight(s.hpPx, s.leading) <= room.height && measure(input.hp ?? "", s.hpPx) <= most);
+  if (input.hp && hpFits) out.push({ text: input.hp, px: s.hpPx, kind: "hp" });
   return out;
+}
+
+/** A plate's name on up to `maxLines` lines of `width` at size `px`, or null with no line to put it on. */
+function focusName(input: Pick<LabelInput, "name" | "tag">, width: number, px: number, maxLines: number, measure: Measure): string[] | null {
+  if (maxLines < 1) return null;
+  const lines = wrapWhole(input.name, input.tag, width, maxLines, px, measure);
+  if (lines) return lines;
+  // The name's own lines lead, and the last carries the rest of it cut with all that follows it, so the number is never lost.
+  const own = wrapWhole(input.name, undefined, width, Number.MAX_SAFE_INTEGER, px, measure) ?? [input.name.trim()];
+  const lead = own.slice(0, Math.min(maxLines - 1, own.length - 1));
+  const base = own.slice(lead.length).join(" ");
+  const suffix = input.tag === undefined ? "" : labelSuffix(input.tag);
+  const last = cutName(base, input.tag, width, px, measure) ?? `${[...base].slice(0, MIN_CUT_LETTERS).join("")}${ELLIPSIS}${suffix}`;
+  return [...lead, last];
 }

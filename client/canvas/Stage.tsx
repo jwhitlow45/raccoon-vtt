@@ -1006,10 +1006,14 @@ export function MapStage(props: {
   const movesAny = useCallback((t: ViewToken) => movesOthers(t, settings, youId), [settings, youId]);
   // The lock shows where it is the only thing in the way of a drag.
   const lockShown = useCallback((t: ViewToken) => t.locked && (role === "dm" || ownsToken(t) || movesAny(t)), [role, ownsToken, movesAny]);
-  const within = useMemo(() => (cam && size ? { x0: -cam.x, x1: size.width - cam.x } : undefined), [cam?.x, size?.width]);
-  const boardText = useBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx: size ? boardPxOf(size, insets) : null, mapLabels, lockShown, fontEpoch, ...(within && !isoShown ? { within } : {}) });
+  const within = useMemo(
+    () => (cam && size ? { x0: insets.left - cam.x, y0: insets.top - cam.y, x1: size.width - insets.right - cam.x, y1: size.height - insets.bottom - cam.y } : undefined),
+    [cam?.x, cam?.y, size, insets],
+  );
+  const boardHeightPx = size ? Math.max(0, size.height - insets.top - insets.bottom) : null;
+  const boardText = useBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx: size ? boardPxOf(size, insets) : null, boardHeightPx, mapLabels, lockShown, fontEpoch, ...(within && !isoShown ? { within } : {}) });
   // The isometric board lays the same labels out again in view space (5.4, relief/IsoBoard.tsx), and the chrome under a token reads those there.
-  const isoTextInput = useMemo(() => ({ characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, lockShown, fontEpoch }), [characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, lockShown, fontEpoch]);
+  const isoTextInput = useMemo(() => ({ characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardHeightPx, lockShown, fontEpoch }), [characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardHeightPx, lockShown, fontEpoch]);
   const [isoText, setIsoText] = useState<ReadonlyMap<string, TokenText>>(NO_TEXT);
   /*
    * The attach rules' parts of a drag (docs/design/design-v1-attach.md 4.2 and 6),

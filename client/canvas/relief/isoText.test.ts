@@ -326,8 +326,8 @@ describe("a nudged token's decor and text lay out where it is drawn (docs/design
       { tokens: [nudged], scale: SCALE, characters: undefined, role: "dm", ownsToken: () => true, activeTokenId: null, selectedId: null, pills: [], mapLabels: [], lockShown: () => false, fontEpoch: 0, boardPx: null },
       undefined,
     );
-    assert.equal(laid.meta.get("n")!.ox, 3.25 * SCALE);
-    assert.equal(laid.meta.get("n")!.oy, 1.625 * SCALE);
+    assert.equal(laid.meta.get("n")!.seat.box.x0, 3.25 * SCALE);
+    assert.equal(laid.meta.get("n")!.seat.box.y0, 1.625 * SCALE);
   });
 
   test("the isometric boxes read the nudge once, through the place they are given", () => {
