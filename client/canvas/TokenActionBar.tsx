@@ -688,9 +688,9 @@ function CardTop(props: { resting: boolean; children: ReactNode }) {
 /** Marks the card's top, "stays" while it does, so what scrolls into view keeps clear of it (BarFrame's measure). */
 const CARD_TOP_ATTR = "data-card-top";
 
-/** The line "Hit Points" over the rows that change them, close together, and no box at all while the strip rests. */
+/** The line "Hit Points" over the rows that change them, as far apart as any section label and its content, and no box at all while the strip rests. */
 function CardGroup(props: { resting: boolean; children: ReactNode }) {
-  return <div style={props.resting ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>{props.children}</div>;
+  return <div style={props.resting ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>{props.children}</div>;
 }
 
 /** What opens a drawer under the row. */
@@ -1477,7 +1477,7 @@ function HeaderSummaryButton(props: { summary: HeaderSummary }) {
   );
 }
 
-/** The least room in which a card keeps its vitals and HP rows in place: their 232 px with the header, and as much again under them for the rest. */
+/** The least room in which a card keeps its vitals and HP rows in place: their 236 px with the header, and about as much again under them for the rest. */
 const PIN_ROOM = 464;
 
 /** How long the window's keys rest before its status speaks. */
