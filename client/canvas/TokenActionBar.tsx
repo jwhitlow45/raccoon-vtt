@@ -192,8 +192,9 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  * The answers go over the elevation stepper instead where the bar grows
  * upward, so a step that brings them leaves the stepper under the pointer
  * (barDock.ts rowsGoOver). On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
- * and "More stats" holds the rest, so the HP rows show without a scroll on a
- * phone held sideways.
+ * and "More stats" holds the rest, and the line with Mark dead stands under
+ * the HP rows, so the field and Damage show without a scroll on a phone held
+ * sideways.
  *
  * It lists every effect with its full name, since the chips on the token
  * itself overflow into "+N".
@@ -532,6 +533,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const menu = !resting && frame.header.menu;
   const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
+  const headUnder = resting ? scrolls : short;
   const passing = rows.passing.filter((id) => !inStrip(id));
   const play = rows.play.filter((id) => !inStrip(id));
   const switches = rows.switches.filter((id) => !inStrip(id));
@@ -563,7 +565,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         {/* The strip's status line holds the vitals while it rests. The entry after them keeps its place either way, so its field carries over (5.3). */}
         {resting ? null : <VitalsLine items={short ? split.line : items} end={badgeInHeader ? undefined : badgeText} />}
         <CardGroup resting={resting}>
-          {resting ? null : hpHead}
+          {resting || headUnder ? null : hpHead}
           {access.hp !== "none" && !noHp ? (
             <HpEntry
               targets={[oneTarget(target, access.hp, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
@@ -575,14 +577,14 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             <RestRow items={restItems} onFit={setDrawn} />
           ) : null}
           {/* Under the rows, so a creature that dies moves none of them. */}
-          {resting ? null : deadNote}
+          {resting || headUnder ? null : deadNote}
         </CardGroup>
       </CardTop>
 
       {/* The scrolling strip holds the rest of the card under its quick row, in the open card's order (5.4). */}
       {resting && !scrolls ? null : (
         <>
-          {scrolls && (hpHead || deadNote) ? (
+          {headUnder && (hpHead || deadNote) ? (
             <Together dense>
               {hpHead}
               {deadNote}
