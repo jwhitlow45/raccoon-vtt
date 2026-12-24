@@ -2834,7 +2834,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the Next on the wire", () => (wire.held.length === 1 ? true : null));
       await waitFor("Next busy", async () => ((await next.getAttribute("aria-busy")) === "true" ? true : null), 3_000);
       assert.equal(await previous.getAttribute("aria-busy"), "true", "Previous is not busy with the waiting Next");
-      assert.equal(await header.locator(".rvtt-spin").filter({ visible: true }).count(), 1, "one spinner, Next's");
+      const spinners = header.locator(".rvtt-spin").filter({ visible: true });
+      // It comes once the wait has lasted a moment (client/features/combat/turnWait.ts).
+      await spinners.first().waitFor();
+      assert.equal(await spinners.count(), 1, "one spinner, Next's");
       // Nothing moves before the answer: the device shows no turn the server has not numbered.
       assert.match(await acting(), /Goblin Warrior/, "the turn moved before the answer");
       await next.dispatchEvent("click");
@@ -3193,6 +3196,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await dm.locator('[data-search-open="bar"]').click();
       await dm.locator("[data-search-field]").fill("type several values");
       await dm.locator('[data-search-row="action:tracker.initiative.values"]').waitFor();
+      // The script typed no key since the press that opened the search, and an Enter that soon after it does nothing.
+      await pressSettled();
       await dm.keyboard.press("Enter");
       const searched = await landed("the search's press");
       assert.equal(searched.label, "Bandit 1 Initiative");

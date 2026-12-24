@@ -867,6 +867,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const before = (dmSocket.state?.log ?? []).length;
       await bonus.fill("3");
       await shots.take(dm, "dmphone-check-bonus-typed");
+      // The button that opened the field now rolls, which it does half a second after.
+      await pressSettled();
       await check.getByRole("button", { name: "Roll d20+3", exact: true }).tap();
       const rolled = await waitFor(`${label}: the hag's roll`, () => {
         for (const e of (dmSocket.state?.log ?? []).slice(before)) {
