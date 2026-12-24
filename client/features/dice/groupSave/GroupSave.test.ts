@@ -465,7 +465,7 @@ test("Apply captures before any close, embeds recharge, and blocks a second tap"
 
 test("a page Redo locked again draws Done alone in its foot, with no empty line above it to push it off its middle", () => {
   const relocked = drawPage({ ...damagePage("9 fire"), phase: "applied", apply: "taken", plan: null }, [], "open", { check: "applied", notice: OUTCOME_RESTORED });
-  assert.match(relocked, new RegExp(`<div style="display:grid;gap:${theme.space(1)}px"><button[^>]*>Done</button></div>`));
+  assert.match(relocked, new RegExp(`<div data-shows="done" style="display:grid;gap:${theme.space(1)}px"><button[^>]*>Done</button></div>`));
 });
 
 test("a reopened row waiting on its ask keeps the typed bonus with its roll, and its switches in a group that fills a line it wraps onto", () => {

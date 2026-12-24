@@ -22,6 +22,7 @@ import { stickyPaneFoot } from "../../../components/Sheet.tsx";
 import { Section } from "../../../components/Panel.tsx";
 import { Switch } from "../../../components/Switch.tsx";
 import { theme } from "../../../lib/theme.ts";
+import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
 import { useScoped } from "../../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
 import { useRollModeMenu } from "../useRollModeMenu.tsx";
@@ -789,9 +790,10 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   // A stranded Apply is no longer on its way, so its button waits on nothing: it stays off, under the page's line that says why.
   const waits = page.phase === "applied" || stranded ? null : applyWaits(shown, dice, amounts);
   const words = applyWords(outcomeList, conditions);
+  // The page draws one button in all three, so the foot names what it does by then: a double tap on Apply is no Done (lib/doubleTap.ts).
   const applyButton =
     page.phase === "applied" ? (
-      <div style={{ display: "grid", gap: theme.space(1) }}>
+      <div {...{ [SHOWS_ATTR]: "done" }} style={{ display: "grid", gap: theme.space(1) }}>
         {/* A page Redo locked again has no plan of its own to name, and an empty line would push Done off its foot's middle. */}
         {doneWords ? <Note tone="info">{doneWords}</Note> : null}
         <Button variant="primary" onClick={close}>
@@ -799,7 +801,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         </Button>
       </div>
     ) : page.apply === "unknown" ? (
-      <div style={{ display: "grid", gap: theme.space(1) }}>
+      <div {...{ [SHOWS_ATTR]: "unknown" }} style={{ display: "grid", gap: theme.space(1) }}>
         <Note tone="error">This may have happened. Check the log.</Note>
         {mayApplyAgain(page, Date.now()) ? (
           <Button variant="primary" onClick={() => run(applyAgain(pageRef.current))} disabled={blocked !== null}>
@@ -813,7 +815,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
         ) : null}
       </div>
     ) : (
-      <div style={{ display: "grid", gap: theme.space(1) }}>
+      <div {...{ [SHOWS_ATTR]: "apply" }} style={{ display: "grid", gap: theme.space(1) }}>
         {ask ? (
           <div role="alert">
             <Note tone="error">{ask.words}</Note>
