@@ -2905,7 +2905,11 @@ async function patCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await turn.getByRole("button", { name: "Dismiss Thorn's turn" }).click();
   } else await sweep.missing(page, "cu-turn-amount", "Thorn's turn showed Pat no turn card");
   const saveAgain = await alertCard(page, "Death save for Thorn", { optional: true });
-  if (saveAgain) await saveAgain.getByRole("button", { name: "Dismiss", exact: true }).click();
+  if (saveAgain) {
+    // Over the screen of a small phone, the turn's card just dismissed moved this one.
+    await pressSettled();
+    await saveAgain.getByRole("button", { name: "Dismiss", exact: true }).click();
+  }
   await escapeAll(page);
 
   const { group } = await rowUses(page, "Thorn");
