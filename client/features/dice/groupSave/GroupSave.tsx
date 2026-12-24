@@ -1226,6 +1226,7 @@ function GroupRow(props: {
                   aria-label={`Bonus for ${row.name}`}
                   data-number=""
                   value={bonusText}
+                  typedOver=""
                   placeholder="+0"
                   enterKeyHint="done"
                   autoComplete="off"

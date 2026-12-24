@@ -28,6 +28,7 @@ import { useStore } from "zustand";
 import { barChrome, barDockSlot, placedChrome, raisedCardTop, type CardAt, type Chrome } from "../../canvas/barDock.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { ADV_NAME, DIS_NAME } from "../dice/modeNames.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
 import { sheetOpen, type OpAnswer, type OpRefusal } from "../../state/types.ts";
 import { playersTypeTotals } from "#shared/permissions.ts";
@@ -52,6 +53,7 @@ import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
 import { askedText, askItems, askKept, bestChoice, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
+  answersTyped,
   answered,
   answerFlow,
   answerKey,
@@ -166,7 +168,17 @@ export function PlayerRolls() {
   const firstChip = useRef<HTMLButtonElement | null>(null);
   // What was typed and not sent, which outlives the card: turning the phone moves the card between the screen's foot and the column.
   const drafts = useRef(new Map<string, AnswerDraft>());
-  useEffect(() => forgetStaleDrafts(drafts.current, requests), [requests]);
+  // The page's own reload waits for them here rather than in the card, which a chip stands for after Later. Read as they change, since the map draws nothing.
+  const typeTotals = useRoomView((s) => playersTypeTotals(s.view?.meta.settings ?? {}));
+  const asks = useRef({ requests, typeTotals });
+  asks.current = { requests, typeTotals };
+  const [typed, setTyped] = useState(false);
+  const readTyped = useCallback(() => setTyped(answersTyped(drafts.current, asks.current.requests, asks.current.typeTotals)), []);
+  useReloadHold(typed, "typed", "send or clear your roll");
+  useEffect(() => {
+    forgetStaleDrafts(drafts.current, requests);
+    readTyped();
+  }, [requests, typeTotals, readTyped]);
 
   // A request that arrives, or one the DM reopened, comes up again (cameUp), counted from the first look with the state loaded.
   // One that arrives under a sheet comes up folded with the card, and still chimes.
@@ -418,6 +430,7 @@ export function PlayerRolls() {
       cardRef={cardRef}
       request={shown}
       drafts={drafts.current}
+      onDraft={readTyped}
       sheet={width < CARD_MIN_WIDTH}
       hidden={cardHidden || yieldsToBar}
       stand={stand}
@@ -519,6 +532,8 @@ export function RollCard(props: {
   cardRef: RefObject<HTMLElement | null>;
   request: RollRequest;
   drafts: Map<string, AnswerDraft>;
+  /** Told as a draft changes. */
+  onDraft(): void;
   sheet: boolean;
   /** Folded under a sheet: still mounted, so a typed total and a chosen roll survive, but out of sight, the focus order and the accessibility tree. */
   hidden: boolean;
@@ -744,6 +759,7 @@ export function RollCard(props: {
           request={request}
           target={target}
           drafts={props.drafts}
+          onDraft={props.onDraft}
           several={request.targets.length > 1}
           quietWhy={props.quietWhy}
           onEngage={props.onEngage}
@@ -847,6 +863,8 @@ function CreatureAnswer(props: {
   request: RollRequest;
   target: RollTarget;
   drafts: Map<string, AnswerDraft>;
+  /** Told as a draft changes. */
+  onDraft(): void;
   several: boolean;
   quietWhy?: boolean;
   onEngage(): void;
@@ -871,8 +889,10 @@ function CreatureAnswer(props: {
   const [choice, setChoice] = useState<0 | 1>(start.choice);
   const [text, setText] = useState(start.text);
   const [inputs, setInputs] = useState<RollInputs>(start.inputs);
-  const keep = (draft: { text?: string; choice?: 0 | 1; focused?: boolean; inputs?: RollInputs }) =>
+  const keep = (draft: { text?: string; choice?: 0 | 1; focused?: boolean; inputs?: RollInputs }) => {
     drafts.set(key, { text, choice, inputs, focused: drafts.get(key)?.focused === true, ...draft, base: answerKey(target) });
+    props.onDraft();
+  };
   const field = useRef<HTMLInputElement>(null);
   const answerRoot = useRef<HTMLDivElement>(null);
   // A card mounted afresh by turning the phone gives focus back to the field being typed in.
@@ -975,6 +995,7 @@ function CreatureAnswer(props: {
         onAnswer: (a, refusal) => {
           if (!settle(tag, a, refusal)) return;
           drafts.delete(key);
+          props.onDraft();
           props.onSent();
         },
       },

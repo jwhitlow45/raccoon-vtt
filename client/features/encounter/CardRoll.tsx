@@ -76,6 +76,7 @@ export function CardBonus(props: { name: string; value: string; error: boolean; 
       aria-label={`Bonus for ${props.name}`}
       data-number=""
       value={props.value}
+      typedOver=""
       placeholder="+0"
       enterKeyHint="done"
       autoComplete="off"

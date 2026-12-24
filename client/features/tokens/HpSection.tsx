@@ -17,6 +17,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
 import { hpDisplay, hpLabel, hpText, type HpView } from "../../lib/tokenView.ts";
 import { theme } from "../../lib/theme.ts";
+import { useTypedText } from "../../state/reloadHold.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { applySlot, sendFilledEntry } from "../dice/apply.ts";
@@ -129,6 +130,7 @@ export function HpEntry(props: {
   const kept = useKeptHpDraft(key);
   const [mode, setMode] = useState<HpMode>(kept?.mode ?? "damage");
   const [text, setText] = useState(kept?.text ?? "");
+  useTypedText(text, "");
   const [crit, setCrit] = useState(kept?.crit ?? false);
   const [filled, setFilled] = useState<HpChip | null>(kept?.chip ?? null);
   useKeepHpDraft(key, { mode, text, crit, ...(filled ? { chip: filled } : {}) });

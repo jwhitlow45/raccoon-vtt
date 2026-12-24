@@ -961,6 +961,23 @@ export function startingAnswer(
   return { text, choice: target.choice ?? best, focused: false, inputs: NO_INPUTS };
 }
 
+/**
+ * Whether a player has typed an answer and not sent it: a total other than
+ * the one sent, extra dice, or a bonus. Over every request, since a card
+ * put off with Later or put aside by another keeps its draft.
+ * `typeTotals` false hides the Total fields.
+ */
+export function answersTyped(drafts: ReadonlyMap<string, AnswerDraft>, requests: readonly RollRequest[], typeTotals: boolean): boolean {
+  return requests.some((r) =>
+    r.targets.some((t) => {
+      const draft = drafts.get(draftKey(r.id, t));
+      if (!draft || draft.base !== answerKey(t)) return false;
+      const total = draft.text.trim();
+      return (typeTotals && total !== "" && total !== startingAnswer(t, undefined).text) || !!draft.inputs?.extra.trim() || !!draft.inputs?.bonus.trim();
+    }),
+  );
+}
+
 /** Whether any of the creatures a request asked this player about, their own alone in their projection, still waits for an answer. */
 export function playerNeedsAnswer(request: RollRequest): boolean {
   return request.targets.some((t) => !answered(t));

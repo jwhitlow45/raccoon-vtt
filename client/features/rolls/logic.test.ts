@@ -13,7 +13,7 @@ import { sheetOpen } from "../../state/types.ts";
 import {
   allAnsweredIds,
   answeredCount,
-  answerKey,
+  answersTyped, answerKey,
   askAnswer,
   cardAfterClose,
   askLine,
@@ -1018,6 +1018,25 @@ describe("a total typed into a card and not sent (LPD-PLAYER-1)", () => {
     const reopened = view();
     forgetStaleDrafts(drafts, [reopened]);
     assert.deepEqual(startingAnswer(reopened.targets[0]!, drafts.get(key)), { text: "", choice: 0, focused: false, inputs: NO_INPUTS });
+  });
+
+  test("counts as typed until it is sent, cleared or its request is gone, with its card up or not", () => {
+    let state = ask(setup());
+    const view = () => projectState(state, P1, { sceneId: null }).rolls.r1!;
+    const key = draftKey("r1", view().targets[0]!);
+    const typed = (draft: Partial<AnswerDraft>, requests = [view()], typeTotals = true) => answersTyped(new Map([[key, { text: "", choice: 0, base: answerKey(requests[0]?.targets[0] ?? {}), ...draft }]]), requests, typeTotals);
+    assert.equal(typed({ text: "17" }), true);
+    assert.equal(typed({ text: " " }), false);
+    assert.equal(typed({ text: "17" }, [view()], false), false, "no Total field to clear it in");
+    assert.equal(typed({ inputs: { ...NO_INPUTS, extra: "1d4" } }), true);
+    assert.equal(typed({ inputs: { ...NO_INPUTS, bonus: "+2" } }), true);
+    assert.equal(typed({ inputs: NO_INPUTS }), false);
+    assert.equal(typed({ text: "17" }, []), false, "the DM closed the request");
+    const before = answerKey(view().targets[0]!);
+    state = run(state, { t: "roll.answer", rollId: "r1", target: { characterId: "ayla" }, total: 9 }, P1, 2);
+    assert.equal(typed({ text: "17", base: before }), false, "answered from the player's other device");
+    assert.equal(typed({ text: "9" }), false, "the total as sent");
+    assert.equal(typed({ text: "17" }), true, "a change typed over it");
   });
 
   test("gives focus back to the Total field when the card mounts again, if the field had it", () => {

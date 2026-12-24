@@ -149,7 +149,7 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
       createElement(RoomProvider, {
         store: store.store,
         actions: store as never,
-        ui: { notify() {} } as never,
+        ui: { notify() {}, holdReload() {} } as never,
         children: createElement(RoomScopeProvider, {
           scope,
           children: createElement(PanelHeaderHost, { onHeader() {} }, token === null ? createElement(CharactersPanel, { selectedTokenId: null, close() {}, shown: true }) : createElement(TokenPanel as never, { selectedTokenId: token, close() {}, shown: true })),

@@ -15,6 +15,7 @@ import { Switch } from "../../components/Switch.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { otherFloorName } from "../floors/words.ts";
 import { theme } from "../../lib/theme.ts";
+import { useTypedText } from "../../state/reloadHold.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { creatureRolls, srdNeeds } from "../dice/creature.ts";
@@ -562,6 +563,8 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
   const { send, waiting } = useSend();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A value refused as the box is left stays in it.
+  useTypedText(text, valueText(entry.value));
   // Escape's step (contract 1.4 row 3): the box closes and drops what was typed, and focus returns to the button.
   const button = useRef<HTMLButtonElement>(null);
   const dropped = useRef(false);

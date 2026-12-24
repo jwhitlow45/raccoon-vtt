@@ -2,6 +2,7 @@ import { createContext, useContext, useId, type CSSProperties, type InputHTMLAtt
 import { chromeZoom, smallUi } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { theme } from "../lib/theme.ts";
+import { useTypedText } from "../state/reloadHold.ts";
 import { useHeld } from "./Held.tsx";
 
 /**
@@ -60,12 +61,22 @@ export function RowHintScope(props: { children: ReactNode }) {
 type Searchable = { search?: string };
 
 /**
+ * A field whose text only a button sends gives what it held before anyone
+ * typed: what is typed over it holds the page's own reload for an update
+ * until it is sent, cleared or off the page, with or without the focus
+ * (state/reloadHold.ts useTypedText). One that saves as it is left needs
+ * none, and neither does one in a form that reports for itself.
+ */
+type TypedOver = { typedOver?: string };
+
+/**
  * A plain input in the field look, for a place that labels it another way (`aria-label`, a FieldRow). `number` is for a
  * whole number of zero or more: the number look, the digit keypad and the mark lib/numberEntry.ts reads. A box with a
  * width of its own, or one that takes a sign, sets `data-number` instead.
  */
-export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; error?: boolean; number?: boolean } & Searchable) {
-  const { error, style, search, number, ...rest } = props;
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; error?: boolean; number?: boolean } & Searchable & TypedOver) {
+  const { error, style, search, number, typedOver, ...rest } = props;
+  useTypedText(typedOver === undefined ? null : String(props.value ?? ""), typedOver ?? "");
   const describedBy = useRowHint(props["aria-describedby"]);
   const disabled = useHeld(props.disabled);
   return (
@@ -118,9 +129,10 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { 
  * password to pass on.
  */
 export function Field(
-  props: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null; trailing?: ReactNode; wrapTrailing?: boolean; ref?: Ref<HTMLInputElement> } & Searchable,
+  props: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; error?: string | null; trailing?: ReactNode; wrapTrailing?: boolean; ref?: Ref<HTMLInputElement> } & Searchable & TypedOver,
 ) {
-  const { label, hint, error, trailing, wrapTrailing, style, search, ...rest } = props;
+  const { label, hint, error, trailing, wrapTrailing, style, search, typedOver, ...rest } = props;
+  useTypedText(typedOver === undefined ? null : String(props.value ?? ""), typedOver ?? "");
   const id = useId();
   const hintId = `${id}-hint`;
   const disabled = useHeld(props.disabled);

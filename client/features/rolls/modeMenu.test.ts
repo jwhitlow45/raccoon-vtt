@@ -66,7 +66,7 @@ function ask(): RollRequest {
   return { id: "ask", rev: 1, at: "", dcShown: false, resultShown: false, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, targets: [{ characterId: "hero" }] };
 }
 function player(request: RollRequest, drafts = new Map<string, AnswerDraft>()) {
-  return createElement(RollCard, { request, cardRef: createRef<HTMLElement>(), drafts, sheet: false, hidden: false, stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {} });
+  return createElement(RollCard, { request, cardRef: createRef<HTMLElement>(), drafts, onDraft() {}, sheet: false, hidden: false, stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {} });
 }
 function desk(request: RollRequest) { return createElement(DmCard, { request, open: true, toggleRef() {}, onClose() {}, onToggle() {} }); }
 function provide(state: RoomState, child: ReactNode, connection = "open", you = DM, configure?: (scope: InstanceType<typeof RoomScope>) => void) {

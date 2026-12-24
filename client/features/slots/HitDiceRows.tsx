@@ -291,6 +291,7 @@ function DieLine(props: {
               autoComplete="off"
               placeholder="HP back"
               value={typing.text}
+              typedOver=""
               onChange={(e) => setTyping({ text: e.target.value, error: null })}
               onKeyDown={(e) => {
                 if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;

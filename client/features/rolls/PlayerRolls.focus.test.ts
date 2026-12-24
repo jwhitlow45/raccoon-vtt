@@ -115,7 +115,7 @@ test("each rendered answer row exposes its own focus identity", async () => {
   const state = room({ characters: { thorn: character("thorn"), ash: character("ash") } });
   const request: RollRequest = { id: "ask", rev: 0, at: "", dcShown: false, resultShown: false, test: { kind: "save", choices: [{ ability: "dex" }] }, targets: [{ characterId: "thorn" }, { characterId: "ash" }] };
   const store = createStore(() => ({ view: state, you: DM, roomId: "r1", sceneId: "s1", connection: "open", local: { selectedIds: [], multi: false } }));
-  const card = createElement(RollCard, { request, cardRef: createRef<HTMLElement>(), drafts: new Map(), sheet: false, hidden: false, stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {} });
+  const card = createElement(RollCard, { request, cardRef: createRef<HTMLElement>(), drafts: new Map(), onDraft() {}, sheet: false, hidden: false, stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {} });
   const html = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: card }) }));
   assert.deepEqual([...html.matchAll(/data-roll-answer-row="([^"]+)"/g)].map((m) => m[1]), ["c:thorn", "c:ash"]);
 });

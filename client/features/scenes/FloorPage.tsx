@@ -171,6 +171,7 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
           ref={input}
           id={props.inputId}
           value={text}
+          typedOver={name}
           {...{ [SAVED_VALUE_ATTR]: name }}
           maxLength={LIMITS.floorNameChars}
           error={error !== null}

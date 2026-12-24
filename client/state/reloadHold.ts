@@ -30,6 +30,18 @@ export function useReloadHold(held: boolean, what: "typed" | "upload" = "typed",
   }, [ui, key, held]);
 }
 
+/**
+ * Holds the reload for a field whose text only a button sends, while that
+ * text differs from `over`, what the field had before anyone typed. The
+ * field with focus is watched for all fields at once (pages/typedHold.ts),
+ * but such a text stays unsent once the focus is elsewhere. One emptied
+ * holds nothing, as the page's notice promises. Null is no field.
+ */
+export function useTypedText(text: string | null, over: string, until?: string): void {
+  const typed = text?.trim() ?? "";
+  useReloadHold(typed !== "" && typed !== over.trim(), "typed", until);
+}
+
 /** Holds the reload as `what` while `held` says so of a store, for work that goes on with its panel closed, such as a queue of uploads. */
 export function followReloadHold<S>(ui: Pick<RoomUi, "holdReload">, store: { getState(): S; subscribe(listener: () => void): () => void }, held: (s: S) => boolean, what: ReloadHeld): () => void {
   const key = Symbol("reload hold");

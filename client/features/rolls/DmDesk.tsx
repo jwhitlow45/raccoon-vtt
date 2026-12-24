@@ -583,6 +583,7 @@ function DmRollButton(props: { request: RollRequest; target: RollTarget; name: s
         aria-label={`Bonus for ${name}`}
         data-number=""
         value={text}
+        typedOver=""
         placeholder="+0"
         enterKeyHint="done"
         autoComplete="off"

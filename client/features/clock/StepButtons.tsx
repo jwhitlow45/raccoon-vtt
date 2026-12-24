@@ -67,6 +67,7 @@ export function StepButtons(props: { now: number; clock: Pick<RoomClock, "daylig
               inputMode="numeric"
               aria-label="Amount"
               value={count}
+              typedOver=""
               error={error !== null}
               autoFocus
               onChange={(e) => {

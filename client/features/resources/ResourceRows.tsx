@@ -223,6 +223,7 @@ function ResourceRow(props: { characterId: CharacterId; resource: ClassResource;
               autoComplete="off"
               placeholder={amount.verb === "Spend" ? `1 to ${remaining}` : `1 to ${r.used}`}
               value={amount.text}
+              typedOver=""
               onChange={(e) => setAmount({ ...amount, text: e.target.value, error: null })}
               onKeyDown={(e) => {
                 if (e.key !== "Escape" || isComposing(e.nativeEvent)) return;

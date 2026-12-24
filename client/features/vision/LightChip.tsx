@@ -71,7 +71,13 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
     setBright(String(light?.bright ?? 20));
     setDim(String(light?.dim ?? 20));
   }, [radii]);
-  const apply = () => props.onChoose({ bright: clampFeet(Number(bright)), dim: clampFeet(Number(dim)) });
+  const apply = () => {
+    const next = { bright: clampFeet(Number(bright)), dim: clampFeet(Number(dim)) };
+    // The fields then hold what was sent. Radii that come out as the light's own change nothing that would bring them back.
+    setBright(String(next.bright));
+    setDim(String(next.dim));
+    props.onChoose(next);
+  };
   return (
     <div ref={ref} role="group" aria-label="Light" style={{ flexBasis: "100%", display: "grid", gap: theme.space(1), ...props.style }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
@@ -97,8 +103,8 @@ export function LightChoices(props: { light: TokenLight | undefined; onChoose(li
       </div>
       {custom ? (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(2) }}>
-          <FeetField label="Bright, ft" value={bright} onChange={setBright} onEnter={apply} />
-          <FeetField label="Dim beyond, ft" value={dim} onChange={setDim} onEnter={apply} />
+          <FeetField label="Bright, ft" value={bright} over={String(light?.bright ?? 20)} onChange={setBright} onEnter={apply} />
+          <FeetField label="Dim beyond, ft" value={dim} over={String(light?.dim ?? 20)} onChange={setDim} onEnter={apply} />
           <Button size="sm" onClick={apply}>
             Set
           </Button>
@@ -126,7 +132,7 @@ export function stepFeet(text: string, by: 1 | -1): string {
   return String(Math.min(MAX_LIGHT_FT, Math.max(0, next * FEET_STEP)));
 }
 
-function FeetField(props: { label: string; value: string; onChange(v: string): void; onEnter(): void }) {
+function FeetField(props: { label: string; value: string; over: string; onChange(v: string): void; onEnter(): void }) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const selectAgain = useSelectAgain([box], true);
@@ -140,6 +146,7 @@ function FeetField(props: { label: string; value: string; onChange(v: string): v
         id={id}
         number
         value={props.value}
+        typedOver={props.over}
         // Stopped before it lands, so a letter typed over the selected number leaves it selected for the digits after it.
         onBeforeInput={(e) => {
           if (!/^\s*[\d.]+\s*$/.test(e.data)) e.preventDefault();

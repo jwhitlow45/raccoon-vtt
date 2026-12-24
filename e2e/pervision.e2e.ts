@@ -1737,6 +1737,62 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
+  test("va-11. an HP change and a roll's total typed and left hold the update's reload without the focus, the total with its card put off too, and clearing each reloads once", async () => {
+    const rowanId = uuidv7();
+    await ops.send({ t: "character.create", character: { id: rowanId, name: "Rowan", size: "medium", ownerIds: [run.benId], actor: actor() } });
+    await ops.send({ t: "roll.ask", request: { id: uuidv7(), test: { kind: "save", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: rowanId }] } });
+    try {
+      for (const who of ["dm", "player"] as const) {
+        const page = await (who === "dm" ? dmContext : benContext).newPage();
+        const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+        let loads = 0;
+        page.on("load", () => loads++);
+        try {
+          await page.goto(`${server.origin}/r/${run.roomId}`);
+          await page.getByRole("status", { name: "Connected" }).first().waitFor();
+          let field = page.getByLabel("Total Rowan rolled", { exact: true });
+          if (who === "dm") {
+            await openSideTab(page, "Characters");
+            const characters = page.getByRole("tabpanel", { name: sideTabName("Characters") });
+            await characters.locator(`[data-opener="character:${rowanId}"]`).click();
+            field = characters.getByLabel("HP change", { exact: true });
+          }
+          const typed = who === "dm" ? "7 fire" : "17";
+          await field.fill(typed);
+          if (who === "dm") await page.keyboard.press("Tab");
+          else await field.blur();
+          own.updated = true;
+          own.close();
+          await waitFor("the page told of the update", () => own.told > 0 || null);
+          const until = who === "dm" ? "you send or clear what you typed" : "you send or clear your roll";
+          const notice = page.getByText(`RaccoonVTT was updated. This page reloads once ${until}.`, { exact: true }).first();
+          await notice.waitFor();
+          await page.waitForTimeout(2_500);
+          assert.equal(loads, 1, `the ${who}'s page reloaded over ${typed}`);
+          await shots.take(page, `va-11-update-waits-${who}`);
+          if (who === "player") {
+            await page.getByRole("button", { name: "Fold it into a chip, to answer later", exact: true }).click();
+            await field.waitFor({ state: "detached" });
+            await page.waitForTimeout(2_500);
+            assert.equal(loads, 1, "the page reloaded over the total in a card put off");
+            await notice.waitFor();
+            await page.getByRole("button", { name: /waiting for your roll/ }).first().click();
+          }
+          assert.equal(await field.inputValue(), typed);
+          await field.fill("");
+          await waitFor("the page to reload", () => loads === 2 || null);
+          await page.getByRole("status", { name: "Connected" }).first().waitFor();
+          await page.waitForTimeout(2_500);
+          assert.equal(loads, 2, "the page reloaded more than once");
+        } finally {
+          await page.close();
+        }
+      }
+    } finally {
+      await ops.send({ t: "character.delete", characterId: rowanId });
+    }
+  });
+
   test("pv-8. no frame Ben's page or the display received held or named the goblin, its row or a list or layer while per player, or the label before the pool, and no page logged an error", () => {
     for (const [who, watch, pooledAt] of [["Ben", sockets.ben, run.pooledAt.ben], ["the display", sockets.tv, run.pooledAt.tv]] as const) {
       assert.ok(pooledAt > 0, "pv-7 never ran");

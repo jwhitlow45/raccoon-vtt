@@ -75,8 +75,8 @@ export function DaylightRow(props: { clock: RoomClock }) {
         >
           {/* Side by side while the content is 360 px wide or more, stacked below. */}
           <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${176}px), 1fr))`, gap: theme.space(2) }}>
-            <Field label="Dawn" type="time" autoFocus value={draft.dawn} error={bad("dawn")} onChange={(e) => setDraft({ ...draft, dawn: e.target.value })} />
-            <Field label="Dusk" type="time" value={draft.dusk} error={bad("dusk")} onChange={(e) => setDraft({ ...draft, dusk: e.target.value })} />
+            <Field label="Dawn" type="time" autoFocus value={draft.dawn} typedOver={daylightDraft(clock).dawn} error={bad("dawn")} onChange={(e) => setDraft({ ...draft, dawn: e.target.value })} />
+            <Field label="Dusk" type="time" value={draft.dusk} typedOver={daylightDraft(clock).dusk} error={bad("dusk")} onChange={(e) => setDraft({ ...draft, dusk: e.target.value })} />
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
             <Button variant="secondary" onClick={close} style={{ flex: "1 1 auto" }}>

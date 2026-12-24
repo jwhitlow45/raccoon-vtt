@@ -868,6 +868,7 @@ function DamagePart(props: { part: { formula: string; type: DamageType }; onForm
           aria-describedby={bad ? errorId : undefined}
           error={bad}
           value={text}
+          typedOver={props.part.formula}
           {...{ [SAVED_VALUE_ATTR]: props.part.formula }}
           onChange={(e) => {
             setField(diceTyped(field, e.target.value));

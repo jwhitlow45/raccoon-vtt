@@ -51,7 +51,7 @@ const text = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&#x27;",
 
 const card = (ask: RollRequest) =>
   render(createElement(RollCard, {
-    request: ask, cardRef: createRef<HTMLElement>(), drafts: new Map(), sheet: false, hidden: false,
+    request: ask, cardRef: createRef<HTMLElement>(), drafts: new Map(), onDraft() {}, sheet: false, hidden: false,
     stand: "toolbar", raisedTop: 0, stickyHeader: false, whole: 0, onMeasure() {}, onFold() {}, onEngage() {}, onFocusWithin() {},
   }));
 

@@ -33,6 +33,7 @@ registerHooks({
 
 const { createElement, useState } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+const { Field, Input } = await import("../components/Field.tsx");
 const { UnsavedInput, useUnsavedInput, useUnsavedSince } = await import("../lib/sheetSwipe.ts");
 const { TYPED_CHECK_MS, watchTyped } = await import("../pages/typedHold.ts");
 const { pdfJobSlot } = await import("../features/handouts/pdf/job.ts");
@@ -45,6 +46,8 @@ const { CharacterFormHold } = await import("../features/tokens/characterFormHold
 const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
 const { PlaylistHold } = await import("../features/sound/music/makerDraft.ts");
 const { makerSlot, newDraft } = await import("../features/sound/music/open.ts");
+const { HpEntry } = await import("../features/tokens/HpSection.tsx");
+const { hpDraftKey, hpDraftSlot } = await import("../features/tokens/hpDraft.ts");
 const { useMaxHpChoice } = await import("../features/tokens/MaxHpChoice.tsx");
 const { setModuleShown } = await import("../features/modules/store.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
@@ -84,7 +87,7 @@ function commit(caught: readonly Effect[], draws = 1): () => void {
 /** Mounts what `Form` draws in a room, and gives what holds that room's reload now and the unmount. */
 function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player" | null; characters?: Record<string, object>; draws?: number } = {}) {
   const room = newRoom();
-  room.store.setState({ you: as.role === null ? null : { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {} } } as never);
+  room.store.setState({ you: as.role === null ? null : { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {}, tokens: {}, log: [], meta: { settings: {} } } } as never);
   room.store.getInitialState = room.store.getState;
   effects = [];
   renderToStaticMarkup(createElement(RoomProvider, { store: room.store, actions: {} as never, ui: room.ui, children: createElement(RoomScopeProvider, { scope, children: createElement(Form) }) }));
@@ -110,6 +113,15 @@ function RaisedMaxHp(props: { then?(field: ReturnType<typeof useMaxHpChoice>): v
   } else if (step === 1) props.then?.(max);
   if (step < 2) setStep(step + 1);
   return null;
+}
+
+const thorn = { target: { tokenId: "t1" }, holder: "token:t1", name: "Thorn", access: "all", atZero: false } as never;
+
+/** The panel's HP entry with this typed in it. */
+function hpTyped(text: string) {
+  const scope = new RoomScope();
+  scope.get(hpDraftSlot).set(hpDraftKey("panel", [thorn]), { mode: "damage", text, crit: false });
+  return scope;
 }
 
 /** A PDF whose pages are in the library and whose range the DM has still to pick. */
@@ -152,6 +164,9 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "a form changed since it opened (useUnsavedSince)", what: "typed", Form: TypedOver },
     { kind: "a dialog's report as an element (UnsavedInput)", what: "typed", Form: () => createElement(UnsavedInput, { unsaved: true }) },
     { kind: "an upload in a panel (useReloadHold)", what: "upload", Form: () => (useReloadHold(true, "upload"), null) },
+    { kind: "a total typed that only a button sends, wherever the focus is (Input)", what: "typed", Form: () => createElement(Input, { value: "17", typedOver: "", readOnly: true }) },
+    { kind: "a labeled field typed over (Field)", what: "typed", Form: () => createElement(Field, { label: "Dawn", value: "05:30", typedOver: "06:00", readOnly: true }) },
+    { kind: "an HP change typed and not applied (HpEntry)", what: "typed", Form: () => createElement(HpEntry, { targets: [thorn], access: "all", place: "panel" }), scope: hpTyped("7 fire") },
     { kind: "a raised Max HP's question (useMaxHpChoice)", what: { until: "answer the Max HP question" }, Form: () => createElement(RaisedMaxHp) },
     { kind: "a PDF upload (usePdfJobRoom)", what: "upload", Form: () => (usePdfJobRoom(), null), scope: uploading() },
     { kind: "an encounter left unsaved, which names itself (EncounterHold)", what: { until: "save or discard your encounter" }, Form: () => createElement(EncounterHold), scope: unsavedEncounter() },
@@ -248,6 +263,16 @@ describe("what holds the page's own reload goes with the form that reported it (
     renderToStaticMarkup(createElement(RoomProvider, { store, actions: {} as never, ui, children: createElement(Form) }));
     commit(effects, draws.length);
     assert.deepEqual(reported, ["upload", "typed", { until: "show or cancel your handout" }, null]);
+  });
+
+  test("a field lets go once its text is sent, cleared or as it was, and holds nothing where it saves by itself", () => {
+    const held = (field: { value: string; typedOver?: string }) => mount(() => createElement(Input, { ...field, readOnly: true })).held() ?? null;
+    assert.equal(held({ value: "20", typedOver: "" }), "typed");
+    assert.equal(held({ value: "", typedOver: "" }), null);
+    assert.equal(held({ value: " ", typedOver: "20" }), null, "cleared, as the notice asks");
+    assert.equal(held({ value: "20", typedOver: "20" }), null, "sent, or put back");
+    assert.equal(held({ value: "20" }), null);
+    assert.equal(mount(() => createElement(HpEntry, { targets: [thorn], access: "all", place: "panel" }), hpTyped("")).held() ?? null, null);
   });
 
   test("the Max HP question lets go once the field holds another number", () => {
