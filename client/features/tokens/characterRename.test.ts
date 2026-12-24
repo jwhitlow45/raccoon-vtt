@@ -154,7 +154,7 @@ test("a rename of several names is one undo step, and of one name needs no group
   assert.deepEqual(sent, []);
 });
 
-test("both names on a character's page rename it with its tokens, and neither a disguise", () => {
+test("the name in a character's Stats renames it with its tokens, and no disguise, and the page's head has no name of its own", () => {
   const view = tower((s) => {
     s.characters.thorn = { ...s.characters.thorn!, party: true };
     s.tokens.t1 = stands("t1", "g");
@@ -163,30 +163,23 @@ test("both names on a character's page rename it with its tokens, and neither a 
   const noop = () => {};
   const sent: ClientOp[] = [];
   const drawn = elements(view, { dispatch: (op) => sent.push(op) }, () => CharacterPage({ character: view.characters.thorn!, close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null }));
-  const head = drawn.find((e) => e.props.rename)!.props.rename as { onRename(name: string): void };
+  assert.equal(drawn.find((e) => e.props.rename), undefined, "the page's bar holds the name already");
   const stats = drawn.find((e) => e.props.label === "Character name")!.props as { onCommit(name: string): void };
-  for (const save of [head.onRename, stats.onCommit]) {
-    sent.length = 0;
-    for (const same of ["", "  ", "Thorn"]) save(same);
-    assert.deepEqual(sent, []);
-    save(" Thorn Ashdown ");
-    assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown", "t1=Thorn Ashdown"]);
-  }
+  for (const same of ["", "  ", "Thorn"]) stats.onCommit(same);
+  assert.deepEqual(sent, []);
+  stats.onCommit(" Thorn Ashdown ");
+  assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown", "t1=Thorn Ashdown"]);
 });
 
-test("both names on the page of a character the DM keeps out of the party rename it alone, and say so", () => {
+test("the name in the Stats of a character the DM keeps out of the party renames it alone, and says so", () => {
   const view = tower((s) => {
     s.tokens.t1 = stands("t1", "g");
   });
   const noop = () => {};
   const sent: ClientOp[] = [];
   const drawn = elements(view, { dispatch: (op) => sent.push(op) }, () => CharacterPage({ character: view.characters.thorn!, close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null }));
-  const head = drawn.find((e) => e.props.rename)!.props.rename as { note?: string | null; onRename(name: string): void };
   const stats = drawn.find((e) => e.props.label === "Character name")!.props as { onCommit(name: string): void };
-  assert.deepEqual([head.note, drawn.find((e) => e.props.label === "Name")!.props.hint], ["Its tokens keep their own names.", "Its tokens keep their own names."]);
-  for (const save of [head.onRename, stats.onCommit]) {
-    sent.length = 0;
-    save("Thorn Ashdown");
-    assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown"]);
-  }
+  assert.equal(drawn.find((e) => e.props.label === "Name")!.props.hint, "Its tokens keep their own names.");
+  stats.onCommit("Thorn Ashdown");
+  assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown"]);
 });

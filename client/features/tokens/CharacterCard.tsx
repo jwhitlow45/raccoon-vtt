@@ -147,6 +147,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             key={id}
             picture={characterPicture(character)}
             name={character.name}
+            rename={access.canEdit("name") ? { value: character.name, label: "Character name", onRename: rename } : null}
             line={kindLine(characterKind(character), sizeText(character.size, { w: cells, h: cells }, feetPerCell))}
             focusable
             // The panel's title says it, on a wide window and in a phone's sheet.
@@ -215,7 +216,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
           <PanelFold key={id} title="Stats" icon="stats" search="character.stats" fold={fold("page.stats")}>
             {access.canEdit("name") ? (
               <FieldRow label="Name" fill>
-                <TextField label="Character name" value={character.name} maxLength={80} onCommit={(v) => characterRename(store, actions, character.id, v)} />
+                <TextField label="Character name" value={character.name} maxLength={80} onCommit={rename} />
               </FieldRow>
             ) : null}
             {access.dm ? (
