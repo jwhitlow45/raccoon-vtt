@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
@@ -20,14 +20,21 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  * `players` makes it the one that says who sees a thing: the eye while
  * players see it and the crossed eye while they don't. Its words say the
  * same, and a tap opens the choice. It never shows anything by itself.
+ *
+ * `leading` is the picture of the thing it opens, such as a condition's, up
+ * to 34 px high, in the place of any other sign. What players don't see says
+ * so by its picture and in `detail`, a quiet second line about it. The box is
+ * 44 px high with one line and grows with two.
  */
-export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; icon?: OwnIcon; sign?: "dots" | "lines"; players?: "see" | "none" }) {
-  const { children, open, icon, sign, players, menu, controls, ...rest } = props;
+export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; sign?: "dots" | "lines"; detail?: string } & ({ icon?: OwnIcon; players?: "see" | "none"; leading?: undefined } | { icon?: undefined; players?: undefined; leading: ReactNode })) {
+  const { children, open, icon, sign, players, leading, detail, menu, controls, ...rest } = props;
+  const off = useHeld(rest.disabled);
   const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined };
   const state = open ? "chosen" : "rest";
   if (sign) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
-  const before = players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined;
-  return <Press {...rest} {...aria} kind="open" state={state} face={{ before, words: children, after: <Sign name={open ? SIGNS.opened : SIGNS.opens} /> }} />;
+  const before = leading ?? (players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined);
+  const quiet = detail === undefined ? undefined : { words: detail, color: off ? theme.color.textDisabled : theme.color.textMuted };
+  return <Press {...rest} {...aria} kind="open" state={state} face={{ before, words: children, detail: quiet, after: <Sign name={open ? SIGNS.opened : SIGNS.opens} /> }} />;
 }
 
 /**

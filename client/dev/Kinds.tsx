@@ -421,6 +421,15 @@ function LiveDialogAsk(props: { fails?: boolean }) {
   );
 }
 
+/** A condition's icon, as the map draws one. */
+function Picture() {
+  return (
+    <svg aria-hidden width={26} height={26} viewBox="0 0 26 26" style={{ flex: "none" }}>
+      <circle cx={13} cy={13} r={13} fill={theme.color.danger} />
+    </svg>
+  );
+}
+
 /** All a row can hold at once: what is left for the name is what its controls must not take. */
 function PictureRow() {
   return (
@@ -619,6 +628,24 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
     live: <LiveOpen />,
     states: [
       ["Open", <Open open>Conditions</Open>],
+      [
+        "With a picture",
+        <Open open={false} leading={<Picture />}>
+          Prone
+        </Open>,
+      ],
+      [
+        "With a picture and a second line",
+        <Open open={false} leading={<Picture />} detail="Until the end of Thorn's next turn">
+          Restrained
+        </Open>,
+      ],
+      [
+        "With a second line, off",
+        <Open open={false} disabled detail="Hidden from players">
+          Blinded
+        </Open>,
+      ],
       [
         "Off",
         <Open open={false} disabled>

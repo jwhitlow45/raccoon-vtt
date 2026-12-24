@@ -247,9 +247,10 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         // A sign holds air of its own.
         if (s.centered && s.drawn && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2) > SIGN_AIR * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.left + s.drawn.right - s.box.left - s.box.right) / 2).toFixed(1)} px off the middle, side to side`);
         for (const w of s.words) {
-          if (scale === 1 && w.lines > 1 && !NAMED.has(s.kind) && s.state !== "With a long name") wrong.push(`${screen}: ${at(s)} takes ${w.lines} lines`);
-          // A word longer than the line it has must break, and only that. At 200% a 320 px phone leaves a control with two signs room for 7 letters, and one with a 40 px picture as well next to none.
-          const letters = width !== 320 || scale !== 2 ? 10 : s.state === "A picture, a bin and dots" ? 0 : 7;
+          if (scale === 1 && w.lines > 1 && !NAMED.has(s.kind) && !["With a long name", "With a picture and a second line"].includes(s.state)) wrong.push(`${screen}: ${at(s)} takes ${w.lines} lines`);
+          // A word longer than the line it has must break, and only that. At 200% a 320 px phone leaves a control with two signs room for 7 letters, and one with a 40 px picture as well next to none. One with a 26 px picture has 9 on the wider phone.
+          const pictured = s.state === "A picture, a bin and dots" || s.state === "With a picture and a second line";
+          const letters = scale !== 2 ? 10 : width === 320 ? (pictured ? 0 : 7) : pictured ? 9 : 10;
           for (const word of w.broken) if (word.length <= letters) wrong.push(`${screen}: ${at(s)} breaks "${word}"`);
         }
       }
@@ -272,8 +273,8 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       });
       if (scroll > client) wrong.push(`${screen}: the page scrolls sideways by ${scroll - client} px`);
       const found = await measureAlignment(page.locator("[data-kinds] figure > div:first-child, [data-row], [data-layout]"));
-      // Tabs that don't fit at a large interface size take a second line, whatever is left for it.
-      wrong.push(...alignmentLines(found.filter((f) => !(scale > 1 && f.check === "wrap-orphan" && f.role === "div[tablist]")), screen));
+      // Tabs that don't fit at a large interface size take a second line, whatever is left for it. How words and signs stand to each other test 1b judges more closely, so here a pixel of the control's own is enough.
+      wrong.push(...alignmentLines(found.filter((f) => !(scale > 1 && f.check === "wrap-orphan" && f.role === "div[tablist]") && !((f.check === "row" || f.check === "center") && Math.abs(f.offset) <= scale)), screen));
       if (scale === 1) await shots.take(page, `kinds-${width}`);
     }
     await page.emulateMedia({ reducedMotion: null });

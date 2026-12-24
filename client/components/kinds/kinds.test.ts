@@ -328,6 +328,12 @@ describe("a held group", () => {
   });
 });
 
+test("an Open says its second line after its words, and nothing of its picture", () => {
+  const markup = html(h(Open, { open: false, leading: h("i", { "aria-hidden": true }), detail: "Until dawn", onClick: go, children: "Restrained" }));
+  assert.equal(heard(markup), "Restrained Until dawn");
+  assert.ok(markup.indexOf("<i ") < markup.indexOf("<svg"), "the picture, then the arrow");
+});
+
 describe("a row of actions", () => {
   const row = (stand: "over" | "in", props: Parameters<typeof ActionRow>[0]) => heard(html(h(StandContext.Provider, { value: stand, children: h(ActionRow, props) })));
   const main = h(Main, { children: "Save" });
