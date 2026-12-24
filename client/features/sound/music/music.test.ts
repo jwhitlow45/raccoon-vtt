@@ -378,14 +378,13 @@ function part(html: string, mark: string): string {
 }
 
 describe("the player's foot (docs/design/design-v1-sound-layout.md 4.2)", () => {
-  test("Crossfade's menu and Stop the music share a centered row, and Stop all sound stands in a centered row of its own under it", () => {
+  test("Crossfade's menu and Stop the music share a row, and Stop all sound stands in a row of its own under it", () => {
     const html = drawView({ stopAll: createElement("button", { type: "button" }, "Stop all sound") });
     const foot = part(html, "data-music-foot");
-    assert.match(foot, /^data-music-foot="" style="[^"]*justify-content:center/);
     assert.ok(foot.indexOf("Crossfade: 5 s") < foot.indexOf("Stop the music"));
     const stopAll = html.indexOf("data-music-stop-all");
     assert.ok(stopAll > html.indexOf("Stop the music"), "under the foot");
-    assert.match(html.slice(stopAll), /^data-music-stop-all="" style="[^"]*justify-content:center[^"]*">\s*<button[^>]*>Stop all sound<\/button><\/div>/, "alone in its row");
+    assert.match(html.slice(stopAll), /^data-music-stop-all="">\s*<button[^>]*>Stop all sound<\/button><\/div>/, "alone in its row");
     assert.equal(depthAt(html, "data-music-stop-all"), depthAt(html, "data-music-foot"), "a row beside the foot's, never inside it");
   });
 
@@ -401,22 +400,22 @@ describe("the player's foot (docs/design/design-v1-sound-layout.md 4.2)", () => 
     const name = /<span id="([^"]+)"[^>]*>Crossfade<\/span>/.exec(inline);
     assert.ok(name, "named Crossfade");
     assert.match(inline, new RegExp(`role="radiogroup"[^>]*aria-labelledby="${name[1]}"`));
-    const radios = [...inline.matchAll(/<input type="radio"([^>]*)\/>([^<]+)</g)].map((m) => [m[2], /value="(\d+)"/.exec(m[1]!)?.[1], /checked=""/.test(m[1]!)]);
+    const radios = [...inline.matchAll(/<input type="radio"([^>]*)\/>(?:<span[^>]*>)*([^<]+)</g)].map((m) => [m[2], /value="(\d+)"/.exec(m[1]!)?.[1], /checked=""/.test(m[1]!)]);
     assert.deepEqual(radios, [["Off", "0", false], ["2 s", "2", true], ["5 s", "5", false], ["10 s", "10", false]]);
     assert.ok(html.indexOf("data-music-crossfade-inline") < html.indexOf("Stop the music"), "in the foot, before Stop the music");
   });
 
   test("with no music the panel's line names Library as a link button, the chip's says only that none plays", () => {
     const panel = drawView({ shown: null, onLibrary: noop });
-    assert.match(panel, /<p[^>]*>No music is playing\. Pick a playlist or a track in <button type="button" data-music-library-link=""[^>]*>Library<\/button>\.<\/p>/);
+    assert.match(panel, /<p[^>]*>No music is playing\. Pick a playlist or a track in <button type="button" data-kind="goLink"[^>]*>(?:<[^>]+>)*Library(?:<[^>]+>)*<\/button>\.<\/p>/);
     const chip = drawView({ shown: null });
     assert.match(chip, /<p[^>]*>No music is playing\.<\/p>/);
-    assert.doesNotMatch(chip, /data-music-library-link|Pick a playlist/);
+    assert.doesNotMatch(chip, /goLink|Pick a playlist/);
   });
 
   test("with no music but a background sound, Stop all sound's row still stands under the line", () => {
     const html = drawView({ shown: null, onLibrary: noop, stopAll: createElement("button", { type: "button" }, "Stop all sound") });
-    assert.ok(html.indexOf("data-music-stop-all") > html.indexOf("data-music-library-link"));
+    assert.ok(html.indexOf("data-music-stop-all") > html.indexOf("goLink"));
     assert.doesNotMatch(html, /Stop the music|data-music-seek/, "no transport with no music");
   });
 });

@@ -296,9 +296,6 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
   { what: "the header's Back", asks: /\barmed: [^,;]*\?/, files: ["client/features/encounters/EncountersPanel.tsx", "client/features/panels.ts", "client/features/tokens/CharactersPanel.tsx", "client/features/tokens/CompanionsSection.tsx"] },
 ];
 
-/** Asking Buttons that nothing stands beside: a sound's Delete and the library's, whose header's title gives way. */
-const IN_PLACE_ALREADY = ["client/features/sound/panel/SoundPage.tsx"];
-
 /** Words that ask for another press, and the files that hold some and no control that waits. */
 const WORDS = /\b(?:(?:Tap|Click|Press) (?:Apply )?again|press again|Sure\?)/;
 const WORDS_ONLY: Record<string, string> = {
@@ -340,7 +337,7 @@ describe("every question asked in place", () => {
         .filter((m) => !/\sref=\{\w+\.button\}/.test(m[1]!) && !(f.text.includes("statusAbove={armed}") && /<div style=\{ONE_ROW\}>\s*$/.test(f.text.slice(0, m.index))))
         .map(() => f.path),
     );
-    assert.deepEqual(loose, IN_PLACE_ALREADY);
+    assert.deepEqual(loose, []);
     // One that has the place notes it before it asks, and draws the line it may need.
     for (const f of files.filter((f) => /\buseAskingPlace\(\w/.test(f.text) && f.path !== "client/components/useAskingPlace.tsx")) {
       const name = /const (\w+) = useAskingPlace\(/.exec(f.text)![1]!;

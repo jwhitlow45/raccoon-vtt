@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "../../../components/Button.tsx";
+import { Act, Line } from "../../../components/kinds/index.ts";
 import { Help } from "../../../components/Panel.tsx";
 import { Loading } from "../../../components/Loading.tsx";
 import { api, type RoomStorage } from "../../../lib/api.ts";
@@ -43,12 +43,12 @@ export function StorageLine(props: { roomId: string; version: string }) {
       {read.kind === "loading" ? <Loading text={STORAGE_CHECKING} small /> : null}
       {read.kind === "ok" ? <Help>{storageLine(read.storage)}</Help> : null}
       {read.kind === "failed" ? (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+        <Line>
           <Help>{STORAGE_FAILED}</Help>
-          <Button size="sm" icon="retry" onClick={retry}>
+          <Act icon="retry" onClick={retry}>
             Try again
-          </Button>
-        </div>
+          </Act>
+        </Line>
       ) : null}
     </div>
   );

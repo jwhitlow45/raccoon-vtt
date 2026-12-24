@@ -1,9 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../../../components/Button.tsx";
-import { Icon } from "../../../components/Icon.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
+import { Act, Acts, ChooseOne, GoLink, Main, TurnOnMark } from "../../../components/kinds/index.ts";
 import { Help } from "../../../components/Panel.tsx";
-import { Segmented } from "../../../components/Segmented.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { FADES, seekBoundMs, type Fade, type Repeat, type SoundId } from "#shared/sound.ts";
@@ -22,8 +19,8 @@ import { randomTag } from "../../../state/ids.ts";
 /** A seek is sent this long after the slider's last key, so a held arrow sends one (4.2). */
 export const SEEK_KEY_MS = 400;
 
-/** Five 48 px buttons, 4 px apart, take this much width in one row (4.2). */
-const ONE_ROW_PX = 5 * 48 + 4 * 4;
+/** Four 44 px buttons and Play, which keeps room for Pause, 8 px apart, take this much width in one row (4.2). */
+const ONE_ROW_PX = 4 * theme.touch + 104 + 4 * theme.space(2);
 /** Under this width the tile shrinks. */
 const NARROW_PX = 300;
 
@@ -119,8 +116,7 @@ export type FadeControl = "menu" | "inline";
  * panel and the chip's player hold it, docs/design/design-v1-sound-layout.md
  * 4.2 and 5.3): the tile with the track's name and run line, the seek row,
  * the transport (Shuffle, Previous, Play or Pause, Skip, Repeat), then
- * Crossfade and Stop the music in a centered row, then `stopAll` in a
- * centered row of its own. With no music, the idle line, which names
+ * Crossfade and Stop the music, then `stopAll` in a row of its own. With no music, the idle line, which names
  * Library as a link while `onLibrary` is given, then `stopAll`. Pure, so
  * its states render in a test. It fills its container's width, so the
  * chip's card and sheet reach their edges, and only the chip's popover
@@ -153,16 +149,8 @@ export function NowFullView(props: {
   onLibrary?(): void;
 }) {
   const { shown } = props;
-  /*
-   * Its own centered row, never a wrap of the foot's: a lone button wrapped
-   * under Crossfade and Stop the music measures as an orphan at 360 and 390
-   * px (SL-OPUS-7), and this way the block looks one way at every width.
-   */
-  const stopAll = props.stopAll ? (
-    <div data-music-stop-all="" style={CENTERED}>
-      {props.stopAll}
-    </div>
-  ) : null;
+  // Its own row, never a wrap of the foot's, so the block looks one way at every width.
+  const stopAll = props.stopAll ? <div data-music-stop-all="">{props.stopAll}</div> : null;
   if (!shown) {
     return (
       <div data-music-now="" data-music-idle="" style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
@@ -174,15 +162,28 @@ export function NowFullView(props: {
   const twoRows = props.width > 0 && props.width < ONE_ROW_PX;
   const narrow = props.width > 0 && props.width < NARROW_PX;
   const at = Math.max(0, Math.min(props.atMs, props.boundMs));
-  const shuffle = <IconButton icon="shuffle" label={SHUFFLE} style={BIG} pressed={props.shuffle} onClick={props.onShuffle} />;
-  const repeat = <IconButton icon={props.repeat === "one" ? "repeatOne" : "again"} label={REPEAT_NAMES[props.repeat]} style={BIG} pressed={props.repeat !== "off"} onClick={props.onRepeat} />;
+  const shuffle = (
+    <TurnOnMark icon="shuffle" on={props.shuffle} onChange={props.onShuffle}>
+      {SHUFFLE}
+    </TurnOnMark>
+  );
+  // Three states: off, all, and one, whose icon has a 1.
+  const repeat = (
+    <TurnOnMark icon={props.repeat === "one" ? "repeatOne" : "again"} on={props.repeat !== "off"} onChange={props.onRepeat}>
+      {REPEAT_NAMES[props.repeat]}
+    </TurnOnMark>
+  );
   const middle = (
     <>
-      <IconButton icon="previous" label={PREVIOUS} style={BIG} onClick={props.onPrevious} />
-      <button type="button" aria-label={shown.paused ? "Play" : "Pause"} data-music-play="" onClick={shown.paused ? props.onResume : props.onPause} style={PLAY_BIG}>
-        <Icon name={shown.paused ? "play" : "pause"} size={24} />
-      </button>
-      <IconButton icon="skip" label={skipName(shown.crossingInto)} style={BIG} onClick={props.onSkip} />
+      <Act alone="bare" icon="previous" onClick={props.onPrevious}>
+        {PREVIOUS}
+      </Act>
+      <Main {...(shown.paused ? PLAY : PAUSE)} faces={PLAY_FACES} data-music-play="" onClick={shown.paused ? props.onResume : props.onPause}>
+        {shown.paused ? "Play" : "Pause"}
+      </Main>
+      <Act alone="bare" icon="skip" onClick={props.onSkip}>
+        {skipName(shown.crossingInto)}
+      </Act>
     </>
   );
   return (
@@ -223,7 +224,7 @@ export function NowFullView(props: {
         </span>
       </div>
       {twoRows ? (
-        <div style={{ display: "grid", gap: theme.space(1) }}>
+        <div style={{ display: "grid", gap: theme.space(2) }}>
           <div role="group" aria-label="Music" style={ROW}>
             {middle}
           </div>
@@ -239,11 +240,14 @@ export function NowFullView(props: {
           {repeat}
         </div>
       )}
-      <div data-music-foot="" style={CENTERED}>
-        {props.fadeControl === "inline" ? <InlineCrossfade fade={props.fade} onPick={props.onFade} /> : <CrossfadeMenu fade={props.fade} onPick={props.onFade} />}
-        <Button size="sm" icon="stop" onClick={props.onStop}>
-          {STOP_MUSIC}
-        </Button>
+      {props.fadeControl === "inline" ? <InlineCrossfade fade={props.fade} onPick={props.onFade} /> : null}
+      <div data-music-foot="">
+        <Acts>
+          {props.fadeControl === "inline" ? null : <CrossfadeMenu fade={props.fade} onPick={props.onFade} />}
+          <Act icon="stop" onClick={props.onStop}>
+            {STOP_MUSIC}
+          </Act>
+        </Acts>
       </div>
       {stopAll}
     </div>
@@ -251,18 +255,16 @@ export function NowFullView(props: {
 }
 
 /**
- * The player's line with no music. In the panel "Library" is a link button
- * in the Guide link's look that shows Library (4.2), since the line tells
- * the DM to go there. The chip's player has no Library to show (5.3).
+ * The player's line with no music. In the panel "Library" is a link that
+ * shows Library (4.2), since the line tells the DM to go there. The chip's
+ * player has no Library to show (5.3).
  */
 export function IdleLine(props: { onLibrary?: (() => void) | undefined }) {
   if (!props.onLibrary) return <Help>{NO_MUSIC_PLAYING}</Help>;
   return (
     <Help>
       {NO_MUSIC_PICK.before}
-      <button type="button" data-music-library-link="" onClick={props.onLibrary} style={LINK}>
-        {NO_MUSIC_PICK.link}
-      </button>
+      <GoLink onClick={props.onLibrary}>{NO_MUSIC_PICK.link}</GoLink>
       {NO_MUSIC_PICK.after}
     </Help>
   );
@@ -270,17 +272,17 @@ export function IdleLine(props: { onLibrary?: (() => void) | undefined }) {
 
 /**
  * Crossfade's four choices in place, a radio group named "Crossfade"
- * beside its name, as the maker's settings draw it. The choices wrap under
+ * beside its name, as the maker's settings draw it. The choices go under
  * the name where the row is short, as at 130%.
  */
 export function InlineCrossfade(props: { fade: Fade; onPick(fade: Fade): void }) {
   const id = useId();
   return (
-    <div data-music-crossfade-inline="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: theme.space(2), minWidth: 0 }}>
+    <div data-music-crossfade-inline="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
       <span id={id} style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
         {CROSSFADE}
       </span>
-      <Segmented<Fade> labelledBy={id} value={props.fade} options={FADES.map((f) => ({ value: f, label: FADE_WORDS[f] }))} onChange={props.onPick} />
+      <ChooseOne<Fade> labelledBy={id} value={props.fade} choices={FADES.map((f) => ({ value: f, label: FADE_WORDS[f] }))} onChange={props.onPick} />
     </div>
   );
 }
@@ -402,22 +404,12 @@ const IDLE = {
   onStop: noop,
 };
 
-const BIG: CSSProperties = { minWidth: 48, minHeight: 48 };
-const ROW: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space(1) };
-const CENTERED: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: theme.space(2), minWidth: 0 };
-/** The Guide link's look (features/guide/GuideLink.tsx), at the line's own size. */
-const LINK: CSSProperties = { padding: 0, margin: 0, border: "none", background: "transparent", color: theme.color.accent, font: "inherit", textDecoration: "underline", cursor: "pointer" };
+const PLAY = { icon: "play" } as const;
+const PAUSE = { icon: "pause" } as const;
+/** Play turns into Pause where it stands, so the buttons beside it never move. */
+const PLAY_FACES = [
+  { ...PLAY, words: "Play" },
+  { ...PAUSE, words: "Pause" },
+];
+const ROW: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space(2) };
 const TIME: CSSProperties = { flex: "none", minWidth: 40, fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" };
-const PLAY_BIG: CSSProperties = {
-  flex: "none",
-  width: 48,
-  height: 48,
-  borderRadius: theme.radius.round,
-  display: "grid",
-  placeItems: "center",
-  border: "none",
-  padding: 0,
-  background: theme.color.accent,
-  color: theme.color.onAccent,
-  cursor: "pointer",
-};

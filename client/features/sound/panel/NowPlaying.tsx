@@ -1,14 +1,12 @@
-import { Button } from "../../../components/Button.tsx";
+import { Act, Acts, Line, Together, TurnOn } from "../../../components/kinds/index.ts";
 import { Help } from "../../../components/Panel.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
 import { usePressGuard } from "../../../components/rowsInPlace.ts";
-import { Switch } from "../../../components/Switch.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import type { Playing } from "#shared/sound.ts";
 import type { ComingNext } from "../music/dragOrder.ts";
 import { LAST_TRACK, NEXT_AGAIN, nextLine } from "../music/words.ts";
-import { Actions, useHearers, VolumeSlider } from "./controls.tsx";
+import { useHearers, VolumeSlider } from "./controls.tsx";
 import { setRoomSound, useSoundHere, type SoundHere } from "./engine.ts";
 import { send } from "./ops.ts";
 import { nameOf, playlistsOf, sceneSoundFrom, sceneSoundNames, somethingPlays, soundsOf, type Sounds } from "./state.ts";
@@ -75,25 +73,19 @@ export function SceneSoundLine(props: {
   return (
     <div data-sound-scene="" style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
       <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>{sceneLine(props.sceneName, props.sound)}</p>
-      <Actions>
-        {props.sound !== null ? (
-          <Button size="sm" icon="play" onClick={props.onPlay}>
-            {PLAY_IT}
-          </Button>
-        ) : null}
-        <Button size="sm" disabled={!props.canUsePlaying} aria-describedby={props.canUsePlaying ? props.helpId : `${props.helpId}-first`} onClick={props.onUsePlaying}>
+      <Acts>
+        <Act why={props.canUsePlaying ? undefined : PLAY_FIRST} aria-describedby={props.canUsePlaying ? props.helpId : undefined} onClick={props.onUsePlaying}>
           {USE_PLAYING}
-        </Button>
-        <Button size="sm" onClick={props.onUseSilence}>
-          {USE_SILENCE}
-        </Button>
+        </Act>
+        <Act onClick={props.onUseSilence}>{USE_SILENCE}</Act>
         {props.sound !== null ? (
-          <Button size="sm" onClick={props.onClear}>
-            {CLEAR}
-          </Button>
+          <Act icon="play" onClick={props.onPlay}>
+            {PLAY_IT}
+          </Act>
         ) : null}
-      </Actions>
-      {props.canUsePlaying ? null : <Help id={`${props.helpId}-first`}>{PLAY_FIRST}</Help>}
+        {props.sound !== null ? <Act onClick={props.onClear}>{CLEAR}</Act> : null}
+      </Acts>
+      {props.canUsePlaying ? null : <Help>{PLAY_FIRST}</Help>}
       <Help id={props.helpId}>{SCENE_HELP}</Help>
     </div>
   );
@@ -103,9 +95,9 @@ export function SceneSoundLine(props: {
 export function StopAllButton(props: { search?: string } = {}) {
   const actions = useRoomActions();
   return (
-    <Button size="sm" variant="danger" icon="stop" search={props.search} onClick={() => send(actions, { t: "sound.stopAll" })}>
+    <Act icon="stop" search={props.search} onClick={() => send(actions, { t: "sound.stopAll" })}>
       {STOP_ALL}
-    </Button>
+    </Act>
   );
 }
 
@@ -121,24 +113,21 @@ export function DeviceLine() {
   return <DeviceLineView here={here} onUnmute={() => setRoomSound(true)} />;
 }
 
-/** DeviceLine, pure. Unmute is a link button in the line, as Library is in the idle line (music/NowFull.tsx IdleLine), which unmutes inside its click. */
+/** DeviceLine, pure. Unmute acts on the line it stands beside, inside its own click. */
 export function DeviceLineView(props: { here: SoundHere; onUnmute(): void }) {
   if (props.here === "tap") return <Help tapWords>{TAP_TO_START}</Help>;
   if (props.here === "other") return <Help>{ANOTHER_WINDOW}</Help>;
   if (props.here === "cannot") return <Help>{CANNOT_PLAY}</Help>;
   if (props.here !== "off") return null;
   return (
-    <Help>
-      {DEVICE_MUTED}{" "}
-      <button type="button" data-sound-unmute="" onClick={props.onUnmute} style={LINK}>
+    <Line>
+      <Help>{DEVICE_MUTED}</Help>
+      <Act quiet icon="volume" data-sound-unmute="" onClick={props.onUnmute}>
         {UNMUTE}
-      </button>
-    </Help>
+      </Act>
+    </Line>
   );
 }
-
-/** The Guide link's look (features/guide/GuideLink.tsx), at the line's own size. */
-const LINK = { padding: 0, margin: 0, border: "none", background: "transparent", color: theme.color.accent, font: "inherit", textDecoration: "underline", cursor: "pointer" } as const;
 
 /**
  * Only DM devices play's reminder (docs/design/design-v1-sound-dm-only.md
@@ -185,7 +174,11 @@ export function TableSound() {
             name={loopVolumeName(name, hearers)}
             value={loop.volume}
             onChange={(v) => send(actions, { t: "loop.set", id, volume: v })}
-            trailing={<IconButton icon="stop" label={stopName(name)} onClick={() => send(actions, { t: "loop.stop", id })} />}
+            trailing={
+              <Act alone="bare" icon="stop" onClick={() => send(actions, { t: "loop.stop", id })}>
+                {stopName(name)}
+              </Act>
+            }
           />
         );
       })}
@@ -206,16 +199,17 @@ export function TableSound() {
  * Scene sound group. Pure.
  */
 export function UseWhatsPlaying(props: { sceneName: string; sound: { names: string[] } | null; canUsePlaying: boolean; lineId: string; onUsePlaying(): void }) {
-  const firstId = `${props.lineId}-first`;
   return (
-    <div data-sound-scene="" style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
-      <Help id={props.lineId}>{sceneLine(props.sceneName, props.sound)}</Help>
-      <Actions>
-        <Button size="sm" disabled={!props.canUsePlaying} aria-describedby={props.canUsePlaying ? props.lineId : `${props.lineId} ${firstId}`} onClick={props.onUsePlaying}>
-          {USE_PLAYING}
-        </Button>
-      </Actions>
-      {props.canUsePlaying ? null : <Help id={firstId}>{PLAY_FIRST}</Help>}
+    <div data-sound-scene="">
+      <Together>
+        <Help id={props.lineId}>{sceneLine(props.sceneName, props.sound)}</Help>
+        <Line>
+          <Act why={props.canUsePlaying ? undefined : PLAY_FIRST} aria-describedby={props.lineId} onClick={props.onUsePlaying}>
+            {USE_PLAYING}
+          </Act>
+        </Line>
+        {props.canUsePlaying ? null : <Help>{PLAY_FIRST}</Help>}
+      </Together>
     </div>
   );
 }
@@ -260,7 +254,11 @@ export function MusicVolume(props: { label?: string } = {}) {
 export function NamesSwitch() {
   const actions = useRoomActions();
   const on = useRoomView((s) => s.view?.meta.settings.soundNames === true);
-  return <Switch label={NAMES_SWITCH} search="sound.table.names" help={NAMES_HELP} checked={on} onChange={(next) => send(actions, { t: "room.update", settings: { soundNames: next } })} />;
+  return (
+    <TurnOn search="sound.table.names" help={NAMES_HELP} on={on} onChange={(next) => send(actions, { t: "room.update", settings: { soundNames: next } })}>
+      {NAMES_SWITCH}
+    </TurnOn>
+  );
 }
 
 /**
@@ -274,5 +272,9 @@ export function NamesSwitch() {
 export function DmOnlySwitch() {
   const actions = useRoomActions();
   const on = useRoomView((s) => s.view?.meta.settings.soundDmOnly === true);
-  return <Switch label={DM_ONLY_SWITCH} search="sound.table.dmonly" help={DM_ONLY_HELP} checked={on} onChange={(next) => send(actions, { t: "room.update", settings: { soundDmOnly: next } })} />;
+  return (
+    <TurnOn search="sound.table.dmonly" help={DM_ONLY_HELP} on={on} onChange={(next) => send(actions, { t: "room.update", settings: { soundDmOnly: next } })}>
+      {DM_ONLY_SWITCH}
+    </TurnOn>
+  );
 }

@@ -10,6 +10,7 @@ import { createStore } from "zustand/vanilla";
 Object.assign(globalThis, { document: { body: {}, activeElement: null } });
 
 const { Dialog, DiscardQuestion } = await import("../../components/Dialog.tsx");
+const { AskRow, Main } = await import("../../components/kinds/index.ts");
 const { elementsIn, hookPage } = await import("../../components/testing/hooks.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { useMakerControl } = await import("../sound/music/Maker.tsx");
@@ -67,20 +68,22 @@ describe("the main button answers the question Cancel asked, so what it says sho
     assert.equal(time.asks(), true);
   });
 
-  test("the playlist maker: a Save that is refused leaves no question standing, so the next Cancel asks", () => {
+  test("the playlist maker: its question takes Save's place, Keep editing brings Save back, and the next Cancel asks again", () => {
     let left = 0;
     const page = hookPage();
     const draft = { base: null, playlistId: "p", name: "Harbor", sounds: [], shuffle: false, repeat: "all", fade: 0, tab: "tracks" };
     const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), setDraft() {}, onSaved() {} }));
+    const foot = (type: unknown) => elementsIn(maker.now.footer).find((e) => e.type === type);
     const leave = () => {
       maker.now.leave(() => (left += 1));
       page.settle();
     };
     leave();
     assert.equal(maker.now.asking, true);
-    (elementsIn(maker.now.footer).find((e) => e.props.variant === "primary")!.props.onClick as () => void)();
+    assert.equal(foot(Main), undefined, "no Save beside the question");
+    (foot(AskRow)!.props.onLeave as () => void)();
     page.settle();
-    assert.equal(maker.now.asking, false);
+    assert.deepEqual([maker.now.asking, foot(Main) !== undefined], [false, true]);
     leave();
     assert.deepEqual([maker.now.asking, left], [true, 0]);
   });

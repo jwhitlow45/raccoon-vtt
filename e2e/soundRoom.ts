@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Locator, Page } from "playwright-core";
 import { SAMPLES_PER_FRAME } from "#shared/audio/mp3.ts";
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { mp3Of } from "../client/features/sound/upload/sounds.testutil.ts";
@@ -88,6 +88,12 @@ export function silentSound(ms: number): Buffer {
 export function silentMs(ms: number): number {
   return Math.floor((framesFor(ms, SILENCE.rateHz) * SAMPLES_PER_FRAME * 1000) / SILENCE.rateHz);
 }
+
+/** Sound's two views (docs/design/design-v1-sound-layout.md 4.1), one tab by its name, and whether it is the one that shows. */
+export function soundView(panel: Locator, name: "Now playing" | "Library"): Locator {
+  return panel.getByRole("tablist", { name: "Sound", exact: true }).getByRole("tab", { name, exact: true });
+}
+export const viewShows = async (tab: Locator): Promise<boolean> => (await tab.getAttribute("aria-selected")) === "true";
 
 export type SoundRow = { id: string; audio?: { ms: number; channels: number; kbps: number } };
 

@@ -268,9 +268,7 @@ export function lengthText(ms: number): string {
 }
 
 /** Delete's second tap on a sound's page (4.1). */
-export function deleteSoundAsk(name: string): string {
-  return `Delete ${name}? Its file goes too, and it leaves every playlist and scene.`;
-}
+export const DELETE_SOUND_LOST = "Its file goes too, and it leaves every playlist and scene.";
 
 /** The reducer's own refusals, so a refusal the panel says first reads as the server's would (docs/design/design-v1-music-player.md 6.4). */
 export const TRACK_PLAYS = SOUND_WORDS.trackPlays;

@@ -1,12 +1,14 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useHeld } from "../../../components/Held.tsx";
 import { Icon } from "../../../components/Icon.tsx";
+import { GoRow, Together } from "../../../components/kinds/index.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomView } from "../../../state/view.ts";
 import { usePanelShown } from "../../panels.ts";
 import { useDebounced } from "../../scenes/controls.tsx";
-import { serverNow, soundsOf, soundToStop, type SoundToStopOptions } from "./state.ts";
-import type { Hearers } from "./words.ts";
+import type { Sound } from "#shared/sound.ts";
+import { nameOf, serverNow, soundsOf, soundToStop, type SoundToStopOptions } from "./state.ts";
+import { lengthText, type Hearers } from "./words.ts";
 
 /**
  * A volume for everyone (docs/design/design-v1-music.md 4.1), 0 to 100%:
@@ -54,9 +56,20 @@ export function VolumeSlider(props: { label: string; name?: string; value: numbe
   );
 }
 
-/** A row of buttons that wraps on a narrow panel, as every action row in the panel does. */
-export function Actions(props: { children: ReactNode; style?: CSSProperties }) {
-  return <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0, ...props.style }}>{props.children}</div>;
+/** Edit turns into Done where it stands, so it is as wide for both, and one button, so the focus stays on it through both (10). */
+export const EDIT_FACES = [{ words: "Edit" }, { words: "Done" }];
+
+/** Background's or Effects' sounds while they are edited: each row opens its sound's page. */
+export function SoundRows(props: { label: string; sounds: readonly Sound[]; onOpen(sound: Sound): void }) {
+  return (
+    <Together label={props.label}>
+      {props.sounds.map((s) => (
+        <GoRow key={s.id} index detail={lengthText(s.ms)} opener={`sound-${s.id}`} onClick={() => props.onOpen(s)}>
+          {nameOf(s)}
+        </GoRow>
+      ))}
+    </Together>
+  );
 }
 
 /** A subheading inside a section: Playlists, Tracks. */
@@ -104,20 +117,6 @@ export function useSoundToStop(options: SoundToStopOptions = {}): boolean {
   const { now, until } = soundToStop(playing, sounds, t, options);
   useWakeAt(until, t);
   return now;
-}
-
-/**
- * A row that opens a page, with one action beside it (a playlist's or a
- * track's Play). Side by side, never nested: a button inside the row's
- * button would be neither.
- */
-export function RowWithAction(props: { row: ReactNode; action: ReactNode }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
-      <div style={{ flex: 1, minWidth: 0 }}>{props.row}</div>
-      {props.action}
-    </div>
-  );
 }
 
 /**

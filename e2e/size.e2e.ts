@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { barControl, ConsoleWatch, dragWorld, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openSceneMenu } from "./harness.ts";
+import { soundView } from "./soundRoom.ts";
 import { chooseStarterWork, starterWork } from "./starterPick.ts";
 import { A5, LETTER, LETTER_WIDE, pdfOf } from "./pdfFixture.ts";
 
@@ -617,7 +618,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         // The playlist maker's pop-up from Sound's Library (docs/design/design-v1-sound-layout.md 4.5): the 1040 px card on a computer, the tall sheet with its tabs on a phone.
         await openPanel("Sound", phone);
         const sound = phone ? page.locator('dialog[data-rvtt-sheet][aria-label="Sound"]') : page.getByRole("tabpanel", { name: sideTabName("Sound") });
-        await sound.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name: "Library", exact: true }).click();
+        await soundView(sound, "Library").click();
         await sound.getByRole("list", { name: "Playlists" }).getByRole("button", { name: /^Tavern night/ }).click();
         const maker = page.getByRole("dialog", { name: "Tavern night", exact: true });
         // Until the maker's code is in (MakerHost.tsx), a card of the same name says it is opening, and the maker's own
@@ -625,7 +626,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await maker.locator("footer").getByRole("button", { name: "Save", exact: true }).waitFor();
         await checkDialog(maker, `${label}, the playlist maker`, { name: "Save", in: "footer" });
         await shoot("maker");
-        const addTracks = maker.getByRole("radio", { name: "Add tracks", exact: true });
+        const addTracks = maker.getByRole("tab", { name: "Add tracks", exact: true });
         if ((await addTracks.count()) > 0) {
           await addTracks.click();
           await maker.getByRole("searchbox", { name: "Search music" }).waitFor();

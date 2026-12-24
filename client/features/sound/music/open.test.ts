@@ -98,18 +98,20 @@ describe("the maker's pop-up", () => {
     const rows = [
       { id: "playlist-a", el: { tag: "a" } },
       { id: "new-playlist", el: { tag: "new" } },
+      { id: "playlist-b", el: { tag: "row" }, attr: "data-opener" },
     ];
     const selectors: string[] = [];
     (globalThis as { document?: unknown }).document = {
       querySelectorAll(selector: string) {
         selectors.push(selector);
-        return rows.map((r) => ({ ...r.el, getAttribute: (name: string) => (name === MAKER_OPENER ? r.id : null) }));
+        return rows.map((r) => ({ ...r.el, getAttribute: (name: string) => (name === (r.attr ?? MAKER_OPENER) ? r.id : null) }));
       },
     };
     const back = makerOpener("new-playlist");
     assert.equal(selectors.length, 0, "found at the close, not at the render");
     assert.equal((back.current as unknown as { tag: string }).tag, "new");
-    assert.deepEqual(selectors, ["[data-maker-opener]"]);
+    assert.deepEqual(selectors, ["[data-maker-opener], [data-opener]"]);
+    assert.equal((makerOpener("playlist-b").current as unknown as { tag: string }).tag, "row", "a list's row by its opener id");
     assert.equal(makerOpener("gone").current, null);
     assert.equal(makerOpener(null).current, null);
   });

@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Button } from "../../../components/Button.tsx";
+import { DeletePart } from "../../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../../components/Dialog.tsx";
-import { Field, Input } from "../../../components/Field.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
+import { Act, ActionRow, Add, AskRow, ChooseOne, Leave, Line, Main, Parts, Remove, SwitchView, Together, TurnOnInBar, Type, TypeAlone } from "../../../components/kinds/index.ts";
+import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
 import { RowList } from "../../../components/Row.tsx";
-import { Segmented } from "../../../components/Segmented.tsx";
+import { usePressGuard } from "../../../components/rowsInPlace.ts";
+import { useSwapGuard } from "../../../components/swapGuard.ts";
 import { useUnsavedInput } from "../../../lib/sheetSwipe.ts";
 import { theme } from "../../../lib/theme.ts";
 import type { RoomActions } from "../../../state/types.ts";
@@ -13,7 +14,6 @@ import type { Scene } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { SOUND_LIMITS } from "#shared/limits.ts";
 import { FADES, REPEATS, type Fade, type Playlist, type Repeat, type SoundId } from "#shared/sound.ts";
-import { ConfirmButton } from "../../scenes/controls.tsx";
 import { send } from "../panel/ops.ts";
 import { nameOf, orderFor, scenesNamingPlaylist, soundsByUse, totalMs, type Playlists, type Sounds } from "../panel/state.ts";
 import { PLAYING_CHANGES, playlistDetail, playlistLeavesScenes, REPEAT_CHOICES } from "../panel/words.ts";
@@ -30,7 +30,6 @@ import {
   CANCEL,
   CREATE_PLAYLIST,
   CROSSFADE,
-  DELETE_AGAIN,
   DELETE_PLAYLIST,
   DELETED_ELSEWHERE,
   FADE_WORDS,
@@ -53,6 +52,7 @@ import {
   TRACKS,
   TRACKS_CHANGED,
   TRACKS_IN_ORDER,
+  TRACKS_STAY,
   tracksTab,
 } from "./words.ts";
 
@@ -168,6 +168,8 @@ export function useMakerControl(input: {
   const { draft, sounds, actions } = input;
   const [busy, setBusy] = useState<"save" | "play" | null>(null);
   const [asking, setAsking] = useState(false);
+  // Cancel asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
+  const swap = useSwapGuard(asking ? "asking" : "editing");
   // Any edit after the question takes it back, as every editor's discard does (features/clock/useDiscard.ts).
   useEffect(() => setAsking(false), [draft]);
   const dirty = draft !== null && draftDirty(draft, sounds);
@@ -221,13 +223,22 @@ export function useMakerControl(input: {
     leave,
     play,
     status: asking ? <DiscardQuestion /> : line,
-    // The two buttons wrap as one, so a narrow footer never leaves Save alone under Cancel.
     footer: (
-      <div style={{ display: "flex", gap: theme.space(2) }}>
-        <Button onClick={() => leave(input.onSaved)}>{CANCEL}</Button>
-        <Button variant="primary" busy={busy === "save"} onClick={() => save("save", () => latest.current.onSaved())}>
-          {creates ? CREATE_PLAYLIST : SAVE}
-        </Button>
+      <div {...swap} style={{ flex: "1 1 100%", minWidth: 0 }}>
+        {asking ? (
+          <AskRow leave="Keep editing" onLeave={() => setAsking(false)} onRemove={input.onSaved}>
+            Discard
+          </AskRow>
+        ) : (
+          <ActionRow
+            leave={<Leave onClick={() => leave(input.onSaved)}>{CANCEL}</Leave>}
+            main={
+              <Main busy={busy === "save"} busyWords="Saving" onClick={() => save("save", () => latest.current.onSaved())}>
+                {creates ? CREATE_PLAYLIST : SAVE}
+              </Main>
+            }
+          />
+        )}
       </div>
     ),
   };
@@ -256,109 +267,123 @@ export function MakerBody(props: {
   const set = (patch: Partial<MakerDraft>) => props.onChange({ ...draft, ...patch });
   const tracks = draft.sounds.flatMap((id) => (sounds[id]?.use === "music" ? [sounds[id]!] : []));
   const [query, setQuery] = useState("");
+  const views = useId();
   const inIt = new Set(draft.sounds);
   const free = soundsByUse(sounds, "music").filter((s) => !inIt.has(s.id) && matches(nameOf(s), query));
   const full = draft.sounds.length >= SOUND_LIMITS.playlistTracks;
   const searching = query.trim() !== "";
+  // An added track leaves this list, and the next one's Add comes up under the finger.
+  const freeIds = free.map((s) => s.id);
+  const addGuard = usePressGuard(freeIds);
+  const { list: addList, going: adding } = useGoneFocus<HTMLDivElement>(freeIds, '[data-kind="add"]', 'input[type="search"]');
 
   const tracksPart = (
-    <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+    <Together>
       {props.wide ? <ListHead detail={playlistDetail(tracks.length, totalMs(tracks))}>{TRACKS}</ListHead> : <Help>{playlistDetail(tracks.length, totalMs(tracks))}</Help>}
       {tracks.length === 0 ? (
         <Help>{props.wide ? MAKER_EMPTY_WIDE : MAKER_EMPTY_NARROW}</Help>
       ) : (
         <MakerOrder ids={tracks.map((s) => s.id)} sounds={sounds} onChange={(ids) => set({ sounds: ids })} />
       )}
-    </div>
+    </Together>
   );
   const addPart = (
-    <div style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
+    <Together>
       {props.wide ? <ListHead>{ADD_TRACKS}</ListHead> : null}
-      <Input type="search" aria-label={SEARCH_MUSIC} placeholder={SEARCH_MUSIC} enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%" }} />
+      <TypeAlone type="search" aria-label={SEARCH_MUSIC} placeholder={SEARCH_MUSIC} enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       {full ? <Help>{PLAYLIST_FULL}</Help> : null}
       {free.length > 0 ? (
-        <RowList label={MUSIC_TO_ADD}>
-          {free.map((s) => {
-            const name = nameOf(s);
-            return (
-              // Words at the column's edge, as Add tracks and the search above them stand, and as the order's rows beside them read.
-              <div key={s.id} data-music-row="" style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0, minHeight: 56 }}>
-                <TrackLine name={name} ms={s.ms} />
-                <IconButton icon="plus" label={addName(name)} disabled={full} onClick={() => set({ sounds: [...draft.sounds, s.id] })} />
-              </div>
-            );
-          })}
-        </RowList>
+        <div ref={addList} {...addGuard}>
+          <RowList label={MUSIC_TO_ADD}>
+            {free.map((s, i) => {
+              const name = nameOf(s);
+              return (
+                // Words at the column's edge, as Add tracks and the search above them stand, and as the order's rows beside them read.
+                <div key={s.id} data-music-row="" style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0, minHeight: 56 }}>
+                  <TrackLine name={name} ms={s.ms} />
+                  <Add
+                    aria-label={addName(name)}
+                    disabled={full}
+                    onClick={() => {
+                      adding(i);
+                      set({ sounds: [...draft.sounds, s.id] });
+                    }}
+                  >
+                    Add
+                  </Add>
+                </div>
+              );
+            })}
+          </RowList>
+        </div>
       ) : (
         <Help>{searching ? noTrackMatches(query.trim()) : ALL_IN}</Help>
       )}
-    </div>
+    </Together>
   );
   const leaves = props.stored ? playlistLeavesScenes(scenesNamingPlaylist(props.stored.id, props.scenes)) : null;
-  /*
-   * Play leads, and the row wraps between two pairs, the buttons and the
-   * choices, never inside one where the pair fits. Play last wrapped alone
-   * under the rest on a 720 px layout, and a lone last part can never come
-   * of a pair: its partner was too wide to share its line.
-   */
+  // Play leads, and the row wraps between two pairs, the buttons and the choices, never inside one where the pair fits.
   const settings = (
     <div data-music-maker-settings="" style={TRANSPORT_ROW}>
-      <div style={TRANSPORT_ROW}>
-        <Button size="sm" variant="primary" icon="play" busy={props.playBusy} disabled={tracks.length === 0} onClick={props.onPlay}>
+      <Line>
+        <Act icon="play" busy={props.playBusy} busyWords="Saving" disabled={tracks.length === 0} onClick={props.onPlay}>
           {PLAY}
-        </Button>
-        <Button size="sm" icon="shuffle" pressed={draft.shuffle} onClick={() => set({ shuffle: !draft.shuffle })}>
+        </Act>
+        <TurnOnInBar on={draft.shuffle} onChange={(shuffle) => set({ shuffle })}>
           {SHUFFLE}
-        </Button>
-      </div>
+        </TurnOnInBar>
+      </Line>
       <div style={TRANSPORT_ROW}>
-        <Choice<Repeat> name={REPEAT} value={draft.repeat} options={REPEATS.map((r) => ({ value: r, label: REPEAT_CHOICES[r] }))} onChange={(repeat) => set({ repeat })} />
-        <Choice<Fade> name={CROSSFADE} value={draft.fade} options={FADES.map((f) => ({ value: f, label: FADE_WORDS[f] }))} onChange={(fade) => set({ fade })} />
+        <Choice<Repeat> name={REPEAT} value={draft.repeat} choices={REPEATS.map((r) => ({ value: r, label: REPEAT_CHOICES[r] }))} onChange={(repeat) => set({ repeat })} />
+        <Choice<Fade> name={CROSSFADE} value={draft.fade} choices={FADES.map((f) => ({ value: f, label: FADE_WORDS[f] }))} onChange={(fade) => set({ fade })} />
       </div>
     </div>
   );
-  // At the maker's foot in both layouts, under the settings, away from the buttons pressed most (5).
+  // The last thing in both layouts, under the settings, away from the buttons pressed most (5).
   const remove = props.stored ? (
-    <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start" }}>
-      {leaves ? <Help>{leaves}</Help> : null}
-      <ConfirmButton label={DELETE_PLAYLIST} confirm={DELETE_AGAIN} onConfirm={props.onDelete} />
-    </div>
+    <DeletePart lost={leaves ? `${TRACKS_STAY} ${leaves}` : TRACKS_STAY} ask={`Delete ${props.stored.name}?`} deed={DELETE_PLAYLIST} onRemove={props.onDelete}>
+      {DELETE_PLAYLIST}
+    </DeletePart>
   ) : null;
   return (
-    <div data-music-maker="" style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
-      <Field label={NAME} value={draft.name} placeholder={NAME_PLACEHOLDER} maxLength={MAX_NAME} onChange={(e) => set({ name: e.target.value })} />
-      {props.wide ? (
-        <>
-          {settings}
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: theme.space(6), alignItems: "start" }}>
-            {tracksPart}
-            {addPart}
-          </div>
-          {remove}
-        </>
-      ) : (
-        <>
-          <Segmented<MakerTab>
-            label={PLAYLIST_TABS}
-            grow
-            value={draft.tab}
-            options={[
-              { value: "tracks", label: tracksTab(tracks.length) },
-              { value: "add", label: ADD_TRACKS },
-            ]}
-            onChange={(tab) => set({ tab })}
-          />
-          {draft.tab === "tracks" ? (
-            <>
+    <div data-music-maker="" style={{ minWidth: 0 }}>
+      <Parts>
+        <Type label={NAME} value={draft.name} placeholder={NAME_PLACEHOLDER} maxLength={MAX_NAME} onChange={(e) => set({ name: e.target.value })} />
+        {props.wide ? (
+          <>
+            {settings}
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: theme.space(6), alignItems: "start" }}>
               {tracksPart}
-              {settings}
-              {remove}
-            </>
-          ) : (
-            addPart
-          )}
-        </>
-      )}
+              {addPart}
+            </div>
+            {remove}
+          </>
+        ) : (
+          <>
+            <SwitchView<MakerTab>
+              label={PLAYLIST_TABS}
+              value={draft.tab}
+              views={[
+                { value: "tracks", label: tracksTab(tracks.length) },
+                { value: "add", label: ADD_TRACKS },
+              ]}
+              partId={(tab) => `${views}-${tab}`}
+              onChange={(tab) => set({ tab })}
+            />
+            <div id={`${views}-${draft.tab}`} role="tabpanel" aria-label={draft.tab === "tracks" ? tracksTab(tracks.length) : ADD_TRACKS} style={{ minWidth: 0 }}>
+              {draft.tab === "tracks" ? (
+                <Parts>
+                  {tracksPart}
+                  {settings}
+                  {remove}
+                </Parts>
+              ) : (
+                addPart
+              )}
+            </div>
+          </>
+        )}
+      </Parts>
     </div>
   );
 }
@@ -367,21 +392,24 @@ export function MakerBody(props: {
 const TRANSPORT_ROW = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3), minWidth: 0 } as const;
 
 /** A named choice of a few in one line: "Repeat All One Off". */
-function Choice<T extends string | number>(props: { name: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
+function Choice<T extends string | number>(props: { name: string; value: T; choices: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   const id = useId();
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
       <span id={id} style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
         {props.name}
       </span>
-      <Segmented<T> labelledBy={id} value={props.value} options={props.options} onChange={props.onChange} />
+      <ChooseOne<T> labelledBy={id} value={props.value} choices={props.choices} onChange={props.onChange} />
     </div>
   );
 }
 
-/** The draft's tracks in order, each with its handle and Remove, reordered by drag and keys as Up next is (4.3), on the draft. */
+/** The draft's tracks in order, each with its handle and its bin, reordered by drag and keys as Up next is (4.3), on the draft. */
 function MakerOrder(props: { ids: readonly SoundId[]; sounds: Sounds; onChange(ids: SoundId[]): void }) {
   const helpId = useId();
+  // A track that goes brings up the next one's bin.
+  const guard = usePressGuard(props.ids);
+  const { list, going } = useGoneFocus<HTMLDivElement>(props.ids, '[data-kind="removeIcon"]', '[role="tab"], [data-kind="add"]');
   const handles = useRef(new Map<SoundId, HTMLButtonElement>());
   const focusAfter = useRef<SoundId | null>(null);
   const [status, setStatus] = useState("");
@@ -411,7 +439,7 @@ function MakerOrder(props: { ids: readonly SoundId[]; sounds: Sounds; onChange(i
     setStatus(movedLine(nameOf(props.sounds[id]), next.indexOf(id) + 1, next.length));
   };
   return (
-    <>
+    <div ref={list} {...guard}>
       <HandleHelp id={helpId} />
       <OrderedList label={TRACKS_IN_ORDER}>
         {props.ids.map((id, i) => {
@@ -431,12 +459,20 @@ function MakerOrder(props: { ids: readonly SoundId[]; sounds: Sounds; onChange(i
                 events={drag.handle(id)}
               />
               <TrackLine name={name} ms={props.sounds[id]?.ms ?? 0} />
-              <IconButton icon="close" label={removeName(name)} onClick={() => props.onChange(props.ids.filter((x) => x !== id))} />
+              <Remove
+                alone
+                onRemove={() => {
+                  going(i);
+                  props.onChange(props.ids.filter((x) => x !== id));
+                }}
+              >
+                {removeName(name)}
+              </Remove>
             </OrderRow>
           );
         })}
       </OrderedList>
       <MoveStatus text={status} />
-    </>
+    </div>
   );
 }

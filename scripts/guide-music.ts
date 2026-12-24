@@ -154,7 +154,7 @@ try {
   await picture(dm, "sound-panel");
 
   // Library, the panel's second view: the search, the sort, three playlists with Tavern night playing, and the tracks.
-  await panel.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name: "Library", exact: true }).click();
+  await panel.getByRole("tablist", { name: "Sound", exact: true }).getByRole("tab", { name: "Library", exact: true }).click();
   const library = panel.locator("[data-music-library]");
   await library.waitFor();
   await picture(dm, "sound-library");
@@ -178,10 +178,10 @@ try {
   await picture(page, "screen-phone");
   await list.getByRole("button", { name: /^Sound/ }).click();
   const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Sound"]');
-  await sheet.getByRole("button", { name: "Up next", exact: true }).click();
+  await sheet.getByRole("button", { name: /^Up next/ }).click();
   const upNext = sheet.getByRole("list", { name: "Up next" });
   await upNext.waitFor();
-  await sheet.getByRole("button", { name: "Up next", exact: true }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await sheet.getByRole("button", { name: /^Up next/ }).evaluate((el) => el.scrollIntoView({ block: "start" }));
   await upNext.locator("[data-music-more]").nth(2).click();
   await page.getByRole("menu").last().waitFor();
   await picture(page, "music-up-next");

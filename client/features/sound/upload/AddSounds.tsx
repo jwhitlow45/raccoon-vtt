@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useStore } from "zustand";
 import type { SoundId, SoundUse } from "#shared/sound.ts";
-import { Button } from "../../../components/Button.tsx";
+import { ActFile, Leave, Line } from "../../../components/kinds/index.ts";
 import { Spinner, useDelayed } from "../../../components/Loading.tsx";
 import { api } from "../../../lib/api.ts";
 import { theme } from "../../../lib/theme.ts";
@@ -84,30 +84,17 @@ export function AddSounds(props: AddSoundsProps): ReactElement {
     slot.stopHold ??= followReloadHold(ui, queue.store, (s) => s.rows.some((row) => stepRuns(row.step)), "upload");
   }, [slot, ui, queue]);
   const rows = useStore(queue.store, (s) => s.rows);
-  const input = useRef<HTMLInputElement>(null);
   const [capped, setCapped] = useState(false);
   const mine = rows.filter((row) => row.use === props.use);
 
   return (
     <div data-add-sounds={props.use} style={{ display: "flex", flexDirection: "column", gap: theme.space(2), minWidth: 0 }}>
       {/* Music's alone is a result of the room search: the others stand in sections it finds. */}
-      <Button size="sm" icon="plus" search={music ? "sound.library.add" : undefined} onClick={() => input.current?.click()} style={{ alignSelf: "flex-start" }}>
-        {ADD_LABEL[props.use]}
-      </Button>
-      <input
-        ref={input}
-        type="file"
-        accept="audio/*"
-        multiple
-        hidden
-        tabIndex={-1}
-        onChange={(e) => {
-          const files = Array.from(e.currentTarget.files ?? []);
-          // Cleared, so the same file can be picked again after a refusal.
-          e.currentTarget.value = "";
-          if (files.length > 0) setCapped(queue.add(files, props.use) > 0);
-        }}
-      />
+      <Line>
+        <ActFile accept="audio/*" multiple search={music ? "sound.library.add" : undefined} onFiles={(files) => setCapped(queue.add([...files], props.use) > 0)}>
+          {ADD_LABEL[props.use]}
+        </ActFile>
+      </Line>
       {capped ? (
         <p role="status" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
           {PICK_CAPPED}
@@ -126,8 +113,6 @@ export function AddSounds(props: AddSoundsProps): ReactElement {
 
 const ROW = { display: "flex", alignItems: "center", gap: theme.space(2), minHeight: 44, minWidth: 0 } as const;
 const WORDS = { minWidth: 0, flex: "1 1 auto", overflowWrap: "anywhere", fontSize: theme.font.body14, lineHeight: theme.leading.body } as const;
-/** A row's button never gives up width to long words beside it, so every row's button is the same size. */
-const ROW_BUTTON = { flex: "none" } as const;
 
 /**
  * Every row keeps the spinner's place, shown or not, so the words of all
@@ -163,9 +148,9 @@ function FileRow(props: { row: Row; queue: SoundQueue }) {
         <span role="alert" style={{ ...WORDS, color: theme.color.dangerText }}>
           {row.step.text}
         </span>
-        <Button size="sm" style={ROW_BUTTON} onClick={() => queue.dismiss(row.id)} aria-label={dismissLabel(row.fileName)}>
+        <Leave onClick={() => queue.dismiss(row.id)} aria-label={dismissLabel(row.fileName)}>
           Dismiss
-        </Button>
+        </Leave>
       </li>
     );
   }
@@ -174,9 +159,9 @@ function FileRow(props: { row: Row; queue: SoundQueue }) {
       <SpinnerSlot shown={spin} />
       {/* Its words change with every percent, too often to read out: Cancel and the row's end say what matters. */}
       <span style={{ ...WORDS, color: row.step.t === "waiting" ? theme.color.textMuted : theme.color.text }}>{stepWords(row.fileName, row.step)}</span>
-      <Button size="sm" style={ROW_BUTTON} onClick={() => queue.cancel(row.id)} aria-label={cancelLabel(row.fileName)}>
+      <Leave onClick={() => queue.cancel(row.id)} aria-label={cancelLabel(row.fileName)}>
         Cancel
-      </Button>
+      </Leave>
     </li>
   );
 }

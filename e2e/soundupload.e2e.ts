@@ -10,6 +10,7 @@ import { withTagFrame } from "../shared/audio/mp3Testutil.ts";
 import { concat, id3v2, mp3Of, toneSamples } from "../client/features/sound/upload/sounds.testutil.ts";
 import { committed, longMp3At48, toneWav, wavOfChannels } from "./fixtures/sounds.ts";
 import { ConsoleWatch, OpSocket, openSideTab, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { soundView } from "./soundRoom.ts";
 
 /**
  * Adding sounds (docs/design/design-v1-music.md 4.2, 12): the DM's browser
@@ -459,7 +460,7 @@ describe("the Add buttons", { concurrency: false }, () => {
 
   test("su-8. Cancel stops a long file, which never reaches the room", async () => {
     // Add music… is under Library's tracks, Sound's second view (docs/design/design-v1-sound-layout.md 4.4).
-    await dm.getByRole("tabpanel", { name: sideTabName("Sound") }).getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name: "Library", exact: true }).click();
+    await soundView(dm.getByRole("tabpanel", { name: sideTabName("Sound") }), "Library").click();
     const music = adder("music");
     const before = Object.keys((dmSocket.state as unknown as { sounds?: Record<string, unknown> }).sounds ?? {}).length;
     await music.locator('input[type="file"]').setInputFiles([written("Long tavern.wav", toneWav(600))]);

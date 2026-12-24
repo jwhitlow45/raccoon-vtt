@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
-import { Button } from "../../../components/Button.tsx";
+import { Act, Fold, Line, SwitchView } from "../../../components/kinds/index.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { Help, Section } from "../../../components/Panel.tsx";
-import { Segmented } from "../../../components/Segmented.tsx";
 import { panelIsOpen, soundFoldsSlot, useFolds } from "../../../lib/folds.ts";
 import { scrollBox } from "../../../lib/reveal.ts";
 import { theme } from "../../../lib/theme.ts";
@@ -12,7 +11,7 @@ import type { LocalUi } from "../../../state/types.ts";
 import { useRoomStore, useRoomView } from "../../../state/view.ts";
 import { layoutWidth } from "../../device/layout.ts";
 import { SOUND_PANEL, takeOverPanelScroll, usePanelHeader, usePanelView, type PanelProps } from "../../panels.ts";
-import { comingNext, queueLists, type ComingNext, type QueueLists } from "../music/dragOrder.ts";
+import { comingNext, queueLists, type QueueLists } from "../music/dragOrder.ts";
 import { Library } from "../music/Library.tsx";
 import { MakerHost } from "../music/MakerHost.tsx";
 import { NowFull } from "../music/NowFull.tsx";
@@ -158,12 +157,12 @@ export function ServerLine(props: { server: ServerSound; onRetry(): void }) {
   if (props.server === "off") return <Help>{SERVER_OFF}</Help>;
   if (props.server === "unknown") return <Loading text={SERVER_CHECKING} small />;
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+    <Line>
       <Help>{SERVER_FAILED}</Help>
-      <Button size="sm" icon="retry" onClick={props.onRetry}>
+      <Act icon="retry" onClick={props.onRetry}>
         Try again
-      </Button>
-    </div>
+      </Act>
+    </Line>
   );
 }
 
@@ -242,6 +241,7 @@ export function DmSoundFirstPage(props: DmSoundFirst) {
   const { view } = useSoundView();
   const shown: SoundView = serverOn ? view : "now";
   usePanelView(shown);
+  const views = useId();
   const root = useRef<HTMLDivElement | null>(null);
   // Set by the Library link in the idle line, whose press also moves focus to Library's search.
   const toSearch = useRef(false);
@@ -267,28 +267,30 @@ export function DmSoundFirstPage(props: DmSoundFirst) {
   }
   return (
     <div ref={root} data-sound-view={shown} style={PAGE}>
-      <Segmented<SoundView>
+      <SwitchView<SoundView>
         label={SOUND_VIEWS}
-        grow
         value={shown}
-        options={[
+        views={[
           { value: "now", label: NOW_VIEW },
           { value: "library", label: LIBRARY_VIEW },
         ]}
+        partId={(view) => `${views}-${view}`}
         onChange={setView}
       />
-      {shown === "now" ? (
-        <NowPlayingView
-          first={props}
-          effects={effects}
-          onLibrary={() => {
-            toSearch.current = true;
-            setView("library");
-          }}
-        />
-      ) : (
-        <Library onOpenTrack={props.onOpenSound} />
-      )}
+      <div id={`${views}-${shown}`} role="tabpanel" aria-label={shown === "now" ? NOW_VIEW : LIBRARY_VIEW} style={PAGE}>
+        {shown === "now" ? (
+          <NowPlayingView
+            first={props}
+            effects={effects}
+            onLibrary={() => {
+              toSearch.current = true;
+              setView("library");
+            }}
+          />
+        ) : (
+          <Library onOpenTrack={props.onOpenSound} />
+        )}
+      </div>
     </div>
   );
 }
@@ -347,21 +349,16 @@ function NowPlayingView(props: { first: DmSoundFirst; effects: ReactNode; onLibr
   );
 }
 
-/**
- * Up next's summary beside its fold (4.3): folded, the Next line alone,
- * "Next: Tavern in the rain", so the next track stays in sight with the
- * queue a tap away. Open, the count, "9 tracks · 26 min", as the list's
- * heading said it. Null with nothing to say. Pure.
- */
-export function upNextSummary(open: boolean, lists: QueueLists | null, next: ComingNext | null, sounds: Sounds): string | null {
-  if (open) return lists && lists.ahead.length > 0 ? tracksDetail(lists.ahead.length, lengthOf(lists.ahead, sounds)) : null;
-  return next ? nextWords(next, sounds) : null;
+/** How many tracks Up next holds and how long they play, "9 tracks · 26 min", the first thing in it (4.3). Null with none. Pure. */
+export function upNextCount(lists: QueueLists | null, sounds: Sounds): string | null {
+  return lists && lists.ahead.length > 0 ? tracksDetail(lists.ahead.length, lengthOf(lists.ahead, sounds)) : null;
 }
 
 /**
  * Up next as a fold (4.3): folded on every width with nothing stored,
  * remembered on this device after a tap (lib/folds.ts SOUND_FOLDS), its
- * list kept mounted while folded. Its summary is the fold's description.
+ * list kept mounted while folded. Shut, it says the next track, "Next:
+ * Tavern in the rain", so that stays in sight with the queue a tap away.
  * Only while music plays, since with none there is no queue. It renders
  * on the room's changes and once more as a crossfade starts, when the
  * next track becomes the one Now playing names with no frame from the
@@ -369,38 +366,20 @@ export function upNextSummary(open: boolean, lists: QueueLists | null, next: Com
  */
 function UpNextFold() {
   const fold = useFolds(soundFoldsSlot)("upnext");
-  const summaryId = useId();
   const music = useRoomView((s) => s.view?.playing?.music ?? null);
   const sounds = useRoomView((s) => soundsOf(s.view));
   const serverOffset = useRoomView((s) => s.serverOffset);
   const t = serverNow({ serverOffset });
   useWakeAt(music?.next !== undefined && music.paused === undefined && t < music.next.at ? music.next.at : null, t);
   if (!music) return null;
-  const summary = upNextSummary(fold.open, queueLists(music, sounds, t), comingNext(music, sounds, t), sounds);
+  const next = comingNext(music, sounds, t);
+  const count = upNextCount(queueLists(music, sounds, t), sounds);
   return (
-    <Section
-      label={UP_NEXT}
-      search="sound.upnext"
-      fold={{
-        ...fold,
-        keep: true,
-        ...(summary
-          ? {
-              summary: (
-                <span id={summaryId} data-music-upnext-summary="" style={SUMMARY}>
-                  {summary}
-                </span>
-              ),
-              describedBy: summaryId,
-            }
-          : null),
-      }}
-    >
+    <Fold title={UP_NEXT} search="sound.upnext" open={fold.open} onToggle={fold.onToggle} value={next ? nextWords(next, sounds) : undefined} keep>
+      {count ? <Help>{count}</Help> : null}
       <UpNext />
-    </Section>
+    </Fold>
   );
 }
 
 const PAGE = { display: "grid", gap: theme.space(4), minWidth: 0 } as const;
-/** The fold's usual muted summary look, wrapping under the label where the row is short, a long name kept whole. */
-const SUMMARY = { fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, minWidth: 0, overflowWrap: "anywhere" } as const;

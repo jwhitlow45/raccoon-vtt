@@ -584,8 +584,6 @@ async function unanchored(page: Page, surface: Surface): Promise<string[]> {
  * `unanchored` writes.
  */
 const NOT_ANCHORED: readonly { surface: string; line: RegExp; why: string }[] = [
-  { surface: "Sound's Now playing", line: /^radio group "Sound"/, why: "Sound's view row, whose two views are the Now playing and Library entries" },
-  { surface: "Sound's Library", line: /^radio group "Sound"/, why: "Sound's view row, whose two views are the Now playing and Library entries" },
   { surface: "Sound's Library", line: /^field "Search music"/, why: "Library's own search, over the room's tracks" },
   { surface: "Sound's Now playing", line: /^slider "Seek"/, why: "the playing track's place, the room's own" },
   { surface: "Sound's Now playing", line: /^(slider "(Volume|Music|Background|Effects)"|switch "(Turn sound|Ping sound))/, why: "this device's volume controls, whose rows are This device's Sounds (S2a)" },

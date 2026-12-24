@@ -1,7 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { Button } from "../../../components/Button.tsx";
-import { Input } from "../../../components/Field.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
+import { Act, GoRow, Parts, Together, TypeAlone } from "../../../components/kinds/index.ts";
 import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Help } from "../../../components/Panel.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
@@ -77,10 +75,14 @@ export function rowPlay(music: MusicRun | null, row: { soundId: SoundId } | { pl
   return paused ? "resume" : "pause";
 }
 
-/** One button that stays one element as it turns from Play to Pause and back, so focus stays on it. */
+/** One button that stays one element as it turns from Play to Pause and back, so focus stays on it. Its name says which, as its icon does. */
 function RowPlayButton(props: { play: RowPlay; name: string; disabled?: boolean; search?: string | undefined; onPlay(): void; onPause(): void; onResume(): void }) {
-  if (props.play === "pause") return <IconButton icon="pause" label={pauseName(props.name)} data-search={props.search} onClick={props.onPause} />;
-  return <IconButton icon="play" label={playName(props.name)} data-search={props.search} disabled={props.play === "play" && props.disabled} onClick={props.play === "resume" ? props.onResume : props.onPlay} />;
+  const pause = props.play === "pause";
+  return (
+    <Act alone="bare" icon={pause ? "pause" : "play"} search={props.search} disabled={props.play === "play" && props.disabled} onClick={pause ? props.onPause : props.play === "resume" ? props.onResume : props.onPlay}>
+      {pause ? pauseName(props.name) : playName(props.name)}
+    </Act>
+  );
 }
 
 /** Search's match: by name, ignoring case and accents (4.4). */
@@ -247,115 +249,121 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
   };
 
   return (
-    <div ref={box} data-music-library="" style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
-      <div data-music-search="" style={SEARCH_ROW}>
-        <div style={{ flex: "1 1 180px", minWidth: 0 }}>
-          <Input type="search" aria-label={SEARCH_MUSIC} placeholder={SEARCH_MUSIC} enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%" }} />
+    <div ref={box} data-music-library="" style={{ minWidth: 0 }}>
+      <Parts>
+        <div data-music-search="" style={SEARCH_ROW}>
+          <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+            <TypeAlone type="search" aria-label={SEARCH_MUSIC} placeholder={SEARCH_MUSIC} enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <SortMenu sort={sort} onPick={setSort} />
         </div>
-        <SortMenu sort={sort} onPick={setSort} />
-      </div>
 
-      <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
-        <ListHead
-          detail={searching ? trackCount(shownLists.length, Object.keys(playlists).length, true) : String(Object.keys(playlists).length)}
-          action={
-            <Button size="sm" icon="plus" search="sound.library.new-playlist" {...{ [MAKER_OPENER]: MAKER_MARKS.new }} onClick={() => newPlaylist(MAKER_MARKS.new)}>
-              {NEW_PLAYLIST}
-            </Button>
-          }
-        >
-          {PLAYLISTS}
-        </ListHead>
-        {shownLists.length > 0 ? (
-          <RowList label={PLAYLISTS}>
-            {shownLists.map((p) => {
-              const inIt = playlistTracks(p, sounds);
-              return (
-                <div key={p.id} data-music-row="" style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Row
-                      {...(tiles ? { leading: <Tile name={p.name} size={TILE.row} icon="queue" /> } : null)}
-                      wrapTitle={!tiles}
-                      fullDetail={!tiles}
-                      title={p.name}
+        <Together>
+          <ListHead
+            detail={searching ? trackCount(shownLists.length, Object.keys(playlists).length, true) : String(Object.keys(playlists).length)}
+            action={
+              <Act search="sound.library.new-playlist" {...{ [MAKER_OPENER]: MAKER_MARKS.new }} onClick={() => newPlaylist(MAKER_MARKS.new)}>
+                {NEW_PLAYLIST}
+              </Act>
+            }
+          >
+            {PLAYLISTS}
+          </ListHead>
+          {shownLists.length > 0 ? (
+            <Together dense label={PLAYLISTS}>
+              {shownLists.map((p) => {
+                const inIt = playlistTracks(p, sounds);
+                return (
+                  <div key={p.id} data-music-row="">
+                    <GoRow
+                      index
+                      leading={tiles ? <Tile name={p.name} size={TILE.row} icon="queue" /> : undefined}
                       detail={playlistDetail(inIt.length, totalMs(inIt))}
-                      chosen={music?.playlistId === p.id}
-                      opener={`playlist-${p.id}`}
+                      here={music?.playlistId === p.id}
+                      opener={MAKER_MARKS.playlist(p.id)}
                       search={routedPlaylist === p.id ? "sound.playlist" : undefined}
-                      data={{ [MAKER_OPENER]: MAKER_MARKS.playlist(p.id) }}
                       onClick={() => editPlaylist(p, MAKER_MARKS.playlist(p.id))}
+                      beside={[
+                        <RowPlayButton
+                          key="play"
+                          play={rowPlay(music, { playlistId: p.id }, t)}
+                          name={p.name}
+                          disabled={inIt.length === 0}
+                          search={routedPlaylist === p.id ? "sound.playlist.play" : undefined}
+                          onPlay={() => playPlaylist(actions, p, sounds)}
+                          onPause={pause}
+                          onResume={resume}
+                        />,
+                        <MoreMenu
+                          key="more"
+                          name={p.name}
+                          items={playlistItems(p)}
+                          anchorRef={(el) => el?.setAttribute(MAKER_OPENER, MAKER_MARKS.playlistMore(p.id))}
+                          onPick={(id) => {
+                            const ids = inIt.map((s) => s.id);
+                            if (id === "edit") editPlaylist(p, MAKER_MARKS.playlistMore(p.id));
+                            else if (lists && id === "next") queue(lists, { t: "next", soundIds: ids });
+                            else if (lists && id === "queue") queue(lists, { t: "add", soundIds: ids });
+                          }}
+                        />,
+                      ]}
+                    >
+                      {p.name}
+                    </GoRow>
+                  </div>
+                );
+              })}
+            </Together>
+          ) : (
+            <Help>{searching ? noPlaylistMatches(query.trim()) : NO_PLAYLISTS}</Help>
+          )}
+        </Together>
+
+        <Together>
+          <ListHead detail={trackCount(tracks.length, all.length, searching)}>{TRACKS}</ListHead>
+          {tracks.length > 0 ? (
+            <RowList label={TRACKS}>
+              {tracks.map((s) => {
+                const name = nameOf(s);
+                const current = lists?.playing === s.id;
+                return (
+                  <div key={s.id} data-music-row="" aria-current={current ? true : undefined} style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Row {...(tiles ? { leading: <Tile name={name} size={TILE.row} /> } : null)} wrapTitle={!tiles} fullDetail={!tiles} title={name} detail={lengthText(s.ms)} chosen={current} />
+                    </div>
+                    <RowPlayButton play={rowPlay(music, { soundId: s.id }, t)} name={name} search={routedTrack === s.id ? "sound.track" : undefined} onPlay={() => playTrack(actions, s)} onPause={pause} onResume={resume} />
+                    <TrackMore
+                      sound={s}
+                      items={trackItems(s)}
+                      playlists={playlists}
+                      onPick={(id) => {
+                        if (id === "page") props.onOpenTrack(s.id);
+                        else if (lists && id === "next") queue(lists, { t: "next", soundIds: [s.id] });
+                        else if (lists && id === "queue") queue(lists, { t: "add", soundIds: [s.id] });
+                      }}
+                      onAddTo={(playlistId) => {
+                        if (playlistId === null) {
+                          newPlaylist(MAKER_MARKS.trackMore(s.id), s.id);
+                          return;
+                        }
+                        const target = playlists[playlistId];
+                        if (!target) return;
+                        send(actions, { t: "playlist.add", id: playlistId, soundId: s.id }, (answer) => {
+                          if (answer === "taken") ui.notify(addedTo(name, target.name), "info");
+                        });
+                      }}
                     />
                   </div>
-                  <RowPlayButton
-                    play={rowPlay(music, { playlistId: p.id }, t)}
-                    name={p.name}
-                    disabled={inIt.length === 0}
-                    search={routedPlaylist === p.id ? "sound.playlist.play" : undefined}
-                    onPlay={() => playPlaylist(actions, p, sounds)} onPause={pause} onResume={resume} />
-                  <MoreMenu
-                    name={p.name}
-                    items={playlistItems(p)}
-                    anchorRef={(el) => el?.setAttribute(MAKER_OPENER, MAKER_MARKS.playlistMore(p.id))}
-                    onPick={(id) => {
-                      const ids = inIt.map((s) => s.id);
-                      if (id === "edit") editPlaylist(p, MAKER_MARKS.playlistMore(p.id));
-                      else if (lists && id === "next") queue(lists, { t: "next", soundIds: ids });
-                      else if (lists && id === "queue") queue(lists, { t: "add", soundIds: ids });
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </RowList>
-        ) : (
-          <Help>{searching ? noPlaylistMatches(query.trim()) : NO_PLAYLISTS}</Help>
-        )}
-      </div>
-
-      <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
-        <ListHead detail={trackCount(tracks.length, all.length, searching)}>{TRACKS}</ListHead>
-        {tracks.length > 0 ? (
-          <RowList label={TRACKS}>
-            {tracks.map((s) => {
-              const name = nameOf(s);
-              const current = lists?.playing === s.id;
-              return (
-                <div key={s.id} data-music-row="" aria-current={current ? true : undefined} style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Row {...(tiles ? { leading: <Tile name={name} size={TILE.row} /> } : null)} wrapTitle={!tiles} fullDetail={!tiles} title={name} detail={lengthText(s.ms)} chosen={current} />
-                  </div>
-                  <RowPlayButton play={rowPlay(music, { soundId: s.id }, t)} name={name} search={routedTrack === s.id ? "sound.track" : undefined} onPlay={() => playTrack(actions, s)} onPause={pause} onResume={resume} />
-                  <TrackMore
-                    sound={s}
-                    items={trackItems(s)}
-                    playlists={playlists}
-                    onPick={(id) => {
-                      if (id === "page") props.onOpenTrack(s.id);
-                      else if (lists && id === "next") queue(lists, { t: "next", soundIds: [s.id] });
-                      else if (lists && id === "queue") queue(lists, { t: "add", soundIds: [s.id] });
-                    }}
-                    onAddTo={(playlistId) => {
-                      if (playlistId === null) {
-                        newPlaylist(MAKER_MARKS.trackMore(s.id), s.id);
-                        return;
-                      }
-                      const target = playlists[playlistId];
-                      if (!target) return;
-                      send(actions, { t: "playlist.add", id: playlistId, soundId: s.id }, (answer) => {
-                        if (answer === "taken") ui.notify(addedTo(name, target.name), "info");
-                      });
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </RowList>
-        ) : (
-          <Help>{searching ? noTrackMatches(query.trim()) : NO_MUSIC}</Help>
-        )}
-        <AddSounds use="music" onStorageChanged={() => setStorage((n) => n + 1)} />
-      </div>
-      <StorageLine roomId={roomId} version={`${storage} ${Object.keys(sounds).length}`} />
+                );
+              })}
+            </RowList>
+          ) : (
+            <Help>{searching ? noTrackMatches(query.trim()) : NO_MUSIC}</Help>
+          )}
+          <AddSounds use="music" onStorageChanged={() => setStorage((n) => n + 1)} />
+        </Together>
+        <StorageLine roomId={roomId} version={`${storage} ${Object.keys(sounds).length}`} />
+      </Parts>
     </div>
   );
 }

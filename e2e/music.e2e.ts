@@ -9,6 +9,8 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { seekBoundMs, type MusicRun } from "#shared/sound.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { soundView, viewShows } from "./soundRoom.ts";
+import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
@@ -155,13 +157,8 @@ async function soundPanel(page: Page = dm): Promise<Locator> {
   return sheet;
 }
 
-/** Sound's view row, a radio group named Sound (docs/design/design-v1-sound-layout.md 4.1), and its option by name. */
-function view(panel: Locator, name: "Now playing" | "Library"): Locator {
-  return panel.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name, exact: true });
-}
-
 async function showView(panel: Locator, name: "Now playing" | "Library"): Promise<void> {
-  if (!(await view(panel, name).isChecked())) await view(panel, name).click();
+  if (!(await viewShows(soundView(panel, name)))) await soundView(panel, name).click();
   if (name === "Library") await panel.getByRole("searchbox", { name: "Search music" }).waitFor();
   else await panel.locator("[data-sound-player]").waitFor();
 }
@@ -182,7 +179,7 @@ async function libraryView(page: Page = dm): Promise<Locator> {
 
 /** Up next opened as the DM's tap does where it is folded (4.3), which this device then keeps. */
 async function openUpNext(panel: Locator): Promise<void> {
-  const fold = panel.getByRole("button", { name: "Up next", exact: true });
+  const fold = panel.getByRole("button", { name: /^Up next/ });
   if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   await panel.locator("[data-music-upnext]").waitFor();
 }
@@ -244,7 +241,7 @@ function focused(page: Page = dm): Promise<{ tag: string; label: string | null; 
   return page.evaluate(() => {
     type El = { tagName: string; getAttribute(n: string): string | null };
     const el = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
-    return { tag: el?.tagName ?? "", label: el?.getAttribute("aria-label") ?? null, opener: el?.getAttribute("data-maker-opener") ?? null };
+    return { tag: el?.tagName ?? "", label: el?.getAttribute("aria-label") ?? null, opener: el?.getAttribute("data-maker-opener") ?? el?.getAttribute("data-opener") ?? null };
   });
 }
 
@@ -320,21 +317,21 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await dm.evaluate(() => localStorage.removeItem("rvtt.soundFolds"));
     await reload(dm);
     let panel = await soundPanel();
-    assert.equal(await view(panel, "Now playing").isChecked(), true, "Sound opens on Now playing");
+    assert.equal(await viewShows(soundView(panel, "Now playing")), true, "Sound opens on Now playing");
     const player = panel.locator("[data-sound-player]");
     await player.locator("[data-music-track]").filter({ hasText: nameOf(run.tavern[2]!) }).waitFor();
     await player.locator("[data-music-run]").filter({ hasText: /^Tavern night · 3 of 12$/ }).waitFor();
     // The player J kept, whole in the panel, with Stop all sound on its own row (docs/design/design-v1-sound-layout.md 4.2).
     for (const name of ["Shuffle", "Previous", "Pause", "Skip to the next track", "Repeat all", "Stop the music", "Stop all sound"]) await player.getByRole("button", { name, exact: true }).waitFor();
     await player.locator("[data-music-stop-all]").getByRole("button", { name: "Stop all sound", exact: true }).waitFor();
-    const fold = panel.getByRole("button", { name: "Up next", exact: true });
+    const fold = panel.getByRole("button", { name: /^Up next/ });
     assert.equal(await fold.getAttribute("aria-expanded"), "false", "Up next folded with nothing stored");
-    await panel.locator("[data-music-upnext-summary]").filter({ hasText: `Next: ${nameOf(run.tavern[3]!)}` }).waitFor();
+    await fold.filter({ hasText: `Next: ${nameOf(run.tavern[3]!)}` }).waitFor();
     await shots.take(dm, "mu-1-panel-desk");
 
     await openUpNext(panel);
     assert.deepEqual(await upNextNames(panel), run.tavern.slice(3).map(nameOf), "Up next: the rest of this pass");
-    await panel.locator("[data-music-upnext-summary]").filter({ hasText: /^9 tracks · \d+ min$/ }).waitFor();
+    await panel.getByText(/^9 tracks · \d+ min$/).waitFor();
     await panel.getByText("Then Tavern night plays again from the top:", { exact: true }).waitFor();
     await panel.getByRole("button", { name: `Move ${nameOf(run.tavern[3]!)}, 1 of 11`, exact: true }).waitFor();
     await panel.getByRole("button", { name: `Move ${nameOf(run.tavern[0]!)}, 10 of 11`, exact: true }).waitFor();
@@ -357,7 +354,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
       await phone.getByRole("button", { name: /Dana the DM/ }).click();
       await phone.getByRole("status", { name: "Connected" }).first().waitFor();
       let sheet = await soundPanel(phone);
-      assert.equal(await view(sheet, "Now playing").isChecked(), true);
+      assert.equal(await viewShows(soundView(sheet, "Now playing")), true);
       await sheet.locator("[data-sound-player]").getByRole("button", { name: "Pause", exact: true }).waitFor();
       await shots.take(phone, "mu-1-phone-now");
       await showView(sheet, "Library");
@@ -374,7 +371,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
       await idle.getByRole("button", { name: "Library", exact: true }).click();
       const search = sheet.getByRole("searchbox", { name: "Search music" });
       await waitFor("focus on Library's search", () => search.evaluate((el) => (el === el.ownerDocument.activeElement ? true : null)), 5_000);
-      assert.equal(await view(sheet, "Library").isChecked(), true);
+      assert.equal(await viewShows(soundView(sheet, "Library")), true);
     } finally {
       await phoneContext.close();
       await playTavern();
@@ -739,7 +736,11 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await search.fill("harbor");
     const harbor = run.names.filter((n) => n.startsWith("Harbor"));
     assert.equal(harbor.length, 10);
-    for (const n of harbor) await win.getByRole("button", { name: `Add ${n}`, exact: true }).click();
+    for (const n of harbor) {
+      await win.getByRole("button", { name: `Add ${n}`, exact: true }).click();
+      // An added track leaves the list, whose next row takes no tap for a moment.
+      await dm.waitForTimeout(PAST);
+    }
     const order = win.getByRole("list", { name: "Tracks in order" });
     const shown = () => order.locator("[data-music-row-name]").allTextContents();
     assert.deepEqual(await shown(), harbor, "added in the order picked");
@@ -769,6 +770,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     const stepped = [...harbor.slice(0, 4), ...harbor.slice(5, 9), harbor[4]!, harbor[9]!];
     await win.getByRole("status").filter({ hasText: `${harbor[4]} is now 9 of 10.` }).waitFor();
     await order.getByRole("button", { name: `Remove ${harbor[9]}`, exact: true }).click();
+    await order.getByRole("button", { name: new RegExp(`Remove ${harbor[9]}`) }).click();
     const left = stepped.slice(0, 9);
     assert.deepEqual(await shown(), left);
 
@@ -817,10 +819,10 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     const updates = sentOps(saving, "playlist.update");
     assert.deepEqual(updates, [{ t: "playlist.update", id, name: "Harbor at night" }], "Save sends the changed name alone");
 
-    // Leaving with changes asks first, by Cancel, the close button, Escape and the browser's Back (Android's), and the same press again discards (D-261106-020).
+    // Leaving with changes asks first, by Cancel, the close button, Escape and the browser's Back (Android's), and the last three pressed again discard (D-261106-020). Cancel's place then holds Discard.
     for (const leave of ["cancel", "close", "escape", "back"] as const) {
       win = await editPlaylist(panel, "Harbor at night");
-      await win.getByRole("button", { name: "Shuffle", exact: true }).click();
+      await win.getByRole("switch", { name: "Shuffle", exact: true }).click();
       const press = async () => {
         if (leave === "cancel") await win.locator("footer").getByRole("button", { name: "Cancel", exact: true }).click();
         else if (leave === "close") await win.getByRole("button", { name: /^Close/ }).last().click();
@@ -833,16 +835,19 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
       await dm.waitForTimeout(300);
       assert.equal(await win.count(), 1, `${leave}: the maker stays`);
       if (leave === "close") await shots.take(dm, "mu-5-maker-discard");
-      await press();
+      await dm.waitForTimeout(PAST);
+      if (leave === "cancel") await win.locator("footer").getByRole("button", { name: "Discard", exact: true }).click();
+      else await press();
       await win.waitFor({ state: "detached" });
       assert.equal(sentOps(sent, "playlist.update").length, 0, `${leave}: nothing saved`);
       await waitFor(`${leave}: focus back on the playlist's row`, async () => ((await focused()).opener === `playlist-${id}` ? true : null), 3_000);
     }
 
-    // Delete playlist, on a second tap, from the maker, which closes.
+    // Delete playlist, at the maker's end, asks in place, and then the maker closes.
     win = await editPlaylist(panel, "Harbor at night");
-    await win.getByRole("button", { name: "Delete playlist", exact: true }).click();
-    await win.getByRole("button", { name: await pointerText(win, "Tap again to delete"), exact: true }).click();
+    await win.getByRole("button", { name: "Delete playlist…", exact: true }).click();
+    await dm.waitForTimeout(PAST);
+    await win.getByRole("group", { name: "Delete Harbor at night?" }).getByRole("button", { name: "Delete playlist", exact: true }).click();
     await win.waitFor({ state: "detached" });
     await waitFor("Harbor at night deleted", () => (dmSocket.state?.playlists?.[id] ? null : true));
     delete run.playlists["Harbor nights"];
@@ -1043,7 +1048,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
       await win.waitFor();
       assert.equal(await win.getByRole("textbox", { name: "Name" }).inputValue(), "Across the line", `the draft at ${size.width} px`);
       if (size.width < 900) {
-        await win.getByRole("radio", { name: "Tracks (1)" }).waitFor();
+        await win.getByRole("tab", { name: "Tracks (1)" }).waitFor();
         await shots.take(dm, "mu-8-maker-860");
       } else assert.equal(await win.getByRole("list", { name: "Tracks in order" }).locator("[data-music-row-name]").allTextContents().then((n) => n.join()), "Crypt at dusk");
     }
@@ -1074,8 +1079,8 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
             await openUpNext(panel);
             await panel.getByRole("list", { name: "Played" }).waitFor();
             lines.push(...(await outOfLine(panel.locator("[data-sound-player]"), `the player ${where}`)));
-            // Up next's label row with its summary, then its lists.
-            lines.push(...(await outOfLine(panel.locator("[data-music-upnext-summary]").locator("xpath=ancestor::*[@data-section-label][1]"), `Up next's label ${where}`)));
+            // Up next's line, then its lists.
+            lines.push(...(await outOfLine(panel.getByRole("button", { name: /^Up next/ }), `Up next's line ${where}`)));
             lines.push(...(await outOfLine(panel.locator("[data-music-upnext]"), `Up next ${where}`)));
             if (scale === 1 && (size.width === DESK.width || size.width === 390)) await shots.take(dm, `mu-9-now-${size.width}-${scheme}`);
 
@@ -1109,7 +1114,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
             // The maker on Tavern night, and its Add tracks tab where it has one.
             const win = await editPlaylist(panel, "Tavern night");
             lines.push(...(await outOfLine(win, `the maker ${where}`)));
-            const add = win.getByRole("radio", { name: "Add tracks", exact: true });
+            const add = win.getByRole("tab", { name: "Add tracks", exact: true });
             if ((await add.count()) > 0) {
               await add.click();
               await win.getByRole("searchbox", { name: "Search music" }).waitFor();

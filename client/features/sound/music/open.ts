@@ -181,7 +181,8 @@ export function makerOpener(opener: string | null): { readonly current: HTMLElem
   return {
     get current(): HTMLElement | null {
       if (opener === null || typeof document === "undefined") return null;
-      return [...document.querySelectorAll<HTMLElement>(`[${MAKER_OPENER}]`)].find((el) => el.getAttribute(MAKER_OPENER) === opener) ?? null;
+      // A list's row is found by its opener id, as a panel's pages find theirs.
+      return [...document.querySelectorAll<HTMLElement>(`[${MAKER_OPENER}], [data-opener]`)].find((el) => el.getAttribute(MAKER_OPENER) === opener || el.getAttribute("data-opener") === opener) ?? null;
     },
   };
 }

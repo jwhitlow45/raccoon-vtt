@@ -1,15 +1,15 @@
 import { useEffect } from "react";
-import { Button } from "../../../components/Button.tsx";
+import { Act } from "../../../components/kinds/index.ts";
 import { Help, Section } from "../../../components/Panel.tsx";
-import { Row, RowList } from "../../../components/Row.tsx";
+import { useSwapGuard } from "../../../components/swapGuard.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import type { BuiltinSound, Sound } from "#shared/sound.ts";
 import { AddSounds } from "../upload/AddSounds.tsx";
-import { Actions, Subhead, useHearers, useTicking, useWakeAt } from "./controls.tsx";
+import { EDIT_FACES, SoundRows, Subhead, useHearers, useTicking, useWakeAt } from "./controls.tsx";
 import { send } from "./ops.ts";
 import { effectsSounding, nameOf, serverNow, soundsByUse, soundsOf } from "./state.ts";
-import { BUILT_IN, BUILTINS, fireName, type Hearers, lengthText, NO_EFFECTS } from "./words.ts";
+import { BUILT_IN, BUILTINS, fireName, type Hearers, NO_EFFECTS } from "./words.ts";
 
 /** The board's grid (4.1 item 4, 4.7): two columns on a 390 px phone, one at 320 px and 130%. */
 const BOARD = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", gap: theme.space(2) } as const;
@@ -17,23 +17,16 @@ const BOARD = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(
 function EffectButton(props: { name: string; pressed: boolean; hearers: Hearers; onFire(): void; opener?: string }) {
   return (
     <div role="listitem" style={{ display: "grid", minWidth: 0 }}>
-      <Button
-        size="sm"
-        pressed={props.pressed}
-        aria-label={fireName(props.name, props.hearers)}
-        data-opener={props.opener}
-        onClick={props.onFire}
-        style={{ width: "100%", minWidth: 0, height: "auto", minHeight: theme.touch, whiteSpace: "normal" }}
-      >
-        <span style={{ overflowWrap: "anywhere", textAlign: "center" }}>{props.name}</span>
-      </Button>
+      <Act icon={props.pressed ? "volume" : undefined} faces={[{ words: props.name }, { icon: "volume", words: props.name }]} aria-label={fireName(props.name, props.hearers)} data-opener={props.opener} data-sounding={props.pressed ? "" : undefined} onClick={props.onFire}>
+        {props.name}
+      </Act>
     </div>
   );
 }
 
 /**
  * The board, pure: Built in, then the room's effects, each a tap that plays
- * it for everyone, pressed for its length. In Edit the room's effects are a
+ * it for everyone, with a speaker before its name for its length. In Edit the room's effects are a
  * list whose rows open each effect's page. `builtInOnly` while the server
  * offers no sound files.
  */
@@ -63,11 +56,7 @@ export function Board(props: {
           {props.effects.length === 0 ? (
             <Help>{NO_EFFECTS}</Help>
           ) : props.editing ? (
-            <RowList label="The room's effects">
-              {props.effects.map((s) => (
-                <Row key={s.id} title={nameOf(s)} detail={lengthText(s.ms)} opener={`sound-${s.id}`} onClick={() => props.onEdit(s)} />
-              ))}
-            </RowList>
+            <SoundRows label="The room's effects" sounds={props.effects} onOpen={props.onEdit} />
           ) : (
             <div role="list" aria-label="The room's effects" style={BOARD}>
               {props.effects.map((s) => (
@@ -99,34 +88,36 @@ export function EffectsBoard(props: { serverOn: boolean; editing: boolean; onEdi
   useEffect(() => {
     if (editing && !canEdit) onEditing(false);
   }, [editing, canEdit, onEditing]);
+  // The room's effects turn into rows under a finger that taps twice, and back.
+  const guard = useSwapGuard(String(editing));
   return (
-    <Section
-      label="Effects"
-      search="sound.effects"
-      action={
-        canEdit ? (
-          // One button whose words change, so focus stays on it through Edit and Done (10).
-          <Button size="sm" onClick={() => props.onEditing(!editing)}>
-            {editing ? "Done" : "Edit"}
-          </Button>
-        ) : undefined
-      }
-    >
-      <Board
-        effects={effects}
-        sounding={keys}
-        editing={editing && canEdit}
-        builtInOnly={!props.serverOn}
-        hearers={hearers}
-        onFireBuiltin={(builtin) => send(actions, { t: "effect.fire", id: actions.newId(), builtin })}
-        onFire={(s) => send(actions, { t: "effect.fire", id: actions.newId(), soundId: s.id })}
-        onEdit={(s) => props.onOpenSound(s.id)}
-      />
-      {props.serverOn ? (
-        <Actions>
+    <div {...guard}>
+      <Section
+        label="Effects"
+        search="sound.effects"
+        action={
+          canEdit ? (
+            // One button whose words change, so focus stays on it through Edit and Done (10).
+            <Act faces={EDIT_FACES} onClick={() => props.onEditing(!editing)}>
+              {editing ? "Done" : "Edit"}
+            </Act>
+          ) : undefined
+        }
+      >
+        <Board
+          effects={effects}
+          sounding={keys}
+          editing={editing && canEdit}
+          builtInOnly={!props.serverOn}
+          hearers={hearers}
+          onFireBuiltin={(builtin) => send(actions, { t: "effect.fire", id: actions.newId(), builtin })}
+          onFire={(s) => send(actions, { t: "effect.fire", id: actions.newId(), soundId: s.id })}
+          onEdit={(s) => props.onOpenSound(s.id)}
+        />
+        {props.serverOn ? (
           <AddSounds use="effect" onStorageChanged={props.onStorageChanged} />
-        </Actions>
-      ) : null}
-    </Section>
+        ) : null}
+      </Section>
+    </div>
   );
 }

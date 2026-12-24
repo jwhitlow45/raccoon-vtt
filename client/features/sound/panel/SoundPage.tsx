@@ -1,8 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import { Button } from "../../../components/Button.tsx";
-import { Field } from "../../../components/Field.tsx";
-import { Help, Note, Section } from "../../../components/Panel.tsx";
-import { Segmented } from "../../../components/Segmented.tsx";
+import { DeletePart } from "../../../components/DeletePart.tsx";
+import { Act, ChooseOne, Line, Parts, Together, Type } from "../../../components/kinds/index.ts";
+import { Help, Note } from "../../../components/Panel.tsx";
 import { SettingRow } from "../../../components/SettingRow.tsx";
 import { api, assetUrl } from "../../../lib/api.ts";
 import { isComposing } from "../../../lib/composing.ts";
@@ -12,11 +11,11 @@ import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { useLengthRefusal } from "#shared/reducer/sound.ts";
 import { SOUND_USES, type Sound, type SoundUse } from "#shared/sound.ts";
-import { Actions } from "./controls.tsx";
+import { useTicking } from "./controls.tsx";
 import { listenHere, stopListening, useListening } from "./engine.ts";
 import { send } from "./ops.ts";
 import { deleteRefusal, nameOf, playlistsOf, serverNow, soundsOf, useLeaves, useRefusal } from "./state.ts";
-import { deleteSoundAsk, lengthText, LISTEN_HELP, USE_NAMES, useLeavesLine } from "./words.ts";
+import { DELETE_SOUND_LOST, lengthText, LISTEN_HELP, USE_NAMES, useLeavesLine } from "./words.ts";
 import { cutText } from "#shared/storable.ts";
 
 /** Why each use is off for this length, in the words of 4.1, or null when it fits. */
@@ -25,6 +24,14 @@ export function useReasons(ms: number): Record<SoundUse, string | null> {
   for (const use of SOUND_USES) out[use] = useLengthRefusal(use, ms);
   return out;
 }
+
+const LISTEN = { icon: "play" } as const;
+const LISTEN_STOP = { icon: "stop" } as const;
+/** Listen here turns into Stop where it stands, so it is as wide for both. */
+const LISTEN_FACES = [
+  { ...LISTEN, words: "Listen here" },
+  { ...LISTEN_STOP, words: "Stop" },
+];
 
 /** The sound's name, saved on Enter or leaving the field (4.1). */
 function NameField(props: { name: string; onSave(name: string): void }) {
@@ -36,8 +43,9 @@ function NameField(props: { name: string; onSave(name: string): void }) {
     if (name !== "" && name !== props.name) props.onSave(cutText(name, MAX_NAME));
   };
   return (
-    <Field
+    <Type
       label="Name"
+      {...{ [SAVED_VALUE_ATTR]: props.name }}
       value={value}
       {...{ [SAVED_VALUE_ATTR]: props.name }}
       maxLength={MAX_NAME}
@@ -60,8 +68,8 @@ function NameField(props: { name: string; onSave(name: string): void }) {
  * or a music track from Library, its back "Back to Sound"
  * (docs/design/design-v1-sound-layout.md 4.5): Name, Used as with each use its length rules out
  * disabled and why, its length, Listen here on this device alone, and
- * Delete on a second tap. A sound that plays now refuses a change of use
- * and a delete, in words, before anything is sent. A track only queued
+ * Delete, which asks. A sound that plays now refuses a change of use, in
+ * words, before anything is sent, and its Delete is off and says why. A track only queued
  * deletes and leaves the queue, while a change of its use is refused
  * (docs/design/design-v1-music-player.md 6.4). A sounding effect deletes at
  * once and stops.
@@ -76,8 +84,10 @@ export function SoundPage(props: { sound: Sound; onDeleted(): void }) {
   const scenes = useRoomView((s) => s.view?.scenes ?? {});
   const roomId = useRoomView((s) => s.roomId);
   const listening = useListening();
+  // A sound that plays now cannot go. Which track plays turns with the clock, and no frame from the server says so.
+  const now = useTicking(() => serverNow({ serverOffset }), playing?.music?.now !== undefined && playing.music.paused === undefined);
+  const refusal = deleteRefusal(playing, sounds, sound.id, now);
   const [said, setSaid] = useState<{ text: string; tone: "help" | "note" } | null>(null);
-  const [armed, setArmed] = useState(false);
   const reasonsId = useId();
   const name = nameOf(sound);
   const reasons = useReasons(sound.ms);
@@ -101,17 +111,6 @@ export function SoundPage(props: { sound: Sound; onDeleted(): void }) {
   };
 
   const remove = () => {
-    const refusal = deleteRefusal(playing, sounds, sound.id, serverNow({ serverOffset }));
-    if (refusal) {
-      setArmed(false);
-      setSaid({ text: refusal, tone: "note" });
-      return;
-    }
-    if (!armed) {
-      setArmed(true);
-      return;
-    }
-    setArmed(false);
     // The file goes once the op is taken. Another sound may share it, which the route answers with asset_in_use, and the day's cleanup takes it when nothing names it (7.3).
     const assetId = sound.assetId;
     send(actions, { t: "sound.delete", id: sound.id }, (answer) => {
@@ -121,51 +120,51 @@ export function SoundPage(props: { sound: Sound; onDeleted(): void }) {
   };
 
   return (
-    <div style={{ display: "grid", gap: theme.space(4), minWidth: 0 }}>
+    <Parts>
       <NameField key={sound.id} name={name} onSave={(next) => send(actions, { t: "sound.update", id: sound.id, name: next })} />
-      <SettingRow name="Used as" wide>
-        {(ids) => (
-          <Segmented<SoundUse>
-            labelledBy={ids.nameId}
-            describedBy={lines.length > 0 ? reasonsId : undefined}
-            value={sound.use}
-            options={SOUND_USES.map((u) => ({ value: u, label: USE_NAMES[u], disabled: reasons[u] !== null && u !== sound.use }))}
-            onChange={changeUse}
-          />
-        )}
-      </SettingRow>
-      {lines.length > 0 ? <Help id={reasonsId}>{lines.join(" ")}</Help> : null}
-      {said ? (
-        <div role="status" aria-live="polite">
-          {said.tone === "note" ? <Note>{said.text}</Note> : <Help>{said.text}</Help>}
-        </div>
-      ) : null}
-      <p data-sound-length="" style={{ margin: 0, fontSize: theme.font.body14, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
-        Length {lengthText(sound.ms)}
-      </p>
-      <Actions>
-        <Button
-          size="sm"
-          icon={mine && !listening.busy ? "stop" : "play"}
-          busy={mine && listening.busy}
-          onClick={() => {
-            if (mine) stopListening();
-            else listenHere({ soundId: sound.id, url: assetUrl(sound.assetId, "full"), ...(sound.level !== undefined ? { level: sound.level } : null) });
-          }}
-        >
-          {mine ? (listening.busy ? "Starting…" : "Stop") : "Listen here"}
-        </Button>
-      </Actions>
-      <Help>{LISTEN_HELP}</Help>
-      <Section label="Delete" tone="danger">
-        <Actions>
-          <Button size="sm" variant="danger" armed={armed} onBlur={() => setArmed(false)} onClick={remove}>
-            {armed ? `Delete ${name}` : "Delete"}
-          </Button>
-        </Actions>
-        {/* Under the button, which stays under the finger for the tap that answers. */}
-        {armed ? <Note>{deleteSoundAsk(name)}</Note> : null}
-      </Section>
-    </div>
+      <Together>
+        <SettingRow name="Used as" wide>
+          {(ids) => (
+            <ChooseOne<SoundUse>
+              labelledBy={ids.nameId}
+              describedBy={lines.length > 0 ? reasonsId : undefined}
+              fill
+              value={sound.use}
+              choices={SOUND_USES.map((u) => ({ value: u, label: USE_NAMES[u], disabled: reasons[u] !== null && u !== sound.use }))}
+              onChange={changeUse}
+            />
+          )}
+        </SettingRow>
+        {lines.length > 0 ? <Help id={reasonsId}>{lines.join(" ")}</Help> : null}
+        {said ? (
+          <div role="status" aria-live="polite">
+            {said.tone === "note" ? <Note>{said.text}</Note> : <Help>{said.text}</Help>}
+          </div>
+        ) : null}
+      </Together>
+      <Together>
+        <p data-sound-length="" style={{ margin: 0, fontSize: theme.font.body14, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
+          Length {lengthText(sound.ms)}
+        </p>
+        <Line>
+          <Act
+            {...(mine && !listening.busy ? LISTEN_STOP : LISTEN)}
+            faces={LISTEN_FACES}
+            busy={mine && listening.busy}
+            busyWords="Starting"
+            onClick={() => {
+              if (mine) stopListening();
+              else listenHere({ soundId: sound.id, url: assetUrl(sound.assetId, "full"), ...(sound.level !== undefined ? { level: sound.level } : null) });
+            }}
+          >
+            {mine && !listening.busy ? "Stop" : "Listen here"}
+          </Act>
+        </Line>
+        <Help>{LISTEN_HELP}</Help>
+      </Together>
+      <DeletePart lost={DELETE_SOUND_LOST} why={refusal} ask={`Delete ${name}?`} deed="Delete sound" onRemove={remove}>
+        Delete sound
+      </DeletePart>
+    </Parts>
   );
 }

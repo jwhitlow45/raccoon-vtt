@@ -26,7 +26,7 @@ const { LoopToggles } = await import("./LoopsSection.tsx");
 const { Board } = await import("./EffectsBoard.tsx");
 const { PlayerNow, PlayerSound } = await import("./PlayerSound.tsx");
 const { useReasons } = await import("./SoundPage.tsx");
-const { askStep, endViewIfClosed, ServerLine, soundOpen, upNextSummary, default: SoundPanel } = await import("./SoundPanel.tsx");
+const { askStep, endViewIfClosed, ServerLine, soundOpen, upNextCount, default: SoundPanel } = await import("./SoundPanel.tsx");
 const { soundViewSlot, soundAskSlot, openSoundNow } = await import("../music/open.ts");
 const { panelScrollSlot } = await import("../../panels.ts");
 const { queueLists, comingNext } = await import("../music/dragOrder.ts");
@@ -38,6 +38,8 @@ const { tileBackground } = await import("../music/tile.ts");
 const words = await import("./words.ts");
 
 const noop = () => {};
+/** The opening tag of the button with these words. */
+const buttonOf = (html: string, name: string) => [...html.matchAll(/(<button[^>]*>)(.*?)<\/button>/gs)].find((m) => m[2]!.includes(`>${name}<`))?.[1] ?? assert.fail(`no button ${name}`);
 const sound = (id: string, use: Sound["use"], ms: number, name?: string): Sound => ({ id, rev: 1, ...(name ? { name } : null), assetId: `a-${id}`, ms, use });
 
 describe("the Next line's words, Up next's folded summary", () => {
@@ -56,19 +58,27 @@ describe("Use what's playing in Table sound (docs/design/design-v1-sound-layout.
   test("the scene's line is plain help over Use what's playing, which it describes, and no row opens Scenes", () => {
     const html = use({ sound: { names: ["Tavern night"] } });
     assert.match(html, /<p id="line"[^>]*>Forest road&#x27;s sound: Tavern night\.<\/p>/);
-    assert.match(html, /<button[^>]*aria-describedby="line"[^>]*>Use what&#x27;s playing</);
+    assert.match(buttonOf(html, "Use what&#x27;s playing"), /aria-describedby="line"/);
     assert.equal([...html.matchAll(/<button/g)].length, 1, "one button, the action");
     for (const gone of ["Scene sound", "in Scenes", "Play it", "Use silence", "Clear", "It plays when you move"]) assert.doesNotMatch(html, new RegExp(gone), `${gone} lives in Scenes`);
   });
 
   test("nothing playing: Use what's playing is off, described by the line and why", () => {
     const html = use({ canUsePlaying: false });
-    assert.match(html, /<button[^>]*disabled=""[^>]*aria-describedby="line line-first"|<button[^>]*aria-describedby="line line-first"[^>]*disabled=""/);
-    assert.match(html, /id="line-first"[^>]*>Play something first\./);
+    offAndWhy(html, "line ");
     assert.match(html, /Forest road has no sound of its own\./);
     assert.match(use({ sound: { names: [] } }), /Forest road is silent\./);
   });
 });
+
+/** "Use what's playing" is off for a reason a screen reader hears and eyes read, and keeps the focus. */
+function offAndWhy(html: string, first: string): void {
+  const tag = buttonOf(html, "Use what&#x27;s playing");
+  assert.match(tag, /aria-disabled="true"/);
+  const why = new RegExp(`aria-describedby="${first}([^" ]+)"`).exec(tag)?.[1];
+  assert.match(html, new RegExp(`id="${why}"[^>]*>Play something first\\.<`));
+  assert.match(html, /<p[^>]*>Play something first\.<\/p>/, "in view too");
+}
 
 /** A DM's room around `child`: the view, the scene on screen, and what it sends. */
 function inRoom(child: ReturnType<typeof createElement>, view: RoomState, sceneId: string | null = "s1", role: "dm" | "player" = "dm") {
@@ -143,15 +153,15 @@ describe("Table sound (docs/design/design-v1-sound-layout.md 4.2 and 7)", () => 
     const html = draw();
     const at = html.indexOf(">Only DM devices play<");
     assert.ok(at > html.indexOf("Players see what is playing"), "after the names switch");
-    const row = /<button type="button" role="switch" aria-checked="(true|false)" aria-labelledby="[^"]+" aria-describedby="([^"]+)" data-search="sound\.table\.dmonly"/.exec(html);
-    assert.ok(row, "a switch with the search's anchor");
-    assert.equal(row[1], "false");
-    assert.match(html, new RegExp(`id="${row[2]}"[^>]*>For a table that hears the sound from one speaker\. Players&#x27; devices and the table display play nothing and don&#x27;t ask\. Each DM device still plays unless it is muted\.<`));
+    const row = buttonOf(html, "Only DM devices play");
+    assert.match(row, /role="switch".*data-search="sound\.table\.dmonly"/, "a switch with the search's anchor");
+    assert.match(row, /aria-checked="false"/);
+    assert.match(html, new RegExp(`id="${/aria-describedby="([^"]+)"/.exec(row)?.[1]}"[^>]*>For a table that hears the sound from one speaker\. Players&#x27; devices and the table display play nothing and don&#x27;t ask\. Each DM device still plays unless it is muted\.<`));
   });
 
   test("Only DM devices play on: the switch says so, and Players see what is playing keeps its own value", () => {
     const html = draw({ meta: { ...room().meta, settings: { ...room().meta.settings, soundDmOnly: true, soundNames: true } } });
-    const checked = (name: string) => new RegExp(`role="switch" aria-checked="(true|false)"[^>]*>(?:(?!</button>).)*>${name}<`).exec(html)?.[1];
+    const checked = (name: string) => /aria-checked="(true|false)"/.exec(buttonOf(html, name))?.[1];
     assert.equal(checked("Only DM devices play"), "true");
     assert.equal(checked("Players see what is playing"), "true", "kept for a game played apart (D-261107-245)");
     assert.doesNotMatch(/<button[^>]*role="switch"[^>]*>(?:(?!<\/button>).)*Players see what is playing/.exec(html)?.[0] ?? "", /disabled/, "and stays enabled");
@@ -182,14 +192,13 @@ describe("the scene's sound line", () => {
 
   test("nothing playing: Use what's playing is off, and says why", () => {
     const html = line({ canUsePlaying: false });
-    assert.match(html, /<button[^>]*disabled=""[^>]*aria-describedby="h-first"|<button[^>]*aria-describedby="h-first"[^>]*disabled=""/);
-    assert.match(html, /id="h-first"[^>]*>Play something first\./);
+    offAndWhy(html, "");
   });
 
-  test("a sound of its own, silence included: Play it, Use what's playing, Use silence and Clear", () => {
+  test("a sound of its own, silence included, adds Play it and Clear after the two that stay in their places", () => {
     const kept = line({ sound: { names: ["Tavern night", "Rain", "Crowd"] } });
     assert.match(kept, /Forest road&#x27;s sound: Tavern night, Rain, Crowd\./);
-    assert.deepEqual(buttons(kept), ["Play it", "Use what&#x27;s playing", "Use silence", "Clear"]);
+    assert.deepEqual(buttons(kept), ["Use what&#x27;s playing", "Use silence", "Play it", "Clear"]);
     assert.match(line({ sound: { names: [] } }), /Forest road is silent\./);
   });
 });
@@ -198,11 +207,11 @@ describe("Background", () => {
   const loops = [sound("rain", "loop", 42_000, "Rain"), sound("crowd", "loop", 30_000, "Crowd")];
   const p: Playing = { rev: 1, music: null, loops: { l1: { soundId: "rain", at: 0, volume: 70 } }, effects: [], volume: { music: 100, effects: 100 } };
 
-  test("a toggle per loop, pressed while it plays, with its length", () => {
+  test("a switch per loop, on while it plays, with its length", () => {
     const html = renderToStaticMarkup(createElement(LoopToggles, { loops, playing: p, refused: false, editing: false, onToggle: noop, onEdit: noop }));
-    assert.match(html, /aria-pressed="true"[^>]*aria-label="Rain"|aria-label="Rain"[^>]*aria-pressed="true"/);
-    assert.match(html, /aria-pressed="false"[^>]*aria-label="Crowd"|aria-label="Crowd"[^>]*aria-pressed="false"/);
-    assert.match(html, />0:42</);
+    assert.match(html, /aria-label="Rain"[^>]*role="switch" aria-checked="true"/);
+    assert.match(html, /aria-label="Crowd"[^>]*role="switch" aria-checked="false"/);
+    assert.match(html, />Rain, 0:42</);
     assert.doesNotMatch(html, /Four background sounds/);
   });
 
@@ -221,7 +230,7 @@ describe("the effects board", () => {
     const html = board({ sounding: new Set(["sound:thunder"]) });
     for (const name of ["Click", "Rumble", "Crash", "Whoosh", "Hiss"]) assert.match(html, new RegExp(`aria-label="Play ${name} for everyone"`));
     assert.ok(html.indexOf("Play Hiss for everyone") < html.indexOf("Play Thunder for everyone"));
-    assert.match(html, /aria-pressed="true"[^>]*aria-label="Play Thunder for everyone"/);
+    assert.match(html, /aria-label="Play Thunder for everyone"[^>]*data-sounding=""/);
   });
 
   test("while only the DM's devices sound, a tap no longer says for everyone", () => {
@@ -368,7 +377,7 @@ describe("the DM's device line (docs/design/design-v1-volume.md 6)", () => {
   const line = (here: "off" | "tap" | "plays" | "other" | "cannot", onUnmute = noop) => renderToStaticMarkup(createElement(DeviceLineView, { here, onUnmute }));
 
   test("muted with Unmute, a tap to start, a browser that can't play, another window, and nothing while it plays", () => {
-    assert.match(line("off"), /This device is muted\.(<!-- -->)? <button type="button" data-sound-unmute=""[^>]*>Unmute<\/button>/);
+    assert.match(line("off"), />This device is muted\.<\/p><button data-sound-unmute=""[^>]*>(?:<[^>]+>)*Unmute</);
     assert.match(line("tap"), />Tap anywhere to start the sound\.</);
     assert.match(line("cannot"), />This browser can&#x27;t play the room&#x27;s sound\.</, "never the muted line");
     assert.doesNotMatch(line("cannot"), /Unmute/);
@@ -431,9 +440,9 @@ describe("the DM's Sound panel (docs/design/design-v1-sound-layout.md 4.1 to 4.4
   test("the view row, named Sound, starts on Now playing", async () => {
     await serverSays(true);
     const html = draw(run());
-    assert.match(html, /role="radiogroup" aria-label="Sound"/);
-    const checked = /<input type="radio"[^>]*checked=""[^>]*value="(\w+)"|<input type="radio"[^>]*value="(\w+)"[^>]*checked=""/.exec(html);
-    assert.equal(checked?.[1] ?? checked?.[2], "now");
+    assert.match(html, /role="tablist" aria-label="Sound"/);
+    assert.match(buttonOf(html, "Now playing"), /role="tab".*aria-selected="true"/);
+    assert.match(buttonOf(html, "Library"), /role="tab".*aria-selected="false"/);
     assert.match(html, /data-sound-view="now"/);
   });
 
@@ -452,28 +461,28 @@ describe("the DM's Sound panel (docs/design/design-v1-sound-layout.md 4.1 to 4.4
   test("Up next is folded with nothing stored, its summary the Next line that describes its fold, its list kept mounted", async () => {
     await serverSays(true);
     const html = draw(run());
-    const fold = /<button type="button" aria-expanded="(true|false)" aria-describedby="([^"]+)"[^>]*>.*?Up next<\/button>/.exec(html);
-    assert.ok(fold, "a fold named Up next");
-    assert.equal(fold[1], "false");
-    assert.match(html, new RegExp(`<span id="${fold[2]}" data-music-upnext-summary=""[^>]*>Next: Track b</span>`));
-    assert.match(html, /<div hidden=""[^>]*>.*<ol aria-label="Up next"/s, "kept mounted, hidden");
+    assert.match(buttonOf(html, "Up next"), /aria-expanded="false"/);
+    assert.match(html, />Up next<\/span><span[^>]*>Next: Track b</);
+    assert.match(html, /<div[^>]*hidden=""[^>]*>.*<ol aria-label="Up next"/s, "kept mounted, hidden");
   });
 
-  test("Up next opened on this device: open, its summary the count", async () => {
+  test("Up next opened on this device: open, with the count first in it", async () => {
     await serverSays(true);
     items.set("rvtt.soundFolds", JSON.stringify({ upnext: true }));
     const html = draw(run());
-    assert.match(html, /aria-expanded="true"[^>]*>.*?Up next<\/button>/);
-    assert.match(html, /data-music-upnext-summary=""[^>]*>2 tracks · 2 min</);
+    assert.match(buttonOf(html, "Up next"), /aria-expanded="true"/);
+    assert.match(html, /<p[^>]*>2 tracks · 2 min<\/p>/);
+    assert.equal([...html.matchAll(/>Next: Track b</g)].length, 1);
+    assert.match(html, /<span aria-hidden="true" style="[^"]*visibility:hidden">(?:<[^>]+>|Up next)*Next: Track b</, "unseen, only its room kept");
   });
 
   test("with no music: the idle line names Library as a link, and there is no Up next", async () => {
     await serverSays(true);
     const html = draw(null);
-    assert.match(html, /No music is playing\. Pick a playlist or a track in <button type="button" data-music-library-link=""[^>]*>Library<\/button>\./);
+    assert.match(html, /No music is playing\. Pick a playlist or a track in <button type="button" data-kind="goLink"[^>]*>(?:<[^>]+>)*Library(?:<[^>]+>)*<\/button>\./);
     assert.doesNotMatch(html, />Up next</);
     assert.doesNotMatch(html, /data-music-stop-all/, "nothing sounds");
-    assert.ok(html.indexOf(">Effects<") > html.indexOf("data-music-library-link"));
+    assert.ok(html.indexOf(">Effects<") > html.indexOf("goLink"));
   });
 
   test("Library: the search sticks to the scroller's top and holds the view slot's query, with Playlists and Tracks under it and nothing of Now playing", async () => {
@@ -495,13 +504,13 @@ describe("the DM's Sound panel (docs/design/design-v1-sound-layout.md 4.1 to 4.4
     viewIn(scope, { view: "library", query: "" });
     const html = draw(run(), scope);
     assert.match(html, /<button[^>]*data-maker-opener="new"[^>]*>.*?New playlist/);
-    assert.match(html, /<button[^>]*data-maker-opener="playlist-p"/);
+    assert.match(html, /<button[^>]*data-opener="playlist-p"/);
   });
 
   test("with the server's switch off: no view row, its line, Effects and On this device", async () => {
     await serverSays(false);
     const html = draw(run());
-    assert.doesNotMatch(html, /role="radiogroup" aria-label="Sound"/);
+    assert.doesNotMatch(html, /role="tablist"/);
     assert.match(html, /This server doesn&#x27;t offer sound files\./);
     assert.ok(html.indexOf(">On this device<") > html.indexOf(">Effects<"));
     assert.doesNotMatch(html, /data-music-now|>Up next</);
@@ -605,15 +614,15 @@ describe("the view's end and Open Sound (docs/design/design-v1-sound-layout.md 4
     assert.deepEqual(scope.get(soundViewSlot).getState(), { view: "now", query: "harbor" });
   });
 
-  test("Up next's summary: the Next line folded, the count open, nothing to say with nothing ahead", () => {
+  test("Up next's count: how many tracks and how long, nothing to say with nothing ahead", () => {
     const sounds = Object.fromEntries(["a", "b", "c"].map((id) => [id, sound(id, "music", 120_000, `Track ${id}`)]));
     const t = 1_000_000;
     const music: MusicRun = { run: "r", order: ["a", "b", "c"], index: 0, repeat: "off", fade: 0, now: { soundId: "a", at: t - 1_000 } };
     const lists = queueLists(music, sounds, t);
-    assert.equal(upNextSummary(false, lists, comingNext(music, sounds, t), sounds), "Next: Track b");
-    assert.equal(upNextSummary(true, lists, comingNext(music, sounds, t), sounds), "2 tracks · 4 min");
+    assert.equal(nextWords(comingNext(music, sounds, t)!, sounds), "Next: Track b");
+    assert.equal(upNextCount(lists, sounds), "2 tracks · 4 min");
     const last: MusicRun = { ...music, index: 2, now: { soundId: "c", at: t - 1_000 } };
-    assert.equal(upNextSummary(false, queueLists(last, sounds, t), comingNext(last, sounds, t), sounds), "Last track");
-    assert.equal(upNextSummary(true, queueLists(last, sounds, t), comingNext(last, sounds, t), sounds), null);
+    assert.equal(nextWords(comingNext(last, sounds, t)!, sounds), "Last track");
+    assert.equal(upNextCount(queueLists(last, sounds, t), sounds), null);
   });
 });

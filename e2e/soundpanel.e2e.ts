@@ -9,10 +9,11 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import type { SoundUse } from "#shared/sound.ts";
 import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
-import { addSound } from "./soundRoom.ts";
+import { addSound, soundView, viewShows } from "./soundRoom.ts";
 
 /**
  * The Sound panel (docs/design/design-v1-music.md 4.1, 4.3 and 4.6,
@@ -169,10 +170,9 @@ async function anySoundPanel(page: Page): Promise<Locator> {
   return sheet;
 }
 
-/** Sound's view row, a radio group named Sound, and the view it picks, waited on. */
+/** Shows one of Sound's views, waited on. */
 async function showView(panel: Locator, name: "Now playing" | "Library"): Promise<void> {
-  const radio = panel.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name, exact: true });
-  if (!(await radio.isChecked())) await radio.click();
+  if (!(await viewShows(soundView(panel, name)))) await soundView(panel, name).click();
   if (name === "Library") await panel.getByRole("searchbox", { name: "Search music" }).waitFor();
   else await panel.locator("[data-sound-player]").waitFor();
 }
@@ -187,6 +187,16 @@ async function patPanel(): Promise<Locator> {
   return sheet;
 }
 
+/** Deletes the sound whose page is open: the red button at its end, then the answer in the question under it. */
+async function deleteSound(panel: Locator, name: string, asked = () => {}): Promise<void> {
+  await panel.getByRole("button", { name: "Delete sound…", exact: true }).click();
+  const question = panel.getByRole("group", { name: `Delete ${name}?`, exact: true });
+  await question.waitFor();
+  asked();
+  await dm.waitForTimeout(PAST);
+  await question.getByRole("button", { name: "Delete sound", exact: true }).click();
+}
+
 function playing() {
   return dmSocket.state?.playing ?? null;
 }
@@ -199,7 +209,7 @@ async function until<T>(what: string, read: () => T | null | undefined | false, 
 async function back(panel: Locator): Promise<void> {
   // The side panel's header holds it, above the tab panel.
   await panel.page().getByRole("button", { name: /^Back to Sound/ }).first().click();
-  await panel.getByRole("radiogroup", { name: "Sound", exact: true }).waitFor();
+  await soundView(panel, "Library").waitFor();
 }
 
 /** Sound at any size on its Library view (4.4). */
@@ -286,7 +296,7 @@ describe("the Sound panel", { concurrency: false }, () => {
 
   test("sp-1. the DM's Sound with nothing playing: Now playing with the idle line, Effects, Table sound, Background, On this device and the storage line", async () => {
     const panel = await soundPanel();
-    assert.equal(await panel.getByRole("radio", { name: "Now playing", exact: true }).isChecked(), true, "it opens on Now playing");
+    assert.equal(await viewShows(soundView(panel, "Now playing")), true, "it opens on Now playing");
     await panel.locator("[data-music-idle]").getByText(/^No music is playing\. Pick a playlist or a track in Library\.$/).waitFor();
     // The section labels, in D-261106-091's order. Up next has no fold with no music, and the player has no label of its own.
     const sections = panel.locator("section > h3, section > [data-section-label] > h3");
@@ -305,7 +315,11 @@ describe("the Sound panel", { concurrency: false }, () => {
     const made = maker("New playlist");
     await made.waitFor();
     await made.getByRole("textbox", { name: "Name" }).fill("Tavern night");
-    for (const track of ["Road", "The Prancing Pony"]) await made.getByRole("button", { name: `Add ${track}`, exact: true }).click();
+    for (const track of ["Road", "The Prancing Pony"]) {
+      await made.getByRole("button", { name: `Add ${track}`, exact: true }).click();
+      // An added track leaves the list, whose next row takes no tap for a moment.
+      await dm.waitForTimeout(PAST);
+    }
     await made.getByRole("button", { name: "Move The Prancing Pony, 2 of 2", exact: true }).focus();
     await dm.keyboard.press("ArrowUp");
     await made.getByRole("button", { name: "Move The Prancing Pony, 1 of 2", exact: true }).waitFor();
@@ -325,7 +339,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     await player.locator("[data-music-run]").filter({ hasText: /^Tavern night · 1 of 2$/ }).waitFor();
     await player.locator("[data-music-seek]").filter({ hasText: /^\d:\d\d\s*0:31$/ }).waitFor();
     // Up next folds with the next track beside its name (4.3).
-    await panel.locator("[data-music-upnext-summary]").filter({ hasText: /^Next: Road$/ }).waitFor();
+    await panel.getByRole("button", { name: /^Up next/ }).filter({ hasText: "Next: Road" }).waitFor();
     await shots.take(dm, "sp-2-dm-now-playing");
 
     await player.getByRole("button", { name: "Pause", exact: true }).click();
@@ -456,11 +470,11 @@ describe("the Sound panel", { concurrency: false }, () => {
     const panel = await soundPanel();
     const list = panel.getByRole("list", { name: "Background sounds" });
     for (const loop of ["Rain", "Crowd", "Wind", "Fire"]) {
-      await list.getByRole("button", { name: loop, exact: true }).click();
+      await list.getByRole("switch", { name: loop, exact: true }).click();
       await until(`${loop} playing`, () => Object.values(playing()?.loops ?? {}).some((l) => l.soundId === run.sounds[loop] && l.volume === 70));
-      assert.equal(await list.getByRole("button", { name: loop, exact: true }).getAttribute("aria-pressed"), "true");
+      assert.equal(await list.getByRole("switch", { name: loop, exact: true }).getAttribute("aria-checked"), "true");
     }
-    await list.getByRole("button", { name: "Drip", exact: true }).click();
+    await list.getByRole("switch", { name: "Drip", exact: true }).click();
     await panel.getByText("Up to four background sounds can play at once. Stop one first.", { exact: true }).waitFor();
     assert.equal(Object.keys(playing()?.loops ?? {}).length, 4, "nothing sent for the fifth");
     const rain = panel.getByLabel("Rain volume for everyone", { exact: true });
@@ -496,10 +510,9 @@ describe("the Sound panel", { concurrency: false }, () => {
     // Crowd plays since sp-3. Its page opens from Background's Edit.
     const background = panel.getByRole("heading", { name: "Background", exact: true }).locator("xpath=ancestor::section[1]");
     await background.getByRole("button", { name: "Edit", exact: true }).click();
-    await background.getByRole("button", { name: "Edit Crowd", exact: true }).click();
-    await panel.getByRole("button", { name: "Delete", exact: true }).click();
+    await background.getByRole("button", { name: /^Crowd/ }).click();
     await panel.getByText("Stop it first. It is playing now.", { exact: true }).waitFor();
-    assert.ok(dmSocket.state?.sounds?.[run.sounds.Crowd!], "nothing deleted");
+    assert.equal(await panel.getByRole("button", { name: "Delete sound…", exact: true }).isDisabled(), true, "off, with the reason beside it");
     const name = panel.getByRole("textbox", { name: "Name" });
     await name.fill("Tavern crowd");
     await name.press("Enter");
@@ -518,8 +531,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     const lib = await soundPanel(dm, true);
     // The Prancing Pony is played under Repeat off: its delete goes ahead, the page goes back to Library, and the music plays on.
     await trackPage(lib, "The Prancing Pony");
-    await lib.getByRole("button", { name: "Delete", exact: true }).click();
-    await lib.getByRole("button", { name: "Delete The Prancing Pony", exact: true }).click();
+    await deleteSound(lib, "The Prancing Pony");
     await until("The Prancing Pony gone", () => !dmSocket.state?.sounds?.[run.sounds["The Prancing Pony"]!]);
     await lib.getByRole("searchbox", { name: "Search music" }).waitFor();
     const after = await until("the run without it", () => (playing()?.music?.order?.includes(run.sounds["The Prancing Pony"]!) === false ? playing()?.music : null));
@@ -533,16 +545,15 @@ describe("the Sound panel", { concurrency: false }, () => {
     const current = playing()!.music!;
     await ops.send({ t: "music.jump", run: uuidv7(), from: current.run, soundId: run.sounds.Harbor, ms: 110_000, on: run.sounds.Harbor });
     await until("March revealed next", () => playing()?.music?.next?.soundId === run.sounds.March);
-    await lib.getByRole("button", { name: "Delete", exact: true }).click();
     await lib.getByText("This track plays next. Take it out of Up next first.", { exact: true }).waitFor();
+    assert.equal(await lib.getByRole("button", { name: "Delete sound…", exact: true }).isDisabled(), true, "off while it plays next");
     // Playing, it cannot either. Back finds Library as it was left.
     await back(lib);
     await lib.getByRole("list", { name: "Tracks" }).getByRole("button", { name: "Play March", exact: true }).click();
     await until("March playing", () => playing()?.music?.now.soundId === run.sounds.March);
     await trackPage(lib, "March");
-    await lib.getByRole("button", { name: "Delete", exact: true }).click();
     await lib.getByText("This track is playing. Skip it or stop the music first.", { exact: true }).waitFor();
-    assert.ok(dmSocket.state?.sounds?.[run.sounds.March!], "nothing deleted");
+    assert.equal(await lib.getByRole("button", { name: "Delete sound…", exact: true }).isDisabled(), true, "off while it plays");
     await back(lib);
   });
 
@@ -750,12 +761,10 @@ describe("the Sound panel", { concurrency: false }, () => {
     const assetId = dmSocket.state!.sounds![run.sounds.Thunder!]!.assetId;
     await effects.getByRole("button", { name: "Edit", exact: true }).click();
     await effects.getByRole("button", { name: /^Thunder/ }).click();
-    await panel.getByRole("button", { name: "Delete", exact: true }).click();
-    await panel.getByText("Delete Thunder? Its file goes too, and it leaves every playlist and scene.", { exact: true }).waitFor();
-    assert.ok(dmSocket.state?.sounds?.[run.sounds.Thunder!], "one tap deletes nothing");
-    await panel.getByRole("button", { name: "Delete Thunder", exact: true }).click();
+    await panel.getByText("Its file goes too, and it leaves every playlist and scene.", { exact: true }).waitFor();
+    await deleteSound(panel, "Thunder", () => assert.ok(dmSocket.state?.sounds?.[run.sounds.Thunder!], "one tap deletes nothing"));
     await until("Thunder gone", () => !dmSocket.state?.sounds?.[run.sounds.Thunder!]);
-    await panel.getByRole("radiogroup", { name: "Sound", exact: true }).waitFor();
+    await soundView(panel, "Library").waitFor();
     await waitFor("its file deleted", async () => ((await dmContext.request.get(`${server.origin}/api/assets/${assetId}/full`)).status() === 404 ? true : null), 15_000);
     // The room has no effect of its own left, so Effects offers no Edit, and the board shows the built-ins alone.
     await effects.getByText("No effects added yet.", { exact: true }).waitFor();
@@ -842,7 +851,7 @@ describe("the Sound panel", { concurrency: false }, () => {
       await shots.take(page, "mfa-2-dm-switch-failed");
       await page.unroute("**/api/config");
       await panel.getByRole("button", { name: "Try again", exact: true }).click();
-      await panel.getByRole("radiogroup", { name: "Sound", exact: true }).waitFor();
+      await soundView(panel, "Library").waitFor();
     } finally {
       await page.close();
     }
@@ -866,7 +875,7 @@ describe("the Sound panel", { concurrency: false }, () => {
       await panel.getByText("This server doesn't offer sound files. Its owner can turn them on. The built-in effects still work.", { exact: true }).waitFor();
       await panel.getByRole("button", { name: "Play Click for everyone", exact: true }).waitFor();
       assert.equal(await panel.getByRole("button", { name: /^Add / }).count(), 0, "no Add buttons");
-      assert.equal(await panel.getByRole("radiogroup", { name: "Sound", exact: true }).count(), 0, "nothing can play a file, so no Now playing and no Library");
+      assert.equal(await panel.getByRole("tablist", { name: "Sound", exact: true }).count(), 0, "nothing can play a file, so no Now playing and no Library");
       assert.equal(await panel.getByRole("searchbox", { name: "Search music" }).count(), 0);
       await shots.take(page, "sp-9-dm-switch-off");
       // Table sound after Effects, with Only DM devices play alone, so a room that kept it can turn it off (docs/design/design-v1-sound-dm-only.md 4).

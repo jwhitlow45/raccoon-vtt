@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { addSound } from "./soundRoom.ts";
+import { addSound, soundView, viewShows } from "./soundRoom.ts";
 
 /**
  * Time and Sound as panels (docs/design/design-v1-sound-layout.md 3, 4 and
@@ -132,14 +132,9 @@ async function panelsList(page: Page): Promise<string[]> {
   return items;
 }
 
-/** The view row of the DM's Sound, a radio group named Sound (4.1), and its option by name. */
-function view(panel: Locator, name: "Now playing" | "Library"): Locator {
-  return panel.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name, exact: true });
-}
-
 async function showView(panel: Locator, name: "Now playing" | "Library"): Promise<void> {
-  await view(panel, name).click();
-  await waitFor(`${name} chosen`, async () => ((await view(panel, name).isChecked()) ? true : null), 5_000);
+  await soundView(panel, name).click();
+  await waitFor(`${name} chosen`, async () => ((await viewShows(soundView(panel, name))) ? true : null), 5_000);
 }
 
 function search(panel: Locator): Locator {
@@ -147,15 +142,7 @@ function search(panel: Locator): Locator {
 }
 
 function upNextFold(panel: Locator): Locator {
-  return panel.getByRole("button", { name: "Up next", exact: true });
-}
-
-/** What a fold's header says beside its name: its summary, which also describes its button. */
-function summaryOf(button: Locator): Promise<string> {
-  return button.evaluate((el) => {
-    const id = (el.getAttribute("aria-describedby") ?? "").split(" ")[0] ?? "";
-    return id ? (el.ownerDocument.getElementById(id)?.textContent ?? "") : "";
-  });
+  return panel.getByRole("button", { name: /^Up next/ });
 }
 
 async function forgetFolds(page: Page = dm): Promise<void> {
@@ -206,7 +193,7 @@ function inScroller(el: Locator): Promise<{ bottom: number; top: number }> {
 /** Rain's page, a Sound subpage, from Background's Edit. */
 async function openLoopPage(panel: Locator): Promise<void> {
   const background = panel.getByRole("heading", { name: "Background", exact: true }).locator("xpath=ancestor::section[1]");
-  const row = background.getByRole("button", { name: /^Edit Rain/ });
+  const row = background.getByRole("button", { name: /^Rain/ });
   if ((await row.count()) === 0) await background.getByRole("button", { name: "Edit", exact: true }).click();
   await row.click();
   await panel.getByRole("textbox", { name: "Name" }).waitFor();
@@ -470,12 +457,12 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.evaluate(() => localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "tracker", below: "ambiance" } })));
     await reload(dm);
     const below = dm.getByRole("group", { name: "Sound below", exact: true });
-    await view(below, "Now playing").waitFor();
-    assert.equal(await view(below, "Now playing").isChecked(), true);
+    await soundView(below, "Now playing").waitFor();
+    assert.equal(await viewShows(soundView(below, "Now playing")), true);
     await dm.evaluate(() => localStorage.removeItem("rvtt.sidePanelSplit"));
     await dm.evaluate((roomId) => sessionStorage.setItem("rvtt.reopen", JSON.stringify({ roomId, panel: "ambiance" })), run.roomId);
     await reload(dm);
-    await view(dm.getByRole("tabpanel", { name: sideTabName("Sound") }), "Now playing").waitFor();
+    await soundView(dm.getByRole("tabpanel", { name: sideTabName("Sound") }), "Now playing").waitFor();
   });
 
   test("sl-2. Pat's Time and Sound: each listed by its own reason, and each kept open with its one line after its reason ends, until closed", async () => {
@@ -555,7 +542,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.evaluate(() => localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "tracker", below: "sound" } })));
     await reload(dm);
     const below = dm.getByRole("group", { name: "Sound below", exact: true });
-    await view(below, "Now playing").waitFor();
+    await soundView(below, "Now playing").waitFor();
     await openLoopPage(below);
     const field = below.getByRole("textbox", { name: "Name" });
     await field.fill("Rain at night");
@@ -576,7 +563,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await forgetFolds();
     await sideTab("Chat");
     const panel = await sideTab("Sound");
-    assert.equal(await view(panel, "Now playing").isChecked(), true);
+    assert.equal(await viewShows(soundView(panel, "Now playing")), true);
     const player = panel.locator("[data-sound-player]");
     await player.getByRole("button", { name: "Pause", exact: true }).waitFor();
     assert.equal((await scrolled(player)).top, 0, "at its top");
@@ -586,7 +573,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     }
     const fold = upNextFold(panel);
     assert.equal(await fold.getAttribute("aria-expanded"), "false", "Up next folded on every width with nothing stored");
-    assert.equal(await summaryOf(fold), `Next: ${nameOf(run.tavern[1]!)}`);
+    await fold.filter({ hasText: `Next: ${nameOf(run.tavern[1]!)}` }).waitFor();
     assert.deepEqual(alignmentLines(await measureAlignment(panel), "Sound's Now playing, 1440x900"), []);
     await shots.take(dm, "sl-4a-now-playing");
   });
@@ -596,7 +583,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     let panel = await sideTab("Sound");
     await upNextFold(panel).click();
     assert.deepEqual(await storedFolds(), { upnext: true });
-    assert.match(await summaryOf(upNextFold(panel)), /^11 tracks · \d+ min$/);
+    await panel.getByText(/^11 tracks · \d+ min$/).waitFor();
     await panel.getByRole("list", { name: "Up next" }).waitFor();
     await reload(dm);
     panel = await sideTab("Sound");
@@ -613,7 +600,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     assert.ok(foot > 2_000, `Library is long: its foot at ${foot} px`);
     await sideTab("Chat");
     panel = await sideTab("Sound");
-    assert.equal(await view(panel, "Now playing").isChecked(), true, "back on Now playing");
+    assert.equal(await viewShows(soundView(panel, "Now playing")), true, "back on Now playing");
     await panel.locator("[data-sound-player]").getByRole("button", { name: "Pause", exact: true }).waitFor();
     assert.equal((await scrolled(panel.locator("[data-sound-player]"))).top, 0, "at its top, never Library's offset");
 
@@ -621,7 +608,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await search(panel).fill("harbor");
     await sideTab("Chat");
     panel = await sideTab("Sound");
-    assert.equal(await view(panel, "Now playing").isChecked(), true);
+    assert.equal(await viewShows(soundView(panel, "Now playing")), true);
     await showView(panel, "Library");
     assert.equal(await search(panel).inputValue(), "", "the search starts empty at each opening");
   });
@@ -640,7 +627,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.setViewportSize(NARROW);
     const narrow = dm.locator('dialog[data-rvtt-sheet][aria-label="Sound"]');
     await search(narrow).waitFor();
-    assert.equal(await view(narrow, "Library").isChecked(), true, "still Library as the sheet");
+    assert.equal(await viewShows(soundView(narrow, "Library")), true, "still Library as the sheet");
     assert.equal(await search(narrow).inputValue(), "at");
     // The keeper holds a place at the foot as the foot, so the shorter sheet still shows the list's last rows (panels.ts scrollOf), not the side panel's offset.
     const lastInView = async (panel: Locator) => {
@@ -655,7 +642,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await dm.setViewportSize(DESK);
     panel = dm.getByRole("tabpanel", { name: sideTabName("Sound") });
     await search(panel).waitFor();
-    assert.equal(await view(panel, "Library").isChecked(), true, "Library again in the side panel");
+    assert.equal(await viewShows(soundView(panel, "Library")), true, "Library again in the side panel");
     assert.equal(await search(panel).inputValue(), "at");
     await waitFor("the side panel on Library's last rows", () => lastInView(panel), 5_000).catch(async () => assert.fail(`the side panel at ${JSON.stringify(await scrolled(search(panel)))}, Library left at its foot, ${foot}`));
     console.log(`sl-4d: the side panel at ${JSON.stringify(await scrolled(search(panel)))} after the turn back, left at ${foot}`);
@@ -673,8 +660,8 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     assert.ok(Math.abs((await inScroller(search(panel))).top) <= 16, `the search stays in view at the foot (${JSON.stringify(await inScroller(search(panel)))})`);
     // A pressed option that moves no scroll, as a key's does: Playwright's own click would first scroll the view row into sight, which is near the top already.
     const pick = async (name: "Now playing" | "Library") => {
-      await view(panel, name).dispatchEvent("click");
-      await waitFor(`${name} chosen`, async () => ((await view(panel, name).isChecked()) ? true : null), 5_000);
+      await soundView(panel, name).dispatchEvent("click");
+      await waitFor(`${name} chosen`, async () => ((await viewShows(soundView(panel, name))) ? true : null), 5_000);
     };
     await pick("Now playing");
     const player = panel.locator("[data-sound-player]");
@@ -695,7 +682,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await idle.getByText(/^No music is playing\. Pick a playlist or a track in Library\.$/).waitFor();
     await shots.take(dm, "sl-4f-idle");
     await idle.getByRole("button", { name: "Library", exact: true }).click();
-    await waitFor("Library chosen", async () => ((await view(panel, "Library").isChecked()) ? true : null), 5_000);
+    await waitFor("Library chosen", async () => ((await viewShows(soundView(panel, "Library"))) ? true : null), 5_000);
     await waitFor("focus on the search", () => search(panel).evaluate((el) => (el === el.ownerDocument.activeElement ? true : null)), 5_000);
   });
 
@@ -747,12 +734,12 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     const back = dm.getByRole("button", { name: /^Back to Sound/ }).first();
     await back.waitFor();
     assert.equal(await panel.getByRole("textbox", { name: "Name" }).inputValue(), track);
-    assert.equal(await view(panel, "Library").count(), 0, "the page stands in for the view row");
+    assert.equal(await soundView(panel, "Library").count(), 0, "the page stands in for the view row");
     assert.deepEqual(alignmentLines(await measureAlignment(panel), "a track's page, 1440x900"), []);
     await shots.take(dm, "sl-5-track-page");
     await back.click();
     await search(panel).waitFor();
-    assert.equal(await view(panel, "Library").isChecked(), true, "Back returns to Library");
+    assert.equal(await viewShows(soundView(panel, "Library")), true, "Back returns to Library");
     assert.equal(await search(panel).inputValue(), "harbor");
     assert.equal(await rows.count(), 10);
     await search(panel).fill("");
@@ -950,7 +937,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     const tab = dm.getByRole("tablist", { name: "Panels" }).getByRole("tab", { name: sideTabName("Sound"), selected: true });
     const atNowPlaying = async (why: string) => {
       const panel = dm.getByRole("tabpanel", { name: sideTabName("Sound") });
-      await waitFor(`Now playing chosen ${why}`, async () => ((await view(panel, "Now playing").isChecked()) ? true : null), 5_000);
+      await waitFor(`Now playing chosen ${why}`, async () => ((await viewShows(soundView(panel, "Now playing"))) ? true : null), 5_000);
       const player = panel.locator("[data-sound-player]");
       await player.getByRole("button", { name: "Pause", exact: true }).waitFor();
       assert.equal((await scrolled(player)).top, 0, `Now playing at its top ${why}`);
@@ -991,7 +978,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     await openSoundFromChip();
     await waitFor(`${renamed} saved`, () => (dmSocket.state?.sounds?.[id]?.name === renamed ? true : null), 5_000);
     run.names[run.names.indexOf(track)] = renamed;
-    await waitFor("Now playing chosen", async () => ((await view(panel, "Now playing").isChecked()) ? true : null), 5_000);
+    await waitFor("Now playing chosen", async () => ((await viewShows(soundView(panel, "Now playing"))) ? true : null), 5_000);
     const player = panel.locator("[data-sound-player]");
     await player.getByRole("button", { name: "Pause", exact: true }).waitFor();
     assert.equal((await scrolled(player)).top, 0, "Now playing at its top");
@@ -1041,7 +1028,7 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
     const soundSheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Sound"]');
     const atNowPlaying = async (why: string) => {
       await soundSheet.waitFor();
-      await waitFor(`Now playing chosen ${why}`, async () => ((await view(soundSheet, "Now playing").isChecked()) ? true : null), 5_000);
+      await waitFor(`Now playing chosen ${why}`, async () => ((await viewShows(soundView(soundSheet, "Now playing"))) ? true : null), 5_000);
       await soundSheet.locator("[data-sound-player]").getByRole("button", { name: "Pause", exact: true }).waitFor();
       assert.equal((await scrolled(soundSheet.locator("[data-sound-player]"))).top, 0, `Now playing at its top ${why}`);
       const title = await waitFor(`focus on the sheet's title ${why}`, () => soundSheet.evaluate((box) => {

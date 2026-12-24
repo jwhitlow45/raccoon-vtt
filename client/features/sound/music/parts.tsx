@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Button } from "../../../components/Button.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Open } from "../../../components/kinds/index.ts";
 import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
@@ -60,16 +59,18 @@ export function MoreMenu(props: { name: string; items: readonly MenuItem[]; onPi
   const { ref, ...anchorProps } = menu.anchorProps;
   return (
     <>
-      <IconButton
+      <Open
         {...anchorProps}
         ref={(el: HTMLButtonElement | null) => {
           ref(el);
           props.anchorRef?.(el);
         }}
-        icon="more"
-        label={moreName(props.name)}
+        open={menu.open}
+        sign="dots"
         data-music-more=""
-      />
+      >
+        {moreName(props.name)}
+      </Open>
       <Popover handle={menu} side="below" flip bound={viewportBound}>
         <div style={{ maxWidth: theme.layout.listCap }}>
           <Menu label={moreName(props.name)} sections={[{ key: "more", items: props.items }]} onPick={props.onPick} />
@@ -84,9 +85,9 @@ function ChoiceMenu<T extends string | number>(props: { label: string; menuLabel
   const menu = usePopover({ kind: "menu" });
   return (
     <>
-      <Button {...menu.anchorProps} {...{ [`data-music-${props.mark}`]: "" }} size="sm" icon="caret">
+      <Open {...menu.anchorProps} {...{ [`data-music-${props.mark}`]: "" }} open={menu.open}>
         {props.label}
-      </Button>
+      </Open>
       <Popover handle={menu} side="below" flip bound={viewportBound}>
         <Menu
           label={props.menuLabel}

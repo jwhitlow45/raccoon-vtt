@@ -1,22 +1,25 @@
 import { useEffect, useState } from "react";
-import { Button } from "../../../components/Button.tsx";
+import { Act, TurnOnInBar } from "../../../components/kinds/index.ts";
 import { Help, Section } from "../../../components/Panel.tsx";
+import { useSwapGuard } from "../../../components/swapGuard.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import { LOOP_START_VOLUME, type Playing, type Sound } from "#shared/sound.ts";
 import { AddSounds } from "../upload/AddSounds.tsx";
-import { Actions } from "./controls.tsx";
+import { EDIT_FACES, SoundRows } from "./controls.tsx";
 import { send } from "./ops.ts";
 import { loopOf, loopsFull, nameOf, soundsByUse, soundsOf } from "./state.ts";
 import { FIFTH_LOOP, lengthText, NO_LOOPS } from "./words.ts";
 
 /**
- * Background's toggles (4.1 item 3), pure: each loop sound pressed while it
- * plays, a press starting it at 70% or stopping it. With four playing, a
- * fifth press says why nothing started.
+ * Background's toggles (4.1 item 3), pure: each loop sound on while it
+ * plays, a tap starting it at 70% or stopping it. With four playing, a
+ * fifth tap says why nothing started. In Edit they are a list whose rows
+ * open each sound's page.
  */
 export function LoopToggles(props: { loops: readonly Sound[]; playing: Playing | null; refused: boolean; onToggle(sound: Sound): void; onEdit(sound: Sound): void; editing: boolean }) {
   if (props.loops.length === 0) return <Help>{NO_LOOPS}</Help>;
+  if (props.editing) return <SoundRows label="Background sounds" sounds={props.loops} onOpen={props.onEdit} />;
   return (
     <div style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
       <div role="list" aria-label="Background sounds" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", gap: theme.space(2) }}>
@@ -25,19 +28,9 @@ export function LoopToggles(props: { loops: readonly Sound[]; playing: Playing |
           const on = loopOf(props.playing, s.id) !== null;
           return (
             <div role="listitem" key={s.id} style={{ display: "grid", minWidth: 0 }}>
-              <Button
-                size="sm"
-                pressed={props.editing ? undefined : on}
-                data-opener={`sound-${s.id}`}
-                aria-label={props.editing ? `Edit ${name}` : name}
-                onClick={() => (props.editing ? props.onEdit(s) : props.onToggle(s))}
-                style={{ width: "100%", minWidth: 0, height: "auto", minHeight: theme.touch, whiteSpace: "normal" }}
-              >
-                <span style={{ display: "grid", gap: 2, textAlign: "center", minWidth: 0 }}>
-                  <span style={{ overflowWrap: "anywhere" }}>{name}</span>
-                  <span style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, fontVariantNumeric: "tabular-nums", opacity: 0.8 }}>{lengthText(s.ms)}</span>
-                </span>
-              </Button>
+              <TurnOnInBar icons={SPEAKER} on={on} aria-label={name} data-opener={`sound-${s.id}`} onChange={() => props.onToggle(s)}>
+                {`${name}, ${lengthText(s.ms)}`}
+              </TurnOnInBar>
             </div>
           );
         })}
@@ -46,6 +39,9 @@ export function LoopToggles(props: { loops: readonly Sound[]; playing: Playing |
     </div>
   );
 }
+
+/** A speaker, crossed out while the sound is off. */
+const SPEAKER = { on: "volume", off: "muted" } as const;
 
 export function LoopsSection(props: { editing: boolean; onEditing(editing: boolean): void; onOpenSound(id: string): void; onStorageChanged(): void }) {
   const actions = useRoomActions();
@@ -73,22 +69,24 @@ export function LoopsSection(props: { editing: boolean; onEditing(editing: boole
     setRefused(false);
     send(actions, { t: "loop.start", id: actions.newId(), soundId: sound.id, volume: LOOP_START_VOLUME });
   };
+  // The toggles turn into rows under a finger that taps twice, and back.
+  const guard = useSwapGuard(String(editing));
   return (
-    <Section
-      label="Background"
-      search="sound.background"
-      action={
-        loops.length > 0 ? (
-          <Button size="sm" onClick={() => props.onEditing(!editing)}>
-            {editing ? "Done" : "Edit"}
-          </Button>
-        ) : undefined
-      }
-    >
-      <LoopToggles loops={loops} playing={playing} refused={refused && loopsFull(playing)} editing={editing} onToggle={toggle} onEdit={(s) => props.onOpenSound(s.id)} />
-      <Actions>
+    <div {...guard}>
+      <Section
+        label="Background"
+        search="sound.background"
+        action={
+          loops.length > 0 ? (
+            <Act faces={EDIT_FACES} onClick={() => props.onEditing(!editing)}>
+              {editing ? "Done" : "Edit"}
+            </Act>
+          ) : undefined
+        }
+      >
+        <LoopToggles loops={loops} playing={playing} refused={refused && loopsFull(playing)} editing={editing} onToggle={toggle} onEdit={(s) => props.onOpenSound(s.id)} />
         <AddSounds use="loop" onStorageChanged={props.onStorageChanged} />
-      </Actions>
-    </Section>
+      </Section>
+    </div>
   );
 }

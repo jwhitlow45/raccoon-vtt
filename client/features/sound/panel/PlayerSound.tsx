@@ -1,4 +1,4 @@
-import { Button } from "../../../components/Button.tsx";
+import { Act, Line } from "../../../components/kinds/index.ts";
 import { Help, Section } from "../../../components/Panel.tsx";
 import { Loading } from "../../../components/Loading.tsx";
 import { theme } from "../../../lib/theme.ts";
@@ -61,12 +61,12 @@ export function PlayerNow(props: { playing: Playing | null; sounds: Sounds; here
       {!music && !loopsLine ? <p style={QUIET}>{NOTHING_PLAYING}</p> : null}
       {music && props.here === "plays" && props.music === "loading" ? <Loading text={LOADING_MUSIC} small delay={0} /> : null}
       {music && props.here === "plays" && props.music === "failed" ? (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+        <Line>
           <Help>{MUSIC_FAILED}</Help>
-          <Button size="sm" icon="retry" onClick={props.onRetry}>
+          <Act icon="retry" onClick={props.onRetry}>
             Try again
-          </Button>
-        </div>
+          </Act>
+        </Line>
       ) : null}
       {props.here === "tap" ? <Help tapWords>{TAP_TO_START}</Help> : null}
       {props.here === "other" ? <Help>{ANOTHER_WINDOW}</Help> : null}
