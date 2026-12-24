@@ -781,6 +781,62 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.equal(holds(jake, "Lee had"), false, "the other DM read the edit");
   });
 
+  test("chat-7d. on a phone on its side at 130%, where the field scrolls with the lines, Reply and Edit bring it into view, and Save the message", async () => {
+    const { page } = pat;
+    const scale = (to: number) => page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), to);
+    const body = sheetOf(page).locator("[data-pane-body]").last();
+    const inView = async (controls: Record<string, Locator>, where: string) => {
+      let why = "";
+      await waitFor(where, async () => {
+        const pane = (await body.boundingBox())!;
+        const out: string[] = [];
+        for (const [name, control] of Object.entries(controls)) {
+          const b = await control.boundingBox();
+          if (!b || b.y < pane.y - 0.5 || b.y + b.height > pane.y + pane.height + 0.5) out.push(`${name} ${JSON.stringify(b)}`);
+        }
+        why = `${out.join(", ")}, the pane ${JSON.stringify(pane)}`;
+        return out.length === 0 ? true : null;
+      }, 5_000).catch(() => assert.fail(`${where}: ${why}`));
+    };
+    await scale(1.3);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await reload(pat);
+    try {
+      // From the toast, with Chat closed.
+      await ops.send({ t: "log.whisper", to: [pat.id], text: "Do you see the lever?" });
+      const toast = toastOf(page, "Do you see the lever?");
+      await toast.getByRole("button", { name: "Reply to Dana", exact: true }).tap();
+      await inView({ field: field(page), Send: form(page).getByRole("button", { name: "Send", exact: true }) }, "a reply from the toast");
+      assert.ok(await focused(field(page)));
+      await shots.take(page, "chat-7d-reply");
+      await pace(page);
+      await form(page).getByRole("button", { name: "End reply to Dana" }).tap();
+      // From the row, up among the lines.
+      await pace(page);
+      await rowOf(page, "Do you see the lever?").getByRole("button", { name: "Reply to Dana", exact: true }).tap();
+      await inView({ field: field(page) }, "a reply from the row");
+      await field(page).fill("By the dor");
+      await pace(page);
+      await field(page).press("Enter");
+      await editOf(page, "By the dor").waitFor({ state: "attached" });
+      await pace(page);
+      await editOf(page, "By the dor").tap();
+      const save = editForm(page).getByRole("button", { name: "Save edit", exact: true });
+      await inView({ field: editField(page), Save: save }, "an edit");
+      await editField(page).fill("By the door");
+      await shots.take(page, "chat-7d-edit");
+      await pace(page);
+      await save.tap();
+      await editedOf(page, "By the door").waitFor({ state: "attached" });
+      await inView({ message: rowOf(page, "By the door") }, "the message once its edit is saved");
+      await shots.take(page, "chat-7d-saved");
+    } finally {
+      await scale(1);
+      await page.setViewportSize(UPRIGHT);
+      await reload(pat);
+    }
+  });
+
   test("chat-5. an edit whose message is on an older page stands alone, and Show older puts it into its message with the lines in view where they were", async () => {
     const { page } = dana;
     const said = "Meet at the old mill";
