@@ -3,7 +3,7 @@ import { useShareOrigin } from "../lib/shareOrigin.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { Icon, type IconName } from "../components/Icon.tsx";
-import { Act, GoRow, Part, Parts, RemoveStep } from "../components/kinds/index.ts";
+import { Act, GoRow, Line, Part, Parts, RemoveStep } from "../components/kinds/index.ts";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
@@ -121,18 +121,18 @@ export default function MenuPanel(props: PanelProps) {
             </Part>
             <Part title="This room">
               <Lines>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: theme.space(2), minHeight: theme.touch }}>
-                  <span style={{ display: "grid", color: theme.color.textMuted, fontSize: theme.font.body14 }}>
-                    <span>
-                      Room ID <strong style={{ fontFamily: theme.font.mono, color: theme.color.text }}>{formatRoomId(roomId)}</strong>
-                    </span>
-                    {/* Said before the tap: this link lets in whoever holds it. */}
-                    {share.withPassword ? <span style={{ fontSize: theme.font.small }}>The link holds the password</span> : null}
+                <div style={{ display: "grid", color: theme.color.textMuted, fontSize: theme.font.body14 }}>
+                  <span>
+                    Room ID <strong style={{ fontFamily: theme.font.mono, color: theme.color.text }}>{formatRoomId(roomId)}</strong>
                   </span>
+                  {/* Said before the tap: this link lets in whoever holds it. */}
+                  {share.withPassword ? <span style={{ fontSize: theme.font.small }}>The link holds the password</span> : null}
+                </div>
+                <Line>
                   <Act quiet icon="copy" faces={COPY_FACES} onClick={() => void copyText(share.url).then((result) => setCopied(result === "copied"))}>
                     {copied ? "Copied" : share.label}
                   </Act>
-                </div>
+                </Line>
                 <FloorRow />
                 <ViewRow />
                 <GoRow line leading={lineIcon("group")} detail={role === "dm" ? "Who is here, password, DM devices" : "Who is here"} opener="menu-members" onClick={() => setPage("members")}>

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { personName } from "#shared/logText.ts";
 import type { Member } from "#shared/model.ts";
+import { Parts } from "../components/kinds/index.ts";
 import { DeleteRoom, DmDevices, MemberActions, PlayerPassword } from "../features/dm/Access.tsx";
 import { JoiningSetting } from "../features/dm/JoinRequests.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
@@ -54,8 +55,8 @@ export default function MembersPanel(_props: PanelProps) {
 
   if (!members) return <Loading text="Loading…" />;
   return (
-    <div style={{ display: "grid" }}>
-      <div style={{ paddingBottom: theme.space(3) }}>
+    <Parts>
+      <div>
         <RowList label="Members">
           {roster.map((m) => {
             const own = m.id === you?.memberId;
@@ -137,7 +138,7 @@ export default function MembersPanel(_props: PanelProps) {
           <DeleteRoom />
         </>
       ) : null}
-    </div>
+    </Parts>
   );
 }
 

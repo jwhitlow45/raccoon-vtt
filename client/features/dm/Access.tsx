@@ -129,7 +129,7 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
         <div id={props.id} role="group" aria-label={`Manage ${name}`}>
           <Together>
             {/* The one that takes the member away stands at the right end, as every such one does. */}
-            <EndRow end={opener("remove")}>
+            <EndRow controls end={opener("remove")}>
               <Line>
                 {opener("kick")}
                 {props.kind === "dm" ? opener("dm") : null}
@@ -206,12 +206,20 @@ export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): v
           This room's password was set before the server kept a copy it can show, or the server's key changed since.
           Change the player password once (Menu, then Members), and the player link can be shown here from then on.
         </Notice>
-      ) : (
+      ) : props.fold ? (
         <Line>
-          <Main solid={!props.fold} search={props.fold ? "dm.link.show" : undefined} busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
+          <Act search="dm.link.show" busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
             Show the player link
-          </Main>
+          </Act>
         </Line>
+      ) : (
+        <ActionRow
+          main={
+            <Main busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
+              Show the player link
+            </Main>
+          }
+        />
       )}
       {askOnly ? <Help>{ASK_ONLY_LINK_NOTE}</Help> : null}
       {state.kind === "error" ? <ErrorText>{state.message}</ErrorText> : null}
@@ -536,6 +544,7 @@ export function DmDevices() {
           ) : (
             <ConfirmAction
               label="Replace the DM link"
+              sign="door"
               search="menu.members.dm-link.replace"
               busy={busy !== null}
               busyWords="Replacing the DM link"
@@ -597,29 +606,26 @@ export function DeleteRoom() {
             setError(null);
           }}
         />
-        <EndRow
-          end={
-            <Remove
-              disabled={!matches}
-              busy={busy}
-              busyWords="Deleting the room"
-              onRemove={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  await api.deleteRoom(roomId, typed.trim());
-                  forgetRoom(roomId);
-                  setHomeNotice(`The room ${name.trim()} was deleted for everyone.`);
-                  navigate("/");
-                } catch (err) {
-                  setError(errorText(err));
-                  setBusy(false);
-                }
-              }}
-            >
-              Delete room
-            </Remove>
-          }
+        <ConfirmAction
+          label="Delete room"
+          searchOff="menu.members.delete.name"
+          disabled={!matches}
+          busy={busy}
+          busyWords="Deleting the room"
+          warning={`${name.trim()} goes for everyone, with every scene, token, character, the log and every image. It cannot be undone.`}
+          onConfirm={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api.deleteRoom(roomId, typed.trim());
+              forgetRoom(roomId);
+              setHomeNotice(`The room ${name.trim()} was deleted for everyone.`);
+              navigate("/");
+            } catch (err) {
+              setError(errorText(err));
+              setBusy(false);
+            }
+          }}
         />
         <ErrorText>{error}</ErrorText>
       </Part>

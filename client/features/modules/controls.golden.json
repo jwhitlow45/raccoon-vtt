@@ -381,7 +381,7 @@
     "button \"Refresh\"": "core",
     "button \"Replace the DM link…\" @menu.members.dm-link.replace": "core",
     "input[text] \"Type the room name, Test room, to confirm\"": "core",
-    "button \"Delete room\"": "core"
+    "button \"Delete room…\"": "core"
   },
   "Time, Sound, Initiative, Log, Members / Members / player": {
     "button \"Change your color\" @menu.members.color": "core"

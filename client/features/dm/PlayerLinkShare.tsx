@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { playerLink } from "#shared/playerLink.ts";
-import { Line, Open, Part, Together } from "../../components/kinds/index.ts";
+import { Act, Line, Part, Together } from "../../components/kinds/index.ts";
 import { QrCode } from "../../components/QrCode.tsx";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { formatRoomId } from "../../lib/roomId.ts";
@@ -36,9 +36,19 @@ function ShowPassword(props: { roomId: string; password: string }) {
   return (
     <Together>
       <Line>
-        <Open open={open} controls={id} onClick={() => setOpen(!open)}>
-          Show password
-        </Open>
+        <Act
+          quiet
+          icon="locked"
+          aria-expanded={open}
+          aria-controls={id}
+          faces={[
+            { icon: "locked", words: "Show password" },
+            { icon: "locked", words: "Hide password" },
+          ]}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Hide password" : "Show password"}
+        </Act>
       </Line>
       {open ? (
         <p id={id} style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>
