@@ -836,11 +836,11 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "encounter.end" });
   });
 
-  test("13. a check for a creature with no stat block: Roll d20 shares the row with Passed and Failed, and its tap opens a bonus field beside Adv and Dis that the roll then takes", async () => {
-    // At 320 px and 130% the row keeps "d20" alone, so the card keeps the height it has without it (globals.css, rvtt-roll-word).
+  test("13. a check for a creature with no stat block: Roll d20 is the row's main button after Passed and Failed, and its tap opens a bonus field beside Adv and Dis that the roll then takes", async () => {
+    // At 320 px and 130% the three don't fit in a line, so Roll d20 stands under the other two.
     for (const view of [
-      { width: 320, height: 480, scale: 1.3, words: "d20" },
-      { width: 390, height: 844, scale: 1, words: "Roll d20" },
+      { width: 320, height: 480, scale: 1.3 },
+      { width: 390, height: 844, scale: 1 },
     ]) {
       const label = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
       await setUp(view);
@@ -848,10 +848,12 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const check = dm.locator('[data-alert="concentration"]').first();
       await check.waitFor();
       const roll = check.getByRole("button", { name: "Roll d20", exact: true });
-      assert.equal((await roll.innerText()).trim(), view.words, `${label}: Roll d20's words`);
+      assert.equal((await roll.innerText()).trim(), "Roll d20", `${label}: Roll d20's words`);
       assert.equal(await roll.getAttribute("aria-expanded"), "false", `${label}: Roll d20 does not say it opens a field`);
       const passed = await rectOf(check.getByRole("button", { name: "Passed", exact: true }));
-      assert.ok(Math.abs((await rectOf(roll)).top - passed.top) < 1, `${label}: Roll d20 wrapped under Passed`);
+      const main = await rectOf(roll);
+      if (view.width === 390) assert.ok(Math.abs(main.top - passed.top) < 1 && main.left > passed.left, `${label}: Roll d20 does not end the row`);
+      else assert.ok(main.top >= passed.bottom, `${label}: Roll d20 runs into Passed`);
       assert.equal(await check.getByRole("textbox").count(), 0, `${label}: the bonus field shows before Roll d20's tap`);
       await shots.take(dm, `dmphone-check-roll-d20-${view.width}`);
       if (view.width === 320) {
@@ -863,7 +865,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const bonus = check.getByRole("textbox", { name: "Bonus for Hag", exact: true });
       await bonus.waitFor();
       assert.equal(await bonus.evaluate((el) => el === (el.ownerDocument as unknown as { activeElement: unknown }).activeElement), true, `${label}: the bonus field did not take focus`);
-      await check.getByRole("button", { name: "Adv, Advantage", exact: true }).waitFor();
+      await check.getByRole("radio", { name: "Adv, Advantage", exact: true }).waitFor();
       const before = (dmSocket.state?.log ?? []).length;
       await bonus.fill("3");
       await shots.take(dm, "dmphone-check-bonus-typed");

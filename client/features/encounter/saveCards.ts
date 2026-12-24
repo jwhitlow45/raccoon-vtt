@@ -40,11 +40,6 @@ export function chipSources(chip: CardChip): AdvantageSource[] {
   return chip ? [{ kind: chip, from: "pressed" }] : [];
 }
 
-/** A chip's tap: the other one goes off, as the Dice panel's do. */
-export function pressChip(chip: CardChip, pressed: "adv" | "dis"): CardChip {
-  return chip === pressed ? null : pressed;
-}
-
 /** A card's d20 roll for its creature: the bonus, the preset's sources and extra, and the card's chip. */
 export function cardRoll(creature: ActorTarget, bonus: number, preset: RollPreset, test: D20Test, chip: CardChip): PanelRoll {
   const roll = asSave(d20Roll(creature, bonus, preset, testLabel(test)), test);

@@ -460,7 +460,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/combat/DeathSaveCard.tsx", sites: 1, ...INITIATIVE },
   { file: "client/features/combat/RegenerationCard.tsx", sites: 1, ...INITIATIVE },
   { file: "client/features/encounter/AutoInitiative.tsx", sites: 8, ...INITIATIVE },
-  { file: "client/features/encounter/CardRoll.tsx", sites: 4, ...INITIATIVE },
+  { file: "client/features/encounter/CardRoll.tsx", sites: 5, ...INITIATIVE },
   { file: "client/features/encounter/HpLog.tsx", sites: 4, ...INITIATIVE },
   { file: "client/features/encounter/InitiativeStrip.tsx", sites: 27, ...INITIATIVE },
   { file: "client/features/encounter/ReactionSection.tsx", sites: 5, ...INITIATIVE },

@@ -1,10 +1,8 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactElement, type ReactNode } from "react";
 import type { ClientOp } from "#shared/protocol.ts";
-import { Button, type ButtonVariant } from "../../components/Button.tsx";
-import { Chip } from "../../components/Chip.tsx";
-import { Input } from "../../components/Field.tsx";
+import { Act, ActionRow, ChooseOne, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
-import { ADV_NAME, DIS_NAME } from "../dice/modeNames.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
 import { sendRoll, useRollSender, type TaggedOp } from "../dice/send.ts";
@@ -14,13 +12,13 @@ import { useRowResult } from "../dice/useRollOption.ts";
 import { useRollModeMenu, type UseRollModeMenuOptions } from "../dice/useRollModeMenu.tsx";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { returnedRollMode } from "../rolls/card.ts";
-import { pressChip, type CardButton, type CardChip } from "./saveCards.ts";
+import type { CardButton, CardChip } from "./saveCards.ts";
 
 /*
  * What the fight alerts' cards that roll share (docs/design/design-v1-roll-options.md
  * 6.3). The card's roll is kept by its tag in the roll options' store, so
  * it shows busy, then its result in place, and survives the card being
- * drawn again. Each card has its own Adv and Dis chips, and its other
+ * drawn again. Each card has its own Adv and Dis, and its other
  * buttons are busy until their op is answered.
  */
 
@@ -70,21 +68,28 @@ export function rollTrouble(receipt: ReceiptState | null, unsent: boolean): stri
  */
 export function CardBonus(props: { name: string; value: string; error: boolean; onChange(text: string): void }) {
   return (
-    <Input
-      // Mounted by the DM's tap on Roll d20, so the focus follows that tap.
-      autoFocus
-      aria-label={`Bonus for ${props.name}`}
-      data-number=""
-      value={props.value}
-      typedOver=""
-      placeholder="+0"
-      enterKeyHint="done"
-      autoComplete="off"
-      maxLength={3}
-      error={props.error}
-      onChange={(e) => props.onChange(e.target.value)}
-      style={{ width: 64, flex: "none", textAlign: "center" }}
-    />
+    <div style={{ display: "flex", flex: "none", alignItems: "center", gap: theme.space(2) }}>
+      {/* Its own name says the word again, with whose bonus it is. */}
+      <span aria-hidden="true" style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
+        Bonus
+      </span>
+      <div style={{ width: 64 }}>
+        <TypeAlone
+          // Mounted by the DM's tap on Roll d20, so the focus follows that tap.
+          autoFocus
+          aria-label={`Bonus for ${props.name}`}
+          data-number=""
+          value={props.value}
+          typedOver=""
+          placeholder="+0"
+          enterKeyHint="done"
+          autoComplete="off"
+          maxLength={3}
+          error={props.error}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -101,17 +106,27 @@ export function useTypedRoll(typing: boolean, waits: string | null, blocked: str
   return { closed, open: () => setOpen(true), blocked: closed ? blocked : (blocked ?? waits) };
 }
 
-/** The card's own Adv and Dis, one more source each for its roll, never the panel's, and the bonus field where one is typed. */
+const ADV_OR_DIS = [
+  { value: "adv", label: "Adv", title: "Advantage" },
+  { value: "dis", label: "Dis", title: "Disadvantage" },
+] as const;
+
+/**
+ * The card's own Adv and Dis, one more source each for its roll, never the
+ * panel's, and the bonus field where one is typed. Roll d20 opens this line
+ * over itself (useTypedRoll), so the line takes no press for a moment after
+ * it comes: the second tap of a double one would pick Dis.
+ */
 export function CardChips(props: { chip: CardChip; onChange(chip: CardChip): void; name: string; bonus?: ReactNode }) {
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => setUp(true), []);
+  const guard = usePressGuard([up ? "up" : "coming"]);
   return (
-    <div role="group" aria-label={`For ${props.name}'s roll`} style={{ display: "flex", gap: theme.space(1), flexWrap: "wrap" }}>
-      <Chip pressed={props.chip === "adv"} aria-label={ADV_NAME} onClick={() => props.onChange(pressChip(props.chip, "adv"))}>
-        Adv
-      </Chip>
-      <Chip pressed={props.chip === "dis"} aria-label={DIS_NAME} onClick={() => props.onChange(pressChip(props.chip, "dis"))}>
-        Dis
-      </Chip>
-      {props.bonus}
+    <div {...guard}>
+      <Line>
+        <ChooseOne label={`For ${props.name}'s roll`} choices={ADV_OR_DIS} value={props.chip} onChange={(chip) => props.onChange(chip)} onClear={() => props.onChange(null)} />
+        {props.bonus}
+      </Line>
     </div>
   );
 }
@@ -148,17 +163,23 @@ export function useCardSend<A extends string>() {
   return { busy, send };
 }
 
-const PRIMARY = new Set(["ask", "roll", "resist", "apply"]);
-const DANGER = new Set(["fail", "accept"]);
+/** What a card is for, where it stands first: its one solid button. */
+const MAIN = new Set(["ask", "roll", "resist", "apply"]);
+/** What only takes the card away. */
+const LEAVE = new Set(["dismiss", "done"]);
 
 /**
- * A card's buttons in one wrapping row, 44 px each. The first is the
- * card's one primary when it asks, rolls, resists or applies, and the fails are
- * red. Roll is busy while its line is on the way and disabled while no
- * roll can go, with the reason as its title. `turnWait` makes every
+ * A card's buttons in the row that ends it. The first is the card's one Main
+ * when it asks, rolls, resists or applies, Dismiss and Done are its way out,
+ * and the rest stand beside them. Roll is busy while its line is on the way
+ * and off while no roll can go, with the reason. `turnWait` makes every
  * button but Dismiss and Done busy and deaf while a turn change waits for
  * its answer (combat/turnWait.ts useTurnWait), for a card whose buttons
  * send the turn's record.
+ *
+ * A press may turn the buttons into others, as Failed does into Accept
+ * failure, so they take none for a moment then: the second tap of a double
+ * one would settle a save.
  */
 export function CardButtons<A extends string>(props: {
   buttons: readonly CardButton<A>[];
@@ -172,45 +193,37 @@ export function CardButtons<A extends string>(props: {
   rollMenu?: UseRollModeMenuOptions;
 }) {
   const menu = useRollModeMenu(props.rollMenu ?? { source: "no-roll-menu", name: "Roll", capability: { d20: false, visibility: "creature" }, dm: false, onTap() {}, onRoll() {} });
+  const opens = props.rollOpens === true;
+  const guard = usePressGuard(props.buttons.map((b) => (b.action === "roll" && opens ? "roll opens" : b.action)));
+  // The kinds draw a held press their own way.
+  const { tooltipHold: _hold, ...press } = menu.buttonProps;
+  let main: ReactElement | undefined;
+  let leave: ReactElement | undefined;
+  const acts: ReactElement[] = [];
+  for (const [i, b] of props.buttons.entries()) {
+    if (LEAVE.has(b.action)) {
+      leave = <Leave onClick={() => props.onTap(b.action)}>{b.text}</Leave>;
+      continue;
+    }
+    const roll = b.action === "roll";
+    const waits = props.turnWait?.waits === true;
+    const busy = roll ? props.rollBusy : props.busy === b.action;
+    const shared = {
+      ...(roll && props.rollMenu ? { ...press, "aria-describedby": menu.describe() } : { onClick: () => props.onTap(b.action) }),
+      ...(waits ? { onClick: () => undefined } : null),
+      busy: busy || (waits && props.turnWait?.shown === true),
+      busyWords: roll ? "Rolling" : "Sending",
+      "aria-busy": busy || waits || undefined,
+      ...(roll && props.blocked !== null ? { why: props.blocked, title: props.blocked } : null),
+      ...(roll && opens ? { "aria-expanded": false } : null),
+    };
+    if (i === 0 && MAIN.has(b.action)) main = <Main {...shared}>{b.text}</Main>;
+    else acts.push(<Act key={b.action} {...shared}>{b.text}</Act>);
+  }
   return (
-    // The row is a size container, so a narrow one can shorten Roll d20's words and every button's side padding with them (globals.css, rvtt-roll-word).
-    <div className={props.rollOpens ? "rvtt-roll-row" : undefined} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), containerType: "inline-size" }}>
-      {props.buttons.map((b, i): ReactNode => {
-        const roll = b.action === "roll";
-        const variant: ButtonVariant = i === 0 && PRIMARY.has(b.action) ? "primary" : DANGER.has(b.action) ? "danger" : "secondary";
-        const opens = roll && props.rollOpens === true;
-        const waits = props.turnWait?.waits === true && b.action !== "dismiss" && b.action !== "done";
-        const busy = roll ? props.rollBusy : props.busy === b.action;
-        return (
-          <Fragment key={b.action}>
-            <Button
-              {...(roll && props.rollMenu ? menu.buttonProps : {})}
-              size="sm"
-              variant={variant}
-              busy={busy || (waits && props.turnWait?.shown === true)}
-              aria-busy={busy || waits || undefined}
-              expanded={opens ? false : undefined}
-              disabled={roll && props.blocked !== null}
-              title={roll && props.blocked !== null ? props.blocked : undefined}
-              aria-label={opens ? b.text : undefined}
-              onClick={waits ? () => undefined : roll && props.rollMenu ? menu.buttonProps.onClick : () => props.onTap(b.action)}
-              aria-describedby={roll && props.rollMenu ? menu.describe() : undefined}
-              style={{ flex: "1 1 auto", ...(roll && props.rollMenu ? menu.pressStyle : {}) }}
-            >
-              {opens && b.text.startsWith("Roll ") ? (
-                // One run of text, so the button's flex box never splits the words into two items.
-                <span>
-                  <span className="rvtt-roll-word">Roll </span>
-                  {b.text.slice("Roll ".length)}
-                </span>
-              ) : (
-                b.text
-              )}
-            </Button>
-            {roll && props.rollMenu ? menu.menu : null}
-          </Fragment>
-        );
-      })}
+    <div {...guard}>
+      <ActionRow main={main} leave={leave} act={acts.length > 0 ? acts : undefined} />
+      {props.rollMenu ? menu.menu : null}
     </div>
   );
 }

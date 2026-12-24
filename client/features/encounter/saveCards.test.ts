@@ -25,7 +25,6 @@ import {
   landedOp,
   landedWords,
   passOp,
-  pressChip,
   resistOp,
   saveCard,
   saveEndsRollTo,
@@ -153,9 +152,6 @@ describe("save-ends cards", () => {
       { kind: "adv", from: "magic-resistance" },
       { kind: "dis", from: "pressed" },
     ]);
-    assert.equal(pressChip(null, "adv"), "adv");
-    assert.equal(pressChip("adv", "dis"), "dis");
-    assert.equal(pressChip("dis", "dis"), null);
     assert.equal(saveCard(input(view, { preset })).rollNote, "Adv: Magic Resistance. +1d4: Blessed");
   });
 

@@ -49,9 +49,9 @@ function deathCard(after: Partial<Actor>, settled: Settled | undefined, pending:
   return render(state, createElement(DeathSaveCard, { card, waits: false, onDismiss() {} }), pending);
 }
 
-/** Each button's words, and whether it says it is busy. */
+/** Each button's words, once where a busy one draws them a second time to hold its width, and whether it says it is busy. */
 function buttons(markup: string): [string, boolean][] {
-  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [inner!.replace(/<[^>]+>/g, ""), /aria-busy="true"/.test(attrs!)]);
+  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [inner!.replace(/<[^>]+>/g, "").replace(/^(.+)\1$/, "$1"), /aria-busy="true"/.test(attrs!)]);
 }
 
 const NEXT_WAITS = [{ n: 1, op: { t: "encounter.next" } as ClientOp, at: 0 }];
@@ -84,10 +84,10 @@ describe("a settled death save card shows its result alone (CCB-OPUS-7)", () => 
 
 describe("while a turn change waits for its answer, the cards' record buttons are busy and Dismiss is not", () => {
   test("the death save card: Roll and Skip busy, Dismiss live, and nothing busy once no turn change waits", () => {
-    assert.deepEqual(buttons(deathCard({}, undefined, NEXT_WAITS)), [["Roll", true], ["Skip", true], ["Dismiss", false]]);
-    assert.deepEqual(buttons(deathCard({}, undefined)), [["Roll", false], ["Skip", false], ["Dismiss", false]]);
+    assert.deepEqual(buttons(deathCard({}, undefined, NEXT_WAITS)), [["Skip", true], ["Dismiss", false], ["Roll", true]]);
+    assert.deepEqual(buttons(deathCard({}, undefined)), [["Skip", false], ["Dismiss", false], ["Roll", false]]);
     // A chat waiting is no turn change.
-    assert.deepEqual(buttons(deathCard({}, undefined, [{ n: 1, op: { t: "log.chat", text: "hi" }, at: 0 }])), [["Roll", false], ["Skip", false], ["Dismiss", false]]);
+    assert.deepEqual(buttons(deathCard({}, undefined, [{ n: 1, op: { t: "log.chat", text: "hi" }, at: 0 }])), [["Skip", false], ["Dismiss", false], ["Roll", false]]);
   });
 
   test("the Regeneration card: Apply and Skip busy, Dismiss live", () => {
@@ -101,7 +101,7 @@ describe("while a turn change waits for its answer, the cards' record buttons ar
       prompt: { what: "regeneration", use: { kind: "regenerate", amount: 10, stops: [] } } as unknown as RegenerationPrompt,
     };
     const markup = (pending: readonly { n: number; op: ClientOp; at: number }[]) => render(state, createElement(RegenerationCard, { card, revives: false, onDismiss() {} }), pending);
-    assert.deepEqual(buttons(markup(NEXT_WAITS)), [["Apply", true], ["Skip", true], ["Dismiss", false]]);
-    assert.deepEqual(buttons(markup([])), [["Apply", false], ["Skip", false], ["Dismiss", false]]);
+    assert.deepEqual(buttons(markup(NEXT_WAITS)), [["Skip", true], ["Dismiss", false], ["Apply", true]]);
+    assert.deepEqual(buttons(markup([])), [["Skip", false], ["Dismiss", false], ["Apply", false]]);
   });
 });

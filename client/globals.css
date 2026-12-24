@@ -950,24 +950,6 @@ select:disabled {
   }
 }
 
-/* A card's Roll d20 for a creature with no stat block
-   (features/encounter/CardRoll.tsx) shares its row with Passed and Failed,
-   which need about 230 px with both its words. Narrower, as on a 320 px
-   phone at 130%, it shows "d20" alone with 8 px each side, so the card
-   keeps the height it has without it and a short phone still shows three
-   checks. Its name stays "Roll d20". Every button in its row takes the
-   same 8 px, so the short one's words do not sit closer to its edges than
-   its neighbors' do (FU24-A1). The buttons grow to fill the row, so
-   their widths stay as they were wherever the row has room. */
-@container (width < 240px) {
-  .rvtt-roll-word {
-    display: none;
-  }
-  .rvtt-roll-row > button {
-    padding-inline: 8px !important;
-  }
-}
-
 /* Why a player's Roll waits (features/rolls/PlayerRolls.tsx) is a line under the row. A short screen, a sideways phone or a 568 px
    one at 130%, where the card is already tight, keeps it for screen readers only: a line more would fold the card. */
 @media (max-height: 600px) {
