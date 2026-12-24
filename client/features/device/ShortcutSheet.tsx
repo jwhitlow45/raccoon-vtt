@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
+import { Act, ActionRow, Leave, Main, Remove } from "../../components/kinds/index.ts";
 import { Help, Section } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { hasKeyboard, sheetDevice } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
@@ -11,7 +12,6 @@ import { DEFAULT_KEYS, rowsLeftOut, setShortcutSheet, sheetSections, SHORTCUTS, 
 import { claimShown } from "../modules/gate.ts";
 import { useFeatureChoicesHere } from "../modules/Gate.tsx";
 import type { FeatureChoices } from "../modules/store.ts";
-import { ConfirmButton } from "../scenes/controls.tsx";
 import { keyChanges, setKeyChanges } from "./settings.ts";
 import { useLayoutSize } from "./layout.ts";
 
@@ -68,14 +68,14 @@ export function ShortcutSheetHost(props: { role: "dm" | "player" }) {
       }}
       footer={
         rebind ? (
-          <ConfirmButton
-            label="Reset all keys"
-            confirm="Tap again to reset all keys"
-            onConfirm={() => {
+          <Remove
+            onRemove={() => {
               setKeyChanges({});
               setSaid("Every key is back to its default.");
             }}
-          />
+          >
+            Reset all keys
+          </Remove>
         ) : undefined
       }
     >
@@ -260,8 +260,11 @@ export function ShortcutList(props: { role: "dm" | "player"; rebind?: boolean; s
     swapRef: swapButton,
   };
 
+  // A Reset goes as it is used and a question opens under its row, so the rows below take each other's places under the pointer.
+  const guard = usePressGuard(sections.flatMap((section) => section.rows.map((row) => `${row.id} ${row.rebind?.changed === true} ${editing?.id === row.id ? editing.step : ""}`)));
+
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div {...guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       {sections.map((section, i) => {
         const controls = rebind && section.rows.some((row) => row.rebind);
         return (
@@ -313,21 +316,19 @@ function KeyRows(props: { row: SheetRow; controls: boolean; stackControls: boole
   const align: CSSProperties | null = props.controls ? { verticalAlign: "middle" } : null;
   const buttons = row.rebind ? (
     <div style={stacked ? STACKED_CONTROLS : CONTROLS}>
-      <Button
+      <Act
         ref={(el) => actions.ref(row.id, el)}
-        size="sm"
         aria-label={`Change the key for ${row.rebind.name}`}
         aria-describedby={editing ? lineId : undefined}
         onClick={(e) => actions.change(row.id, e.currentTarget)}
         onBlur={() => actions.leave(row.id)}
-        style={editing?.step === "listening" ? { borderColor: theme.color.accent } : undefined}
       >
         Change
-      </Button>
+      </Act>
       {row.rebind.changed ? (
-        <Button size="sm" variant="quiet" aria-label={`Reset the key for ${row.rebind.name}`} onClick={() => actions.reset(row.id)}>
+        <Act aria-label={`Reset the key for ${row.rebind.name}`} onClick={() => actions.reset(row.id)}>
           Reset
-        </Button>
+        </Act>
       ) : null}
     </div>
   ) : null;
@@ -359,13 +360,15 @@ function KeyRows(props: { row: SheetRow; controls: boolean; stackControls: boole
                 : props.taken?.line}
             </div>
             {editing.step === "taken" ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), marginTop: theme.space(1) }}>
-                <Button ref={actions.swapRef} size="sm" variant="primary" aria-describedby={lineId} onClick={actions.swap}>
-                  {props.taken?.button ?? "Swap"}
-                </Button>
-                <Button size="sm" onClick={actions.cancel}>
-                  Cancel
-                </Button>
+              <div style={{ marginTop: theme.space(1) }}>
+                <ActionRow
+                  main={
+                    <Main ref={actions.swapRef} aria-describedby={lineId} onClick={actions.swap}>
+                      {props.taken?.button ?? "Swap"}
+                    </Main>
+                  }
+                  leave={<Leave onClick={actions.cancel}>Cancel</Leave>}
+                />
               </div>
             ) : null}
           </td>
