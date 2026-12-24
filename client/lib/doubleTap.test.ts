@@ -523,6 +523,18 @@ describe("the second tap of a double tap", () => {
     }
   });
 
+  test("on ground that has just come free a button's height off means nothing for the whole half second", () => {
+    for (const [after, off, counts] of [[300, 32, false], [PRESS_AGAIN_MS - 1, 44, false], [300, 45, true], [PRESS_AGAIN_MS, 32, true]] as const) {
+      const p = page();
+      const map = new Box(p.body, "[data-press-ground]");
+      p.now.under = new Box(new Box(p.body, "dialog"), "button");
+      assert.equal(p.tap(1000), true);
+      p.now.under = map;
+      p.tap(1040 + after, { y: -off }, map);
+      assert.equal(p.echoed(), !counts, `${off} px above it, ${after} ms later`);
+    }
+  });
+
   test("counts anywhere but near the first", () => {
     const p = page();
     p.now.under = new Box(p.body, "button");

@@ -26,8 +26,8 @@ export const NEAR_PX = 44;
 const NEAR_SEEN_PX = 28;
 
 /**
- * How far from a finger's first tap the next one is still its second half,
- * `after` ms later. Whoever lands a button's height away sooner than
+ * How far from a finger's first tap the next one, on a control, is still its
+ * second half, `after` ms later. Whoever lands a button's height away sooner than
  * anybody sees what came up there has slipped. Later that is a pick: two
  * controls of a finger's size stand 44 px and more from middle to middle, so
  * it lands more than 28 px off, though neither tap hits its middle.

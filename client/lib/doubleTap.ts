@@ -191,8 +191,15 @@ function meant(first: Press, target: PressEl | null, spot: Spot, elementAt: Elem
 }
 
 type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number; pointerType: string };
-/** How far from the last press the next one may still count as its second half. */
+/** How far from the last press the next one may ever count as its second half. */
 const reach = (e: PointerLike) => (e.pointerType === "mouse" ? NEAR_MOUSE_PX : NEAR_PX);
+/**
+ * How far that is `after` ms later, by what the tap lands on. Whoever sees a
+ * control come up may aim at it. Ground that has just come free shows nothing
+ * to aim at, so there a tap a button's height off has still slipped, and with
+ * the eraser on it would take a drawing away.
+ */
+const reachOn = (control: PressEl | null, near: number, after: number) => (control === null ? near : Math.min(near, secondTapReach(after)));
 type KeyLike = Event & { key: string; repeat: boolean; isComposing: boolean };
 
 /** Starts the guard for the page. `elementAt` is what stands at a spot now. */
@@ -238,7 +245,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     const { clientX: x, clientY: y } = e;
     const control = controlOf(target);
     const near = reach(e);
-    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= Math.min(near, secondTapReach(e.timeStamp - last!.at)) && !meant(last!, target, { x, y }, elementAt);
+    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= reachOn(control, near, e.timeStamp - last!.at) && !meant(last!, target, { x, y }, elementAt);
     // A bar of buttons may stand in the map's own element.
     echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
     refusing = refused && !echoing;
