@@ -110,7 +110,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   if (opened.id !== character.id) setOpened({ id: character.id, withBlock: character.stats !== undefined });
   const update = (patch: CharacterPatch) => actions.dispatch({ t: "character.update", characterId: character.id, patch });
   const patchActor = (patch: ActorPatch) => update({ actor: patch });
-  /** The page's head and Stats each hold the name, and both rename the character with its tokens that go by it. */
+  /** Stats holds the name, and renames the character with its tokens that go by it. */
   const rename = (name: string) => characterRename(store, actions, character.id, name);
   const nameNote = members ? pageNameNote({ members }, character) : null;
 
