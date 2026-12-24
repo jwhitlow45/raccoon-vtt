@@ -25,8 +25,8 @@ const PAD_TOP = "var(--pane-pad-top, 0px)";
 /** What the band's box and strip draw over the panel's side padding too. */
 const SURFACE: CSSProperties = { background: theme.color.surface, boxShadow: theme.shadow.paneSides(theme.color.surface) };
 
-/** Room beside the band's content where it scrolls inside itself, so its box cuts no focus ring: 2 px out and 2 px wide. */
-const RING = theme.space(1);
+/** Room beside the band's content where it scrolls inside itself: the pane's side padding, so its box cuts neither Mark dead, which hangs 12 px over the content's edge, nor a focus ring. */
+const RING = theme.space(4);
 
 /** What the band covers, on its parent. globals.css hands it to the band's later siblings as `--quick-band`. */
 const COVERS = "--quick-band-covers";
@@ -41,11 +41,10 @@ const RESTING: Place = { sticks: false, top: 0, most: null };
 
 /**
  * A creature's HP and spell slots at the top of its panel, under the name
- * on the token panel and on a character's page: the HP line with the slots
- * left at its end, then the entry that changes HP. It reads and sends what
- * Hit Points and Uses under it do, and keeps nothing of its own but what is
- * typed in its field. The line that says "Hit Points" stands over it and
- * scrolls away with the name.
+ * on the token panel and on a character's page: the HP line, the slots left
+ * under it, then the entry that changes HP. It reads and sends what Hit
+ * Points and Uses under it do, and keeps nothing of its own but what is
+ * typed in its field.
  *
  * It sticks to the top of the panel where it leaves enough of it
  * (bandSticks.ts), and says how much it covers to what stands below it:

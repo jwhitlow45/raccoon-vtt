@@ -577,14 +577,16 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
 
 /**
  * Hit Points' part in the quick band (QuickBand.tsx): one line with the
- * heading, the HP, `slots` and Mark dead, and the entry. It shows and
- * changes the same HP as the section under it, which leaves both out
- * (`rest`). A creature draws it only where HpSection would draw both.
+ * heading, the HP and Mark dead, `slots` on a line of their own, and the
+ * entry. It shows and changes the same HP as the section under it, which
+ * leaves both out (`rest`). A creature draws it only where HpSection would
+ * draw both.
  *
- * One line and not two, so the stat block's line under the entry stands
- * high enough to see it open. Mark dead has a column of its own, so it
- * stays where it is where the slots wrap beside it. A narrow panel puts the
- * numbers on a line under the heading and Mark dead (globals.css).
+ * The heading and the HP share a line, so the stat block's line under the
+ * entry stands high enough to see it open. Where long numbers wrap under
+ * the heading, Mark dead keeps to the heading's line, by its baseline. A
+ * narrow panel puts the numbers, and the slots beside them, on a line
+ * under the two (globals.css).
  */
 export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void; onUsed(): void }) {
   const hp = props.actor?.hp;
@@ -595,7 +597,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
   return (
     <>
       <div style={{ containerType: "inline-size", minWidth: 0 }}>
-        <section data-hp-line="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
+        <section data-hp-line="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "baseline", columnGap: theme.space(2), rowGap: theme.space(1) }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
             {/* The numbers beside it say the HP to the eye, so the heading says them only to a screen reader. */}
             <span style={{ display: "flex" }}>
@@ -605,9 +607,9 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
               {vitalsWords(hp, life)}
             </span>
             <Vitals hp={hp} life={life} size={theme.font.heading} brief edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
-            {props.slots ? <span style={{ display: "flex", maxWidth: "100%" }}>{props.slots}</span> : null}
           </div>
           {changesLife(props) ? <DeadOrBack {...props} /> : null}
+          {props.slots ? <div data-band-slots="" style={{ gridColumn: "1 / -1", display: "flex", minWidth: 0 }}>{props.slots}</div> : null}
         </section>
       </div>
       <div data-search={props.search}>

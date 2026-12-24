@@ -619,6 +619,9 @@ select:disabled {
   [data-hp-line] > [data-dead-or-back] {
     order: 1;
   }
+  [data-hp-line] > [data-band-slots] {
+    order: 4;
+  }
 }
 
 /* The zoomed layer over the map (canvas/Stage.tsx) lets a tap through to
