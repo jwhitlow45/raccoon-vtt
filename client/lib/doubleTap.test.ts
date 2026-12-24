@@ -81,17 +81,17 @@ function page() {
     if (type === "pointerdown") echo = isEcho(e);
     return heard;
   };
-  /** A tap, 40 ms long. Whether it pressed: every event of it was heard, or none. */
-  const tap = (at: number, off: { x?: number; y?: number } = {}, target = now.under, pointerType = "touch"): boolean => {
+  /** A tap, 40 ms long unless `held` longer. Whether it pressed: every event of it was heard, or none. */
+  const tap = (at: number, off: { x?: number; y?: number } = {}, target = now.under, pointerType = "touch", held = 40): boolean => {
     const more = { clientX: SPOT.x + (off.x ?? 0), clientY: SPOT.y + (off.y ?? 0), pointerType };
     const heard = [
       send("pointerdown", at, target, more),
       send("touchstart", at, target, more),
-      send("pointerup", at + 40, target, more),
-      send("touchend", at + 40, target, more),
-      send("mousedown", at + 41, target, more),
-      send("mouseup", at + 41, target, more),
-      send("click", at + 41, target, more),
+      send("pointerup", at + held, target, more),
+      send("touchend", at + held, target, more),
+      send("mousedown", at + held + 1, target, more),
+      send("mouseup", at + held + 1, target, more),
+      send("click", at + held + 1, target, more),
     ];
     assert.equal(new Set(heard).size, 1, `a press is heard whole or not at all: ${heard.join()}`);
     return heard[0]!;
@@ -471,6 +471,32 @@ describe("the second tap of a double tap", () => {
     p.now.under = new Box(p.body, "dialog");
     assert.equal(p.send("pointerdown", 1250, p.now.under, {}), false);
     assert.equal(p.send("click", 1260, p.now.under, { detail: 0 }), true);
+  });
+});
+
+describe("the press after one held", () => {
+  for (const pointerType of ["touch", "mouse"]) {
+    test(`half a second by ${pointerType} counts at once in what the hold opened, and after a shorter one it does not`, () => {
+      for (const [held, counts] of [[700, true], [PRESS_AGAIN_MS, true], [PRESS_AGAIN_MS - 1, false]] as const) {
+        const p = page();
+        const roll = new Box(p.body, "button");
+        p.now.under = roll;
+        assert.equal(p.tap(1000, {}, roll, pointerType, held), true);
+        p.now.under = new Box(new Box(p.body, "[popover]"), "button");
+        assert.equal(p.tap(1000 + held + 100, {}, p.now.under, pointerType), counts, `held ${held} ms`);
+      }
+    });
+  }
+
+  test("half a second by Enter counts at once in what that opened, and after a shorter one it does not", () => {
+    for (const [held, counts] of [[700, true], [300, false]] as const) {
+      const p = page();
+      p.now.focus = new Box(p.body, "button");
+      p.send("keydown", 1000, p.now.focus, { key: "Enter", repeat: false, isComposing: false });
+      p.now.focus = new Box(new Box(p.body, "dialog"), "button");
+      p.send("keyup", 1000 + held, p.now.focus, { key: "Enter" });
+      assert.equal(p.key(1000 + held + 100, "Enter"), counts, `held ${held} ms`);
+    }
   });
 });
 

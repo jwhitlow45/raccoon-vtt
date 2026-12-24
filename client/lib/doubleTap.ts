@@ -89,7 +89,7 @@ type Press = Under & {
   beside: ReadonlyMap<PressEl, Stood>;
   /** Which control was in sight at each spot looked at, round the press. */
   seen: readonly Seen[];
-  /** When it was let go. */
+  /** When it was let go, or when it began while it is still down. */
   at: number;
 };
 
@@ -169,6 +169,11 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
   let refusedClickAt = Number.NEGATIVE_INFINITY;
   let refusedKey: string | null = null;
 
+  /** A press held as long as the wait is no first half of a double tap: what it opened has been in view under the finger, such as a roll's options. */
+  const letGo = (at: number) => {
+    if (at - last!.at >= PRESS_AGAIN_MS) last = null;
+    else last!.at = at;
+  };
   const soon = (at: number): boolean => last !== null && at - last.at < PRESS_AGAIN_MS;
   // At the window first, and nothing else at the window either: a popover there would close on the press.
   const on = (type: string, listener: (e: Event) => void) => host.addEventListener(type, listener, { capture: true, passive: false });
@@ -202,7 +207,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     if (last === null || last.spot === null) return;
     // A drag is no tap.
     if (Math.hypot(e.clientX - last.spot.x, e.clientY - last.spot.y) > NEAR_PX) last = null;
-    else if (!echoing) last.at = e.timeStamp;
+    else if (!echoing) letGo(e.timeStamp);
   });
   on("pointercancel", (event) => {
     if (!(event as PointerLike).isPrimary) return;
@@ -258,6 +263,6 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
       // Some browsers click as Space comes up, whatever became of its keydown.
       return refuse(e);
     }
-    if (last !== null && last.spot === null && (e.key === "Enter" || e.key === " ")) last.at = e.timeStamp;
+    if (last !== null && last.spot === null && (e.key === "Enter" || e.key === " ")) letGo(e.timeStamp);
   });
 }
