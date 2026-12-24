@@ -3082,7 +3082,11 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
 
   // Skipped, Regeneration leaves the troll's turn card a row with Reopen, and its death save rolls.
   const skip = await alertCard(page, `Regeneration for ${troll()}`);
-  if (skip) await skip.getByRole("button", { name: "Skip", exact: true }).click();
+  if (skip) {
+    // The troll's cards came in with its turn, which a quick page can have measured within the half second they take no press.
+    await pressSettled();
+    await skip.getByRole("button", { name: "Skip", exact: true }).click();
+  }
   await waitFor("Regeneration skipped", () => (trollRecord()?.settled?.regeneration?.state === "skipped" ? true : null));
   await escapeAll(page);
   let trollTurn = await alertCard(page, `${troll()}'s turn`);
