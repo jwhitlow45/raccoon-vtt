@@ -3665,6 +3665,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await waitFor("the test hook", () => page.evaluate(() => ("__rvttIsoHook" in globalThis ? true : null)));
       await page.evaluate(() => (globalThis as unknown as { __rvttIsoHook: { pick(p: string): void } }).__rvttIsoHook.pick("topDown"));
       await untilShown(page, "top-down");
+      await page.getByRole("button", { name: "Fit the map to the screen" }).click();
     };
     const toIso = async (page: Page): Promise<Cam> => {
       await page.evaluate(() => (globalThis as unknown as { __rvttIsoHook: { pick(p: string): void } }).__rvttIsoHook.pick("isometric"));

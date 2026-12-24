@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { AreaTemplate, Token } from "../shared/model.ts";
 import { footprintRect } from "../shared/rules/footprint.ts";
 import { cubeCenter } from "../client/features/areas/placement.ts";
-import { ConsoleWatch, dragCells, OpSocket, openSideTab, pagePoint, pickOption, pickTool, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
@@ -233,6 +233,7 @@ async function setUp(page: Page, cdp: CDPSession, view: { width: number; height:
   await reopenRoom(page);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
+  await pressFit(page);
 }
 
 describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => {
@@ -305,6 +306,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await waitFor("Pat's snapshot", () => patSocket.state?.tokens[run.goblins[2]!]);
     await waitFor("Kim's snapshot", () => kimSocket.state);
     await pat.locator(".konvajs-content").first().waitFor();
+    await pressFit(pat);
   });
 
   test("1. Pat opens Area with nothing selected: From Thorn is pressed, and a drag from open map aims a cone from his edge", async () => {
@@ -495,6 +497,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await pressSlot(pat, "delete");
     await pat.reload();
     await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+    await pressFit(pat);
     await pickTool(pat, "Area");
     await fromIs(pat, "From Thorn", "chip");
   });
@@ -576,11 +579,13 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await addThorn(uuidv7(), run.secondId);
     await pat.reload();
     await pat.getByRole("status", { name: "Connected" }).first().waitFor();
+    await pressFit(pat);
     await pickTool(pat, "Area");
     await fromIs(pat, "From Thorn", "off");
     await ops.send({ t: "actor.life", target: { characterId: run.thornChar }, life: "alive" });
     await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId });
     await waitFor("Pat back on the first scene", () => (patSocket.state?.tokens[run.thorn] ? true : null));
+    await pressFit(pat);
   });
 
   test("10. the DM: no control while idle, a goblin's toggle once a tap casts from it, and off and on", async () => {

@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
-import { ConsoleWatch, dragWorld, openSceneGroup, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { imageAssetId } from "../shared/imageRef.ts";
 
 /**
@@ -166,6 +166,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
       const s = dmSocket.state?.scenes[created.id];
       return s?.map && s.map.cellPx !== CRYPT.cellPx ? s : null;
     });
+    await pressFit(dm);
     const guess = guessed.map!;
     const world = (px: number, py: number) => ({ x: (px - guess.originPx.x) / guess.cellPx, y: (py - guess.originPx.y) / guess.cellPx });
     // A box over the art's squares (2, 2) to (5, 5), clear of the box the tool starts with in the middle.

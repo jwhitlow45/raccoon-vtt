@@ -11,7 +11,7 @@ import type { RoomState, Token, Trap } from "../shared/model.ts";
 import { groundAt } from "../shared/rules/heights.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, dragCells, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, touchSwipe, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * Traps end to end (docs/design/design-v1-traps.md 11), on the real server
@@ -797,6 +797,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
         await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[cornerId] ?? null);
         await dm.locator(".konvajs-content").first().waitFor();
         await pickTool(dm, "Trap");
+        await showCells(dm, BOUNDS, [{ x: 13, y: 1 }]);
         await tapCell(dm, BOUNDS, { x: 13, y: 1 });
         await pane(dm).getByText("Corner Darts", { exact: true }).first().waitFor();
         // A roll request open on the DM's desk as well, which the summary's words leave out and its +1 counts (LP16-PT-3).
@@ -1249,6 +1250,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[needleId] ?? null);
       await dm.locator(".konvajs-content").first().waitFor();
       await pickTool(dm, "Trap");
+      await showCells(dm, BOUNDS, [{ x: 10, y: 8 }]);
       await tapCell(dm, BOUNDS, { x: 10, y: 8 });
       await pane(dm).getByText("Poisoned Needle Gauntlet", { exact: true }).first().waitFor();
       for (const group of ["Aftermath", "Save and damage", "Message", "Map effects", "Finding and disarming"]) await unfold(dm, group);
@@ -1297,6 +1299,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[bareId] ?? null);
     await dm.locator(".konvajs-content").first().waitFor();
     await pickTool(dm, "Trap");
+    await showCells(dm, BOUNDS, [{ x: 10, y: 8 }]);
     await tapCell(dm, BOUNDS, { x: 10, y: 8 });
     const editor = pane(dm);
     await editor.getByText("Bare Trap", { exact: true }).first().waitFor();

@@ -14,7 +14,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment, toastsUnderCards } from "./helpers/alignment.ts";
-import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, type Server } from "./harness.ts";
+import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, type Server } from "./harness.ts";
 
 /**
  * Combat uses (docs/design/design-v1-combat-controls.md 4 to 6 and 11), on the
@@ -147,6 +147,7 @@ async function setUp(page: Page, cdp: CDPSession, view: View): Promise<void> {
   // The desk and the op socket share one session, and a run that reloads quickly meets the server's snapshot budget of 20 a minute a session, which delays a snapshot rather than refuse it, up to a minute (server/rooms/budgets.ts).
   await page.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 75_000 });
   await page.locator(".konvajs-content").first().waitFor();
+  await pressFit(page);
 }
 
 /** The DM's copy of a token's actor, as the desk's socket holds it. */
@@ -510,6 +511,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
   });
 
   test("cu-b-3. the phone's bar takes Pounce from its Uses drawer, and Pat's copy holds no count", async () => {
+    await pressFit(phone);
     const drawer = await barUses(phone);
     await countShows(drawer, "legendary", "2 of 3");
     await shots.take(phone, "cu-b-bar-drawer");

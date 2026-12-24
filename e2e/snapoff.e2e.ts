@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import type { RoomState, Token } from "../shared/model.ts";
-import { barControl, ConsoleWatch, dragCells, expandBar, OpSocket, pagePoint, pickTool, Shots, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, dragCells, expandBar, OpSocket, pagePoint, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -300,6 +300,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await waitFor("the player's snapshot", () => token(socket, run.goblin));
       await page.locator(".konvajs-content").first().waitFor();
+      await pressFit(page);
     }
     await dm.locator(".konvajs-content").first().waitFor();
     assert.equal(token(patSocket, run.imp), undefined, "the hidden imp reached Pat");
@@ -503,6 +504,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
+      await pressFit(page);
       const goblinBar = await select(page, "Goblin", { x: 10, y: 3 }, true);
       await expandBar(goblinBar);
       const pair = goblinBar.locator('[data-bar-row="play"] [data-placement-pair]');

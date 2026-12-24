@@ -16,7 +16,7 @@ import { SQUARES } from "#shared/rules/grid.ts";
 import { partySight } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 
 /**
@@ -246,10 +246,15 @@ async function settle(what: string): Promise<void> {
   await waitFor(`${what} on Ben's page`, () => sockets.ben.state?.log.some((e) => e.text === text) || null);
 }
 
+/** Brings the whole of a scene onto Ben's phone, past what Fit the map shows a player: the steps walk into the dark. */
+const allOnBens = (bounds: { w: number; h: number }) => showCells(ben, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
+
 /** Moves the players to a scene and waits for Ben's and the display's copies to show it. */
 async function playersTo(sceneId: string): Promise<void> {
   await ops.send({ t: "room.setPlayerScene", sceneId });
   await waitFor("the players on the scene", () => (sockets.ben.state?.meta.playerSceneId === sceneId && sockets.tv.state?.meta.playerSceneId === sceneId) || null);
+  const walked = [[run.halls, HALLS.bounds], [run.reveal, REVEAL.bounds]] as const;
+  for (const [id, bounds] of walked) if (id === sceneId) await allOnBens(bounds);
 }
 
 /** Moves the DM's own page to a scene, from the Scenes tab. */
@@ -258,6 +263,7 @@ async function dmTo(name: string, sceneId: string): Promise<void> {
   await dm.getByRole("button", { name: new RegExp(`^${name}`) }).click();
   await waitFor(`the DM on ${name}`, () => sockets.dm.you?.sceneId === sceneId || null, 30_000);
   await dm.locator(".konvajs-content").first().waitFor();
+  await pressFit(dm);
 }
 
 /** Presses the Map builder's Clear build, behind ⋯, and its second tap. */
@@ -448,6 +454,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     await waitFor("the display's snapshot", () => sockets.tv.state);
     await tv.locator(".konvajs-content").first().waitFor();
     await ben.locator(".konvajs-content").first().waitFor();
+    await allOnBens(HALLS.bounds);
   });
 
   test("md-1. a room the party never saw: no cell, wall, door, height, label or stamp of it in Ben's or the display's copy", async () => {

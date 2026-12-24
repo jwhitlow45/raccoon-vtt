@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character, DiceRoll, LogEntry } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { barControl, ConsoleWatch, diceFoldsOpen, multiSelect, namedId, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, multiSelect, namedId, openSideTab, OpSocket, pickTool, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Spell slots and Hit Point Dice (docs/design/design-v1-slots.md), on the
@@ -470,6 +470,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     for (const words of ['"classes"', '"spent"', '"useRev"']) assert.equal(patSocket.everSaw(words), false, `Pat's copy holds ${words}`);
     assert.ok(patSocket.state?.characters[run.bree], "Pat's copy holds Bree");
     await closeSheets(pat);
+    await showCells(pat, run.bounds, [BREE_AT]);
     await tapCell(pat, run.bounds, BREE_AT);
     const bar = pat.getByRole("dialog", { name: "Bree actions" });
     await bar.waitFor();

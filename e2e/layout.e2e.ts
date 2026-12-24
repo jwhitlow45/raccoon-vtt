@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { mapCanvasBox, ConsoleWatch, forgetChecks, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, forgetChecks, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { theme } from "../client/lib/theme.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -478,6 +478,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
           if (scale === 1.3 && size.width === 844) await shots.take(page, `layout-options-${role}-844x390-130-pin-or-ping`);
           // Multi-select's row stands there too.
           await pickTool(page, "Select");
+          const [socket, picked] = role === "dm" ? [phoneSocket, run.goblin.id] : [playerSocket, run.thorn.id];
+          await showCells(page, socket.state!.scenes[run.sceneId]!.bounds, [socket.state!.tokens[picked]!]);
           const bar = role === "dm" ? await selectToken(page, phoneSocket, run.goblin.id, "Goblin 1") : await selectToken(page, playerSocket, run.thorn.id, "Thorn");
           await bar.getByRole("button", { name: "Multi-select", exact: true }).tap();
           await options(page, "Select").waitFor();
@@ -944,6 +946,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const dialog = modal(phone);
     await dialog.getByRole("button", { name: "Close Initiative" }).tap();
     await dialog.waitFor({ state: "detached" });
+    await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
     // Here the compact token bar covers the toolbar (docs/design/design-v1-bar-dock.md 1.4): the turn strip opens Initiative and leaves the bar as it is.
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     await ops.send({ t: "actor.hp", target: { tokenId: run.hag.id }, change: { kind: "damage", amount: 1 } });
@@ -1056,6 +1059,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   test("7. 480 x 320 at 130%: Hide takes the modal away at once, so the map's keys work, and Panels shows it modal again with its draft", async () => {
     await pickTool(phone, "Select");
     const before = phoneSocket.state!.tokens[run.goblin.id]!;
+    await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     // The turn strip opens Initiative with the token still selected, and All panels leads to the Log.
     void bar;
@@ -1256,6 +1260,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await waitFor("the initiative saved by Enter", async () => (initiativeOf() === 12 ? true : null));
     await sheet(phone, "Initiative").getByRole("button", { name: "Close Initiative" }).tap();
 
+    await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     await bar.getByRole("button", { name: "Details", exact: true }).tap();
     await modal("Token", false);

@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Download, type Page } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState } from "#shared/model.ts";
-import { mapCanvasBox, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * The v1 wave 5 run (docs/design/design-v1-dm-tools.md section 4, 5I): the real
@@ -431,6 +431,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await dm.getByRole("button", { name: "Select", exact: true, pressed: true }).waitFor();
 
     await waitFor("the pin for the player and the display", () => (playerSocket.state?.pins[run.pinId] && tvSocket.state?.pins[run.pinId]) || null);
+    await showCells(player, scene.bounds, [{ x: 8, y: 3 }]);
     const tip = await pagePoint(player, scene.bounds, { x: pin.x, y: pin.y });
     // The marker stands 28 px tall above its tip, and a tap finds its middle.
     await player.mouse.click(tip.x, tip.y - 14);

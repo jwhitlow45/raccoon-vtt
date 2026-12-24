@@ -9,7 +9,7 @@ import type { RoomState, Token } from "../shared/model.ts";
 import { occupiedHexes, placedOnHex } from "../shared/rules/footprint.ts";
 import { hexCenter, hexKey, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
-import { barControl, ConsoleWatch, dragCells, dragWorld, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sleep, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, dragCells, dragWorld, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, showCells, sleep, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * Attached tokens end to end (docs/design/design-v1-attach.md 13), on the real
@@ -737,6 +737,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     ] as const) {
       const { context, page } = await dmPhone(viewport, scale);
       try {
+        await showCells(page, BOUNDS, [{ x: 13, y: 0 }]);
         // The ogre's top-right square, clear of the chest in its bottom-left corner.
         const b = await select(page, "Ogre", { x: 13, y: 0 });
         // An upright phone's strip shows the holder's line once expanded (docs/design/design-v1-bar-compact.md 5).
@@ -1512,6 +1513,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Bree and the goblin in Pat's copy", () => (token(patSocket, keep.bree)?.attached && token(patSocket, keep.gob)?.attached && token(patSocket, keep.horse)?.squeeze ? true : null));
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
+    await showCells(pat, field, [{ x: 3, y: 3 }, { x: 15, y: 12 }]);
     // Pressed on Bree's middle, lifted a little up and left of the middle of 5, 5, as a finger lands.
     await touchSwipe(patCdp, await pagePoint(pat, field, { x: 9.5, y: 4.5 }), await pagePoint(pat, field, { x: 5.4, y: 5.4 }), { steps: 16, everyMs: 20 });
     const out = await waitFor("the warhorse out of the corridor", () => {
@@ -1564,6 +1566,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Bree on the squeezed warhorse in Pat's copy", () => (token(patSocket, keep.bree)?.attached && token(patSocket, keep.horse)?.squeeze ? true : null));
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
+    await showCells(pat, field, [{ x: 3, y: 4 }, { x: 15, y: 11 }]);
     await touchSwipe(patCdp, await pagePoint(pat, field, { x: 13.5, y: 9.5 }), await pagePoint(pat, field, { x: 15.4, y: 11.4 }), { steps: 16, everyMs: 20 });
     const out = await waitFor("the warhorse out of the mouth", () => {
       const t = token(patSocket, keep.horse);
@@ -1620,6 +1623,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Wren, the goblin and the orc in Pat's copy", () => (token(patSocket, keep.wren) && token(patSocket, keep.gob) && token(patSocket, keep.orc) ? true : null));
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
+    await showCells(pat, field, [{ x: 3, y: 4 }, { x: 16, y: 11 }]);
     await touchSwipe(patCdp, await pagePoint(pat, field, { x: 3.5, y: 4.5 }), await pagePoint(pat, field, { x: 12.5, y: 4.5 }), { steps: 16, everyMs: 20 });
     const named = pat.getByRole("status").filter({ hasText: /^Orc( \d+)? is in the way\.$/ });
     await named.waitFor();

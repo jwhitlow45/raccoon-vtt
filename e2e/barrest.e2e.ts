@@ -1649,6 +1649,7 @@ restFile(null, () => {
       // A group's left-out creatures: Pat's Thorn and two goblins, 7 typed, at 390 x 844 and in the note at 320 x 568 at 130%.
       for (const view of [PHONES[0], PHONES[3]]) {
         await setUp(pat, view);
+        await (await harness()).showCells(pat, BOUNDS, [run.thorn, run.goblin1, run.goblin2].map((t) => patSocket.state!.tokens[t.id]!));
         await press(await openBar(pat, run.thorn), "Multi-select");
         await tapToken(pat, run.goblin1, "2 selected tokens");
         const group = await tapToken(pat, run.goblin2, "3 selected tokens");

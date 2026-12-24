@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
 
@@ -929,6 +929,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     // Left of the middle, clear of the alerts column down the right.
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Dart Plate", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
@@ -993,6 +994,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 667, height: 375, scale: 1.3 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Loose Stone", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
@@ -1032,6 +1034,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1101,6 +1104,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
         await ops.send({ t: "token.create", token: { id: walker, sceneId: run.sceneId, kind: "monster", name: "Scout", x: cell.x, y: cell.y - 3, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
         await waitFor("the trap and the scout in the DM's view", () => (dmSocket.state?.traps[trapId] && dmSocket.state.tokens[walker] ? true : null));
         await setUp(view);
+        await showCells(dm, bounds, [cell]);
         await pickTool(dm, "Trap");
         const pane = dm.getByRole("dialog", { name: "Edit trap" });
         const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
@@ -1142,6 +1146,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Needle Plate", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
@@ -1201,6 +1206,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await waitFor("the trap and the scout in the DM's view", () => (dmSocket.state?.traps[trapId] && dmSocket.state.tokens[walker] ? true : null));
     try {
       await setUp({ width: 480, height: 320, scale: 1.3 });
+      await showCells(dm, bounds, [spot]);
       await pickTool(dm, "Map builder");
       await pickOption(dm, "Map builder", "Builder mode", "Label");
       const pane = dm.getByRole("dialog", { name: "Edit label" });
@@ -1250,6 +1256,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1296,6 +1303,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1381,6 +1389,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
+    await showCells(dm, bounds, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1777,6 +1786,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Husk", ...cell, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
     try {
       await setUp({ width: 390, height: 844, scale: 1 });
+      await showCells(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, [cell]);
       const lines = (dmSocket.state?.log ?? []).length;
       // At most 4 in two landings, so the 7 HP creature stands throughout.
       await ops.send({ t: "dice.roll", tag: uuidv7(), to: "dm", rolls: [{ formula: "1d2", label: "Shortsword damage, Piercing" }] });

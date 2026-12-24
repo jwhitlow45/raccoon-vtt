@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, pagePoint, pickOption, pickTool, Shots, showCells, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -309,6 +309,8 @@ describe("the walking ruler over stairs", { concurrency: false }, () => {
     await ops.send({ t: "fog.live", sceneId: run.upper, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: STAIRS.x + 1, y: 0, w: BOUNDS.w - STAIRS.x - 1, h: 7 } }] });
     await ops.send({ t: "build.edge", sceneId: run.upper, edges: Array.from({ length: 7 }, (_, y) => ({ key: `12,${y},w`, feature: { kind: "wall" as const } })) });
     await sleep(500);
+    // The stairs keep the view, so the stops upstairs come onto her phone here.
+    await showCells(ana, BOUNDS, [START, { x: 14, y: STAIRS.y }]);
     await pickTool(ana, "Ruler");
     await measureDrag(ana, START, STAIRS);
     await stairsButton(ana, "Measure on up the stairs to Upper floor").click();

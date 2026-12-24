@@ -13,7 +13,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { retainedGrid, starterMapScene } from "../client/features/starter/mapScene.ts";
 import { PALETTES } from "../client/lib/theme.ts";
-import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
@@ -726,6 +726,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const found = starterWork("stamp");
     const sceneId = dmSocket.you!.sceneId!;
     const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
+    await pressFit(dm);
     const assetsBefore = ((await (await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/assets`)).json()) as { assets: unknown[] }).assets.length;
     await dm.getByRole("button", { name: "Map builder" }).click();
     await pickOption(dm, "Map builder", "Builder mode", "Stamp");

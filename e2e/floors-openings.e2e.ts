@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { FALL_CARD_ATTR, LINK_PANE_ATTR, TRAP_INTO_ATTR } from "../client/features/floors/ids.ts";
 import { trapPreset } from "#shared/srd/traps.ts";
-import { ConsoleWatch, dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -310,6 +310,7 @@ async function sizeTo(page: Page, size: { width: number; height: number }, scale
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await sleep(800);
+  await pressFit(page);
 }
 
 /** The page back at a desk at 100%. */

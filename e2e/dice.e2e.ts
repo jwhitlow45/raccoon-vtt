@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
 import type { DiceRoll, LogEvent } from "#shared/model.ts";
-import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
@@ -1298,6 +1298,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await reopenRoom(dm);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();
+      await pressFit(dm);
       await tapCell(dm, bounds, { x: 2.5, y: 2.5 });
       const bar = dm.getByRole("dialog", { name: "Aboleth actions" });
       await bar.getByRole("button", { name: "Roll", exact: true }).click();

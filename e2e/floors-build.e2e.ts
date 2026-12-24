@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorRoot } from "../client/features/floors/ids.ts";
-import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -297,6 +297,7 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
         await reopenRoom(dm);
         await dm.getByRole("status", { name: "Connected" }).first().waitFor();
         await dm.locator(".konvajs-content").first().waitFor();
+        await pressFit(dm);
         const bar = await selectToken("Thorn", { x: 4, y: 4 });
         await expandBar(bar);
         const open = bar.getByRole("button", { name: /^(Move to floor…|Floor…)$/ });

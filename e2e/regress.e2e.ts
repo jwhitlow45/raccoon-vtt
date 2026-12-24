@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, dragCells, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, openSideTab, OpSocket, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Older features on a wave 4 build that the live play review after wave 4
@@ -245,6 +245,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     });
     await waitFor("the lantern goblin in the player's state", () => playerSocket.state?.tokens[lanternId]);
     // The far corner is past Thorn's torch, but the lantern goes with the goblin and lights it there.
+    await showCells(player, { w: 18, h: 10 }, [{ x: 11, y: 4 }, { x: 17, y: 9 }]);
     await dragCells(player, { w: 18, h: 10 }, { x: 11, y: 4 }, { x: 17, y: 9 });
     await waitFor("the lantern goblin at (17, 9) for the player", () => (playerSocket.state?.tokens[lanternId]?.x === 17 ? true : null));
     await player.waitForTimeout(800);

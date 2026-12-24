@@ -8,7 +8,7 @@ import { idKeyFromText, sealedId, sealedTime, uuidv7, type IdKey } from "../shar
 import { BLOCKS_ROOM_TOO_FULL, KEPT_FOR_PLAYERS_FULL, LEAVE_PLAYERS_ASK, overNotice, ROOM_FULL, SCENE_FULL, SEAT_FULL, sizeRemedy } from "../shared/limits.ts";
 import type { RoomState } from "../shared/model.ts";
 import { actor } from "../shared/testutil.ts";
-import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -363,6 +363,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
       await ana.setViewportSize(SMALL);
       await ana.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
       await openAna();
+      await pressFit(ana);
       await pickTool(ana, "Draw");
       // Only the toast is under test here: the room's answer to the stroke is swapped for a refusal in those words.
       let swapped = false;

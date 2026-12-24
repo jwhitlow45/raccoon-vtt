@@ -966,6 +966,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
       const who = page === dm ? "the DM" : "Pat";
       for (const view of ["follow", "isometric"] as const) {
         await pickView(page, view);
+        await page.getByRole("button", { name: "Fit the map to the screen" }).click();
         for (const [where, want, title] of [[inFire[view], fireball, "20 ft Sphere"], [inGuard[view], guardians, "15 ft Emanation"]] as const) {
           const reading = await areaReading(page, where, title, view);
           assert.match(reading, new RegExp(`In area \\(${want.length}\\): `), `${who} in ${view}: ${reading}`);

@@ -8,7 +8,7 @@ import type { LogEntry, LogEvent } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { chipsReady } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md, steps
@@ -308,6 +308,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
 
   test("src-6. Riley taps Use on the DM's open heal for Thistle, and his Log says it came from a roll for Thistle; edited first, it says who applied it", async () => {
     const cure = await roll(ops, "all", [{ formula: "1d8+3", label: "Cure Wounds healing", creature: { tokenId: run.thistle.id } }]);
+    await showCells(riley, run.bounds, [run.morgan]);
     await tapCell(riley, run.bounds, run.morgan);
     const bar = riley.getByRole("dialog", { name: "Morgan actions" });
     await bar.waitFor();

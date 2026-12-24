@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "../shared/model.ts";
-import { ConsoleWatch, dragWorld, OpSocket, openSideTab, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, OpSocket, openSideTab, pagePoint, pressFit, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
 
 /**
  * How many tokens one drag moves, end to end, on the real server serving
@@ -254,7 +254,10 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await tabletSocket.attach(touchContext, tablet);
     await tablet.goto(`${server.origin}/r/${run.roomId}`);
     await waitFor("the tablet's snapshot", () => tokenOf(tabletSocket, run.thorn.id));
-    for (const page of [dm, sam, tablet]) await page.locator(".konvajs-content").first().waitFor();
+    for (const page of [dm, sam, tablet]) {
+      await page.locator(".konvajs-content").first().waitFor();
+      await pressFit(page);
+    }
   });
 
   test("cad-1. a mouse drag of 101 selected tokens says why and sends nothing through the drop, Escape and a scene change, and the selection stays; 100 move and show on Sam's screen", async () => {
@@ -287,6 +290,7 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     const name = dmSocket.state?.scenes[run.sceneId]?.name ?? "";
     await panel.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
     await waitFor("the DM back on the scene", () => dmSocket.you?.sceneId === run.sceneId || null, 20_000);
+    await pressFit(dm);
     await dm.keyboard.press("Escape");
     await sentNothing(dmSocket, mark, ids, before);
     await deselect(dm);

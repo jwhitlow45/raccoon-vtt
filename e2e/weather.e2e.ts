@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
-import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
 import { lookOf } from "../client/features/weather/looks.ts";
 import { particleCount, WRAP_MARGIN } from "../client/features/weather/sim.ts";
 
@@ -657,7 +657,8 @@ describe("weather over the map", { concurrency: false }, () => {
         await page.goto(`${server.origin}/r/${run.roomId}`);
         await page.locator(".konvajs-content").first().waitFor();
         await sleep(800);
-        // Close enough that a trap's small name shows, both pills on screen.
+        // From the whole map, close enough that a trap's small name shows, both pills on screen.
+        await pressFit(page);
         const middle = await pagePoint(page, BOUNDS, { x: 20, y: 23 });
         await page.mouse.move(middle.x, middle.y);
         for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -120);

@@ -165,6 +165,7 @@ export async function failSrdData(route: Route): Promise<void> {
 export const lastLoad = new Map<Page, number>();
 export const LOAD_GAP_MS = 3_500;
 
+/** Loads the room at a view, on the whole map, since the steps tap tokens all over it and a small screen opens closer. */
 export async function setUp(page: Page, cdp: CDPSession, view: View, folds?: string | null): Promise<void> {
   const since = Date.now() - (lastLoad.get(page) ?? 0);
   if (since < LOAD_GAP_MS) await page.waitForTimeout(LOAD_GAP_MS - since);
@@ -192,6 +193,7 @@ export async function setUp(page: Page, cdp: CDPSession, view: View, folds?: str
   await openPage(page, `${server.origin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
+  await fitMap(page);
 }
 
 /** Resizes without a reload, as a rotation or a dragged window does. */

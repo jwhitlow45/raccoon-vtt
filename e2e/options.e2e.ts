@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { after, before, describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import { mapCanvasBox, openSideTab, pagePoint, pickTool, Touches, waitFor, wholeInReach } from "./harness.ts";
+import { mapCanvasBox, openSideTab, pagePoint, pickTool, showCells, Touches, waitFor, wholeInReach } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import {
@@ -866,7 +866,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       await view(player, playerCdp, { width: 390, height: 844, insets: {} });
       const bar = (await player.locator("header").first().boundingBox())!;
       const barFoot = bar.y + bar.height;
-      // Closer in, over Thorn, so the map runs on under the top bar.
+      // From the whole scene, past what Fit the map shows a player, closer in over Thorn, so the map runs on under the top bar.
+      const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
+      await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
       await key(player, "v");
       const thorn = await pagePoint(player, { w: 0, h: 0 }, { x: 8.5, y: 8.5 });
       await player.mouse.move(thorn.x, thorn.y);

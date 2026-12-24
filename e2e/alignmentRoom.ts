@@ -20,7 +20,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import { SKILLS } from "../shared/rules/skills.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monsters.ts";
 import { trapPreset } from "../shared/srd/traps.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
@@ -576,7 +576,7 @@ async function escapeAll(page: Page): Promise<void> {
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
 }
 
-/** Opens the room at a size and interface scale, from a new navigation, with any other stored settings `store` names. */
+/** Opens the room at a size and interface scale, from a new navigation, on the whole map, with any other stored settings `store` names. */
 async function openAt(page: Page, size: Size, scale: number, store: Record<string, string> = {}): Promise<void> {
   if (page === pat) await patPace();
   await page.setViewportSize({ width: size.width, height: size.height });
@@ -588,6 +588,7 @@ async function openAt(page: Page, size: Size, scale: number, store: Record<strin
   else await page.goto(`${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
+  await pressFit(page);
 }
 
 /** The DM's page in a context of the size's kind, replacing the other kind's, so only two contexts are ever open. */
@@ -6920,6 +6921,8 @@ const CAP_NAME = "Hidden Pit under the Collapsed Stair of the Sunless Citadel's 
 async function pillCapScreen(sweep: Sweep, page: Page): Promise<void> {
   await closeSheets(page);
   await escapeAll(page);
+  // The screens before this one can come back from another scene, which opens this one closer.
+  await pressFit(page);
   const name = dmSocket.state?.traps?.[run.traps.pit]?.name ?? "Hidden Pit";
   await ops.send({ t: "trap.update", trapId: run.traps.pit, patch: { name: CAP_NAME } });
   try {

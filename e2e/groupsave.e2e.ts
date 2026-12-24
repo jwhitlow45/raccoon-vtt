@@ -11,7 +11,7 @@ import { PALETTES } from "../client/lib/theme.ts";
 import { alignmentLines, disabledLookLines, measureAlignment } from "./helpers/alignment.ts";
 import { OUTCOME_RESTORED, OUTCOME_UNDONE, OUTCOME_UNAVAILABLE, assertPrivateOutcome, openSaveDice, saveOutcomes } from "./helpers/saveOutcomes.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { namedId, barControl, ConsoleWatch, diceFoldsOpen, multiSelect, OpSocket, openSideTab, reopenRoom, resultLine, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { namedId, barControl, ConsoleWatch, diceFoldsOpen, multiSelect, OpSocket, openSideTab, pressFit, reopenRoom, resultLine, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * Roll options and the group save (docs/design/design-v1-roll-options.md 11), on
@@ -316,6 +316,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await dm.locator(".konvajs-content").first().waitFor();
+    await pressFit(dm);
   });
 
   test("2. a goblin's Roll opens its options, shot at 375 x 667 at 130%, and a tap on a save scrolled to the sheet's foot shows its result in the header line, in view", async () => {
@@ -564,6 +565,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    await pressFit(dm);
     await openSaveDice(dm);
     await sheet.waitFor();
     // A reload opens the Dice panel on its first page, whose notice of the kept group save opens it (Undo pops no panel open).
@@ -724,6 +726,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }, run.roomId);
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    await pressFit(dm);
     await openSaveDice(dm);
     const sheet = diceSheet(dm);
     // A reload opens the Dice panel on its first page, whose notice of the kept group save opens it (Undo pops no panel open).
@@ -738,6 +741,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
   test("7. Pat's own wolf, neither her character nor a companion, gets its options from its bar's Roll (W7B-P-7)", async () => {
     await ops.send({ t: "token.create", token: { id: run.wolf.id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: run.wolf.name, x: run.wolf.x, y: run.wolf.y, disposition: "ally", ownerIds: [run.patId], actor: { inline: actor(11, { srdId: "wolf" }) } } });
     await waitFor("the wolf on Pat's map", () => playerSocket.state?.tokens[run.wolf.id]);
+    await pressFit(player);
     await tapCell(player, run.bounds, run.wolf);
     const bar = player.getByRole("dialog", { name: `${run.wolf.name} actions` });
     await bar.waitFor();

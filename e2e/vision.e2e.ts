@@ -14,7 +14,7 @@ import { decodeTile, getBit, isCellFullyFogged, TILE_CELLS } from "#shared/rules
 import { groundAt } from "#shared/rules/heights.ts";
 import { partyMember, partySight, type VisionWorld } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
 /**
@@ -244,6 +244,7 @@ async function playerAt(size: { width: number; height: number }, scale: string):
   await player.reload();
   await player.getByRole("status", { name: "Connected" }).first().waitFor();
   await player.locator(".konvajs-content").first().waitFor();
+  await pressFit(player);
 }
 
 /**
@@ -596,6 +597,8 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
 
   test("6. with Select, a tap reads the platform's and the stair's height, leaves a pin its popover, and says nothing of the closet under the fog", async () => {
     await waitFor("the pin on explored ground in the player's state", () => playerSocket.state?.pins[run.pinId]);
+    // From here on, the steps press the door and the platform, and the closet out in the fog, which Fit the map leaves off a player's screen.
+    await showCells(player, BOUNDS, [{ x: 3, y: 10 }, { x: 10, y: 14 }, PIN_CELL, CLOSET]);
     await tapCell(player, BOUNDS, { x: 6, y: 13 });
     await heard(player, "Ground 10 ft up.");
     assert.equal(await heightPill(player).innerText(), "↑10 ft");

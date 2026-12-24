@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import WebSocket from "ws";
-import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, pressFit, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 
 /**
@@ -451,6 +451,8 @@ describe("raccoon-vtt an area aimed over a player's fog", { timeout: 600_000 }, 
     // Pat has no character, and the notice that says so would hide fog the steps read.
     await dismissNextStep(pat);
     await viewAs(pat, "topDown");
+    // Isometric opens closer than the whole map here. A fitted map stays fitted in both views, clear of the bars.
+    await pressFit(pat);
   });
 
   test("AF-2. Pat aims Fireball over the fog's edge in Top-down: over the fog it leaves the fog's color but for its outline, the same with the hidden wall and without it, and it shades revealed ground", async () => {

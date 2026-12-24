@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import { actor, ana, anaContext, at, browser, deskWatch, dm, dmContext, dmSocket, doubleTapFile, enter, goblinUnder, hearClicks, HELD_S, middleOf, openSetTime, openSheet, openThorn, ops, reached, RIG, run, server, sessionOf, SETTLED_MS, SMALL, standsAt, state, TALL, tap, TAPS_APART_S, tapSpotTwice, tapTwice, thorn, touch, type Spot } from "./doubleTapRoom.ts";
-import { barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
+import { barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, pressFit, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 
 /**
@@ -296,6 +296,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
       await ops.send({ t: "token.create", token: { id, sceneId: run.scene, kind: "monster", name: `Orc ${i + 1}`, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...actor(40), effects: [], srdId: "goblin-warrior" } }, x: 12 + 2 * i, y: 3 } });
     }
     await at(dm, TALL, 1);
+    await pressFit(dm);
     const spots: Spot[] = [];
     for (const i of [0, 1]) spots.push(await pagePoint(dm, { w: 0, h: 0 }, { x: 12.5 + 2 * i, y: 3.5 }));
     await touch(dm, spots[0]!, Date.now() / 1000);

@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { barControl, ConsoleWatch, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, OpSocket, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 
 /**
@@ -660,6 +660,7 @@ async function optionsInline(view: View): Promise<void> {
 async function optionsPopover(view: View): Promise<void> {
   const where = `at ${viewName(view)}`;
   await setUp(pat, view);
+  await pressFit(pat);
   await pickTool(pat, "Area");
   await tapCell(pat, run.bounds, { x: 12, y: 9 });
   const row = areaOptions(pat);

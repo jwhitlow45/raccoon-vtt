@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
 
@@ -1527,6 +1527,7 @@ describe("animated maps", { concurrency: false }, () => {
       await ops.send({ t: "scene.update", sceneId: made.id, patch: { fogEnabled: false } });
       await pickTool(adm, "Select");
       await adm.locator("[data-toast]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+      await pressFit(adm);
       const shaped = { widthPx: map.widthPx, heightPx: map.heightPx, cellPx: map.cellPx, video };
 
       await amr.choose(adm, "Still");

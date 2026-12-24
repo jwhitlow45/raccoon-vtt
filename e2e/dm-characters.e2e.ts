@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { EdgeFeature, RoomState } from "#shared/model.ts";
-import { barControl, ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { rowPast } from "./helpers/rowPast.ts";
@@ -121,6 +121,7 @@ async function reopenAt(seat: Seat, size: { width: number; height: number }, sca
   await openPage(page, `${server.origin}/r/${run.roomId}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
+  await pressFit(page);
 }
 
 /** A panel, as a tab beside the map or as a sheet, whichever this layout has. */

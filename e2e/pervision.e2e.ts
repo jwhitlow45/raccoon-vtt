@@ -13,7 +13,7 @@ import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -961,6 +961,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
             off.push(...alignmentLines(await measureAlignment(ivy), `Ivy's page header at ${at}`), ...(await spills(ivy, `Ivy's page header at ${at}`)));
             await shots.take(page, `dp-4a-page-${size.name}-${Math.round(scale * 100)}`);
             await leavePage(page, size.width >= 900);
+            await pressFit(page);
             await tapCell(page, BOUNDS, cellOf(run.thornId));
             const bar = page.getByRole("dialog", { name: "Thorn actions" });
             await bar.waitFor();
@@ -1124,6 +1125,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           await page.getByRole("status", { name: "Connected" }).first().waitFor();
           await page.locator(".konvajs-content").first().waitFor();
 
+          await pressFit(page);
           await tapCell(page, BOUNDS, MULE_AT);
           const bar = page.getByRole("dialog", { name: "Pack mule actions" });
           await bar.waitFor();

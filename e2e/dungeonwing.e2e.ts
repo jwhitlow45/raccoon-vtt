@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import type { RoomState } from "../shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * Add a wing in the Map builder (docs/design: dungeon generator phase 3,
@@ -112,11 +112,13 @@ async function lineIs(want: string, page: Page = dm): Promise<void> {
   }
 }
 
+/** Takes a page to a scene by its Scenes tab, and fits the whole map, since the steps here draw all over it. */
 async function showScene(page: Page, name: string, id: string): Promise<void> {
   await openSideTab(page, "Scenes");
   const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
   await panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first().click();
   await waitFor(`the DM on ${name}`, () => (dmSocket.you?.sceneId === id ? true : null));
+  await pressFit(page);
 }
 
 /** Drags between two world points, the button held through small steps. */
@@ -436,6 +438,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       await pat.goto(`${server.origin}/r/${run.roomId}`);
       await waitFor("Pat on the Keep", () => (patSocket.state?.scenes[run.keepId] ? true : null), 30_000);
       await pat.locator(".konvajs-content").first().waitFor();
+      await pressFit(pat);
       const area = { x0: 22, y0: 4, x1: 48, y1: 30 };
       // The Keep has no fog, so a creature or a ghost would draw on Pat's map at once.
       const before = await drawnIn(pat, area, KEEP);
@@ -535,6 +538,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
           await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), scale);
           await page.reload();
           await page.locator(".konvajs-content").first().waitFor();
+          await pressFit(page);
           await pickTool(page, TOOL);
           await pickOption(page, TOOL, "Builder mode", "Add a wing");
           await lineIs("Drag the wing's area over empty ground, up to 100 by 100.", page);
@@ -755,6 +759,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
         await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), scale);
         await page.reload();
         await page.locator(".konvajs-content").first().waitFor();
+        await pressFit(page);
         await pickTool(page, TOOL);
         await pickOption(page, TOOL, "Builder mode", "Add a wing");
         await lineIs(WING_NO_WALL, page);

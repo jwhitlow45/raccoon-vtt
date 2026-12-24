@@ -10,7 +10,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, pressFit, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * The ways into placing something by keys (fresh-eyes batch 3), each from
@@ -383,6 +383,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
   test("fe3n-6. on a phone's layout the middle button closes its sheet, places on the map in view, above where the sheet stood where the scene shows there, and focus goes to the map", async () => {
     await clearMap();
     await reopenAt(dm, PHONE);
+    await pressFit(dm);
     const panel = await openEncounter(dm, "Goblin ambush");
     const where = await clearAbove(dm, panel);
     await pressByKeys(inTheMiddle(panel));
@@ -560,6 +561,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await pat.goto(`${server.origin}/r/${run.roomId}`);
     await pat.getByRole("status", { name: "Connected" }).first().waitFor();
     await pat.locator(".konvajs-content").first().waitFor();
+    await pressFit(pat);
     // Pat's one character opens by itself.
     const panel = await openPanel(pat, "Characters");
     const place = panel.getByRole("button", { name: "Place my token", exact: true });

@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
-import { barControl, ConsoleWatch, dragWorld, openSideTab, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, dragWorld, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { chooseStarterWork, starterWork } from "./starterPick.ts";
 import { A5, LETTER, LETTER_WIDE, pdfOf } from "./pdfFixture.ts";
 
@@ -456,6 +456,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
         await reopenRoom(page);
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
+        await pressFit(page);
         const shoot = async (name: string) => {
           if (scale === 1.3) await shots.take(page, `size-${size.name}-130-${name}`);
         };

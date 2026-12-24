@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { LIMITS } from "../shared/limits.ts";
 import { GRABBER_DESIGNS, grabberRoom, heldShare, STRETCH_X, STRETCH_Y, type GrabberId } from "../client/components/grabberDesigns.ts";
-import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, readCamera, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -1058,6 +1058,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     }
     // A second label tapped during the closing slide: its pane stays open.
     await setUp(dm, { width: 375, height: 667, scale: 1 });
+    await pressFit(dm);
     const first = await openLabel(0);
     const r = await steadyRect(first);
     const second = await cellPoint(dm, { x: 7, y: 6 });
@@ -1447,6 +1448,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     /** Opens the Log over the docked window of the token at `cell` and, with `alert`, a waiting alert, and fills the screen with it. */
     const fill = async (view: { width: number; height: number; scale: number }, name: string, { cell = { x: 6, y: 3 }, alert = true } = {}) => {
       await setUp(dm, view);
+      await pressFit(dm);
       await touchTap(dmCdp, dm, await cellPoint(dm, cell));
       await dm.getByRole("dialog", { name: `${name} actions` }).waitFor();
       // Damage to a creature holding a spell asks for its Concentration save, the alert the sheet folds into the dock's second button. A card comes only for what arrives while the page is open.

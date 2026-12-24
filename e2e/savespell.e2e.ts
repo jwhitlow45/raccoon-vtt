@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { AreaTemplate, LogEntry, LogEvent } from "../shared/model.ts";
-import { ConsoleWatch, diceFoldsOpen, dragCells, LoadWatch, multiSelect, OpSocket, pagePoint, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, diceFoldsOpen, dragCells, LoadWatch, multiSelect, OpSocket, pagePoint, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { toastOverlapLines } from "./helpers/alignment.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 
@@ -307,6 +307,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     await pat.locator(".konvajs-content").first().waitFor();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await dm.locator(".konvajs-content").first().waitFor();
+    for (const page of [pat, dm]) await pressFit(page);
   });
 
   test("ss-1. Pat places Fireball and taps the area's Ask for saves: the block lists the goblin Pat sees and Bree", async () => {

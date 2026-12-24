@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { theme } from "../client/lib/theme.ts";
-import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * The room, the browsers and the reach sweep of tool options in one row
@@ -241,11 +241,13 @@ export async function settledView(page: Page, cdp: CDPSession, size: Size): Prom
 
 export const DESK: Size = { width: 1280, height: 800, insets: {} };
 
+/** Loads the room again at an interface size, on the whole map, which a small screen does not open on. */
 export async function reloadAt(page: Page, scale: number): Promise<void> {
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
+  await pressFit(page);
 }
 
 export function sizeLabel(size: Size, scale: number): string {
