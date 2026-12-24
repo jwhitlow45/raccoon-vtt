@@ -60,9 +60,15 @@ let ahead = 0;
 const now = performance.now.bind(performance);
 performance.now = () => now() + ahead;
 const later = () => void (ahead += 1_000);
+let last = 0;
 async function pressed(label: string) {
   later();
-  await pointer(all("button").find((el) => shown(el) === label)!, { at: performance.now() });
+  await tapped(label, performance.now());
+}
+/** A tap right after the last one, as the second of a double tap, however long the page took to draw. */
+async function tapped(label: string, at = last + 100) {
+  last = at;
+  await pointer(all("button").find((el) => shown(el) === label)!, { at });
 }
 const JSON_BOX = "Open its data in D&D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.";
 /** Fills the open editor from a D&D Beyond character with a weapon for each name, as its first ticks have it. */
@@ -196,6 +202,31 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
     await pressed("Back");
     await pressed("Cancel");
     assert.deepEqual([asks(), e.closed()], [false, 1]);
+  });
+});
+
+describe("the second tap of a double tap, in the place the first one filled", () => {
+  test("on Use it saves nothing, since Save stands there next", async () => {
+    const e = await openEditor();
+    await readDdb("Longsword");
+    await tapped("Save");
+    assert.equal(e.sent.length, 0);
+    await pressed("Save");
+    assert.equal(e.sent.length, 1, "a tap of its own saves");
+  });
+
+  test("on Cancel throws nothing away, and one on Keep editing neither", async () => {
+    const e = await openEditor();
+    await field("Level", "7");
+    await pressed("Cancel");
+    await tapped("Discard");
+    assert.equal(e.closed(), 0);
+    await pressed("Keep editing");
+    await tapped("Cancel");
+    assert.ok(!words().includes("Throw away your changes?"));
+    await pressed("Cancel");
+    await pressed("Discard");
+    assert.equal(e.closed(), 1);
   });
 });
 
