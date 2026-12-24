@@ -45,7 +45,6 @@ import { foldKey, foldKind, useDiceFolds, type CreatureGroup } from "./diceFolds
 import {
   castRowOf,
   creatureKey,
-  critical,
   CRIT_WORDS,
   commonTags,
   cutLabel,
@@ -95,6 +94,7 @@ import {
 import { findRolls, rollsOf } from "./logic.ts";
 import { useOption, useOptionStore } from "./optionState.ts";
 import { presetFor } from "./presets.ts";
+import { useRowCritical } from "./rowCritical.ts";
 import { marksTest } from "./proficiencyPresentation.ts";
 import { useDiceView } from "./useDiceView.ts";
 import { GroupOptions } from "./groupSave/GroupOptions.tsx";
@@ -111,7 +111,7 @@ import { phaseOf } from "./cast/cast.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeCapability, type RollModeOverride } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
 import { useRollPresses } from "./useDicePanel.ts";
-import { useActOnce, useInitiativeChanged, useRollBlocked, useRollOption, useRowResult, useWatchInitiative } from "./useRollOption.ts";
+import { useInitiativeChanged, useRollBlocked, useRollOption, useRowResult, useWatchInitiative } from "./useRollOption.ts";
 import { useTurnWait } from "../combat/turnWait.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
 import { linePinned } from "./chipsRoom.ts";
@@ -904,7 +904,7 @@ function MarkedName(props: { text: string; level: Proficiency | undefined }) {
  * where its tap goes. With `unknown` the creature has no numbers here, and
  * the tap goes by the bonus typed (options.ts typedTap).
  */
-function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { typed: TypedBonus }; text: string; label?: string; critOn?: 18 | 19; rowKey?: string; grow?: boolean; fill?: boolean; common?: readonly string[]; contextVersion?: string; onLanded?(critical: boolean): void }) {
+function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { typed: TypedBonus }; text: string; label?: string; critOn?: 18 | 19; rowKey?: string; grow?: boolean; fill?: boolean; common?: readonly string[]; contextVersion?: string }) {
   const { ctx, test } = props;
   const option = useRollOption(ctx.card ? undefined : "dice");
   const liveRoom = useRoomStore();
@@ -915,8 +915,6 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { ty
   const presetOf = (t: D20Test) => presetFor(ctx.dice, ctx.creature, t, { rolls: ctx.rolls });
   const preset = presetOf(routedTest(route, test));
   const row = `${ctx.key}|${props.rowKey ?? JSON.stringify(test)}`;
-  const landed = useRowResult(row);
-  useActOnce(landed.tag, landed.rolls, (rolls) => props.onLanded?.(critical(rolls[0])));
   const label = props.label ?? testLabel(test);
   const words = presetWords(preset);
   const how = route.kind === "answer" ? "answers the DM's request" : route.kind === "ask" ? "asks the player" : "";
@@ -1111,7 +1109,6 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   const option = useRollOption(ctx.card ? undefined : "dice");
   const store = useOptionStore();
   const rowKey = `${ctx.key}|${props.named.key}`;
-  const crit = useOption((s) => s.critical[rowKey] === true);
   const critRule = useRoomView((s) => critRuleOf(s.view?.meta.settings ?? {}));
   const riders = useOption((s) => s.riders[rowKey]);
   const slotPicked = useOption((s) => s.slots[rowKey]);
@@ -1123,6 +1120,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   // Where Pact Magic is the only pool that covers the spell, its level starts at the Pact level (docs/design/design-v1-slots.md 3.2, D-261127-401).
   const slot = slots ? Math.max(slots.from, Math.min(9, slotPicked ?? pactStart(character?.classes, slots.from) ?? slots.from)) : null;
   const named = slots && slot !== null ? slots.at(slot) : props.named;
+  const [crit, setCrit] = useRowCritical({ key: rowKey, attack: `${rowKey}|attack`, creature: ctx.key, name: named.name });
   const on = useMemo(() => new Set(riders ?? []), [riders]);
   const rechargeUse = ctx.spends ? rechargeUseOf(props.named, ctx.uses) : null;
   const used = rechargeUse !== null && markOf(ctx.marks, rechargeUse.key, "recharge") !== undefined;
@@ -1138,7 +1136,6 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
       const list = s.riders[rowKey] ?? [];
       return { riders: { ...s.riders, [rowKey]: list.includes(i) ? list.filter((x) => x !== i) : [...list, i] } };
     });
-  const setCrit = (value: boolean) => store.setState((s) => ({ critical: { ...s.critical, [rowKey]: value } }));
 
   const recharge = named.recharge === undefined ? null : named.recharge === 6 ? "Recharge 6" : `Recharge ${named.recharge}–6`;
   const meta = [day?.text ?? named.uses ?? null, recharge].filter(Boolean).join(", ");
@@ -1205,9 +1202,6 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
             rowKey={`${props.named.key}|attack`}
             fill
             {...(named.critOn ? { critOn: named.critOn } : {})}
-            onLanded={(isCrit) => {
-              if (isCrit) setCrit(true);
-            }}
           />
         ) : null}
         {named.save && ctx.dice.you.role === "dm" ? <GroupSaveButton ctx={ctx} named={named} spend={rechargeUse ? markRecharge : null} /> : null}

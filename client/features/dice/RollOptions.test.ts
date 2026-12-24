@@ -12,6 +12,7 @@ import { DM, P1, actor, character, customMonster, entry, room, token } from "#sh
 import { creatureRolls, type DiceView } from "./creature.ts";
 import { DICE_FOLD_KEYS, diceFoldsSlot } from "./diceFolds.ts";
 import { optionSlot } from "./optionState.ts";
+import { noteAttack } from "./rowCritical.ts";
 import { openedBlock } from "./cast/cast.ts";
 import { diceChoicesSlot } from "./useDicePanel.ts";
 import { receiptsSlot } from "./useReceipt.ts";
@@ -169,6 +170,51 @@ describe("a roll option's result shows in the header line, never under its butto
     const busy = [...markup.matchAll(/<button[^>]*aria-busy="true"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]);
     assert.equal(busy.length, 1, "only the roll still on its way");
     assert.match(busy[0]!, /DEX \+7/, "the Dex save waits for its line");
+  });
+});
+
+describe("the row's Critical is its newest attack's (rowCritical.ts)", () => {
+  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, in order. */
+  function row(faces: number[]): { pressed: string | undefined; damage: string | undefined } {
+    const state = table();
+    const view = projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState;
+    const dice: DiceView = { you: P1, view, srd: { monsters: null, rolls: null } };
+    const creature = { characterId: "thorn" } as const;
+    const rolls = creatureRolls(dice, creature)!;
+    const attack = `c:thorn|${rolls.named.find((r) => r.name === "Rapier")!.key}|attack`;
+    const scope = new RoomScope();
+    const log: LogEntry[] = [];
+    const tracker = scope.get(receiptsSlot);
+    tracker.env = { lookup: async () => ({ parts: [] }), log: () => log };
+    const options = scope.get(optionSlot);
+    faces.forEach((face, i) => {
+      const tag = `swing-${i}`;
+      noteAttack(options, view, tag, [{ formula: "1d20+7", label: "Rapier", creature }], attack);
+      log.push(line(tag, face + 7, "Rapier", i + 1));
+      tracker.sending(tag, 0);
+      tracker.answer(tag, 0, "taken");
+    });
+    options.getInitialState = options.getState;
+    const store = createStore(() => ({ view: { ...view, log }, roomId: "r1", connection: "open", you: P1, sceneId: "s1", local: { selectedIds: [], multi: false } }));
+    const markup = renderToStaticMarkup(
+      createElement(RoomProvider, {
+        store: store as never,
+        actions: { dispatch: () => 1 } as never,
+        ui: {} as never,
+        assets: { url: () => "" } as never,
+        children: createElement(RoomScopeProvider, { scope, children: createElement(OptionsList, { dice, rolls, creature, tokenId: "tt", name: "Thorn" }) }),
+      }),
+    );
+    const buttons = [...markup.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
+    const chip = buttons.find((b) => b.includes("Critical Hit for Rapier"));
+    return { pressed: /aria-pressed="(\w+)"/.exec(chip ?? "")?.[1], damage: buttons.map((b) => /aria-label="(Damage, Rapier[^"]*)"/.exec(b)?.[1]).find((name) => name !== undefined) };
+  }
+
+  test("a 20 presses the chip and names Damage as critical, and the 8 after it takes both back", () => {
+    assert.deepEqual(row([]), { pressed: "false", damage: "Damage, Rapier" });
+    assert.deepEqual(row([20]), { pressed: "true", damage: "Damage, Rapier, Critical: dice rolled twice" });
+    assert.deepEqual(row([20, 8]), { pressed: "false", damage: "Damage, Rapier" });
+    assert.deepEqual(row([8, 20]).pressed, "true");
   });
 });
 

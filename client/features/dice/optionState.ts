@@ -20,15 +20,21 @@ export type OptionState = {
    * roll sent since then and not the row's roll of an earlier turn.
    */
   since: Record<string, number>;
-  /** `${creature}|${roll key}`: the Critical toggle. */
-  critical: Record<string, boolean>;
+  /**
+   * `${creature}|${roll key}`: true for a Critical pressed by hand, or the
+   * tag of the attack whose Critical is over, its damage rolled or its chip
+   * let go. One that a natural 20 presses is not kept here (rowCritical.ts).
+   */
+  critical: Record<string, true | string>;
+  /** The newest attack this page sent for each row, and by name for one sent from elsewhere (rowCritical.ts). */
+  attacks: Record<string, SentAttack>;
   /** `${creature}|${roll key}`: the optional parts toggled on, by index. */
   riders: Record<string, number[]>;
   /** `${creature}`: Ask off for a creature a player plays. Absent is on (16). */
   askOff: Record<string, boolean>;
   /** The creature a player picked, by its key. */
   picked: string | null;
-  /** Tags a row already acted on, so an initiative or a critical is set once. */
+  /** Tags a row already acted on, so an initiative is set once. */
   acted: Record<string, true>;
   /** A slot level picked per spell. */
   slots: Record<string, number>;
@@ -67,6 +73,9 @@ export type OptionState = {
   offers: Record<string, SlotOffer>;
 };
 
+/** An attack as it was sent: `n` orders it among this page's attacks, and `alone` is false for one of several creatures' in one roll. */
+export type SentAttack = { tag: string; n: number; alone: boolean };
+
 /** What a sent ask offers to spend: the character that cast it and the casting level sent. */
 export type SlotOffer = { key: string; spell: string; characterId: string; level: number };
 
@@ -90,7 +99,7 @@ export type CastBlock = {
 };
 
 export const optionSlot = scopeSlot(() =>
-  createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} })),
+  createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: {}, riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} })),
 );
 
 export function useOptionStore() {

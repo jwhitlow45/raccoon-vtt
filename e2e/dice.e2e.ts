@@ -2360,6 +2360,63 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
+  test("crit-1. the Critical a critical attack presses goes with that attack: the next Attack or Again takes it back unless it crits too, and Damage then rolls plain dice", async () => {
+    const { page } = qeDesk();
+    const last = page.locator("[data-dice-last]");
+    const rolls = page.getByRole("region", { name: "Rolls for Thorn" });
+    // Critical on 18 to 20, so the few critical attacks this needs come soon. The DM rolls them, since a player may roll only 20 at once.
+    await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: 18 } } });
+    try {
+      await waitFor("the wider range on the DM's computer", () => (dmSocket.state?.characters[run.thornId]?.stats?.critOn === 18 ? true : null));
+      const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
+      const critical = rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true });
+      const pressed = () => critical.getAttribute("aria-pressed");
+      const newLine = async (what: string, press: Locator): Promise<DiceLine> => {
+        const before = diceLines(dmSocket.state?.log).length;
+        await press.click();
+        return waitFor(`the line of ${what}`, () => diceLines(dmSocket.state?.log).slice(before).at(-1)?.data ?? null);
+      };
+      /** One attack by this control, and whether it was critical, with the chip read once the row has it. */
+      const swing = async (how: "Attack" | "Again"): Promise<boolean> => {
+        const roll = (await newLine(how, how === "Again" ? last.getByRole("button", { name: "Again", exact: true }) : attack)).rolls[0]!;
+        assert.equal(roll.label, "Longsword");
+        const crit = roll.faces[0]! >= 18;
+        await waitFor(`the Critical ${crit ? "on" : "off"} after ${how} rolled ${roll.faces[0]}`, async () => ((await pressed()) === String(crit) ? true : null));
+        return crit;
+      };
+      // Every attack is checked, until an Attack and an Again each followed a critical attack with one that was not.
+      const taken = new Set<string>();
+      let crit = await swing("Attack");
+      for (let i = 0; i < 200 && taken.size < 2; i++) {
+        // The DM may roll 100 at once, then two a second.
+        if (i > 80) await sleep(600);
+        const how = i % 2 === 0 ? "Again" : "Attack";
+        const next = await swing(how);
+        if (crit && !next) taken.add(how);
+        crit = next;
+      }
+      assert.deepEqual([...taken].sort(), ["Again", "Attack"], "each took a Critical back");
+      const damage = rolls.getByRole("button", { name: "Damage, Longsword", exact: true });
+      while (crit) crit = await swing("Attack");
+      const plain = await newLine("the damage", damage);
+      assert.deepEqual(plain.rolls.map((r) => [r.formula, r.crit]), [["1d8+3", undefined]], "the newest attack's own damage");
+
+      await critical.click();
+      await newLine("the attack under a Critical pressed by hand", attack);
+      await waitFor("the row at rest", async () => ((await attack.getAttribute("aria-busy")) === null ? true : null));
+      assert.equal(await pressed(), "true", "one pressed by hand stays");
+      await critical.scrollIntoViewIfNeeded();
+      await shots.take(page, "crit-1-by-hand");
+      const doubled = await newLine("the critical damage", rolls.getByRole("button", { name: /^Damage, Longsword, Critical/ }));
+      assert.ok(doubled.rolls[0]!.crit !== undefined, "and doubles the damage");
+      await waitFor("the Critical let go", async () => ((await pressed()) === "false" ? true : null));
+    } finally {
+      await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: null } } });
+      // Pat's phone tells of each roll, and the next steps read its toasts.
+      await waitFor("Pat's toasts gone", async () => ((await player.locator("[data-toast]").count()) === 0 ? true : null), 30_000);
+    }
+  });
+
   test("qe-3. Pat's Longsword damage toasts on the DM's computer with Apply to naming Thorn's enemies nearest first, the hidden Lurker among them: held on the wire, the toast stays with its chip busy and the others off, and a tap on its words closes nothing; taken, it closes with Goblin A's HP down by the roll; refused, it stays and says why (QOL audit Q2)", async () => {
     const { page, wire } = qeDesk();
     // Toasts come while the Dice panel is not on screen.
