@@ -187,6 +187,8 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
     field: (label: string, inside: PageElement | null = pane) => all(`[aria-label="${label}"]`, inside).find((el) => el instanceof PageInput) as PageInput | undefined,
     sticks: () => band()?.getAttribute("data-quick-band") === "sticks",
     covers: () => (band()?.parentElement?.style as Record<string, unknown> | undefined)?.["--quick-band-covers"],
+    /** Every op is refused as it is sent, as a view as a player does. */
+    queuesNothing: () => void Object.assign(store, { dispatch: () => null }),
     /** Apply, or Enter in the field: either submits the form, which the test page leaves to the test. */
     async apply(): Promise<void> {
       band()!.querySelector("form")!.dispatchEvent(new PageEvent("submit"));
@@ -849,6 +851,17 @@ describe("where focus is after Apply", () => {
     await p.apply();
     assert.deepEqual(p.sent, []);
     assertFocus(p.button("Apply"));
+  });
+
+  test("one that queues nothing, as under View as a player, leaves it on Apply and the amount in the field", async () => {
+    const p = await typed("9");
+    await press("Tab");
+    p.queuesNothing();
+    await p.apply();
+    assert.deepEqual(p.sent, []);
+    assertFocus(p.button("Apply"));
+    assert.equal(p.field("HP change")!.value, "9");
+    assert.equal(p.button("Apply")!.disabled, false);
   });
 
   test("a click or a tap opens no field, and so no on-screen keyboard", async () => {

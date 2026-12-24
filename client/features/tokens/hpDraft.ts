@@ -78,7 +78,9 @@ export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markAppl
  * there are none the entry keeps everything and says so, and the next
  * Apply is a go-ahead for exactly the creatures it named. A press just
  * after such words is the press that asked for them. `applied` says the
- * entry is done with what was typed.
+ * entry is done with what was typed. An Apply that queued nothing, as
+ * under "view as a player", is not: the entry keeps everything, any
+ * go-ahead included.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
@@ -88,13 +90,11 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   if (!parsed.ok || refused !== null) return { state: { ...entry, error: refused, told: null }, applied: false };
   const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: entry.mode, preview: parsed });
   const clear: HpEntryState = { mode: modeAfterApply(entry.mode), text: "", crit: false, error: null, told: null };
-  if (!entry.chip) {
-    sendHpEntry(by.env.actions, by.targets, parsed.change, crit);
-    return { state: clear, applied: true };
-  }
+  const unsent = { state: { ...entry, error: null }, applied: false };
+  if (!entry.chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: clear, applied: true } : unsent;
   const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, entry.chip, new Set(entry.told?.covers ?? []));
   const told = (covers: readonly string[] | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
-  if (sent.length === 0 && words !== null) return { state: { ...entry, error: null, told: told(kept) }, applied: false };
+  if (sent.length === 0) return words === null ? unsent : { state: { ...entry, error: null, told: told(kept) }, applied: false };
   return { state: { ...clear, told: told(null) }, applied: true };
 }
 

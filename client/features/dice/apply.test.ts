@@ -23,7 +23,7 @@ const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips, turnChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { rollChip, rollKey, tagKey } = await import("./targets.ts");
-const { applyEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
+const { applyEntry, editEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
 
 function table(playersApplyDamage = false): RoomState {
   const base = room({
@@ -404,6 +404,53 @@ describe("once per creature", () => {
     const next = applyEntry(fillByUse(startEntry(), first, target), { env: t.env, targets: target, access: "all", key: "bar:token:g1", at: 2_000 });
     assert.equal(t.sent.length, 1);
     assert.match(next.state.told!.words, /^Already applied to Goblin Warrior 1\./);
+  });
+
+  test("an Apply that queues nothing, as under View as a player, keeps the entry and its go-ahead, and leaves the roll free", () => {
+    const t = play();
+    const queues = t.env.actions.dispatch;
+    const nothing = () => null as never;
+    const g1 = t.entry("g1");
+    const typed = editEntry(startEntry(), "5");
+    const target = [{ holder: "token:g1", target: { tokenId: "g1" }, name: "Goblin Warrior 1", access: "all" as const, atZero: false, dead: false, max: 7 }];
+    const apply = (state: typeof typed) => applyEntry(state, { env: t.env, targets: target, access: "all", key: "bar:token:g1", at: 1_000 });
+    t.env.actions.dispatch = nothing;
+    assert.deepEqual(apply(typed), { state: typed, applied: false });
+    const filled = g1.state();
+    assert.equal(g1.apply(1_000), false);
+    assert.deepEqual(g1.state(), filled);
+    assert.deepEqual([t.roll().waits, t.landed()], [undefined, []]);
+
+    t.env.actions.dispatch = queues;
+    assert.equal(apply(typed).applied, true);
+    assert.equal(g1.apply(2_000), true);
+    assert.equal(g1.state().text, "");
+    t.sent.at(-1)!.onAnswer!("taken");
+
+    // Goblin Warrior 1 has the roll now: words first, then a go-ahead nothing was queued for.
+    const again = t.entry("g1");
+    assert.equal(again.apply(3_000), false);
+    const words = again.words();
+    assert.match(words!, /^Already applied to Goblin Warrior 1\./);
+    t.env.actions.dispatch = nothing;
+    assert.equal(again.apply(5_000), false);
+    assert.equal(again.words(), words);
+    // Beside one that is free, no words claim the others got it.
+    const both = t.entry("g1", "g2");
+    assert.equal(both.apply(6_000), false);
+    assert.deepEqual([both.words(), both.state().text], [null, "6"]);
+    t.env.actions.dispatch = queues;
+    assert.equal(again.apply(7_000), true);
+  });
+
+  test("an Apply of which only a part was queued is done, so another press never sends that part twice", () => {
+    const t = play();
+    const queues = t.env.actions.dispatch;
+    t.env.actions.dispatch = (op, opts) => ((op as { target?: { tokenId?: string } }).target?.tokenId === "g2" ? (null as never) : queues(op, opts));
+    const both = t.entry("g1", "g2");
+    assert.equal(both.apply(1_000), true);
+    assert.equal(both.state().text, "");
+    assert.equal(t.sent.length, 1);
   });
 
   test("an entry offers no rolled amount while its roll waits on anyone, nor once it landed on every creature the entry holds", () => {

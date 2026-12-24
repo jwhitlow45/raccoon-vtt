@@ -243,7 +243,7 @@ export function lostWords(name: string): string {
   return `This may have happened to ${name}. Check the log, then press again.`;
 }
 
-/** What one Apply of a filled entry did: the creatures it sent to, those it left out, and the words that say so. */
+/** What one Apply of a filled entry did: the creatures whose ops were queued, those it left out, and the words that say so, null where nothing it tried to send was queued. */
 export type FilledSend = { sent: string[]; kept: string[]; words: string | null };
 
 /**
@@ -295,6 +295,7 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
     });
   };
   let next = 0;
+  const queued: string[] = [];
   const actions: Pick<RoomActions, "dispatch" | "newId"> = {
     newId: () => env.actions.newId(),
     dispatch: (op, opts) => {
@@ -308,7 +309,10 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
         },
       });
       // An op the store would not queue never answers, so it counts as refused.
-      if (n === null && to) answers.set(to.holder, "refused");
+      if (to) {
+        if (n === null) answers.set(to.holder, "refused");
+        else queued.push(to.holder);
+      }
       return n;
     },
   };
@@ -322,7 +326,7 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
     chip.lineIds[0],
   );
   finish();
-  return result;
+  return { ...result, sent: queued, words: queued.length > 0 ? result.words : null };
 }
 
 /** Who is lost once these answers are in: the unknown join, and the taken leave. */

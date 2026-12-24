@@ -328,6 +328,10 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         continue;
       }
       assert.deepEqual([...went].sort(), queue ? [] : [...expected].sort(), linked === null ? "a typed amount always sends" : go ? "a go-ahead sends to whom the words covered" : "a linked Apply sends to every free creature and to no other");
+      if (queue && expected.length > 0) {
+        assert.deepEqual(e.state, { ...before, error: null }, "nothing was queued, so everything stays for the next press");
+        continue;
+      }
       e.told = e.quiet = null;
       const kept = linked === null || go ? [] : holders.filter((h) => !expected.includes(h));
       if (kept.length === 0) {
