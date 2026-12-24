@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { Dialog } from "../Dialog.tsx";
@@ -14,10 +14,12 @@ import { AskRow, type Asks } from "./Remove.tsx";
  * It opens with the focus on itself, so a screen reader hears the question
  * and what is lost, and gives it back to what opened it, or to `opener`.
  * Escape, Back, a tap beside it and a swipe down are its Cancel. While busy it
- * stays, as its Cancel does.
+ * stays, as its Cancel does, and one the browser closes by itself, as Chrome
+ * does under a held Escape, opens again on what it says.
  */
 export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; opener?: RefObject<HTMLElement | null> }) {
   const { title, lost, opener, onLeave, busy = false } = props;
+  const said = useRef<HTMLDivElement>(null);
   return (
     <Dialog
       question
@@ -26,6 +28,7 @@ export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; ope
       width="sm"
       backClose
       opener={opener}
+      {...(busy ? { keepOpen: said } : null)}
       onClose={() => {
         if (!busy) onLeave();
       }}
@@ -33,7 +36,9 @@ export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; ope
     >
       {/* A sheet swiped down springs back while it can't close. */}
       <UnsavedInput unsaved={busy} />
-      <div style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>{lost}</div>
+      <div ref={said} tabIndex={-1} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word", outline: "none" }}>
+        {lost}
+      </div>
     </Dialog>
   );
 }

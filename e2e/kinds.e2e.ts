@@ -829,6 +829,28 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
+  test("7c. a question whose deed is under way stays, also when the browser closes it by itself, and can be left again once that failed", async () => {
+    await open(1280);
+    const row = page.locator('[data-rows="in"][data-width="340"] [data-row="Asks over the page, and fails"]');
+    const dialog = page.getByRole("dialog", { name: "Forget The Drowned Abbey?" });
+    // As Chrome does with an Escape that is held: it closes the dialog and asks nobody.
+    const closedByBrowser = () => dialog.evaluate((el) => (el as unknown as { close(): void }).close());
+    await row.getByRole("button", { name: "Forget room\u2026" }).click();
+    await pressSettled();
+    const deed = dialog.getByRole("button", { name: "Forget room", exact: true });
+    await deed.click();
+    assert.equal(await deed.getAttribute("aria-busy"), "true");
+    await closedByBrowser();
+    await comesTo(() => dialog.evaluate((el) => (el as unknown as El).contains((globalThis as unknown as Dom).document.activeElement)), true, "open again, with the focus on what is lost");
+    await page.keyboard.press("Escape");
+    assert.equal(await dialog.count(), 1, "its own Cancel is off too");
+    await comesTo(() => deed.getAttribute("aria-busy"), null, "the deed failed");
+    await closedByBrowser();
+    await comesTo(() => dialog.count(), 0, "now it is a Cancel");
+    assert.equal(await row.locator("[data-left]").getAttribute("data-left"), "cancel");
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("8. a busy control keeps its words, its box and the focus, says what is happening once, and takes no second tap", async () => {
     await open(1280);
     const live = figure("Main", "Works for a moment");

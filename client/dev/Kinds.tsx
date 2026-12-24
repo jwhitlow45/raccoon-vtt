@@ -392,8 +392,15 @@ function LiveStepAsk() {
   );
 }
 
-function LiveDialogAsk() {
+/** `fails` has a deed the server takes its time over and refuses, so the question is there again to answer. */
+function LiveDialogAsk(props: { fails?: boolean }) {
   const [asks, setAsks] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const done = setTimeout(() => setBusy(false), 1500);
+    return () => clearTimeout(done);
+  }, [busy]);
   const [left, setLeft] = useState("");
   const close = (by: string) => {
     setAsks(false);
@@ -405,7 +412,7 @@ function LiveDialogAsk() {
         Forget room
       </Remove>
       {asks ? (
-        <RemoveDialog title="Forget The Drowned Abbey?" lost="It leaves this device's list. The room stays as it is, and its link brings you back." onLeave={() => close("cancel")} onRemove={() => close("deed")}>
+        <RemoveDialog title="Forget The Drowned Abbey?" busy={busy} busyWords="Forgetting" lost="It leaves this device's list. The room stays as it is, and its link brings you back." onLeave={() => close("cancel")} onRemove={() => (props.fails ? setBusy(true) : close("deed"))}>
           Forget room
         </RemoveDialog>
       ) : null}
@@ -1070,6 +1077,7 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
   ],
   ["Asks in a step", <LiveStepAsk />],
   ["Asks over the page", <LiveDialogAsk />],
+  ["Asks over the page, and fails", <LiveDialogAsk fails />],
 ];
 
 function Rows(props: { stand: "over" | "in"; width: number }) {
