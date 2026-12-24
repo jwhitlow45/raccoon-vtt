@@ -98,12 +98,12 @@ async function flush(footer: Locator, where: string): Promise<void> {
 }
 
 /** Where the footer stands in a pane its content leaves room in: its foot above the pane's, in screen px, and whether the content does leave room. */
-async function restsAt(footer: Locator): Promise<{ gap: number; short: boolean }> {
+async function restsAt(footer: Locator): Promise<{ gap: number; short: boolean; over: string }> {
   return footer.evaluate((node) => {
     const el = node as unknown as El;
     const pane = el.closest("[data-pane-body]");
     if (!pane) throw new Error("the footer has no pane around it");
-    return { gap: Math.round((pane.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom) * 10) / 10, short: pane.scrollHeight <= pane.clientHeight + 1 };
+    return { gap: Math.round((pane.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom) * 10) / 10, short: pane.scrollHeight <= pane.clientHeight + 1, over: `${pane.scrollHeight} px in ${pane.clientHeight}` };
   });
 }
 
@@ -121,7 +121,7 @@ async function applyAtFoot(footer: Locator, where: string): Promise<void> {
 
 async function flushWhenShort(footer: Locator, where: string): Promise<void> {
   const at = await restsAt(footer);
-  assert.ok(at.short, `${where}: the content fills the pane, so this step tests nothing`);
+  assert.ok(at.short, `${where}: the content fills the pane, ${at.over}, so this step tests nothing`);
   assert.ok(Math.abs(at.gap) <= 1, `${where}: the footer stands ${at.gap} px above its pane's foot`);
 }
 
@@ -230,7 +230,8 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
   test("fe15-foot-1. with two lines in the Log, its composer stands at the foot of a phone's sheet, at rest and full screen, and of the side panel", async () => {
     for (const text of ["The door grinds open.", "Something moves behind the pillars."]) await ops.send({ t: "log.chat", text });
     for (const scale of [1, 1.3]) {
-      await setUp(pat, { width: 390, height: 844, scale });
+      // Two lines and the composer fill the resting sheet of a phone 844 px tall to the last pixel.
+      await setUp(pat, { width: 412, height: 915, scale });
       // Pat has no character, and the notice that says so takes a row of the open sheet.
       await dismissNextStep(pat);
       const sheet = await logSheet(pat);
