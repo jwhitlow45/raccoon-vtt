@@ -501,6 +501,24 @@ describe("applyNow, the DM's chip", () => {
     assert.equal(sent.length, 1);
   });
 
+  test("a typed roll labeled slashing damage lands as 16 slashing does from the HP entry, from the chip, a toast and Use", async () => {
+    const { parseHpInput } = await import("../tokens/hpInput.ts");
+    const { keyedChips } = await import("./hpChips.ts");
+    const typed = [diceLine("9:0", "tag", [{ formula: "4d6", faces: [4, 4, 4, 4], total: 16, label: "slashing damage" }], { by: "p1" })];
+    const entry = parseHpInput("16 slashing", "damage");
+    assert.ok(entry.ok);
+    const sentBy = (press: (env: ReturnType<typeof harness>["env"]) => unknown) => {
+      const { env, sent } = harness(table());
+      press(env);
+      return sent.map(({ op }) => (op.t === "actor.hp" ? op.change : null));
+    };
+    assert.deepEqual(sentBy((env) => applyNow(env, rollChip(typed)!, thorn)), [entry.change]);
+    assert.deepEqual(sentBy((env) => toastChips(env, typed, { sceneId: "s1", selected: ["thorn"] })[0]!.send()), [entry.change]);
+    const [use] = keyedChips(typed, "dm1", "damage", { applied: new Set(), nameOf: () => "Pat" });
+    const filled = parseHpInput("16", "damage", use);
+    assert.deepEqual(filled.ok && filled.change, entry.change);
+  });
+
   test("a refusal says its words and leaves the creature to try again, a lost answer says so, and a gone token sends nothing", async () => {
     const { env, sent, marked } = harness(table());
     const chip = rollChip([slash("dm1")])!;

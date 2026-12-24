@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
+import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
+import { parseHpInput } from "../tokens/hpInput.ts";
 import { hpChips } from "./options.ts";
 
 /** The rolled amounts an HP entry offers (docs/design/design-v1-roll-options.md 4.3). */
@@ -128,11 +130,28 @@ describe("FL-3 rolled damage parts", () => {
     assert.equal("types" in chip, false, "the server determines the types actually dealt");
   });
 
+  test("a roll that carries no type takes the one its label names, as the HP entry reads it after an amount", () => {
+    const partsOf = (...labels: string[]) => hpChips([line("me", labels.map((label) => roll(label, 16)))], "me", "damage", opts())[0]!.parts;
+    for (const type of DAMAGE_TYPES) {
+      const entry = parseHpInput(`16 ${type}`, "damage");
+      assert.ok(entry.ok && entry.change.kind === "damage");
+      for (const label of [`${type} damage`, `${type.toUpperCase()} Damage`, `${type} damage to the ogre`, `Longsword damage, ${type}`, `damage from ${type}`]) assert.deepEqual(partsOf(label), entry.change.parts, label);
+    }
+    assert.deepEqual(partsOf("cold damage", "Longsword damage"), [{ amount: 16, type: "cold" }, { amount: 16 }]);
+    assert.deepEqual(hpChips([line("me", [{ ...roll("fire damage", 5), type: "cold" }])], "me", "damage", opts())[0]!.parts, [{ amount: 5, type: "cold" }], "the roll's own type wins");
+  });
+
+  test("a label with two types, an unknown word, or a type only in a name gives no type", () => {
+    for (const label of ["fire and cold damage", "Fire Bolt cold damage", "slashng damage", "Cold Iron Dagger damage", "damage", "Fire Bolt damage", "campfire damage", "non-fire damage"]) {
+      const chip = hpChips([line("me", [roll(label, 16)])], "me", "damage", opts())[0]!;
+      assert.deepEqual([label, chip.amount, chip.parts], [label, 16, undefined]);
+    }
+  });
+
   test("nonpositive damage contributes zero without inferring types or changing healing", () => {
     const chip = hpChips([line("me", [typed(0, "fire"), typed(-2, "cold"), typed(8, "radiant")])], "me", "damage", opts())[0]!;
     assert.equal(chip.amount, 8);
     assert.deepEqual(chip.parts, [{ amount: 0, type: "fire" }, { amount: 0, type: "cold" }, { amount: 8, type: "radiant" }]);
-    assert.equal(hpChips([line("me", [roll("Longsword damage, slashing", 9)])], "me", "damage", opts())[0]!.parts, undefined, "a label never supplies a missing type");
     assert.equal(hpChips([line("me", [roll("Damage", 9), roll("Damage", -2)])], "me", "damage", opts())[0]!.amount, 9, "untyped negative parts also count as zero");
     const heal = hpChips([line("me", [{ ...typed(8, "radiant"), label: "Cure Wounds healing" }])], "me", "heal", opts())[0]!;
     assert.equal(heal.parts, undefined);
