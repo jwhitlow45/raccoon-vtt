@@ -9,6 +9,7 @@ import type { AreaTemplate, Token } from "../shared/model.ts";
 import { footprintRect } from "../shared/rules/footprint.ts";
 import { cubeCenter } from "../client/features/areas/placement.ts";
 import { ConsoleWatch, dragCells, OpSocket, openSideTab, pagePoint, pickOption, pickTool, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
 /**
@@ -365,6 +366,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await shots.take(pat, "areas-aimed-at-goblin");
     // Set caster on Goblin 1.
     await pressSlot(pat, "caster");
+    await pressSettled(); // The options that lay over the goblin have just gone.
     await tapCellOf(pat, AT.goblins[0]!);
     await fromIs(pat, "From Goblin 1", "chip");
     const fromGoblin = await place(pat);

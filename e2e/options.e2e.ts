@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { mapCanvasBox, openSideTab, pagePoint, pickTool, Touches, waitFor, wholeInReach } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import {
   assertNoConsoleErrors,
   closeAll,
@@ -656,6 +657,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     assert.ok(await wholeInReach(pill), "the pill is in reach");
     // The whole pill takes the tap, so a thumb just under its words still lands (LP7-CHROME-3).
     const pillBox = (await dm.locator('[data-options-line="shown"]').boundingBox())!;
+    await pressSettled(); // The pill came up beside the tile just tapped.
     await dm.touchscreen.tap(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height - 3);
     await options(dm).getByRole("button", { name: "Place", exact: true }).waitFor();
     await key(dm, "v");

@@ -334,6 +334,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       await row.scrollIntoViewIfNeeded();
       const box = await row.boundingBox();
       assert.ok(box, "the row is drawn");
+      await pressSettled(); // The row came up beside the encounter just tapped.
       await tap(box.x + box.width / 2, box.y + box.height / 2);
       await hears(full, "Goblin Warrior added. 50 in this encounter. The encounter is full.");
       assert.ok(await row.isDisabled(), "a full encounter takes no more");

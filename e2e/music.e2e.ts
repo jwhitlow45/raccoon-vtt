@@ -10,6 +10,7 @@ import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { seekBoundMs, type MusicRun } from "#shared/sound.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The music player in the Sound panel (docs/design/design-v1-music-player.md
@@ -663,6 +664,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     // A volume changed by another DM mid-drag changes nothing the drag holds on to: it drops.
     from = dmSocket.sent.length;
     const top = async () => (await midOf(handle(t[3]!, 1))) - 10;
+    await pressSettled(); // The list scrolls t5's handle to where t1's was let go.
     await drag(t[5]!, 3, top, async () => {
       await ops.send({ t: "sound.mix", music: 60 });
       await waitFor("the volume", () => (dmSocket.state?.playing?.volume.music === 60 ? true : null));

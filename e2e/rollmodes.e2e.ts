@@ -1,4 +1,5 @@
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -2179,6 +2180,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
         const row = dm.locator('[data-toast-form="row"]').filter({ hasText: text });
         const whole = dm.locator('[data-toast-form="whole"]').filter({ hasText: text });
         await row.waitFor();
+        await pressSettled(); // It pushed the ones before it on, and takes no press as it arrives.
         if (toastFirst) {
           await row.getByRole("button").first().click();
           await whole.waitFor();
