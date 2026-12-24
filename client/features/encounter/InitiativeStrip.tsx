@@ -1161,12 +1161,19 @@ function FightAlerts() {
   // A roll's card opened in the column by its chip asks as the row's tap would, the chip being in the column too: once, so Close on the alerts over the screen holds.
   const rollPending = useRef(false);
   const rollBefore = useRef(false);
+  // When a card was last opened by its toggle with room for it. It may come down over a toast, which then goes above the cards and leaves them none.
+  const unfoldedAt = useRef(Number.NEGATIVE_INFINITY);
   useLayoutEffect(() => {
     if (rollAsked && !rollBefore.current) rollPending.current = true;
     if (!rollAsked) rollPending.current = false;
     rollBefore.current = rollAsked;
     if (rollPending.current && forRoom) {
       rollPending.current = false;
+      setAsked(askedWhere());
+      return;
+    }
+    if (forRoom && performance.now() - unfoldedAt.current < UNFOLDED_MS) {
+      unfoldedAt.current = Number.NEGATIVE_INFINITY;
       setAsked(askedWhere());
       return;
     }
@@ -1184,7 +1191,9 @@ function FightAlerts() {
    * tool's options. Without this the cards folded into the row a frame
    * after the tap, so the card just opened went away (D-261106-391). The
    * card is measured on the next frame, once React has drawn it open, and
-   * the ask is drawn before that frame paints.
+   * the ask is drawn before that frame paints. A toast the open card moves
+   * above the cards takes their room some frames later, and they ask then
+   * (`unfoldedAt`).
    */
   const unfoldAsks = useRef<(firstPx: number) => AskedAlerts | null>(() => null);
   unfoldAsks.current = (firstPx) => unfoldAsk({ first: firstPx / zoom, toOptions, waiting: roomSummary !== null, folded, asked: asked !== null, forFootCard, forPane, where: askedWhere });
@@ -1201,6 +1210,7 @@ function FightAlerts() {
         if (toggle.getAttribute("aria-expanded") !== "true") return;
         const where = unfoldAsks.current(firstCardHeight(cards));
         if (where) flushSync(() => setAsked(where));
+        else unfoldedAt.current = performance.now();
       });
     };
     cards.addEventListener("click", onClick);
@@ -1411,6 +1421,9 @@ function drawnCards(stack: HTMLElement): HTMLElement[] {
 
 /** A child of the column that only holds cards: one with no box of its own, or a marked stack, as the rolls use. */
 const isWrapper = (el: HTMLElement) => el.dataset.alertStack !== undefined || getComputedStyle(el).display === "contents";
+
+/** How long after its tap a card counts as just opened: past the frames in which a toast makes way for it, and no longer, so what comes later opens nothing over the screen. */
+const UNFOLDED_MS = 500;
 
 /**
  * Where a card the viewer has just unfolded in the column asks for the
