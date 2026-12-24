@@ -56,6 +56,8 @@ import {
   arrowStep,
   headerLayout,
   headerRowMin,
+  REST_UNDER_TOP,
+  topStays,
   keySpot,
   spotWords,
   WINDOW_FOLD_BELOW,
@@ -1923,5 +1925,26 @@ describe("the bar while someone types with the keyboard up (docs/design/design.m
   test("a window whose field has no room under the bars is placed from the visible area's top", () => {
     assert.equal(placeBar({ ...room, typing })!.free.top, 52 + EDGE);
     assert.equal(placeBar({ ...room, typing, overBars: true })!.free.top, EDGE);
+  });
+});
+
+describe("a card's top while the rest scrolls", () => {
+  const room = 518;
+  const card = (top: number, scrolled = 0) => ({ scrolled, top, room });
+
+  test("the vitals and HP rows stay, with a rolled amount or two among them", () => {
+    assert.equal(topStays(true, card(232)), true);
+    assert.equal(topStays(false, card(room - REST_UNDER_TOP)), true);
+  });
+
+  test("they scroll with the rest once the amounts leave it under three rows", () => {
+    assert.equal(topStays(true, card(room - REST_UNDER_TOP + 1)), false);
+    assert.equal(topStays(true, card(442)), false);
+  });
+
+  test("a card scrolled down keeps the way it had, until it is back at its top", () => {
+    assert.equal(topStays(true, card(442, 40)), true);
+    assert.equal(topStays(false, card(232, 40)), false);
+    assert.equal(topStays(false, card(232)), true);
   });
 });

@@ -441,6 +441,20 @@ export const RESET_WORDS = "Window back at top right";
 /** The grip as a button, and as the drawn dots a narrow window on a touch device keeps. */
 const GRIP_BUTTON = 44;
 const GRIP_DOTS = 16;
+/** The room a card's top leaves the rest where it stays: three rows of controls and their gaps. */
+export const REST_UNDER_TOP = 160;
+
+/**
+ * Whether a card's vitals and HP rows stay under its header while the rest
+ * scrolls. Rolled amounts stand among those rows, and several of them would
+ * leave the rest next to no room to scroll in. It changes only with the
+ * card at its top, where both ways look the same, so an amount that arrives
+ * or goes moves nothing under a finger.
+ */
+export function topStays(was: boolean, card: { scrolled: number; top: number; room: number }): boolean {
+  return card.scrolled > 1 ? was : card.room - card.top >= REST_UNDER_TOP;
+}
+
 /** The header's menu, and its gap. */
 const MENU = 44 + 4;
 /** A badge up to "↑120 ft", about 51 px, and its gap. */

@@ -153,6 +153,7 @@ import {
   type ResizePart,
   type RestState,
   type Spot,
+  topStays,
 } from "./barDock.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId } from "./barButtons.ts";
 import { groupRestButtons, restButtons, restHeadButton, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
@@ -667,7 +668,9 @@ const MAX_FEET = 100_000;
 /**
  * The vitals and the HP rows at the top of an open card. They stay under
  * the header while the rest scrolls, where the card is tall enough for both
- * (FrameControls.pinTop), so they are in the same place at every moment. At
+ * (FrameControls.pinTop), so they are in the same place at every moment.
+ * Several rolled amounts under the field leave the rest too little room, and
+ * then all of it scrolls (barDock.ts topStays). At
  * rest the box is not there for the layout, and the HP field inside it keeps
  * what was typed through Expand and Collapse.
  */
@@ -676,13 +679,13 @@ function CardTop(props: { resting: boolean; children: ReactNode }) {
   if (props.resting) return <div style={{ display: "contents" }}>{props.children}</div>;
   const pinned: CSSProperties | null = pinTop === null ? null : { position: "sticky", top: pinTop, zIndex: 1, background: theme.color.surface, paddingBottom: theme.space(2), marginBottom: -theme.space(2) };
   return (
-    <div {...(pinned ? { [CARD_TOP_ATTR]: "" } : null)} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), ...pinned }}>
+    <div {...{ [CARD_TOP_ATTR]: pinned ? "stays" : "" }} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), ...pinned }}>
       {props.children}
     </div>
   );
 }
 
-/** Marks the card's top while it stays, so what scrolls into view keeps clear of it (BarFrame's measure). */
+/** Marks the card's top, "stays" while it does, so what scrolls into view keeps clear of it (BarFrame's measure). */
 const CARD_TOP_ATTR = "data-card-top";
 
 /** The line "Hit Points" over the rows that change them, close together, and no box at all while the strip rests. */
@@ -1591,6 +1594,7 @@ function BarFrame(props: {
   const [contentMeasured, setContentMeasured] = useState(false);
   const [clipped, setClipped] = useState(false);
   const [pad, setPad] = useState({ header: 0, top: 0, bottom: 0 });
+  const [stays, setStays] = useState(true);
   const [status, setStatus] = useState("");
   const statusSeq = useRef(0);
   const handleDescription = useId();
@@ -1657,7 +1661,12 @@ function BarFrame(props: {
     const last = scroller.lastElementChild;
     const fade = cut && last instanceof HTMLElement && last.hasAttribute(SCROLL_FADE_ATTR) ? (last.firstElementChild as HTMLElement | null) : null;
     const headerHeight = header?.offsetHeight ?? 0;
-    const next = { header: headerHeight, top: headerHeight + (content.querySelector<HTMLElement>(`[${CARD_TOP_ATTR}]`)?.offsetHeight ?? 0), bottom: fade?.offsetHeight ?? 0 };
+    const top = content.querySelector<HTMLElement>(`[${CARD_TOP_ATTR}]`);
+    const pinned = top?.getAttribute(CARD_TOP_ATTR) === "stays";
+    // Less the room it keeps under its rows while it stays, so its height is the same either way.
+    const topHeight = top ? top.offsetHeight - (pinned ? theme.space(2) : 0) : 0;
+    setStays((was) => topStays(was, { scrolled: scroller.scrollTop, top: headerHeight + topHeight, room: scroller.clientHeight }));
+    const next = { header: headerHeight, top: headerHeight + (pinned ? top.offsetHeight : 0), bottom: fade?.offsetHeight ?? 0 };
     setPad((prev) => (prev.header === next.header && prev.top === next.top && prev.bottom === next.bottom ? prev : next));
   };
   // One wrapper holds every section, so a section that opens after the bar does (the conditions drawer, death saves) resizes it too.
@@ -1685,8 +1694,8 @@ function BarFrame(props: {
   const { free, mode, resizable } = placed;
   // Over the keyboard the room is the field's: no "Scroll for more" lies over it or what goes with it.
   const fades = clipped && !(mode === "span" && restState === "rest") && !(typingHere && typing !== null);
-  // The fade's height, once it shows or goes.
-  useLayoutEffect(measure, [fades]);
+  // The fade's height, once it shows or goes, and what the top covers, once it stays or scrolls.
+  useLayoutEffect(measure, [fades, stays]);
   useLayoutEffect(() => {
     if (typing === null) setOverBars(false);
     // Once the scroll padding has dropped the fade that went, as bodyHoldsField reads it.
@@ -1998,7 +2007,7 @@ function BarFrame(props: {
   const short = barShort({ layout, viewport: props.viewport, chrome, foot, restFoot, anchor: props.anchor, spot, column, width, size, resizable: finePointer, heldMode, cardAt });
   const header = headerLayout(placed.hang.width, finePointer);
   const scrollsWhole = mode === "compact" || scrolls;
-  const pinTop = scrollsWhole || placed.hang.room < PIN_ROOM ? null : pad.header;
+  const pinTop = scrollsWhole || placed.hang.room < PIN_ROOM || !stays ? null : pad.header;
   const rest: FrameControls["rest"] = mode === "span" ? { resting: restState === "rest", scrolls, expand, collapse, words: placed.hang.width >= EXPAND_WORDS_MIN } : null;
   /*
    * The scrolling strip (5.4): Scroll for more brings the row at its foot
