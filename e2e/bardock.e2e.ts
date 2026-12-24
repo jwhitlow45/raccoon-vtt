@@ -38,6 +38,7 @@ import {
   SIZE_KEY,
   SPOT_KEY,
   work,
+  WINDOW_STATUS,
 } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -368,16 +369,16 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.match((await dm.locator(`[id="${described}"]`).textContent()) ?? "", /^Drag to move the window\. With this focused, the arrow keys move it/);
 
     // What the status says, each time it says something.
-    await dm.evaluate(() => {
+    await dm.evaluate((place) => {
       type Node = { textContent: string | null };
       const g = globalThis as unknown as { document: { querySelector(s: string): Node | null }; MutationObserver: new (cb: () => void) => { observe(n: Node, o: object): void }; said: string[] };
-      const status = g.document.querySelector('[role="dialog"][data-bar-mode] [role="status"]')!;
+      const status = g.document.querySelector(place)!;
       g.said = [];
       new g.MutationObserver(() => {
         const text = status.textContent?.trim() ?? "";
         if (text) g.said.push(text);
       }).observe(status, { childList: true, characterData: true, subtree: true });
-    });
+    }, WINDOW_STATUS);
     const said = () => dm.evaluate(() => (globalThis as unknown as { said: string[] }).said.splice(0));
     const thornAt = () => ({ x: dmSocket.state?.tokens[run.thorn.id]?.x, y: dmSocket.state?.tokens[run.thorn.id]?.y });
     const thornBefore = thornAt();
@@ -1094,7 +1095,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(Math.abs(keyed.bottom - keyed.top - 364) <= 1, "Shift+ArrowUp did not heighten by 64");
     assert.equal(await storedSize(dm), `{"w":${defaultWidth + 8},"h":364}`);
     await dm.waitForTimeout(800);
-    assert.equal((await barFrame(dm).getByRole("status").textContent())?.trim(), `Window ${defaultWidth + 8} by 364 pixels`);
+    assert.equal((await dm.locator(WINDOW_STATUS).textContent())?.trim(), `Window ${defaultWidth + 8} by 364 pixels`);
     await dm.waitForTimeout(300);
     assert.deepEqual({ x: dmSocket.state?.tokens[run.thorn.id]?.x, y: dmSocket.state?.tokens[run.thorn.id]?.y }, thornBefore, "the handle's keys moved the selected token");
     await shots.take(dm, "token-window-handle-keys");

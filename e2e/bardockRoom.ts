@@ -138,6 +138,9 @@ export function barFrame(page: Page): Locator {
   return page.locator('[role="dialog"][data-bar-mode]');
 }
 
+/** Where the window says its place and its size. Its HP entry has a status of its own, for what an Apply did. */
+export const WINDOW_STATUS = '[role="dialog"][data-bar-mode] [role="status"]:not(form *)';
+
 export async function rectOf(locator: Locator): Promise<Rect> {
   const b = await locator.boundingBox();
   assert.ok(b, "nothing on screen to measure");
