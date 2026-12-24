@@ -312,6 +312,18 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await ops.send({ t: "token.update", tokenId: run.boss.id, patch: { visibility: "all" } } as never);
       await dm.waitForTimeout(200);
       assert.deepEqual(await places(), was, `${what}: shown again`);
+      // Dead it shows no AC, whose shield is the tallest thing over the rows.
+      const cur = (dmSocket.state!.tokens[run.boss.id]!.actor as { inline: { hp: { cur: number } } }).inline.hp.cur;
+      await ops.send({ t: "actor.life", target: { tokenId: run.boss.id }, life: "dead" } as never);
+      const revive = button(at, "Revive");
+      await revive.waitFor();
+      await dm.waitForTimeout(200);
+      const mark = was.at(-1)!;
+      const back = (await revive.boundingBox())!;
+      assert.deepEqual([...(await Promise.all([field, ...["Damage", "Heal", "Temp HP", "Set HP"].map((name) => button(at, name))].map((el) => el.boundingBox()))), back.y, back.x + back.width], [...was.slice(0, -1), mark.y, mark.x + mark.width], `${what}: dead`);
+      await ops.send({ t: "actor.life", target: { tokenId: run.boss.id }, life: "alive" } as never);
+      await ops.send({ t: "actor.hp", target: { tokenId: run.boss.id }, change: { kind: "set", cur } } as never);
+      await button(at, "Mark dead").waitFor();
     }
     const hide = button(card, "Hide from players");
     const before = await hide.boundingBox();
