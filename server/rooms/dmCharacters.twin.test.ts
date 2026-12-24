@@ -10,7 +10,7 @@ import { chance, env, pick } from "#shared/testutil.ts";
 import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
 import { RoomActor } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
-import { ACTIONS, answerOf, hasWork, heroesOf, meets, movesOf, nothingMet, parted, Reading, roomsOf, type Move, type TwinKind } from "./dmCharactersTesting.ts";
+import { ACTIONS, answerOf, hasWork, heroesOf, meets, movesOf, nothingMet, onEachPage, parted, Reading, roomsOf, type Move, type TwinKind } from "./dmCharactersTesting.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { scopeObserver, ScopeClient, StoredRoomDb } from "./undoScopeTesting.ts";
@@ -144,10 +144,10 @@ class Table {
     return { play: history.play?.undo?.head?.id, setup: history.setup?.undo?.head?.id };
   }
 
-  /** What each watched socket got since the last call, less what the pair may differ in. */
-  frames(): Map<string, string[]> {
+  /** What each watched socket got since the last call, in order, less what the pair may differ in after a step that took `moves`. */
+  frames(moves: readonly (Move | null)[]): Map<string, string[]> {
     this.#reading.heroes = heroesOf(this.state);
-    return new Map([...this.watched].map(([name, socket]) => [name, this.#reading.read(name, this.#frames.texts(socket.sent.slice(socket.read, (socket.read = socket.sent.length))))]));
+    return new Map([...this.watched].map(([name, socket]) => [name, this.#reading.read(name, this.#frames.texts(socket.sent.slice(socket.read, (socket.read = socket.sent.length))), onEachPage(moves))]));
   }
 }
 
@@ -181,8 +181,8 @@ describe("the DM's own characters and hidden names on the real room", () => {
           const { r, rooms, hero, apart } = roomsOf(kind, seed);
           const pair = rooms.map((state, i) => new Table(t, kind, state, i === 1));
           const settled = () => Promise.all(pair.map((table) => table.settle()));
-          const same = (where: string) => {
-            const [x, y] = pair.map((table) => table.frames());
+          const same = (where: string, moves: readonly (Move | null)[] = []) => {
+            const [x, y] = pair.map((table) => table.frames(moves));
             for (const [name, frames] of x!) if (frames.join("\n") !== y!.get(name)!.join("\n")) assert.fail(`${kind} seed ${seed}, ${where}, ${name}: ${firstApart(frames, y!.get(name)!)}`);
           };
           for (const table of pair) await table.load();
@@ -218,7 +218,7 @@ describe("the DM's own characters and hidden names on the real room", () => {
             await settled();
             for (const [i, table] of pair.entries()) if (once[i]) assert.deepEqual(table.state.characters[once[i]!.id]!.actor.hp, once[i]!.hp, `${kind} seed ${seed}, step ${step}: one gesture reaches a character once`);
             if (parted(kind, pair[0]!.state, pair[1]!.state)) break;
-            same(`step ${step} (${action})`);
+            same(`step ${step} (${action})`, lists[0]);
             meets(met, kind, pair[0]!.state, new Set(Object.keys(pair[0]!.state.tokens).filter((id) => pair[0]!.players.p1!.sent.some((f) => JSON.stringify(f).includes(`"token:${id}"`))).map((id) => `token:${id}`)));
             if (lists[0]!.length > 1 || !chance(r, 0.25)) continue;
             const changed = pair.map((table, i) => SCOPES.filter((scope) => table.heads()[scope] !== before[i]![scope]));

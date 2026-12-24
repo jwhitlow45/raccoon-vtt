@@ -186,7 +186,8 @@ export class Desk {
             else d.fold.set(c.key as EntityKey, stableStringify(c.value));
           }
         }
-        return [d.name, frames.map((f) => stableStringify(f))];
+        // As sent, the order of every object's keys included.
+        return [d.name, frames.map((f) => JSON.stringify(f))];
       }),
     );
   }
@@ -1181,10 +1182,13 @@ function underItsIds(text: string, carries: boolean): string {
   for (const { id, actor: its } of carries ? sent : []) {
     if (id.startsWith("mask") && "inline" in its) its.inline.effects = its.inline.effects?.map((e) => ({ ...e, id: copyEffectId(id, e.id) }));
   }
-  return stableStringify(f);
+  return JSON.stringify(f);
 }
 
-/** A device's frames as the twins must share them: each change without what may differ, and none that only that made. */
+/** Whether a step sends an op on Thorn's page and one on Pike's, so a stranger changes with the first in one room and with the second in the other. */
+export const onEachPage = (moves: readonly (Move | null)[]): boolean => ["thorn", "pike"].every((id) => moves.some((m) => m && "op" in m && JSON.stringify(m.op).includes(`"characterId":"${id}"`)));
+
+/** A device's frames as the twins must share them, in the order sent: each change without what may differ, and none that only that made. */
 export class Reading {
   #held = new Map<string, Map<string, string>>();
   /** By reader and op number, the lines of that op the reader was told, in the order told. */
@@ -1201,46 +1205,52 @@ export class Reading {
     this.#carries = second;
   }
 
-  read(device: string, sent: readonly string[]): string[] {
+  /** `split` for a step whose ops each reach the sockets by themselves and are on both heroes' pages (`onEachPage`): a stranger's changes are then read apart from the rest, each in the order sent. */
+  read(device: string, sent: readonly string[], split = false): string[] {
     const frames = this.#kind === "inline" || this.#kind === "plain" ? sent.map((text) => underItsIds(text, this.#carries)) : sent;
     if (this.#kind !== "which" && this.#kind !== "plain") return [...frames];
-    // What ops on Thorn's page and on Pike's changed, together: the stranger's change comes with either one's frame.
-    const changed = new Map<string, unknown>();
+    const strangers: unknown[] = [];
     const texts = frames.flatMap((text) => {
       const f = JSON.parse(text) as { t: string; seq?: unknown; state?: ProjectedState; changes?: Change[] };
       if (f.t === "snapshot") {
         const held = new Map<string, string>();
-        for (const [key, value] of copyKeys(f.state!)) {
-          const kept = this.#kept(device, key, JSON.parse(value));
-          if (kept !== null) held.set(this.#key(device, key), stableStringify(kept));
+        const whole = f.state! as unknown as RoomState;
+        const shown: unknown[] = [];
+        for (const key of copyKeys(f.state!).keys()) {
+          const kept = this.#kept(device, key, readEntity(whole, key));
+          if (kept === null) continue;
+          held.set(this.#key(device, key), stableStringify(kept));
+          shown.push([this.#key(device, key), kept]);
         }
         this.#held.set(device, held);
-        return [stableStringify([...held].sort())];
+        return [JSON.stringify(shown)];
       }
       if (f.t === "history") {
         // A player's own undo steps go after every frame, so they go once more after one that only what may differ made.
         const { seq: _seq, ...steps } = f as typeof f & { seq: number };
-        const now = stableStringify(steps);
+        const now = JSON.stringify(steps);
         if (this.#steps.get(device) === now) return [];
         this.#steps.set(device, now);
-        return [now];
+        return [text];
       }
       const held = this.#held.get(device);
       // What comes ahead of the first snapshot changes no copy yet.
-      if (!held) return [text];
-      for (const c of f.changes ?? []) {
+      if (!held || !f.changes) return [text];
+      const changes = f.changes.flatMap((c) => {
         const now = "deleted" in c ? null : this.#kept(device, c.key, c.value);
         const next = now === null ? undefined : stableStringify(now);
         const key = this.#key(device, c.key, now !== null);
-        if (held.get(key) === next) continue;
+        if (held.get(key) === next) return [];
         if (next === undefined) held.delete(key);
         else held.set(key, next);
-        changed.set(key, now === null ? { key, deleted: true } : { key, value: now });
-      }
-      const { changes: _changes, seq: _seq, ...rest } = f;
-      return Object.keys(rest).some((k) => k !== "t" && k !== "at") ? [stableStringify(rest)] : [];
+        const change = now === null ? { key, deleted: true } : { key, value: now };
+        if (!split || !key.startsWith("token:mask")) return [change];
+        strangers.push(change);
+        return [];
+      });
+      return f.changes.length > 0 && changes.length === 0 && Object.keys(f).every((k) => k === "t" || k === "seq" || k === "changes") ? [] : [JSON.stringify({ ...f, changes })];
     });
-    return changed.size === 0 ? texts : [...texts, stableStringify({ changes: [...changed].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, change]) => change) })];
+    return strangers.length === 0 ? texts : [...texts, JSON.stringify({ changes: strangers })];
   }
 
   line(reader: string, entry: LogEntry): LogEntry | null {
@@ -1559,7 +1569,9 @@ export function play(kind: TwinKind | "one", seed: number, steps: number, met: M
     if (b) {
       for (const { name } of WATCHERS) {
         const [x, y] = readings.map((reading, i) => reading.read(name, frames[i]!.get(name)!).map(byPlace));
-        if (stableStringify(x) !== stableStringify(y)) for (const what of apart(parsed(x!), parsed(y!))) say(name, `frames ${what}`);
+        if (x!.join("\n") === y!.join("\n")) continue;
+        const found = apart(parsed(x!), parsed(y!));
+        for (const what of found.length > 0 ? found : ["hold the same in another order"]) say(name, `frames ${what}`);
       }
       const start = a.state.meta.playerSceneId ?? "s1";
       // The file shows the floors as they are once a blackout ends, when a token of the character may be in view.
