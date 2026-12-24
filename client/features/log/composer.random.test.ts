@@ -83,13 +83,16 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
           const got = Object.keys(state.members).filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.id === state.log.at(-1)!.id));
           assert.deepEqual(got.sort(), [me, ...to!].sort(), `${at}: exactly those on screen`);
           onTheWay.push({ id: ++lastId, text, to: sentTo(top), readers: top.kind === "reply" ? [top.memberId] : top.readers, answers: top.kind === "reply" ? { memberId: top.memberId, name: top.name } : top.kind === "returned" ? top.answers : null, what: whatOf(top, state.members, me) });
+          const { message } = composer;
           composer = sentFrom(composer, out.key);
           if (top.kind === "returned") held.delete(key);
           else held.set(key, "");
           const next = topLayer(composer);
           if (next.kind === "reply" && !held.has(layerKey(next))) held.set(layerKey(next), "");
           if (top.kind !== "returned") assert.equal(layerKey(next), key, `${at}: its field stays`);
-          if (next.text.trim() === "") assert.equal(sentTo(next), sentTo(top), `${at}: the next line goes where this one did`);
+          // A message under words that came back takes over their recipient only where that is fewer people.
+          const fewer = message.readers === null || (top.kind === "returned" && top.readers !== null && top.readers.every((id) => message.readers!.includes(id)));
+          if (next.text.trim() === "") assert.equal(sentTo(next), top.kind === "returned" && next.kind === "message" && !fewer ? message.to : sentTo(top), `${at}: the next line goes where this one did, or stays for whoever was picked for it`);
           sends++;
           break;
         }
@@ -109,7 +112,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
         case "put back": {
           const layer = waiting(composer)[0];
           if (!layer) break;
-          composer = putBack(composer, layerKey(layer));
+          composer = putBack(composer, layerKey(layer), state.members);
           if (top.kind !== "message" && top.text.trim() === "") held.delete(key);
           assert.deepEqual([topLayer(composer).text, sentTo(topLayer(composer))], [layer.text, layer.to], `${at}: its words, for the people they were for`);
           again++;

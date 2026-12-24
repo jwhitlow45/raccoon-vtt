@@ -24,9 +24,9 @@ type Members = Readonly<Record<string, Member | undefined>>;
  * Words for whoever `to` names, the "To" picker's pick (shared/logText.ts
  * targetKey), and the very people that was as it was picked, by id: null for
  * everyone. A group such as the DM may be other people later, and words
- * never reach one of those without a new pick (`receiver`). Nothing else
- * changes them: after a Send or in an emptied field, Undo can still bring
- * back words from before.
+ * never reach one of those without a new pick (`receiver`). They outlast a
+ * Send and an emptied field, since Undo can still bring back words from
+ * before. Only `handed` changes them.
  */
 type Draft = { readonly text: string; readonly to: string; readonly readers: readonly string[] | null };
 
@@ -96,10 +96,27 @@ function peopleFor(to: string, members: Members, me: string): readonly string[] 
   return op?.t === "log.whisper" ? op.to : [];
 }
 
+/** Whether `some` are all among `others`, null being everyone. */
+function among(some: Draft["readers"], others: Draft["readers"]): boolean {
+  return others === null || (some !== null && some.every((id) => others.includes(id)));
+}
+
 /** Whether a draft would now reach someone who was not picked for it. */
 function widened(draft: Draft, members: Members, me: string): boolean {
-  const now = peopleFor(draft.to, members, me);
-  return now !== null && now.some((id) => !draft.readers?.includes(id));
+  return !among(peopleFor(draft.to, members, me), draft.readers);
+}
+
+/**
+ * `draft` for whoever `to` names, who are `readers`. Every change of a
+ * draft's readers goes through here, and nothing but a person may widen
+ * them: somebody `picked` in "To". Put back is a pick as well, but only
+ * among those its words were for, so it narrows them. Whatever else would
+ * add a reader changes nothing: roles come and go between a pick and a Send,
+ * and what is typed next, or what Undo brings back, would reach someone the
+ * writer never chose.
+ */
+function handed<T extends Draft>(draft: T, to: string, readers: Draft["readers"], picked = false): T {
+  return picked || among(readers, draft.readers) ? { ...draft, to, readers } : draft;
 }
 
 /**
@@ -160,9 +177,9 @@ export function typed(state: ComposerState, key: string, text: string): Composer
 
 /** Another pick of who gets the layer `key`, which has a picker of its own unless it is an answer. */
 export function addressed(state: ComposerState, key: string, to: string, members: Members): ComposerState {
-  const pick = { to, readers: peopleFor(to, members, state.writer ?? "") };
-  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, ...pick } };
-  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? { ...layer, ...pick } : layer)) };
+  const readers = peopleFor(to, members, state.writer ?? "");
+  if (key === layerKey(state.message)) return { ...state, message: handed(state.message, to, readers, true) };
+  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? handed(layer, to, readers, true) : layer)) };
 }
 
 /** `layer` on top of all. One it covers goes if it is empty, so that what was written before that is what comes back once this one ends. */
@@ -181,21 +198,26 @@ export function replying(state: ComposerState, memberId: string, name: string): 
 /**
  * Words the room did not take come back for the recipient they had, and are
  * never sent again by themselves. They go into the field only where nothing
- * else has been typed there and the same people would get it: anywhere else
- * they would cover newer words, or what is typed next would reach someone
- * the writer never picked. There they wait until they are asked for.
+ * else has been typed there and the very same people were picked for it:
+ * anywhere else they would cover newer words, or what is typed next would
+ * reach someone the last pick was not for. There they wait until they are
+ * asked for.
  */
 export function givenBack(state: ComposerState, words: Omit<ReturnedLayer, "kind" | "waits">, members: Members): ComposerState {
   const top = topLayer(state);
-  const free = !hasWords(top) && sentTo(top) === words.to && !widened(words, members, state.writer ?? "");
+  const picked = top.kind === "reply" ? [top.memberId] : top.readers;
+  const same = sentTo(top) === words.to && among(words.readers, picked) && among(picked, words.readers);
+  const free = !hasWords(top) && same && !widened(words, members, state.writer ?? "");
   const layer: ReturnedLayer = { kind: "returned", ...words, waits: !free };
   return free ? raised(state, layer) : { ...state, over: [...state.over, layer] };
 }
 
-/** What came back and waits, asked for: on top, with what was being written set aside. */
-export function putBack(state: ComposerState, key: string): ComposerState {
+/** What came back and waits, asked for: on top, with what was being written set aside, and for those of its readers whom its "To" names now. */
+export function putBack(state: ComposerState, key: string, members: Members): ComposerState {
   const layer = waiting(state).find((l) => layerKey(l) === key);
-  return layer ? raised(state, { ...layer, waits: false }) : state;
+  if (!layer) return state;
+  const now = peopleFor(layer.to, members, state.writer ?? "");
+  return raised(state, handed({ ...layer, waits: false }, layer.to, layer.readers?.filter((id) => now?.includes(id)) ?? null));
 }
 
 /** The layer `key` ends with its words, and what it covered is on top again. */
@@ -206,10 +228,10 @@ export function ended(state: ComposerState, key: string): ComposerState {
 /**
  * The layer `key` went out. It stays for the same recipient, empty, so a
  * quick second line goes where the first did. What had come back is an
- * answer again where it was one, and otherwise ends: the message takes over
- * its recipient, unless other words come up from under it, which keep their
- * own. One for that recipient already keeps its own readers: its pick may be
- * the newer one.
+ * answer again where it was one, and otherwise ends. A message without words
+ * under it takes over its recipient where that means fewer people, as from
+ * everyone to one member, so the second line is not public. Any other keeps
+ * its own.
  */
 export function sentFrom(state: ComposerState, key: string): ComposerState {
   const layer = state.over.find((l) => layerKey(l) === key);
@@ -217,7 +239,7 @@ export function sentFrom(state: ComposerState, key: string): ComposerState {
   const rest = ended(state, key);
   if (layer.answers && layer.to === memberKey(layer.answers.memberId)) return replying(rest, layer.answers.memberId, layer.answers.name);
   const next = topLayer(rest);
-  return next.kind === "message" && !hasWords(next) && next.to !== layer.to ? { ...rest, message: { ...next, to: layer.to, readers: layer.readers } } : rest;
+  return next.kind === "message" && !hasWords(next) && next.to !== layer.to ? { ...rest, message: handed(next, layer.to, layer.readers) } : rest;
 }
 
 /** The names of those answered as the room has them now. One who left keeps the last. */

@@ -13,11 +13,12 @@ import { sendChat, type SendHost } from "./send.ts";
 /*
  * Whispers and messages in a room whose people come, go, change roles and
  * names between a pick and Send, and that this page hears of late. The model
- * knows two things only: whom each draft was for as somebody was picked for
- * it, and every word typed, with whom that one was for. So words that reach
- * anyone they were not written for show themselves, also those brought back
- * as Undo does, from before a Send too, and so does a word that is nowhere
- * any more.
+ * knows three things only: whom "To" named at the last pick or Put back in
+ * each field, whom each draft is for since, and every word typed, with whom
+ * that one was for. So a whisper that reaches anyone the writer did not
+ * choose shows itself, whatever came between: a refusal, words sent again,
+ * a new role, or older words brought back as Undo does. And so does a word
+ * that is nowhere any more.
  */
 
 const ME = "pat";
@@ -34,11 +35,22 @@ function people(key: string, members: Record<string, Member>): string[] | null {
 const both = (one: string[] | null, other: string[] | null) => (one && other ? [...new Set([...one, ...other])] : null);
 
 /** Whether `to` holds anyone who is not among those the words were for. */
-const wider = (to: string[] | null, meant: string[] | null) => to !== null && to.some((id) => !meant?.includes(id));
+const wider = (to: string[] | null, meant: string[] | null) => meant !== null && (to === null || to.some((id) => !meant.includes(id)));
+
+type Draft = {
+  to: string;
+  /** Everybody it may reach without a new pick. */
+  meant: string[] | null;
+  /** Everybody "To" named as somebody was last picked in its field, or as it was put back. */
+  chosen: string[] | null;
+  picks: number;
+  /** What was last cleared or sent from its field. */
+  cleared: string;
+};
 
 test("any order of picks, refusals, lost answers, leaving, coming back, new roles and names: words reach only those they were written for, or fewer, until someone is picked again, and none vanish", () => {
-  const seen = { refused: 0, lost: 0, blocked: 0, blockedAgain: 0, fewer: 0, again: 0, picked: 0, waited: 0, older: 0, undone: 0 };
-  for (let seed = 1; seed <= 600; seed++) {
+  const seen = { refused: 0, lost: 0, blocked: 0, blockedAgain: 0, fewer: 0, again: 0, picked: 0, waited: 0, back: 0, older: 0, taken: 0, kept: 0, undone: 0 };
+  for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     let state: RoomState = room({
       members: { [ME]: { ...member(ME), name: "Pat" }, ...Object.fromEntries(IDS.slice(0, 5).map((id, i) => [id, { ...member(id, i < 2 ? "dm" : "player"), name: NAMES[id] }])) },
@@ -57,8 +69,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
     };
     const composer = () => slot.getState().composer;
     const change = (f: (s: ComposerState) => ComposerState) => compose(slot, ME, f);
-    /** The pick each draft stands at, whom that was as it was picked, and what was last cleared or sent from its field. */
-    const drafts = new Map<string, { to: string; meant: string[] | null; picks: number; cleared: string }>([["message", { to: "all", meant: null, picks: 0, cleared: "" }]]);
+    const drafts = new Map<string, Draft>([["message", { to: "all", meant: null, chosen: null, picks: 0, cleared: "" }]]);
     /** Everybody each word was ever for: those its draft was for as it was typed, and whoever was picked for it since. */
     const allowed = new Map<string, string[] | null>();
     const words = new Set<string>();
@@ -96,7 +107,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
         case "to": {
           if (!draft) break;
           draft.to = chance(r, 0.6) && people("dm", known)!.length > 0 ? "dm" : targetKey(pick(r, choices(top, known, ME)).target);
-          draft.meant = people(draft.to, known);
+          draft.meant = draft.chosen = people(draft.to, known);
           for (const w of `${top.text} ${draft.cleared}`.split(" ")) if (w) allowed.set(w, both(allowed.get(w) ?? null, draft.meant));
           draft.picks++;
           change((s) => addressed(s, key, draft.to, known));
@@ -120,19 +131,26 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           if (top.kind === "returned") seen.again++;
           if (to && meant && to.length < meant.length) seen.fewer++;
           const sent = onTheWay.at(-1)!;
-          assert.deepEqual(sent.op.t === "log.whisper" ? [...sent.op.to].sort() : null, to, `${at}: it goes to those people and no one else`);
-          for (const w of (sent.op as { text: string }).text.split(" ")) assert.ok(allowed.get(w) === null || !wider(to, allowed.get(w)!), `${at}: ${w} was for ${allowed.get(w)}`);
+          const reached = sent.op.t === "log.whisper" ? [...sent.op.to].sort() : null;
+          assert.deepEqual(reached, to, `${at}: it goes to those people and no one else`);
+          if (draft) assert.ok(!wider(reached, draft.chosen), `${at}: ${reached} get it, and the last pick or Put back was ${draft.chosen}`);
+          for (const w of (sent.op as { text: string }).text.split(" ")) assert.ok(!wider(to, allowed.get(w)!), `${at}: ${w} was for ${allowed.get(w)}`);
           Object.assign(sent, { to: draft?.to ?? targetKey({ kind: "member", memberId: to![0]! }), meant });
           // Undo reaches back over a Send in the same field.
           if (draft) draft.cleared = chance(r, 0.5) ? top.text : draft.cleared;
           if (top.kind !== "returned") break;
           drafts.delete(key);
-          // Its recipient goes on for the next line, unless older words are there, which keep their own.
+          // Its recipient goes on for the next line where that is fewer people, unless older words are there, which keep their own.
           const next = topLayer(composer());
           const message = drafts.get("message")!;
           if (next.kind !== "message") break;
           if (next.text.trim() !== "") seen.older++;
-          else if (message.to !== draft!.to) Object.assign(message, { to: draft!.to, meant, cleared: "" });
+          else if (message.to === draft!.to) break;
+          else if (wider(meant, message.meant)) seen.kept++;
+          else {
+            Object.assign(message, { to: draft!.to, meant, chosen: draft!.chosen });
+            seen.taken++;
+          }
           break;
         }
         case "answer": {
@@ -154,16 +172,27 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           if (result) sent.answer("refused", { code: result.code, message: result.message, text: `Not saved. ${result.message}` });
           else sent.answer("unknown", undefined, "expired");
           seen[result ? "refused" : "lost"]++;
-          const back = composer().over.find((l) => l.kind === "returned" && l.text === (sent.op as { text: string }).text && !drafts.has(layerKey(l)));
+          const { text } = sent.op;
+          const back = composer().over.find((l) => l.kind === "returned" && l.text === text && !drafts.has(layerKey(l)));
+          // The same words sent twice, by an Undo between: the other ones arrived, and nothing tells which.
+          if (!back && !result && state.log.some((e) => e.text === text)) break;
           assert.ok(back, `${at}: they come back`);
-          drafts.set(layerKey(back), { to: sent.to, meant: sent.meant, picks: 0, cleared: "" });
-          if (waiting(composer()).some((l) => !before.has(l))) seen.waited++;
-          else assert.ok(blank && !wider(people(sent.to, known), sent.meant), `${at}: they cover nothing, and what is typed next reaches whom it would have`);
+          const waits = waiting(composer()).some((l) => !before.has(l));
+          const field = draft ?? { to: targetKey({ kind: "member", memberId: (top as { memberId: string }).memberId }), meant: [(top as { memberId: string }).memberId], chosen: [(top as { memberId: string }).memberId] };
+          const same = field.to === sent.to && !wider(field.meant, sent.meant) && !wider(sent.meant, field.meant);
+          assert.equal(!waits, blank && same && !wider(people(sent.to, known), sent.meant), `${at}: by themselves they cover nothing, and only where the very same people were picked`);
+          // Until it is put back nobody was chosen for one that waits. One that comes up by itself is for whoever was chosen for the field.
+          drafts.set(layerKey(back), { to: sent.to, meant: sent.meant, chosen: waits ? [] : field.chosen, picks: 0, cleared: "" });
+          seen[waits ? "waited" : "back"]++;
           break;
         }
         case "put back": {
           const layer = waiting(composer())[0];
-          if (layer) change((s) => putBack(s, layerKey(layer)));
+          if (!layer) break;
+          const asked = drafts.get(layerKey(layer))!;
+          asked.chosen = people(asked.to, known);
+          asked.meant = asked.meant && asked.meant.filter((id) => asked.chosen?.includes(id));
+          change((s) => putBack(s, layerKey(layer), known));
           break;
         }
         case "end":

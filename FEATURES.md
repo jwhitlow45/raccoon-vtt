@@ -2096,7 +2096,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A message you were already writing is set aside with whoever it was for, "Your message to Everyone is set aside.", and comes back when the reply ends.
   - When the person leaves the room, the answer can't be sent, and the line over it says so.
   - View as a player shows a player's whispers and their notices without Reply.
-- A message that could not be delivered comes back with the reason, "Your whisper to Lee was not sent. They left the room.", and is never sent again by itself. Its words go back into the field if you have typed nothing since. Otherwise they wait over the field until you press **Put back**. With Chat closed, a notice says it.
+- A message that could not be delivered comes back with the reason, "Your whisper to Lee was not sent. They left the room.", and is never sent again by itself. Its words go back into the field if you have typed nothing since and the field is still for the same people. Otherwise they wait over the field until you press **Put back**. With Chat closed, a notice says it.
 - What you write in Chat stays until you send it, also when you close Chat, swipe it away, open another panel or turn the phone, and when the DM pauses the game. Leaving or reloading the room drops it, and nothing you write is stored on the device.
 - Chat opens at its newest line each time, however far back you had read. **Show older** brings back the rest, a room brought in from a backup included, which keeps its log in the order it was played, the DM's lines and each player's among the rest.
   - The room keeps every line of its log for as long as the room exists. A room that lost its oldest lines to the old limit of 10,000 keeps what was left.

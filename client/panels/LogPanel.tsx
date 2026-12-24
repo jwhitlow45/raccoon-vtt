@@ -655,7 +655,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
       <div {...guard} style={{ display: "contents" }}>
         {back[0] ? (
           <FieldLine text={back[0].said} alert aside={back.length > 1 ? `${back.length - 1} more ${back.length === 2 ? "was" : "were"} not sent either.` : null}>
-            <Button size="sm" variant="quiet" icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!)), true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
+            <Button size="sm" variant="quiet" icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!), members), true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Put back
             </Button>
           </FieldLine>
