@@ -10,7 +10,7 @@ import type { Size } from "../../lib/camera.ts";
  * them, and never find it in the way. In the interface's px, at which a
  * readable cell is the same at every interface size.
  */
-export function openCardHidesMap(a: { map: Size; chrome: Pick<Chrome, "top" | "bottom" | "sheet">; window: Pick<BarFacts, "box" | "laneLeft" | "freeRight" | "mode"> | null; card: Box }): boolean {
+export function openCardHidesMap(a: { map: Size; chrome: Pick<Chrome, "top" | "bottom" | "sheet">; window: Pick<BarFacts, "box" | "laneLeft" | "freeRight" | "mode" | "resizes"> | null; card: Box }): boolean {
   const { map, chrome } = a;
   const covers: Cover[] = [
     ...(chrome.sheet > 0 ? [{ box: { left: map.width - chrome.sheet, top: 0, width: chrome.sheet, height: map.height }, edge: "right" as const }] : []),

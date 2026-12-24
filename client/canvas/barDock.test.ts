@@ -545,6 +545,7 @@ describe("the window's size on a computer (docs/design/design-v1-token-window.md
     // Where a pan expects it: the same box.
     const rest = restingBar({ ...base, column, height: 548, resizable: true, size: { h: 400 } });
     assert.deepEqual(rest!.box, boxOf(stacked, 548));
+    assert.equal(rest!.resizes, true);
   });
 
   test("a resize keeps the edges at the spot's corner and moves the far ones, within its limits, from every corner", () => {
@@ -839,25 +840,30 @@ describe("fit and find keep clear of the bar", () => {
     }
   });
 
-  test("a bar elsewhere covers the side that leaves the largest clear rectangle, with the 8 px past its frame that resize it", () => {
-    const at = (left: number, top: number, width = 304, height = 200) => clear({ box: { left, top, width, height }, laneLeft: lane, freeRight: 912 });
+  test("a bar elsewhere covers the side that leaves the largest clear rectangle, with the 8 px past the frame of one that resizes", () => {
+    const at = (left: number, top: number, width = 304, height = 200) => clear({ box: { left, top, width, height }, laneLeft: lane, freeRight: 912, resizes: true });
     assert.deepEqual(at(8, 300), { ...bars, left: 320 });
     assert.equal(at(400, 300, 304, 200).right, 528);
     // On a chrome drawn at 200%, twice as far.
-    assert.deepEqual(windowCover({ box: { left: 400, top: 300, width: 608, height: 400 }, laneLeft: lane, freeRight: 912 * 2 }, 2).box, { left: 384, top: 284, width: 640, height: 432 });
+    assert.deepEqual(windowCover({ box: { left: 400, top: 300, width: 608, height: 400 }, laneLeft: lane, freeRight: 912 * 2, resizes: true }, 2).box, { left: 384, top: 284, width: 640, height: 432 });
     assert.deepEqual(at(8, 60, 900, 150), { ...bars, top: 218 });
     assert.deepEqual(at(8, 580, 900, 150), { ...bars, bottom: 228 });
+    // On a touch screen nothing past the frame takes a press, which leaves 132 px beside a window on a very short screen, just worth framing in.
+    const touch = { box: { left: 140, top: 60, width: 320, height: 160 }, laneLeft: 0, freeRight: 452 };
+    assert.deepEqual(windowCover(touch, 1).box, touch.box);
+    assert.deepEqual(clearBeforeFloor({ width: 460, height: 280 }, bars, [windowCover(touch, 1)], 1), { ...bars, right: 320 });
   });
 
   test("a window against the free area's right edge covers the right side from its own left edge when wider than the lane, and the lane when narrower, whatever its height (docs/design/design-v1-token-window.md 9.1)", () => {
-    const right = (width: number, top: number, height: number) => clear({ box: { left: 912 - width, top, width, height }, laneLeft: lane, freeRight: 912 });
+    const right = (width: number, top: number, height: number) => clear({ box: { left: 912 - width, top, width, height }, laneLeft: lane, freeRight: 912, resizes: true });
     for (const [top, height] of [[60, 120], [400, 332], [60, 672]] as const) {
       assert.deepEqual(right(316, top, height), { ...bars, right: 920 - (912 - 316) + 8 });
       assert.deepEqual(right(600, top, height), { ...bars, right: 920 - (912 - 600) + 8 });
       assert.deepEqual(right(300, top, height), { ...bars, right: 320 });
     }
     // Off the right edge and out of the lane, as before: the largest clear rectangle.
-    assert.equal(clear({ box: { left: 400, top: 300, width: 316, height: 200 }, laneLeft: lane, freeRight: 912 }).right, 528);
+    assert.equal(clear({ box: { left: 400, top: 300, width: 316, height: 200 }, laneLeft: lane, freeRight: 912, resizes: true }).right, 528);
+    assert.equal(clear({ box: { left: 312, top: 60, width: 600, height: 200 }, laneLeft: lane, freeRight: 912 }).right, 608, "one that does not resize, from its own edge");
   });
 
   test("a map pane's own point lands in what the bars and the window leave", () => {

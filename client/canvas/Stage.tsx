@@ -579,7 +579,7 @@ export function MapStage(props: {
     const bar = source === "fresh" ? resting() : dock.bar ? dock.bar : source === "opening" ? resting() : null;
     if (!bar) return null;
     const box = { left: bar.box.left * z, top: bar.box.top * z, width: bar.box.width * z, height: bar.box.height * z };
-    return windowCover({ box, laneLeft: bar.laneLeft * z, freeRight: bar.freeRight * z, mode: bar.mode }, z);
+    return windowCover({ box, laneLeft: bar.laneLeft * z, freeRight: bar.freeRight * z, mode: bar.mode, resizes: bar.resizes === true }, z);
   };
   // Everything over the map, for the clear map (canvas/clearMap.ts), with a sheet or the alerts over the whole screen as one cover that fills it.
   const fills = useStore(scope.get(dockSlot), (d) => d.sheetFull);

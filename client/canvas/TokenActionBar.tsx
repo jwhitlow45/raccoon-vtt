@@ -1535,7 +1535,7 @@ function BarFrame(props: {
    * drag, dropped, put back by Escape or cancelled, publishes the latest,
    * alerts that arrived meanwhile included.
    */
-  const facts: BarFacts | null = folded ? null : { box: hangBox(placed.hang, drawnHeight), mode, lane: placed.lane, laneLeft: laneLeft(free), freeRight: free.left + free.width, ...(mode === "span" && restState === "rest" ? { rests: true } : null) };
+  const facts: BarFacts | null = folded ? null : { box: hangBox(placed.hang, drawnHeight), mode, lane: placed.lane, laneLeft: laneLeft(free), freeRight: free.left + free.width, ...(mode === "span" && restState === "rest" ? { rests: true } : null), ...(resizable ? { resizes: true } : null) };
   const factsKey = facts ? JSON.stringify(facts) : "";
   const dragging = dragBox !== null;
   useLayoutEffect(() => {

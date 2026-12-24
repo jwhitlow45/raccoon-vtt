@@ -803,12 +803,12 @@ export function columnRoom(input: { lane: Lane; columnTop: number; bar: Box }): 
  * lane's, whichever is further left, whatever its height, so a token never
  * lands under a bar that later grows, nor under a window wider than the
  * lane (docs/design/design-v1-token-window.md 9.1). A bar elsewhere floats,
- * and covers the side that leaves the most map. The band past its frame
- * that resizes it counts too, since a press on a token there would take the
- * window. In the pixels of the box passed in, `ui` of them to one of the
+ * and covers the side that leaves the most map. The band past the frame of
+ * one that `resizes` counts too, since a press on a token there would take
+ * the window. In the pixels of the box passed in, `ui` of them to one of the
  * chrome's.
  */
-export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number; mode?: BarMode }, ui: number): Cover {
+export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number; mode?: BarMode; resizes?: boolean }, ui: number): Cover {
   const { box } = bar;
   // An upright phone's strip, or its expanded bar, crosses the free area at its foot, so it covers the bottom from its top whatever its height (docs/design/design-v1-bar-compact.md 4).
   if (bar.mode === "span") return { box, edge: "bottom" };
@@ -816,7 +816,7 @@ export function windowCover(bar: { box: Box; laneLeft: number; freeRight: number
   const inLane = box.left >= bar.laneLeft - 0.5;
   const againstRight = right >= bar.freeRight - 0.5;
   // A lane that does not fit the free area (a narrow phone) leaves the bar to cover a side like any other.
-  const band = RESIZE_BAND * ui;
+  const band = bar.resizes ? RESIZE_BAND * ui : 0;
   if (bar.laneLeft <= 0 || (!inLane && !againstRight)) return { box: { left: box.left - band, top: box.top - band, width: box.width + 2 * band, height: box.height + 2 * band }, edge: null };
   const left = Math.min(box.left - band, bar.laneLeft);
   return { box: { ...box, left, width: right - left }, edge: "right" };
@@ -960,7 +960,7 @@ export function restingBar(input: {
   restFoot?: number;
   state?: RestState;
   expandedHeight?: number | null;
-}): { box: Box; laneLeft: number; freeRight: number; mode: BarMode } | null {
+}): Pick<BarFacts, "box" | "laneLeft" | "freeRight" | "mode" | "resizes"> | null {
   const foot = input.foot ?? 0;
   const mode = heldOrOpenMode({ layout: input.layout, free: freeArea(input.viewport, input.chrome, foot), foot, cardAt: input.cardAt ?? null, heldMode: input.heldMode ?? null });
   if (mode === "span") {
@@ -970,7 +970,7 @@ export function restingBar(input: {
   }
   const placed = placeBar({ ...input, foot, anchor: null });
   if (!placed) return null;
-  return { box: hangBox(placed.hang, input.height), laneLeft: laneLeft(placed.free), freeRight: placed.free.left + placed.free.width, mode: placed.mode };
+  return { box: hangBox(placed.hang, input.height), laneLeft: laneLeft(placed.free), freeRight: placed.free.left + placed.free.width, mode: placed.mode, ...(placed.resizable ? { resizes: true } : null) };
 }
 
 // ------------------------------------------------------------ an upright phone's resting bar
@@ -1826,9 +1826,10 @@ export type HeaderSummary = { count: number; name: string; press(): void };
  * The bar as it shows, for the column, the notices and the camera.
  * `freeRight` is the free area's right edge (windowCover). `rests` marks an
  * upright phone's resting strip, whose band the toasts keep out of
- * (docs/design/design-v1-bar-compact.md 3.5).
+ * (docs/design/design-v1-bar-compact.md 3.5). `resizes` marks a window whose
+ * edges resize it, as with a mouse, and never on a touch screen.
  */
-export type BarFacts = { box: Box; mode: BarMode; lane: Lane; laneLeft: number; freeRight: number; rests?: boolean };
+export type BarFacts = { box: Box; mode: BarMode; lane: Lane; laneLeft: number; freeRight: number; rests?: boolean; resizes?: boolean };
 
 type BarDockState = {
   /** Room's chrome, measured. Null until it is. It never moves for the on-screen keyboard: `typing` says where things stand while it is up. */
