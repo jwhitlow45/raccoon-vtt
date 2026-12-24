@@ -65,6 +65,7 @@ import { fitTarget } from "../lib/fitTarget.ts";
 import { revealedMask } from "../lib/fogTiles.ts";
 import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX } from "../lib/gestures.ts";
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
+import { GROUND } from "../lib/doubleTap.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { DECOR_MIN_PX } from "../lib/tokenView.ts";
@@ -2231,7 +2232,7 @@ export function MapStage(props: {
   const chrome: ChromeCamera | null = cam ? { iso: isoShown, rendered: cam, zoom, pickOf } : null;
 
   return (
-    <div ref={wrapRef} style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+    <div ref={wrapRef} {...GROUND} style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
       {/* An animated map's video and its cover, under both stages (docs/design/design-v1-animated-maps.md 5.2). */}
       <AnimMapHost />
       {size && cam && live ? (

@@ -53,7 +53,7 @@ import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetKe
 import { useFollowJoins } from "../features/encounter/joinAway.ts";
 import { SHORT_LANDSCAPE_MAX, useBandStep, useTopBars, useTurnPlacement, useTurnPlaces, type TurnPlacement } from "../features/encounter/band.ts";
 import { FightWatch, InitiativeStrip, useYourTurnNotice, type StripFit, type TurnFacts } from "../features/encounter/InitiativeStrip.tsx";
-import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
+import { panelById, panelSections, panelsFor, panelSubject, SOUND_PANEL, subpageBack, subpageKey, TIME_PANEL, usePanelScroll, useSubpageFocus, type PanelClose, type PanelDef, type PanelHeader } from "../features/panels.ts";
 import { PartyDock } from "../features/party/PartyDock.tsx";
 import { HandoutPopup } from "../features/handouts/HandoutPopup.tsx";
 import { GridHold } from "../features/grid/hold.ts";
@@ -3777,7 +3777,7 @@ function SidePane(props: {
     <SheetHeader compact title={props.cutTitle} />
   ) : null;
   return (
-    <div ref={rootRef} id={props.rootId} hidden={props.hidden} {...props.root} data-pane-panel={props.panelId} data-focus-home={props.subpage ? titleId : props.home} style={{ display: "flex", flexDirection: "column", minHeight: 0, ...props.style }}>
+    <div ref={rootRef} id={props.rootId} hidden={props.hidden} {...props.root} data-pane-panel={props.panelId} data-shows={props.subpage ? subpageKey(props.subpage) : ""} data-focus-home={props.subpage ? titleId : props.home} style={{ display: "flex", flexDirection: "column", minHeight: 0, ...props.style }}>
       {header ? <div style={{ flex: "none", borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>{header}</div> : <h2 data-pane-title="" style={VISUALLY_HIDDEN}>{props.title}</h2>}
       <div
         ref={bodyRef}

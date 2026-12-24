@@ -1,5 +1,6 @@
 import { useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
+import { ASKS } from "../lib/doubleTap.ts";
 import { GRAB_ATTR, GRAB_STYLE, type SheetControls } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { Icon } from "./Icon.tsx";
@@ -269,6 +270,7 @@ function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
     <button
       ref={props.ref}
       type="button"
+      {...(armed ? ASKS : null)}
       aria-label={armed ?? back.label}
       title={armed ?? back.label}
       onClick={back.onBack}

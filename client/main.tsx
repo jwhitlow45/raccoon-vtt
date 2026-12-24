@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { answerWorkerPaths } from "./features/turnAlerts/pathAnswer.ts";
 import { dropTurnAlertsIfOff } from "./features/turnAlerts/status.ts";
+import { refuseDoubleTaps } from "./lib/doubleTap.ts";
 import { pressEnterOnce } from "./lib/heldKey.ts";
 import { startInputModality } from "./lib/inputModality.ts";
 import { startNumberEntry } from "./lib/numberEntry.ts";
@@ -23,6 +24,7 @@ window.addEventListener("popstate", capture);
 
 startInputModality();
 pressEnterOnce();
+refuseDoubleTaps();
 // Before the app renders, so a box it focuses as it opens is heard too.
 startNumberEntry();
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "../../components/Button.tsx";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
 import { api } from "../../lib/api.ts";
+import { ALWAYS_PRESSED } from "../../lib/doubleTap.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -36,6 +37,7 @@ export function XCardButton() {
       <button
         ref={opener}
         type="button"
+        {...ALWAYS_PRESSED}
         data-search="menu.xcard"
         disabled={preview !== null}
         onClick={() => setOpen(true)}
@@ -123,6 +125,7 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
       </p>
       <button
         type="button"
+        {...ALWAYS_PRESSED}
         onClick={() => void send()}
         disabled={sending}
         // Sending is a busy state, so the card keeps its color (D-261101-302). The mark tells the disabled-look sweep.

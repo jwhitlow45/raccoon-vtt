@@ -286,7 +286,7 @@ export function Sheet(props: {
         ...shape,
       }}
     >
-      <section ref={sectionRef} aria-label={props.title} data-focus-home={titleId} style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <section ref={sectionRef} aria-label={props.title} data-shows={item} data-focus-home={titleId} style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <SheetHeader
           title={subpage?.title ?? props.title}
           back={back}

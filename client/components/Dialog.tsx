@@ -4,6 +4,7 @@ import { layoutWidth } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { bodyHoldsField, useFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
+import { ASKS } from "../lib/doubleTap.ts";
 import { useModalDialog } from "../lib/modalDialog.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.ts";
 import { statusBand, theme } from "../lib/theme.ts";
@@ -229,6 +230,7 @@ export function Dialog(props: DialogProps) {
       <dialog
         ref={dialog}
         aria-modal="true"
+        data-shows={props.title}
         aria-label={props.title}
         aria-describedby={header && props.headerDetail ? detailId : undefined}
         tabIndex={-1}
@@ -328,7 +330,7 @@ function OverThePage(props: { children: ReactNode }) {
  */
 export function DiscardQuestion() {
   return (
-    <span role="alert" style={{ fontSize: theme.font.body14, color: theme.color.text }}>
+    <span role="alert" {...ASKS} style={{ fontSize: theme.font.body14, color: theme.color.text }}>
       Throw away your changes?
     </span>
   );
