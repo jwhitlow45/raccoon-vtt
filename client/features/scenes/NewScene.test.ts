@@ -1,5 +1,6 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
@@ -18,6 +19,18 @@ import { SCENES_FULL } from "./floorSource.ts";
  * way opens Generate a dungeon with what the form holds, and every scene
  * it makes is recorded for the arrival notice.
  */
+
+// Server rendering runs no effects, so the one that holds the page's reload is run as it renders.
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context);
+    if (!url.endsWith("/state/reloadHold.ts")) return result;
+    const source = Buffer.from(result.source as Uint8Array).toString();
+    const replaced = source.replaceAll("useEffect(", "((run) => void run())(");
+    assert.notEqual(source, replaced, "the hold is an effect");
+    return { ...result, source: replaced };
+  },
+});
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -79,6 +92,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
   const did: string[] = [];
   const sent: ClientOp[] = [];
   const told: (OnRemint | undefined)[] = [];
+  let waits: unknown = null;
   const props = { sceneCount: Object.keys(view.scenes).length, close: () => void did.push("closed"), shown: true, onShow: () => void did.push("page"), onLeave: () => void did.push("left") };
   const store = createStore(() => ({ view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
   let ids = 0;
@@ -88,7 +102,7 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
       children: createElement(RoomProvider, {
         store: store as never,
         actions: { dispatch: (op: ClientOp, opts?: { onRemint?: OnRemint }) => (told.push(opts?.onRemint), sent.push(op)), newId: () => `new${++ids}`, switchScene: (id: string) => void did.push(`shows ${id}`) } as never,
-        ui: { setTool: (id: string) => void did.push(`tool ${id}`), notify: (text: string) => void did.push(text) } as never,
+        ui: { setTool: (id: string) => void did.push(`tool ${id}`), notify: (text: string) => void did.push(text), holdReload: (_: symbol, what: unknown) => void (waits = what) } as never,
         assets: { url: () => "" } as never,
         children: child,
       }),
@@ -97,13 +111,14 @@ function newScene(steps: readonly Step[], view: RoomState = room()) {
   let form = new Form(null);
   // A state set while a component renders draws it again before anything is written, so each step meets the form the last one left.
   function Pressed() {
+    waits = null;
     form = new Form(NewScene(props));
     left.shift()?.(form, props);
     return null;
   }
   renderToStaticMarkup(around(createElement(Pressed)));
   assert.equal(left.length, 0, "a step changed nothing, so the ones after it never ran");
-  return { form, did, sent, told, made: () => scope.get(arrivalSlot).getState().made?.sceneId, left: () => scope.get(arrivalSlot).getState().made?.left, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
+  return { form, did, sent, told, waits, made: () => scope.get(arrivalSlot).getState().made?.sceneId, left: () => scope.get(arrivalSlot).getState().made?.left, html: () => renderToStaticMarkup(around(createElement("div", null, form.tree))).replaceAll("&#x27;", "'") };
 }
 
 const SHAPES: readonly ShapeChoice[] = ["squares", "hexRows", "hexColumns"];
@@ -116,6 +131,20 @@ const held = (html: string) => {
   assert.ok(from >= 0, "the place that keeps its room");
   return [...new Set(place.slice(from).replaceAll(/<[^>]*>/g, "|").split("|").filter((w) => w !== ""))].sort();
 };
+
+describe("an update's reload waits for a new scene that is being made", () => {
+  test("not for a page nobody typed on, for one with a name, and for the draft it keeps while the page is away, which the notice names", () => {
+    assert.equal(newScene([]).waits, null);
+    assert.equal(newScene([typeName("Cave")]).waits, "typed");
+    // A step that only looks elsewhere draws nothing again, so the name is typed as the page goes.
+    const away: Step = (form, props) => {
+      props.shown = false;
+      typeName("Cave")(form, props);
+    };
+    assert.deepEqual(newScene([away]).waits, { until: "create or cancel your new scene" });
+    assert.equal(newScene([typeName("Cave"), press("Cancel")]).waits, null);
+  });
+});
 
 describe("a pick on New scene's page moves nothing under it", () => {
   test("what a way needs keeps the room of every way's on every grid, so Name, Grid, Players see and the foot stay put", () => {

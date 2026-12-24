@@ -10,7 +10,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { MeasuringContext } from "../../components/measuring.ts";
 import { Help } from "../../components/Panel.tsx";
 import { api, type AssetRow } from "../../lib/api.ts";
-import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -218,8 +218,10 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     },
     [],
   );
-  // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5). While the page is away its fields wait for the DM to come back, and hold nothing.
-  const restart = useUnsavedSince({ name, w, h, background, file: file?.name ?? null, seen, shapePick }, props.shown && kind !== null, status.busy ? "upload" : "typed");
+  // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5), and an update's reload waits. The draft is kept while the page is away, so it holds then too, and the reload's notice says what to do with it.
+  const held = JSON.stringify({ name, w, h, background, file: file?.name ?? null, seen, shapePick });
+  const [start, setStart] = useState(held);
+  useUnsavedInput(held !== start, props.shown || kind ? undefined : "create or cancel your new scene", status.busy ? "upload" : "typed");
 
   const full = props.sceneCount >= LIMITS.scenesPerRoom;
   const takesPaste = props.shown && way === "map";
@@ -241,7 +243,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     setWay(next);
     setW(size.w);
     setH(size.h);
-    restart({ name: "", w: size.w, h: size.h, background, file: null, seen: null, shapePick: null });
+    setStart(JSON.stringify({ name: "", w: size.w, h: size.h, background, file: null, seen: null, shapePick: null }));
   };
 
   /** Ends the upload in flight and the search for its grid, or a map scene would still be made after the DM moved on. */
