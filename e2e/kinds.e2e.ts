@@ -319,28 +319,33 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       for (const width of [340, 560]) {
         const row = (name: string) => page.locator(`[data-rows="${stand}"][data-width="${width}"] [data-row="${name}"]`);
         const where = `${stand}, ${width}`;
+        // A page's own row leans right too in a column up to 480 px.
+        const right = stand === "over" || width === 340;
         const edges = await box(row("Two"));
         const end = edges.x + edges.width;
         const main = await box(row("Two").getByRole("button", { name: "Send" }));
         const cancel = await letters(row("Two").getByRole("button", { name: "Cancel" }));
-        if (stand === "over") {
+        if (right) {
           near(`${where}: the main ends the row`, main.x + main.width, end);
           near(`${where}: letters to the main`, main.x - cancel.right, 16);
           if (width === 340) near(`${where}: letters start the row`, cancel.left, edges.x);
         } else {
           near(`${where}: the main starts the row`, main.x, edges.x);
           near(`${where}: the main to letters`, cancel.left - main.x - main.width, 16);
-          if (width === 340) near(`${where}: letters end the row`, cancel.right, end);
         }
         if (width === 560) near(`${where}: the main is as wide as its words, and no sliver`, main.width, 96);
         const alone = await box(row("Alone").getByRole("button"));
         near(`${where}: alone`, alone.width, width === 340 ? 340 : 96);
         const done = await letters(row("Only a way out").getByRole("button"));
-        near(`${where}: a way out alone`, stand === "over" ? done.right : done.left, stand === "over" ? end : edges.x);
+        near(`${where}: a way out alone`, right ? done.right : done.left, right ? end : edges.x);
         const quiet = await letters(row("A value and what helps it").getByRole("button", { name: "Mark dead" }));
         near(`${where}: words with no box end the line of their value`, quiet.right, end);
+        const bin = row("A number and a bin").getByRole("button", { name: "Take out Goblin" });
+        const step = await box(row("A number and a bin").getByRole("group", { name: "How many" }));
+        near(`${where}: a bin stands clear of a number`, (await box(bin)).x - step.x - step.width, 16);
+        near(`${where}: a bin's sign ends its line`, (await box(bin.locator("svg"))).x + (await box(bin.locator("svg"))).width, end);
         const away = await box(row("With a remove").getByRole("button", { name: "Delete" }));
-        near(`${where}: a remove stands at the far end`, stand === "over" ? away.x : away.x + away.width, stand === "over" ? edges.x : end);
+        near(`${where}: a remove stands at the far end`, right ? away.x : away.x + away.width, right ? edges.x : end);
         const deed = row("A question").getByRole("button", { name: "Delete the scene" });
         assert.ok((await box(deed)).width < 200, "a deed is as wide as its words");
         // Every control of a row is in the middle of it.
@@ -384,18 +389,17 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       same(`${stand}: a Remove is as wide as its words`, none.named("Delete").width, room.named("Delete").width);
       for (const n of ["Preview", "Duplicate", "Delete"]) {
         const b = none.named(n);
-        if (stand === "over") same(`over: ${n} ends the line`, b.x + b.width, none.row.x + none.row.width);
-        else same(`in: ${n} starts the line`, b.x, none.row.x);
+        same(`${stand}: ${n} ends the line`, b.x + b.width, none.row.x + none.row.width);
       }
     }
     // Room for the group's column and the main side by side is no reason to put them there. The way out then has the edge of its line.
     await open(390);
     for (const stand of ["over", "in"]) {
       const { row, named } = await buttons(stand, 560, "A group beside a main");
-      const [last, first] = stand === "over" ? [named("Delete"), named("Send")] : [named("Send"), named("Preview")];
+      const [last, first] = [named("Delete"), named("Send")];
       same(`${stand} at 390 px: the group and the main have their own lines`, first.y - last.y - last.height, 8);
       const cancel = await letters(page.locator(`[data-rows="${stand}"][data-width="560"] [data-row="A group beside a main"]`).getByRole("button", { name: "Cancel" }));
-      if (Math.abs(stand === "over" ? cancel.left - row.x : cancel.right - row.x - row.width) > 1) wrong.push(`${stand} at 390 px: Cancel's letters stand off the edge`);
+      if (Math.abs(cancel.left - row.x) > 1) wrong.push(`${stand} at 390 px: Cancel's letters stand off the edge`);
     }
     // At 200% on the narrowest phone every control has a line of its own, where the main fills the column.
     await open(320, 2);

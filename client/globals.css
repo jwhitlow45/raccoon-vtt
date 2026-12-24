@@ -276,9 +276,16 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-together] > [data-line]:has(> [data-kind="add"]:only-child) {
   margin-top: -4px;
 }
+/* A bin after another control of a line stands as clear of it, and the
+   control after a bin of the bin. */
+[data-line] > :not(:first-child)[data-hang][data-kind="removeIcon"],
+[data-line] > [data-kind="removeIcon"] ~ [data-kind]:not(:first-child) {
+  margin-inline-start: var(--rvtt-bin-clear);
+}
 /* The main action is never a sliver, and takes what the others leave in a
-   row as narrow as a phone's or the side panel's. Alone it fills a column
-   up to 480 px. */
+   row as narrow as a phone's or the side panel's, and in a page's own column
+   up to 480 px (ActionRow's data-column). Alone it fills one of that width
+   everywhere. */
 [data-main] > [data-kind] {
   min-width: 96px;
 }
@@ -324,6 +331,15 @@ dialog[data-rvtt-sheet]:not([open]) {
   [data-pair] > [data-stacked] {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+[data-column] > [data-pair]:has([data-main]),
+[data-column] > [data-pair] > [data-acts],
+[data-column] [data-main],
+[data-column] [data-main] > [data-kind] {
+  flex: 1 1 auto;
+}
+[data-column] > [data-pair] > [data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
 }
 @container rvtt-actions (width <= 480px) {
   [data-actions="alone"] > [data-pair],

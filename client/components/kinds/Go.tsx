@@ -5,7 +5,7 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
-import { wear } from "./look.ts";
+import { BIN_CLEAR, wear } from "./look.ts";
 import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
@@ -173,8 +173,6 @@ export function GoRow(props: Busy & {
 
 /** What a row keeps for the name itself, past its picture, its sides and its arrow. The controls beside it go onto a line of their own before they take it, as on a phone at 200%. */
 const NAME_ROOM = 120;
-/** How far a bin stands from what is tapped often. */
-const BIN_CLEAR = 16;
 /** A row that says more under its name. */
 const WITH_DETAIL = 56;
 const FILL: CSSProperties = { display: "flex", alignItems: "center", gap: theme.space(3), flex: 1, width: "100%", minWidth: 0, textAlign: "start" };

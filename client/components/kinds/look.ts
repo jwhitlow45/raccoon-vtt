@@ -24,6 +24,9 @@ export const KIND_COLORS: KindColors = {
 export const LOOKS = kindLooks(KIND_COLORS);
 export const PARTS = kindParts(KIND_COLORS);
 
+/** How far a bin stands from what is tapped often: another control on its line, or a row that goes somewhere. */
+export const BIN_CLEAR = 16;
+
 /** A 1 px line inside the edge: a chosen control's second pixel, and a frame's one line. */
 const LINE_INSIDE = "inset 0 0 0 1px ";
 

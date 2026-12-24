@@ -1,14 +1,15 @@
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
-import { fitGroup, fitRow } from "./fitRows.ts";
+import { fitGroup, fitRow, inColumn } from "./fitRows.ts";
+import { BIN_CLEAR } from "./look.ts";
 import { StandContext, TurnContext } from "./stand.ts";
 
 /** Between two controls on a line, and how much closer the tap area of words without a box comes, so that its letters stand 16 px from the box beside it. */
 function lineStyle(gap: number): CSSProperties {
-  return { display: "flex", flexWrap: "wrap", alignItems: "center", gap, minWidth: 0, ["--rvtt-tuck" as string]: `${KIND_SIZES.between - gap}px` };
+  return { display: "flex", flexWrap: "wrap", alignItems: "center", gap, minWidth: 0, ["--rvtt-tuck" as string]: `${KIND_SIZES.between - gap}px`, ["--rvtt-bin-clear" as string]: `${BIN_CLEAR - gap}px` };
 }
 
 /**
@@ -16,6 +17,9 @@ function lineStyle(gap: number): CSSProperties {
  * with their letters on the line's edge, not with their tap area
  * (globals.css [data-line]). An Add alone goes in a line too. `dense` is for
  * the few places with sets of small equal boxes.
+ *
+ * A bin after another control, as at the end of a line with a Step, stands
+ * 16 px clear of it, and its sign ends on the line's edge.
  */
 export function Line(props: { children: ReactNode; dense?: boolean; label?: string }) {
   return (
@@ -56,8 +60,9 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  * caller says what each control is, and the row knows the order and the side
  * from where it stands (stand.ts).
  *
- * - `main` and `leave` always stand side by side. Over the page the row ends
- *   Cancel, Main. In the page it starts Main, Cancel.
+ * - `main` and `leave` always stand side by side, and the row ends Cancel,
+ *   Main: over the page, and in every column up to 480 px, as on a phone.
+ *   Only in a page's wider column it starts Main, Cancel.
  * - Two mains are two steps, such as Save and then Place on the map. `turn`
  *   says whose turn it is, and only that one is solid. They keep their places.
  * - `deed` is the Remove of a question that asks. It stands where a main
@@ -68,7 +73,8 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  *   Reset, a Preview.
  *
  * In a narrow row, as on a phone and in the side panel, the main takes what
- * the others leave. In a wide one it is as wide as its words. Alone it fills
+ * the others leave, and in a page it does so in every column up to 480 px. In
+ * a wide one it is as wide as its words. Alone it fills
  * a column up to 480 px. Where not even two fit, as on a phone at 200%, all
  * stand one under the other, and every box but a Remove is as wide as the
  * main (globals.css [data-actions]).
@@ -77,13 +83,18 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  * width of all of it on one line (fitRows.ts).
  */
 export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { main: readonly [ReactElement, ReactElement]; turn: "first" | "second" }) & { deed?: ReactElement; leave?: ReactElement; act?: ReactNode; away?: ReactNode }) {
-  const over = useContext(StandContext) === "over";
+  const inPage = useContext(StandContext) === "in";
+  const [column, setColumn] = useState(false);
+  const over = !inPage || column;
   const { main, turn, deed, leave, act, away } = props;
   const container = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = container.current;
     if (!el) return;
-    const fit = () => fitRow(el);
+    const fit = () => {
+      fitRow(el);
+      if (inPage) setColumn((was) => inColumn(el) ?? was);
+    };
     fit();
     return refitOn(el, fit);
   });
@@ -94,27 +105,26 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
       <TurnContext.Provider value={turn === undefined ? null : (turn === "first") === (i === 0)}>{m}</TurnContext.Provider>
     </div>
   ));
+  // The order is the Tab key's too, so no rule of CSS turns it. With keys, a row whose column grows as a phone turns moves its controls and starts none anew.
   const goal = (
-    <>
+    <Fragment key="goal">
       {drawn.length > 1 ? <Acts>{drawn}</Acts> : drawn}
       {deed}
-    </>
+    </Fragment>
   );
+  const way = <Fragment key="leave">{leave}</Fragment>;
   const pair = mains.length > 0 || deed || leave ? (
-    <div data-line="" data-pair="" style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
-      {over ? leave : goal}
-      {over ? goal : leave}
+    <div key="pair" data-line="" data-pair="" style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
+      {over ? [way, goal] : [goal, way]}
     </div>
   ) : null;
-  const beside = act ? <Acts>{act}</Acts> : null;
+  const beside = act ? <Acts key="act">{act}</Acts> : null;
   // An auto margin takes the free room, so what stands away reaches the far end and the rest its own.
-  const far = away ? <div data-away="" style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
+  const far = away ? <div key="away" data-away="" style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
   return (
     <div ref={container} data-actions-room="" style={{ containerType: "inline-size", containerName: "rvtt-actions", width: "100%", minWidth: 0 }}>
-      <div data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
-        {over ? far : pair}
-        {beside}
-        {over ? pair : far}
+      <div data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} data-column={inPage && column ? "" : undefined} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
+        {over ? [far, beside, pair] : [pair, beside, far]}
       </div>
     </div>
   );

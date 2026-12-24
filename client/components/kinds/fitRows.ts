@@ -60,6 +60,15 @@ export function fitRow(container: HTMLElement): void {
   });
 }
 
+/** The widest column in which a page's row ends in its main too, as it does over the page (globals.css has the same width for a main alone). */
+const COLUMN = 480;
+
+/** Whether a row stands in a column that narrow, or null while it is not drawn. */
+export function inColumn(container: HTMLElement): boolean | null {
+  const width = container.getBoundingClientRect().width / effectiveZoom(container);
+  return width > 0 ? width <= COLUMN : null;
+}
+
 /** Fits every row and group of a box that is about to take the size of its content. */
 export function fitRowsIn(box: HTMLElement): void {
   for (const container of box.querySelectorAll<HTMLElement>("[data-actions-room]")) fitRow(container);
