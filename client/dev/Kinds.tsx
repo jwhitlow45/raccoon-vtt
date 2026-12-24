@@ -914,6 +914,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         </TurnOn>,
       ],
       ["Works for a moment", <LiveBusy as="switch" />],
+      [
+        "With a long word",
+        <TurnOn on busy={false} busyWords="Turning it off" onChange={nothing} help="Heard by everyone.">
+          Featherstonehaugh speaks
+        </TurnOn>,
+      ],
       ["In a form that waits", <LiveTick />],
     ],
   },

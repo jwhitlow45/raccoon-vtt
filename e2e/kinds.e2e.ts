@@ -83,6 +83,8 @@ type Seen = {
   /** All that is drawn in it: words and signs. */
   drawn: Rect | null;
   words: { text: string; lines: number; broken: string[] }[];
+  /** Whether words of it lie over a sign of it. */
+  covered: boolean;
   /** Whether it sets what it holds in its middle. */
   centered: boolean;
 };
@@ -136,12 +138,14 @@ function readKinds(): Seen[] {
       const broken = [...text.matchAll(/\S+/g)].filter((m) => new Set(linesOf(m.index, m.index + m[0].length).map((r) => Math.round(r.top))).size > 1).map((m) => m[0]);
       words.push({ text, lines: new Set(all.map((r) => Math.round(r.top))).size, broken });
     }
+    const letters = rects.length;
     // What a sign paints, since its picture's box is wider, and an arrow that ends a line stands past the edge by that.
     for (const sign of el.querySelectorAll("svg, [data-knob]")) {
       if (!visible(sign)) continue;
       if (sign.dataset.knob !== undefined) rects.push(plain(sign.closest("span[aria-hidden]")!.getBoundingClientRect()));
       else for (const line of sign.querySelectorAll("*")) if (line.getBoundingClientRect().width > 0) rects.push(plain(line.getBoundingClientRect()));
     }
+    const covered = rects.slice(0, letters).some((w) => rects.slice(letters).some((s) => Math.min(w.right, s.right) - Math.max(w.left, s.left) > 1 && Math.min(w.bottom, s.bottom) - Math.max(w.top, s.top) > 1));
     const left = Math.min(...rects.map((r) => r.left));
     const right = Math.max(...rects.map((r) => r.right));
     const top = Math.min(...rects.map((r) => r.top));
@@ -154,6 +158,7 @@ function readKinds(): Seen[] {
       figure: plain(figure.getBoundingClientRect()),
       drawn: rects.length ? { left, right, top, bottom, width: right - left, height: bottom - top } : null,
       words,
+      covered,
       centered: dom.getComputedStyle(el).justifyContent === "center",
     });
   }
@@ -235,6 +240,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         if (s.box.height < 43.99 || s.box.width < 43.99) wrong.push(`${screen}: ${at(s)} has ${s.box.width.toFixed(1)} x ${s.box.height.toFixed(1)} px to tap`);
         if (s.box.right > s.figure.right + 1 || s.box.left < s.figure.left - 1) wrong.push(`${screen}: ${at(s)} runs past its column`);
         if (s.drawn && (s.drawn.right > s.box.right + 1 || s.drawn.left < s.box.left - 1 || s.drawn.bottom > s.box.bottom + 1 || s.drawn.top < s.box.top - 1)) wrong.push(`${screen}: ${at(s)} draws outside its box`);
+        if (s.covered) wrong.push(`${screen}: ${at(s)} has words over a sign of its own`);
         // One line's letters. Two lines of two sizes are judged by what is painted, by measureAlignment below.
         if (s.drawn && s.words.length === 1 && s.words[0]!.lines === 1 && Math.abs((s.drawn.top + s.drawn.bottom - s.box.top - s.box.bottom) / 2) > 1 * scale) wrong.push(`${screen}: ${at(s)} stands ${((s.drawn.top + s.drawn.bottom - s.box.top - s.box.bottom) / 2).toFixed(1)} px off the middle, up and down`);
         // A sign holds air of its own.

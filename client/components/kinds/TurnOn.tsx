@@ -14,7 +14,8 @@ import type { IconPair, OwnIcon } from "./signs.ts";
  * ("Hidden", "Turn sound"), and the name never changes with the state. What
  * waits for a Save or a Send is a TickBox.
  *
- * The whole line taps, with the switch at its end. `why` says why it is
+ * The whole line taps, with the switch at its end, or under the words where
+ * their longest one leaves it no room, as on a phone at 200%. `why` says why it is
  * off for now, and it keeps the focus then, so a keyboard reaches those
  * words. `busy` false says that it may have to wait for the server: the
  * spinner's room before the switch is kept. While it waits it keeps the
@@ -52,11 +53,10 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
           }
           props.onChange(!on);
         }}
-        style={{ ...style, display: "flex", alignItems: "center", gap: theme.space(3), width: "100%", textAlign: "start" }}
+        style={{ ...style, display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(3)}px`, width: "100%", textAlign: "start" }}
       >
-        <span data-lines="" style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
-          {/* As wide as its longest word at least, or a phone at 200% would break "sound". */}
-          <Words id={nameId} style={{ minWidth: "auto", overflowWrap: "break-word" }}>
+        <span data-lines="" style={{ flex: "1 1 min-content", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), lineHeight: theme.leading.tight }}>
+          <Words id={nameId} style={{ overflowWrap: "break-word" }}>
             {props.children}
           </Words>
           {help ? (
@@ -65,8 +65,10 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
             </Words>
           ) : null}
         </span>
-        {busy === undefined ? null : <span style={{ flex: "none", width: theme.icon.sm }}>{busy ? <Spinner size={theme.icon.sm} /> : null}</span>}
-        <SwitchTrack on={on} disabled={off} />
+        <span style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(3) }}>
+          {busy === undefined ? null : <span style={{ flex: "none", width: theme.icon.sm }}>{busy ? <Spinner size={theme.icon.sm} /> : null}</span>}
+          <SwitchTrack on={on} disabled={off} />
+        </span>
       </button>
       <Said busy={busy} busyWords={props.busyWords} />
     </>
