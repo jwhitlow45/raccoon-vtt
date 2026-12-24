@@ -1579,7 +1579,7 @@ async function statBlockFileScreens(sweep: Sweep, page: Page): Promise<void> {
   // An earlier screen may have left the panel on a monster's page.
   const back = panel.getByRole("button", { name: "Back to Monsters", exact: true });
   if (await visible(back)) await back.click();
-  const open = panel.getByRole("button", { name: "New monster", exact: true });
+  const open = panel.getByRole("button", { name: "New monster…", exact: true });
   if (!(await shows(open))) {
     await sweep.missing(page, "sbf-read", "the Monsters panel showed no New monster");
     await escapeAll(page);
@@ -2009,8 +2009,8 @@ function makerDialogOf(page: Page): Locator {
 
 /** Sound's view row (4.1): picks `view` where it is not shown, and gives that view's root. */
 async function soundView(panel: Locator, view: "Now playing" | "Library"): Promise<Locator> {
-  const tab = panel.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name: view, exact: true });
-  if (!(await tab.isChecked())) await tab.click();
+  const tab = panel.getByRole("tablist", { name: "Sound", exact: true }).getByRole("tab", { name: view, exact: true });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
   const root = panel.locator(`[data-sound-view="${view === "Library" ? "library" : "now"}"]`);
   await root.waitFor();
   return view === "Library" ? root.locator("[data-music-library]") : root;
@@ -8632,7 +8632,7 @@ export function panelGroupTests(): void {
 
           await soundPlaying();
           await sound.locator("[data-music-track]").waitFor();
-          const upNext = sound.getByRole("button", { name: "Up next", exact: true });
+          const upNext = sound.getByRole("button", { name: /^Up next/ });
           if ((await upNext.getAttribute("aria-expanded")) !== "false") sweep.lines.push(`${sweep.at} pg-sound-playing: Up next is not folded at the start`);
           await groups(sweep, page, "pg-sound-playing", sound, sound, false);
           await shots.take(page, `alignment-${sweep.at}-pg-sound-playing`);
@@ -11774,7 +11774,7 @@ export function musicPlayerAlignmentTests(): void {
 
   /** Whether the maker shows its two columns (a computer's width) rather than its two tabs (docs/design/design-v1-music-player.md 5). */
   async function makerWide(dialog: Locator): Promise<boolean> {
-    return (await dialog.getByRole("radiogroup", { name: "Playlist", exact: true }).count()) === 0;
+    return (await dialog.getByRole("tablist", { name: "Playlist", exact: true }).count()) === 0;
   }
 
   /**
@@ -11843,7 +11843,7 @@ export function musicPlayerAlignmentTests(): void {
         try {
           const panel = await openPanel(page, "Sound");
           await panel.locator("[data-music-idle]").waitFor();
-          if ((await panel.getByRole("radiogroup", { name: "Sound", exact: true }).getByRole("radio", { name: "Now playing", exact: true }).isChecked()) !== true) sweep.lines.push(`${sweep.at} music-now-empty: Sound did not open on Now playing`);
+          if ((await panel.getByRole("tablist", { name: "Sound", exact: true }).getByRole("tab", { name: "Now playing", exact: true }).getAttribute("aria-selected")) !== "true") sweep.lines.push(`${sweep.at} music-now-empty: Sound did not open on Now playing`);
           await both(sweep, page, "music-now-empty", panel);
           if (at.scale === 1) await shots.take(page, `alignment-${sweep.at}-music-now-empty`);
           // The Library link moves the view and puts focus on Library's search (4.2).
@@ -11884,7 +11884,7 @@ export function musicPlayerAlignmentTests(): void {
           await sizePage(at);
           const panel = await openPanel(page, "Sound");
           await panel.getByText(/^This server doesn't offer sound files\./).waitFor();
-          if ((await panel.getByRole("radiogroup", { name: "Sound", exact: true }).count()) > 0) sweep.lines.push(`${sweep.at} music-sound-off: the view row shows with the switch off`);
+          if ((await panel.getByRole("tablist", { name: "Sound", exact: true }).count()) > 0) sweep.lines.push(`${sweep.at} music-sound-off: the view row shows with the switch off`);
           await both(sweep, page, "music-sound-off", panel);
         } finally {
           await page.unroute("**/api/config");
@@ -11922,8 +11922,8 @@ export function musicPlayerAlignmentTests(): void {
           await both(sweep, page, "music-sound-playing", panel);
           await shot("music-sound-playing");
 
-          // Up next, open: its summary becomes the count, and a row's More menu opens (music-player 4.3).
-          const fold = panel.getByRole("button", { name: "Up next", exact: true });
+          // Up next, open: the count stands over its tracks, and a row's More menu opens (music-player 4.3).
+          const fold = panel.getByRole("button", { name: /^Up next/ });
           if ((await fold.getAttribute("aria-expanded")) !== "false") sweep.lines.push(`${sweep.at} music-upnext: Up next is not folded at the start`);
           await fold.click();
           const queue = panel.getByRole("list", { name: "Up next" });
@@ -11979,7 +11979,7 @@ export function musicPlayerAlignmentTests(): void {
           const wide = await makerWide(win);
           await both(sweep, page, "music-maker", win);
           await shot("music-maker");
-          const add = win.getByRole("radio", { name: "Add tracks", exact: true });
+          const add = win.getByRole("tab", { name: "Add tracks", exact: true });
           if (!wide) {
             await add.click();
             await win.getByRole("searchbox", { name: "Search music" }).waitFor();
@@ -13441,7 +13441,7 @@ export function modelSheetTests(): void {
     const faceId = await put("token", await sharp({ create: { width: 128, height: 128, channels: 3, background: { r: 60, g: 120, b: 160 } } }).png().toBuffer());
     const stored = { assetId: faceId, crop: { cx: 0.5, cy: 0.5, zoom: 1 }, model: { assetId: sheetId, side: 1.4, anchorY: 0.85, boxes: Array.from({ length: 8 }, () => [30, 20, 70, 90]) } };
     const lines: string[] = [];
-    // The Goblin Warrior wears the same picture and model, so its page's row holds Crop, 3D model and Use the default icon.
+    // The Goblin Warrior wears the same picture and model, so its page holds Crop, 3D model and Use the default icon.
     await ops.send({ t: "monster.setSrdImage", srdId: "goblin-warrior", image: stored });
     // A statue on fu32-a's free cell wears them too, so its token panel's Image row holds the pair, then Crop, 3D model and Remove (LP59-ALIGN-1).
     const statue = uuidv7();
@@ -13470,14 +13470,14 @@ export function modelSheetTests(): void {
         /** The Goblin Warrior's page in Monsters: its picture with the picture's buttons. */
         const goblinRow = async () => {
           const monsters = await openDmPanel(page, "Monsters");
-          const change = monsters.getByRole("button", { name: "Change image", exact: true });
+          const change = monsters.getByRole("button", { name: "Change image…", exact: true });
           if (!(await shows(change))) {
             await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
             await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
           }
           await change.waitFor();
           await change.scrollIntoViewIfNeeded();
-          return change.locator("xpath=ancestor::div[2]");
+          return change.locator("xpath=ancestor::div[4]");
         };
         const open = async () => {
           const panel = await thornsPage(page);
@@ -13665,7 +13665,7 @@ export function monsterPageTests(): void {
     if (await visible(back)) await back.click();
     await search.fill(name.toLowerCase());
     await monsters.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
-    await monsters.getByRole("button", { name: "Change image", exact: true }).waitFor();
+    await monsters.getByRole("button", { name: "Change image…", exact: true }).waitFor();
     return monsters;
   }
 
@@ -13693,9 +13693,9 @@ export function monsterPageTests(): void {
       await waitFor("the Goblin Warrior's picture", stored);
     };
     const states = [
-      { name: "mi-model", monster: "Goblin Warrior", widest: "Use the default icon", ready: goblin(modelled) },
+      { name: "mi-model", monster: "Goblin Warrior", widest: "Use the default icon…", ready: goblin(modelled) },
       { name: "mi-picture", monster: "Goblin Warrior", widest: "Use the default icon", ready: goblin(picture) },
-      { name: "mi-room", monster: "MI Keeper", widest: "Remove image", ready: async () => {} },
+      { name: "mi-room", monster: "MI Keeper", widest: "Remove image…", ready: async () => {} },
     ];
     const lines: string[] = [];
     try {
@@ -13710,7 +13710,7 @@ export function monsterPageTests(): void {
         for (const state of states) {
           await state.ready();
           const monsters = await monsterPage(page, state.monster);
-          const change = monsters.getByRole("button", { name: "Change image", exact: true });
+          const change = monsters.getByRole("button", { name: "Change image…", exact: true });
           const section = change.locator("xpath=ancestor::section[1]");
           const pageRoot = section.locator("xpath=..");
           const card = monsters.getByRole("button", { name: /^Place (\d+ )?on the map$/ }).locator("xpath=..");
@@ -13743,7 +13743,7 @@ export function monsterPageTests(): void {
         await monsters.getByRole("button", { name: "Edit", exact: true }).click();
         const editor = page.getByRole("dialog", { name: "Edit MI Keeper" });
         await editor.waitFor();
-        const field = editor.getByRole("button", { name: "Change image", exact: true }).locator("xpath=ancestor::div[3]");
+        const field = editor.getByRole("button", { name: "Change image…", exact: true }).locator("xpath=ancestor::div[4]");
         for (const choice of ["dark", "light"] as const) {
           await scheme(page, choice);
           const screen = `mi-editor${choice === "light" ? "-light" : ""}`;

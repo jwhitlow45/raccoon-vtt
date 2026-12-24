@@ -187,14 +187,14 @@ async function valueIs(field: Locator, value: string): Promise<void> {
  */
 async function rowCenters(box: Locator): Promise<{ name: string; off: number }[]> {
   type Rect = { top: number; bottom: number };
-  type El = { textContent: string | null; childNodes: ArrayLike<{ nodeType: number; textContent: string | null }>; getBoundingClientRect(): Rect; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect }; defaultView: { getComputedStyle(el: unknown): { borderTopWidth: string; borderBottomWidth: string; paddingTop: string; paddingBottom: string } } } };
+  type El = { querySelector(s: string): { textContent: string | null } | null; getBoundingClientRect(): Rect; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect }; defaultView: { getComputedStyle(el: unknown): { borderTopWidth: string; borderBottomWidth: string; paddingTop: string; paddingBottom: string } } } };
   return box
     .locator(":scope > div")
     .first()
     .locator("button, label")
     .evaluateAll((els) =>
       (els as unknown as El[]).flatMap((el) => {
-        const words = Array.from(el.childNodes).find((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== "");
+        const words = el.querySelector("[data-words]");
         if (!words) return [];
         const range = el.ownerDocument.createRange();
         range.selectNodeContents(words);
@@ -203,7 +203,7 @@ async function rowCenters(box: Locator): Promise<{ name: string; off: number }[]
         const cs = el.ownerDocument.defaultView.getComputedStyle(el);
         const top = box.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop);
         const bottom = box.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom);
-        return [{ name: (el.textContent ?? "").trim(), off: Math.round(((text.top + text.bottom) / 2 - (top + bottom) / 2) * 10) / 10 }];
+        return [{ name: (words.textContent ?? "").trim(), off: Math.round(((text.top + text.bottom) / 2 - (top + bottom) / 2) * 10) / 10 }];
       }),
     );
 }
@@ -245,7 +245,7 @@ async function newMonster(): Promise<Locator> {
   // A step before may have left the panel on a monster's page.
   const back = dm.getByRole("button", { name: "Back to Monsters", exact: true });
   if (await back.isVisible()) await back.click();
-  await dm.getByRole("tabpanel").getByRole("button", { name: "New monster", exact: true }).click();
+  await dm.getByRole("tabpanel").getByRole("button", { name: "New monster…", exact: true }).click();
   const editor = dm.getByRole("dialog", { name: "New monster" });
   await editor.waitFor();
   return editor;
@@ -318,13 +318,13 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
 
   test("SBF-1. a picked file fills every field of a new monster and keeps its image, sends nothing until Save, and Save creates the monster", async () => {
     const editor = await newMonster();
-    await editor.getByRole("button", { name: "Set image", exact: true }).click();
+    await editor.getByRole("button", { name: "Set image…", exact: true }).click();
     const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
     await picker.getByRole("tab", { name: "Icons", exact: true }).click();
     await picker.getByRole("list", { name: "Icons" }).getByRole("button").first().click();
     await picker.getByRole("button", { name: "Use", exact: true }).click();
     await picker.waitFor({ state: "detached" });
-    await editor.getByRole("button", { name: "Change image", exact: true }).waitFor();
+    await editor.getByRole("button", { name: "Change image…", exact: true }).waitFor();
 
     const input = fileInput(editor);
     assert.equal(await input.getAttribute("accept"), ".json,application/json", "a computer's picker offers JSON files");
@@ -351,7 +351,7 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
     await valueIs(editor.getByRole("combobox", { name: "CR", exact: true }), block.cr);
     await valueIs(editor.getByRole("textbox", { name: "Traits 1, name" }), block.traits[0]!.name);
     await valueIs(editor.getByRole("textbox", { name: "Actions 1, text" }), block.actions[0]!.text);
-    await editor.getByRole("button", { name: "Change image", exact: true }).waitFor();
+    await editor.getByRole("button", { name: "Change image…", exact: true }).waitFor();
     await shots.take(dm, "sbf-1-read-back");
     await aligned(box, "1440x900 read-back");
 
@@ -423,7 +423,7 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
     assert.equal(await drag(dm, "drop", senses, { text: "Blindsight 10 ft." }), false, "a text drop into a field is the field's");
     assert.equal(await drag(dm, "drop", "body", { files: [dropFile(statBlockFile({ name: "Nowhere Raccoon" }))] }), true, "a file dropped outside every dialog is stopped");
 
-    await editor.getByRole("button", { name: "Set image", exact: true }).click();
+    await editor.getByRole("button", { name: "Set image…", exact: true }).click();
     const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
     await picker.getByRole("tab", { name: "Icons", exact: true }).waitFor();
     assert.equal(await drag(dm, "drop", picker.getByRole("tab", { name: "Icons", exact: true }), { files: [dropFile(statBlockFile({ name: "Picker Raccoon" }))] }), true, "a file dropped in the picker is stopped");

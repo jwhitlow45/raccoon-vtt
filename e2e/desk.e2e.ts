@@ -328,7 +328,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await shots.take(dm, "desk-paste-box-focused");
     await editor.getByRole("button", { name: "Cancel" }).click();
     await editor.waitFor({ state: "detached" });
-    assert.deepEqual(await focused(dm), { tag: "button", role: null, name: "Paste a stat block" }, "Cancel gives focus back to Paste a stat block");
+    assert.deepEqual(await focused(dm), { tag: "button", role: null, name: "Paste a stat block…" }, "Cancel gives focus back to Paste a stat block");
   });
 
   test("4. picking from More by keyboard a panel that shows a journal page keeps focus on More, and the selected token stays put", async () => {

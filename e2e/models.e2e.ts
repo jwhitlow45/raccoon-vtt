@@ -699,12 +699,12 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const monsters = dm.getByRole("tabpanel", { name: sideTabName("Monsters") });
     await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
     await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
-    await monsters.getByRole("button", { name: "3D model", exact: true }).click();
+    await monsters.getByRole("button", { name: "3D model…", exact: true }).click();
     await readModel(dm, "knight.stl", knightStl());
     await modelSheet(dm).getByRole("button", { name: "Save", exact: true }).click();
     const set = await waitFor("the Goblin's default with a model", () => dmSocket.state?.srdImages["goblin-warrior"]?.image);
     assert.ok("icon" in set && set.model, "the model rides on the shipped icon");
-    await monsters.getByRole("button", { name: "Change image", exact: true }).click();
+    await monsters.getByRole("button", { name: "Change image…", exact: true }).click();
     const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
     await picker.getByRole("tab", { name: "Icons", exact: true }).click();
     await picker.getByLabel("Search icons").fill("orc");
@@ -719,7 +719,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await waitFor("the goblin wearing the default", () => (modelOf(dmSocket, goblin)?.assetId === set.model!.assetId ? true : null));
     assert.deepEqual(tokenOf(dmSocket, goblin)!.image, changed, "Apply carried the picture with its model");
     // A picture from the library, through the crop editor, keeps it too.
-    await monsters.getByRole("button", { name: "Change image", exact: true }).click();
+    await monsters.getByRole("button", { name: "Change image…", exact: true }).click();
     await picker.getByRole("tab", { name: "Library", exact: true }).click();
     await picker.locator(`img[src*="${run.face}"]`).first().click();
     const crop = dm.getByRole("dialog", { name: "Crop the image" });
@@ -933,14 +933,14 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     // The Goblin's page, which md-7 left open: its 3D model button has gone too.
     await openSideTab(dm, "Monsters");
     const monsters = dm.getByRole("tabpanel", { name: sideTabName("Monsters") });
-    const change = monsters.getByRole("button", { name: "Change image", exact: true });
+    const change = monsters.getByRole("button", { name: "Change image…", exact: true });
     if (!(await change.isVisible())) {
       await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
       await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
     }
     await change.waitFor();
     await hiddenLine(monsters).getByRole("button", { name: "Show Isometric view", exact: true }).waitFor();
-    assert.equal(await monsters.getByRole("button", { name: "3D model", exact: true }).count(), 0, "the Goblin's 3D model button stayed");
+    assert.equal(await monsters.getByRole("button", { name: "3D model…", exact: true }).count(), 0, "the Goblin's 3D model button stayed");
     // The Library: the 3D models' heading holds the line, and no sheet is listed.
     await openSideTab(dm, "Library");
     const library = dm.getByRole("tabpanel", { name: sideTabName("Library") });

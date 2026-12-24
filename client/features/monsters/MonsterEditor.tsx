@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import { ABILITY_KEYS, CR_VALUES, type Actor, type Character, type CompanionBlock, type CustomMonster, type MonsterSize, type StatBlock, type StatBlockEntry } from "#shared/model.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { companionBlockInputSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema, type ClientOp } from "#shared/protocol.ts";
@@ -17,19 +17,20 @@ import {
   statBlockMarkdown,
   type SectionKey,
 } from "#shared/statBlock.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { Input, Select, TextArea } from "../../components/Field.tsx";
+import { Act, ActFile, ActionRow, Acts, Add, AskRow, ChooseLong, FillIn, Leave, Line, Main, Part, Parts, Remove, Together, Type, TypeAlone, TypeLong } from "../../components/kinds/index.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
+import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
+import { Help } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { FileButton } from "../dm/controls.tsx";
 import { ownsCharacter } from "../tokens/access.ts";
 import { thisDevice } from "../uvtt/limits.ts";
 import { answerSave, markSent, openSave, planSave, saveGone, saveHeld, settleSave, type BlockLive, type BlockSave, type SaveResult } from "./blockSave.ts";
@@ -80,6 +81,8 @@ import {
  */
 
 const SIZE_OPTIONS = (Object.keys(SIZE_WORDS) as MonsterSize[]).map((value) => ({ value, label: SIZE_WORDS[value] }));
+
+const PREVIEW_FACES = [{ words: "Preview" }, { words: "Edit" }];
 
 const ADD_LABELS: Record<SectionKey, string> = {
   traits: "Add a trait",
@@ -368,98 +371,106 @@ export function MonsterEditor(props: {
   };
 
   const title = target ? (target.existing ? `Edit ${target.existing.name}` : `New stat block for ${target.character.name}`) : opened.monster ? `Edit ${opened.monster.name}` : "New monster";
-  const footer = leaving ? (
-    <>
-      <Button onClick={() => setLeaving(false)}>Keep editing</Button>
-      <Button variant="danger" armed onClick={props.onClose}>
-        Discard
-      </Button>
-    </>
-  ) : (
-    <>
-      <Button
-        pressed={preview}
-        onClick={() => {
-          if (!preview) dropReading();
-          setPreview((p) => !p);
-        }}
-      >
-        {preview ? "Edit" : "Preview"}
-      </Button>
-      <span style={{ flex: 1 }} />
-      <Button onClick={close}>Cancel</Button>
-      <Button variant="primary" busy={held || reading} disabled={gone || retryAt !== null} onClick={save}>
-        {held ? "Saving…" : "Save"}
-      </Button>
-    </>
+  // Close asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
+  const swap = useSwapGuard(leaving ? "leaving" : "editing");
+  const footer = (
+    <div {...swap} style={{ flex: "1 1 100%", minWidth: 0 }}>
+      {leaving ? (
+        <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+          Discard
+        </AskRow>
+      ) : (
+        <ActionRow
+          away={
+            <Act
+              faces={PREVIEW_FACES}
+              onClick={() => {
+                if (!preview) dropReading();
+                setPreview((p) => !p);
+              }}
+            >
+              {preview ? "Edit" : "Preview"}
+            </Act>
+          }
+          leave={<Leave onClick={close}>Cancel</Leave>}
+          main={
+            <Main busy={held || reading} busyWords={held ? "Saving" : "Reading"} disabled={gone || retryAt !== null} onClick={save}>
+              Save
+            </Main>
+          }
+        />
+      )}
+    </div>
   );
   const status = leaving ? <DiscardQuestion /> : checking ? "The connection dropped. Checking whether it was saved…" : retryAt !== null ? "You can save again in a few seconds." : null;
 
   return (
     <Dialog title={title} onClose={imageOpen ? () => {} : close} backClose footer={footer} status={status} phone="fill" width="lg">
       {/* While a save waits, the draft it sent is the draft: the fields hold still until its answer, so nothing typed meanwhile is lost to a close. */}
-      <Held held={held} style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>
-        {gone ? (
-          <Notice tone="warning" role="alert">
-            {target ? "This stat block was deleted or is no longer yours, so it cannot be saved." : "This monster was deleted, so it cannot be saved."}
-          </Notice>
-        ) : null}
-        {errors.length > 0 ? (
-          <div ref={problems}>
-            <Notice tone="danger" role="alert">
-              <strong>{refused ? "Not saved." : "Fix these first:"}</strong>
-              {errors.map((e) => (
-                <p key={e} style={{ margin: `${theme.space(1)}px 0 0` }}>
-                  {e}
-                </p>
-              ))}
+      <Held held={held} style={{ fontSize: theme.font.body14 }}>
+        <Parts>
+          {gone ? (
+            <Notice tone="warning" role="alert">
+              {target ? "This stat block was deleted or is no longer yours, so it cannot be saved." : "This monster was deleted, so it cannot be saved."}
             </Notice>
-          </div>
-        ) : null}
-        {bytes > byteLimit * 0.75 ? (
-          <Notice tone={bytes > byteLimit ? "danger" : "warning"}>
-            {`This stat block is ${(bytes / 1024).toFixed(1)} KiB of the ${byteLimit / 1024} KiB ${target ? "a stat block" : "a monster"} may hold.`}
-          </Notice>
-        ) : null}
-        {preview ? (
-          <Markdown text={statBlockMarkdown(tidied)} />
-        ) : (
-          <>
-            <PasteBox
-              boxRef={topBox}
-              open={pasteOpen}
-              onToggle={() => setPasteOpen((o) => !o)}
-              text={pasted}
-              onText={setPasted}
-              onRead={read}
-              readBack={readBack}
-              replacing={(target ? target.existing : opened.monster) !== null}
-              focus={props.paste ?? false}
-              file={{ accept, reading, locked: leaving || gone, dragging, notice: fileNotice, onFile: pick }}
-            />
-            <Section label={target ? "Picture" : "Token image"} divider={false} style={STACKED}>
-              <MonsterImageField value={draft.defaultImage} onChange={(image) => setDraft((d) => withImage(d, image))} name={draft.name} onOpen={setImageOpen} />
-              <Help>
-                {target
-                  ? "Each companion added from this stat block starts with this picture."
-                  : "Every token placed from this monster starts with this image. After you save, its page offers to put it on its tokens already on this scene."}
-              </Help>
-            </Section>
-            <Basics draft={draft} set={set} />
-            <Abilities draft={draft} setDraft={setDraft} />
-            <Details draft={draft} set={set} setDraft={setDraft} />
-            {SECTIONS.map(({ key, title: heading }) => (
-              <Entries
-                key={key}
-                section={key}
-                title={heading}
-                entries={draft[key]}
-                onChange={(list) => set({ [key]: list })}
-                hint={<SectionHint section={key} draft={tidied} companion={target !== undefined} />}
+          ) : null}
+          {errors.length > 0 ? (
+            <div ref={problems}>
+              <Notice tone="danger" role="alert">
+                <strong>{refused ? "Not saved." : "Fix these first:"}</strong>
+                {errors.map((e) => (
+                  <p key={e} style={{ margin: `${theme.space(1)}px 0 0` }}>
+                    {e}
+                  </p>
+                ))}
+              </Notice>
+            </div>
+          ) : null}
+          {bytes > byteLimit * 0.75 ? (
+            <Notice tone={bytes > byteLimit ? "danger" : "warning"}>
+              {`This stat block is ${(bytes / 1024).toFixed(1)} KiB of the ${byteLimit / 1024} KiB ${target ? "a stat block" : "a monster"} may hold.`}
+            </Notice>
+          ) : null}
+          {preview ? (
+            <Markdown text={statBlockMarkdown(tidied)} />
+          ) : (
+            <>
+              <PasteBox
+                boxRef={topBox}
+                open={pasteOpen}
+                onToggle={() => setPasteOpen((o) => !o)}
+                text={pasted}
+                onText={setPasted}
+                onRead={read}
+                readBack={readBack}
+                replacing={(target ? target.existing : opened.monster) !== null}
+                focus={props.paste ?? false}
+                file={{ accept, reading, locked: leaving || gone, dragging, notice: fileNotice, onFile: pick }}
               />
-            ))}
-          </>
-        )}
+              <Part title={target ? "Picture" : "Token image"}>
+                <MonsterImageField value={draft.defaultImage} onChange={(image) => setDraft((d) => withImage(d, image))} name={draft.name} onOpen={setImageOpen} />
+                <Help>
+                  {target
+                    ? "Each companion added from this stat block starts with this picture."
+                    : "Every token placed from this monster starts with this image. After you save, its page offers to put it on its tokens already on this scene."}
+                </Help>
+              </Part>
+              <Basics draft={draft} set={set} />
+              <Abilities draft={draft} setDraft={setDraft} />
+              <Details draft={draft} set={set} setDraft={setDraft} />
+              {SECTIONS.map(({ key, title: heading }) => (
+                <Entries
+                  key={key}
+                  section={key}
+                  title={heading}
+                  entries={draft[key]}
+                  onChange={(list) => set({ [key]: list })}
+                  hint={<SectionHint section={key} draft={tidied} companion={target !== undefined} />}
+                />
+              ))}
+            </>
+          )}
+        </Parts>
       </Held>
     </Dialog>
   );
@@ -485,7 +496,6 @@ function PasteBox(props: {
   /** The stat block file's control: `locked` while the editor asks to discard or can no longer save. */
   file: { accept: string; reading: boolean; locked: boolean; dragging: boolean; notice: FileNotice | null; onFile(file: File): void };
 }) {
-  const id = useId();
   const { file } = props;
   return (
     <section
@@ -499,13 +509,14 @@ function PasteBox(props: {
         border: `${theme.line.border}px solid ${file.dragging ? theme.color.accent : theme.color.border}`,
       }}
     >
-      {/* Each grows into the row, so the pair fills it side by side and each fills its own line once they wrap. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button onClick={props.onToggle} pressed={props.open} style={GROW}>
-          {props.open ? "Hide the paste box" : "Paste a stat block"}
-        </Button>
-        <FileButton label={props.replacing ? FILE_REPLACE_LABEL : FILE_LABEL} accept={file.accept} busy={file.reading} disabled={file.locked} onFile={file.onFile} style={GROW} />
-      </div>
+      <Acts>
+        <Act faces={PASTE_FACES} onClick={props.onToggle}>
+          {props.open ? HIDE_PASTE : PASTE}
+        </Act>
+        <ActFile accept={file.accept} busy={file.reading} busyWords="Reading the file" disabled={file.locked} onFiles={(files) => files[0] && file.onFile(files[0])}>
+          {props.replacing ? FILE_REPLACE_LABEL : FILE_LABEL}
+        </ActFile>
+      </Acts>
       {file.dragging ? <Help>{DROP_TEXT}</Help> : null}
       <Loading text={READING_TEXT} active={file.reading} />
       {file.notice?.kind === "read" ? (
@@ -525,22 +536,21 @@ function PasteBox(props: {
       ) : null}
       {props.open ? (
         <>
-          <label htmlFor={id} style={{ color: theme.color.textMuted, lineHeight: theme.leading.body }}>
-            Copy a whole stat block from a web page or a PDF of a book the group owns, and paste it here. It is read on this device and fills the fields below.
-          </label>
-          <TextArea
-            id={id}
+          <TypeLong
+            label="Stat block text"
+            hint="Copy a whole stat block from a web page or a PDF of a book the group owns, and paste it here. It is read on this device and fills the fields below."
             value={props.text}
             onChange={(e) => props.onText(e.target.value)}
             rows={8}
             spellCheck={false}
             autoFocus={props.focus}
             placeholder={"Cave Lurker\nLarge Monstrosity, Unaligned\nAC 14  Initiative +2 (12)\nHP 22 (4d10)\n…"}
-            style={{ width: "100%", fontFamily: theme.font.mono }}
           />
-          <Button variant="primary" onClick={props.onRead} disabled={props.text.trim() === ""}>
-            {props.replacing ? "Read it and replace every field" : "Read the stat block"}
-          </Button>
+          <Line>
+            <Act onClick={props.onRead} disabled={props.text.trim() === ""}>
+              {props.replacing ? "Read it and replace every field" : "Read the stat block"}
+            </Act>
+          </Line>
           {props.readBack ? (
             <div role="status" style={{ display: "grid", gap: theme.space(1) }}>
               <Notice>Read. Check every field below against the book before you save.</Notice>
@@ -555,37 +565,17 @@ function PasteBox(props: {
   );
 }
 
-const GROW: CSSProperties = { flex: "1 1 auto" };
-
-/** The editor's parts are sections with no line between, spaced by the form's own gap, so none adds the space a panel's section leaves under it. */
-const STACKED: CSSProperties = { paddingBottom: 0 };
+const PASTE = "Paste a stat block";
+const HIDE_PASTE = "Hide the paste box";
+const PASTE_FACES = [{ words: PASTE }, { words: HIDE_PASTE }];
 
 /** Fields side by side where they fit, one per row on a narrow phone. */
 function Row(props: { children: ReactNode; min?: number }) {
   return <div style={{ display: "grid", gap: theme.space(2), gridTemplateColumns: `repeat(auto-fit, minmax(${props.min ?? 130}px, 1fr))` }}>{props.children}</div>;
 }
 
-function Labeled(props: { label: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return (
-    <div style={{ display: "grid", gap: theme.space(1), alignContent: "start", minWidth: 0 }}>
-      <label htmlFor={id} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
-        {props.label}
-      </label>
-      {props.children(id)}
-      {props.hint ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>{props.hint}</div> : null}
-    </div>
-  );
-}
-
 function Text(props: { label: string; value: string; onChange(value: string): void; placeholder?: string; hint?: ReactNode; maxLength?: number }) {
-  return (
-    <Labeled label={props.label} hint={props.hint}>
-      {(id) => (
-        <Input id={id} type="text" value={props.value} placeholder={props.placeholder} maxLength={props.maxLength} onChange={(e) => props.onChange(e.target.value)} style={{ width: "100%" }} />
-      )}
-    </Labeled>
-  );
+  return <Type label={props.label} hint={props.hint} type="text" value={props.value} placeholder={props.placeholder} maxLength={props.maxLength} onChange={(e) => props.onChange(e.target.value)} />;
 }
 
 /**
@@ -593,53 +583,49 @@ function Text(props: { label: string; value: string; onChange(value: string): vo
  * half-typed "-" or an empty field never fights the draft, and it settles
  * to the draft's number on blur.
  */
-function NumberInput(props: { id?: string; label: string; value: number | undefined; onChange(value: number | undefined): void; min: number; max: number; optional?: boolean }) {
+function useNumberText(props: NumberProps) {
   const [text, setText] = useState<string | null>(null);
   const shown = text ?? (props.value === undefined ? "" : String(props.value));
-  return (
-    <Input
-      id={props.id}
-      aria-label={props.id ? undefined : props.label}
-      type="text"
-      data-number=""
-      inputMode={props.min < 0 ? "text" : "numeric"}
-      enterKeyHint="next"
-      value={shown}
-      onFocus={() => setText(shown)}
-      onBlur={() => setText(null)}
-      onChange={(e) => {
-        const raw = e.target.value;
-        setText(raw);
-        const trimmed = raw.trim().replace(/[−–]/g, "-");
-        if (trimmed === "") {
-          if (props.optional) props.onChange(undefined);
-          return;
-        }
-        const n = Number(trimmed);
-        if (Number.isFinite(n)) props.onChange(Math.min(props.max, Math.max(props.min, Math.round(n))));
-      }}
-      style={{ width: "100%", textAlign: "center" }}
-    />
-  );
+  return {
+    type: "text",
+    inputMode: props.min < 0 ? "text" : "numeric",
+    enterKeyHint: "next",
+    value: shown,
+    onFocus: () => setText(shown),
+    onBlur: () => setText(null),
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      const raw = e.target.value;
+      setText(raw);
+      const trimmed = raw.trim().replace(/[−–]/g, "-");
+      if (trimmed === "") {
+        if (props.optional) props.onChange(undefined);
+        return;
+      }
+      const n = Number(trimmed);
+      if (Number.isFinite(n)) props.onChange(Math.min(props.max, Math.max(props.min, Math.round(n))));
+    },
+  } as const;
 }
 
-function Num(props: { label: string; value: number | undefined; onChange(value: number | undefined): void; min: number; max: number; optional?: boolean; hint?: ReactNode }) {
-  return <Labeled label={props.label} hint={props.hint}>{(id) => <NumberInput id={id} {...props} />}</Labeled>;
+type NumberProps = { label: string; value: number | undefined; onChange(value: number | undefined): void; min: number; max: number; optional?: boolean };
+
+function Num(props: NumberProps & { hint?: ReactNode }) {
+  return <Type label={props.label} hint={props.hint} data-number="" {...useNumberText(props)} />;
+}
+
+function NumberAlone(props: NumberProps) {
+  return <TypeAlone aria-label={props.label} data-number="" {...useNumberText(props)} />;
 }
 
 function Choice<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
   return (
-    <Labeled label={props.label}>
-      {(id) => (
-        <Select id={id} value={props.value} onChange={(e) => props.onChange(e.target.value as T)} style={{ width: "100%" }}>
-          {props.options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Labeled>
+    <ChooseLong label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+      {props.options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </ChooseLong>
   );
 }
 
@@ -656,7 +642,7 @@ function Basics(props: { draft: StatBlock; set(patch: Partial<StatBlock>): void 
   const { draft, set } = props;
   const average = hpAverage(draft.hp.formula);
   return (
-    <Section label="Basics" divider={false} style={STACKED}>
+    <Part title="Basics">
       <Text label="Name" value={draft.name} onChange={(name) => set({ name })} maxLength={80} />
       <Row>
         <Choice label="Size" value={draft.size} options={SIZE_OPTIONS} onChange={(size) => set({ size })} />
@@ -677,22 +663,17 @@ function Basics(props: { draft: StatBlock; set(patch: Partial<StatBlock>): void 
       </Row>
       <Row min={110}>
         <Num label="HP" value={draft.hp.average} min={0} max={100_000} onChange={(n) => set({ hp: { ...draft.hp, average: n ?? 0 } })} />
-        <Text
-          label="Hit Point Dice"
-          value={draft.hp.formula}
-          placeholder="4d10 + 4"
-          onChange={(formula) => set({ hp: { ...draft.hp, formula } })}
-          hint={
-            average !== null && average !== draft.hp.average ? (
-              <Button variant="quiet" size="sm" onClick={() => set({ hp: { ...draft.hp, average } })} style={{ padding: 0 }}>
-                Use their average, {average}
-              </Button>
-            ) : null
-          }
-        />
+        <div>
+          <Text label="Hit Point Dice" value={draft.hp.formula} placeholder="4d10 + 4" onChange={(formula) => set({ hp: { ...draft.hp, formula } })} />
+          {average !== null && average !== draft.hp.average ? (
+            <Line>
+              <FillIn onClick={() => set({ hp: { ...draft.hp, average } })}>{`Use their average, ${average}`}</FillIn>
+            </Line>
+          ) : null}
+        </div>
       </Row>
       <Text label="Speed" value={draft.speed} onChange={(speed) => set({ speed })} placeholder="30 ft., Fly 60 ft. (hover)" hint={`Tokens get ${speedSummary(speedsOf(draft.speed))}`} />
-    </Section>
+    </Part>
   );
 }
 
@@ -700,8 +681,7 @@ function Basics(props: { draft: StatBlock; set(patch: Partial<StatBlock>): void 
 function Abilities(props: { draft: StatBlock; setDraft(update: (d: StatBlock) => StatBlock): void }) {
   const { draft, setDraft } = props;
   return (
-    <Section label="Ability scores" divider={false} style={STACKED}>
-      <Help>The save is the modifier unless the monster is proficient. Type the printed save when it differs.</Help>
+    <Part title="Ability scores" about="The save is the modifier unless the monster is proficient. Type the printed save when it differs.">
       <div style={{ display: "grid", gap: theme.space(2), gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         {ABILITY_KEYS.map((key) => {
           const row = draft.abilities[key];
@@ -711,9 +691,9 @@ function Abilities(props: { draft: StatBlock; setDraft(update: (d: StatBlock) =>
                 <strong>{ABILITY_ABBR[key]}</strong>
                 <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>mod {signed(abilityMod(row.score))}</span>
               </div>
-              <NumberInput label={`${ABILITY_ABBR[key]} score`} value={row.score} min={0} max={99} onChange={(n) => setDraft((d) => withScore(d, key, n ?? 10))} />
+              <NumberAlone label={`${ABILITY_ABBR[key]} score`} value={row.score} min={0} max={99} onChange={(n) => setDraft((d) => withScore(d, key, n ?? 10))} />
               <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Save</span>
-              <NumberInput
+              <NumberAlone
                 label={`${ABILITY_ABBR[key]} save`}
                 value={row.save}
                 min={-20}
@@ -724,7 +704,7 @@ function Abilities(props: { draft: StatBlock; setDraft(update: (d: StatBlock) =>
           );
         })}
       </div>
-    </Section>
+    </Part>
   );
 }
 
@@ -733,7 +713,7 @@ const CR_OPTIONS = CR_VALUES.map((value) => ({ value, label: value }));
 function Details(props: { draft: StatBlock; set(patch: Partial<StatBlock>): void; setDraft(update: (d: StatBlock) => StatBlock): void }) {
   const { draft, set } = props;
   return (
-    <Section label="Details" divider={false} style={STACKED}>
+    <Part title="Details">
       <Text label="Skills" value={draft.skills} onChange={(skills) => set({ skills })} placeholder="Perception +5, Stealth +6" />
       <Row>
         <Text label="Vulnerabilities" value={draft.vulnerabilities} onChange={(vulnerabilities) => set({ vulnerabilities })} />
@@ -757,7 +737,7 @@ function Details(props: { draft: StatBlock; set(patch: Partial<StatBlock>): void
         <Num label="XP" value={draft.xp} min={0} max={1_000_000} onChange={(xp) => set({ xp: xp ?? 0 })} hint={`Proficiency Bonus +${proficiencyBonus(draft.cr)}`} />
         <Num label="XP in lair" value={draft.xpInLair} min={0} max={1_000_000} optional onChange={(xpInLair) => set({ xpInLair })} />
       </Row>
-    </Section>
+    </Part>
   );
 }
 
@@ -802,74 +782,104 @@ function SectionHint(props: { section: SectionKey; draft: StatBlock; companion: 
   return null;
 }
 
+let entriesMade = 0;
+/** A name for an entry's row, since entries have none of their own and two may read the same. */
+const rowId = () => `entry-${++entriesMade}`;
+
 function Entries(props: { section: SectionKey; title: string; entries: StatBlockEntry[]; onChange(entries: StatBlockEntry[]): void; hint: ReactNode }) {
   const { entries, onChange } = props;
+  const [ids, setIds] = useState(() => entries.map(rowId));
+  // A paste or a file brought other entries.
+  if (ids.length !== entries.length) setIds(entries.map(rowId));
+  const moveFocus = useMovedFocus(ids);
+  const { list, going } = useGoneFocus<HTMLDivElement>(ids, '[data-kind="removeIcon"]', '[data-kind="add"]');
+  const guard = usePressGuard(ids);
   const update = (i: number, patch: Partial<StatBlockEntry>) => onChange(entries.map((e, k) => (k === i ? { ...e, ...patch } : e)));
+  /** Sets the rows' names and what they hold together, so a row keeps its fields and its focus where it goes. */
+  const change = (order: <T>(rows: readonly T[]) => T[]) => {
+    setIds(order(ids));
+    onChange(order(entries));
+  };
   const move = (i: number, by: number) => {
-    const next = [...entries];
-    const [entry] = next.splice(i, 1);
-    if (entry) next.splice(i + by, 0, entry);
-    onChange(next);
+    moveFocus();
+    change((rows) => {
+      const next = [...rows];
+      next.splice(i + by, 0, ...next.splice(i, 1));
+      return next;
+    });
   };
   return (
-    <Section label={props.title} divider={false} style={STACKED}>
+    <Part title={props.title}>
       {props.hint}
-      {entries.map((entry, i) => (
-        <EntryEditor
-          key={i}
-          entry={entry}
-          index={i}
-          section={props.title}
-          onChange={(patch) => update(i, patch)}
-          onUp={i > 0 ? () => move(i, -1) : undefined}
-          onDown={i < entries.length - 1 ? () => move(i, 1) : undefined}
-          onRemove={() => onChange(entries.filter((_, k) => k !== i))}
-        />
-      ))}
-      <Button size="sm" onClick={() => onChange([...entries, { name: "", text: "" }])}>
-        {ADD_LABELS[props.section]}
-      </Button>
-    </Section>
+      <div ref={list} style={{ display: "contents" }}>
+        {entries.length > 0 ? (
+          <div {...guard}>
+            <Together>
+              {entries.map((entry, i) => (
+                <EntryEditor
+                  key={ids[i] ?? i}
+                  entry={entry}
+                  index={i}
+                  count={entries.length}
+                  section={props.title}
+                  onChange={(patch) => update(i, patch)}
+                  onMove={(by) => move(i, by)}
+                  onRemove={() => {
+                    going(i);
+                    change((rows) => rows.filter((_, k) => k !== i));
+                  }}
+                />
+              ))}
+            </Together>
+          </div>
+        ) : null}
+        <Line>
+          <Add
+            onClick={() => {
+              setIds([...ids, rowId()]);
+              onChange([...entries, { name: "", text: "" }]);
+            }}
+          >
+            {ADD_LABELS[props.section]}
+          </Add>
+        </Line>
+      </div>
+    </Part>
   );
 }
 
 function EntryEditor(props: {
   entry: StatBlockEntry;
   index: number;
+  count: number;
   section: string;
   onChange(patch: Partial<StatBlockEntry>): void;
-  onUp?: () => void;
-  onDown?: () => void;
+  onMove(by: -1 | 1): void;
   onRemove(): void;
 }) {
-  const textId = useId();
   const where = `${props.section} ${props.index + 1}`;
   return (
-    <div style={{ display: "grid", gap: theme.space(2), padding: theme.space(2), borderRadius: theme.radius.md, background: theme.color.surfaceRaised }}>
-      <Input
-        type="text"
-        aria-label={`${where}, name`}
-        value={props.entry.name}
-        placeholder="Name, such as Bite"
-        maxLength={120}
-        onChange={(e) => props.onChange({ name: e.target.value })}
-        style={{ width: "100%", fontWeight: theme.weight.strong }}
-      />
-      <TextArea
-        id={textId}
-        aria-label={`${where}, text`}
+    <section aria-label={where} style={{ display: "grid", gap: theme.space(2), padding: theme.space(3), borderRadius: theme.radius.md, background: theme.color.surfaceRaised }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <Line dense>
+          <Act alone="boxed" icon="arrowUp" why={props.index === 0 ? "It is the first already." : undefined} onClick={() => props.onMove(-1)}>
+            {`Move ${where} up`}
+          </Act>
+          <Act alone="boxed" icon="arrowDown" why={props.index === props.count - 1 ? "It is the last already." : undefined} onClick={() => props.onMove(1)}>
+            {`Move ${where} down`}
+          </Act>
+          <Remove alone onRemove={props.onRemove}>
+            {`Remove ${where}`}
+          </Remove>
+        </Line>
+      </div>
+      <Type type="text" label={`${where}, name`} value={props.entry.name} placeholder="Name, such as Bite" maxLength={120} onChange={(e) => props.onChange({ name: e.target.value })} />
+      <TypeLong
+        label={`${where}, text`}
         value={props.entry.text}
         rows={Math.min(10, Math.max(3, props.entry.text.split("\n").length + 1))}
         onChange={(e) => props.onChange({ text: e.target.value })}
-        style={{ width: "100%" }}
       />
-      <div style={{ display: "flex", gap: theme.space(2), justifyContent: "flex-end" }}>
-        <Button size="sm" icon="arrowUp" iconOnly="always" aria-label={`Move ${where} up`} onClick={props.onUp} disabled={!props.onUp} />
-        <Button size="sm" icon="arrowDown" iconOnly="always" aria-label={`Move ${where} down`} onClick={props.onDown} disabled={!props.onDown} />
-        <Button variant="danger" size="sm" icon="delete" iconOnly="always" aria-label={`Remove ${where}`} onClick={props.onRemove}>
-          Remove
-        </Button>
-      </div>
-    </div>
+    </section>
   );
 }

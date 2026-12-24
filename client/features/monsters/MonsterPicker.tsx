@@ -1,8 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import type { Character } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
-import { Input } from "../../components/Field.tsx";
+import { Act, Acts, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -114,14 +113,10 @@ export function CompanionPickerBody(props: {
     // The help and the list labels name the character, whose name may be long and unbroken: it wraps rather than run out of the picker.
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
       <Help>{props.help}</Help>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button size="sm" onClick={props.onPaste}>
-          Paste a stat block
-        </Button>
-        <Button size="sm" onClick={props.onNew}>
-          New stat block
-        </Button>
-      </div>
+      <Acts>
+        <Act onClick={props.onPaste}>Paste a stat block…</Act>
+        <Act onClick={props.onNew}>New stat block…</Act>
+      </Acts>
       {/* Above every list it narrows, the character's own included, so typing never changes a list out of view above it. */}
       <SearchField value={props.query} onChange={props.onQuery} placeholder="Search: owl, cr 0-1" />
       {lists.ownCount > 0 ? (
@@ -147,14 +142,13 @@ export function CompanionPickerBody(props: {
 
 function SearchField(props: { value: string; onChange(value: string): void; placeholder: string }) {
   return (
-    <Input
+    <TypeAlone
       type="search"
       aria-label="Search monsters"
       placeholder={props.placeholder}
       value={props.value}
       enterKeyHint="search"
       onChange={(e) => props.onChange(e.target.value)}
-      style={{ width: "100%" }}
     />
   );
 }

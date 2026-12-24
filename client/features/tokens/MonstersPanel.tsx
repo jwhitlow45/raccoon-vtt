@@ -3,12 +3,13 @@ import type { CustomMonster, ImageRef, StatBlock } from "#shared/model.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { emptyStatBlock, statBlockFromSrd, statBlockOf } from "#shared/statBlock.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { DeletePart } from "../../components/DeletePart.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { FieldRow, Input } from "../../components/Field.tsx";
+import { FieldRow } from "../../components/Field.tsx";
+import { Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { hasKeyboard, subscribeKeyboard } from "../../lib/device.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -26,7 +27,7 @@ import { useMonsterFilters } from "./filterState.ts";
 import { MonsterFilterBar } from "./MonsterFilters.tsx";
 import { monsterMatcher } from "./monsterSearch.ts";
 import { startPlacing } from "./placement.ts";
-import { ConfirmButton, NumberField, Stepper } from "./ui.tsx";
+import { NumberField } from "./ui.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { monsterPageKey, useRouteRequest } from "../search/route.ts";
 
@@ -84,9 +85,11 @@ export default function MonstersPanel(props: PanelProps) {
     />
   ) : null;
 
+  // A row opens its monster under the finger, and the list comes back where Delete was.
+  const swap = useSwapGuard(detail ? detail.key : "list");
   if (detail) {
     return (
-      <>
+      <div {...swap}>
         <MonsterDetail
           listed={detail}
           onBack={() => setChosen(null)}
@@ -100,49 +103,52 @@ export default function MonstersPanel(props: PanelProps) {
           onDeleted={() => setChosen(null)}
         />
         {editor}
-      </>
+      </div>
     );
   }
 
   return (
-    <div style={{ display: "grid", gap: theme.space(2), fontSize: theme.font.body14 }}>
-      <MonsterFilterBar filters={filters} onChange={setFilters} count={monsters ? ownResults.length + srdResults.length : null}>
-        <Input
-          type="search"
-          aria-label="Search monsters"
-          placeholder="Search: goblin, cr 1-5"
-          value={query}
-          enterKeyHint="search"
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ flex: 1, width: "100%" }}
-        />
-      </MonsterFilterBar>
-      {/* Saving a new monster opens it, so Back from there finds the button that started it by its id (features/panels.ts useSubpageFocus). */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button size="sm" style={{ flex: 1 }} onClick={() => setEditing({ monster: null, initial: emptyStatBlock(), paste: true })} data-opener="monster-paste">
-          Paste a stat block
-        </Button>
-        <Button size="sm" style={{ flex: 1 }} onClick={() => setEditing({ monster: null, initial: emptyStatBlock(), paste: false })} data-opener="monster-new">
-          New monster
-        </Button>
-      </div>
-      <Section
-        label={own.length === 0 ? "This room's monsters" : ownResults.length === own.length ? `This room's monsters (${own.length})` : `This room's monsters (${ownResults.length} of ${own.length})`}
-      >
-        {own.length > 0 ? (
-          <MonsterList items={ownResults} onPick={setChosen} subpages />
-        ) : (
-          <Empty>Monsters from books the group owns go here, kept in this room and its backups only. Paste one or start a new one.</Empty>
-        )}
-      </Section>
-      <Section label={monsters ? (srdResults.length === srd.length ? `SRD 5.2.1 (${srd.length})` : `SRD 5.2.1 (${srdResults.length} of ${srd.length})`) : "SRD 5.2.1"}>
-        {failed ? (
-          <SrdLoadFailed what="The monster list" reopen={{ panel: "monsters" }} />
-        ) : null}
-        {!monsters && !failed ? <Loading text="Loading the monsters…" /> : null}
-        <MonsterList items={srdResults} onPick={setChosen} subpages />
-        <SrdCredit />
-      </Section>
+    <div {...swap} style={{ fontSize: theme.font.body14 }}>
+      <Parts>
+        <Together>
+          <MonsterFilterBar filters={filters} onChange={setFilters} count={monsters ? ownResults.length + srdResults.length : null}>
+            <TypeAlone
+              type="search"
+              aria-label="Search monsters"
+              placeholder="Search: goblin, cr 1-5"
+              value={query}
+              enterKeyHint="search"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </MonsterFilterBar>
+          {/* Saving a new monster opens it, so Back from there finds the button that started it by its id (features/panels.ts useSubpageFocus). */}
+          <Acts>
+            <Act onClick={() => setEditing({ monster: null, initial: emptyStatBlock(), paste: true })} data-opener="monster-paste">
+              Paste a stat block…
+            </Act>
+            <Act onClick={() => setEditing({ monster: null, initial: emptyStatBlock(), paste: false })} data-opener="monster-new">
+              New monster…
+            </Act>
+          </Acts>
+        </Together>
+        <Part
+          title={own.length === 0 ? "This room's monsters" : ownResults.length === own.length ? `This room's monsters (${own.length})` : `This room's monsters (${ownResults.length} of ${own.length})`}
+        >
+          {own.length > 0 ? (
+            <MonsterList items={ownResults} onPick={setChosen} subpages />
+          ) : (
+            <Empty>Monsters from books the group owns go here, kept in this room and its backups only. Paste one or start a new one.</Empty>
+          )}
+        </Part>
+        <Part title={monsters ? (srdResults.length === srd.length ? `SRD 5.2.1 (${srd.length})` : `SRD 5.2.1 (${srdResults.length} of ${srd.length})`) : "SRD 5.2.1"}>
+          {failed ? (
+            <SrdLoadFailed what="The monster list" reopen={{ panel: "monsters" }} />
+          ) : null}
+          {!monsters && !failed ? <Loading text="Loading the monsters…" /> : null}
+          <MonsterList items={srdResults} onPick={setChosen} subpages />
+          <SrdCredit />
+        </Part>
+      </Parts>
       {editor}
     </div>
   );
@@ -197,69 +203,79 @@ function MonsterDetail(props: {
   };
 
   return (
-    <div style={{ display: "grid", gap: theme.space(2), fontSize: theme.font.body14 }}>
-      <div
-        style={{
-          display: "grid",
-          gap: theme.space(1),
-          padding: theme.space(3),
-          borderRadius: theme.radius.md,
-          background: theme.color.surfaceRaised,
-          border: `${theme.line.border}px solid ${theme.color.border}`,
-        }}
-      >
-        {/* The card's first line, so the page opens on the card and not on a line of its own above it. */}
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-          <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>CR {m.cr}</span>
-          {listed.source === "room" ? <RoomBadge /> : null}
-        </div>
-        <FieldRow label="How many" fixed>
-          <Stepper label="How many" value={count} step={1} min={1} max={20} onChange={setCount} />
-        </FieldRow>
-        <Checkbox
-          checked={!useTyped}
-          onChange={(avg) => setUseTyped(!avg)}
-          label={`Average HP (${m.hp.average})`}
-          help={m.hp.formula ? `The stat block's ${m.hp.formula}. Roll your own and type it below instead.` : "Type a number below instead."}
-        />
-        {useTyped ? (
-          <FieldRow label="HP for each">
-            <NumberField label="HP for each" value={typedHp ?? undefined} min={1} max={100_000} placeholder={String(m.hp.average)} onCommit={(n) => setTypedHp(n)} />
-          </FieldRow>
-        ) : null}
-        <Checkbox checked={hidden} onChange={setHidden} label="Hidden from players" help="Reveal it later from its token." />
-        {lair !== null ? <Checkbox checked={inLair} onChange={setInLair} label="In its lair" help={lair} /> : null}
-        <Button variant="primary" size="sm" search="monsters.card.place" onClick={place} disabled={useTyped && typedHp === null}>
-          {count === 1 ? "Place on the map" : `Place ${count} on the map`}
-        </Button>
-        <Help tapWords>{placeHelp(count, keyboard)}</Help>
-      </div>
-      <MonsterImageSection target={target} name={m.name} image={image} fallback={fallback} onChange={setImage} />
-      {listed.source === "room" ? (
-        <>
-          <div style={{ display: "flex", gap: theme.space(2) }}>
-            <Button size="sm" icon="edit" style={{ flex: 1 }} onClick={() => props.onEdit(listed.monster)}>
-              Edit
-            </Button>
-            <ConfirmButton
-              grow
-              icon="delete"
-              confirm="Tap again to delete"
-              onConfirm={() => {
-                if (actions.dispatch({ t: "monster.delete", monsterId: listed.monster.id }) !== null) props.onDeleted();
-              }}
-            >
-              Delete
-            </ConfirmButton>
+    <div style={{ fontSize: theme.font.body14 }}>
+      <Parts>
+        <Together>
+          <div
+            style={{
+              display: "grid",
+              gap: theme.space(1),
+              padding: theme.space(3),
+              borderRadius: theme.radius.md,
+              background: theme.color.surfaceRaised,
+              border: `${theme.line.border}px solid ${theme.color.border}`,
+            }}
+          >
+            {/* The card's first line, so the page opens on the card and not on a line of its own above it. */}
+            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+              <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>CR {m.cr}</span>
+              {listed.source === "room" ? <RoomBadge /> : null}
+            </div>
+            <FieldRow label="How many" fixed>
+              <Step label="How many" value={count} min={1} max={20} onChange={setCount} />
+            </FieldRow>
+            <TickBox
+              checked={!useTyped}
+              onChange={(avg) => setUseTyped(!avg)}
+              label={`Average HP (${m.hp.average})`}
+              help={m.hp.formula ? `The stat block's ${m.hp.formula}. Roll your own and type it below instead.` : "Type a number below instead."}
+            />
+            {useTyped ? (
+              <FieldRow label="HP for each">
+                <NumberField label="HP for each" value={typedHp ?? undefined} min={1} max={100_000} placeholder={String(m.hp.average)} onCommit={(n) => setTypedHp(n)} />
+              </FieldRow>
+            ) : null}
+            <TickBox checked={hidden} onChange={setHidden} label="Hidden from players" help="Reveal it later from its token." />
+            {lair !== null ? <TickBox checked={inLair} onChange={setInLair} label="In its lair" help={lair} /> : null}
+            <ActionRow
+              main={
+                <Main search="monsters.card.place" onClick={place} disabled={useTyped && typedHp === null}>
+                  {count === 1 ? "Place on the map" : `Place ${count} on the map`}
+                </Main>
+              }
+            />
+            <Help tapWords>{placeHelp(count, keyboard)}</Help>
           </div>
-          <Help>This room's own monster. Players never see its stat block, only the tokens made from it. Deleting it leaves those tokens on the map.</Help>
-        </>
-      ) : (
-        <Button size="sm" onClick={() => props.onCopy(listed.srd)}>
-          Copy to this room's monsters and edit
-        </Button>
-      )}
-      <StatBlockView view={m} source={listed.source} />
+          <MonsterImageSection target={target} name={m.name} image={image} fallback={fallback} onChange={setImage} />
+          {listed.source === "room" ? (
+            <>
+              <Line>
+                <Act icon="edit" onClick={() => props.onEdit(listed.monster)}>
+                  Edit
+                </Act>
+              </Line>
+              <Help>This room's own monster. Players never see its stat block, only the tokens made from it.</Help>
+            </>
+          ) : (
+            <Line>
+              <Act onClick={() => props.onCopy(listed.srd)}>Copy to this room's monsters and edit…</Act>
+            </Line>
+          )}
+        </Together>
+        <StatBlockView view={m} source={listed.source} />
+        {listed.source === "room" ? (
+          <DeletePart
+            lost="Tokens made from it stay on the map."
+            ask={`Delete ${m.name}?`}
+            deed="Delete monster"
+            onRemove={() => {
+              if (actions.dispatch({ t: "monster.delete", monsterId: listed.monster.id }) !== null) props.onDeleted();
+            }}
+          >
+            Delete monster
+          </DeletePart>
+        ) : null}
+      </Parts>
     </div>
   );
 }

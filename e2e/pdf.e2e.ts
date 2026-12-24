@@ -1203,7 +1203,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     const row = phone.getByRole("region", { name: "Library" }).getByRole("listitem").filter({ hasText: "Strange letter" });
     await row.getByText("3 pages").waitFor();
     await shots.take(phone, "pdf-library-row-pages");
-    await row.getByRole("button", { name: "Open" }).tap();
+    await row.getByRole("button", { name: "Strange letter" }).tap();
     await popup.waitFor();
     await indicatorIs(popup, "2 of 3", "opened again from the Library");
 
@@ -1383,7 +1383,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     release();
     await phone.unroute(second);
     await phoneLibrary(phone);
-    await phone.getByRole("region", { name: "Library" }).getByRole("listitem").filter({ hasText: "Strange letter" }).getByRole("button", { name: "Open" }).tap();
+    await phone.getByRole("region", { name: "Library" }).getByRole("listitem").filter({ hasText: "Strange letter" }).getByRole("button").tap();
     await popupPhone.waitFor();
     await phone.waitForTimeout(500);
     assert.equal(await popupPhone.getByRole("button", { name: "Share", exact: true }).count(), 0, "a Share left from the closed popup's build");
@@ -1604,7 +1604,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     );
   });
 
-  test("15. a player's thumbnail under Handouts from the DM opens the handout's own popup, with Download, at the page it was left on, as Open does (the project owner, 2026-10-16)", async () => {
+  test("15. a player's row under Handouts from the DM opens the handout's own popup, with Download, at the page it was left on", async () => {
     const doc = await documentOf("Last letter", [await paper(1584, 2048, 1), await paper(1584, 2048, 2), await paper(1584, 2048, 3)]);
     const id = await show(doc, [run.patId]);
     const popup = viewer(desk, "Last letter");
@@ -1614,7 +1614,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await popup.getByRole("button", { name: /^Close/ }).click();
     await popup.waitFor({ state: "detached" });
     await openSideTab(desk, "Library");
-    await desk.getByRole("list").getByRole("button", { name: "View Last letter" }).click();
+    await desk.getByRole("list").getByRole("button", { name: "Last letter" }).click();
     await popup.waitFor();
     await indicatorIs(popup, "2 of 3", "the showing's own page, as the popup left it");
     await popup.getByRole("button", { name: "Download", exact: true }).waitFor();
@@ -1639,18 +1639,15 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await closePopup(desk);
     const backTo = async (page: Page, region: string, focused: string, what: string) => {
       assert.equal(await page.getByRole("region", { name: region }).isVisible(), true, `${what}: the ${region} sheet closed`);
-      await waitFor(`${what}: focus on ${focused}`, async () => (await focusedName(page)) === focused);
+      await waitFor(`${what}: focus on ${focused}`, async () => (await focusedName(page)).startsWith(focused));
     };
 
-    // A player's phone: Open, the thumbnail, and a token image's tile.
+    // A player's phone: a handout's row, and a token image's tile.
     let library = await phoneLibrary(phone);
     const row = library.getByRole("listitem").filter({ hasText: "Loop letter" });
-    await row.getByRole("button", { name: "Open" }).tap();
+    await row.getByRole("button", { name: "Loop letter" }).tap();
     await closePopup(phone);
-    await backTo(phone, "Library", "Open", "Open on a phone");
-    await row.getByRole("button", { name: "View Loop letter" }).tap();
-    await closePopup(phone);
-    await backTo(phone, "Library", "View Loop letter", "the thumbnail on a phone");
+    await backTo(phone, "Library", "Loop letter", "the row on a phone");
     const tile = library.getByRole("list", { name: "Token images in this room" }).getByRole("button").first();
     const tileName = (await tile.getAttribute("aria-label")) ?? "";
     await tile.tap();
@@ -1666,9 +1663,9 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await phone.setViewportSize({ width: 844, height: 390 });
     try {
       library = await phoneLibrary(phone);
-      await row.getByRole("button", { name: "Open" }).tap();
+      await row.getByRole("button", { name: "Loop letter" }).tap();
       await closePopup(phone);
-      await backTo(phone, "Library", "Open", "Open on a very short screen");
+      await backTo(phone, "Library", "Loop letter", "the row on a very short screen");
       await tile.tap();
       await image.waitFor();
       await image.getByRole("button", { name: /^Close/ }).tap();

@@ -1,9 +1,8 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { ImageRef } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { Act, Line, Part, Remove, TickBox, Together } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
-import { Help, SectionLabel } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -11,13 +10,11 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { DEFAULT_CROP, type Crop } from "../images/crop.ts";
 import { CropEditor } from "../images/CropEditor.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
-import { inPairs } from "../images/ImageField.tsx";
 import { ImagePicker } from "../images/ImagePicker.tsx";
 import { iconCredit } from "../images/icons.ts";
 import { ModelSheet } from "../models/ModelSheet.tsx";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
-import { ConfirmButton } from "../tokens/ui.tsx";
 import { applyOps, optInCount, optInLabel, planApply, sameImage, type MonsterRef } from "./images.ts";
 import { isAssetImage, keepModel } from "#shared/imageRef.ts";
 
@@ -30,8 +27,6 @@ import { isAssetImage, keepModel } from "#shared/imageRef.ts";
  */
 
 type Step = { kind: "pick" } | { kind: "crop"; assetId: string; initial: Crop } | { kind: "model" };
-
-const ONE_LINE = { whiteSpace: "nowrap" } as const;
 
 /**
  * The image's preview with Set, Crop and Remove. Picking runs the image
@@ -68,57 +63,54 @@ export function MonsterImageField(props: {
   // The image the monster shows now, the shipped icon included, which a 3D model added here turns into the room's own.
   const wearers = useMemo(() => [shown], [shown]);
   const modelShown = useModule("isometric");
-  /*
-   * The buttons go beside the picture while the widest fits there, and under it at full width elsewhere, as
-   * on a 320 px phone at 130%. Each label keeps one line, as Remove both's two-tap button always does, so the
-   * row is never narrower than its widest button: labels that wrapped let the row squeeze beside the picture,
-   * and the two-tap button, which never wraps, then pushed the page past the sheet's edge (MONSTER-IMG-320).
-   */
-  const row = { display: "flex", flexWrap: "wrap", gap: theme.space(1), flex: "1 1 0" } as const;
-  const crop = value ? (
-    <Button size="sm" style={ONE_LINE} onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
-      Crop
-    </Button>
-  ) : null;
-  const remove = twoTaps ? (
-    <ConfirmButton icon="delete" confirm="Remove both?" describedBy={removeHelp} onConfirm={() => props.onChange(null)}>
+  const gone = () => props.onChange(null);
+  const remove = !set ? null : twoTaps ? (
+    <Remove aria-describedby={removeHelp} onRemove={gone}>
       {props.fallback ? "Use the default icon" : "Remove image"}
-    </ConfirmButton>
-  ) : set && props.fallback ? (
-    <Button size="sm" style={ONE_LINE} onClick={() => props.onChange(null)}>
-      Use the default icon
-    </Button>
-  ) : set ? (
-    <Button variant="danger" size="sm" style={ONE_LINE} onClick={() => props.onChange(null)}>
+    </Remove>
+  ) : props.fallback ? (
+    <Act onClick={gone}>Use the default icon</Act>
+  ) : (
+    <Remove asks="undo" onRemove={gone}>
       Remove image
-    </Button>
-  ) : null;
+    </Remove>
+  );
 
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
-      <ImagePreview image={shown} shape="circle" aspect={1} width={64} ring={theme.color.hostile} initials={initials(props.name)} />
-      <div style={row}>
-        {/* In pairs as beside a token's picture, so no button wraps alone under two (ImageField.tsx inPairs). */}
-        {inPairs([
-          <Button size="sm" style={ONE_LINE} onClick={() => setStep({ kind: "pick" })}>
-            {shown ? "Change image" : "Set image"}
-          </Button>,
-          crop,
-          // Isometric view's, marked on the button itself as beside a token's picture, with the way back at the row's end (D-261127-692).
-          modelShown ? (
-            <Button ref={modelButton} size="sm" icon="viewIsometric" {...partMark("isometric")} style={ONE_LINE} onClick={() => setStep({ kind: "model" })}>
-              3D model
-            </Button>
-          ) : null,
-          remove,
-        ])}
-        {twoTaps ? (
-          <Help id={removeHelp} style={{ flexBasis: "100%" }}>
-            Removes the picture and its 3D model.
-          </Help>
-        ) : null}
-        <HiddenHere home="images" />
+    <Together>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
+        <ImagePreview image={shown} shape="circle" aspect={1} width={64} ring={theme.color.hostile} initials={initials(props.name)} />
+        {/* Beside the picture while the widest button fits there, else under it at full width, as on a 320 px phone at 130%. */}
+        <div style={{ flex: "1 1 0", minWidth: "min-content", display: "grid", gap: theme.space(2) }}>
+          <Line>
+            <Act onClick={() => setStep({ kind: "pick" })}>{shown ? "Change image…" : "Set image…"}</Act>
+            {value ? (
+              <Act icon="crop" onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
+                Crop…
+              </Act>
+            ) : null}
+          </Line>
+          {/* Isometric view's, marked on the button itself as beside a token's picture, with the way back under the row (D-261127-692). */}
+          {modelShown ? (
+            <Line>
+              <Act ref={modelButton} icon="viewIsometric" {...partMark("isometric")} onClick={() => setStep({ kind: "model" })}>
+                3D model…
+              </Act>
+            </Line>
+          ) : null}
+        </div>
       </div>
+      {remove ? (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+          {twoTaps ? (
+            <span style={{ flex: "1 1 140px", minWidth: 0 }}>
+              <Help id={removeHelp}>Removes the picture and its 3D model.</Help>
+            </span>
+          ) : null}
+          <span style={{ display: "flex", marginInlineStart: "auto" }}>{remove}</span>
+        </div>
+      ) : null}
+      <HiddenHere home="images" />
       {step?.kind === "pick" ? (
         <ImagePicker
           current={shown}
@@ -146,7 +138,7 @@ export function MonsterImageField(props: {
       {step?.kind === "model" ? (
         <ModelSheet wearers={wearers} onCommit={(change) => props.onChange(change(shown))} onClose={() => setStep(null)} opener={modelButton} ring={theme.color.hostile} />
       ) : null}
-    </div>
+    </Together>
   );
 }
 
@@ -214,33 +206,36 @@ export function MonsterImageSection(props: {
         border: `${theme.line.border}px solid ${theme.color.border}`,
       }}
     >
-      <SectionLabel>Token image</SectionLabel>
-      <MonsterImageField value={props.image} fallback={props.fallback} onChange={props.onChange} name={props.name} />
-      <Help>
-        {props.image
-          ? `Every ${props.name} placed from now on starts with this image. Players see it only on those tokens.`
-          : image
-            ? `Every ${props.name} placed from now on starts with this icon${credit ? ` (${credit.text})` : ""}. Change it to pick another for this room.`
-            : `Set an image, and every ${props.name} placed from now on starts with it.`}
-      </Help>
-      {plan && waiting > 0 ? (
-        <div style={{ display: "grid", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
-          <span>{`${waiting} ${props.name} ${waiting === 1 ? "token" : "tokens"} on this scene ${waiting === 1 ? "shows" : "show"} another image or none.`}</span>
-          {optIn > 0 ? (
-            <Checkbox
-              checked={includeOwn}
-              onChange={setIncludeOwn}
-              label={optInLabel(plan)}
-              help="Off keeps an image chosen for one token, such as a disguise, and the look of a token a player plays. A token wearing an image this monster had before you opened it here counts as set by hand, unless it is an SRD monster's default icon."
-            />
-          ) : null}
-          <Button variant="primary" size="sm" onClick={apply} disabled={count === 0}>
-            {`Apply to ${count} ${count === 1 ? "token" : "tokens"} on this scene`}
-          </Button>
-          <Help>Tokens on other scenes keep theirs. Open this monster while viewing that scene to apply it there.</Help>
-        </div>
-      ) : null}
-      {applied !== null ? <Notice role="status">{`Applied to ${applied} ${applied === 1 ? "token" : "tokens"}. Undo setup in Setup history takes them all back.`}</Notice> : null}
+      <Part title="Token image">
+        <MonsterImageField value={props.image} fallback={props.fallback} onChange={props.onChange} name={props.name} />
+        <Help>
+          {props.image
+            ? `Every ${props.name} placed from now on starts with this image. Players see it only on those tokens.`
+            : image
+              ? `Every ${props.name} placed from now on starts with this icon${credit ? ` (${credit.text})` : ""}. Change it to pick another for this room.`
+              : `Set an image, and every ${props.name} placed from now on starts with it.`}
+        </Help>
+        {plan && waiting > 0 ? (
+          <div style={{ display: "grid", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+            <span>{`${waiting} ${props.name} ${waiting === 1 ? "token" : "tokens"} on this scene ${waiting === 1 ? "shows" : "show"} another image or none.`}</span>
+            {optIn > 0 ? (
+              <TickBox
+                checked={includeOwn}
+                onChange={setIncludeOwn}
+                label={optInLabel(plan)}
+                help="Off keeps an image chosen for one token, such as a disguise, and the look of a token a player plays. A token wearing an image this monster had before you opened it here counts as set by hand, unless it is an SRD monster's default icon."
+              />
+            ) : null}
+            <Line>
+              <Act onClick={apply} disabled={count === 0}>
+                {`Apply to ${count} ${count === 1 ? "token" : "tokens"} on this scene`}
+              </Act>
+            </Line>
+            <Help>Tokens on other scenes keep theirs. Open this monster while viewing that scene to apply it there.</Help>
+          </div>
+        ) : null}
+        {applied !== null ? <Notice role="status">{`Applied to ${applied} ${applied === 1 ? "token" : "tokens"}. Undo setup in Setup history takes them all back.`}</Notice> : null}
+      </Part>
     </section>
   );
 }

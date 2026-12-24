@@ -1,9 +1,7 @@
 import { useMemo, useState } from "react";
 import { handoutPages } from "#shared/handouts.ts";
 import type { Handout } from "#shared/model.ts";
-import { Button } from "../components/Button.tsx";
-import { Section } from "../components/Panel.tsx";
-import { Row, RowList } from "../components/Row.tsx";
+import { GoRow, Part } from "../components/kinds/index.ts";
 import { closedSlot, openHandout } from "../features/handouts/closed.ts";
 import { pageCountText } from "../features/handouts/handouts.ts";
 import { LibraryGrid } from "../features/images/LibraryGrid.tsx";
@@ -27,7 +25,7 @@ export default function LibraryPanel(_props: PanelProps) {
   const role = useRoomView((s) => s.you?.role);
   const roomId = useRoomView((s) => s.roomId);
   return (
-    <div style={{ display: "grid", gap: theme.space(3) }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(6) }}>
       {role === "player" ? <ShowingHandouts /> : null}
       <LibraryGrid
         roomId={roomId}
@@ -47,51 +45,35 @@ function ShowingHandouts() {
     [handouts],
   );
   /*
-   * The thumbnail and Open both open the handout's own popup, with its
+   * The row opens the handout's own popup, with its
    * Download, at the page it was left on (the project owner, 2026-10-16).
    * The popup opens over the Library, which stays open under it, so closing
    * the popup comes back to the Library with focus on what opened it. It
    * closed the panel before, and a phone lost the Library at every look.
    */
   const reopen = (h: Handout) => openHandout(closedStore, h);
-  // The room search's route to a handout (features/search/route.ts) lands on its Open, which it presses: until the next route, that row's Open holds the anchor.
+  // The room search's route to a handout (features/search/route.ts) lands on its row, which it presses: until the next route, that row holds the anchor.
   const [routed, setRouted] = useState<string | null>(null);
   useRouteRequest("library", (request) => setRouted(recordId("handout", request.page)));
   if (showing.length === 0) return null;
   return (
-    <Section label="Handouts from the DM" divider={false} style={{ borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>
-      <RowList>
+    <Part title="Handouts from the DM">
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(1) }}>
         {showing.map((h) => (
-          <Row
-            key={h.id}
-            leading={
-              <button
-                type="button"
-                aria-label={`View ${h.title}`}
-                onClick={() => reopen(h)}
-                style={{ display: "block", padding: 0, border: "none", background: "transparent", cursor: "pointer", borderRadius: theme.radius.sm }}
-              >
-                <img
-                  src={assets.url(h.assetId, "thumb")}
-                  alt=""
-                  width={48}
-                  height={48}
-                  style={{ display: "block", objectFit: "cover", borderRadius: theme.radius.sm, background: theme.color.bg }}
-                />
-              </button>
-            }
-            title={h.title}
-            detail={pagesDetail(h)}
-            style={{ padding: `${theme.space(2)}px 0` }}
-            trailing={
-              <Button size="sm" search={routed === h.id ? "library.handout.open" : undefined} onClick={() => reopen(h)}>
-                Open
-              </Button>
-            }
-          />
+          <li key={h.id}>
+            <GoRow
+              index
+              detail={pagesDetail(h)}
+              leading={<img src={assets.url(h.assetId, "thumb")} alt="" width={48} height={48} style={{ display: "block", objectFit: "cover", borderRadius: theme.radius.sm, background: theme.color.bg }} />}
+              search={routed === h.id ? "library.handout.open" : undefined}
+              onClick={() => reopen(h)}
+            >
+              {h.title}
+            </GoRow>
+          </li>
         ))}
-      </RowList>
-    </Section>
+      </ul>
+    </Part>
   );
 }
 

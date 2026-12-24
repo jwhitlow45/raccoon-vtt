@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { CustomMonster } from "#shared/model.ts";
 import type { SrdMonster, StatBlockMonster } from "#shared/srd/monsters.ts";
 import { sizeAndType } from "#shared/statBlock.ts";
+import { GoRow } from "../../components/kinds/index.ts";
 import { Row } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -64,29 +65,26 @@ export const ROWS: CSSProperties = { listStyle: "none", margin: 0, padding: 0, d
 /** One of MonsterList's rows, for a caller that keeps other rows in the same list, such as Take a shape's known forms step. */
 export function MonsterRow(props: { item: ListedRow; onPick(key: string): void; subpages?: boolean }) {
   const m = props.item;
+  const end = (
+    <>
+      {m.source === "room" ? (
+        <RoomBadge />
+      ) : m.tag ? (
+        // A character's name, of any length: cut so the row keeps room for the block's own name. A known form's mark is a few fixed words that say why, such as "Over CR 1/4", so it reads whole.
+        <Tag tone="muted" cut={m.source === "block" ? SOURCE_TAG_PX : undefined}>
+          {m.tag}
+        </Tag>
+      ) : null}
+      <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, whiteSpace: "nowrap" }}>CR {m.view.cr}</span>
+    </>
+  );
+  if (m.pressed !== undefined || m.disabled) {
+    return <Row onClick={() => props.onPick(m.key)} label={m.label} pressed={m.pressed} disabled={m.disabled} title={m.view.name} detail={sizeAndType(m.view)} trailing={end} />;
+  }
   return (
-    <Row
-      onClick={() => props.onPick(m.key)}
-      label={m.label}
-      pressed={m.pressed}
-      disabled={m.disabled}
-      opener={props.subpages ? `monster-${m.key}` : undefined}
-      title={m.view.name}
-      detail={sizeAndType(m.view)}
-      trailing={
-        <>
-          {m.source === "room" ? (
-            <RoomBadge />
-          ) : m.tag ? (
-            // A character's name, of any length: cut so the row keeps room for the block's own name. A known form's mark is a few fixed words that say why, such as "Over CR 1/4", so it reads whole.
-            <Tag tone="muted" cut={m.source === "block" ? SOURCE_TAG_PX : undefined}>
-              {m.tag}
-            </Tag>
-          ) : null}
-          <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, whiteSpace: "nowrap" }}>CR {m.view.cr}</span>
-        </>
-      }
-    />
+    <GoRow index onClick={() => props.onPick(m.key)} label={m.label} opener={props.subpages ? `monster-${m.key}` : undefined} detail={sizeAndType(m.view)} value={<span style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>{end}</span>}>
+      {m.view.name}
+    </GoRow>
   );
 }
 
