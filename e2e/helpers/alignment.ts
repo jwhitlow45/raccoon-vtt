@@ -70,6 +70,10 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  * - Content placed absolutely beside content in the flow (a badge, a
  *   ring around a die) is placed against its containing block on purpose.
  *   A control whose only content is placed so is measured by it.
+ * - An unpainted control with negative margins above and below lays that
+ *   much of its 44 px over the lines beside its own, so the line gets no
+ *   taller (Reply and Edit on a message's name line). It is centered, and
+ *   told apart from the lines beside it, without that much.
  * - A disclosure's body starts under its chevron, not its title, and an
  *   open one lays its body from the top, so its box keeps no middle.
  * - A part that asks for a line of its own (`flex-basis: 100%`, as a
@@ -1154,6 +1158,14 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     return cs.getPropertyValue("overflow-x") !== "visible" || cs.getPropertyValue("overflow-y") !== "visible";
   };
 
+  /** An element's box, without what an unpainted control's negative margins lay over the lines above and below its own (client/panels/LogPanel.tsx ROW_ACT). */
+  function boxInLine(el: DomElement): Box {
+    const r = rectOf(el);
+    if (!el.matches(INTERACTIVE) || paints(el)) return r;
+    const over = (side: "top" | "bottom") => Math.max(0, -num(style(el), `margin-${side}`)) * zoomOf(el);
+    return { ...r, t: r.t + over("top"), b: r.b - over("bottom") };
+  }
+
   /**
    * A heading that is one unpainted button set as its words would be, as a
    * creature's name that a press renames (features/tokens/CreatureHeader.tsx).
@@ -1178,7 +1190,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
    */
   function atomsOf(container: DomElement, placed = false, through = false): Atom[] {
     const out: Atom[] = [];
-    const add = (a: Atom, clip: Box | null) => {
+    const add = (part: Atom, clip: Box | null) => {
+      const a = through && part.element ? { ...part, ...boxInLine(part.element) } : part;
       if (!clip) return out.push(a);
       const cut = { ...a, l: Math.max(a.l, clip.l), r: Math.min(a.r, clip.r), t: Math.max(a.t, clip.t), b: Math.min(a.b, clip.b) };
       if (cut.r - cut.l > 1 && cut.b - cut.t > 1) out.push(cut);
@@ -1549,7 +1562,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             const s = seen(ch);
             if (!s) continue;
             const self = style(ch).alignSelf;
-            items.push({ node: ch, ...s, box: rectOf(ch), boxed: FIELD.includes(tag(ch)) || (paints(ch) && !drawnPicture(ch)), mode: modeOf(self === "auto" ? cs.alignItems : self), what: say(ch) });
+            items.push({ node: ch, ...s, box: boxInLine(ch), boxed: FIELD.includes(tag(ch)) || (paints(ch) && !drawnPicture(ch)), mode: modeOf(self === "auto" ? cs.alignItems : self), what: say(ch) });
           }
         }
         const lines = linesOf(items.map((it) => ({ ...it.box, it }))).map((ln) => ({ box: ln.box, items: ln.items.map((x) => x.it) }));

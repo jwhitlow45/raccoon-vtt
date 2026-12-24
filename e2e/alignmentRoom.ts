@@ -4632,6 +4632,22 @@ const CASES = `
     <svg width="16" height="16" viewBox="0 0 16 16" style="flex: none"><rect width="16" height="16" fill="#aaa"/></svg><span style="flex: 1 1 240px; min-width: 0">Light</span><button style="flex: none; width: 60px">On</button><button style="flex: none; width: 60px">Off</button>
   </div>
 </div>
+<div data-case="reach-over"><ul style="margin: 0; padding: 0; list-style: none"><li style="display: grid; gap: 2px">
+  <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto">Pat</span><button style="flex: none; margin: -12px 0; border: none; background: none">Edit</button></span>
+  <span>I rolled a 15</span>
+</li></ul></div>
+<div data-case="reach-over-high"><ul style="margin: 0; padding: 0; list-style: none"><li style="display: grid; gap: 2px; align-content: start; height: 60px">
+  <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto">Pat</span><button style="flex: none; margin: -12px 0; border: none; background: none">Edit</button></span>
+  <span>I rolled a 15</span>
+</li></ul></div>
+<div data-case="reach-over-painted"><ul style="margin: 0; padding: 0; list-style: none"><li style="display: grid; gap: 2px">
+  <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto">Pat</span><button style="flex: none; margin: -12px 0">Edit</button></span>
+  <span>I rolled a 15</span>
+</li></ul></div>
+<div data-case="reach-over-wrapped"><ul style="margin: 0; padding: 0; list-style: none"><li style="display: grid; gap: 2px; width: 130px">
+  <span style="display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px"><span style="flex: 1 1 auto; display: flex; align-items: center"><span style="flex: none; width: 60px">Pat</span><button style="flex: none; width: 60px; padding: 0; margin: -12px 0; border: none; background: none">Edited</button></span><button style="flex: none; margin: -12px 0; border: none; background: none">Edit</button></span>
+  <span>I rolled a 15</span>
+</li></ul></div>
 <div data-case="hint-high">
   <div style="height: 44px; padding: 6px 10px; background: #333; overflow: hidden"><div style="font-size: 13px; line-height: 1.4; white-space: nowrap">Drag to measure. Tap to add a waypoint.</div></div>
 </div>
@@ -5073,6 +5089,11 @@ export function helperTest(): void {
         assert.deepEqual((await lines("fu41-c-unnamed-pictures")).filter((line) => line.includes(": wrap-label ")), []);
       }
       await caught("icon-label-alone", "wrap-label");
+      // A message's name line holds a quiet Edit whose reach lies over the lines beside it, on a line of its own where both do not fit.
+      await passes("reach-over");
+      await caught("reach-over-high", "center");
+      await caught("reach-over-painted", "center");
+      await passes("reach-over-wrapped");
       await caught("hint-high", "center");
       await passes("hint-centered");
       // A group header whose short summary wrapped under its name at the row's end, beside the name across but on a line of its own: one block of two lines, centered as one (DPFIX-MEASURE). Set high, it is caught.
