@@ -131,7 +131,7 @@ describe("the DM panel, top to bottom", () => {
   test("a folded part keeps what it holds mounted, and out of reach", () => {
     const markup = draw();
     for (const words of ["View as a player", "Show the player link", "Show my view on the table display"]) assert.ok(markup.includes(words), words);
-    assert.equal([...markup.matchAll(/<div id="[^"]*" hidden="">/g)].length, 3);
+    assert.equal([...markup.matchAll(/<div id="[^"]*"[^>]* hidden="">/g)].length, 3);
   });
 });
 
