@@ -1,12 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CONDITION_KEYS, CR_VALUES } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { Chip, ChipRow } from "../../components/Chip.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
-import { Select } from "../../components/Field.tsx";
-import { Help, Section } from "../../components/Panel.tsx";
-import { Tag } from "../../components/Tag.tsx";
+import { Act, ActionRow, ChooseLong, Fold, Leave, Open, Part, Parts, PickAny, Pill, Together, TurnOn } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
 import {
   ALIGNMENTS,
@@ -47,6 +44,8 @@ export function MonsterFilterBar(props: {
   const chips = filterChips(props.filters);
   const close = useCallback(() => setOpen(false), []);
   const chipRow = useRef<HTMLDivElement>(null);
+  // A filter taken out brings the next one to where it stood.
+  const guard = usePressGuard(chips.map((c) => c.key));
   // A removed chip takes its focus with it, which would drop a keyboard or screen reader user at the top of the page.
   const refocus = useRef<number | "filters" | null>(null);
   useLayoutEffect(() => {
@@ -58,79 +57,41 @@ export function MonsterFilterBar(props: {
   });
   return (
     <>
-      <div style={{ display: "flex", gap: theme.space(2) }}>
-        {props.children}
-        <Button
-          ref={button}
-          size="sm"
-          icon="filter"
-          aria-haspopup="dialog"
-          aria-label={chips.length > 0 ? `Filters, ${chips.length} on` : "Filters"}
-          onClick={() => setOpen(true)}
-          style={{ flex: "none" }}
-        >
-          Filters
-          {chips.length > 0 ? <CountBadge count={chips.length} /> : null}
-        </Button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+        <div style={{ flex: "1 1 120px", minWidth: 0, display: "flex" }}>{props.children}</div>
+        <Open ref={button} icon="filter" open={open} menu="dialog" onClick={() => setOpen(true)}>
+          {chips.length > 0 ? `Filters (${chips.length})` : "Filters"}
+        </Open>
       </div>
       {chips.length > 0 ? (
-        <div ref={chipRow} role="group" aria-label="Filters that are on" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-          {chips.map((chip, i) => (
-            <Chip
-              key={chip.key}
-              remove
-              data-chip
-              aria-label={`Remove the filter ${chip.label}`}
+        <div ref={chipRow} {...guard}>
+          <PickAny label="Filters that are on">
+            {chips.map((chip, i) => (
+              <Pill
+                key={chip.key}
+                out
+                data-chip=""
+                onClick={() => {
+                  refocus.current = chipFocusAfter(i, chips.length - 1) ?? "filters";
+                  props.onChange(chip.without);
+                }}
+              >
+                {chip.label}
+              </Pill>
+            ))}
+            <Act
               onClick={() => {
-                refocus.current = chipFocusAfter(i, chips.length - 1) ?? "filters";
-                props.onChange(chip.without);
+                refocus.current = "filters";
+                props.onChange(NO_FILTERS);
               }}
             >
-              {chip.label}
-            </Chip>
-          ))}
-          <ClearButton
-            onClick={() => {
-              refocus.current = "filters";
-              props.onChange(NO_FILTERS);
-            }}
-          />
+              Clear filters
+            </Act>
+          </PickAny>
         </div>
       ) : null}
       {open ? <FilterSheet filters={props.filters} onChange={props.onChange} count={props.count} onClose={close} opener={button} /> : null}
     </>
-  );
-}
-
-/** How many filters are on, as a count is shown everywhere: a status in text color, not the accent, which means "act here". */
-function CountBadge(props: { count: number }) {
-  return (
-    <span
-      aria-hidden
-      style={{
-        minWidth: 20,
-        padding: `1px ${theme.space(1.5)}px`,
-        borderRadius: theme.radius.pill,
-        background: theme.color.text,
-        color: theme.color.bg,
-        fontSize: theme.font.tiny,
-        fontWeight: theme.weight.bold,
-        lineHeight: theme.leading.body,
-        textAlign: "center",
-        fontVariantNumeric: "tabular-nums",
-      }}
-    >
-      {props.count}
-    </span>
-  );
-}
-
-/** Resets a view, so it is a quiet button: nothing is lost that one tap per chip could not put back. */
-function ClearButton(props: { onClick(): void; disabled?: boolean }) {
-  return (
-    <Button variant="quiet" size="sm" onClick={props.onClick} disabled={props.disabled}>
-      Clear filters
-    </Button>
   );
 }
 
@@ -159,116 +120,110 @@ function FilterSheet(props: {
       phone="sheet"
       width="md"
       backClose
-      bodyStyle={{ fontSize: theme.font.body14, paddingTop: 0, paddingBottom: theme.space(2) }}
+      bodyStyle={{ fontSize: theme.font.body14 }}
       // The whole count, also where a list shows only its first rows, so the DM sees how much each filter narrows.
       status={<span role="status">{matchesText(props.count)}</span>}
       footer={
-        <>
-          <ClearButton onClick={() => onChange(NO_FILTERS)} disabled={!any} />
-          <Button variant="primary" onClick={onClose}>
-            Done
-          </Button>
-        </>
+        <ActionRow
+          leave={<Leave onClick={onClose}>Done</Leave>}
+          away={
+            <Act onClick={() => onChange(NO_FILTERS)} disabled={!any}>
+              Clear filters
+            </Act>
+          }
+        />
       }
     >
       {/* The chips under the search follow this order (filterChips). */}
-      <FilterSection first title="Challenge rating" hint="Or type it in the search: cr 5, cr 1-5, cr 1/2-3.">
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-          <CrSelect label="Lowest CR" value={filters.crMin ?? "any"} onChange={(v) => set({ crMin: crChoice(v) })} />
-          <span style={{ color: theme.color.textMuted }}>to</span>
-          <CrSelect label="Highest CR" value={filters.crMax ?? "any"} onChange={(v) => set({ crMax: crChoice(v) })} />
-        </div>
-      </FilterSection>
-      <FilterSection title="Creature type" hint="Any type picked.">
-        <Picks title="Creature type" options={CREATURE_TYPES} picked={filters.types} label={titleWords} onChange={(types) => set({ types })} />
-      </FilterSection>
-      <FilterSection title="Legendary and lair">
+      <Parts>
+        <Part title="Challenge rating" about="Or type it in the search: cr 5, cr 1-5, cr 1/2-3.">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: theme.space(2) }}>
+            <CrSelect label="Lowest CR" value={filters.crMin ?? "any"} onChange={(v) => set({ crMin: crChoice(v) })} />
+            <CrSelect label="Highest CR" value={filters.crMax ?? "any"} onChange={(v) => set({ crMax: crChoice(v) })} />
+          </div>
+        </Part>
+        <Part title="Creature type" about="Any type picked.">
+          <Picks title="Creature type" options={CREATURE_TYPES} picked={filters.types} label={titleWords} onChange={(types) => set({ types })} />
+        </Part>
+        <Part title="Legendary and lair">
+          <Together>
+            <TurnOn on={filters.legendary} onChange={(legendary) => set({ legendary })} help="Has Legendary Actions.">
+              Legendary
+            </TurnOn>
+            <TurnOn on={filters.lair} onChange={(lair) => set({ lair })} help="More XP or legendary uses in its lair.">
+              Has a lair
+            </TurnOn>
+          </Together>
+        </Part>
+        <Part title="Size" about="Any size picked. A Medium or Small creature counts as both.">
+          <Picks title="Size" options={SIZES} picked={filters.sizes} label={titleWords} onChange={(sizes) => set({ sizes })} />
+        </Part>
         <div>
-          <Checkbox checked={filters.legendary} onChange={(legendary) => set({ legendary })} label="Legendary" help="Has Legendary Actions." />
-          <Checkbox checked={filters.lair} onChange={(lair) => set({ lair })} label="Has a lair" help="More XP or legendary uses in its lair." />
+          <FoldedFilter title="Condition immunities" picked={filters.conditionImmunities.length} hint="Immune to every condition picked.">
+            <Picks title="Condition immunities" options={CONDITION_KEYS} picked={filters.conditionImmunities} label={titleWords} onChange={(conditionImmunities) => set({ conditionImmunities })} />
+          </FoldedFilter>
+          <FoldedFilter title="Damage immunities" picked={filters.damageImmunities.length} hint="Immune to every damage type picked.">
+            <Picks title="Damage immunities" options={DAMAGE_TYPES} picked={filters.damageImmunities} label={titleWords} onChange={(damageImmunities) => set({ damageImmunities })} />
+          </FoldedFilter>
+          <FoldedFilter title="Damage resistances" picked={filters.resistances.length} hint="Resists every damage type picked.">
+            <Picks title="Damage resistances" options={DAMAGE_TYPES} picked={filters.resistances} label={titleWords} onChange={(resistances) => set({ resistances })} />
+          </FoldedFilter>
+          <FoldedFilter title="Damage vulnerabilities" picked={filters.vulnerabilities.length} hint="Vulnerable to every damage type picked.">
+            <Picks title="Damage vulnerabilities" options={DAMAGE_TYPES} picked={filters.vulnerabilities} label={titleWords} onChange={(vulnerabilities) => set({ vulnerabilities })} />
+          </FoldedFilter>
+          <FoldedFilter title="Movement" picked={filters.movement.length} hint="Every kind picked.">
+            <Picks title="Movement" options={MOVEMENTS} picked={filters.movement} label={(m) => MOVEMENT_LABEL[m]} onChange={(movement) => set({ movement })} />
+          </FoldedFilter>
+          <FoldedFilter title="Senses" picked={filters.senses.length} hint="Every sense picked.">
+            <Picks title="Senses" options={SENSES} picked={filters.senses} label={titleWords} onChange={(senses) => set({ senses })} />
+          </FoldedFilter>
+          <FoldedFilter title="Alignment" picked={filters.alignments.length} hint="Any alignment picked.">
+            <Picks title="Alignment" options={ALIGNMENTS} picked={filters.alignments} label={titleWords} onChange={(alignments) => set({ alignments })} />
+          </FoldedFilter>
         </div>
-      </FilterSection>
-      <FilterSection title="Size" hint="Any size picked. A Medium or Small creature counts as both.">
-        <Picks title="Size" options={SIZES} picked={filters.sizes} label={titleWords} onChange={(sizes) => set({ sizes })} />
-      </FilterSection>
-      <FoldedFilter title="Condition immunities" picked={filters.conditionImmunities.length} hint="Immune to every condition picked.">
-        <Picks title="Condition immunities" options={CONDITION_KEYS} picked={filters.conditionImmunities} label={titleWords} onChange={(conditionImmunities) => set({ conditionImmunities })} />
-      </FoldedFilter>
-      <FoldedFilter title="Damage immunities" picked={filters.damageImmunities.length} hint="Immune to every damage type picked.">
-        <Picks title="Damage immunities" options={DAMAGE_TYPES} picked={filters.damageImmunities} label={titleWords} onChange={(damageImmunities) => set({ damageImmunities })} />
-      </FoldedFilter>
-      <FoldedFilter title="Damage resistances" picked={filters.resistances.length} hint="Resists every damage type picked.">
-        <Picks title="Damage resistances" options={DAMAGE_TYPES} picked={filters.resistances} label={titleWords} onChange={(resistances) => set({ resistances })} />
-      </FoldedFilter>
-      <FoldedFilter title="Damage vulnerabilities" picked={filters.vulnerabilities.length} hint="Vulnerable to every damage type picked.">
-        <Picks title="Damage vulnerabilities" options={DAMAGE_TYPES} picked={filters.vulnerabilities} label={titleWords} onChange={(vulnerabilities) => set({ vulnerabilities })} />
-      </FoldedFilter>
-      <FoldedFilter title="Movement" picked={filters.movement.length} hint="Every kind picked.">
-        <Picks title="Movement" options={MOVEMENTS} picked={filters.movement} label={(m) => MOVEMENT_LABEL[m]} onChange={(movement) => set({ movement })} />
-      </FoldedFilter>
-      <FoldedFilter title="Senses" picked={filters.senses.length} hint="Every sense picked.">
-        <Picks title="Senses" options={SENSES} picked={filters.senses} label={titleWords} onChange={(senses) => set({ senses })} />
-      </FoldedFilter>
-      <FoldedFilter title="Alignment" picked={filters.alignments.length} hint="Any alignment picked.">
-        <Picks title="Alignment" options={ALIGNMENTS} picked={filters.alignments} label={titleWords} onChange={(alignments) => set({ alignments })} />
-      </FoldedFilter>
+      </Parts>
     </Dialog>
   );
 }
 
 function CrSelect(props: { label: string; value: CrChoice; onChange(value: CrChoice): void }) {
   return (
-    <Select aria-label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value as CrChoice)} style={{ flex: 1, maxWidth: "100%" }}>
+    <ChooseLong label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value as CrChoice)}>
       {CR_OPTIONS.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
       ))}
-    </Select>
-  );
-}
-
-/** One filter under its label, a section parted from the one above by a line. Named for what it holds, since a Group is a panel's fold. */
-function FilterSection(props: { title: string; hint?: string; first?: boolean; children: ReactNode }) {
-  return (
-    <Section label={props.title} divider={props.first !== true} style={{ paddingTop: theme.space(3), paddingBottom: theme.space(3) }}>
-      {props.hint ? <Help>{props.hint}</Help> : null}
-      {props.children}
-    </Section>
+    </ChooseLong>
   );
 }
 
 /**
  * A filter folded away until it is wanted, so the sheet opens short on a
  * phone. It starts open when something in it is picked, so a filter that
- * is on is never hidden. It folds as every section fold does, chevron
- * first, and its count of picks sits after the label as the fold's summary,
- * so the disclosure is named by its title alone.
+ * is on is never hidden, and its line counts the picks.
  */
 function FoldedFilter(props: { title: string; hint: string; picked: number; children: ReactNode }) {
   const [open, setOpen] = useState(props.picked > 0);
   return (
-    <Section
-      label={props.title}
-      fold={{ open, onToggle: () => setOpen((o) => !o), summary: props.picked > 0 ? <Tag>{props.picked} on</Tag> : undefined }}
-      // As dense as the filters above: a folded row is its 44 px button between two lines.
-      style={{ paddingTop: 0, paddingBottom: open ? theme.space(3) : 0 }}
-    >
-      <Help>{props.hint}</Help>
-      {props.children}
-    </Section>
+    <Fold title={props.title} value={props.picked > 0 ? `${props.picked} on` : undefined} open={open} onToggle={() => setOpen((o) => !o)}>
+      <Together>
+        <Help>{props.hint}</Help>
+        {props.children}
+      </Together>
+    </Fold>
   );
 }
 
-/** One filter Chip per option, in the options' order. */
+/** One pill per option, in the options' order. */
 function Picks<T extends string>(props: { title: string; options: readonly T[]; picked: readonly T[]; label(value: NoInfer<T>): string; onChange(next: T[]): void }) {
   return (
-    <ChipRow label={props.title}>
+    <PickAny label={props.title}>
       {props.options.map((o) => (
-        <Chip key={o} pressed={props.picked.includes(o)} onClick={() => props.onChange(toggled(props.options, props.picked, o))}>
+        <Pill key={o} picked={props.picked.includes(o)} onClick={() => props.onChange(toggled(props.options, props.picked, o))}>
           {props.label(o)}
-        </Chip>
+        </Pill>
       ))}
-    </ChipRow>
+    </PickAny>
   );
 }
