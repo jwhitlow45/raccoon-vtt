@@ -217,10 +217,10 @@ function MenuLine(props: MenuDeed & { off?: boolean; armed?: boolean }) {
   );
 }
 
-function LiveOpenLine(props: { open?: boolean; disabled?: boolean }) {
+function LiveOpenLine(props: { open?: boolean; disabled?: boolean; value?: string }) {
   const [open, setOpen] = useState(props.open === true);
   return (
-    <OpenLine open={open} onClick={() => setOpen(!open)} disabled={props.disabled} value="Pass or fail shown">
+    <OpenLine open={open} onClick={() => setOpen(!open)} disabled={props.disabled} value={props.value ?? "Pass or fail shown"}>
       Players see
     </OpenLine>
   );
@@ -273,6 +273,8 @@ function LiveChoice(props: { empty?: boolean; fill?: boolean; disabled?: boolean
 }
 
 const LONG_NAME = "Bartholomew Featherstonehaugh of the Silver Marches";
+/** As long as a name can be, with no space to break it at. */
+const ONE_WORD = "Featherstonehaugh".repeat(5).slice(0, 80);
 
 function LivePills() {
   const [inIt, setIn] = useState<readonly string[]>(["Mara"]);
@@ -731,6 +733,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
   { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [
       ["Open", <LiveOpenLine open />],
       ["Off", <LiveOpenLine disabled />],
+      ["With a long name", <LiveOpenLine value={ONE_WORD} />],
       ["Two parts that fold", <LiveFolds />],
       [
         "With an empty list",
