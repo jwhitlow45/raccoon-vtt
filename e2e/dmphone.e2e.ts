@@ -1222,6 +1222,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await whisperFromPat("Over here!");
       const whisper = dm.locator("[data-toast]").filter({ hasText: "Over here!" });
       await whisper.waitFor();
+      // Both toasts have a button, so both stay 12 s. The trap's comes 5 s later, so it is still there well after the whisper goes.
+      await dm.waitForTimeout(5_000);
       await ops.send({ t: "token.move", tokenId: walker, x: cell.x, y: cell.y });
       const toast = dm.locator("[data-toast]").filter({ hasText: `Snare went off: ${toastName(walker)}.` }).first();
       await toast.waitFor();
@@ -1229,8 +1231,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await save.focus();
       const focused = () => save.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement);
       assert.equal(await focused(), true, "Save and damage did not take focus, so this step shows nothing");
-      // The whisper's 5 s run out before the trap's 12 s.
-      await whisper.waitFor({ state: "detached", timeout: 8_000 });
+      // The whisper's 12 s run out before the trap's.
+      await whisper.waitFor({ state: "detached", timeout: 10_000 });
       await dm.waitForTimeout(200);
       assert.equal(await focused(), true, "Save and damage lost its focus as the whisper above it went");
       await dm.keyboard.press("Enter");
