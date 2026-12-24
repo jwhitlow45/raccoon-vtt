@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { clockNow } from "#shared/calendar.ts";
-import { Button } from "../components/Button.tsx";
+import { Go, Line } from "../components/kinds/index.ts";
 import { Part } from "../components/kinds/index.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
@@ -74,7 +74,7 @@ import { memberDotStyle } from "./onBoard.ts";
  * menu's asking and answers, and opens what an item opens.
  */
 
-/** The pill's height inside the chip's 44 px target (docs/design/design-v1-visual.md 3.2). */
+/** The box's height inside the chip's 44 px target (docs/design/design-v1-visual.md 3.2). */
 const CHIP_PX = 28;
 
 function viewportBound(): Rect {
@@ -84,8 +84,10 @@ function viewportBound(): Rect {
 
 /**
  * A chip that opens a menu or a popover (design-v1-qol.md 4, The chips' look, D-261106-129): the
- * 28 px pill in a 44 px tall target, its words, then a caret that says it
- * opens. The round forms, a member's dot or the crossed eye, stand where
+ * 28 px box in a 44 px tall target, its words, then a caret that says it
+ * opens, up and with a bright edge while it is open, as an Open has it.
+ * Its corners are square: a round one is a tag, which only says something.
+ * `alert` is what the table must not miss, in red. The round forms, a member's dot or the crossed eye, stand where
  * the bar is shortest, so their caret is smaller and tighter: 32 px
  * against the plain dot's 28, as design-v1-qol.md 4, The chips' look, has it. Where its words are
  * cut, `tip` shows on hover and keyboard focus (useTooltip).
@@ -94,8 +96,7 @@ export function ChipButton(props: {
   anchor: PopoverHandle["anchorProps"];
   label: string;
   tip?: string;
-  outline: string;
-  color?: string;
+  alert?: boolean;
   round?: boolean;
   /** A round form without its caret, its mark centered at the dot's width: the crossed eye at the top bar's last step (topBarFit.ts eyeSlim). */
   slim?: boolean;
@@ -108,6 +109,7 @@ export function ChipButton(props: {
   const { ref: anchorRef, ...anchor } = props.anchor;
   const tooltip = useTooltip(props.tip ?? props.label, { describes: addsWords(props.tip, props.label) });
   const { buttonRef } = props;
+  const open = anchor["aria-expanded"];
   const ref = useCallback(
     (el: HTMLButtonElement | null) => {
       anchorRef(el);
@@ -134,7 +136,7 @@ export function ChipButton(props: {
           padding: 0,
           background: "transparent",
           border: 0,
-          color: props.color ?? theme.color.text,
+          color: props.alert ? theme.color.dangerText : theme.color.text,
           cursor: "pointer",
           font: "inherit",
         }}
@@ -148,15 +150,16 @@ export function ChipButton(props: {
             boxSizing: "border-box",
             height: CHIP_PX,
             padding: props.slim ? `0 ${SLIM_PAD}px` : props.round ? `0 1px 0 ${theme.space(1.5)}px` : `0 ${theme.space(1.5)}px 0 ${theme.space(2.5)}px`,
-            borderRadius: theme.radius.pill,
-            border: `${theme.line.border}px solid ${props.outline}`,
+            borderRadius: theme.radius.sm,
+            border: `${theme.line.border}px solid ${props.alert ? theme.color.danger : open ? theme.color.text : theme.color.controlBorder}`,
+            background: theme.color.surfaceRaised,
             fontSize: theme.font.small,
             fontWeight: theme.weight.bold,
             whiteSpace: "nowrap",
           }}
         >
           {props.children}
-          {props.slim ? null : <Icon name="caret" size={props.round ? 14 : "sm"} />}
+          {props.slim ? null : <Icon name="caret" size={props.round ? 14 : "sm"} style={open ? { transform: "rotate(180deg)" } : undefined} />}
         </span>
       </button>
       {props.tip ? tooltip.tip : null}
@@ -336,9 +339,9 @@ export function TimeSteps(props: { onOpenTime(): void }) {
       <div role="group" aria-label="Move the clock on" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(120px, 1fr))", gap: theme.space(2) }}>
         <ClockSteps now={now} clock={clock} />
       </div>
-      <Button variant="quiet" onClick={props.onOpenTime} style={{ justifySelf: "start" }}>
-        {CHIP_WORDS.openTime}
-      </Button>
+      <Line>
+        <Go onClick={props.onOpenTime}>{CHIP_WORDS.openTime}</Go>
+      </Line>
     </div>
   );
 }
@@ -422,7 +425,7 @@ export function DmClockChip(props: { onOpenTime(): void; onOpen?(open: boolean):
   const now = clockNow(clock, encounter);
   return (
     <>
-      <ChipButton anchor={pop.anchorProps} label={chipName(now, clock)} outline={theme.color.border} data={{ "data-chip": "clock" }}>
+      <ChipButton anchor={pop.anchorProps} label={chipName(now, clock)} data={{ "data-chip": "clock" }}>
         {chipText(now, clock.calendar)}
       </ChipButton>
       <Popover handle={pop} side="below" flip bound={viewportBound} title={CHIP_WORDS.timeTitle}>
@@ -713,15 +716,15 @@ export function DmChip(props: { dot: boolean; eye: boolean; eyeSlim?: boolean; t
   const color = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId]?.color : undefined)) ?? theme.color.accent;
   const anchor = useCallback(() => menu.anchor.current, [menu.anchor]);
   const chip = props.eye ? (
-    <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.eyeName} tip={CHIP_WORDS.eyeName} outline={theme.color.danger} color={theme.color.dangerText} round slim={props.eyeSlim} buttonRef={props.chipRef} data={{ "data-chip": "dm", "data-chip-form": "eye" }}>
+    <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.eyeName} tip={CHIP_WORDS.eyeName} alert round slim={props.eyeSlim} buttonRef={props.chipRef} data={{ "data-chip": "dm", "data-chip-form": "eye" }}>
       <Icon name="hidden" size="sm" />
     </ChipButton>
   ) : props.dot ? (
-    <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.dmChipName} tip={CHIP_WORDS.dmDotDescription} outline={theme.color.accent} round buttonRef={props.chipRef} data={{ "data-chip": "dm", "data-chip-form": "dot" }}>
+    <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.dmChipName} tip={CHIP_WORDS.dmDotDescription} round buttonRef={props.chipRef} data={{ "data-chip": "dm", "data-chip-form": "dot" }}>
       <ChipDot color={color} />
     </ChipButton>
   ) : (
-    <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.dmChipName} outline={theme.color.accent} buttonRef={props.chipRef} data={{ "data-chip": "dm" }}>
+    <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.dmChipName} buttonRef={props.chipRef} data={{ "data-chip": "dm" }}>
       <ChipDot color={color} />
       {CHIP_WORDS.dmChip}
     </ChipButton>
@@ -750,7 +753,7 @@ export function BlackoutChip(props: { fallbackFocus(): HTMLElement | null; onOpe
   const anchor = useCallback(() => menu.anchor.current ?? props.fallbackFocus(), [menu.anchor, props]);
   return (
     <>
-      <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.playersSeeBlack} outline={theme.color.danger} color={theme.color.dangerText} data={{ "data-chip": "blackout" }}>
+      <ChipButton anchor={menu.anchorProps} label={CHIP_WORDS.playersSeeBlack} alert data={{ "data-chip": "blackout" }}>
         {CHIP_WORDS.playersSeeBlack}
       </ChipButton>
       <Popover handle={menu} side="below" bound={viewportBound} contentKey={host.shape}>
@@ -794,11 +797,11 @@ export function YouChip(props: { dot: boolean; volumeGaveWay?: boolean; onOpen?(
   return (
     <>
       {props.dot ? (
-        <ChipButton anchor={menu.anchorProps} label={youChipName(member.name)} tip={you} outline={theme.color.accent} round data={{ "data-chip": "you", "data-chip-form": "dot" }}>
+        <ChipButton anchor={menu.anchorProps} label={youChipName(member.name)} tip={you} round data={{ "data-chip": "you", "data-chip-form": "dot" }}>
           <ChipDot color={member.color} />
         </ChipButton>
       ) : (
-        <ChipButton anchor={menu.anchorProps} label={youChipName(member.name)} tip={you} outline={theme.color.accent} shrink data={{ "data-chip": "you" }}>
+        <ChipButton anchor={menu.anchorProps} label={youChipName(member.name)} tip={you} shrink data={{ "data-chip": "you" }}>
           <ChipDot color={member.color} />
           <span data-chip-name="" style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{member.name}</span>
         </ChipButton>

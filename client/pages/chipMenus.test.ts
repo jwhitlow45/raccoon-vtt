@@ -521,7 +521,7 @@ const { theme } = await import("../lib/theme.ts");
 const anchor = { ref() {}, "aria-haspopup": "menu", "aria-expanded": false, "aria-controls": undefined, onClick() {}, onKeyDown() {} } as const;
 
 function chip(props: Record<string, unknown>, children: string): string {
-  return renderToStaticMarkup(createElement(ChipButton, { anchor, outline: theme.color.accent, ...props } as never, children));
+  return renderToStaticMarkup(createElement(ChipButton, { anchor, ...props } as never, children));
 }
 
 describe("a chip that opens a menu", () => {
@@ -538,7 +538,7 @@ describe("a chip that opens a menu", () => {
     const eye = chip({ label: "DM options. Players see black", tip: "DM options. Players see black", round: true }, "");
     assert.match(eye, /aria-label="DM options\. Players see black"/);
     assert.match(eye, /padding:0 1px 0 6px/, "the round forms' tight caret");
-    const full = chip({ label: "Players see black", color: theme.color.dangerText }, "Players see black");
+    const full = chip({ label: "Players see black", alert: true }, "Players see black");
     assert.match(full, />Players see black<svg/);
     assert.doesNotMatch(full, /aria-describedby/);
     const dot = chip({ label: "DM options", tip: "You are the DM", round: true }, "");
@@ -553,6 +553,25 @@ describe("a chip that opens a menu", () => {
     assert.match(slim, /padding:0 7px/, "16 px for the eye, 7 px each side and the borders: 32 px, the dot's width");
     assert.doesNotMatch(slim, /<svg/, "no caret");
     assert.match(chip({ label: "DM options", round: true }, ""), /<svg/, "the round forms keep theirs otherwise");
+  });
+});
+
+describe("a chip while its menu is open", () => {
+  const parts = (open: boolean, props: Record<string, unknown> = {}) => {
+    const html = renderToStaticMarkup(createElement(ChipButton, { anchor: { ...anchor, "aria-expanded": open }, label: "DM options", ...props } as never, "DM"));
+    return { edge: /border:(\d+px solid [^;"]+)/.exec(html)?.[1], turned: /rotate\(180deg\)/.test(html), height: /height:28px/.test(html), padding: /padding:([^;"]+)/.exec(html)?.[1] };
+  };
+
+  test("its edge and its arrow say so, and its size does not change", () => {
+    const [shut, open] = [parts(false), parts(true)];
+    assert.ok(shut.edge?.includes(theme.color.controlBorder), `the edge of what opens: ${shut.edge}`);
+    assert.ok(open.edge?.includes(theme.color.text), `the edge of what is open: ${open.edge}`);
+    assert.deepEqual([shut.turned, open.turned], [false, true]);
+    assert.deepEqual([open.height, open.padding], [shut.height, shut.padding]);
+  });
+
+  test("an alert stays an alert, open or shut", () => {
+    for (const open of [false, true]) assert.ok(parts(open, { alert: true }).edge?.includes(theme.color.danger), `open ${open}`);
   });
 });
 

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { handoutPages } from "#shared/handouts.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, Leave } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { theme } from "../../lib/theme.ts";
@@ -259,7 +259,7 @@ export function HandoutPopup() {
     toDownload.current = true;
     press();
   };
-  const label = several ? (pdfBusy ? "Preparing…" : pdfMine?.t === "ready" ? "Share" : "Download") : busy ? "Downloading…" : mine?.state === "share" ? "Share" : "Download";
+  const share = several ? pdfMine?.t === "ready" : mine?.state === "share";
   const working = several ? pdfBusy : busy;
 
   // Android's Back closes the handout before it leaves the room, one Back for each handout shown in turn.
@@ -282,18 +282,19 @@ export function HandoutPopup() {
       showing={key}
       rises={key === asked ? undefined : key}
       headerActions={
-        // A busy button says so in its own words at once, and takes no second tap (components/Loading.tsx).
-        <Button
+        <Act
           ref={downloadRef}
-          size="sm"
           busy={working}
-          icon={label === "Share" ? "share" : "download"}
-          // Busy, its words say what it is doing (components/Loading.tsx), so only the resting button is its icon alone.
-          iconOnly={working ? undefined : "fine"}
+          busyWords={several ? "Preparing" : "Downloading"}
+          faces={[
+            { icon: "download", words: "Download" },
+            { icon: "share", words: "Share" },
+          ]}
+          icon={share ? "share" : "download"}
           onClick={press}
         >
-          {label}
-        </Button>
+          {share ? "Share" : "Download"}
+        </Act>
       }
       lead={
         <>
@@ -304,17 +305,15 @@ export function HandoutPopup() {
               <span style={{ flex: "1 1 200px" }}>
                 {pdfProgressText(pdfMine)}
               </span>
-              <Button size="sm" onClick={cancelPdf}>
-                Cancel
-              </Button>
+              <Leave onClick={cancelPdf}>Cancel</Leave>
             </div>
           ) : null}
           {failure ? (
             <div role="alert" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), fontSize: theme.font.body14, color: theme.color.dangerText }}>
               <span style={{ flex: "1 1 200px" }}>{failure === "share" ? "The handout could not be shared." : "The handout could not be downloaded. Check your connection."}</span>
-              <Button icon="retry" size="sm" onClick={retry}>
+              <Act icon="retry" onClick={retry}>
                 Try again
-              </Button>
+              </Act>
             </div>
           ) : null}
         </>

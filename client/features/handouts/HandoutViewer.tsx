@@ -11,9 +11,9 @@ import {
   type RefObject,
 } from "react";
 import type { MapVideo } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog, DIALOG_PHONE_MAX } from "../../components/Dialog.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
@@ -988,9 +988,7 @@ function PageOverlay(props: {
             }}
           >
             <p style={{ margin: 0, fontSize: theme.font.body14, color: theme.color.text }}>Page {props.number} could not be loaded.</p>
-            <Button size="sm" onClick={props.onRetry}>
-              Try page {props.number} again
-            </Button>
+            <Act onClick={props.onRetry}>{`Try page ${props.number} again`}</Act>
           </div>
         </div>
       ) : null}
