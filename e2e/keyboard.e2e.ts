@@ -1290,6 +1290,31 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
+  test("kb-29. at a desk, Escape right after a press let go beside its button takes back the higher Max HP just typed, before its question shows", async () => {
+    await dm.keyboard.press("Escape");
+    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
+    const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
+    const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
+    const question = panel.getByRole("group", { name: "Max HP 60" });
+    const before = await max.inputValue();
+    await max.fill("60");
+    const at = await settledBox(panel.getByRole("button", { name: "Mark dead", exact: true }), "Mark dead while Max HP is typed");
+    await dm.mouse.move((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+    await dm.mouse.down();
+    await dm.mouse.move(at.right + 20, (at.top + at.bottom) / 2);
+    await dm.waitForTimeout(100);
+    assert.equal(await question.count(), 0, "the question waits for the press");
+    await dm.mouse.up();
+    await dm.keyboard.press("Escape");
+    // Longer than the wait for a click that never comes.
+    await dm.waitForTimeout(700);
+    assert.equal(await question.count(), 0, "no question comes after");
+    assert.equal(await max.inputValue(), before, "the field shows the stored maximum");
+    assert.equal(String(dmSocket.state!.characters[run.thorn]!.actor.hp.max), before, "and nothing was sent");
+    assert.equal(dmSocket.state!.characters[run.thorn]!.actor.life, "alive");
+  });
+
   /*
    * Sideways over the visual viewport, as iOS Safari's keyboard is, before any fight: the ask opens the alerts over the
    * whole screen, which must stop at the keyboard's top for Total to scroll into view (LP23-A-KBD-1). In the fight the

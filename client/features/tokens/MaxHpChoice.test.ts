@@ -1,12 +1,16 @@
 import { assertFocus, fakeWindow, page, PageEvent, pointer, press, letGo, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import type { LifeState } from "#shared/model.ts";
-import { ask, ogre, tap, type Ogre } from "./maxHpTestutil.ts";
+import { ask, ogre, tap, wait, type Ogre } from "./maxHpTestutil.ts";
 
 let m: Ogre;
 const open = async (cur: number, max: number, life?: LifeState, where?: "panel" | "sheet") => (m = await ogre({ cur, max }, life, where));
-afterEach(() => m.leave());
+beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
+afterEach(async () => {
+  await m.leave();
+  mock.timers.reset();
+});
 
 const inField = () => page.activeElement === m.field() && m.field().selectionStart === 0 && m.field().selectionEnd === m.field().value.length;
 const names = () => m.row()?.querySelectorAll("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
@@ -260,21 +264,21 @@ describe("how the row is reached", () => {
     await tap(m.elsewhere);
     assertFocus(m.elsewhere);
     assert.ok(m.row());
-    await new Promise((done) => setTimeout(done, 80));
+    await wait(80);
     assert.deepEqual(m.said, ["Max HP goes from 10 to 24. HP was full."]);
     await pointer(m.button("Cancel")!);
     m.field().focus();
     await settled();
     await type("24");
     await tap(m.elsewhere);
-    await new Promise((done) => setTimeout(done, 80));
+    await wait(80);
     assert.equal(m.said.length, 2, "asked again, said again");
   });
 
   test("left by a key, nothing is said, since focus reads the words", async () => {
     await open(10, 10);
     await ask(m, 24);
-    await new Promise((done) => setTimeout(done, 80));
+    await wait(80);
     assert.deepEqual(m.said, []);
   });
 
@@ -285,7 +289,7 @@ describe("how the row is reached", () => {
     await type("24");
     await tap(m.elsewhere);
     await pointer(m.button("Cancel")!);
-    await new Promise((done) => setTimeout(done, 80));
+    await wait(80);
     assert.deepEqual(m.said, []);
   });
 
@@ -378,8 +382,7 @@ describe("how the row is reached", () => {
     await settled();
     assert.ok(m.row() === null, "a click may still come");
     for (const { fn } of fakeWindow.listeners.get("blur") ?? []) fn(new PageEvent("blur", { bubbles: false }));
-    await new Promise((done) => setTimeout(done, 5));
-    await settled();
+    await wait(5);
     assert.ok(m.row());
     assert.deepEqual(m.sent, []);
   });
@@ -419,7 +422,7 @@ describe("a number typed is dropped by Cancel and Escape alone", () => {
       assert.deepEqual(m.sent, [{ kind: "set", max: 24 }], by);
       await m.deliver();
       assert.deepEqual(m.now(), { cur: 7, max: 24, life: "alive" }, by);
-      await new Promise((done) => setTimeout(done, 80));
+      await wait(80);
       assert.deepEqual(m.said, [], by);
       await m.bringBack();
       assert.deepEqual([m.field().value, m.row() === null], ["24", true], by);
@@ -590,6 +593,67 @@ describe("Escape while the question stands", () => {
     dropped("the next one");
     assertFocus(m.elsewhere, "focus stays where it was");
     assert.ok(m.selected());
+  });
+
+  for (const where of ["panel", "sheet"] as const) {
+    const held = async () => {
+      await open(10, 10, "alive", where);
+      m.field().focus();
+      await settled();
+      await type("24");
+      // A press beside the field, let go off its button: its click may still come, so the row waits.
+      const on = m.field().closest("section")!;
+      on.dispatchEvent(new PageEvent("pointerdown", { button: 0 }));
+      m.field().blur();
+      on.dispatchEvent(new PageEvent("pointerup", { button: 0 }));
+      await settled();
+      assert.ok(m.row() === null, "the row is still to come");
+    };
+
+    test(`before its row is drawn it is Cancel too and closes nothing else, in a ${where}`, async () => {
+      await held();
+      await press("Escape");
+      dropped("the raise is taken back");
+      assert.deepEqual([m.drawn(), m.selected()], [true, true]);
+      await wait(450);
+      dropped("and no row comes after");
+      await press("Escape");
+      assert.deepEqual([m.drawn(), m.selected(), m.sent], where === "sheet" ? [false, true, []] : [true, false, []], "the Escape after it closes what is next");
+    });
+
+    test(`the section gone before the row is drawn saves the maximum alone, as with the row there, in a ${where}`, async () => {
+      await held();
+      await m.takeAway();
+      assert.deepEqual(m.sent, [{ kind: "set", max: 24 }]);
+    });
+
+    test(`the row that came after the wait takes Escape in its turn, in a ${where}`, async () => {
+      await held();
+      await wait(450);
+      assert.ok(m.row());
+      await press("Escape");
+      dropped("from the row");
+      assert.deepEqual([m.drawn(), m.selected()], [true, true]);
+    });
+  }
+
+  test("before its row is drawn, a change from elsewhere ends it as it does the row's question", async () => {
+    for (const [what, change, sent] of [
+      ["the creature goes down", () => m.remoteLife("dying"), [{ kind: "set", max: 24 }]],
+      ["a newer maximum", () => m.remoteHp({ kind: "set", max: 40 }), []],
+    ] as const) {
+      await open(10, 10);
+      m.field().focus();
+      await settled();
+      await type("24");
+      m.elsewhere.dispatchEvent(new PageEvent("pointerdown", { button: 0 }));
+      m.elsewhere.focus();
+      await settled();
+      await change();
+      assert.deepEqual([m.row() === null, m.sent], [true, sent], what);
+      await m.leave();
+    }
+    await open(1, 1);
   });
 
   test("under a dialog it waits until that closes", async () => {

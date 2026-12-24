@@ -1,6 +1,6 @@
 import { assertFocus, page, pointer, press, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import fc from "fast-check";
 import type { LifeState } from "#shared/model.ts";
 import { runSettings } from "#shared/propertyTestutil.ts";
@@ -34,7 +34,9 @@ const step = fc.oneof(
 /** A number typed is mostly entered next, so the runs meet the row often. HP given in between is what redraws the field under the typist. */
 const steps = fc.array(fc.oneof({ weight: 2, arbitrary: fc.tuple(typing, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, given, leaving) }, { weight: 1, arbitrary: fc.tuple(typing, leaving, fc.constant({ do: "zero before" as const }), step) }, { weight: 4, arbitrary: fc.tuple(step) }), { maxLength: 14 }).map((parts) => parts.flat());
 
-test("no order of typing, answering, leaving and changes from elsewhere changes HP unasked or loses a typed number", async () => {
+test("no order of typing, answering, leaving and changes from elsewhere changes HP unasked or loses a typed number", async (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
   const seen = { rows: 0, fills: 0, keeps: 0, sentAlone: 0, unanswered: 0, closedByNewer: 0, givenWhileTyping: 0, escapes: 0, sameNumberKept: 0 };
   const run = fc.asyncProperty(fc.constantFrom([10, 10], [7, 10], [0, 0]), steps, async ([cur, max], order) => {
     const m = await ogre({ cur: cur!, max: max! });

@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { mock } from "node:test";
 import { page, place, pointer, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import type { LifeState } from "#shared/model.ts";
 import type { ClientOp, HpChange, Op } from "#shared/protocol.ts";
@@ -187,10 +188,18 @@ export async function ask(m: Ogre, max: number, by: "Enter" | "Tab" = "Enter"): 
   await press(by);
 }
 
+/**
+ * The next `ms` of the page's timers, whatever the machine is busy with:
+ * the wait for a press's click and the voice's. The test holds the timers
+ * still (node's mock of setTimeout).
+ */
+export async function wait(ms: number): Promise<void> {
+  mock.timers.tick(ms);
+  await settled();
+}
+
 /** A press on `on`, and the task after its click, in which the question it leaves the field with is drawn. */
 export async function tap(on: PageElement, options?: Parameters<typeof pointer>[1]): Promise<void> {
   await pointer(on, options);
-  // No longer than the page's own wait, which was set first, so the voice has not spoken yet (announce/service.ts TOGETHER_MS).
-  await new Promise((done) => setTimeout(done, 0));
-  await settled();
+  await wait(0);
 }

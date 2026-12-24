@@ -236,8 +236,8 @@ export function TextField(props: {
  */
 export type CommitBy = "key" | "blur" | "gone";
 
-/** What a caller may do to a number field. `reset` puts the stored number back in it and commits nothing. */
-export type NumberFieldHandle = { reset(): void };
+/** What a caller may do to a number field. `reset` puts the stored number back in it and commits nothing. `box` is the field on the page. */
+export type NumberFieldHandle = { reset(): void; box(): HTMLElement | null };
 
 type NumberFieldProps = {
   ref?: Ref<NumberFieldHandle>;
@@ -310,7 +310,7 @@ function DraftNumber(props: NumberFieldProps & { align: "right" | "center" }) {
     if ("sends" in result) props.onCommit(result.sends ?? null, by);
   };
   leave.current = () => commit("gone");
-  useImperativeHandle(props.ref, () => ({ reset: focus.reset }), [focus.reset]);
+  useImperativeHandle(props.ref, () => ({ reset: focus.reset, box: () => box.current }), [focus.reset, box]);
   /** Enter or Tab is down in the field, so a blur now is its doing. Tab may find nowhere to go, so the key's release ends it. */
   const byKey = useRef(false);
   const pending = "sends" in result ? result.sends : undefined;

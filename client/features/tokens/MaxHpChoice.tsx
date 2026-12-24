@@ -86,6 +86,18 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
     if (asked && pending === asked.to) field.current?.reset();
     setAsked(null);
   };
+  // Until its row is drawn, the question is about the field, and Escape cancels it as it does on the row: the key would close what is next, which sends the maximum.
+  const steps = useScoped(escapeStepsSlot);
+  const cancel = useRef(close);
+  cancel.current = close;
+  const waits = raise !== null && !drawn;
+  useLayoutEffect(() => {
+    const el = field.current?.box();
+    if (!waits || !el) return;
+    const step = { el, cancel: () => cancel.current() };
+    steps.add(step);
+    return () => void steps.delete(step);
+  }, [waits, steps]);
   const answer = (how: "fill" | "keep") => {
     const view = store.getState().view;
     if (asked && view && stillAsks(asked, actorOf(view, asked.target))) send(asked.target, raiseChange(how, asked.to));
@@ -142,7 +154,7 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
   return {
     field: { ref: field, onCommit, onPending: setPending, onTyping, onDiscard },
     row: asked && raise && drawn ? <MaxHpChoice key={asked.n} raise={raise} focus={asked.by === "key"} onAnswer={answer} onCancel={close} /> : null,
-    typing: typing || (raise !== null && !drawn),
+    typing: typing || waits,
   };
 }
 
