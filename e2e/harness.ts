@@ -890,6 +890,12 @@ export function readCamera(page: Page): Promise<StageCamera | null> {
  */
 export async function pagePoint(page: Page, _bounds: { w: number; h: number }, world: { x: number; y: number }): Promise<{ x: number; y: number }> {
   const box = await mapCanvasBox(page);
+  const cam = await restingCamera(page);
+  return { x: box.x + cam.x + world.x * cam.scale, y: box.y + cam.y + world.y * cam.scale };
+}
+
+/** The map's camera once it has held still for 300 ms. */
+export async function restingCamera(page: Page): Promise<StageCamera> {
   let cam = await readCamera(page);
   let still = 0;
   for (let i = 0; i < 60 && still < 6; i++) {
@@ -899,7 +905,41 @@ export async function pagePoint(page: Page, _bounds: { w: number; h: number }, w
     cam = next;
   }
   if (!cam) throw new Error("The map stage has no camera");
-  return { x: box.x + cam.x + world.x * cam.scale, y: box.y + cam.y + world.y * cam.scale };
+  return cam;
+}
+
+/**
+ * Presses Fit the map and waits until the camera rests: the whole map, or
+ * for a player under fog what they see of it. For steps that press all over
+ * a map, since a phone opens on a part of it.
+ */
+export async function pressFit(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
+  await restingCamera(page);
+}
+
+/**
+ * Brings cells a test is about to press onto the open map. A scene opens on
+ * the part of it that matters to the viewer (canvas/firstView.ts), which
+ * need not hold them. This presses Fit the map, then zooms out with `-`
+ * while a cell still lies off the canvas or under something over it, and
+ * throws once the zoom goes no further. A test calls it by name before it
+ * works out any point, and never before it checks where the map stands.
+ */
+export async function showCells(page: Page, _bounds: { w: number; h: number }, cells: readonly { x: number; y: number }[]): Promise<void> {
+  await pressFit(page);
+  for (;;) {
+    const { x, y, scale } = await restingCamera(page);
+    const box = await mapCanvasBox(page);
+    let hidden: string | null = null;
+    for (const cell of cells) {
+      hidden = await assertCanvasAt(page, { x: box.x + x + (cell.x + 0.5) * scale, y: box.y + y + (cell.y + 0.5) * scale }).then(() => null, (e: Error) => `Cell ${cell.x},${cell.y}: ${e.message}`);
+      if (hidden) break;
+    }
+    if (!hidden) return;
+    await page.keyboard.press("-");
+    if ((await restingCamera(page)).scale >= scale) throw new Error(`The map cannot show every cell. ${hidden}`);
+  }
 }
 
 /** Fails when something other than the map canvas would take a tap at this point, such as a sheet or a bar. */
