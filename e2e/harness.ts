@@ -863,6 +863,14 @@ async function pastSecondTap(panel: Page | Locator): Promise<void> {
   await ("page" in panel ? panel.page() : panel).waitForTimeout(PRESS_AGAIN_MS);
 }
 
+/** The menu behind the three dots of a scene's row, opened. */
+export async function openSceneMenu(page: Page, name: string): Promise<Locator> {
+  await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  const menu = page.getByRole("menu", { name: `More for ${name}`, exact: true });
+  await menu.waitFor();
+  return menu;
+}
+
 /** The file input of New scene's VTT file, the page opened first. */
 export async function newSceneFromVtt(panel: Page | Locator): Promise<Locator> {
   const form = await openNewScene(panel);

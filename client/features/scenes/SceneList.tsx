@@ -1,22 +1,20 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { useSceneLoading } from "../../canvas/SceneLoading.tsx";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Type } from "../../components/kinds/index.ts";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
-import { Section } from "../../components/Panel.tsx";
-import { lineAbove } from "../../components/Row.tsx";
+import { useMovedFocus } from "../../components/movedFocus.ts";
+import { Note, Section } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
-import { useAnswersAbout } from "../../components/useAnswers.ts";
-import { ASKS } from "../../lib/doubleTap.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomView } from "../../state/view.ts";
 import { recordPage } from "../search/route.ts";
-import { browserStorage, cleanFolderName, groupScenes, moveFolder, moveScene, readCollapsed, renameMergesInto, sendFolderRename, writeCollapsed, type SceneGroup } from "./folders.ts";
+import { browserStorage, cleanFolderName, FOLDER_NAME_RULE, groupScenes, moveFolder, moveScene, readCollapsed, renameMergesInto, sendFolderRename, writeCollapsed, type SceneGroup } from "./folders.ts";
 import { SceneMenuButton } from "./SceneMenu.tsx";
 import { sceneRowDetail } from "./sceneSummary.ts";
 import { thumbSources } from "./thumbnail.ts";
@@ -32,9 +30,9 @@ import { useMovePlayers } from "./useMovePlayers.ts";
  * Scenes in no folder come first, then each folder under a header that
  * folds with a tap and stays folded on this device (folders.ts). Reorder
  * moves a scene within its folder, and a folder past the folder next to it.
- * Each row shows the scene's thumbnail (thumbs.ts), the name and the detail
- * on one line each, and under them "Move players" or the "Players here"
- * tag, so a long name never wraps to four lines beside the buttons.
+ * Each row shows the scene's thumbnail (thumbs.ts), the name and the
+ * detail, and under it "Move players" or the "Players here" tag on a line
+ * that is as tall for either, so a move changes no row's height.
  *
  * A scene that is loading says so on its row as well as over the map,
  * because on a phone this list is a sheet that covers the map's middle.
@@ -65,6 +63,10 @@ export function SceneList(props: {
   }, [allScenes]);
   const [arranging, setArranging] = useState(false);
   const [confirmMove, setConfirmMove] = useState<string | null>(null);
+  const question = useRef<HTMLDivElement>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  /** The folder whose Rename takes the focus back as its form goes. After a rename it is another folder's, by its new name. */
+  const renamed = useRef<string | null>(null);
   const [collapsed, setCollapsed] = useState(() => readCollapsed(browserStorage(), roomId));
   const groups = useMemo(() => groupScenes(scenes), [scenes]);
   const folderGroups = groups.filter((g) => g.folder !== null);
@@ -77,17 +79,20 @@ export function SceneList(props: {
   const moving = movingTo !== null && allScenes ? mainFloorId({ scenes: allScenes }, movingTo) : movingTo;
   const warningFor = mover.question;
 
-  const answers = useAnswersAbout();
-
-  // The first press on a scene that warns shows the warning, and Move anyway presses again, confirmed.
-  const movePlayers = (row: Scene) => {
+  // A press on a scene that warns shows the warning, and only Move anyway goes past it: another press here may be the second tap of a double tap.
+  const movePlayers = (row: Scene, confirmed = false) => {
+    if (confirmMove === row.id && !confirmed) return question.current?.focus();
     const scene = props.moveTarget?.(row) ?? row;
-    const step = mover.move(scene, { confirmed: confirmMove === row.id });
+    const step = mover.move(scene, { confirmed });
     setConfirmMove(step.t === "ask" ? row.id : null);
   };
 
+  const places = groups.flatMap((g) => [`folder:${g.folder}`, ...g.scenes.map((s) => s.id)]);
+  const moveFocus = useMovedFocus(places);
   const reorder = (order: string[] | null) => {
-    if (order) actions.dispatch({ t: "scene.reorder", order });
+    if (!order) return;
+    moveFocus();
+    actions.dispatch({ t: "scene.reorder", order });
   };
 
   const saveCollapsed = (next: Set<string>) => {
@@ -108,6 +113,7 @@ export function SceneList(props: {
 
   const renameFolder = (from: string, to: string) => {
     sendFolderRename(actions, scenes, from, to);
+    renamed.current = to;
     if (collapsed.has(from)) {
       const next = new Set(collapsed);
       next.delete(from);
@@ -115,166 +121,161 @@ export function SceneList(props: {
     }
   };
 
+  // A question or a form that comes or goes, and Reorder, put something else under the finger that tapped.
+  const swap = useSwapGuard(`${arranging}|${confirmMove}|${renaming}`);
+  // A scene or a folder that an arrow has moved leaves another one's arrow there.
+  const moved = usePressGuard(places);
+
   const row = (group: SceneGroup, scene: Scene, i: number) => {
     const viewing = scene.id === viewingId;
-    const players = scene.id === playerSceneId;
-    const loading = scene.id === loadingId;
     const name = scene.name || "Untitled";
     return (
-      <li key={scene.id} data-search-page={recordPage("scene", scene.id)} style={{ padding: `${theme.space(1)}px 0`, ...lineAbove(i === 0) }}>
-        <div
-          style={{
-            display: "grid",
-            gap: theme.space(1),
-            padding: theme.space(1),
-            borderRadius: theme.radius.md,
-            // The scene you are on is the chosen one, its whole row in the accent's tint.
-            border: `${theme.line.border}px solid ${viewing ? theme.color.accent : "transparent"}`,
-            background: viewing ? theme.color.accentTint : "transparent",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
-            <button
-              type="button"
-              onClick={() => actions.switchScene(scene.id)}
-              aria-current={viewing ? "true" : undefined}
-              aria-busy={loading || undefined}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                minHeight: 56,
-                display: "flex",
-                alignItems: "center",
-                gap: theme.space(3),
-                padding: theme.space(1),
-                borderRadius: theme.radius.md,
-                border: "none",
-                background: "transparent",
-                color: theme.color.text,
-                fontFamily: theme.font.body,
-                textAlign: "left",
-                cursor: "pointer",
-              }}
-            >
-              <SceneThumb scene={scene} />
-              <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-                <span style={{ ...oneLine, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{name}</span>
-                <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>
-                  <span style={oneLine}>
-                    {sceneRowDetail(scene, floorCounts.get(scene.id))}
-                    {loading ? " · " : viewing ? " · you are here" : ""}
-                  </span>
-                  {/* The row's button is the name a screen reader reads, so the wait is words in it, not a status of its own. */}
-                  {loading ? <Loading small live={false} delay={0} text="loading…" style={{ flex: "none", whiteSpace: "nowrap", lineHeight: theme.leading.tight }} /> : null}
-                </span>
-              </span>
-            </button>
-            {arranging ? (
-              <>
-                <ArrowButton label={`Move ${scene.name} up`} icon="arrowUp" disabled={i === 0} onClick={() => reorder(moveScene(groups, scene.id, -1))} />
-                <ArrowButton label={`Move ${scene.name} down`} icon="arrowDown" disabled={i === group.scenes.length - 1} onClick={() => reorder(moveScene(groups, scene.id, 1))} />
-              </>
-            ) : (
-              <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} />
-            )}
-          </div>
+      <li key={scene.id} data-search-page={recordPage("scene", scene.id)}>
+        <Together dense>
+          <GoRow
+            index
+            here={viewing}
+            busy={scene.id === loadingId}
+            busyWords="Loading"
+            leading={<SceneThumb scene={scene} />}
+            detail={`${sceneRowDetail(scene, floorCounts.get(scene.id))}${viewing ? " · you are here" : ""}`}
+            beside={arranging ? arrows(name, i > 0 ? () => reorder(moveScene(groups, scene.id, -1)) : null, i < group.scenes.length - 1 ? () => reorder(moveScene(groups, scene.id, 1)) : null) : <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} />}
+            onClick={() => actions.switchScene(scene.id)}
+          >
+            {name}
+          </GoRow>
           {arranging ? null : (
-            // Lined up under the name, past the thumbnail. A button's line is a touch target tall, and words take their own height, as the tag does.
-            <div style={{ display: "flex", alignItems: "center", minHeight: players || moving === scene.id ? undefined : theme.touch, paddingLeft: THUMB_WIDTH + theme.space(4) }}>
+            <div style={{ display: "flex", alignItems: "center", minHeight: theme.touch }}>
               {moving === scene.id ? (
                 <Loading small delay={0} text={MOVING_PLAYERS} />
-              ) : players ? (
+              ) : scene.id === playerSceneId ? (
                 <Tag tone="turn">Players here</Tag>
               ) : (
-                <Button
-                  size="sm"
-                  title={`Move players to ${scene.name}`}
-                  aria-label={`Move players to ${scene.name}`}
-                  onClick={(e) => {
-                    // Once it has asked, it answers too, as Move anyway does.
-                    if (answers(scene.id, confirmMove === scene.id, e.timeStamp)) movePlayers(scene);
-                  }}
-                >
+                <Act aria-label={`Move players to ${name}`} onClick={() => movePlayers(scene)}>
                   Move players
-                </Button>
+                </Act>
               )}
             </div>
           )}
           {confirmMove === scene.id ? (
-            // Move players answers it too, so it is marked for the second half of a double tap on that.
-            <div role="alert" {...ASKS} style={{ display: "flex", alignItems: "center", gap: theme.space(2), padding: `0 ${theme.space(1)}px`, flexWrap: "wrap" }}>
-              <span style={{ flex: "1 1 100%", minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.warning }}>{warningFor(props.moveTarget?.(scene) ?? scene)}</span>
-              <Button size="sm" onClick={() => setConfirmMove(null)}>
-                Cancel
-              </Button>
-              <Button size="sm" variant="primary" onClick={() => movePlayers(scene)}>
-                Move anyway
-              </Button>
+            <div ref={question} tabIndex={-1} style={{ outline: "none" }}>
+              <Together>
+                <div role="alert">
+                  <Note>{warningFor(props.moveTarget?.(scene) ?? scene)}</Note>
+                </div>
+                <ActionRow leave={<Leave onClick={() => setConfirmMove(null)}>Cancel</Leave>} main={<Main onClick={() => movePlayers(scene, true)}>Move anyway</Main>} />
+              </Together>
             </div>
           ) : null}
-        </div>
+        </Together>
       </li>
     );
   };
 
   // The sheet's header already says "Scenes", so the list's own label says which ones (F25).
   return (
-    <Section
-      label="All scenes"
-      divider={false}
-      action={
-        scenes.length > 1 ? (
-          <Button size="sm" pressed={arranging} onClick={() => setArranging(!arranging)}>
-            {arranging ? "Done" : "Reorder"}
-          </Button>
-        ) : null
-      }
-      style={{ gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0 }}
-    >
-      {groups.map((group) => {
-        const list = <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{group.scenes.map((scene, i) => row(group, scene, i))}</ul>;
-        const folder = group.folder;
-        if (folder === null) return <div key="loose">{list}</div>;
-        const shut = collapsed.has(folder) && folder !== props.shownFolder;
-        const f = folderGroups.indexOf(group);
-        const marks = [
-          group.scenes.some((s) => s.id === playerSceneId) ? "players here" : null,
-          shut && group.scenes.some((s) => s.id === viewingId) ? "you are here" : null,
-        ].filter((m): m is string => m !== null);
-        return (
-          <div key={`folder:${folder}`}>
-            <FolderHeader
-              folder={folder}
-              folders={folders}
-              count={group.scenes.length}
-              collapsed={shut}
-              marks={marks}
-              onToggle={() => toggleFolder(folder)}
-              onRename={(to) => renameFolder(folder, to)}
-              arrange={
-                arranging
-                  ? {
-                      up: f > 0 ? () => reorder(moveFolder(groups, folder, -1)) : null,
-                      down: f < folderGroups.length - 1 ? () => reorder(moveFolder(groups, folder, 1)) : null,
-                    }
-                  : null
-              }
-            />
-            {shut ? null : list}
-          </div>
-        );
-      })}
-      {props.end}
-    </Section>
+    <div {...swap}>
+      <Section
+        label="All scenes"
+        divider={false}
+        action={
+          scenes.length > 1 ? (
+            <Act
+              faces={REORDER_FACES}
+              onClick={() => {
+                setConfirmMove(null);
+                setRenaming(null);
+                setArranging(!arranging);
+              }}
+            >
+              {arranging ? "Done" : "Reorder"}
+            </Act>
+          ) : null
+        }
+        style={{ gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0 }}
+      >
+        <div {...moved} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>
+          {groups.map((group) => {
+            const list = <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>{group.scenes.map((scene, i) => row(group, scene, i))}</ul>;
+            const folder = group.folder;
+            if (folder === null) return <div key="loose">{list}</div>;
+            const shut = collapsed.has(folder) && folder !== props.shownFolder;
+            const f = folderGroups.indexOf(group);
+            const count = group.scenes.length;
+            const holds = [`${count} ${count === 1 ? "scene" : "scenes"}`, ...(group.scenes.some((s) => s.id === playerSceneId) ? ["players here"] : []), ...(group.scenes.some((s) => s.id === viewingId) ? ["you are here"] : [])].join(" · ");
+            const header = { open: !shut, value: holds, level: 3 as const };
+            if (arranging) {
+              return (
+                <div key={`folder:${folder}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <OpenLine {...header} onClick={() => toggleFolder(folder)}>
+                        {folder}
+                      </OpenLine>
+                    </div>
+                    {arrows(`the folder ${folder}`, f > 0 ? () => reorder(moveFolder(groups, folder, -1)) : null, f < folderGroups.length - 1 ? () => reorder(moveFolder(groups, folder, 1)) : null)}
+                  </div>
+                  {shut ? null : list}
+                </div>
+              );
+            }
+            return (
+              <Fold key={`folder:${folder}`} {...header} title={folder} onToggle={() => toggleFolder(folder)}>
+                {list}
+                {renaming === folder ? (
+                  <FolderRename
+                    folder={folder}
+                    folders={folders}
+                    onLeave={() => {
+                      renamed.current = folder;
+                      setRenaming(null);
+                    }}
+                    onRename={(to) => {
+                      renameFolder(folder, to);
+                      setRenaming(null);
+                    }}
+                  />
+                ) : (
+                  <Line>
+                    <Act
+                      quiet
+                      icon="edit"
+                      aria-label={`Rename folder ${folder}`}
+                      ref={(el) => {
+                        if (!el || renamed.current !== folder) return;
+                        renamed.current = null;
+                        el.focus({ preventScroll: true });
+                      }}
+                      onClick={() => setRenaming(folder)}
+                    >
+                      Rename folder
+                    </Act>
+                  </Line>
+                )}
+              </Fold>
+            );
+          })}
+          {props.end}
+        </div>
+      </Section>
+    </div>
   );
 }
 
-/** An arrow that moves a scene or a folder while arranging. The arrow says nothing to a screen reader, so the label is its name. */
-function ArrowButton(props: { label: string; icon: "arrowUp" | "arrowDown"; disabled: boolean; onClick(): void }) {
-  return <Button size="sm" icon={props.icon} iconOnly="always" aria-label={props.label} disabled={props.disabled} onClick={props.onClick} />;
-}
+/** Reorder turns into Done where it stands, so it is as wide for both. */
+const REORDER_FACES = [{ words: "Reorder" }, { words: "Done" }];
 
-const oneLine = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+/** The two arrows that move a scene or a folder while arranging, null for the way it cannot go. That arrow keeps the focus, as the last press of a run of them leaves it there. */
+function arrows(what: string, up: (() => void) | null, down: (() => void) | null) {
+  return [
+    <Act key="up" alone="boxed" icon="arrowUp" why={up ? undefined : "It is the first already."} onClick={() => up?.()}>
+      {`Move ${what} up`}
+    </Act>,
+    <Act key="down" alone="boxed" icon="arrowDown" why={down ? undefined : "It is the last already."} onClick={() => down?.()}>
+      {`Move ${what} down`}
+    </Act>,
+  ] as const;
+}
 
 /**
  * A scene's picture, 64 by 48 px: its own thumbnail, or until it has one the
@@ -316,142 +317,44 @@ function SceneThumb(props: { scene: Scene }) {
   );
 }
 
-/** The thumbnail's width, which the line under the name is indented by. */
+/** The thumbnail's width. */
 const THUMB_WIDTH = 64;
 
 /**
- * A folder's 44 px header: a tap folds it. Rename renames the folder on
- * every scene in it as one undo step, and says first when the new name is
- * another folder's, which merges the two. While arranging, it moves the
- * folder.
+ * The new name of a folder, at the end of its scenes where Rename folder
+ * stood. It renames the folder on every scene in it as one undo step, and
+ * says first when the new name is another folder's, which merges the two.
  */
-function FolderHeader(props: {
-  folder: string;
-  /** Every folder's name, to tell when a rename merges this one into another. */
-  folders: readonly string[];
-  count: number;
-  collapsed: boolean;
-  marks: string[];
-  onToggle(): void;
-  onRename(to: string): void;
-  arrange: { up: (() => void) | null; down: (() => void) | null } | null;
-}) {
-  const { folder, collapsed, count, arrange } = props;
-  const [draft, setDraft] = useState<string | null>(null);
+function FolderRename(props: { folder: string; folders: readonly string[]; onLeave(): void; onRename(to: string): void }) {
+  const { folder } = props;
+  const [draft, setDraft] = useState(folder);
   const [invalid, setInvalid] = useState(false);
   // A rename only Save sends keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(draft !== null && draft !== folder);
-
-  if (draft !== null) {
-    const merge = renameMergesInto(props.folders, folder, draft);
-    const save = () => {
-      const name = cleanFolderName(draft);
-      if (name === null) {
-        setInvalid(true);
-        return;
-      }
-      props.onRename(name);
-      setDraft(null);
-    };
-    return (
-      <HeaderRow>
-        <div style={{ flex: "1 1 160px", minWidth: 0, display: "flex" }}>
-          <Input
-            aria-label={`New name for the folder ${folder}`}
-            autoFocus
-            value={draft}
-            maxLength={LIMITS.folderNameChars}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setInvalid(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") save();
-            }}
-            style={{ flex: 1, width: "100%" }}
-          />
-        </div>
-        <Button size="sm" onClick={() => setDraft(null)}>
-          Cancel
-        </Button>
-        <Button size="sm" variant="primary" onClick={save}>
-          Save
-        </Button>
-        {invalid ? (
-          <span role="alert" style={{ flexBasis: "100%", fontSize: theme.font.small, color: theme.color.warning }}>
-            A folder name is 1 to {LIMITS.folderNameChars} characters on one line.
-          </span>
-        ) : merge !== null ? (
-          <span role="status" style={{ flexBasis: "100%", minWidth: 0, fontSize: theme.font.small, color: theme.color.warning, overflowWrap: "anywhere" }}>
-            {merge} already exists. Its scenes and these will share one folder.
-          </span>
-        ) : null}
-      </HeaderRow>
-    );
-  }
-
+  useUnsavedInput(draft !== folder);
+  const merge = renameMergesInto(props.folders, folder, draft);
+  const save = () => {
+    const name = cleanFolderName(draft);
+    if (name === null) setInvalid(true);
+    else props.onRename(name);
+  };
   return (
-    <HeaderRow>
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        onClick={props.onToggle}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          minHeight: theme.touch,
-          display: "flex",
-          alignItems: "center",
-          gap: theme.space(2),
-          padding: `0 ${theme.space(1)}px`,
-          border: "none",
-          borderRadius: theme.radius.md,
-          background: "transparent",
-          color: theme.color.text,
-          fontFamily: theme.font.body,
-          textAlign: "left",
-          cursor: "pointer",
+    <Together>
+      <Type
+        label="Folder name"
+        autoFocus
+        value={draft}
+        maxLength={LIMITS.folderNameChars}
+        error={invalid ? FOLDER_NAME_RULE : null}
+        hint={merge !== null ? <span style={{ color: theme.color.warning }}>{merge} already exists. Its scenes and these will share one folder.</span> : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setInvalid(false);
         }}
-      >
-        <span style={{ flex: "none", color: theme.color.textMuted }}>
-          <Icon name={collapsed ? "chevronRight" : "chevronDown"} />
-        </span>
-        <span style={{ minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-          <span style={{ ...oneLine, fontSize: theme.font.input, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight }}>{folder}</span>
-          <span style={{ fontSize: theme.font.small, lineHeight: theme.leading.tight, color: theme.color.textMuted }}>
-            {count} {count === 1 ? "scene" : "scenes"}
-            {props.marks.map((m) => ` · ${m}`).join("")}
-          </span>
-        </span>
-      </button>
-      {arrange ? (
-        <>
-          <ArrowButton label={`Move the folder ${folder} up`} icon="arrowUp" disabled={!arrange.up} onClick={() => arrange.up?.()} />
-          <ArrowButton label={`Move the folder ${folder} down`} icon="arrowDown" disabled={!arrange.down} onClick={() => arrange.down?.()} />
-        </>
-      ) : (
-        <Button size="sm" aria-label={`Rename the folder ${folder}`} title={`Rename the folder ${folder}`} onClick={() => setDraft(folder)}>
-          Rename
-        </Button>
-      )}
-    </HeaderRow>
-  );
-}
-
-function HeaderRow(props: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: theme.space(2),
-        marginTop: theme.space(2),
-        padding: `${theme.space(1)}px 0`,
-        borderBottom: `${theme.line.border}px solid ${theme.color.border}`,
-      }}
-    >
-      {props.children}
-    </div>
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+        }}
+      />
+      <ActionRow leave={<Leave onClick={props.onLeave}>Cancel</Leave>} main={<Main onClick={save}>Save</Main>} />
+    </Together>
   );
 }

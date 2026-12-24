@@ -1,3 +1,4 @@
+import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { mapSchemas, type ClientOp } from "#shared/protocol.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -80,6 +81,9 @@ export function moveFolder(groups: readonly SceneGroup[], folder: string, delta:
   next[i] = other;
   return flatten(next);
 }
+
+/** What a refused name is told, under its field. */
+export const FOLDER_NAME_RULE = `A folder name is 1 to ${LIMITS.folderNameChars} characters on one line.`;
 
 /** A name typed for a folder, or null when the protocol would refuse it (empty, too long, or with control characters). */
 export function cleanFolderName(text: string): string | null {

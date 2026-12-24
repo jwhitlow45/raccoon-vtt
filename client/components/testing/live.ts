@@ -61,8 +61,10 @@ export class LiveNode {
     this.#marks.set(name, value);
   }
   removeAttribute(name: string): void {
+    if (name === "style") for (const key of Object.keys(this.style)) delete this.style[key];
     this.#marks.delete(name);
   }
+  readonly clientWidth = 0;
   readonly style: Record<string, string> = {};
   get children(): LiveNode[] {
     return this.#held.children;
@@ -110,6 +112,9 @@ export class LiveNode {
   querySelector(): null {
     return null;
   }
+  querySelectorAll(): LiveNode[] {
+    return [];
+  }
   /** Every node under this one, itself first, in page order. */
   all(): LiveNode[] {
     return [this, ...this.children.flatMap((c) => c.all())];
@@ -137,6 +142,8 @@ export class LivePage {
 
 // Whatever listens to the window hears nothing here: a test's keys and presses go to the page's own nodes.
 if (!("getComputedStyle" in globalThis)) Object.defineProperty(globalThis, "getComputedStyle", { value: () => ({ width: "0px", height: "0px" }), configurable: true, writable: true });
+// Nothing here is laid out, so no width ever changes.
+if (!("ResizeObserver" in globalThis)) Object.defineProperty(globalThis, "ResizeObserver", { value: class { observe() {} unobserve() {} disconnect() {} }, configurable: true, writable: true });
 if (!("window" in globalThis)) Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true, writable: true });
 
 type Reconciler = {

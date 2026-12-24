@@ -4825,25 +4825,6 @@ export function helperTest(): void {
       g.Konva = was;
     }
   });
-  test("pf-1. the scenes list's rule leaves out only the players' shorter row beside Move players rows of one height, and keeps unequal Move players rows or a taller Players here row as findings", () => {
-    const row = (name: string, height: number) => `li "${name}" ${height} px`;
-    const line = (screen: string, ...rows: string[]) => `pg-390x844 ${screen}: kind-height 25.4 px, ul "Battle mat Grid, 20 × 14, fog off Players here C": ${rows.join(" | ")}`;
-    const players = (height: number) => row("Battle mat Grid, 20 × 14, fog off Players here", height);
-    const move = (name: string, height: number) => row(`${name} Map, 10 × 8, fog on Move players`, height);
-    // As the sweep logs it at 100%, dark and light, and with the Move players rows within the limit of each other.
-    assert.ok(SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), move("Hex crypt", 123))));
-    assert.ok(SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list-light", players(97.6), move("Crypt", 123), move("Hex crypt", 123.9))));
-    // Move players rows of two heights are a real finding, beside the players' row or not.
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), move("Hex crypt", 126))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", move("Crypt", 123), move("Hex crypt", 126))));
-    // A players' row as tall as the others, or taller, is not a tag at the words' height.
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(150), move("Crypt", 123), move("Hex crypt", 123))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(123), move("Crypt", 123), move("Hex crypt", 123))));
-    // Two players' rows, a row of another kind, or another screen stay findings.
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), players(97.6), move("Crypt", 123))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), row("Hex crypt Map, 10 × 8 hexes, fog on", 123))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes", players(97.6), move("Crypt", 123))));
-  });
   test("fe20-align-0. the rule for a room's row in Your rooms leaves out only its taller button beside a Forget of one touch target in the row's middle", () => {
     const line = (screen: string, ...parts: string[]) => `fe20-390x844 ${screen}: row-height 12 px, li "The tomb K7QH-2MXA · DM": ${parts.join(" | ")}`;
     const room = (height: number) => `button "The tomb K7QH-2MXA · DM" ${height} px`;
@@ -8542,30 +8523,6 @@ async function displayChipScreen(sweep: Sweep, scale: number): Promise<void> {
   }
 }
 
-/**
- * The scenes list's one finding by design (pg-c): the players' row holds
- * its Players here tag at the words' own height, where each other row holds
- * a Move players button a touch target tall (docs/design/design-v1-polish-pass.md
- * 3.10). Rows of one kind are held to one height, so that row reads as out
- * of line, 25.4 px at 100%. Only that shape is left out: the Move players
- * rows within the limit of each other, and the players' one row shorter
- * than them. Anything else in the list is still a finding.
- */
-const SCENE_ROWS_BY_DESIGN = {
-  test(line: string): boolean {
-    const found = /^\S+ pg-scenes-list(-light)?: kind-height [\d.]+ px, ul "[^"]*": (.*)$/.exec(line);
-    if (!found) return false;
-    const rows = (found[2] ?? "").split(" | ").map((row) => /^li "([^"]*)" ([\d.]+) px$/.exec(row));
-    if (rows.some((row) => row === null)) return false;
-    const named = rows.map((row) => ({ name: row![1]!, height: Number(row![2]) }));
-    const players = named.filter((row) => row.name.endsWith("Players here"));
-    const moves = named.filter((row) => row.name.endsWith("Move players"));
-    if (players.length !== 1 || moves.length === 0 || moves.length !== named.length - 1) return false;
-    const heights = moves.map((row) => row.height);
-    return Math.max(...heights) - Math.min(...heights) <= LIMIT_PX && players[0]!.height < Math.min(...heights);
-  },
-};
-
 /** The fold stores of the five surfaces that fold (client/lib/folds.ts), cleared so each size starts as a device that never tapped one. */
 const FOLD_KEYS = ["rvtt.soundFolds", "rvtt.dmPanelFolds", "rvtt.thisDeviceFolds", "rvtt.sceneSettingsFolds", "rvtt.featureFolds"];
 
@@ -8858,15 +8815,7 @@ export function panelGroupTests(): void {
           const list = panel.getByRole("heading", { name: "All scenes", exact: true }).locator("xpath=ancestor::section[1]");
           if ((await list.locator('li [aria-current="true"]').count()) !== 1 || (await list.locator("li").count()) < 3) sweep.lines.push(`${sweep.at} pg-scenes-list: the list has no chosen row among three or more`);
           await list.scrollIntoViewIfNeeded();
-          const listFrom = sweep.lines.length;
           await groups(sweep, page, "pg-scenes-list", list, list, false);
-          // The players' row holds its Players here tag at the words' own height, where the others hold a Move players button a touch target tall, by design (docs/design/design-v1-polish-pass.md 3.10). That row height alone is left out.
-          const found = sweep.lines.splice(listFrom, sweep.lines.length - listFrom);
-          const byDesign = found.filter((line) => SCENE_ROWS_BY_DESIGN.test(line));
-          sweep.lines.push(...found.filter((line) => !SCENE_ROWS_BY_DESIGN.test(line)));
-          // A rule that leaves a finding out must show it was there, or it would pass a list that never drew the players' row.
-          for (const screen of ["pg-scenes-list:", "pg-scenes-list-light:"]) if (!byDesign.some((line) => line.includes(` ${screen} `))) sweep.lines.push(`${sweep.at} ${screen} the players' row height by design was not found, so nothing shows the rule still has a finding to leave out`);
-          console.log(`${sweep.at} pg-scenes-list, left out by design: ${byDesign.join(" || ")}`);
           await shots.take(page, `alignment-${sweep.at}-pg-scenes-list`);
         } finally {
           await forgetFolds(page);
@@ -9104,7 +9053,7 @@ async function hexCryptScene(crypt: string): Promise<string> {
 
 /**
  * Shows the DM a scene from its row in the Scenes panel, and waits for its
- * settings and its load to end. The row says "loading…" only once the load
+ * settings and its load to end. The row says it loads (aria-busy) only once the load
  * has run past a short delay (features/scenes/SceneList.tsx), so a row at
  * rest early can still turn under a measure. The load ends when the map
  * is drawn and the board reports it a frame later: the map on the board,

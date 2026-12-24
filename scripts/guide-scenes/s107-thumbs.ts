@@ -7,9 +7,9 @@ export default async (c: any) => {
     await dm.waitForTimeout(1800);
     await dm.getByRole("button", { name: `More for ${name}` }).click();
     await dm.waitForTimeout(400);
-    const dlg = dm.getByRole("dialog").last();
+    const dlg = dm.getByRole("menu").last();
     out.push((await dlg.innerText()).slice(0, 300));
-    await dlg.getByRole("button", { name: /^Update thumbnail/ }).click();
+    await dlg.getByRole("menuitem", { name: /^Update thumbnail/ }).click();
     await dm.waitForTimeout(2500);
     out.push((await dlg.innerText().catch(() => "closed")).slice(0, 200));
     await dm.keyboard.press("Escape");

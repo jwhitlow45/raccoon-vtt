@@ -393,25 +393,19 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await waitFor("focus back on the file picker", async () => (await focused(dm)).name === "Choose files", 2_000);
   });
 
-  test("6. a scene menu's steps keep focus in the dialog, on the step it shows", async () => {
+  test("6. what a scene's menu opens takes the focus, and gives it back to the scene's three dots", async () => {
     const more = dm.getByRole("tabpanel").getByRole("button", { name: /^More for / });
     await more.focus();
     await dm.keyboard.press("Enter");
-    const menu = dm.locator("dialog[open]");
-    await menu.getByRole("button", { name: /^Duplicate/ }).focus();
+    await dm.getByRole("menuitem", { name: /^Duplicate/ }).focus();
     await dm.keyboard.press("Enter");
+    const dialog = dm.locator("dialog[open]");
     await waitFor("the Duplicate step focused", async () => {
       const f = await focused(dm);
       return f.tag === "dialog" && f.name.startsWith("Duplicate ");
     });
-    await menu.getByRole("button", { name: "Back to the menu" }).focus();
-    await dm.keyboard.press("Enter");
-    await waitFor("the menu focused again", async () => {
-      const f = await focused(dm);
-      return f.tag === "dialog" && !f.name.startsWith("Duplicate ");
-    });
     await dm.keyboard.press("Escape");
-    await menu.waitFor({ state: "detached" });
+    await dialog.waitFor({ state: "detached" });
     assert.match((await focused(dm)).name, /^More for /, "Escape gives focus back to the scene's more button");
   });
 

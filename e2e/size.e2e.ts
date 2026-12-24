@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
-import { barControl, ConsoleWatch, dragWorld, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt } from "./harness.ts";
+import { barControl, ConsoleWatch, dragWorld, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openSceneMenu } from "./harness.ts";
 import { chooseStarterWork, starterWork } from "./starterPick.ts";
 import { A5, LETTER, LETTER_WIDE, pdfOf } from "./pdfFixture.ts";
 
@@ -535,16 +535,13 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await checkDialog(uvtt, `${label}, Import a Universal VTT map`, { name: "Create scene", in: "footer" });
         await closeDialog(uvtt);
 
-        // The scene sheet, from the scene's more button, through two of its steps.
-        await page.getByRole("button", { name: `More for ${run.sceneName}` }).click();
-        const sceneMenu = page.getByRole("dialog", { name: run.sceneName, exact: true });
-        await checkDialog(sceneMenu, `${label}, the scene's menu`, null);
-        await sceneMenu.getByRole("button", { name: /^Duplicate/ }).click();
+        // The two dialogs of a scene's menu.
+        await (await openSceneMenu(page, run.sceneName)).getByRole("menuitem", { name: /^Duplicate/ }).click();
         const duplicate = page.getByRole("dialog", { name: `Duplicate ${run.sceneName}` });
         await checkDialog(duplicate, `${label}, Duplicate a scene`, { name: "Duplicate", in: "footer" });
         await shoot("scene-duplicate");
-        await duplicate.getByRole("button", { name: "Back to the menu" }).click();
-        await sceneMenu.getByRole("button", { name: /^Move to folder/ }).click();
+        await duplicate.getByRole("button", { name: "Cancel", exact: true }).click();
+        await (await openSceneMenu(page, run.sceneName)).getByRole("menuitem", { name: /^Move to folder/ }).click();
         const folder = page.getByRole("dialog", { name: `Move ${run.sceneName} to a folder` });
         await checkDialog(folder, `${label}, Move a scene to a folder`, null);
         await closeDialog(folder);

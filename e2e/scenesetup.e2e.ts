@@ -1203,7 +1203,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     }
     await shots.take(dm, "fu35b-1-scene-rows-sizes");
 
-    // The row's waits are Loading's small line: "loading…" on a scene's row while its contents come, and "Moving players…"
+    // The row's waits are Loading's small line: a spinner on a scene's row while its contents come, and "Moving players…"
     // under it until the server confirms the move. Each is held by keeping the server's frames back from the page, and
     // measured at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%, on two sessions as ss-a takes turns on them. The
     // pages ask for reduced motion, so the spinner holds still: a turning spinner's box grows with its angle, not the layout.
@@ -1272,13 +1272,13 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
           held.frames = [];
           await rowOf(await scenesPanel(page), made[1]!.name).click();
           const loadingRow = rowOf(await scenesPanel(page), made[1]!.name);
-          await waitFor(`${screen}: the row says it is loading`, async () => ((await loadingRow.textContent())?.includes("· loading…") ? true : null));
+          await waitFor(`${screen}: the row says it is loading`, async () => ((await loadingRow.getAttribute("aria-busy")) === "true" || null));
           const found = alignmentLines(await measureAlignment(loadingRow.locator("xpath=ancestor::li[1]")), `${screen} scene-row-loading`);
           if (found.length > 0 || screens === 1) await shots.take(page, `fu35b-1-${screen}-row-loading`);
           lines.push(...found);
           await compareRows("loading");
           release();
-          await waitFor(`${screen}: ${made[1]!.name} loaded`, async () => ((await loadingRow.textContent())?.includes("loading…") ? null : true));
+          await waitFor(`${screen}: ${made[1]!.name} loaded`, async () => ((await loadingRow.getAttribute("aria-busy")) === null || null));
           // Players moved, waiting for the server.
           const target = made.find((m) => m.id !== dmSocket.state?.meta.playerSceneId)!;
           const panel = await scenesPanel(page);

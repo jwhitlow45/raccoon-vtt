@@ -13,8 +13,8 @@ import { SCENE_GROUP_ICONS, SCENE_GROUP_LABELS, SCENE_GROUPS } from "./settingsF
  * The scene settings page as it draws its groups
  * (docs/design/design-v1-scenes-reorg.md 3, 12): their order and names, the
  * order inside Light and weather, Scene sound only while the server offers
- * sound files, Fog and vision's "No walls" tag while folded, and no Delete
- * section. The folds' store is lib/folds.test.ts's.
+ * sound files, Fog and vision's "No walls" tag while folded, and Delete as
+ * the page's last section. The folds' store is lib/folds.test.ts's.
  */
 
 const { createElement } = await import("react");
@@ -32,7 +32,7 @@ const PHONE: Folds = { floors: false, light: true, sound: false, players: false,
 const ALL_OPEN: Folds = { floors: true, light: true, sound: true, players: true, map: true, walls: true, scene: true };
 
 /** The page with the Room's folds set as `folds`, as taps would leave them, whatever this process's storage holds. */
-function page(folds: Folds, over: Partial<Scene> = {}, view?: (s: RoomState) => void): string {
+function page(folds: Folds, over: Partial<Scene> = {}, view?: (s: RoomState) => void, alone = false): string {
   const s1 = scene("s1", { name: "Crypt", ...over });
   const state: RoomState = room({ members: { dm1: member("dm1", "dm") } });
   state.scenes.s1 = s1;
@@ -50,7 +50,7 @@ function page(folds: Folds, over: Partial<Scene> = {}, view?: (s: RoomState) => 
         actions: { dispatch: () => 1, newId: () => "x" } as never,
         ui: { setTool: () => {} } as never,
         assets: { url: () => "" } as never,
-        children: createElement(SceneSettings, { scene: state.scenes.s1!, others: [], close: () => {} }),
+        children: createElement(SceneSettings, { scene: state.scenes.s1!, scenes: alone ? [state.scenes.s1!] : [state.scenes.s1!, scene("s2")], close: () => {} }),
       }),
     }),
   );
@@ -114,11 +114,20 @@ describe("the scene settings page's groups (docs/design/design-v1-scenes-reorg.m
     );
   });
 
-  test("with the server offering no sound files: the name, Light and weather open, the setup groups folded, then Export, and no Delete section", () => {
+  test("with the server offering no sound files: the name, Light and weather open, the setup groups folded, then Export, and Delete at the end", () => {
     const html = page(PHONE);
     assert.deepEqual(headings(html), ["This scene", "Floors folded", "Light and weather open", "Fog and vision folded", "Map and grid folded", "Walls and movement folded", "Size and view folded", "Export"]);
-    assert.doesNotMatch(html, />Delete scene</, "the row's ⋯ menu keeps Delete (SceneMenu.tsx)");
+    assert.ok(html.indexOf("Delete scene") > html.indexOf(">Export<"), "what takes the whole scene away comes last");
     assert.doesNotMatch(html, /What players see|Map image and grid|Export as image<\/h3>/);
+  });
+
+  test("on an upper floor Delete names the whole scene's loss, and in a room with one scene it says why it cannot go", () => {
+    const html = page(PHONE, { floor: { of: "s1", level: 0, name: "Ground floor" } }, (s) => {
+      s.scenes.up = scene("up", { floor: { of: "s1", level: 1, name: "Attic", height: 10 } });
+    });
+    assert.match(html, /Removes every floor with its tokens, drawings, build and fog too\./);
+    assert.match(page(PHONE), /Removes its tokens, drawings, build and fog too\./);
+    assert.match(page(PHONE, {}, undefined, true), /The last scene cannot be deleted\./);
   });
 
   test("with sound files offered, Scene sound comes after Light and weather, folded, and says what the scene plays", async () => {
@@ -167,7 +176,7 @@ describe("the scene settings page's groups (docs/design/design-v1-scenes-reorg.m
   });
 
   test("a folded group keeps its settings drawn but hidden, and an open one shows them", () => {
-    const bodies = (html: string) => [...html.matchAll(/<div (hidden="")? ?style="display:grid;grid-template-columns:minmax\(0, 1fr\);gap/g)].map((m) => (m[1] ? "hidden" : "shown"));
+    const bodies = (html: string) => [...html.slice(0, html.indexOf(">Export<")).matchAll(/<div (hidden="")? ?style="display:grid;grid-template-columns:minmax\(0, 1fr\);gap/g)].map((m) => (m[1] ? "hidden" : "shown"));
     assert.deepEqual(bodies(page(PHONE)), ["hidden", "shown", "hidden", "hidden", "hidden", "hidden"]);
     assert.deepEqual(bodies(page(ALL_OPEN)), ["shown", "shown", "shown", "shown", "shown", "shown"]);
   });

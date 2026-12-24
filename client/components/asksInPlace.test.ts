@@ -14,7 +14,6 @@ import type { Live, LiveNode } from "./testing/live.ts";
 const { createElement, useState } = await import("react");
 const { live, LiveNode: Node } = await import("./testing/live.ts");
 const { Button } = await import("./Button.tsx");
-const { SheetRow } = await import("../features/scenes/SceneSheet.tsx");
 const Scenes = await import("../features/scenes/controls.tsx");
 const Tools = await import("../features/measure/controls.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
@@ -44,14 +43,8 @@ function Own(props: { deed(): void }) {
   return createElement(Button, { variant: "danger", armed, onClick: () => (armed ? props.deed() : setArmed(true)) }, armed ? "Tap again" : "Stop");
 }
 
-function Row(props: { deed(): void }) {
-  const [armed, setArmed] = useState(false);
-  return createElement(SheetRow, { label: "Delete", danger: armed ? "armed" : "rest", onClick: () => (armed ? props.deed() : setArmed(true)) });
-}
-
 const ASKERS: Record<string, Asker> = {
   "a Button": (deed) => createElement(Own, { deed }),
-  "a scene sheet's row": (deed) => createElement(Row, { deed }),
   "the scenes' ConfirmButton": (deed) => createElement(Scenes.ConfirmButton, { label: "Fog all", confirm: "Tap again", onConfirm: deed }),
   "the tools' ConfirmButton": (deed) => createElement(Tools.ConfirmButton, { label: "Clear all", confirm: "Tap again", onConfirm: deed }),
   "the tokens' ConfirmButton": (deed) => createElement(Tokens.ConfirmButton, { confirm: "Tap again", onConfirm: deed, children: "Delete" }),
@@ -174,19 +167,22 @@ function inRoom(view: RoomState, child: ReactNode): { page: Live; sent: ClientOp
 describe("a question beside the button that asks it", () => {
   const scenes = { s1: scene("s1", { name: "Hall" }), crypt: scene("crypt", { name: "Crypt", order: 1, fogEnabled: false }), vault: scene("vault", { name: "Vault", order: 2, fogEnabled: false }) };
 
-  test("of a scene the players would see whole takes no answer from a double tap's second half, though another scene's stood there before", () => {
+  test("of a scene the players would see whole is answered by Move anyway alone: another press on its button, soon or late, still asks", (t) => {
+    // What the list reads the focus by.
+    const was = { HTMLElement: globalThis.HTMLElement, document: globalThis.document };
+    t.after(() => Object.assign(globalThis, was));
+    Object.assign(globalThis, { HTMLElement: Node, document: { activeElement: null, body: null } });
     const { page, sent, button } = inRoom(room({ members: { dm1: member("dm1", "dm") }, scenes }), createElement(SceneList, { scenes: Object.values(scenes), viewingId: "s1", playerSceneId: "s1" }));
     const press = (name: string, at: number) => page.click(button(name), at);
     press("Move players to Vault", performance.now());
     press("Move players to Crypt", performance.now());
     const asked = performance.now();
-    press("Move players to Crypt", asked + 200);
-    assert.deepEqual([sent, button("Move anyway") !== undefined], [[], true], "it still asks");
-    press("Move players to Crypt", asked + PRESS_AGAIN_MS + 100);
-    assert.deepEqual(sent.map((op) => ("sceneId" in op ? op.sceneId : op.t)), ["crypt"], "a later press moves them, on the same button too");
-    press("Move players to Vault", performance.now());
+    for (const after of [200, PRESS_AGAIN_MS + 100]) {
+      press("Move players to Crypt", asked + after);
+      assert.deepEqual([sent, button("Move anyway") !== undefined], [[], true], `still asks ${after} ms later`);
+    }
     press("Move anyway", performance.now());
-    assert.deepEqual(sent.length, 2, "Move anyway has come up only to answer, so it does at once");
+    assert.deepEqual(sent.map((op) => ("sceneId" in op ? op.sceneId : op.t)), ["crypt"], "Move anyway has come up only to answer, so it does at once");
     page.unmount();
   });
 
@@ -294,7 +290,6 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
       "client/panels/TokenPanel.tsx",
     ],
   },
-  { what: "a scene sheet's row", asks: /danger=\{[^}]*"armed"/, files: ["client/features/scenes/SceneMenu.tsx"] },
   { what: "useAnswers, in a control of its own", asks: /\buseAnswers\(/, files: ["client/components/Button.tsx", "client/components/SheetHeader.tsx", "client/components/useAnswers.ts", "client/features/display/DisplayRoom.tsx", "client/features/scenes/ArrivalNotice.tsx", "client/features/scenes/SceneSheet.tsx"] },
   { what: "useAnswersAbout, in a deed done from several places", asks: /\buseAnswersAbout\(/, files: ["client/components/Dialog.tsx", "client/components/useAnswers.ts", "client/features/scenes/SceneList.tsx", "client/features/search/SearchSheet.tsx", "client/pages/ChipMenus.tsx"] },
   { what: "the page's guard, where the question or its header is marked", asks: /\.\.\.\(?[^)}]*\bASKS\b/, files: ["client/components/Dialog.tsx", "client/components/SheetHeader.tsx", "client/features/scenes/SceneList.tsx", "client/features/search/SearchSheet.tsx", "client/pages/ChipMenus.tsx"] },

@@ -1,114 +1,133 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RoomState, Scene } from "#shared/model.ts";
+import { LIMITS } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
-import { Button } from "../../components/Button.tsx";
-import { Dialog } from "../../components/Dialog.tsx";
-import { ErrorText, Input } from "../../components/Field.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
-import { Spinner } from "../../components/Loading.tsx";
+import { ErrorText } from "../../components/Field.tsx";
+import { headerSections, type HeaderMenuItem } from "../../components/HeaderDots.tsx";
+import { ActionRow, GoRow, Leave, Main, Open, Part, Parts, TickBox, Together, Type } from "../../components/kinds/index.ts";
+import { Menu, type MenuPickResult } from "../../components/Menu.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { LEAVE_PLAYERS_ASK, LIMITS } from "#shared/limits.ts";
-import { UnsavedInput, useUnsavedInput } from "../../lib/sheetSwipe.ts";
+import { Popover, usePopover } from "../../components/Popover.tsx";
+import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
-import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
-import { cleanFolderName } from "./folders.ts";
+import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { viewportBound } from "../sound/music/parts.tsx";
 import { openMadeScene } from "./arrival.ts";
-import { deleteBlocked, leavesPlayers, sceneAfterDelete } from "./afterDelete.ts";
+import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
 import { SCENES_FULL } from "./floorSource.ts";
+import { cleanFolderName, FOLDER_NAME_RULE } from "./folders.ts";
+import { lostWith, SceneDeleteDialog, useSceneDelete } from "./SceneDelete.tsx";
+import { SceneSheet } from "./SceneSheet.tsx";
 import { makeThumbnail, thumbsSlot } from "./thumbs.ts";
-import { CheckRow, SceneSheet, SheetRow } from "./SceneSheet.tsx";
 
-type Step = "menu" | "duplicate" | "folder";
+type Step = "duplicate" | "folder" | "delete";
 
 /**
- * A scene's menu in the Scenes panel, opened from the more button on its row. One
- * sheet stays open through its steps, so Back and Escape always close the
- * same thing.
+ * The three dots on a scene's row. What asks for more first opens in a
+ * dialog of its own, and the rest is done in the menu. The scene's settings
+ * end in the same Delete (SceneDelete.tsx), for the scene on screen.
  */
 export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes: readonly Scene[]; folders: readonly string[] }) {
-  const { scene } = props;
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const { scene, viewing } = props;
+  const [step, setStep] = useState<Step | null>(null);
+  const popover = usePopover({ kind: "menu" });
+  const deletion = useSceneDelete(scene, props.scenes, viewing);
+  const thumbnail = useThumbnail(scene, viewing);
+  const more = `More for ${scene.name || "Untitled"}`;
+  const close = () => setStep(null);
+  const items: HeaderMenuItem[] = [
+    { id: "duplicate", kind: "act", title: "Duplicate…", icon: "duplicate", description: "A copy next to this scene, with what you choose." },
+    { id: "folder", kind: "act", title: "Move to folder…", icon: "library", description: scene.folder === undefined ? "In no folder now." : `In ${scene.folder} now.` },
+    {
+      id: "thumbnail",
+      kind: "act",
+      title: "Update thumbnail",
+      icon: "image",
+      busy: thumbnail.busy,
+      busyWords: "Updating",
+      disabled: !viewing,
+      note: viewing ? (thumbnail.done ? "Updated" : undefined) : "Open it first",
+      description: viewing ? (thumbnail.done ? "Updated." : "Draws this scene's map and build again.") : "Open this scene first. Only the scene on screen can be drawn.",
+    },
+    {
+      id: "delete",
+      kind: "remove",
+      title: "Delete scene",
+      // The players' map, or a scene with floors, takes more words than the line's own.
+      asks: deletion.playersHere || deletion.floors > 1 ? "step" : "again",
+      disabled: deletion.blocked !== null,
+      note: deletion.blocked !== null ? "The last one" : undefined,
+      description: deletion.blocked ?? lostWith(deletion.floors),
+    },
+  ];
+  const pick = (id: string): MenuPickResult => {
+    if (id === "thumbnail") {
+      void thumbnail.run();
+      return "stay";
+    }
+    // The players can have come to the scene between the two taps.
+    if (id === "delete" && !deletion.playersHere && deletion.floors === 1) deletion.remove();
+    else setStep(id as Step);
+  };
   return (
     <>
-      <IconButton ref={button} icon="more" label={`More for ${scene.name || "Untitled"}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} />
-      {open ? <SceneMenu scene={scene} viewing={props.viewing} scenes={props.scenes} folders={props.folders} opener={button} onClose={() => setOpen(false)} /> : null}
+      <Open {...popover.anchorProps} open={popover.open} sign="dots">
+        {more}
+      </Open>
+      <Popover handle={popover} side="below" flip bound={viewportBound}>
+        <Menu label={more} sections={headerSections(items)} onPick={pick} />
+      </Popover>
+      {step === "duplicate" ? <DuplicateDialog scene={scene} opener={popover.anchor} onClose={close} /> : null}
+      {step === "folder" ? <FolderDialog scene={scene} folders={props.folders} opener={popover.anchor} onClose={close} /> : null}
+      {step === "delete" ? <SceneDeleteDialog scene={scene} deletion={deletion} opener={popover.anchor} onClose={close} /> : null}
     </>
   );
 }
 
-function SceneMenu(props: { scene: Scene; viewing: boolean; scenes: readonly Scene[]; folders: readonly string[]; opener: RefObject<HTMLButtonElement | null>; onClose(): void }) {
+function DuplicateDialog(props: { scene: Scene; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { scene, onClose } = props;
-  const [step, setStep] = useState<Step>("menu");
   const duplicate = useDuplicate(scene, onClose);
   const name = scene.name || "Untitled";
   const floors = useRoomView((s) => (s.view ? floorsOf(s.view, scene.id).length : 1));
   const full = useRoomView((s) => (s.view ? !copyFits(s.view, scene.id) : false));
-
-  if (step === "folder") {
-    return (
-      <SceneSheet title={`Move ${name} to a folder`} opener={props.opener} onClose={onClose} onBack={() => setStep("menu")}>
-        <FolderPicker scene={scene} folders={props.folders} onDone={onClose} />
-      </SceneSheet>
-    );
-  }
-
-  if (step === "duplicate") {
-    return (
-      <SceneSheet
-        title={`Duplicate ${name}`}
-        opener={props.opener}
-        onClose={onClose}
-        onBack={duplicate.busy ? undefined : () => setStep("menu")}
-        footer={
-          <>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" disabled={full} busy={duplicate.busy} onClick={duplicate.start}>
-              {duplicate.busy ? "Duplicating…" : "Duplicate"}
-            </Button>
-          </>
-        }
-      >
+  return (
+    <SceneSheet
+      title={`Duplicate ${name}`}
+      onClose={onClose}
+      opener={props.opener}
+      footer={
+        <ActionRow
+          main={
+            <Main disabled={full} busy={duplicate.busy} busyWords="Duplicating" onClick={duplicate.start}>
+              Duplicate
+            </Main>
+          }
+          leave={<Leave onClick={onClose}>Cancel</Leave>}
+        />
+      }
+    >
+      {/* Only Duplicate sends the choices, so a swipe springs back once any changed, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
+      <UnsavedInput unsaved={!duplicate.busy && duplicate.changed} />
+      <Part>
+        <Help>
+          The copy, {`"${name} (copy)"`}, always gets the map and its phases, the build, labels, stamps and lights{floors > 1 ? ` of each of its ${floors} floors, with their weather and sound` : ""}. Also copy:
+        </Help>
         <div style={{ display: "grid", gap: theme.space(1) }}>
-          {/* Only Duplicate sends the choices, so a swipe springs back once any changed, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
-          <UnsavedInput unsaved={!duplicate.busy && duplicate.changed} />
-          <Help style={{ marginBottom: theme.space(2) }}>
-            The copy, {`"${name} (copy)"`}, always gets the map and its phases, the build, labels, stamps and lights{floors > 1 ? ` of each of its ${floors} floors, with their weather and sound` : ""}. Also copy:
-          </Help>
-          <CheckRow label="Monsters, NPCs and objects" checked={duplicate.include.creatures} disabled={duplicate.busy} onChange={(creatures) => duplicate.set({ creatures })} />
-          <CheckRow
+          <TickBox label="Monsters, NPCs and objects" checked={duplicate.include.creatures} disabled={duplicate.busy} onChange={(creatures) => duplicate.set({ creatures })} />
+          <TickBox
             label="Player characters"
-            hint="Their tokens point at the same characters. Moving the players brings no tokens: copy them here, or place them after the move."
+            help="Their tokens point at the same characters. Moving the players brings no tokens: copy them here, or place them after the move."
             checked={duplicate.include.characters}
             disabled={duplicate.busy}
             onChange={(characters) => duplicate.set({ characters })}
           />
-          <CheckRow
-            label="Fog"
-            hint={fogHint(scene, duplicate.include.fog)}
-            checked={duplicate.include.fog}
-            disabled={duplicate.busy}
-            onChange={(fog) => duplicate.set({ fog })}
-          />
-          <CheckRow label="Drawings and placed areas" checked={duplicate.include.drawings} disabled={duplicate.busy} onChange={(drawings) => duplicate.set({ drawings })} />
-          {full ? <Help>{SCENES_FULL}</Help> : null}
-          <ErrorText>{duplicate.error}</ErrorText>
+          <TickBox label="Fog" help={fogHint(scene, duplicate.include.fog)} checked={duplicate.include.fog} disabled={duplicate.busy} onChange={(fog) => duplicate.set({ fog })} />
+          <TickBox label="Drawings and placed areas" checked={duplicate.include.drawings} disabled={duplicate.busy} onChange={(drawings) => duplicate.set({ drawings })} />
         </div>
-      </SceneSheet>
-    );
-  }
-
-  return (
-    <SceneSheet title={name} opener={props.opener} onClose={onClose}>
-      <div style={{ display: "grid", gap: theme.space(2) }}>
-        <SheetRow label="Duplicate…" hint="A copy next to this scene, with what you choose." onClick={() => setStep("duplicate")} />
-        <SheetRow label="Move to folder…" hint={scene.folder === undefined ? "In no folder now." : `In ${scene.folder} now.`} onClick={() => setStep("folder")} />
-        <UpdateThumbnail scene={scene} viewing={props.viewing} />
-        <DeleteScene scene={scene} viewing={props.viewing} scenes={props.scenes} onDone={onClose} />
-      </div>
+        {full ? <Help>{SCENES_FULL}</Help> : null}
+        {duplicate.error ? <ErrorText>{duplicate.error}</ErrorText> : null}
+      </Part>
     </SceneSheet>
   );
 }
@@ -174,17 +193,14 @@ function useDuplicate(scene: Scene, close: () => void) {
  * The folders that exist, plus a new one by name. A folder is only a name
  * on its scenes, so typing an existing name moves the scene into it.
  */
-function FolderPicker(props: { scene: Scene; folders: readonly string[]; onDone(): void }) {
+function FolderDialog(props: { scene: Scene; folders: readonly string[]; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { scene } = props;
   const actions = useRoomActions();
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
-  // A new folder's name typed and not yet created keeps the menu from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(draft.trim() !== "");
-  const fieldId = useId();
   const move = (folder: string | null) => {
     if (folder !== (scene.folder ?? null)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { folder } });
-    props.onDone();
+    props.onClose();
   };
   const create = () => {
     const name = cleanFolderName(draft);
@@ -192,22 +208,32 @@ function FolderPicker(props: { scene: Scene; folders: readonly string[]; onDone(
     else move(name);
   };
   return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
-      {props.folders.map((folder) => (
-        <SheetRow key={folder} label={folder} hint={folder === scene.folder ? "This scene is here now." : undefined} disabled={folder === scene.folder} onClick={() => move(folder)} />
-      ))}
-      {scene.folder !== undefined ? <SheetRow label="No folder" hint="Back to the top of the list." onClick={() => move(null)} /> : null}
-      <div style={{ display: "grid", gap: theme.space(1), marginTop: theme.space(2) }}>
-        <label htmlFor={fieldId} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
-          New folder…
-        </label>
-        <div style={{ display: "flex", gap: theme.space(2), alignItems: "center" }}>
-          <Input
-            id={fieldId}
+    <SceneSheet title={`Move ${scene.name || "Untitled"} to a folder`} onClose={props.onClose} opener={props.opener}>
+      {/* A new folder's name typed and not yet created keeps the sheet from a swipe's close, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
+      <UnsavedInput unsaved={draft.trim() !== ""} />
+      <Parts>
+        {props.folders.length > 0 ? (
+          <Together>
+            {props.folders.map((folder) => (
+              <GoRow key={folder} index why={folder === scene.folder ? "This scene is here now." : undefined} onClick={() => move(folder)}>
+                {folder}
+              </GoRow>
+            ))}
+            {scene.folder !== undefined ? (
+              <GoRow index detail="Back to the top of the list." onClick={() => move(null)}>
+                No folder
+              </GoRow>
+            ) : null}
+          </Together>
+        ) : null}
+        <Together>
+          <Type
+            label="New folder"
             aria-label="New folder name"
             placeholder="Act one"
             value={draft}
             maxLength={LIMITS.folderNameChars}
+            error={invalid ? FOLDER_NAME_RULE : null}
             onChange={(e) => {
               setDraft(e.target.value);
               setInvalid(false);
@@ -215,35 +241,33 @@ function FolderPicker(props: { scene: Scene; folders: readonly string[]; onDone(
             onKeyDown={(e) => {
               if (e.key === "Enter") create();
             }}
-            style={{ flex: 1, width: 0 }}
           />
-          <Button variant="primary" disabled={draft.trim() === ""} onClick={create}>
-            Move
-          </Button>
-        </div>
-        {invalid ? (
-          <p role="alert" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.warning }}>
-            A folder name is 1 to {LIMITS.folderNameChars} characters on one line.
-          </p>
-        ) : null}
-      </div>
-    </div>
+          <ActionRow
+            main={
+              <Main disabled={draft.trim() === ""} onClick={create}>
+                Move
+              </Main>
+            }
+          />
+        </Together>
+      </Parts>
+    </SceneSheet>
   );
 }
 
 /**
- * "Update thumbnail": a wait the DM asked for, so it says "Updating…" until
+ * "Update thumbnail": a wait the DM asked for, so its line shows it until
  * done and says so if it fails (docs/design/design-v1-maps-vision.md section 3.3).
  * Only the scene on screen can be drawn, since the DM's view holds no other
- * scene's build.
+ * scene's build. It goes on while the menu is shut.
  */
-function UpdateThumbnail(props: { scene: Scene; viewing: boolean }) {
-  const { scene, viewing } = props;
+function useThumbnail(scene: Scene, viewing: boolean): { busy: boolean; done: boolean; run(): Promise<void> } {
   const store = useRoomStore();
   const actions = useRoomActions();
+  const ui = useRoomUi();
   const assets = useAssets();
   const scope = useRoomScope();
-  const [status, setStatus] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -255,146 +279,13 @@ function UpdateThumbnail(props: { scene: Scene; viewing: boolean }) {
     const room = store.getState().view;
     if (status === "busy" || !viewing || !room) return;
     setStatus("busy");
-    let next: "done" | "failed" = "done";
     try {
       await makeThumbnail(scope.get(thumbsSlot), { store, actions, assets }, scene.id, room);
+      if (mounted.current) setStatus("done");
     } catch {
-      next = "failed";
+      ui.notify("The thumbnail could not be updated. Check the connection and try again.");
+      if (mounted.current) setStatus("idle");
     }
-    if (mounted.current) setStatus(next);
   };
-  const busy = status === "busy";
-  return (
-    <>
-      <SheetRow
-        label={
-          busy ? (
-            <span style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-              <Spinner size={16} />
-              Updating…
-            </span>
-          ) : (
-            "Update thumbnail"
-          )
-        }
-        hint={viewing ? (status === "done" ? "Updated." : "Draws this scene's map and build again.") : "Open this scene first. Only the scene on screen can be drawn."}
-        disabled={!viewing}
-        onClick={() => void run()}
-      />
-      <ErrorText>{status === "failed" ? "The thumbnail could not be updated. Check the connection and try again." : null}</ErrorText>
-    </>
-  );
-}
-
-/**
- * Delete with the app's two taps: the first arms the row where it stands, the
- * second deletes. The row keeps its size armed, so the second tap lands on it.
- * A tap anywhere else, or the 4 seconds ConfirmButton allows, disarms it.
- *
- * On the players' map one tap asks instead (LEAVE_PLAYERS_ASK,
- * docs/design/design-v1-player-limits.md 5.1): a yes deletes it and leaves
- * them with no map until the DM moves them, and Undo brings it back with
- * them on it. The question is a dialog of its own over the menu, so a screen
- * reader reads it once as it opens, and focus starts on Cancel, so Enter
- * keeps the map. The players can arrive while the menu is open, sent from
- * another DM device, so an armed row disarms then, and the tap that was
- * coming asks rather than deletes.
- */
-function DeleteScene(props: { scene: Scene; viewing: boolean; scenes: readonly Scene[]; onDone(): void }) {
-  const { scene } = props;
-  const actions = useRoomActions();
-  const [armed, setArmed] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const row = useRef<HTMLDivElement>(null);
-  const next = sceneAfterDelete(props.scenes, scene.id);
-  const playerSceneId = useRoomView((s) => s.view?.meta.playerSceneId ?? null);
-  // A scene with floors goes with all of them (docs/design/design-v1-floors.md 7.1).
-  const floorKey = useRoomView((s) => (s.view ? floorsOf(s.view, scene.id).map((f) => f.id) : [scene.id]).join(","));
-  const floorIds = floorKey.split(",");
-  const floorCount = floorIds.length;
-  const blocked = deleteBlocked(props.scenes, scene.id);
-  const playersHere = leavesPlayers(scene.id, playerSceneId, floorIds);
-  useEffect(() => {
-    if (playersHere) setArmed(false);
-  }, [playersHere]);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    const away = (e: Event) => {
-      if (!row.current?.contains(e.target as Node)) setArmed(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("pointerdown", away, true);
-    };
-  }, [armed]);
-  const remove = (leavePlayers: boolean) => {
-    if (!next) return;
-    actions.dispatch(leavePlayers ? { t: "scene.delete", sceneId: scene.id, leavePlayers: true } : { t: "scene.delete", sceneId: scene.id });
-    if (props.viewing) actions.switchScene(next.id);
-    props.onDone();
-  };
-  const press = () => {
-    if (!next || blocked !== null) return;
-    if (playersHere) {
-      setAsking(true);
-      return;
-    }
-    if (!armed) {
-      setArmed(true);
-      return;
-    }
-    remove(false);
-  };
-  const name = scene.name || "Untitled";
-  return (
-    <div ref={row} style={{ display: "grid" }}>
-      <SheetRow
-        label={armed ? (floorCount > 1 ? `Delete ${name} and its ${floorCount} floors` : pointerWords("Tap again to delete")) : "Delete"}
-        hint={blocked ?? (floorCount > 1 ? "Removes every floor with its tokens, drawings, build and fog too." : "Removes its tokens, drawings, build and fog too.")}
-        danger={armed ? "armed" : "rest"}
-        disabled={!next}
-        onClick={press}
-      />
-      {asking ? <LeavePlayersAsk title={floorCount > 1 ? `Delete ${name} and its ${floorCount} floors` : `Delete ${name}`} onCancel={() => setAsking(false)} onDelete={() => remove(true)} /> : null}
-    </div>
-  );
-}
-
-/**
- * The question before the players' map goes (LEAVE_PLAYERS_ASK). The dialog
- * takes the first focus as it opens, which reads its name. Cancel takes it
- * next, once the dialog is open, and carries the question as its
- * description, so a screen reader hears the question once and Enter keeps
- * the map.
- */
-function LeavePlayersAsk(props: { title: string; onCancel(): void; onDelete(): void }) {
-  const cancel = useRef<HTMLButtonElement>(null);
-  const words = useId();
-  // A passive effect, so it runs after the dialog's own layout effect has opened it: a closed dialog's button takes no focus.
-  useEffect(() => cancel.current?.focus({ preventScroll: true }), []);
-  return (
-    <Dialog
-      title={props.title}
-      phone="sheet"
-      width="sm"
-      onClose={props.onCancel}
-      footer={
-        <>
-          {/* Each fills the line it stands on, so the pair wrapped on a narrow phone keeps one edge (docs/design/design-v1-polish.md R6). */}
-          <Button ref={cancel} aria-describedby={words} style={{ flex: "1 1 auto" }} onClick={props.onCancel}>
-            Cancel
-          </Button>
-          <Button variant="danger" style={{ flex: "1 1 auto" }} onClick={props.onDelete}>
-            Delete
-          </Button>
-        </>
-      }
-    >
-      <p id={words} style={{ margin: 0, overflowWrap: "anywhere" }}>
-        {LEAVE_PLAYERS_ASK}
-      </p>
-    </Dialog>
-  );
+  return { busy: status === "busy", done: status === "done", run };
 }

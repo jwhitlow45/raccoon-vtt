@@ -788,7 +788,7 @@ export const FIXTURES: readonly Fixture[] = [
 /** Scene settings for a scene of the room, as the Scenes panel opens it. */
 function SceneSettingsOf(props: { sceneId: string }) {
   const scene = useRoomView((s) => s.view?.scenes[props.sceneId]);
-  return scene ? createElement(SceneSettings, { scene, others: [], close: noop }) : null;
+  return scene ? createElement(SceneSettings, { scene, scenes: [scene], close: noop }) : null;
 }
 
 /** The Floors group alone, so a press inside it opens a floor's page. */

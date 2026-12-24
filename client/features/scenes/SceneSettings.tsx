@@ -45,6 +45,7 @@ import { useServerRoomSoundState } from "../sound/engine/store.ts";
 import { ColorInput, ConfirmButton, NumberInput, Select, Slider } from "./controls.tsx";
 import { fogsWithFirstMap, nameCellPx, refitsToNamedMap, replacement, viewFromCamera, type MapAsset } from "./create.ts";
 import { useStartFraming } from "./FrameView.tsx";
+import { SceneDeletePart } from "./SceneDelete.tsx";
 import { sceneGroupSummary, sceneSoundSummary } from "./sceneSummary.ts";
 import { FloorsGroup } from "./FloorsGroup.tsx";
 import { HiddenHere, Module } from "../modules/Gate.tsx";
@@ -73,7 +74,7 @@ import type { PanelClose } from "../panels.ts";
  * off is a Switch row named by the setting (docs/design/design-v1-visual.md
  * 3.7), never a button named by its state.
  */
-export function SceneSettings(props: { scene: Scene; others: Scene[]; close: PanelClose; floorsAsk?: number }) {
+export function SceneSettings(props: { scene: Scene; scenes: readonly Scene[]; close: PanelClose; floorsAsk?: number }) {
   const { scene } = props;
   const actions = useRoomActions();
   const ui = useRoomUi();
@@ -216,6 +217,7 @@ export function SceneSettings(props: { scene: Scene; others: Scene[]; close: Pan
       {/* Above Export, where hidden Floors and Weather come back (docs/design/design-v1-features.md 6, the sceneSettings home). */}
       <HiddenHere home="sceneSettings" />
       <MapExport key={scene.id} scene={scene} />
+      <SceneDeletePart scene={scene} scenes={props.scenes} />
     </>
   );
 }

@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
-import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, newSceneFromVtt } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, openNewScene, openSceneMenu, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -225,9 +225,8 @@ async function source(name: string, fogEnabled = true): Promise<void> {
 
 /** Duplicates a scene through its menu, and waits until the copy shows on that page. */
 async function duplicate(page: Page, name: string): Promise<string> {
-  const panel = await scenesOf(page);
-  await panel.getByRole("button", { name: `More for ${name}`, exact: true }).click();
-  await page.getByRole("button", { name: /^Duplicate…/ }).click();
+  await scenesOf(page);
+  await (await openSceneMenu(page, name)).getByRole("menuitem", { name: /^Duplicate…/ }).click();
   await page.getByRole("dialog", { name: `Duplicate ${name}` }).getByRole("button", { name: "Duplicate", exact: true }).click();
   const id = await waitFor(`the copy of ${name}`, () => sceneNamed(`${name} (copy)`) ?? null, 30_000);
   await waitFor("the copy on screen", () => (page === phone ? phoneSocket : deskSocket).you?.sceneId === id || null, 30_000);

@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 
 /**
  * A DM device whose scene is deleted with the players on it (live play
@@ -121,11 +121,9 @@ describe("raccoon-vtt: a DM device whose scene was deleted with the players on i
     await waitFor("the other device on the Keep", () => (otherSocket.you?.sceneId === run.keep ? true : null));
     await other.locator(".konvajs-content").first().waitFor();
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("button", { name: "More for Keep", exact: true }).click();
-    const menu = dm.getByRole("dialog", { name: "Keep", exact: true });
-    await menu.getByRole("button", { name: /^Delete/ }).click();
+    await (await openSceneMenu(dm, "Keep")).getByRole("menuitem", { name: /^Delete scene/ }).click();
     const ask = dm.getByRole("dialog", { name: /^Delete Keep/ });
-    await ask.getByRole("button", { name: "Delete", exact: true }).click();
+    await ask.getByRole("button", { name: "Delete scene", exact: true }).click();
     await waitFor("the Keep deleted", () => (dmSocket.state?.scenes[run.keep] ? null : true));
     assert.equal(dmSocket.state!.meta.playerSceneId, null, "the players are on no scene");
     await other.getByText(PICK, { exact: true }).waitFor();

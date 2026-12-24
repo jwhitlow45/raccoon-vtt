@@ -13,7 +13,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { retainedGrid, starterMapScene } from "../client/features/starter/mapScene.ts";
 import { PALETTES } from "../client/lib/theme.ts";
-import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openNewScene, openSceneMenu } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
@@ -425,8 +425,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const original = wallsOf(dmSocket.state, run.sceneId);
     const before = sceneOf(dmSocket.state, run.sceneId)!;
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("button", { name: `More for ${UVTT.name}` }).click();
-    await dm.getByRole("button", { name: /^Duplicate…/ }).click();
+    await (await openSceneMenu(dm, UVTT.name)).getByRole("menuitem", { name: /^Duplicate…/ }).click();
     await dm.getByRole("button", { name: "Duplicate", exact: true }).click();
     const copy = await waitFor("the copy", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.name === `${UVTT.name} (copy)`), 30_000);
     run.copyId = copy.id;
@@ -766,21 +765,18 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
   async function openMenu(name: string) {
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("button", { name: `More for ${name}`, exact: true }).click();
-    const menu = dm.getByRole("dialog", { name, exact: true });
-    await menu.waitFor();
-    return menu;
+    return openSceneMenu(dm, name);
   }
 
   test("sd-a. Delete in the scene menu takes two taps, for a scene off screen and for the one on screen", async () => {
     const off = await makeMat("Del off");
     const keep = await makeMat("Del keep");
 
-    // Not the scene on screen: the first tap arms the row in place, the second deletes and closes the sheet.
+    // Not the scene on screen: the first tap arms the row in place, the second deletes and closes the menu.
     const menu = await openMenu("Del off");
     await shots.take(dm, "sd-a-menu-rest");
-    await menu.getByRole("button", { name: /^Delete/ }).click();
-    const armed = menu.getByRole("button", { name: /^Click again to delete/ });
+    await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).click();
+    const armed = menu.getByRole("menuitem", { name: /^Delete scene\?/ });
     await armed.waitFor();
     assert.ok(sceneOf(dmSocket.state, off), "one tap deleted the scene");
     await shots.take(dm, "sd-a-menu-armed");
@@ -790,20 +786,20 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.equal(dmSocket.you?.sceneId, keep, "deleting another scene moved the DM's view");
   });
 
-  test("sd-b. Deleting the scene on screen switches the DM to another, and a tap elsewhere disarms the row", async () => {
+  test("sd-b. Deleting the scene on screen switches the DM to another, and moving on in the menu disarms the row", async () => {
     const keep = Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.name === "Del keep")!.id;
     const shown = await makeMat("Del shown");
-    // One tap, then a tap elsewhere in the sheet: the row is back at rest and the scene stays.
+    // One tap, then the focus elsewhere in the menu: the row is back at rest and the scene stays.
     let menu = await openMenu("Del shown");
-    await menu.getByRole("button", { name: /^Delete/ }).click();
-    await menu.getByRole("button", { name: /^Click again to delete/ }).waitFor();
-    await menu.getByRole("heading", { name: "Del shown" }).click();
-    await menu.getByRole("button", { name: /^Delete/ }).waitFor();
-    assert.equal(await menu.getByRole("button", { name: /^Click again to delete/ }).count(), 0);
-    assert.ok(sceneOf(dmSocket.state, shown), "a tap elsewhere deleted the scene");
+    await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).click();
+    await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).waitFor();
+    await dm.keyboard.press("ArrowUp");
+    await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).waitFor();
+    assert.equal(await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).count(), 0);
+    assert.ok(sceneOf(dmSocket.state, shown), "moving on deleted the scene");
     // The scene on screen: the DM lands on another scene.
-    await menu.getByRole("button", { name: /^Delete/ }).click();
-    await menu.getByRole("button", { name: /^Click again to delete/ }).click();
+    await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).click();
+    await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).click();
     await waitFor("the scene gone", () => (sceneOf(dmSocket.state, shown) ? null : true));
     await waitFor("the DM on another scene", () => (dmSocket.you?.sceneId && dmSocket.you.sceneId !== shown ? true : null));
     await menu.waitFor({ state: "detached" });
@@ -816,15 +812,14 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await dm.setViewportSize({ width: 390, height: 844 });
     try {
       // The resize closes the menu but leaves the Scenes sheet open.
-      await dm.getByRole("button", { name: "More for Del phone", exact: true }).click();
-      const menu = dm.getByRole("dialog", { name: "Del phone", exact: true });
-      const row = menu.getByRole("button", { name: /^Delete/ });
+      const menu = await openSceneMenu(dm, "Del phone");
+      const row = menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ });
       await row.waitFor();
       const before = await row.boundingBox();
       await shots.take(dm, "sd-d-phone-menu-rest");
       await row.click();
-      await menu.getByRole("button", { name: /^Click again to delete/ }).waitFor();
-      const after = await menu.getByRole("button", { name: /^Click again to delete/ }).boundingBox();
+      await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).waitFor();
+      const after = await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).boundingBox();
       assert.deepEqual(after, before, "arming moved or resized the row");
       await shots.take(dm, "sd-d-phone-menu-armed");
       await dm.keyboard.press("Escape");
@@ -839,8 +834,8 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const players = sceneOf(dmSocket.state, dmSocket.state!.meta.playerSceneId!)!;
     const menu = await openMenu(players.name);
     try {
-      await menu.getByRole("button", { name: /^Delete/ }).click();
-      const ask = dm.getByRole("dialog", { name: `Delete ${players.name}`, exact: true });
+      await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).click();
+      const ask = dm.getByRole("dialog", { name: `Delete ${players.name}?`, exact: true });
       await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).waitFor();
       const cancel = ask.getByRole("button", { name: "Cancel", exact: true });
       await waitFor("focus on Cancel", () => cancel.evaluate((el) => el === el.ownerDocument.activeElement || null));
@@ -1005,15 +1000,15 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       const count = Object.keys(dmSocket.state?.scenes ?? {}).length;
       const target = Object.values(dmSocket.state?.scenes ?? {}).find((s) => s && s.id !== dmSocket.you?.sceneId)!;
       const menu = await openMenu(target.name);
-      await menu.getByRole("button", { name: /^Delete/ }).click();
-      await menu.getByRole("button", { name: /^Click again to delete/ }).click();
+      await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).click();
+      await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).click();
       await waitFor("a scene gone", () => (Object.keys(dmSocket.state?.scenes ?? {}).length < count ? true : null));
       await menu.waitFor({ state: "detached" });
     }
     const [last] = Object.values(dmSocket.state?.scenes ?? {});
     const menu = await openMenu(last!.name);
-    const row = menu.getByRole("button", { name: /^Delete/ });
-    assert.equal(await row.isDisabled(), true);
+    const row = menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ });
+    assert.equal(await row.getAttribute("aria-disabled"), "true");
     await menu.getByText("The last scene cannot be deleted.").waitFor();
     await shots.take(dm, "sd-c-last-scene");
     await dm.keyboard.press("Escape");

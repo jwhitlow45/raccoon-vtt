@@ -8,7 +8,7 @@ import { idKeyFromText, sealedId, sealedTime, uuidv7, type IdKey } from "../shar
 import { BLOCKS_ROOM_TOO_FULL, KEPT_FOR_PLAYERS_FULL, LEAVE_PLAYERS_ASK, overNotice, ROOM_FULL, SCENE_FULL, SEAT_FULL, sizeRemedy } from "../shared/limits.ts";
 import type { RoomState } from "../shared/model.ts";
 import { actor } from "../shared/testutil.ts";
-import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -489,13 +489,10 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
       // A change of size closes the scene menu but keeps the Scenes panel or sheet open, so the panel opens once.
       const more = dm.getByRole("button", { name: `More for ${run.sceneName}`, exact: true });
       if (!(await more.isVisible())) await openSideTab(dm, "Scenes");
-      await more.click();
-      const menu = dm.getByRole("dialog", { name: run.sceneName, exact: true });
-      await menu.waitFor();
-      await menu.getByRole("button", { name: /^Delete/ }).click();
-      const ask = dm.getByRole("dialog", { name: `Delete ${run.sceneName}`, exact: true });
+      await (await openSceneMenu(dm, run.sceneName)).getByRole("menuitem", { name: /^Delete scene/ }).click();
+      const ask = dm.getByRole("dialog", { name: `Delete ${run.sceneName}?`, exact: true });
       await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).waitFor();
-      return { menu, ask };
+      return { ask };
     };
     const reopen = async (scale: number) => {
       await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
@@ -507,17 +504,15 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
         if (scale !== 1) await reopen(scale);
         for (const size of [DESKTOP, PHONE, SMALL]) {
           await dm.setViewportSize(size);
-          const { menu, ask } = await openAsk();
+          const { ask } = await openAsk();
           const cancel = ask.getByRole("button", { name: "Cancel", exact: true });
           await waitFor("focus on Cancel", () => cancel.evaluate((el) => el === el.ownerDocument.activeElement || null));
           const at = `${size.width} x ${size.height} at ${Math.round(scale * 100)}%`;
           off.push(...alignmentLines(await measureAlignment(ask), `the players' map delete question at ${at}`));
           await shots.take(dm, `lim-8-players-map-delete-${size.width}-${Math.round(scale * 100)}`);
-          // Escape answers no: the question goes, the menu stays, and so does the map.
+          // Escape answers no: the question goes and the map stays.
           await dm.keyboard.press("Escape");
           await ask.waitFor({ state: "detached" });
-          await dm.keyboard.press("Escape");
-          await menu.waitFor({ state: "detached" });
         }
       }
     } finally {

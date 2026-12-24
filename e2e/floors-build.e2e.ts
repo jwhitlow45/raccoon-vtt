@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorRoot } from "../client/features/floors/ids.ts";
-import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, openSceneMenu, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -376,23 +376,19 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
 
   test("FLRB-4. Delete from a scene's menu names the floors that go with it, and asks while the players start on one of them", async () => {
     const panel = await scenesPanel(dm);
-    await panel.getByRole("button", { name: "More for Tower" }).click();
-    const sheet = dm.getByRole("dialog", { name: "Tower" });
-    await sheet.waitFor();
+    await panel.waitFor();
     // The players start on Ground, a floor of Tower, so one tap asks before it leaves them with no map.
-    await sheet.getByRole("button", { name: /^Delete/ }).click();
-    const ask = dm.getByRole("dialog", { name: "Delete Tower and its 4 floors", exact: true });
+    await (await openSceneMenu(dm, "Tower")).getByRole("menuitem", { name: /^Delete scene/ }).click();
+    const ask = dm.getByRole("dialog", { name: "Delete Tower and its 4 floors?", exact: true });
     await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).waitFor();
     await ask.getByRole("button", { name: "Cancel", exact: true }).click();
     await ask.waitFor({ state: "detached" });
     assert.equal(floorsOf("Tower").length, 4, "Cancel keeps it");
-    await dm.keyboard.press("Escape");
     await ops.send({ t: "room.setPlayerScene", sceneId: run.matId });
-    await panel.getByRole("button", { name: "More for Tower" }).click();
-    const again = dm.getByRole("dialog", { name: "Tower" });
-    await again.getByText("Removes every floor with its tokens, drawings, build and fog too.", { exact: true }).waitFor();
-    await again.getByRole("button", { name: /^Delete/ }).click();
-    await again.getByRole("button", { name: /^Delete Tower and its 4 floors/ }).click();
+    await (await openSceneMenu(dm, "Tower")).getByRole("menuitem", { name: /^Delete scene/ }).click();
+    await ask.getByText("Removes every floor with its tokens, drawings, build and fog too.", { exact: true }).waitFor();
+    assert.equal(await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).count(), 0, "the players stand elsewhere");
+    await ask.getByRole("button", { name: "Delete scene", exact: true }).click();
     await waitFor("Tower gone with its floors", () => (floorsOf("Tower").length === 0 ? true : null));
     assert.equal(Object.keys(state().tokens).includes(run.thornId), false, "what stood on it goes too");
   });

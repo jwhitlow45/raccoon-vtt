@@ -9,9 +9,8 @@ export default async (c: any) => {
   // A folder for the drafts.
   await dm.getByRole("button", { name: "More for Forest road (builder)" }).click();
   await dm.waitForTimeout(500);
-  await dm.getByRole("button", { name: /^Move to folder/ }).click();
+  await dm.getByRole("menuitem", { name: /^Move to folder/ }).click();
   await dm.waitForTimeout(400);
-  await dm.getByRole("button", { name: /^New folder/ }).click();
   await dm.getByLabel("New folder name").fill("Drafts");
   await dm.getByRole("button", { name: "Move", exact: true }).click();
   await dm.waitForTimeout(800);
