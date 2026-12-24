@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Actor, Character, Token } from "#shared/model.ts";
 import { pcShape } from "#shared/rules/pcStats.ts";
-import { AcBadge } from "../../components/AcBadge.tsx";
+import { AcBadge, acBadgeBox } from "../../components/AcBadge.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Term } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -91,7 +91,7 @@ export function QuickNumbers(props: { items: readonly VitalItem[]; actor: Partia
   const last = drawn.length - 1;
   const part = (name: string, draws: Draw[], from: number) =>
     draws.length > 0 ? (
-      <span data-quick-part={name} style={QUICK_PART}>
+      <span data-quick-part={name} style={name === "lead" ? { ...QUICK_PART, minHeight: SHIELD_LINE } : QUICK_PART}>
         {draws.map((draw, i) => draw(from + i < last ? BETWEEN : undefined))}
       </span>
     ) : null;
@@ -119,6 +119,9 @@ function ShapedInit(props: { characterId: string; style: CSSProperties | undefin
   const bonus = useCharacterInitiative(props.characterId);
   return bonus === null ? null : <Init bonus={bonus} style={props.style} />;
 }
+
+/** The part with the shield is as tall as it. A dead creature shows no AC, and Mark dead and Revive, which stand under it, then stay in place. */
+export const SHIELD_LINE = acBadgeBox(10, "md")!.height;
 
 /** A part of the quick numbers that wraps as a whole, and inside itself only where it alone is wider than the line. */
 const QUICK_PART: CSSProperties = { display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(1), rowGap: theme.space(1), minWidth: 0, maxWidth: "100%" };

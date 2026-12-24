@@ -13,7 +13,7 @@ import { statBlockShown, tokenStatBlock } from "../monsters/statBlockLink.ts";
 import type { TokenAccess } from "./access.ts";
 import { OVER_REACH, SheetLink } from "./SheetLink.tsx";
 import { defenseLines, linkedBlockState, moreStatsShown, quickUnit, saveUnits, saveUnitsOf, type LinkedBlock, type VitalItem, type VitalUnit } from "./statSummary.ts";
-import { QuickNumberUnit, SpeedThenPerception } from "./QuickNumbers.tsx";
+import { QuickNumberUnit, SHIELD_LINE, SpeedThenPerception } from "./QuickNumbers.tsx";
 import { pcDefenseLines } from "../pcstats/reading.ts";
 import { useCharacterRollNumbers } from "../pcstats/useRollNumbers.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -179,7 +179,7 @@ export function VitalsLine(props: { items: readonly VitalItem[]; afterTag?: Reac
   }
   const part = (name: "numbers" | "quick", units: ReactNode[]) =>
     units.length > 0 ? (
-      <span key={name} data-vitals-part={name} style={name === "quick" ? QUICK_PART : VITALS_PART}>
+      <span key={name} data-vitals-part={name} style={name === "quick" ? QUICK_PART : { ...VITALS_PART, minHeight: SHIELD_LINE }}>
         {units}
       </span>
     ) : null;
