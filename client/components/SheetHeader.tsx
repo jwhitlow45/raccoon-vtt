@@ -249,19 +249,25 @@ const IN_ROW: CSSProperties = { display: "contents" };
 /** The actions' own row, after the title's whatever its place in the Tab order. */
 const ACTIONS_ROW = { order: 1, flex: "1 0 100%", minWidth: 0, display: "flex", flexWrap: "wrap", gap: theme.space(1), [ACTION_PAD]: `${theme.space(2)}px` } as CSSProperties;
 
-/** With less than this for each, the dock's buttons take a row of their own. Two of them reach it in a 436 px header, wider than most phones and about where "Goblin 1" and "Concentration save" fit whole beside the title. */
+/**
+ * With less than this for one of the dock's buttons, or for both, they take
+ * a row of their own. One is about "Goblin 1" with its arrow. Both reach it
+ * in a 480 px header, wider than an upright phone and about where
+ * "Goblin 1" and "Concentration save" fit whole beside the title.
+ */
 const ACTION_READS = 118;
+const BOTH_READ = 280;
 
 /**
- * Whether one row `width` px across leaves each of its `count` actions
- * under ACTION_READS, once Back, a few letters of the title, Expand sheet
+ * Whether one row `width` px across leaves its `count` actions less than
+ * they read in, once Back, a few letters of the title, Expand sheet
  * and Close have their room and the gaps theirs. From the layout alone, as
  * headerStacks is, so the header never flickers between two shapes.
  */
 export function actionsSqueezed(width: number, count: number): boolean {
   if (count === 0) return false;
   const others = 3 * theme.touch + TITLE_STYLE.minWidth + (3 + count) * theme.space(1) + 2 * theme.space(1);
-  return width - others < count * ACTION_READS;
+  return width - others < (count === 1 ? ACTION_READS : BOTH_READ);
 }
 
 /** A pane's frame pads its top by this much above its header (builder/labelPaneFrame.ts), and a pane's 48 px header row centers its 44 px buttons under that. */

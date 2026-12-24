@@ -1501,7 +1501,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       for (const b of [show!, alert!]) assert.ok(b.top >= close!.bottom + 3.9, `${where}: ${b.name} is not under the title's row`);
     };
     try {
-      for (const view of [{ width: 320, height: 568, scale: 1 }, { width: 360, height: 640, scale: 1 }, { width: 375, height: 667, scale: 1 }, { width: 390, height: 844, scale: 1 }, { width: 430, height: 932, scale: 1 }, { width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
+      for (const view of [{ width: 320, height: 568, scale: 1 }, { width: 360, height: 640, scale: 1 }, { width: 375, height: 667, scale: 1 }, { width: 390, height: 844, scale: 1 }, { width: 430, height: 932, scale: 1 }, { width: 440, height: 956, scale: 1 }, { width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 2 }, { width: 375, height: 667, scale: 1.3 }, { width: 375, height: 667, scale: 2 }]) {
         const where = `${view.width} x ${view.height} at ${view.scale * 100}%`;
         const { sheet, normal, body, expand } = await fill(view, "Goblin 1");
         assert.ok(body >= 120, `${where}: ${body} px of body under the dock`);
@@ -1524,8 +1524,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await dm.locator("[data-rvtt-dock]").waitFor();
         assert.deepEqual(await steadyRect(sheet), normal);
       }
-      // One row keeps them where the names stand whole in it: both on a 440 px phone, or a token alone on a 390 px one.
-      for (const { width, height, alert } of [{ width: 440, height: 956, alert: true }, { width: 390, height: 844, alert: false }]) {
+      // One row keeps them where the names stand whole in it: both in a 500 px window, or a token alone on a 390 px one.
+      for (const { width, height, alert } of [{ width: 500, height: 956, alert: true }, { width: 390, height: 844, alert: false }]) {
         const { sheet } = await fill({ width, height, scale: 1 }, "Goblin 1", { alert });
         await shots.take(dm, `fe15-c-one-row-${width}-100`);
         const { buttons } = await headerOf(sheet);
