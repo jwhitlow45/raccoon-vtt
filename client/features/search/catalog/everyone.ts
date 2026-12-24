@@ -65,7 +65,7 @@ export const EVERYONE: Catalog = {
   panels: {
     menu: { names: ["settings", "options"] },
     tracker: { names: ["turn order"], bets: ["init", "initiative"] },
-    log: { names: ["chat"] },
+    log: { names: ["log"] },
     characters: { names: ["character sheets"] },
   },
   // A player's You menu, and the "Show" results of the parts both roles have that this device hides (modules/search.ts).

@@ -107,6 +107,7 @@ describe("golden queries, the DM's flows (design-v1-qol.md 2) and the rest of th
     assert.equal(row(rowsOf(dm, "open the builder")[0]!), "action:Open the builder · Scenes · Walls and movement");
     assert.equal(row(rowsOf(dm, "start clock")[0]!), "action:Start the clock · Time");
     assert.deepEqual(first(rowsOf(dm, "chat"), 2), ["panel:Chat", "action:Send a message · Chat"]);
+    assert.equal(row(rowsOf(dm, "log")[0]!), "panel:Chat", "by the panel's old name");
   });
 
   test("in a fight, end fight: End the fight first", () => {
@@ -167,6 +168,7 @@ describe("golden queries, a player (Pat, who plays Bree)", () => {
     assert.equal(row(rowsOf(pat, "saves")[0]!), "section:Saves and checks · Dice");
     assert.equal(row(rowsOf(pat, "notes")[0]!), "section:Notes · Bree");
     assert.equal(row(rowsOf(pat, "whisper")[0]!), "action:Whisper to someone · Chat");
+    assert.equal(row(rowsOf(pat, "log")[0]!), "panel:Chat", "Chat by its old name");
   });
 });
 
