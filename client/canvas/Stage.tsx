@@ -41,6 +41,7 @@ import {
   cameraForView,
   holdStill,
   fitRect,
+  heldCamera,
   keepInView,
   NO_INSETS,
   panBy,
@@ -1331,15 +1332,15 @@ export function MapStage(props: {
     const clear = s && scope.get(barDockSlot).getState().bar?.mode === "span" ? besideWindowRef.current(s, "drawn") : insetsRef.current;
     const from = pendingCamRef.current ?? camRef.current ?? undefined;
     const next = s ? keepInView(wanted, s, sceneRef.current.bounds, clear, 64, from, groundMapOf(shownRef.current)) : wanted;
-    pendingCamRef.current = next;
+    const moved = !from || !heldCamera(next, from);
+    pendingCamRef.current = moved ? next : from;
     // A pan or zoom of the viewer's own ends the fit and what it lent for good, even one that comes back to the very same spot.
-    if (from && !sameCamera(next, from)) {
+    if (moved) {
       fittedRef.current = null;
       lentRef.current = null;
     }
-    owed.drop();
+    owed.gesture(moved);
     if (!owed.pressed) {
-      owed.steps();
       clearTimeout(zoomRestRef.current);
       zoomRestRef.current = setTimeout(() => {
         owed.rests();

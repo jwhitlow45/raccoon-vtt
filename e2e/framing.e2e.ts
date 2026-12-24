@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { after, afterEach, before, describe, test } from "node:test";
 import type { Page } from "playwright-core";
+import { MAX_SCALE } from "../client/lib/camera.ts";
 import { isometric, toView } from "../client/lib/view.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
 import { mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, waitFor } from "./harness.ts";
@@ -988,6 +989,25 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       await nextTurn();
       await dm.waitForTimeout(700);
       assert.equal(await shows(last), true, "the next turn's creature, once the zoom has rested");
+      // The wheel turned on at the zoom's limit changes nothing, so the turn that comes meanwhile is not the viewer's to end.
+      const first = await putAt(goblins[0]!.id, { x: 1, y: 1 });
+      const scale = async () => (await readCamera(dm))!.scale;
+      for (let i = 0; i < 40 && (await scale()) < MAX_SCALE; i++) {
+        await dm.mouse.wheel(0, -100);
+        await dm.waitForTimeout(40);
+      }
+      assert.equal(await scale(), MAX_SCALE);
+      await dm.waitForTimeout(500);
+      const still = await readCamera(dm);
+      assert.equal(await shows(first), false);
+      for (let i = 0; i < 10; i++) {
+        await dm.mouse.wheel(0, -8);
+        if (i === 3) void nextTurn();
+        await dm.waitForTimeout(50);
+      }
+      assert.deepEqual(await readCamera(dm), still, "nothing moves while the wheel turns");
+      await dm.waitForTimeout(600);
+      assert.equal(await shows(first), true, "the creature whose turn came, once the wheel has rested");
     } finally {
       await turnFollow(false);
     }

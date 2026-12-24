@@ -227,3 +227,8 @@ export function barShift(cam: Camera, dy: number, viewport: Size, bounds: { w: n
 export function sameCamera(a: Camera, b: Camera): boolean {
   return a.x === b.x && a.y === b.y && a.scale === b.scale;
 }
+
+/** Whether a gesture left the map where it was. A zoom at its limit works the spot out anew, and rounding shifts that by far less than a pixel. */
+export function heldCamera(next: Camera, from: Camera): boolean {
+  return next.scale === from.scale && Math.abs(next.x - from.x) < 1e-6 && Math.abs(next.y - from.y) < 1e-6;
+}

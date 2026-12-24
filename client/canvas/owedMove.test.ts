@@ -40,7 +40,9 @@ test("the last move asked for is the one that runs", () => {
 test("the viewer's own pan ends a move that waits, and so does another scene, but a switch to its own scene keeps it", () => {
   const { owed, ran, move } = setup();
   move("s1", "find");
-  owed.drop();
+  owed.press();
+  owed.gesture(true);
+  owed.lift();
   owed.run("s1", () => "now");
   move("s1", "find");
   owed.shows("s2");
@@ -74,7 +76,7 @@ test("a move asked for under a press runs as it lifts, and not at all once that 
   owed.run("s1", () => "lifted");
   assert.deepEqual(ran, ["look here@lifted"]);
   owed.press();
-  owed.drop();
+  owed.gesture(true);
   move("s1", "look here again");
   owed.lift();
   owed.run("s1", () => "lifted");
@@ -145,14 +147,15 @@ test("any order of asks, presses, pans, zooms, scene changes and full screens ru
         });
         log.push(`ask:${sceneId}`);
       } else if (roll < 0.45) {
-        owed.drop();
-        moved = pressed;
-        wanted = null;
-        if (!pressed) {
-          owed.steps();
-          stepping = true;
+        // The rest are at the zoom's limit, or against the map's edge.
+        const moves = r() < 0.7;
+        owed.gesture(moves);
+        if (moves) {
+          moved = pressed;
+          wanted = null;
         }
-        log.push(pressed ? "pan" : "wheel");
+        if (!pressed) stepping = true;
+        log.push(`${pressed ? "pan" : "wheel"}${moves ? "" : ":held"}`);
       } else if (roll < 0.49) {
         owed.rests();
         stepping = false;
@@ -187,10 +190,7 @@ test("any order of asks, presses, pans, zooms, scene changes and full screens ru
 
 test("a move asked for in the middle of a wheel's zoom waits until the zoom has rested, and its next step ends it", () => {
   const { owed, ran, move } = setup();
-  const step = () => {
-    owed.drop();
-    owed.steps();
-  };
+  const step = () => owed.gesture(true);
   step();
   move("s1", "turn");
   owed.run("s1", () => "now");
@@ -204,4 +204,23 @@ test("a move asked for in the middle of a wheel's zoom waits until the zoom has 
   owed.rests();
   owed.run("s1", () => "rested");
   assert.deepEqual(ran, ["turn@rested"]);
+});
+
+test("a wheel turned on at the zoom's limit, and a pan the map's edge stops, end no move: it runs once they have rested", () => {
+  const { owed, ran, move } = setup();
+  owed.gesture(true);
+  move("s1", "look here");
+  owed.gesture(false);
+  owed.run("s1", () => "now");
+  assert.deepEqual(ran, [], "the wheel still turns");
+  owed.rests();
+  owed.run("s1", () => "rested");
+  assert.deepEqual(ran, ["look here@rested"]);
+  move("s1", "turn");
+  owed.press();
+  owed.gesture(false);
+  move("s1", "find");
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  assert.deepEqual(ran, ["look here@rested", "find@lifted"]);
 });

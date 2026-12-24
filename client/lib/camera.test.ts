@@ -5,6 +5,7 @@ import {
   cameraForView,
   clampScale,
   fitRect,
+  heldCamera,
   keepInView,
   MAX_SCALE,
   MIN_SCALE,
@@ -43,6 +44,23 @@ describe("camera", () => {
     assert.equal(zoomAt(cam, { x: 0, y: 0 }, 1000).scale, MAX_SCALE);
     assert.equal(zoomAt(cam, { x: 0, y: 0 }, 0.0001).scale, MIN_SCALE);
     assert.equal(clampScale(50), 50);
+  });
+
+  test("a zoom past its limit leaves the map where it was, though rounding moves the numbers, and the least pan or zoom does not", () => {
+    let rounded = 0;
+    for (let i = 0; i < 500; i++) {
+      const anchor = { x: (i * 37.31) % 1400, y: (i * 21.77) % 900 };
+      for (const [scale, factor] of [[MAX_SCALE, 1.1], [MIN_SCALE, 0.9]] as const) {
+        const from: Camera = { x: -i * 13.37, y: 300 - i * 7.13, scale };
+        const next = zoomAt(from, anchor, factor);
+        if (next.x !== from.x || next.y !== from.y) rounded++;
+        assert.equal(heldCamera(next, from), true, `${JSON.stringify(from)} at ${JSON.stringify(anchor)}`);
+      }
+    }
+    assert.ok(rounded > 0, "none was rounded, so an exact comparison would do");
+    assert.equal(heldCamera({ ...cam, x: cam.x + 0.01 }, cam), false);
+    assert.equal(heldCamera({ ...cam, y: cam.y - 0.01 }, cam), false);
+    assert.equal(heldCamera(zoomAt(cam, { x: cam.x, y: cam.y }, 1.0001), cam), false);
   });
 
   test("wheel zoom is symmetric and stronger for trackpad pinches", () => {

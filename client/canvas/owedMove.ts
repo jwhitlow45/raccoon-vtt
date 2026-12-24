@@ -25,8 +25,9 @@ export const ZOOM_REST_MS = 250;
  * throw off the pan, the drag or the tap it is about to become. Once that
  * press has panned or zoomed, what was asked for during it is over too. The
  * wheel, a trackpad's zoom and the zoom keys hold nothing down, so there it
- * waits until they have rested (`steps`, `rests`), and their next step ends
- * it as any zoom of the viewer's own does.
+ * waits until they have rested (`gesture`, `rests`), and their next step
+ * ends it as any zoom of the viewer's own does. Only what changes the map
+ * ends a move: a wheel turned on at the zoom's limit makes it wait, no more.
  */
 export class OwedMove<Now> {
   #move: Move<Now> | null = null;
@@ -45,12 +46,6 @@ export class OwedMove<Now> {
 
   ask(move: Move<Now>): void {
     if (!(this.#pressed && this.#moved)) this.#move = move;
-  }
-
-  /** The viewer moved the map themselves. */
-  drop(): void {
-    this.#move = null;
-    this.#moved = this.#pressed;
   }
 
   /** A pointer went down on the map, where none was. */
@@ -79,9 +74,13 @@ export class OwedMove<Now> {
     this.#pressed = false;
   }
 
-  /** The viewer zoomed by a step with nothing held down, and another may follow at once. */
-  steps(): void {
-    this.#stepping = true;
+  /** A frame of the viewer's own pan or zoom, and whether it `moved` the map. With nothing held down it is a step of a zoom, which another may follow at once. */
+  gesture(moved: boolean): void {
+    if (moved) {
+      this.#move = null;
+      this.#moved = this.#pressed;
+    }
+    if (!this.#pressed) this.#stepping = true;
   }
 
   /** No step has followed for ZOOM_REST_MS. What was asked for since the last one is due, for the caller to run. */

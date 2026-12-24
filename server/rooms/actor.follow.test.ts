@@ -291,46 +291,56 @@ describe("what an arrival is never told", () => {
 });
 
 describe("whose focus it is", () => {
-  test("the newest of two DM devices' stands, and once its page is gone none does until the other sends", async (t) => {
+  test("the newest of two DM devices' stands, and once its page is gone the other stands behind it, until it sends one of its own", async (t) => {
     const r = await table(t);
     const phone = await r.arrive(r.dm);
     const laptop = await r.arrive(r.otherDm);
+    const by = (s: Seat) => s.sent.flatMap((m) => (m.t === "eph" && m.e.k === "focus" ? [m.from] : []));
     r.look(laptop, "ground", 5);
+    assert.deepEqual(by(await r.arrive(r.bree)), [r.otherDm.id], "as the DM's who sent it, not the first page's");
     r.look(phone, "ground", 6);
     assert.deepEqual(xs(await r.arrive(r.bree)), [6]);
     // Closed by the room first, whose close event has not come yet.
     phone.conn.close(1011);
-    assert.deepEqual(xs(await r.arrive(r.bree)), []);
+    const bree = await r.arrive(r.bree);
+    assert.deepEqual(xs(bree), [6], "where the others were last sent, though that DM has left");
+    assert.deepEqual(by(bree), [r.otherDm.id]);
     r.close(phone);
-    assert.deepEqual(xs(await r.arrive(r.bree)), []);
-    r.look(laptop, "ground", 7);
+    assert.deepEqual(xs(await r.arrive(r.bree)), [6]);
+    r.close(laptop);
+    assert.deepEqual(xs(await r.arrive(r.bree)), [], "no DM's page is open");
+    const back = await r.arrive(r.otherDm);
+    assert.deepEqual(xs(await r.arrive(r.bree)), [6]);
+    r.look(back, "ground", 7);
     assert.deepEqual(xs(await r.arrive(r.bree)), [7]);
   });
 
-  test("a DM's page that reconnects stands behind its focus again, and so does the same browser's page reloaded, a client of its own, but no other browser's", async (t) => {
+  test("a DM's page that reconnects stands behind its focus again, and so does that page reloaded, a client of its own, but no player's page nor a DM's view as one", async (t) => {
     const r = await table(t);
     const session = uuidv7();
     const page = await r.arrive(r.dm, { session, clientId: "page" });
     r.look(page, "ground", 5);
     r.close(page);
     assert.deepEqual(xs(await r.arrive(r.bree)), [], "while it is away");
-    await r.arrive(r.dm, { clientId: "page" });
-    assert.deepEqual(xs(await r.arrive(r.bree)), [], "another browser of the same DM");
+    await r.arrive(r.dm, { session, as: { previewOf: r.ana } });
+    assert.deepEqual(xs(await r.arrive(r.bree)), [], "its view as a player alone");
     const reloaded = await r.arrive(r.dm, { session, clientId: "reloaded" });
-    assert.deepEqual(xs(await r.arrive(r.bree)), [5], "the same browser, reloaded");
+    assert.deepEqual(xs(await r.arrive(r.bree)), [5], "reloaded");
     reloaded.conn.role = "player";
-    assert.deepEqual(xs(await r.arrive(r.bree)), [], "a browser that is a player's now");
+    assert.deepEqual(xs(await r.arrive(r.bree)), [], "a page that is a player's now");
     await r.arrive(r.dm, { session, clientId: "page" });
     assert.deepEqual(xs(await r.arrive(r.bree)), [5], "the page itself");
   });
 
-  test("a device that is a player's now stands behind nothing it sent as a DM's", async (t) => {
+  test("a device that is a player's now stands behind nothing it sent as a DM's, and another DM's page still does", async (t) => {
     const r = await table(t);
     const dm = await r.arrive(r.dm);
     r.look(dm, "ground", 5);
     // As the actor's grant recheck changes a socket's role in place.
     dm.conn.role = "player";
     assert.deepEqual(xs(await r.arrive(r.bree)), []);
+    await r.arrive(r.otherDm);
+    assert.deepEqual(xs(await r.arrive(r.bree)), [5]);
   });
 });
 
@@ -491,12 +501,14 @@ class Model {
   players: "tower" | "vault" = "tower";
   roof = false;
   kept: { device: string; floor: Floor; x: number } | null = null;
+  /** Whether the DM's page that makes the changes is open. */
+  host = true;
   /** Each device's open socket whose hello was handled. */
   readonly devices = new Map<string, Place>();
   readonly places: Place[] = [];
   readonly batches: { tick: number; changes: Change[]; asks: Place[] }[] = [];
   readonly waiting = new Map<Place, { a: number; floor: Floor; x: number }[]>();
-  readonly seen = { caughtUp: 0, off: 0, dark: 0, closedFloor: 0, senderGone: 0, waited: 0, replacedLive: 0 };
+  readonly seen = { caughtUp: 0, off: 0, dark: 0, closedFloor: 0, senderGone: 0, noDm: 0, waited: 0, replacedLive: 0 };
 
   onScene(floor: Floor): boolean {
     return (floor === "vault") === (this.players === "vault");
@@ -570,7 +582,8 @@ class Model {
     if (this.kept === null) return void (this.follow || this.seen.off++);
     if (this.blackout) return void this.seen.dark++;
     if (!this.holds(p, this.kept.floor)) return void this.seen.closedFloor++;
-    if (!this.devices.has(this.kept.device)) return void this.seen.senderGone++;
+    if (!this.host && ![...this.devices.values()].some((d) => d.kind === "dm")) return void this.seen.noDm++;
+    if (!this.devices.has(this.kept.device)) this.seen.senderGone++;
     this.seen.caughtUp++;
     p.want.push(this.kept.x);
   }
@@ -614,7 +627,8 @@ test("over random turns of Follow me, scenes, floors, blackouts, sockets and slo
       }
     };
     r.clock.now += 5;
-    const host = await r.come(r.dm);
+    let host = await r.come(r.dm);
+    const hosts = [host];
     for (const device of ["dm1", "dm2", "ana1"]) await open(device);
     let at = r.clock.now;
     let x = 0;
@@ -635,11 +649,16 @@ test("over random turns of Follow me, scenes, floors, blackouts, sockets and slo
         what = `step ${step}, ${device} opens a socket`;
         await open(device);
       } else if (roll < 0.43) {
-        const p = m.devices.get(pick(["ana1", "bree1", "dm1", "dm1", "dm2"]));
-        what = `step ${step}, ${p?.device ?? "nobody"} closes`;
-        if (p) {
+        const leaves = pick(["ana1", "bree1", "dm1", "dm2", "every DM", "every DM", "every DM", "every DM"]);
+        const gone = leaves === "every DM" ? ["dm1", "dm2"] : [leaves];
+        what = `step ${step}, ${leaves} closes`;
+        for (const p of gone.flatMap((device) => m.devices.get(device) ?? [])) {
           r.close(p.seat);
           m.close(p);
+        }
+        if (leaves === "every DM" && m.host) {
+          r.close(host);
+          m.host = false;
         }
       } else if (roll < 0.46) {
         const p = pick(m.places.filter((q) => q.open && q.live && q.kind !== "dm"));
@@ -654,6 +673,10 @@ test("over random turns of Follow me, scenes, floors, blackouts, sockets and slo
       } else if (roll < 0.62) {
         const change = pick(CHANGES);
         what = `step ${step}, ${JSON.stringify(change)}`;
+        if (!m.host) {
+          hosts.push((host = await r.come(r.dm)));
+          m.host = true;
+        }
         const op: Op =
           "follow" in change
             ? { t: "view.follow", follow: change.follow }
@@ -685,7 +708,7 @@ test("over random turns of Follow me, scenes, floors, blackouts, sockets and slo
     m.land(at, false);
     await flush();
     check("at the end");
-    assert.deepEqual(host.sent.flatMap((s) => (s.t === "ev" ? (s.rejects ?? []) : [])), [], `seed ${seed}: every change was taken`);
+    assert.deepEqual(hosts.flatMap((h) => h.sent).flatMap((s) => (s.t === "ev" ? (s.rejects ?? []) : [])), [], `seed ${seed}: every change was taken`);
     for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += m.seen[key];
     await r.stop();
   }
