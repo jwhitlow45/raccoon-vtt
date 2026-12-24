@@ -251,6 +251,12 @@ describe("a whisper goes to nobody it was not written for", () => {
     assert.deepEqual(op(write(sentFrom(over, "returned:1"), "Hi", more), more), { t: "log.whisper", to: ["morgan", "jake", "lee"], text: "Hi" });
   });
 
+  test("the one DM, by name next to the group, is told from it", () => {
+    const one = { pat: PEOPLE.pat!, dm: person("dm", "The DM", "dm") };
+    const named = addressed(started("pat"), "message", "m:dm", one);
+    assert.deepEqual(choices(named.message, one, "pat").map((t) => t.label), ["Everyone", "The DM (whisper)", "The DM 2 (whisper)"]);
+  });
+
   test("words for everyone are never held back", () => {
     const all = write(started("pat"), "Hi");
     assert.deepEqual(op(all, { ...swapped, robin: person("robin", "Robin", "dm") }), { t: "log.chat", text: "Hi" });

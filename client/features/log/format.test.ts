@@ -201,6 +201,8 @@ describe("whispers", () => {
     // The one DM of a room may be called so: whatever says "The DM" means them either way.
     const one = { ...groups, d: member("d", "The DM", "dm") };
     assert.deepEqual(["a", "d", "e"].map((id) => personName(one, id)), ["The DM 2", "The DM", "The DM 3"]);
+    // Next to the group in one list they take a number, and nobody else's changes.
+    assert.deepEqual(["a", "d", "e"].map((id) => personName(one, id, true)), ["The DM 2", "The DM 4", "The DM 3"]);
     // With another DM beside them it would mean both.
     const two = { ...one, f: member("f", "Jake", "dm") };
     assert.deepEqual(["a", "d", "e", "f"].map((id) => personName(two, id)), ["The DM 2", "The DM 3", "The DM 4", "Jake"]);
@@ -215,6 +217,8 @@ describe("whispers", () => {
       for (let i = 0; i < 7; i++) some[`p${i}`] = member(`p${i}`, words[next(words.length)]!, next(4) === 0 ? "dm" : "player");
       const labels = chatTargets(some, "p0").map((t) => t.label);
       assert.equal(new Set(labels).size, labels.length, `${JSON.stringify(Object.values(some).map((m) => [m.name, m.kind]))}: ${labels.join(", ")}`);
+      const dms = Object.values(some).filter((m) => m.kind === "dm" && m.id !== "p0").map((m) => `${personName(some, m.id, true)} (whisper)`);
+      assert.equal(new Set([...labels, ...dms]).size, labels.length + dms.length, `each DM by name too: ${[...labels, ...dms].join(", ")}`);
       const names = Object.keys(some).map((id) => personName(some, id));
       assert.equal(new Set(names).size, names.length, names.join(", "));
     }

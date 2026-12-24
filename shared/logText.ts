@@ -406,17 +406,19 @@ const GROUP_WORDS = new Set(["everyone", "the dm"]);
  * "Alex 2", skipping one that is someone's own name. One place that left
  * the number out would point to another member, since the first has none.
  * A name that Chat uses for a group is taken by the group, so its first
- * member is numbered too. Only the one DM of a room is "The DM" as well.
+ * member is numbered too. Only the one DM of a room is "The DM" as well,
+ * but for a list that has the group next to them (`besideGroup`), where
+ * they take the number after everyone else of that name.
  */
-export function personName(members: Readonly<Record<string, Member | undefined>>, id: string | undefined): string {
+export function personName(members: Readonly<Record<string, Member | undefined>>, id: string | undefined, besideGroup = false): string {
   const member = id === undefined ? undefined : ownEntry(members, id);
   if (!member?.name) return SOMEONE;
   const { name } = member;
   const everyone = Object.values(members).filter((m): m is Member => m !== undefined);
   const dms = everyone.filter((m) => m.kind === "dm");
   const theGroup = name.toLowerCase() === "the dm" && dms.length === 1 && dms[0]!.name === name ? dms[0]! : null;
-  if (theGroup === member) return name;
-  const same = everyone.filter((m) => m.name === name && m !== theGroup && m.id < member.id).length;
+  if (theGroup === member && !besideGroup) return name;
+  const same = everyone.filter((m) => m.name === name && m !== theGroup && (member === theGroup || m.id < member.id)).length;
   const before = same + (GROUP_WORDS.has(name.toLowerCase()) ? 1 : 0);
   if (before === 0) return name;
   const taken = new Set(everyone.map((m) => m.name));

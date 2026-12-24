@@ -118,7 +118,7 @@ export function choices(layer: ComposerLayer, members: Record<string, Member | u
     ...(widened(layer, members, me) ? (layer.readers ?? []) : []),
   ];
   const missing = [...new Set(kept)].filter((id) => id !== me && ownEntry(members, id) && !targets.some((t) => targetKey(t.target) === memberKey(id)));
-  return [...targets, ...missing.map((memberId) => ({ target: { kind: "member" as const, memberId }, label: `${personName(members, memberId)} (whisper)` }))];
+  return [...targets, ...missing.map((memberId) => ({ target: { kind: "member" as const, memberId }, label: `${personName(members, memberId, true)} (whisper)` }))];
 }
 
 /** Whether what is typed next in either layer is for the same people. */
