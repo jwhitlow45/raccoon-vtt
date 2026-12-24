@@ -13,6 +13,8 @@ class Box implements PressEl {
   readonly marks: Set<string>;
   shows: string | null;
   gone = false;
+  /** Still where it stood, but clear and no longer pressed, as something that fades out. */
+  faded = false;
   /** How far right and down of the spot it stands: 40 px square, and over the spot unless a test moves it. */
   at = { x: 0, y: 0 };
   width = 40;
@@ -38,9 +40,10 @@ class Box implements PressEl {
   }
   /** This and all in it, those on top last. */
   drawn(): Box[] {
-    return this.gone ? [] : [this, ...this.children.flatMap((c) => c.drawn())];
+    return this.gone || this.faded ? [] : [this, ...this.children.flatMap((c) => c.drawn())];
   }
   getBoundingClientRect() {
+    for (let box: Box | null = this; box; box = box.parent) if (box.gone) return { left: 0, top: 0, right: 0, bottom: 0 };
     const [left, top] = [SPOT.x - 20 + this.at.x, SPOT.y - 20 + this.at.y];
     return { left, top, right: left + this.width, bottom: top + 40 };
   }
@@ -269,8 +272,8 @@ describe("the second tap of a double tap", () => {
   });
 
   test("on the map beside a button that went counts where the map was in sight, a little aside of the first tap", () => {
-    // How far aside, what lay over the map there, and whether the tap means something.
-    for (const [x, over, counts] of [[30, null, true], [23, null, true], [21, null, false], [12, null, false], [30, "button", false], [30, "div", false]] as const) {
+    // How far aside, what lay over the map from 24 px on, and whether the tap means something.
+    for (const [x, over, counts] of [[30, null, true], [23, null, true], [21, null, false], [12, null, false], [23, "div", true], [25, "div", false], [30, "div", false], [30, "fading", false], [30, "button", false]] as const) {
       const p = page();
       const map = new Box(p.body, "[data-press-ground]");
       p.solid(map);
@@ -280,12 +283,12 @@ describe("the second tap of a double tap", () => {
       const cover = over && new Box(map, over);
       if (cover) {
         p.solid(cover);
-        cover.at.x = 30;
+        cover.at.x = 44;
       }
       p.now.under = caster;
       assert.equal(p.tap(1000), true);
       caster.gone = true;
-      if (cover) cover.gone = true;
+      if (cover) cover[over === "fading" ? "faded" : "gone"] = true;
       p.now.under = map;
       p.tap(1300, { x }, map);
       assert.equal(p.echoed(), !counts, `${x} px aside of it, with ${over ?? "nothing"} over the map`);
@@ -304,8 +307,22 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1200, { x: 40 }, hidden), false);
   });
 
+  test("presses nothing on a row that a card over it covered, though the card is still fading there", () => {
+    const p = page();
+    const row = new Box(p.body, "button");
+    row.width = 100;
+    const [close, card] = [new Box(p.body, "button"), new Box(p.body, "button")];
+    card.width = 50;
+    p.now.under = close;
+    assert.equal(p.tap(1000), true);
+    close.gone = true;
+    card.faded = true;
+    p.now.under = row;
+    assert.equal(p.tap(1200, { x: 23 }, row), false);
+  });
+
   test("presses nothing on the half of a row that a card covered, and counts on the half that was in sight", () => {
-    for (const [x, counts] of [[18, false], [24, false], [38, true], [43, true]] as const) {
+    for (const [x, counts] of [[18, false], [24, false], [29, false], [31, true], [38, true], [43, true]] as const) {
       const p = page();
       const row = new Box(p.body, "button");
       row.width = 100;
@@ -314,13 +331,29 @@ describe("the second tap of a double tap", () => {
       // Over the row's left half.
       const card = new Box(p.body, "button");
       card.at.y = 24;
-      card.width = 48;
+      card.width = 50;
       p.now.under = close;
       assert.equal(p.tap(1000), true);
       close.gone = true;
       card.gone = true;
       p.now.under = p.body;
       assert.equal(p.tap(1200, { x, y: 24 }, row), counts, `${x} px along`);
+    }
+  });
+
+  test("beside the first counts where what moved lay behind it, or what lies over its edge still stands", () => {
+    for (const moved of ["behind", "nothing"]) {
+      const p = page();
+      const [rowBehind, first] = [new Box(p.body, "button"), new Box(p.body, "button")];
+      const next = new Box(p.body, "button");
+      next.at.x = 44;
+      // As a row that a list cuts off at its foot: its box goes on under the next control, by less than the spots looked at tell.
+      rowBehind.width = moved === "behind" ? 200 : 50;
+      rowBehind.at.x = moved === "behind" ? -80 : 0;
+      p.now.under = first;
+      assert.equal(p.tap(1000), true);
+      if (moved === "behind") rowBehind.at.y = -30;
+      assert.equal(p.tap(1200, { x: 26 }, next), true, moved);
     }
   });
 
@@ -340,6 +373,7 @@ describe("the second tap of a double tap", () => {
     assert.equal(q.tap(1000), true);
     left.gone = true;
     assert.equal(q.tap(1200, { x: 12 }, outer), false);
+    assert.equal(q.tap(1300, { x: 19 }, outer), false, "at its very edge");
   });
 
   test("counts on a field after its label, which are one control", () => {

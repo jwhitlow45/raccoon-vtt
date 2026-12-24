@@ -93,6 +93,8 @@ type Press = Under & {
   beside: ReadonlyMap<PressEl, Stood>;
   /** Which control was in sight at each spot looked at, round the press. */
   seen: readonly Seen[];
+  /** Where all that was in sight there stood. */
+  boxes: ReadonlyMap<PressEl, Box>;
   /** When it was let go, or when it began while it is still down. */
   at: number;
 };
@@ -121,8 +123,9 @@ function controlOf(el: PressEl | null): PressEl | null {
 }
 
 /** What is in sight round a spot, so that what lies under something else is not. */
-function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt: (x: number, y: number) => PressEl | null): Pick<Press, "beside" | "seen"> {
+function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt: (x: number, y: number) => PressEl | null): Pick<Press, "beside" | "seen" | "boxes"> {
   const beside = new Map<PressEl, Stood>();
+  const boxes = new Map<PressEl, Box>();
   const seen: Seen[] = [];
   const steps = Math.ceil(near / LOOK_PX) + 1;
   for (let i = -steps; i <= steps; i++) {
@@ -132,10 +135,11 @@ function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt:
       const el = elementAt(x, y);
       const other = controlOf(el);
       seen.push({ x, y, el, control: other });
+      for (const one of [el, other, under(el).place]) if (one !== null && !boxes.has(one)) boxes.set(one, one.getBoundingClientRect());
       if (other !== null && other !== control && !beside.has(other)) beside.set(other, { ...under(other), box: other.getBoundingClientRect() });
     }
   }
-  return { beside, seen };
+  return { beside, seen, boxes };
 }
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -147,6 +151,22 @@ function nearestTo(spot: Spot, seen: readonly Seen[], box?: Box): Seen | null {
   return nearest;
 }
 
+/**
+ * Whether something that has gone or moved since lay over a spot of what
+ * stands there now, which `shows` tells of a spot looked at. Those stand
+ * too far apart to tell at the very edge of what went, but its box does.
+ * What was in sight in that box lay over it, not under.
+ */
+function wasCovered(first: Press, shows: (at: Seen) => boolean, spot: Spot): boolean {
+  for (const [el, box] of first.boxes) {
+    if (!holds(box, spot)) continue;
+    const is = el.getBoundingClientRect();
+    const stands = is.left === box.left && is.top === box.top && is.right === box.right && is.bottom === box.bottom;
+    if (!stands && !first.seen.some((at) => holds(box, at) && shows(at))) return true;
+  }
+  return false;
+}
+
 /** Whether a second tap on `target`, made at `spot`, is meant for what stands there. `now` is what stands where the first landed. */
 function meant(first: Press, now: PressEl | null, target: PressEl | null, spot: Spot): boolean {
   const pressed = controlOf(target);
@@ -155,13 +175,14 @@ function meant(first: Press, now: PressEl | null, target: PressEl | null, spot: 
     if (!samePlace(first, here)) return false;
     if (first.control === null || first.control.contains(now)) return true;
     // The control under the first went or moved, and nothing came up there. Ground beside it that was in sight all along may be meant, as a creature on the map is right after the button that asks for one. Not so close to the first tap: a phone hands one that nearly meets a button on to that, and the next to the ground.
-    return samePlace(first, under(now)) && apart(first.spot!, spot) > ASIDE_PX && !holds(first.box!, spot) && nearestTo(spot, first.seen)?.el === target;
+    const shows = (at: Seen | null) => at?.el === target;
+    return samePlace(first, under(now)) && apart(first.spot!, spot) > ASIDE_PX && shows(nearestTo(spot, first.seen)) && !wasCovered(first, shows, spot);
   }
   if (pressed === first.control) return placeStays(first, here);
   const stood = first.beside.get(pressed);
-  if (stood === undefined || !holds(stood.box, spot) || nearestTo(spot, first.seen, stood.box)?.control !== pressed || !placeStays(stood, here)) return false;
-  // Right at the edge of the control pressed, the nearest spot may lie past it. What it covered was out of sight to there, unless that stands in it, as a row's button does.
-  return first.box === null || !holds(first.box, spot) || first.control!.contains(pressed);
+  if (stood === undefined || !holds(stood.box, spot) || !placeStays(stood, here)) return false;
+  const shows = (at: Seen | null) => at?.control === pressed;
+  return shows(nearestTo(spot, first.seen, stood.box)) && !wasCovered(first, shows, spot);
 }
 
 type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number; pointerType: string };
@@ -183,7 +204,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const control = controlOf(target);
     return { ...under(target), spot, control, box: control?.getBoundingClientRect() ?? null, ...lookRound(control, spot, near, elementAt), at };
   };
-  const keyed = (target: PressEl | null, at: number): Press => ({ ...underKeys(under(target)), spot: null, control: controlOf(target), box: null, beside: new Map(), seen: [], at });
+  const keyed = (target: PressEl | null, at: number): Press => ({ ...underKeys(under(target)), spot: null, control: controlOf(target), box: null, beside: new Map(), seen: [], boxes: new Map(), at });
   /**
    * The wait counts from the release, since most controls act only then. What
    * a hold as long as the wait opened, such as a roll's options, has been in
