@@ -8,7 +8,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, ConsoleWatch, OpSocket, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
-import { hpPencil, openHpFields } from "./helpers/groups.ts";
+import { hpPencil, openGroup, openHpFields } from "./helpers/groups.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 
 /**
@@ -227,7 +227,9 @@ async function thornsSheet(page: Page): Promise<Locator> {
   return sheet;
 }
 
-function usesRow(sheet: Locator, name: string): Locator {
+/** A row of the uses, whose part of the panel starts folded. */
+async function usesRow(sheet: Locator, name: string): Promise<Locator> {
+  await openGroup(sheet, "Uses and rest");
   const uses = sheet.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Uses"]]');
   return uses.getByRole("listitem").filter({ has: sheet.page().getByText(name, { exact: true }) });
 }
@@ -457,7 +459,7 @@ async function layOnHands(view: View, fight?: "fight"): Promise<void> {
   const tag = `${fight ? "fight-" : ""}${view.width}-${Math.round(view.scale * 100)}`;
   await setUp(pat, view);
   const sheet = await thornsSheet(pat);
-  const hands = usesRow(sheet, "Lay on Hands");
+  const hands = await usesRow(sheet, "Lay on Hands");
   const use = hands.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
   await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
   await use.tap();
@@ -530,7 +532,7 @@ async function sheetLifted(view: View): Promise<void> {
   const sideways = view.width > view.height;
   await setUp(pat, view);
   const sheet = await thornsSheet(pat);
-  const hands = usesRow(sheet, "Lay on Hands");
+  const hands = await usesRow(sheet, "Lay on Hands");
   const use = hands.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
   await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
   await use.tap();
@@ -749,6 +751,7 @@ async function addResource(view: View, extra = "", ready?: () => Promise<void>):
   await setUp(pat, view);
   await ready?.();
   const sheet = await thornsSheet(pat);
+  await openGroup(sheet, "Uses and rest");
   const add = sheet.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Uses"]]').getByRole("button", { name: "Add a class resource" });
   await add.scrollIntoViewIfNeeded();
   await add.tap();
@@ -971,7 +974,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
   for (const view of VIEWS.filter((v) => v.scale === 1)) test(`kb-4. in a browser that resizes the page for the keyboard at ${viewName(view)}, Lay on Hands' field keeps focus and shows with Spend, and a page shorter than wide leaves the room upright`, async () => {
     await setUp(pat, view);
     const sheet = await thornsSheet(pat);
-    const hands = usesRow(sheet, "Lay on Hands");
+    const hands = await usesRow(sheet, "Lay on Hands");
     const use = hands.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
     await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
     await use.tap();
@@ -1005,7 +1008,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const view = VIEWS[0]!;
     await setUp(pat, view);
     const sheet = await thornsSheet(pat);
-    const hands = usesRow(sheet, "Lay on Hands");
+    const hands = await usesRow(sheet, "Lay on Hands");
     const use = hands.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
     await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
     await use.tap();
@@ -1165,7 +1168,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const pan = 120;
     await setUp(pat, view);
     const sheet = await thornsSheet(pat);
-    const hands = usesRow(sheet, "Lay on Hands");
+    const hands = await usesRow(sheet, "Lay on Hands");
     const use = hands.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
     await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
     await use.tap();
@@ -1197,7 +1200,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const view = VIEWS[0]!;
     await setUp(pat, view);
     const sheet = await thornsSheet(pat);
-    const hands = usesRow(sheet, "Lay on Hands");
+    const hands = await usesRow(sheet, "Lay on Hands");
     const before = usedOf("loh");
     await hands.getByRole("button", { name: /^Use Lay on Hands, \d+ of 25 left$/ }).tap();
     const field = hands.getByRole("textbox", { name: /^Lay on Hands to spend, up to \d+$/ });
@@ -1476,7 +1479,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await ops.send({ t: "character.create", character: { id: moss, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(9), level: 1 } });
       await setUp(pat, view);
       const sheet = await thornsSheet(pat);
-      const hands = usesRow(sheet, "Lay on Hands");
+      const hands = await usesRow(sheet, "Lay on Hands");
       const use = hands.getByRole("button", { name: /^Use Lay on Hands/ });
       await use.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
       await use.tap();

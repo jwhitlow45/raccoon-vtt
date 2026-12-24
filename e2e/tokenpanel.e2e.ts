@@ -405,8 +405,7 @@ panelFile(null, () => {
     await dm.getByRole("button", { name: "Back to Characters" }).dispatchEvent("click");
     await level.waitFor({ state: "detached" });
     await waitFor("the level typed before the page closed", () => dmSocket.state?.characters[run.thorn.characterId]?.level === 5);
-    const after = await focused(dm);
-    assert.ok(after.name.includes("Thorn"), `focus goes back to the character's row, not ${JSON.stringify(after)}`);
+    assert.ok(await row.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), `focus goes back to the character's row, not ${JSON.stringify(await focused(dm))}`);
     await dm.getByRole("tab", { name: "Initiative" }).click();
   });
 
@@ -686,7 +685,7 @@ panelFile(null, () => {
     }
   });
 
-  test("7. a phone held sideways and a large one in the wide layout: a short bar with the HP entry in view, More stats, Stat block beside the sheet, and the image row with Max and Temp HP side by side", async () => {
+  test("7. a phone held sideways and a large one in the wide layout: a short bar with the HP field and Damage in view, More stats, Stat block beside the sheet, and the image row with Max and Temp HP side by side", async () => {
     const sizes: (View & { label: string })[] = [
       { width: 844, height: 390, scale: 1, insets: { side: 47, bottom: 21 }, label: "844 x 390" },
       { width: 844, height: 390, scale: 1.3, insets: { side: 47, bottom: 21 }, label: "844 x 390 at 130%" },
@@ -701,7 +700,9 @@ panelFile(null, () => {
       await goblin.waitFor();
       const frame = await rectOf(goblin);
       const rows = await rectOf(goblin.locator("[data-hp-rows]"));
-      assert.ok(rows.bottom <= frame.bottom + 1 && rows.top >= frame.top, `${size.label}: the HP entry is out of the bar's box`);
+      const damage = await rectOf(goblin.getByRole("button", { name: "Damage", exact: true }));
+      assert.ok(damage.bottom <= frame.bottom + 1 && rows.top >= frame.top, `${size.label}: the HP field and Damage are out of the bar's box`);
+      assert.ok((await rectOf(goblin.getByRole("button", { name: "Mark dead", exact: true }))).top >= rows.bottom, `${size.label}: Mark dead pushes the HP entry down`);
       assert.equal(await goblin.locator("[data-bar-scroll]").evaluate((el) => (el as unknown as El).scrollTop), 0);
       const more = goblin.getByRole("button", { name: "More stats", exact: true });
       assert.equal(await more.getAttribute("aria-expanded"), "false", `${size.label}: More stats starts open`);
@@ -1345,6 +1346,7 @@ panelFile(null, () => {
       await thorn.waitFor();
       // At 320 x 480 at 130% the strip scrolls in place of Expand, and the row is reached by its scroll (docs/design/design-v1-bar-compact.md 5.4).
       await expandBar(thorn);
+      await barControl(thorn, "Size", "group");
       const row = sizeRow(thorn);
       await steadyAboveSize(thorn, label);
       await row.scrollIntoViewIfNeeded();
@@ -1569,7 +1571,7 @@ panelFile(null, () => {
       const panel = await panelOf(player, { x: run.dragon.at.x + 1, y: run.dragon.at.y + 1 }, "Adult White Dragon");
       assert.deepEqual((await partNames(panel)).slice(1, 3), ["hit points", "conditions"]);
       await openGroup(panel, "Position");
-      await groupIn(panel, "Position").getByText(/30 ft/).first().waitFor();
+      await groupIn(panel, "Position").getByText(/30 ft/).filter({ visible: true }).first().waitFor();
       assert.equal(await groupIn(panel, "Position").getByRole("button", { name: /^(Elevation|Facing)/ }).count(), 0, "a step on another's creature");
       assert.equal(await reactionIn(panel).count(), 0);
       await shots.take(player, "s2-tp-pat-dragon");

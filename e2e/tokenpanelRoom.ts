@@ -444,7 +444,7 @@ export function reactionIn(panel: Locator): Locator {
 export async function reactionSays(panel: Locator, when: string): Promise<void> {
   const used = reactionIn(panel);
   assert.equal(await used.getAttribute("title"), when);
-  assert.equal(await used.evaluate((el) => (el as unknown as { ownerDocument: { getElementById(id: string): { textContent: string | null } | null }; getAttribute(n: string): string | null }).ownerDocument.getElementById((el as unknown as { getAttribute(n: string): string | null }).getAttribute("aria-describedby") ?? "")?.textContent), when);
+  assert.equal(await used.getAttribute("aria-description"), when);
 }
 
 /** The HP entry's parts in the page's order, which Tab and a screen reader follow: the number, then what it does. */

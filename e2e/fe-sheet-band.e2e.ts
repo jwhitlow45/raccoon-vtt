@@ -61,6 +61,8 @@ const BAND_PX = 149;
 const SLOTS_PX = 48;
 const NUMBERS_PX = 28;
 const AMOUNTS_PX = 48;
+/** The room the band's rule keeps for a roll's header over it (bandSticks.ts ROLL_HEADER_ROOM). */
+const ROLL_HEADER_PX = 60;
 /** After this long without a press or key in the band, a change of its height is someone else's again (QuickBand.tsx OWN_MS). */
 const OWN_PRESS_MS = 1_100;
 
@@ -154,14 +156,15 @@ function verbWords(panel: Locator): Promise<{ words: string; side: number }[]> {
     const el = node as unknown as El & { offsetWidth: number };
     const zoom = el.getBoundingClientRect().width / el.offsetWidth;
     return [...el.querySelectorAll("[data-hp-rows] button")].flatMap((button) => {
-      const verb = button as unknown as El & { clientLeft: number; textContent: string };
-      if (!["Damage", "Heal", "Temp HP", "Set HP"].includes(verb.textContent)) return [];
+      const verb = button as unknown as El & { clientLeft: number };
+      const said = verb.querySelector("[data-words]") as (El & { textContent: string }) | null;
+      if (!said || !["Damage", "Heal", "Temp HP", "Set HP"].includes(said.textContent)) return [];
       const range = (verb.ownerDocument as unknown as Doc).createRange();
-      range.selectNodeContents(verb);
+      range.selectNodeContents(said);
       const words = range.getBoundingClientRect();
       const box = verb.getBoundingClientRect();
       const side = Math.min(words.left - box.left, box.right - words.right) / zoom - verb.clientLeft;
-      return [{ words: verb.textContent, side: Math.round(side * 10) / 10 }];
+      return [{ words: said.textContent, side: Math.round(side * 10) / 10 }];
     });
   });
 }
@@ -948,19 +951,20 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     try {
       await at(pat, { width: TABLET.width, height: 720, scale: 1 });
       let panel = await panelOf(pat, run.lirael, "Lirael");
-      // Room for the band on one line, and none for it with its slots on a second.
-      const spare = (await measured(panel)).room - 555;
+      // Room for the band with its numbers beside the heading, and none for it with them under it: it takes two fifths of the panel at most, the roll header's room with it (bandSticks.ts).
+      const tall = await measured(panel);
+      const spare = tall.room - (Math.ceil((tall.height + ROLL_HEADER_PX) * 2.5) + 20);
       await at(pat, { width: TABLET.width, height: 720 - spare, scale: 1 });
       panel = await panelOf(pat, run.lirael, "Lirael");
       await openGroup(panel, "Uses and rest");
       const start = await measured(panel);
       assert.equal(start.sticks, true, `the band does not stick in ${start.room} px`);
-      assert.equal(start.wrapped, false, "the slots are on a second line already");
+      assert.equal(start.wrapped, false, "the numbers are under the heading already");
       await scrollTo(panel, 250);
       await hpField(bandOf(panel)).tap();
       await hpField(bandOf(panel)).pressSequentially("7");
       await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "temp", amount: 150 } } as never);
-      await waitFor("the slots on a second line", async () => ((await measured(panel)).wrapped ? true : null), 4_000);
+      await waitFor("the numbers under the heading", async () => ((await measured(panel)).wrapped ? true : null), 4_000);
       assert.equal((await measured(panel)).sticks, true, "Temporary HP let the band go under the field");
       const from = patSocket.sent.length;
       await bandOf(panel).getByRole("button", { name: "Damage", exact: true }).tap();
