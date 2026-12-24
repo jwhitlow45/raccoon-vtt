@@ -7,6 +7,7 @@ import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { dangerLook } from "./looks.ts";
 import { SheetGrabber, useGrabberRoom, useSheetArrows } from "./SheetGrabber.tsx";
+import { useAnswers } from "./useAnswers.ts";
 
 /**
  * Where a header's back button leads. `label` is its accessible name,
@@ -76,7 +77,8 @@ export function SheetHeader(props: {
    * room from them there, so the body never jumps.
    */
   actionsBelow?: boolean;
-  onClose?(): void;
+  /** `pressedAt` is the press's own time, for a dialog that asks before it closes. */
+  onClose?(pressedAt: number): void;
   /** The close button's name. "Close" and the title by default, so every close a test or a screen reader meets starts with "Close". */
   closeLabel?: string;
   backRef?: Ref<HTMLButtonElement>;
@@ -150,7 +152,7 @@ export function SheetHeader(props: {
       {actions ? <div style={below ? ACTIONS_ROW : IN_ROW}>{actions}</div> : null}
       {props.onHide ? <HideButton label={props.hideLabel ?? "Hide"} onClick={props.onHide} style={push} /> : null}
       {expand ? <IconButton icon={expand.pressed ? "chevronDown" : "chevronUp"} label="Expand sheet" pressed={expand.pressed} onClick={expand.onPress} style={props.onHide ? undefined : push} /> : null}
-      {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={props.onClose} style={props.onHide || expand ? undefined : push} /> : null}
+      {props.onClose ? <IconButton ref={props.closeRef} icon="close" label={closeLabel} onClick={(e) => props.onClose?.(e.timeStamp)} style={props.onHide || expand ? undefined : push} /> : null}
     </>
   );
   const heading = (stacked: boolean) => (
@@ -266,6 +268,7 @@ const PANE_TOP_SPACE = PANE_FRAME_TOP + PANE_ROW_SPACE;
 function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
   const { back } = props;
   const armed = back.armed ? back.armed : null;
+  const answers = useAnswers(armed !== null);
   return (
     <button
       ref={props.ref}
@@ -273,7 +276,9 @@ function BackButton(props: { back: HeaderBack; ref?: Ref<HTMLButtonElement> }) {
       {...(armed ? ASKS : null)}
       aria-label={armed ?? back.label}
       title={armed ?? back.label}
-      onClick={back.onBack}
+      onClick={(e) => {
+        if (answers(e.timeStamp)) back.onBack();
+      }}
       style={{
         flex: "none",
         display: "inline-flex",

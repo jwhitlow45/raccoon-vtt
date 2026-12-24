@@ -8,6 +8,7 @@ import { Loading, useDelayed } from "../components/Loading.tsx";
 import { Menu, type MenuItem, type MenuPickResult, type MenuSection } from "../components/Menu.tsx";
 import { Popover, usePopover, type PopoverHandle, type Rect } from "../components/Popover.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
+import { useAnswersAbout } from "../components/useAnswers.ts";
 import { ClockSteps } from "../features/clock/StepButtons.tsx";
 import { chipName, chipText } from "../features/clock/words.ts";
 import { uiScale } from "../features/device/settings.ts";
@@ -489,7 +490,8 @@ export function useChipHost(handle: PopoverHandle) {
     else ui.notify(answer.words, "error");
   };
 
-  const pick = (env: ChipEnv, items: readonly ChipItem[], id: string): MenuPickResult => {
+  const answers = useAnswersAbout();
+  const pick = (env: ChipEnv, items: readonly ChipItem[], id: string, pressedAt: number): MenuPickResult => {
     const item = items.find((i) => i.id === id);
     if (!item) return undefined;
     if (ask && id === cancelId(ask.id)) {
@@ -497,7 +499,9 @@ export function useChipHost(handle: PopoverHandle) {
       setTarget(ask.id);
       return "stay";
     }
-    const base = ask && id === anywayId(ask.id) ? ask.id : id;
+    const confirmed = ask !== null && id === anywayId(ask.id);
+    const base = confirmed ? ask.id : id;
+    if (!answers(base, confirmed, pressedAt)) return "stay";
     setAsk(null);
     if (said.has(base)) {
       const next = new Map(said);
@@ -575,7 +579,7 @@ export function ChipMenuBody(props: { host: ChipHost; env: ChipEnv; label: strin
   return (
     // Held to a side panel's width, as the other menus are, so a long title or a move's warning wraps there.
     <div style={{ maxWidth: theme.layout.listCap }}>
-      <Menu label={props.label} sections={sections} onPick={(id) => host.pick(props.env, items, id)} focus={host.target} openAtEdge data={{ "data-chip-menu": props.mark }} />
+      <Menu label={props.label} sections={sections} onPick={(id, _by, pressedAt) => host.pick(props.env, items, id, pressedAt)} focus={host.target} openAtEdge data={{ "data-chip-menu": props.mark }} />
     </div>
   );
 }

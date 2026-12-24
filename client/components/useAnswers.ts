@@ -14,11 +14,24 @@ import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
  * in full, takes its answer at once.
  */
 export function useAnswers(asks: boolean): (pressedAt: number) => boolean {
-  const last = useRef(Number.NEGATIVE_INFINITY);
-  return (pressedAt) => {
+  const answers = useAnswersAbout();
+  return (pressedAt) => answers("", asks, pressedAt);
+}
+
+/**
+ * The same for a deed done from one of several places, such as a list whose
+ * rows each move the players to their own scene. The question comes up in a
+ * line of its own beside the button, which stays and answers it too, and
+ * another row's question may have stood there before. So the deed itself asks
+ * this about every press, with what it is `about` and whether that is what the
+ * question on screen asks.
+ */
+export function useAnswersAbout(): (about: string, asks: boolean, pressedAt: number) => boolean {
+  const last = useRef<{ about: string; at: number } | null>(null);
+  return (about, asks, pressedAt) => {
     // The press's own time against when this ran, as a busy device may hear a double tap's second half long after it was made.
-    if (asks) return !(pressedAt - last.current < PRESS_AGAIN_MS);
-    last.current = performance.now();
+    if (asks) return last.current?.about !== about || !(pressedAt - last.current.at < PRESS_AGAIN_MS);
+    last.current = { about, at: performance.now() };
     return true;
   };
 }

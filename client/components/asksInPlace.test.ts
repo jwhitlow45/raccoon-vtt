@@ -2,9 +2,14 @@ import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
+import { createStore } from "zustand/vanilla";
+import type { ClientOp } from "#shared/protocol.ts";
+import type { RoomState } from "#shared/model.ts";
+import { member, room, scene } from "#shared/testutil.ts";
 import { clientFiles } from "../../scripts/style-drift.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
-import type { Live } from "./testing/live.ts";
+import type { ChipItem } from "../pages/chipMenus.ts";
+import type { Live, LiveNode } from "./testing/live.ts";
 
 const { createElement, useState } = await import("react");
 const { live } = await import("./testing/live.ts");
@@ -14,14 +19,21 @@ const Scenes = await import("../features/scenes/controls.tsx");
 const Tools = await import("../features/measure/controls.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
 const { ArrivalBox } = await import("../features/scenes/ArrivalNotice.tsx");
+const { SceneList } = await import("../features/scenes/SceneList.tsx");
+const { SheetHeader } = await import("./SheetHeader.tsx");
+const { useChipHost } = await import("../pages/ChipMenus.tsx");
+const { anywayId } = await import("../pages/chipMenus.ts");
+const { RoomProvider } = await import("../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 
 /*
  * A question asked in place, such as "Tap again to delete", takes no answer
  * for half a second, since the second half of a careless double tap would
- * give it. Three things see to that: a Button's `armed` and the hook behind
- * it (useAnswers.ts), and the mark that tells the page's own guard that a
- * place asks something (lib/doubleTap.ts ASKS). A Remove keeps its own time
- * (kinds/asking.ts).
+ * give it. A Button's `armed` and the hooks behind it (useAnswers.ts) see to
+ * that. A place that asks beside the button is marked too, for the page's
+ * own guard (lib/doubleTap.ts ASKS), which knows the mark but not the
+ * question, and hears no press of a screen reader's. A Remove keeps its own
+ * time (kinds/asking.ts).
  */
 
 type Asker = (deed: () => void) => ReactNode;
@@ -107,6 +119,82 @@ describe("a question asked in place", () => {
   });
 });
 
+/** Something of the room's drawn for real, and the ops it sends. */
+function inRoom(view: RoomState, child: ReactNode): { page: Live; sent: ClientOp[]; button(name: string): LiveNode } {
+  const sent: ClientOp[] = [];
+  const store = createStore(() => ({ view, floorView: view, confirmed: view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", projectedSceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
+  let ids = 0;
+  const page = live(
+    createElement(RoomScopeProvider, {
+      scope: new RoomScope(),
+      children: createElement(RoomProvider, {
+        store: store as never,
+        actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => `id${++ids}` } as never,
+        ui: { notify() {} } as never,
+        assets: { url: () => "" } as never,
+        children: child,
+      }),
+    }),
+  );
+  return { page, sent, button: (name) => page.page.body.all().find((n) => n.type === "button" && (n.props["aria-label"] ?? n.words) === name)! };
+}
+
+describe("a question beside the button that asks it", () => {
+  const scenes = { s1: scene("s1", { name: "Hall" }), crypt: scene("crypt", { name: "Crypt", order: 1, fogEnabled: false }), vault: scene("vault", { name: "Vault", order: 2, fogEnabled: false }) };
+
+  test("of a scene the players would see whole takes no answer from a double tap's second half, though another scene's stood there before", () => {
+    const { page, sent, button } = inRoom(room({ members: { dm1: member("dm1", "dm") }, scenes }), createElement(SceneList, { scenes: Object.values(scenes), viewingId: "s1", playerSceneId: "s1" }));
+    const press = (name: string, at: number) => page.click(button(name), at);
+    press("Move players to Vault", performance.now());
+    press("Move players to Crypt", performance.now());
+    const asked = performance.now();
+    press("Move players to Crypt", asked + 200);
+    assert.deepEqual([sent, button("Move anyway") !== undefined], [[], true], "it still asks");
+    press("Move players to Crypt", asked + PRESS_AGAIN_MS + 100);
+    assert.deepEqual(sent.map((op) => ("sceneId" in op ? op.sceneId : op.t)), ["crypt"], "a later press moves them, on the same button too");
+    press("Move players to Vault", performance.now());
+    press("Move anyway", performance.now());
+    assert.deepEqual(sent.length, 2, "Move anyway has come up only to answer, so it does at once");
+    page.unmount();
+  });
+
+  test("of a menu's item takes none either, nor does the menu close on one", () => {
+    const runs: string[] = [];
+    const item = (id: string) => ({ id, title: id, role: "action", run: (_env: unknown, opts?: { confirmed?: boolean }) => (opts?.confirmed ? (runs.push(id), { t: "done" }) : { t: "ask", warning: "Fog is off.", anyway: "Anyway" }) }) as unknown as ChipItem;
+    const items = ["here", "reveal"].flatMap((id) => [item(id), { ...item(id), id: anywayId(id), run: () => item(id).run({} as never, { confirmed: true }) }]);
+    let host!: ReturnType<typeof useChipHost>;
+    function Menu() {
+      host = useChipHost({ open: true, close() {} } as never);
+      return null;
+    }
+    const { page } = inRoom(room(), createElement(Menu));
+    const pick = (id: string, at: number) => page.settled(() => host.pick({} as never, items, id, at));
+    assert.equal(pick("here", performance.now()), "stay");
+    assert.equal(pick("reveal", performance.now()), "stay");
+    const asked = performance.now();
+    assert.equal(pick(anywayId("reveal"), asked + 200), "stay");
+    assert.deepEqual([runs, host.ask?.id], [[], "reveal"]);
+    assert.equal(pick(anywayId("reveal"), asked + PRESS_AGAIN_MS + 100), undefined);
+    assert.deepEqual(runs, ["reveal"]);
+    page.unmount();
+  });
+
+  test("of a header's Back takes none", () => {
+    let presses = 0;
+    const header = (armed: string | null) => createElement(SheetHeader, { title: "New encounter", back: { label: "Back to Encounters", armed, onBack: () => (presses += 1) } });
+    const page = live(header(null));
+    const press = (at: number) => page.click(page.page.body.all().find((n) => n.type === "button")!, at);
+    press(performance.now());
+    const asked = performance.now();
+    page.show(header("Discard changes?"));
+    press(asked + 200);
+    assert.equal(presses, 1, "the press that asked");
+    press(asked + PRESS_AGAIN_MS + 100);
+    assert.equal(presses, 2, "and the answer");
+    page.unmount();
+  });
+});
+
 /** How a file asks in place, by what holds the answer back, and the files that do. One that asks no more may leave its list. */
 const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
   {
@@ -136,6 +224,8 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
       "client/features/slots/ClassesSheet.tsx",
       "client/features/sound/panel/SoundPage.tsx",
       "client/features/tokens/AltImages.tsx",
+      "client/features/tokens/CharactersPanel.tsx",
+      "client/features/tokens/CompanionsSection.tsx",
       "client/features/tokens/ui.tsx",
       "client/pages/Home.tsx",
       "client/panels/TrackerPanel.tsx",
@@ -173,9 +263,10 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
     ],
   },
   { what: "a scene sheet's row", asks: /danger=\{[^}]*"armed"/, files: ["client/features/scenes/SceneMenu.tsx"] },
-  { what: "useAnswers, in a control of its own", asks: /\buseAnswers\(/, files: ["client/components/Button.tsx", "client/components/useAnswers.ts", "client/features/display/DisplayRoom.tsx", "client/features/scenes/ArrivalNotice.tsx", "client/features/scenes/SceneSheet.tsx"] },
+  { what: "useAnswers, in a control of its own", asks: /\buseAnswers\(/, files: ["client/components/Button.tsx", "client/components/SheetHeader.tsx", "client/components/useAnswers.ts", "client/features/display/DisplayRoom.tsx", "client/features/scenes/ArrivalNotice.tsx", "client/features/scenes/SceneSheet.tsx"] },
+  { what: "useAnswersAbout, in a deed done from several places", asks: /\buseAnswersAbout\(/, files: ["client/components/Dialog.tsx", "client/components/useAnswers.ts", "client/features/scenes/SceneList.tsx", "client/features/search/SearchSheet.tsx", "client/pages/ChipMenus.tsx"] },
   { what: "the page's guard, where the question or its header is marked", asks: /\.\.\.\(?[^)}]*\bASKS\b/, files: ["client/components/Dialog.tsx", "client/components/SheetHeader.tsx", "client/features/scenes/SceneList.tsx", "client/features/search/SearchSheet.tsx", "client/pages/ChipMenus.tsx"] },
-  { what: "the guard too, by the mark on the header's Back", asks: /\barmed: [^,;]*\?/, files: ["client/features/encounters/EncountersPanel.tsx", "client/features/panels.ts", "client/features/tokens/CharactersPanel.tsx", "client/features/tokens/CompanionsSection.tsx"] },
+  { what: "the header's Back", asks: /\barmed: [^,;]*\?/, files: ["client/features/encounters/EncountersPanel.tsx", "client/features/panels.ts", "client/features/tokens/CharactersPanel.tsx", "client/features/tokens/CompanionsSection.tsx"] },
 ];
 
 /** Words that ask for another press, and the files that hold some and no control that waits. */
@@ -198,6 +289,18 @@ describe("every question asked in place", () => {
     assert.deepEqual(unlisted, [], "see that a double tap does not answer it, then list it");
     const words = files.filter((f) => WORDS.test(f.text) && !(f.path in WORDS_ONLY) && !WAYS.some((way) => way.asks.test(f.text)));
     assert.deepEqual(words.map((f) => f.path), [], "asks for a second press and has no control that waits for it");
+  });
+
+  test("and one marked for the page's guard waits in its own deed too", () => {
+    const marked = files.filter((f) => /\.\.\.\(?[^)}]*\bASKS\b/.test(f.text));
+    assert.ok(marked.length > 0);
+    assert.deepEqual(marked.filter((f) => !/\buseAnswers(?:About)?\(/.test(f.text)).map((f) => f.path), []);
+  });
+
+  test("and a Cancel that turns into its question is armed", () => {
+    const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{[\w.]+ \? DISCARD\b/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
+    assert.ok(turning.length >= 5, "Cancel in the forms and the dialogs");
+    assert.deepEqual(turning.filter((b) => !b.armed), []);
   });
 
   test("with a control of its own around a Button or the hook", () => {

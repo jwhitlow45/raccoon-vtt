@@ -10,6 +10,7 @@ import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Section } from "../../components/Panel.tsx";
 import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { useAnswersAbout } from "../../components/useAnswers.ts";
 import { ASKS } from "../../lib/doubleTap.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -73,6 +74,8 @@ export function SceneList(props: {
   const movingTo = mover.shownMovingTo;
   const moving = movingTo !== null && allScenes ? mainFloorId({ scenes: allScenes }, movingTo) : movingTo;
   const warningFor = mover.question;
+
+  const answers = useAnswersAbout();
 
   // The first press on a scene that warns shows the warning, and Move anyway presses again, confirmed.
   const movePlayers = (row: Scene) => {
@@ -181,7 +184,15 @@ export function SceneList(props: {
               ) : players ? (
                 <Tag tone="turn">Players here</Tag>
               ) : (
-                <Button size="sm" title={`Move players to ${scene.name}`} aria-label={`Move players to ${scene.name}`} onClick={() => movePlayers(scene)}>
+                <Button
+                  size="sm"
+                  title={`Move players to ${scene.name}`}
+                  aria-label={`Move players to ${scene.name}`}
+                  onClick={(e) => {
+                    // Once it has asked, it answers too, as Move anyway does.
+                    if (answers(scene.id, confirmMove === scene.id, e.timeStamp)) movePlayers(scene);
+                  }}
+                >
                   Move players
                 </Button>
               )}

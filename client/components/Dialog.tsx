@@ -13,6 +13,7 @@ import { HeldScope } from "./Held.tsx";
 import { StandContext } from "./kinds/stand.ts";
 import { SheetGrabber } from "./SheetGrabber.tsx";
 import { SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
+import { useAnswersAbout } from "./useAnswers.ts";
 
 /** Below this layout width a dialog takes a phone's shape: the whole screen, or a sheet from the bottom. */
 export const DIALOG_PHONE_MAX = 600;
@@ -223,6 +224,11 @@ export function Dialog(props: DialogProps) {
   // Its title names its step, as the scene menu's do, so a new step ends a drag.
   const swipe = useSheetSwipe(card, { enabled: bottom, onClose, scroller: body, item: props.title, clip: "screen", drafts });
   const headlessSheet = bottom && !header;
+  // A close that asks "Throw away your changes?" is answered by the close button too. The owner draws the question, so the press looks for it.
+  const answers = useAnswersAbout();
+  const closePressed = (pressedAt: number) => {
+    if (answers("", dialog.current?.querySelector("[data-asks]") != null, pressedAt)) onClose();
+  };
 
   // The dialog element is the dimmed layer over the whole screen, so a tap on it outside the card closes the card.
   return createPortal(
@@ -273,7 +279,7 @@ export function Dialog(props: DialogProps) {
             ...(tight ? { alignSelf: "stretch", height: "auto", maxHeight: "none" } : null),
           }}
         >
-          {header && !tight ? <SheetHeader title={props.title} back={props.back} actions={props.headerActions} detail={props.headerDetail} detailId={detailId} onClose={onClose} divider grab={bottom} controls={swipe.controls} /> : null}
+          {header && !tight ? <SheetHeader title={props.title} back={props.back} actions={props.headerActions} detail={props.headerDetail} detailId={detailId} onClose={closePressed} divider grab={bottom} controls={swipe.controls} /> : null}
           <div ref={body} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: BODY_PAD, ...props.bodyStyle, ...(headlessSheet ? { position: "relative" } : null) }}>
             {/* With no header to hold it, the X-card's grabber sits at the top of its body, all it has to swipe by, in the 20 px its content keeps above its first line. */}
             {headlessSheet ? <SheetGrabber /> : null}

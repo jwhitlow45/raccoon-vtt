@@ -391,7 +391,7 @@ export function CompanionForm(props: {
         <Button variant="primary" size="sm" busy={waiting} disabled={!placement?.ok} aria-describedby="companion-where" onClick={add} style={{ flex: "1 1 auto" }}>
           {waiting ? "Adding…" : "Add and place"}
         </Button>
-        <Button size="sm" onClick={leave.press} style={{ flex: "1 1 auto" }}>
+        <Button size="sm" armed={leave.asking} onClick={leave.press} style={{ flex: "1 1 auto" }}>
           {leave.asking ? DISCARD : "Cancel"}
         </Button>
       </div>

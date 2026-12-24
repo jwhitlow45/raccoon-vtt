@@ -8,6 +8,7 @@ import { ReloadButton } from "../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { addsWords, useTooltip } from "../../components/Tooltip.tsx";
+import { useAnswersAbout } from "../../components/useAnswers.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { isAppleDevice } from "../../lib/device.ts";
@@ -662,10 +663,12 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
     } else ui.notify(answer.words, "error");
   };
 
-  const runItem = (itemId: string) => {
+  const answers = useAnswersAbout();
+  const runItem = (itemId: string, pressedAt: number) => {
     const item = props.items.find((i) => i.id === itemId);
     if (!item || item.busy || item.disabled || waiting.current.has(itemId)) return;
     const confirmed = asked?.id === itemId;
+    if (!answers(itemId, confirmed, pressedAt)) return;
     setAsked(null);
     setLatest(null);
     setSaid((m) => {
@@ -688,7 +691,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
     close();
   };
 
-  const pick = (entry: SearchEntry, only: boolean) => {
+  const pick = (entry: SearchEntry, only: boolean, pressedAt: number) => {
     const step = pickStep(entry.act, only);
     if (step.t === "item") {
       const look = itemLook(itemOf(entry), asked, said);
@@ -703,7 +706,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
         close();
         return;
       case "item":
-        runItem(step.itemId);
+        runItem(step.itemId, pressedAt);
         return;
       case "roll": {
         // As the Dice panel's Roll, with its next-roll choices, then the panel, where the roll's line shows.
@@ -778,7 +781,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
     } else if (activeEntry) {
       // Picked, the row is held by its entry, so an armed item's second Enter finds it however the list moves meanwhile.
       setHighlight({ t: "entry", id: activeEntry.id });
-      pick(activeEntry, key === "goOnly");
+      pick(activeEntry, key === "goOnly", e.timeStamp);
     }
   };
 
@@ -800,9 +803,9 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
             setHighlight({ t: "entry", id: entry.id });
           }
         }}
-        onPick={() => {
+        onPick={(pressedAt) => {
           setHighlight({ t: "entry", id: entry.id });
-          pick(entry, false);
+          pick(entry, false, pressedAt);
         }}
       />
     );
@@ -1062,7 +1065,7 @@ function Hint(props: { keys: readonly string[]; children: ReactNode }) {
 }
 
 /** One result (design-v1-qol.md 5, The results): its kind's icon, the title with the typed starts in bold and a mark, the second line, the key that does the same, and a menu item's line under. */
-export function ResultRow(props: { id: string; at: number; entry: SearchEntry; title: string; under?: ChipUnder | undefined; active: boolean; words: readonly string[]; onHover(): void; onPick(): void }) {
+export function ResultRow(props: { id: string; at: number; entry: SearchEntry; title: string; under?: ChipUnder | undefined; active: boolean; words: readonly string[]; onHover(): void; onPick(pressedAt: number): void }) {
   const { entry } = props;
   const line: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
@@ -1076,7 +1079,7 @@ export function ResultRow(props: { id: string; at: number; entry: SearchEntry; t
       onPointerMove={props.onHover}
       // The field keeps focus, so a tap that does not close the search, such as a move's warning, leaves the keyboard up.
       onMouseDown={(e) => e.preventDefault()}
-      onClick={props.onPick}
+      onClick={(e) => props.onPick(e.timeStamp)}
       style={{
         display: "grid",
         gridTemplateColumns: `${theme.icon.md}px minmax(0, 1fr) auto`,

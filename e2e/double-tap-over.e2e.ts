@@ -41,18 +41,22 @@ import { pressFast } from "./helpers/pace.ts";
  * - DO15: Apply in a group save applies once, and its outcome stays.
  * - DO16: Apply in the bar over the map hurts once and leaves Multi-select
  *   off.
- * - DO17: Finish in the party's Long Rest rests once and leaves its card shut.
+ * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
+ *   and Enter twice on what opens the card rests nobody.
  * - DO18: a drag or a pinch that starts where a sheet has just closed moves
  *   the map, though a tap there does nothing.
  * - DO19: a second tap beside the first presses nothing that has only just
  *   come up there, and one further off picks it once it may have been seen.
  * - DO20: quick presses all count on a stepper and on the dice.
  * - DO21: with the eraser on, a double tap on a sheet's cross erases nothing
- *   behind it, and a drag that starts there does.
+ *   behind it, nor does one that slips a little aside, and a drag that starts
+ *   there does.
  * - DO22 to DO25: a question asked in place, such as "Tap again to delete",
  *   takes no answer from the second half of a double tap: on a token's bar, a
  *   character's page and a scene's menu, on Reveal all and End the fight, on a
  *   move that warns, and by Enter in the search.
+ * - DO26: a question in a line beside its button takes none either, where
+ *   another's stood there before or a screen reader makes both presses.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -176,6 +180,18 @@ async function enter(page: Page, seconds: number): Promise<void> {
   const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
   await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...key, text: "\r", timestamp: seconds });
   await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key, timestamp: seconds + 0.05 });
+}
+
+/** Presses a control twice, a tenth of a second apart, as a screen reader does: with no finger and no key. */
+async function activateTwice(control: Locator): Promise<void> {
+  await control.page().waitForTimeout(SETTLED_MS);
+  await control.evaluate((el) => {
+    const button = el as unknown as { click(): void };
+    button.click();
+    setTimeout(() => button.click(), 100);
+  });
+  // Long enough for a wrong second press to reach the room and come back.
+  await control.page().waitForTimeout(800);
 }
 
 /** The middle of a control on the screen, scrolled into view. */
@@ -619,7 +635,7 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await ops.send({ t: "token.delete", tokenId: ogre });
   });
 
-  test("do-17. two taps on Finish in the party's Long Rest rest once and leave its card shut", async () => {
+  test("do-17. two taps on Finish in the party's Long Rest rest once and leave its card shut, and Enter twice on what opens it rests nobody", async () => {
     // A list longer than its sheet, which scrolls up as the card at its end goes.
     const others = ["Bree", "Cade", "Dorn", "Elia", "Finn"].map((name) => ({ name, id: uuidv7() }));
     for (const { id, name } of others) await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: { ...actor(20), effects: [] } } });
@@ -635,6 +651,14 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await tapTwice(dm, finish, /^Long Rest for the party/);
     assert.equal(thorn().actor.hp.cur, thorn().actor.hp.max, "the party rested");
     assert.equal(await open.count(), 1, "and its card is shut");
+    await open.focus();
+    await dm.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await enter(dm, first);
+    await waitFor("Finish to have the focus", async () => ((await finish.count()) === 1 && (await finish.evaluate((el) => (el as unknown as { matches(s: string): boolean }).matches(":focus"))) ? true : null));
+    await enter(dm, first + TAPS_APART_S);
+    await dm.waitForTimeout(800);
+    assert.equal(await finish.count(), 1, "the card still waits for its answer");
     for (const { id } of others) await ops.send({ t: "character.delete", characterId: id });
   });
 
@@ -704,7 +728,7 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await waitFor("the dice", async () => ((await dice.getByLabel("Dice formula", { exact: true }).inputValue()).replaceAll(" ", "") === "3d6+1d8" ? true : null), 3_000);
   });
 
-  test("do-21. with the eraser on, two taps on the cross of a sheet over a drawing leave it, and a drag there erases it", async () => {
+  test("do-21. with the eraser on, two taps on the cross of a sheet over a drawing leave it, the second a little aside too, and a drag there erases it", async () => {
     await at(dm, TALL, 1);
     await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Draw/ }));
     await pickOption(dm, "Draw", "Drawing tool", "Eraser");
@@ -718,6 +742,16 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await ops.send({ t: "drawing.create", drawing: { id: drawing, sceneId: run.scene, kind: "rect", points: [x - 12, y - 12, x + 12, y + 12], style: { stroke: "#e5484d", width: 2, opacity: 1, fill: "#e5484d" }, ownerId: dmSocket.you!.memberId, visibility: "all" } });
     await tapTwice(dm, cross, / @ the map$/);
     assert.ok(state().drawings[drawing], "the drawing stays");
+
+    const slipped = await openSheet(dm, "Dice");
+    await dm.waitForTimeout(SETTLED_MS);
+    const closed = Date.now() / 1000;
+    await touch(dm, await middleOf(slipped.getByRole("button", { name: "Close Dice" })), closed);
+    const aside = { x: spot.x - 32, y: spot.y };
+    await waitFor("the map aside of it", async () => (/ @ the map$/.test(await standsAt(dm, aside)) ? true : null));
+    await touch(dm, aside, closed + HELD_S + 0.3);
+    await dm.waitForTimeout(800);
+    assert.ok(state().drawings[drawing], "and stays under a tap that slipped 32 px");
 
     const again = await openSheet(dm, "Dice");
     await dm.waitForTimeout(SETTLED_MS);
@@ -825,8 +859,40 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await desk.waitForTimeout(800);
     assert.ok(await row.getByText("Move players anyway").isVisible(), "it still asks");
     assert.equal(state().meta.playerSceneId, run.scene);
+    // An arrow puts the question away.
+    await desk.keyboard.press("ArrowUp");
+    await row.getByText("Move players anyway").waitFor({ state: "detached" });
+    await activateTwice(row);
+    assert.ok(await row.getByText("Move players anyway").isVisible(), "and asks a screen reader's double press");
+    assert.equal(state().meta.playerSceneId, run.scene);
     await desk.context().close();
     await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-26. two presses on Move players ask and move nobody, though another scene's question stood there, nor do a screen reader's, and its two on a changed dialog's cross throw nothing away", async () => {
+    const [vault, crypt] = [uuidv7(), uuidv7()];
+    for (const [id, name] of [[vault, "Vault"], [crypt, "Crypt"]] as const) await ops.send({ t: "scene.create", scene: { id, name, bounds: { w: 20, h: 20 }, fogEnabled: false } });
+    await at(dm, TALL, 1);
+    const scenes = await openSheet(dm, "Scenes");
+    const move = (name: string) => scenes.getByRole("button", { name: `Move players to ${name}`, exact: true });
+    const anyway = (scene: string) => scenes.locator(`[data-search-page="scene:${scene}"]`).getByRole("button", { name: "Move anyway", exact: true });
+    await tap(move("Crypt"));
+    await anyway(crypt).waitFor();
+    await asksTwice(dm, move("Vault"), /^Move players to Vault/);
+    assert.ok(await anyway(vault).isVisible(), "it asks about Vault");
+    assert.equal(state().meta.playerSceneId, run.scene, "and nobody moved");
+    await activateTwice(move("Crypt"));
+    assert.ok(await anyway(crypt).isVisible(), "it asks about Crypt");
+    assert.equal(state().meta.playerSceneId, run.scene, "and nobody moved");
+    for (const sceneId of [vault, crypt]) await ops.send({ t: "scene.delete", sceneId });
+
+    await at(dm, TALL, 1);
+    const dialog = await openSetTime();
+    await dialog.getByLabel("Day", { exact: true }).fill("9");
+    await activateTwice(dialog.getByRole("button", { name: /^Close/ }));
+    assert.ok(await dialog.getByText("Throw away your changes?").isVisible(), "the change stays");
+    await tap(dialog.getByRole("button", { name: /^Close/ }));
+    await dialog.waitFor({ state: "detached" });
   });
 
   test("do-99. nothing was logged to the console", () => {

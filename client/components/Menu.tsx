@@ -146,9 +146,10 @@ export function Menu(props: {
    * The pick. It runs before focus goes back to the anchor, so the anchor
    * names what was picked by then. `by` is "key" for Enter or Space, and for
    * a click with `detail` 0, a reader's activation with no finger down
-   * (D-261101-098), else "pointer". "stay" keeps the menu open.
+   * (D-261101-098), else "pointer". "stay" keeps the menu open. `pressedAt`
+   * is the press's own time, for a pick that asks first (useAnswers.ts).
    */
-  onPick(id: string, by: MenuPickBy): MenuPickResult;
+  onPick(id: string, by: MenuPickBy, pressedAt: number): MenuPickResult;
   /**
    * The item focus moves to once drawn, whenever this changes: a pick that
    * kept the menu open names the item that took the picked one's place,
@@ -282,7 +283,7 @@ export function Menu(props: {
       if (node) focusInView(node);
       if (asking.tap(id, pressedAt, by) !== "remove") return;
     }
-    const result = flushSync(() => props.onPick(id, by));
+    const result = flushSync(() => props.onPick(id, by, pressedAt));
     if (result !== "stay") handle.close("pick");
   };
 

@@ -11,6 +11,7 @@ import { ErrorText, FieldRow, Input, Select } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
+import { SHOWS_ATTR } from "../../lib/doubleTap.ts";
 import { handFocusNow, pressedControl } from "../../lib/handFocus.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
@@ -318,6 +319,8 @@ export function PartyLongRest() {
   }
   return (
     <div
+      // The card stands in the button's place with the focus on Finish, which the second half of a double press must not take.
+      {...{ [SHOWS_ATTR]: "party-rest" }}
       style={{
         display: "grid",
         gap: theme.space(2),
@@ -575,7 +578,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
         <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(null)}>
           Create
         </Button>
-        <Button size="sm" style={{ flex: "1 1 auto" }} onClick={leave.press}>
+        <Button size="sm" armed={leave.asking} style={{ flex: "1 1 auto" }} onClick={leave.press}>
           {leave.asking ? DISCARD : "Cancel"}
         </Button>
       </div>
