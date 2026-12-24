@@ -1,4 +1,3 @@
-import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { useShareOrigin } from "../lib/shareOrigin.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -78,11 +77,9 @@ export default function MenuPanel(props: PanelProps) {
   const store = useRoomStore();
   // Leave room asks once for what it would lose: a PDF upload under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), and whatever the page's own reload waits for. Read at the press, since a field pressed out of has just let go of its text.
   const wouldAsk = () => {
-    const s = store.getState();
     // The encounter has words of its own above.
     const holds = ui.reloadHolds().filter((h) => typeof h !== "object" || h.until !== ENCOUNTER_UNTIL);
-    // With the connection open, each change is with the server or on its way there.
-    return leaveQuestion({ pdf, unsavedEncounter, unsent: s.connection === "open" ? 0 : unsavedChanges(s), holds });
+    return leaveQuestion({ pdf, unsavedEncounter, room: store.getState(), holds });
   };
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
   const [asking, setAsking] = useState<string | null>(null);
