@@ -1,10 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LIMITS } from "#shared/limits.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
-import { ErrorText, Field } from "../../components/Field.tsx";
+import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActionRow, Leave, Main, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
+import { useMovedFocus } from "../../components/movedFocus.ts";
 import { Help, Note } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { SETUP_SAVED } from "../../state/store.ts";
@@ -57,8 +60,6 @@ const OPTIONS_OF = (feetPerCell: number): ImportOptions => ({ objects: true, por
 /** The footer's line: what Make the scene does with the rows. */
 const STATUS = "Each file becomes a floor, the first the lowest.";
 
-const GROW = { flex: "1 1 auto" } as const;
-
 export function FloorsImportDialog(props: { files: readonly File[]; device: Device; onClose(): void; /** The scene is made and on screen, with the dialog still open. */ onMade?(): void }) {
   const actions = useRoomActions();
   const store = useRoomStore();
@@ -76,9 +77,10 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
   const workerRef = useRef<UvttWorker | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mounted = useRef(true);
-  /** The move button to focus once its row has moved, since moving a row's element takes focus off it. */
-  const [refocus, setRefocus] = useState<{ key: string; up: boolean } | null>(null);
-  const moveButtons = useRef(new Map<string, HTMLButtonElement>());
+  const order = rows.map((r) => r.key);
+  const moving = useMovedFocus(order);
+  // A row that an arrow has moved leaves another one's arrow there.
+  const moved = usePressGuard(order);
 
   useEffect(() => {
     mounted.current = true;
@@ -88,15 +90,6 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       abortRef.current?.abort();
     };
   }, []);
-
-  useLayoutEffect(() => {
-    if (!refocus) return;
-    setRefocus(null);
-    const at = rows.findIndex((r) => r.key === refocus.key);
-    // At the end of the list the pressed button is off, so its partner takes focus.
-    const up = refocus.up ? at > 0 : at === rows.length - 1;
-    moveButtons.current.get(`${refocus.key}:${up ? "up" : "down"}`)?.focus();
-  }, [refocus, rows]);
 
   const shown = floorNamesOf(rows);
   const busy = step.k !== "rows" && step.k !== "ended";
@@ -113,8 +106,8 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
   const move = (key: string, up: boolean) => {
     const next = moveRow(rows, key, up);
     if (!next) return;
+    moving();
     setRows(next);
-    setRefocus({ key, up });
   };
 
   /**
@@ -243,7 +236,10 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
     }
   };
 
+  /** The file on its way, which Cancel stops. Everywhere else its place has the way out of the dialog. */
   const at = step.k === "reading" || step.k === "upload" ? step.at : null;
+  const sending = at !== null;
+  const swap = useSwapGuard(sending ? "cancel" : "leave");
   return (
     <Dialog
       title={dialogTitle(rows.length)}
@@ -253,51 +249,34 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       status={STATUS}
       statusGrow
       footer={
-        <>
-          {/* Each grows, so one that wraps under the status fills its line. */}
-          {step.k === "reading" || step.k === "upload" ? (
-            <Button onClick={cancel} style={GROW}>
-              Cancel
-            </Button>
-          ) : (
-            <Button onClick={props.onClose} style={GROW}>
-              {step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}
-            </Button>
-          )}
-          {step.k === "ended" ? null : (
-            <Button variant="primary" busy={busy} disabled={!busy && refusal !== null} onClick={() => void make()} style={GROW}>
-              {busy ? "Making…" : "Make the scene"}
-            </Button>
-          )}
-        </>
+        <div {...swap} style={{ width: "100%" }}>
+          <ActionRow
+            leave={<Leave onClick={sending ? cancel : props.onClose}>{sending ? "Cancel" : step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Leave>}
+            main={
+              step.k === "ended" ? undefined : (
+                <Main busy={busy} busyWords="Making the scene" disabled={!busy && refusal !== null} onClick={() => void make()}>
+                  Make the scene
+                </Main>
+              )
+            }
+          />
+        </div>
       }
     >
       <div style={{ display: "grid", gap: theme.space(3), fontSize: theme.font.body14 }}>
-        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(3) }}>
+        <ol {...moved} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(3) }}>
           {rows.map((row, i) => (
             <li key={row.key} role="group" aria-label={row.file.name} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
                 <span style={{ flex: "1 1 auto", minWidth: 0, color: theme.color.textMuted, overflowWrap: "anywhere" }}>{row.file.name}</span>
-                <Button
-                  ref={(el) => void (el ? moveButtons.current.set(`${row.key}:up`, el) : moveButtons.current.delete(`${row.key}:up`))}
-                  icon="arrowUp"
-                  iconOnly="always"
-                  disabled={busy || i === 0}
-                  onClick={() => move(row.key, true)}
-                >
+                <Act alone="boxed" icon="arrowUp" disabled={busy} why={i === 0 ? "It is the lowest already." : undefined} onClick={() => move(row.key, true)}>
                   {`Move ${shown[i]} up`}
-                </Button>
-                <Button
-                  ref={(el) => void (el ? moveButtons.current.set(`${row.key}:down`, el) : moveButtons.current.delete(`${row.key}:down`))}
-                  icon="arrowDown"
-                  iconOnly="always"
-                  disabled={busy || i === rows.length - 1}
-                  onClick={() => move(row.key, false)}
-                >
+                </Act>
+                <Act alone="boxed" icon="arrowDown" disabled={busy} why={i === rows.length - 1 ? "It is the last already." : undefined} onClick={() => move(row.key, false)}>
                   {`Move ${shown[i]} down`}
-                </Button>
+                </Act>
               </div>
-              <Field
+              <Type
                 label="Floor name"
                 hint={willBeText(row, shown[i]!)}
                 value={row.floor}
@@ -311,7 +290,7 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
             </li>
           ))}
         </ol>
-        <Field label="Scene name" value={sceneName} maxLength={SCENE_NAME_CHARS} disabled={busy} onChange={(e) => setSceneName(e.target.value)} />
+        <Type label="Scene name" value={sceneName} maxLength={SCENE_NAME_CHARS} disabled={busy} onChange={(e) => setSceneName(e.target.value)} />
         {shape ? <Help>{shape}</Help> : null}
         {refusal ? (
           <div role="alert">

@@ -1,15 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import { GROUND_FLOOR, NEW_FLOOR } from "#shared/reducer/floors.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
-import { ErrorText, Field } from "../../components/Field.tsx";
-import { ActFile } from "../../components/kinds/index.ts";
+import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActFile, ActionRow, ChooseOne, Leave, Line, Main, TickBox, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { buttonLook } from "../../components/looks.ts";
 import { Help, Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { ApiError } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -371,7 +368,10 @@ export function ImportDialog(props: {
 
   const shapeProblem = phase && read && phaseScene ? earlyShapeProblem(phaseScene, { ...read.info.image, resize: read.info.resize }) : null;
   const canCreate = !!read && !busy && !converting && (phase ? !shapeProblem && !!phaseScene : !!read.plan && planKey === optionsKey);
-  const primaryLabel = phase ? (busy ? "Adding…" : `Add as a phase of ${phaseScene?.name ?? "the scene"}`) : floorTarget ? (busy ? "Adding…" : "Add the floor") : busy ? "Creating…" : "Create scene";
+  const makes = phase ? "phase" : floorTarget ? "floor" : "scene";
+  /** The image is on its way, which Cancel stops. Everywhere else its place has the way out of the dialog. */
+  const sending = step.k === "image" || step.k === "upload";
+  const swap = useSwapGuard(sending ? "cancel" : "leave");
   const title = phase ? "Add a phase from a Universal VTT file" : floorTarget ? `Import a floor ${floorTarget.side} ${besideName}` : "Import a Universal VTT map";
 
   return (
@@ -381,18 +381,18 @@ export function ImportDialog(props: {
       width="lg"
       phone="fill"
       footer={
-        <>
-          {step.k === "image" || step.k === "upload" ? (
-            <Button onClick={() => abortRef.current?.abort()}>Cancel</Button>
-          ) : (
-            <Button onClick={props.onClose}>{step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Button>
-          )}
-          {step.k === "failed" || step.k === "reading" ? null : (
-            <Button variant="primary" busy={busy} disabled={!canCreate && !busy} onClick={() => void (phase ? addAsPhase() : createScene())}>
-              {primaryLabel}
-            </Button>
-          )}
-        </>
+        <div {...swap} style={{ width: "100%" }}>
+          <ActionRow
+            leave={<Leave onClick={sending ? () => abortRef.current?.abort() : props.onClose}>{sending ? "Cancel" : step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Leave>}
+            main={
+              step.k === "failed" || step.k === "reading" ? undefined : (
+                <Main busy={busy} busyWords={makes === "scene" ? "Creating" : "Adding"} disabled={!canCreate && !busy} onClick={() => void (phase ? addAsPhase() : createScene())}>
+                  {makes === "phase" ? `Add as a phase of ${phaseScene?.name ?? "the scene"}` : makes === "floor" ? "Add the floor" : "Create scene"}
+                </Main>
+              )
+            }
+          />
+        </div>
       }
     >
       <div style={{ display: "grid", gap: theme.space(3), fontSize: theme.font.body14 }}>
@@ -400,12 +400,12 @@ export function ImportDialog(props: {
         {step.k === "failed" ? (
           <>
             <ErrorText>{step.error}</ErrorText>
-            <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-              {step.back && read ? <Button onClick={() => setStep({ k: "summary" })}>Back</Button> : null}
+            <Line>
+              {step.back && read ? <Leave onClick={() => setStep({ k: "summary" })}>Back</Leave> : null}
               <ActFile accept={uvttAccept(props.device)} onFiles={(files) => pickAnother(files[0]!)}>
                 Choose another file
               </ActFile>
-            </div>
+            </Line>
           </>
         ) : null}
         {read && step.k !== "reading" && step.k !== "failed" ? (
@@ -479,11 +479,15 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
-/** How far a step has got. In muted text, as the spinner beside it is: progress is a status, and the accent means "act here". */
+/**
+ * How far a step has got. In muted text, as the spinner beside it is:
+ * progress is a status, and the accent means "act here". Both parts are
+ * lines and not fills, which a system with colors of its own takes away.
+ */
 function Bar(props: { fraction: number }) {
   return (
-    <div aria-hidden style={{ height: 6, borderRadius: theme.radius.pill, background: theme.color.surfaceRaised, overflow: "hidden" }}>
-      <div style={{ width: `${Math.round(Math.min(1, Math.max(0, props.fraction)) * 100)}%`, height: "100%", background: theme.color.textMuted }} />
+    <div aria-hidden style={{ borderRadius: theme.radius.pill, border: `${theme.line.border}px solid ${theme.color.border}`, overflow: "hidden" }}>
+      <div style={{ width: `${Math.round(Math.min(1, Math.max(0, props.fraction)) * 100)}%`, borderTop: `6px solid ${theme.color.textMuted}` }} />
     </div>
   );
 }
@@ -551,7 +555,7 @@ function Summary(props: {
         alt="The map's image"
         style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "contain", borderRadius: theme.radius.md, background: theme.color.bg }}
       />
-      <Field
+      <Type
         label={props.phase ? "Phase name" : props.floor ? "Floor name" : "Scene name"}
         value={props.name}
         maxLength={props.floor ? LIMITS.floorNameChars : 80}
@@ -578,9 +582,9 @@ function Summary(props: {
       {props.options}
       {props.converting ? <Loading text="Working out the walls…" /> : null}
       {props.problem ? (
-        <p role="alert" style={{ margin: 0, fontSize: theme.font.body14, color: theme.color.warning }}>
-          {props.problem}
-        </p>
+        <div role="alert">
+          <Note>{props.problem}</Note>
+        </div>
       ) : null}
     </div>
   );
@@ -597,9 +601,9 @@ function LightsLead(props: { text: string; action: string; disabled: boolean; on
       <p aria-live="polite" style={{ flex: "1 1 16em", minWidth: 0, margin: 0, lineHeight: theme.leading.body }}>
         {props.text}
       </p>
-      <Button disabled={props.disabled} onClick={props.onPick}>
+      <Act disabled={props.disabled} onClick={props.onPick}>
         {props.action}
-      </Button>
+      </Act>
     </div>
   );
 }
@@ -626,20 +630,19 @@ export function Options(props: {
   const portalsId = useId();
   return (
     <div style={{ display: "grid", gap: theme.space(2) }}>
-      {props.read.info.hasObjects ? <Checkbox label="Objects block sight and movement" checked={props.objects} disabled={props.disabled} onChange={props.onObjects} /> : null}
+      {props.read.info.hasObjects ? <TickBox label="Objects block sight and movement" checked={props.objects} disabled={props.disabled} onChange={props.onObjects} /> : null}
       {props.read.info.lightPortals > 0 ? (
         <div style={{ display: "grid", gap: theme.space(1) }}>
           <span id={portalsId} style={IMPORT_CHOICE_NAME}>
             Portals that don't block light import as
           </span>
-          <Segmented<ImportOptions["portals"]>
+          <ChooseOne<ImportOptions["portals"]>
             labelledBy={portalsId}
             value={props.portals}
-            disabled={props.disabled}
             onChange={props.onPortals}
-            options={[
-              { value: "window", label: "Windows" },
-              { value: "open", label: "Open doors" },
+            choices={[
+              { value: "window", label: "Windows", disabled: props.disabled },
+              { value: "open", label: "Open doors", disabled: props.disabled },
             ]}
           />
         </div>
