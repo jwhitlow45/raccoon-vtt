@@ -12,7 +12,8 @@ import { namedId, barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab
 import { alignmentLines, containmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
-import { chipsReady } from "./helpers/pressAgain.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
+import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Dice on the server (docs/design/design-v1-dice.md 13), on the real server serving
@@ -2241,6 +2242,82 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
+  test("qe-2b. a typed roll's label gives its damage type, so its chip halves it on Thorn, who resists it; a double tap whose answer comes between its halves reads as one press; and a chip turned away while another waits keeps its words once that one lands", async () => {
+    const { page, wire } = qeDesk();
+    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
+    const last = page.locator("[data-dice-last]");
+    const line = (words: string) => last.locator("[data-apply-to] p").filter({ hasText: words });
+    const full = THORN_ACTOR.hp.max;
+    /** A typed roll with its chips ready, and its total. Thorn is at full HP again. */
+    const typed = async (text: string): Promise<number> => {
+      await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
+      const { rolls } = await rollWithEnter(page, dmSocket, text);
+      await last.getByText(String(rolls[0]!.total), { exact: true }).waitFor();
+      await chipsReady(last);
+      return rolls[0]!.total;
+    };
+    const chip = (total: number, name: string) => last.getByRole("button", { name: new RegExp(`^(Apply|Applied) ${total} Slashing damage to ${name}$`) });
+    await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, defenses: { slashing: "resistant" } } } });
+    try {
+      // The second half goes as soon as the page shows the hit, which has to be within a double tap's time of the first.
+      let gap = Infinity;
+      for (let i = 0; i < 5 && gap >= PRESS_AGAIN_MS; i++) {
+        const total = await typed("4d6 slashing damage");
+        const applies = sentOps(wire.sent, "actor.hp");
+        gap = await chip(total, "Thorn").evaluate((el) => {
+          const page = globalThis as unknown as { requestAnimationFrame(run: () => void): void };
+          const button = el as unknown as { click(): void; getAttribute(name: string): string | null };
+          const first = performance.now();
+          button.click();
+          return new Promise<number>((done) => {
+            const look = () => {
+              if (button.getAttribute("aria-disabled") !== "true") return page.requestAnimationFrame(look);
+              button.click();
+              done(performance.now() - first);
+            };
+            page.requestAnimationFrame(look);
+          });
+        });
+        await waitFor("Thorn hurt by half the roll", () => (hpOf(qe.thorn) === full - Math.floor(total / 2) ? true : null));
+        assert.equal(sentOps(wire.sent, "actor.hp"), applies + 1, "a double tap sent the damage twice");
+      }
+      assert.ok(gap < PRESS_AGAIN_MS, `the case under test: the answer came between two halves of a double tap, ${Math.round(gap)} ms apart`);
+      await line("Applied to Thorn.").waitFor();
+      await page.waitForTimeout(300);
+      assert.equal((await last.locator("[data-apply-to] p").innerText()).trim(), "Applied to Thorn.", "the second half of a double tap spoke");
+      await shots.take(page, "qe-2b-typed-type-and-double-tap");
+
+      await page.keyboard.down("Shift");
+      await tapCell(page, bounds, { x: 6, y: qe.row });
+      await page.keyboard.up("Shift");
+      const total = await typed("2d6 slashing damage");
+      assert.deepEqual(await chipNames(last), ["Thorn", "Goblin A"]);
+      const goblin = hpOf(qe.goblinA);
+      wire.hold = /"t":"actor\.hp"/;
+      try {
+        await chip(total, "Thorn").click();
+        await waitFor("the apply on the wire", () => (wire.held.length === 1 ? true : null));
+        await chip(total, "Goblin A").click();
+        await line("Already applying this roll.").waitFor();
+      } finally {
+        release(wire);
+      }
+      await waitFor("Thorn hurt", () => (hpOf(qe.thorn) === full - Math.floor(total / 2) ? true : null));
+      await waitFor("Thorn's chip checked", async () => ((await chip(total, "Thorn").getAttribute("aria-disabled")) === "true" ? true : null));
+      await pressSettled();
+      assert.equal((await last.locator("[data-apply-to] p").innerText()).trim(), "Already applying this roll.", "the first chip's answer took the second's words");
+      assert.equal(hpOf(qe.goblinA), goblin, "the chip that was turned away hit Goblin A");
+      await shots.take(page, "qe-2b-turned-away-words-stay");
+      await chip(total, "Goblin A").click();
+      await line("Applied to Thorn and Goblin A.").waitFor();
+      await waitFor("Goblin A hurt by the next press", () => (hpOf(qe.goblinA) === goblin - total ? true : null));
+    } finally {
+      await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: THORN_STATS } });
+      await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
+      await ops!.send({ t: "actor.hp", target: { tokenId: qe.goblinA }, change: { kind: "set", cur: 30 } });
+    }
+  });
+
   test("qe-3. Pat's Longsword damage toasts on the DM's computer with Apply to naming Thorn's enemies nearest first, the hidden Lurker among them: held on the wire, the toast stays with its chip busy and the others off, and a tap on its words closes nothing; taken, it closes with Goblin A's HP down by the roll; refused, it stays and says why (QOL audit Q2)", async () => {
     const { page, wire } = qeDesk();
     // Toasts come while the Dice panel is not on screen.
@@ -2288,6 +2365,33 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
     await refused.getByRole("button", { name: /^Pat rolled/ }).click();
     await refused.waitFor({ state: "detached" });
+  });
+
+  test("qe-3b. Goblin A's HP entry applies Pat's roll, and then the toast's chip for Goblin A sends nothing, says so and keeps the toast, whose chip for Goblin B still applies and closes it", async () => {
+    const { page, wire } = qeDesk();
+    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
+    await openSideTab(page, "Initiative");
+    await tapCell(page, bounds, { x: 6, y: qe.row });
+    const win = page.getByRole("dialog", { name: "Goblin A actions" });
+    await win.waitFor();
+    const [a, b] = [hpOf(qe.goblinA), hpOf(qe.goblinB)];
+    const total = await patDamage();
+    const toast = page.locator("[data-toast]").filter({ hasText: new RegExp(`^Pat rolled ${total} for (Thorn, )?Longsword damage`) });
+    await toast.getByRole("group", { name: "Apply to" }).waitFor();
+    await win.getByRole("button", { name: new RegExp(`^Use ${total} \\(`) }).first().click();
+    await win.getByRole("button", { name: "Apply", exact: true }).first().click();
+    await waitFor("Goblin A hurt by the entry", () => (hpOf(qe.goblinA) === a - total ? true : null));
+    const applies = sentOps(wire.sent, "actor.hp");
+    await toast.getByRole("button", { name: `Apply ${total} Slashing damage to Goblin A`, exact: true }).click();
+    await toast.getByText("Already applied to Goblin A. Type the amount in its HP entry to apply it again.").waitFor();
+    await page.waitForTimeout(400);
+    assert.equal(await toast.count(), 1, "the toast closed on a creature its roll already hit");
+    assert.equal(sentOps(wire.sent, "actor.hp"), applies, "the toast's chip sent the roll to Goblin A again");
+    await shots.take(page, "qe-3b-toast-already-applied");
+    await toast.getByRole("button", { name: `Apply ${total} Slashing damage to Goblin B`, exact: true }).click();
+    await toast.waitFor({ state: "detached" });
+    await waitFor("Goblin B hurt by the toast", () => (hpOf(qe.goblinB) === b - total ? true : null));
+    assert.equal(hpOf(qe.goblinA), a - total, "Goblin A was hit twice");
   });
 
   test("qe-4. at 480 x 320 at 130%, where an open sheet stands over the whole screen, Pat's damage toast stands in the sheet as one row with its chips hidden, and a tap shows it whole with them (QOL audit Q2)", async () => {

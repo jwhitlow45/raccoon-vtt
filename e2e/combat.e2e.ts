@@ -2420,7 +2420,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       assert.deepEqual(await chipNames(row), names, `an apply moved the chips on ${where}`);
     }
     assert.deepEqual(await chipBoxes(card), boxes, "a chip moved once the roll landed");
-    // A second tap where the first one was sends nothing and says why.
+    // A second press where the first one was sends nothing and says why, once a double tap's time is over.
+    await pressSettled();
     const at = (await appliedChip(card, "Bree").boundingBox())!;
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await card.getByText("Already applied to Bree. Type the amount in its HP entry to apply it again.").first().waitFor();
