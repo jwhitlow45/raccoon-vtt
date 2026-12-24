@@ -138,11 +138,19 @@ dialog[data-rvtt-sheet]:not([open]) {
   padding-bottom: 8px;
 }
 
-/* Beside the map, notices with one whose buttons have a row of their own
-   (components/Notice.tsx) take the room that row needs, over their inline
-   cap (components/sheetCap.ts sheetNoticesCap). */
+/* The most those notices take of the sheet: more while the buttons of one
+   have a row of their own (components/Notice.tsx), so that row shows, and
+   more yet while one is opened with More, so its buttons show with its
+   words (components/sheetCap.ts sheetNoticesRoom). A full sheet sets no
+   cap. */
+[data-rvtt-modal-notices] {
+  max-height: var(--rvtt-notices-cap, none);
+}
 [data-rvtt-modal-notices]:has([data-notice-rows]) {
-  max-height: var(--rvtt-notices-rows, none) !important;
+  max-height: var(--rvtt-notices-rows, none);
+}
+[data-rvtt-modal-notices]:has([data-rvtt-notice-opened]) {
+  max-height: var(--rvtt-notices-cap-opened, none);
 }
 
 /* What a control of a kind changes under a mouse and under a press

@@ -40,6 +40,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   the Scenes sheet and without it, cut short and opened with More.
  * - fe10arrival-10b: on a small phone at 130%, over the Scenes sheet a
  *   duplicate leaves open, all its buttons are in view at once.
+ * - fe-notices-2: in a phone's sheet at 200%, what the move asks shows from
+ *   its first line.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 94. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -764,6 +766,36 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
     await phone.setViewportSize(PHONE);
     await openPage(phone, `${server.origin}/r/${run.roomId}`);
+    await home(phone);
+    await ops.send({ t: "scene.delete", sceneId: copy });
+  });
+
+  test("fe-notices-2. in an upright sheet at 390 x 844 at 200%, what the move asks shows from its first line, for all that a finger scrolled the notice down to its button (NOTICE-SLOT-SCROLL)", async () => {
+    await source("Cellar under the mill, flooded to the knee", false);
+    await roomFor(2);
+    await phone.setViewportSize(PHONE);
+    await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "2"));
+    await openPage(phone, `${server.origin}/r/${run.roomId}`);
+    await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+    const copy = await duplicate(phone, "Cellar under the mill, flooded to the knee");
+    await openSheet("Party");
+    const box = phone.locator("dialog[data-rvtt-sheet] [data-rvtt-modal-notices]");
+    const move = act(phone, "Move players here");
+    await move.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
+    const scrolled = () => box.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
+    assert.ok((await scrolled()) > 10, "the notice is too low for this step to show anything");
+    await move.click();
+    await noticeSays(phone, "Fog is off here, so players will see the whole scene.");
+    await phone.waitForTimeout(200);
+    const at = (await notice(phone).locator("span[id]").boundingBox())!;
+    const seen = (await box.boundingBox())!;
+    await shots.take(phone, "fe-notices-asks-in-sheet");
+    assert.ok(at.y >= seen.y - 1 && at.y + 24 <= seen.y + seen.height, `the question starts at ${at.y}, the notices' box is ${seen.y} to ${seen.y + seen.height}`);
+    await act(phone, "Cancel").click();
+    await closeSheet();
+    await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+    await openPage(phone, `${server.origin}/r/${run.roomId}`);
+    await phone.getByRole("status", { name: "Connected" }).first().waitFor();
     await home(phone);
     await ops.send({ t: "scene.delete", sceneId: copy });
   });

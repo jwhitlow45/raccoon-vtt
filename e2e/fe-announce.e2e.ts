@@ -31,7 +31,7 @@ import { ConsoleWatch, forgetChecks, OpSocket, openSideTab, Shots, sideTabName, 
  * - fa-4k: a notice that comes and goes over a roll request for three characters leaves the third one's Total, typed in or only scrolled to, where it was.
  * - fa-4l: in an upright sheet on the two narrowest layouts, in and out of a fight, the notice's OK shows whole with no scroll and the panel keeps its body.
  * - fa-4m: with a request scrolled by touch to a later character, or only opened, a fall moves nothing under the finger, and the tap it aimed reaches the control it aimed at.
- * - fa-4n: More on the notice in an upright sheet, and a finger's swipe on its words then brings OK into view.
+ * - fa-4n: More on the notice in an upright sheet shows OK whole at once, and where a fight at 200% leaves it no room a finger's swipe on its words brings OK into view.
  * - fa-4h: focus on the notice's OK stays there as a roll request comes and goes, and as the notice moves into a sheet and out of it.
  * - fa-2b: nothing hidden is spoken while Dana views as Pat, nor after she leaves.
  * - fa-5: with Say token moves off, Dana hears no move and still hears hits.
@@ -912,7 +912,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     await patAt(PHONE, 1);
   });
 
-  test("fa-4n. More on the notice in an upright sheet, and a finger's swipe on its words then brings OK into view and OK takes a tap (LP95-NOTICE-1)", async () => {
+  test("fa-4n. More on the notice in an upright sheet shows OK whole at once (LP95-NOTICE-4), and where a fight at 200% leaves it no room a finger's swipe on its words brings it into view, and OK takes a tap (LP95-NOTICE-1)", async () => {
     const wrong: string[] = [];
     const cdp = await patContext.newCDPSession(pat);
     try {
@@ -942,6 +942,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
           };
           const at = (await words.boundingBox())!;
           const x = at.x + 20;
+          if (!(fight && scale === 2) && !(await whole())) wrong.push(`${label}: OK needs a swipe`);
           for (let i = 0; i < 8 && !(await whole()); i++) {
             await touchSwipe(cdp, { x, y: box.y + box.height - 12 }, { x, y: box.y - 20 }, { steps: 12, everyMs: 30 });
             await sleep(250);

@@ -1496,6 +1496,45 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     });
   }
 
+  test("fe-notices-1. at 568 x 320 at 130% over a 150 px keyboard, a notice that comes while Pat types in Chat waits unseen, so Message stays in view, and shows whole once the keyboard closes (LP95-NOTICE-2)", async () => {
+    const view: View = { width: 568, height: 320, scale: 1.3, keyboard: 150 };
+    const moss = uuidv7();
+    await ops.send({ t: "character.create", character: { id: moss, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(9), level: 1 } });
+    await setUp(pat, view);
+    await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+    await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
+    const controls = { Message: sheet.getByLabel("Message", { exact: true }) };
+    const notice = sheet.locator("[data-rvtt-life-notice]");
+    const ok = notice.getByRole("button", { name: /^OK/ });
+    /** What a finger on OK's middle meets. */
+    const onTop = () => ok.evaluate((el) => {
+      const b = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
+      const hit = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return (el as unknown as { contains(o: unknown): boolean }).contains(hit);
+    });
+    try {
+      await controls.Message.tap();
+      await openKeys(pat, view);
+      await wholeInView(sheet, controls, "before the notice");
+      await ops.send({ t: "actor.hp", target: { characterId: moss }, change: { kind: "damage", amount: 9 } });
+      await notice.waitFor({ state: "attached" });
+      await pat.waitForTimeout(300);
+      await wholeInView(sheet, controls, "with the notice waiting");
+      assert.equal(await isFocused(controls.Message), true, "the field lost focus to the notice");
+      assert.equal(await sheet.locator("[data-rvtt-notices-wait]").count(), 1, "the notice waits");
+      assert.equal(await onTop(), false, "nothing of it shows or takes a tap");
+      await shotWithKeyboard(pat, "fe-notices-waits-568-130", view.keyboard);
+    } finally {
+      await closeKeys(pat, view);
+    }
+    await waitFor("the notice to show", async () => ((await sheet.locator("[data-rvtt-notices-wait]").count()) === 0 && (await onTop())) || null);
+    await shots.take(pat, "fe-notices-shows-568-130");
+    await ok.tap();
+    await notice.waitFor({ state: "detached" });
+    await ops.send({ t: "character.delete", characterId: moss });
+  });
+
   test("kb-11. Thorn's turn in a fight: the alerts fold into the dock on a phone's sheet", async () => {
     await ops.send({ t: "encounter.start", ...newFight() });
     await ops.send({ t: "encounter.next" });

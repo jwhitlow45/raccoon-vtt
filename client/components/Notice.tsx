@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
 import { Button } from "./Button.tsx";
 import { NOTICE_TONES, type NoticeTone } from "./tones.ts";
@@ -39,7 +39,8 @@ export type { NoticeTone } from "./tones.ts";
  * words scroll in what the room over the toolbar leaves them (NOTICE_ROOM,
  * set by whoever places the notice), so Less and the action stay on the
  * screen. In an upright sheet's notices, a box of its own that scrolls
- * (pages/modalSlot.tsx), a swipe on the words scrolls that box down to them.
+ * (pages/modalSlot.tsx), an opened notice comes into view whole, and that
+ * box makes room for it (`data-rvtt-notice-opened`).
  *
  * `wraps` sets the action of a notice that is not compact under its words
  * where the two do not share a line. The action then has one parent in
@@ -72,6 +73,11 @@ export function Notice(props: {
   const tone = NOTICE_TONES[props.tone ?? "info"];
   const [more, setMore] = useState(false);
   const cut = props.compact === true && !more;
+  const opened = props.compact === true && more;
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (opened) showInSheet(root.current);
+  }, [opened]);
   const whole = props.compact === true && props.wraps === true && props.lead === undefined;
   const toggle = props.compact ? (
     <Button size="sm" variant="quiet" expanded={more} onClick={() => setMore((m) => !m)} style={{ flex: "none", color: "inherit" }}>
@@ -80,6 +86,7 @@ export function Notice(props: {
   ) : null;
   return (
     <div
+      ref={root}
       role={props.role}
       style={{
         display: "flex",
@@ -99,6 +106,7 @@ export function Notice(props: {
         ...(whole ? WHOLE : null),
         ...props.style,
       }}
+      data-rvtt-notice-opened={opened ? "" : undefined}
       // An upright sheet's notices take the room its row of buttons needs (globals.css).
       data-notice-rows={whole ? "" : undefined}
     >
@@ -146,6 +154,23 @@ const LEAD: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical
 /** The least width the words of a compact notice keep beside its buttons: "Thistle is" on one line. An upright 320 px sheet at 130% leaves them about 86 px, and its capped box has no room for a second row. */
 const WORDS_MIN = 72;
 const COMPACT_WORDS: CSSProperties = { flex: `1 1 ${WORDS_MIN}px`, minWidth: 0 };
+
+/**
+ * How far the notices' box in a sheet scrolls to show a notice: to its top
+ * where any of it is out of view, so its first words show even where the
+ * box is too low for all of it. Edges in px of the screen.
+ */
+export function noticeScroll(notice: { top: number; bottom: number }, box: { top: number; bottom: number }): number {
+  return notice.top >= box.top - 1 && notice.bottom <= box.bottom + 1 ? 0 : notice.top - box.top;
+}
+
+/** Shows a notice whose words just changed in its sheet's notices (pages/modalSlot.tsx), and scrolls nothing else. Over the map it stands in full, so there it does nothing. */
+export function showInSheet(notice: HTMLElement | null): void {
+  const box = notice?.closest<HTMLElement>("[data-rvtt-modal-notices]");
+  if (!notice || !box) return;
+  const by = noticeScroll(notice.getBoundingClientRect(), box.getBoundingClientRect());
+  if (by !== 0) box.scrollTop += by / (box.currentCSSZoom ?? 1);
+}
 
 /** The height a lasting notice has where it stands, as a CSS variable of that place. */
 export const NOTICE_ROOM = "--rvtt-notice-room";

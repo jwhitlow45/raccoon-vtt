@@ -4,7 +4,7 @@ import { sightOf } from "#shared/keys.ts";
 import type { Character, Scene } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { useDelayed } from "../../components/Loading.tsx";
-import { Notice } from "../../components/Notice.tsx";
+import { Notice, showInSheet } from "../../components/Notice.tsx";
 import { useAnswers } from "../../components/useAnswers.ts";
 import { canFocus, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
@@ -246,6 +246,8 @@ export function ArrivalBox(props: {
   useLayoutEffect(() => {
     const box = root.current?.firstElementChild;
     if (box) box.scrollTop = 0;
+    // A small phone's sheet scrolls all its notices, and may have gone past this one's words too.
+    if (question !== null || refused !== null) showInSheet(root.current);
   }, [question, refused, shown.t]);
 
   const busy = shown.t === "made" && shown.busy;

@@ -115,6 +115,31 @@ export function sheetNoticesCap(height: number, rows = false): number {
   return rows ? Math.max(cap, Math.min(NOTICE_ROWS, room - SHEET_BODY_MIN)) : cap;
 }
 
+/** The body that always stays in view under the notices: one field with its gaps. */
+const BODY_LEAST = 60;
+
+/**
+ * What the notices in a phone's sheet may take of `room`, the px under the
+ * sheet's header as it stands, or null before that is measured. `beside`
+ * is an upright sheet's own cap (sheetNoticesCap), null for a full one,
+ * which has none.
+ *
+ * `opened` is their height while one of them is opened with More: the
+ * person asked to read it, so it takes all but BODY_LEAST of the room.
+ * With the on-screen keyboard up they take no more than that either, and
+ * where not one line of a notice is left, they wait unseen until it closes
+ * (`waits`), since the field being typed in comes first.
+ */
+export function sheetNoticesRoom(a: { room: number | null; beside: number | null; keyboard: boolean }): { cap: number | null; opened: number | null; waits: boolean } {
+  if (a.room === null) return { cap: a.beside, opened: a.beside, waits: false };
+  const most = Math.max(NOTICE_LINE, a.room - BODY_LEAST);
+  return {
+    cap: a.beside !== null ? Math.min(a.beside, most) : a.keyboard ? most : null,
+    opened: most,
+    waits: a.keyboard && a.room - BODY_LEAST < NOTICE_LINE,
+  };
+}
+
 /** The bottom sheet's `height`: sheetRest's rule. */
 export function sheetRestHeight(inset: { top: number; bottom: number }, reserveTop = 0, keyboard: SheetKeyboard | null = null): string {
   return `min(${sheetMaxHeight(inset, reserveTop, keyboard)}, max(${screenHeight(SHEET_REST_SHARE)}, ${SHEET_REST_MIN}px))`;

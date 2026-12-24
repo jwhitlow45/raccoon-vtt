@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { askFitsExpand, headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, SHEET_MAX_WIDTH, SHEET_MIN_HEIGHT, sheetCap, sheetMaxHeight, sheetMode, sheetNoticesCap, sheetRest, sheetRestHeight, sheetRoom, sheetWidth, sideSheetWidth, type SheetSpace } from "./sheetCap.ts";
+import { askFitsExpand, headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, SHEET_MAX_WIDTH, SHEET_MIN_HEIGHT, sheetCap, sheetMaxHeight, sheetMode, sheetNoticesCap, sheetNoticesRoom, sheetRest, sheetRestHeight, sheetRoom, sheetWidth, sideSheetWidth, type SheetSpace } from "./sheetCap.ts";
 
 /** A 390 x 844 phone at 100%: the 52 px top bar and the 60 px toolbar, no safe areas. */
 const PHONE = { height: 844, safeTop: 0, safeBottom: 0, insetTop: 52, insetBottom: 60 };
@@ -28,6 +28,37 @@ describe("the lasting notices' room in an upright sheet (D-261222-885)", () => {
     assert.ok(sheetNoticesCap(rest(568 / 1.3)) < notice, "which 120 px of body did not leave it at 320 x 568 and 130%");
     assert.equal(sheetNoticesCap(rest(844), true), sheetNoticesCap(rest(844)), "where the body keeps 120 px beside it, nothing changes");
     assert.equal(sheetNoticesCap(SHEET_MIN_HEIGHT, true), 54);
+  });
+
+  test("one opened with More takes all but 60 px of the body (LP95-NOTICE-4)", () => {
+    // 320 x 568 at 130%, where "Thistle is dying." opened is 121 px high with its OK and the box had 80.
+    const rest = sheetRest({ height: 568 / 1.3, safeTop: 0, safeBottom: 0, insetTop: 52, insetBottom: 60 });
+    const beside = sheetNoticesCap(rest);
+    const room = rest - 2 - 60;
+    const fit = sheetNoticesRoom({ room, beside, keyboard: false });
+    assert.ok(beside < 121, `${beside}`);
+    assert.equal(fit.cap, beside);
+    assert.equal(fit.opened, room - 60);
+    assert.ok(fit.opened! >= 121, `${fit.opened}`);
+    assert.equal(fit.waits, false);
+  });
+
+  test("a full sheet has a cap only over the keyboard, and one that is not measured yet has its own", () => {
+    assert.deepEqual(sheetNoticesRoom({ room: 186, beside: null, keyboard: false }), { cap: null, opened: 126, waits: false });
+    assert.deepEqual(sheetNoticesRoom({ room: 186, beside: null, keyboard: true }), { cap: 126, opened: 126, waits: false });
+    assert.deepEqual(sheetNoticesRoom({ room: null, beside: 80, keyboard: true }), { cap: 80, opened: 80, waits: false });
+  });
+
+  test("over the keyboard they show only where one line leaves a field its 60 px, and without one always (LP95-NOTICE-2)", () => {
+    // 568 x 320 at 130% over a 150 px keyboard: 71 px under the header, where the field went under the notice.
+    assert.equal(sheetNoticesRoom({ room: 71, beside: null, keyboard: true }).waits, true);
+    assert.equal(sheetNoticesRoom({ room: 113, beside: 54, keyboard: true }).waits, true);
+    assert.deepEqual(sheetNoticesRoom({ room: 114, beside: 54, keyboard: true }), { cap: 54, opened: 54, waits: false });
+    assert.deepEqual(sheetNoticesRoom({ room: 71, beside: 80, keyboard: false }), { cap: 54, opened: 54, waits: false }, "one line at least");
+    for (let room = 114; room < 600; room += 7) for (const beside of [null, 54, 80, 200]) {
+      const fit = sheetNoticesRoom({ room, beside, keyboard: true });
+      assert.ok(room - fit.cap! >= 60 && room - fit.opened! >= 60, `the body of ${room} px`);
+    }
   });
 });
 

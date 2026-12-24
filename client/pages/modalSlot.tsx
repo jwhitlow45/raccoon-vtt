@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { NOTICE_ROOM } from "../components/Notice.tsx";
+import { sheetNoticesRoom } from "../components/sheetCap.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
 import { scopeSlot, useScoped } from "../state/scope.ts";
@@ -65,7 +67,7 @@ export function useModalSlot(name: ModalSlotName): HTMLElement | null {
  */
 export function passingNoticesPx(inside: Element): number {
   const notices = inside.closest("dialog")?.querySelector("[data-rvtt-modal-notices]");
-  if (!notices) return 0;
+  if (!notices || notices.hasAttribute("data-rvtt-notices-wait")) return 0;
   const gap = parseFloat(getComputedStyle(notices).rowGap) || 0;
   let px = 0;
   for (const name of PASSING) {
@@ -92,8 +94,13 @@ const COLUMN: CSSProperties = { display: "flex", flexDirection: "column", alignI
  * two notices on a small phone leave the panel its body (sheetCap.ts
  * sheetNoticesCap). `rows` stands in for `cap` while one of them has its
  * buttons in a row of their own, which only the notice knows (globals.css).
+ * One opened with More takes more yet, so its buttons show with its words.
+ *
+ * With the on-screen keyboard up (`keyboard`) and no room for a notice over
+ * the field, they wait unseen, still on the page for a screen reader, and
+ * show as it closes (sheetCap.ts sheetNoticesRoom).
  */
-export function ModalSlots(props: { beside?: { cap: number; rows: number } }) {
+export function ModalSlots(props: { beside?: { cap: number; rows: number }; keyboard: boolean }) {
   const store = useScoped(modalSlotsSlot);
   const refs = useRef<Partial<Record<ModalSlotName, HTMLElement | null>>>({});
   const modal = props.beside === undefined;
@@ -110,16 +117,56 @@ export function ModalSlots(props: { beside?: { cap: number; rows: number } }) {
         return { slots };
       });
   }, [store, modal]);
+  const column = useRef<HTMLDivElement>(null);
+  const room = useRoomUnderHeader(column);
+  const within = (beside: number | undefined) => sheetNoticesRoom({ room, beside: beside ?? null, keyboard: props.keyboard });
+  const fit = within(props.beside?.cap);
+  const rows = within(props.beside?.rows).cap;
   const place = (name: ModalSlotName) => (el: HTMLDivElement | null) => {
     refs.current[name] = el;
   };
   return (
     // Their edges are the body's own content's (components/Sheet.tsx BODY_PADDING). Only the sides inline: a padding shorthand here would beat globals.css's foot padding, which passingNoticesPx counts.
-    <div data-rvtt-modal-notices="" style={{ ...COLUMN, flex: "none", paddingInline: theme.space(4), ...(props.beside ? { maxHeight: props.beside.cap, overflowY: "auto", ["--rvtt-notices-rows" as string]: `${props.beside.rows}px` } : null) }}>
+    <div
+      ref={column}
+      data-rvtt-modal-notices=""
+      data-rvtt-notices-wait={fit.waits ? "" : undefined}
+      style={{
+        ...COLUMN,
+        flex: "none",
+        paddingInline: theme.space(4),
+        ...(fit.cap === null ? null : { [CAP]: `${fit.cap}px`, overflowY: "auto" }),
+        ...(rows === null ? null : { [CAP_ROWS]: `${rows}px` }),
+        ...(fit.opened === null ? null : { [CAP_OPENED]: `${fit.opened}px`, [NOTICE_ROOM]: `${fit.opened - theme.space(2)}px` }),
+        ...(fit.waits ? VISUALLY_HIDDEN : null),
+      }}
+    >
       {shown.map((name) => (
         <div key={name} ref={place(name)} data-rvtt-modal-slot={name} style={COLUMN} />
       ))}
       {modal ? <div ref={place("status")} data-rvtt-modal-slot="status" style={VISUALLY_HIDDEN} /> : null}
     </div>
   );
+}
+
+/** The most the places take, the most while a notice in them has a row of buttons, and the most while one is opened (globals.css reads all three). */
+const CAP = "--rvtt-notices-cap";
+const CAP_ROWS = "--rvtt-notices-rows";
+const CAP_OPENED = "--rvtt-notices-cap-opened";
+
+/** The px between the sheet's header and its foot, which the notices share with the body, or null until they are measured. */
+function useRoomUnderHeader(column: RefObject<HTMLElement | null>): number | null {
+  const [room, setRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const section = column.current?.parentElement;
+    const header = column.current?.previousElementSibling;
+    if (!section || !(header instanceof HTMLElement)) return;
+    const measure = () => setRoom(section.clientHeight - header.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [column]);
+  return room;
 }
