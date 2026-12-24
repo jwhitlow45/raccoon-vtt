@@ -4,7 +4,7 @@ import { PILL_FOCUS } from "../../components/HeaderRow.tsx";
 import { Line } from "../../components/kinds/index.ts";
 import { rises } from "../../components/rowsInPlace.ts";
 import { Spinner as SharedSpinner } from "../../components/Loading.tsx";
-import { Tag as SharedTag, type TagTone } from "../../components/Tag.tsx";
+import { TAG_TONES, type TagTone } from "../../components/tones.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { Icon } from "../../components/Icon.tsx";
@@ -145,7 +145,7 @@ export function Chips(props: { effects: readonly Effect[]; max?: number }) {
   );
 }
 
-/** The health states in the Tag tones of docs/design/design-v1-visual.md 2.3, the same look as the Token panel's. */
+/** The health states in the tones of docs/design/design-v1-visual.md 2.3, the same colors as the Token panel's. */
 const LABEL_TONES: Record<string, TagTone> = {
   Healthy: "success",
   Bloodied: "warning",
@@ -157,11 +157,7 @@ export function HpReadout(props: { hp: HpView }) {
   const { hp } = props;
   if (hp.kind === "none") return null;
   if (hp.kind === "label") {
-    return (
-      <SharedTag tone={LABEL_TONES[hp.label] ?? "muted"} dense>
-        {hp.label}
-      </SharedTag>
-    );
+    return <StateWord tone={LABEL_TONES[hp.label]}>{hp.label}</StateWord>;
   }
   if (hp.kind === "exact") {
     const low = hp.cur <= Math.floor(hp.max / 2);
@@ -208,9 +204,9 @@ export function OptionLine(props: { says: ReactNode; children: ReactNode }) {
 export function RollBadge(props: { kind: "adv" | "dis" }) {
   const adv = props.kind === "adv";
   return (
-    <SharedTag tone={adv ? "success" : "danger"} dense title={adv ? "Rolls Initiative with Advantage" : "Rolls Initiative with Disadvantage"}>
+    <StateWord tone={adv ? "success" : "danger"} title={adv ? "Rolls Initiative with Advantage" : "Rolls Initiative with Disadvantage"}>
       {adv ? "Adv" : "Dis"}
-    </SharedTag>
+    </StateWord>
   );
 }
 
@@ -236,11 +232,10 @@ export function DescribedItems(props: { items: readonly (ReactNode | null | fals
 }
 
 /**
- * Items of a row's second line that wrap as one part, such as AC with HP,
- * the row's state tags, and a legendary creature's LA with LR: where the
- * line has no room for the part beside what comes before, the whole part
- * starts the next line, so no item stands alone there where two fit, and
- * a column of parts starts at one edge. It wraps inside itself
+ * Items of a row's second line that wrap as one part, as AC with HP does:
+ * where the line has no room for the part beside what comes before, the
+ * whole part starts the next line, so no item stands alone there where two
+ * fit, and a column of parts starts at one edge. It wraps inside itself
  * only where it alone is wider than the line. Its items keep the unseen
  * separators between them. Null when none is present, so the line's own
  * DescribedItems leaves it out with its separator.
@@ -250,6 +245,44 @@ export function linePart(name: string, items: readonly (ReactNode | null | false
   return (
     <span data-line-part={name} style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), minWidth: 0, maxWidth: "100%" }}>
       <DescribedItems items={items} />
+    </span>
+  );
+}
+
+/**
+ * What a row says of its creature in words, such as "Hidden · Readied ·
+ * Reaction used", as one part of the line. They are one run of text, with
+ * a dot after each but the last for the eye. It wraps between them, and
+ * inside one only where that is wider than the line.
+ */
+export function wordsPart(name: string, words: readonly (ReactNode | null | false | undefined)[], style?: CSSProperties): ReactNode {
+  const present = words.filter((word) => word !== null && word !== false && word !== undefined);
+  if (present.length === 0) return null;
+  return (
+    <span key={name} data-line-part={name} style={{ minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere", ...style }}>
+      {present.map((word, i) => (
+        <Fragment key={i}>
+          {i > 0 ? " " : null}
+          <span style={{ display: "inline-block", maxWidth: "100%" }}>
+            {word}
+            {i < present.length - 1 ? (
+              <>
+                <span style={VISUALLY_HIDDEN}>, </span>
+                <span aria-hidden="true">{"\u00a0\u00b7"}</span>
+              </>
+            ) : null}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** One of a row's words, in the color of its meaning. It has no outline, since only what takes a press has one. */
+export function StateWord(props: { tone?: TagTone; title?: string; children: ReactNode }) {
+  return (
+    <span title={props.title} style={{ color: TAG_TONES[props.tone ?? "muted"].text, fontWeight: theme.weight.strong }}>
+      {props.children}
     </span>
   );
 }

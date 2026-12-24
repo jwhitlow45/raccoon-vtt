@@ -9,8 +9,8 @@ import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
-import { Tag } from "../../components/Tag.tsx";
 import { otherFloorName } from "../floors/words.ts";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
@@ -38,7 +38,7 @@ import { usePanelHere } from "../panels.ts";
 import { RowRollTools } from "./AutoInitiative.tsx";
 import { useSend, useSendAll } from "./hooks.ts";
 import { entryActor, entryName, hpView, nestedCompanions, parseInitiative, rollReminder, rowAc, SECRET_ROW, secretUntilItsTurn, valueText, type HpView } from "./logic.ts";
-import { Chips, DescribedHp, DescribedItems, linePart, OPTION_WORDS, OptionLine, Portrait, RollBadge, Spinner } from "./parts.tsx";
+import { Chips, DescribedHp, DescribedItems, linePart, OPTION_WORDS, OptionLine, Portrait, RollBadge, Spinner, StateWord, wordsPart } from "./parts.tsx";
 import { readiedEffect, rowTarget, type ReactionTarget } from "./ready.ts";
 import { ReadyControls } from "./ReadyControls.tsx";
 import { ReactionSwitch } from "./ReactionSection.tsx";
@@ -115,7 +115,7 @@ export function EntryRow(props: {
   });
   // An own-turn companion's row names whose it is, in the words of the token panel's name block, for every viewer whose copy says so.
   const companionOf = useRoomView((s) => (token?.companion ? s.view?.characters[token.companion.of]?.name : undefined));
-  // A creature on another floor of the scene shown carries that floor's name after its other tags, and a tap shows that floor (docs/design/design-v1-floors.md 7.6).
+  // A creature on another floor of the scene shown carries that floor's name after its other words, and a tap shows that floor (docs/design/design-v1-floors.md 7.6).
   const floorName = useRoomView((s) => (token && s.view ? otherFloorName(s.view, token.sceneId, s.sceneId) : null));
   // A rider's mount and a controlled mount's rider, from the links in this copy (docs/design/design-v1-attach.md 4.5 and 7.1).
   const link = useMemo(() => rowLink(tokens ?? {}, token, labels), [tokens, token, labels]);
@@ -210,68 +210,39 @@ export function EntryRow(props: {
                 items={[
                   linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
                   reminder ? <RollBadge kind={reminder} /> : null,
-                  // The state tags wrap as one part, as AC with HP and LA with LR do, so stacked on a narrow line they start where those parts start (FU30-NOTED).
-                  linePart("state", [
-                    dm && entry.hidden ? (
-                      <Tag tone="muted" dense icon="hidden">
-                        Hidden
-                      </Tag>
-                    ) : null,
-                    secret ? (
-                      <Tag tone="muted" dense icon="hidden" cut="100%" title={SECRET_ROW.help}>
-                        {SECRET_ROW.label}
-                      </Tag>
-                    ) : null,
-                    readied ? (
-                      <Tag tone="turn" dense>
-                        Readied
-                      </Tag>
-                    ) : null,
-                    entry.reactionUsed ? <span>Reaction used</span> : null,
-                    companionOf !== undefined ? (
-                      // A character's name of any length: cut, so the row's other tags keep their room.
-                      <Tag tone="muted" dense cut={160} title={`Companion of ${companionOf}`}>
-                        Companion of {companionOf}
-                      </Tag>
-                    ) : null,
-                    link.riding !== null ? (
-                      // A mount's name of any length: cut, so the row's other tags keep their room.
-                      <Tag tone="muted" dense cut={160}>
-                        {link.riding}
-                      </Tag>
-                    ) : null,
+                  wordsPart("state", [
+                    dm && entry.hidden ? <StateWord>Hidden</StateWord> : null,
+                    secret ? <StateWord title={SECRET_ROW.help}>{SECRET_ROW.label}</StateWord> : null,
+                    readied ? <StateWord tone="turn">Readied</StateWord> : null,
+                    entry.reactionUsed ? <StateWord>Reaction used</StateWord> : null,
+                    companionOf !== undefined ? <StateWord>Companion of {companionOf}</StateWord> : null,
+                    link.riding !== null ? <StateWord>{link.riding}</StateWord> : null,
                     floorName !== null ? (
-                      // A floor's name of up to 40 characters: cut, as the names before it are.
-                      <Tag tone="muted" dense cut={160} icon="floors">
+                      <StateWord>
+                        <Icon name="floors" size={theme.font.small} style={{ display: "inline", verticalAlign: "-0.15em", marginInlineEnd: theme.space(1) }} />
                         {floorName}
-                      </Tag>
+                      </StateWord>
+                    ) : null,
+                    // Lair is what a legendary creature's counts are higher by, so it stands before them.
+                    entry.inLair ? <StateWord>Lair</StateWord> : null,
+                    legendary && legendary.actionsMax > 0 ? (
+                      <StateWord tone="turn">
+                        LA {legendary.actionsMax - legendary.actionsUsed}/{legendary.actionsMax}
+                      </StateWord>
+                    ) : null,
+                    legendary && legendary.resistMax > 0 ? (
+                      <StateWord tone="turn">
+                        LR {legendary.resistMax - legendary.resistUsed}/{legendary.resistMax}
+                      </StateWord>
                     ) : null,
                   ]),
                   link.controlled !== null ? (
-                    // Too long for a tag that never wraps: its own line, which wraps on a phone.
+                    // A sentence, so it has a line of its own, which wraps on a phone.
                     <span data-controlled-by="" style={{ flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
                       {link.controlled}
                     </span>
                   ) : null,
-                  // Lair is what a legendary creature's counts are higher by, so the tag leads them, and on a narrow line the three wrap together.
-                  linePart("legendary", [
-                    entry.inLair ? (
-                      <Tag tone="muted" dense>
-                        Lair
-                      </Tag>
-                    ) : null,
-                    legendary && legendary.actionsMax > 0 ? (
-                      <Tag tone="turn" dense>
-                        LA {legendary.actionsMax - legendary.actionsUsed}/{legendary.actionsMax}
-                      </Tag>
-                    ) : null,
-                    legendary && legendary.resistMax > 0 ? (
-                      <Tag tone="turn" dense>
-                        LR {legendary.resistMax - legendary.resistUsed}/{legendary.resistMax}
-                      </Tag>
-                    ) : null,
-                  ]),
-                  ...(dm ? spentChips(actor?.uses) : []),
+                  dm ? spentWords(actor?.uses) : null,
                   effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
                 ]}
               />
@@ -437,20 +408,12 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
               <DescribedItems
                 items={[
                   linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
-                  linePart("state", [
-                    dm && token.visibility === "dm" ? (
-                      <Tag tone="muted" dense>
-                        Hidden
-                      </Tag>
-                    ) : null,
-                    readied ? (
-                      <Tag tone="turn" dense>
-                        Readied
-                      </Tag>
-                    ) : null,
-                    spent ? <span>Reaction used</span> : null,
+                  wordsPart("state", [
+                    dm && token.visibility === "dm" ? <StateWord>Hidden</StateWord> : null,
+                    readied ? <StateWord tone="turn">Readied</StateWord> : null,
+                    spent ? <StateWord>Reaction used</StateWord> : null,
                   ]),
-                  ...(dm ? spentChips(actor?.uses) : []),
+                  dm ? spentWords(actor?.uses) : null,
                   effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
                 ]}
               />
@@ -1010,31 +973,22 @@ function UsesGroup(props: { target: ActorTarget; name: string }) {
 }
 
 /**
- * The DM's chips for spent uses (logic.ts markChips), one item of a row's
+ * The DM's words for spent uses (logic.ts markChips), one item of a row's
  * description: at most 3, then "+2 more". They take a line of their own
- * under its other tags, where a chip would otherwise wrap alone under them
- * on a phone, and wrap among themselves.
+ * under its other words.
  */
-function spentChips(marks: Parameters<typeof markChips>[0]): ReactNode[] {
+function spentWords(marks: Parameters<typeof markChips>[0]): ReactNode {
   const { chips, more } = markChips(marks);
-  if (chips.length === 0) return [];
-  return [
-    <span key="spent" data-spent-chips="" style={{ flexBasis: "100%", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
-      <DescribedItems
-        items={[
-          ...chips.map((chip) => (
-            // A name of any length: cut, so the row's other tags keep their room.
-            <Tag key={chip.key} tone="turn" dense cut={160}>
-              {chip.text}
-            </Tag>
-          )),
-          more > 0 ? (
-            <Tag key="more" tone="muted" dense>
-              +{more} more
-            </Tag>
-          ) : null,
-        ]}
-      />
-    </span>,
-  ];
+  return wordsPart(
+    "spent",
+    [
+      ...chips.map((chip) => (
+        <StateWord key={chip.key} tone="turn">
+          {chip.text}
+        </StateWord>
+      )),
+      more > 0 ? <StateWord key="more">+{more} more</StateWord> : null,
+    ],
+    { flexBasis: "100%" },
+  );
 }

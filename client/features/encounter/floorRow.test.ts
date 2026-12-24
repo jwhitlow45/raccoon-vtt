@@ -56,7 +56,7 @@ function rowOf(state: RoomState, entryId: string, shown: string): string {
 describe("a tracker row on another floor", () => {
   test("names the floor while the DM shows another, and nothing on its own floor", () => {
     const state = fight();
-    assert.match(rowOf(state, "e-gob", TOWER), />Upper floor</);
+    assert.match(rowOf(state, "e-gob", TOWER), /<\/svg>Upper floor</);
     assert.doesNotMatch(rowOf(state, "e-gob", UPPER), /Upper floor/);
     assert.doesNotMatch(rowOf(state, "e-thorn", TOWER), /Ground floor/);
   });
@@ -73,15 +73,24 @@ describe("a tracker row on another floor", () => {
   });
 });
 
-describe("a tracker row's secret tag", () => {
-  // In a phone's sheet at 150% the row's line has 226 px of panel, and the tag ran under the initiative box (A11Y-F4).
-  test("is cut inside its column, with its whole words kept in the page as its name", () => {
+describe("a tracker row's words", () => {
+  // In a phone's sheet at 150% the row's line has 226 px of panel, and the words ran under the initiative box (A11Y-F4).
+  test("Turn not shown is whole, says why in its title, and wraps inside its column", () => {
     const state = fight();
     state.meta.settings.playersSeeOrder = "party";
     const html = rowOf(state, "e-gob", UPPER);
-    const tag = html.match(/<span[^>]*title="Players do not see this row yet[^>]*>(?:(?!<\/span><\/span>)[\s\S])*?Turn not shown<\/span><\/span>/);
-    assert.ok(tag, "the tag is on the row, its words whole in the page");
-    assert.match(tag[0], /max-width:100%/, "its width is the line's, so the text is cut with an ellipsis");
-    assert.match(tag[0], /text-overflow:ellipsis/);
+    const words = html.match(/<span style="[^"]*"><span title="Players do not see this row yet[^>]*>Turn not shown<\/span>/);
+    assert.ok(words, "the words are on the row");
+    assert.match(words[0], /display:inline-block;max-width:100%/, "their width is the line's at most");
+    assert.doesNotMatch(words[0], /nowrap|ellipsis/, "and nothing keeps them from wrapping there");
+  });
+
+  test("a dot parts them for the eye and a comma for a screen reader, with none after the last", () => {
+    const state = fight();
+    state.meta.settings.playersSeeOrder = "all";
+    Object.assign(state.encounter!.entries.find((e) => e.id === "e-gob")!, { hidden: true, reactionUsed: true, inLair: true });
+    const html = rowOf(state, "e-gob", UPPER);
+    const run = html.slice(html.indexOf('data-line-part="state"')).split("</button>")[0]!.replace(/<span aria-hidden="true">[^<]*<\/span>/g, "|").replace(/^[^>]*>|<[^>]*>/g, "");
+    assert.match(run, /^Hidden, \| Reaction used, \| Lair(?!, )/);
   });
 });

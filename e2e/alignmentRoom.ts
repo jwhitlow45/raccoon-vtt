@@ -3012,8 +3012,8 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await escapeAll(page);
   } else await sweep.missing(page, "cu-panel-uses", "a tap on the dragon opened no window");
 
-  // The row's chips for what the dragon spent, on their own line under its LA and LR.
-  const chips = (await openTracker(page)).locator("li[data-entry-row]").filter({ has: page.getByRole("button", { name: `${redDragon()} options` }) }).locator("[data-spent-chips]");
+  // The row's words for what the dragon spent, on their own line under its LA and LR.
+  const chips = (await openTracker(page)).locator("li[data-entry-row]").filter({ has: page.getByRole("button", { name: `${redDragon()} options` }) }).locator('[data-line-part="spent"]');
   await chips.getByText("Fire Breath used", { exact: true }).waitFor();
   await chips.scrollIntoViewIfNeeded();
   await sweep.measure(page, "cu-row-chips", chips);
