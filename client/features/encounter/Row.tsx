@@ -9,7 +9,7 @@ import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
-import { Act, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
+import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { otherFloorName } from "../floors/words.ts";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
@@ -971,11 +971,13 @@ function RowMenu(props: {
           ) : null}
         </>
       ) : null}
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Remove sign="door" busy={remove.waiting} busyWords="Removing it" onRemove={() => remove.send({ t: "encounter.remove", entryIds: [entry.id] })}>
-          Remove from the fight
-        </Remove>
-      </div>
+      <ActionRow
+        away={
+          <Remove sign="door" busy={remove.waiting} busyWords="Removing it" onRemove={() => remove.send({ t: "encounter.remove", entryIds: [entry.id] })}>
+            Remove from the fight
+          </Remove>
+        }
+      />
     </div>
   );
 }

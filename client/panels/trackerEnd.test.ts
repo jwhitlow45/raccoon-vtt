@@ -61,8 +61,8 @@ test("End the fight is a Remove with a flag that asks again, and tells the panel
   let remove: { asks?: string; sign?: string; onRemove(): void } | null = null;
   // Its onRemove is what the second press runs (components/kinds/Remove.tsx).
   function Drawn() {
-    const tree = EndFight({ onPress: (ops) => told.push(ops) }) as unknown as { props: { children: { props: NonNullable<typeof remove> } } };
-    remove = tree.props.children.props;
+    const tree = EndFight({ onPress: (ops) => told.push(ops) }) as unknown as { props: { away: { props: NonNullable<typeof remove> } } };
+    remove = tree.props.away.props;
     return tree as never;
   }
   const html = around(fight(), DM, createElement(Drawn), sent);

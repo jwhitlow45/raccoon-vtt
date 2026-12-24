@@ -1060,22 +1060,24 @@ export function EndFight(props: { onPress(ops: readonly number[] | null): void }
   const actions = useRoomActions();
   const turnWait = useTurnWait();
   return (
-    <div style={{ display: "flex", justifyContent: "flex-end" }}>
-      <Remove
-        sign="flag"
-        search="tracker.end"
-        busy={turnWait.shown}
-        busyWords="Moving to the next turn"
-        aria-busy={turnWait.waits || undefined}
-        onRemove={() => {
-          if (turnWait.waits) return;
-          const sent = actions.dispatch({ t: "encounter.end" });
-          props.onPress(sent === null ? null : [sent]);
-        }}
-      >
-        End the fight
-      </Remove>
-    </div>
+    <ActionRow
+      away={
+        <Remove
+          sign="flag"
+          search="tracker.end"
+          busy={turnWait.shown}
+          busyWords="Moving to the next turn"
+          aria-busy={turnWait.waits || undefined}
+          onRemove={() => {
+            if (turnWait.waits) return;
+            const sent = actions.dispatch({ t: "encounter.end" });
+            props.onPress(sent === null ? null : [sent]);
+          }}
+        >
+          End the fight
+        </Remove>
+      }
+    />
   );
 }
 
