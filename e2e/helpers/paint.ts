@@ -115,8 +115,8 @@ const SLICE = 4000;
 /** Less of the ink's own color than this is the shade of an edge or a fill, not a stroke. */
 const FAINT = 0.12;
 
-/** The first and the last painted row of a part, in CSS px, to the share of a pixel its edge covers. */
-function inkOf(raw: Buffer, width: number, height: number, from: { left: number; top: number; right: number; bottom: number }): { top: number; bottom: number } | null {
+/** The first and the last painted row of a part, in CSS px, to the share of a pixel its edge covers. A sign may fill most of its area, so its ground is the color in a corner. */
+function inkOf(raw: Buffer, width: number, height: number, sign: boolean, from: { left: number; top: number; right: number; bottom: number }): { top: number; bottom: number } | null {
   const at = (x: number, y: number) => {
     const i = (y * width + x) * 3;
     return [raw[i]!, raw[i + 1]!, raw[i + 2]!] as const;
@@ -127,7 +127,7 @@ function inkOf(raw: Buffer, width: number, height: number, from: { left: number;
   const bottom = Math.min(height, from.bottom);
   const counts = new Map<string, number>();
   for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) counts.set(at(x, y).join(), (counts.get(at(x, y).join()) ?? 0) + 1);
-  const ground = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0].split(",").map(Number);
+  const ground = sign ? at(left, top) : [...counts].sort((a, b) => b[1] - a[1])[0]?.[0].split(",").map(Number);
   if (!ground) return null;
   const rows = Array.from({ length: bottom - top }, (_, r) => {
     let most = 0;
@@ -153,11 +153,12 @@ export async function readPainted(page: Page, root: string): Promise<Painted[]> 
     for (const part of parts) {
       const { rect } = part;
       if (ink.has(part) || rect.y - 2 < y || rect.y + rect.height + 2 > y + info.height / PER_PX) continue;
-      const found = inkOf(data, info.width, info.height, {
+      const found = inkOf(data, info.width, info.height, part.what === "sign", {
         left: Math.floor(rect.x * PER_PX),
         right: Math.ceil((rect.x + rect.width) * PER_PX),
-        top: Math.floor((rect.y - 1 - y) * PER_PX),
-        bottom: Math.ceil((rect.y + rect.height + 1 - y) * PER_PX),
+        // To the nearest row on both sides: a remainder of 0.01 px would else give one side a row more.
+        top: Math.round((rect.y - 1 - y) * PER_PX),
+        bottom: Math.round((rect.y + rect.height + 1 - y) * PER_PX),
       });
       if (found) ink.set(part, { top: found.top / PER_PX + y, bottom: found.bottom / PER_PX + y });
     }
