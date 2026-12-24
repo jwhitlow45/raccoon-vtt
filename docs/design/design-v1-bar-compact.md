@@ -170,7 +170,7 @@ The HP entry leads because HP is the change made most at the table, and the bar'
   - It covers the top row's room name, Undo, Redo, Find and full screen until it goes, and never the turn band or the band.
 - **Stacks already placed** take their place anew, as if they came then, when resting begins and each time the strip's top rises (a roll card arriving): every stack whose drawn foot is lower than the strip's top less 60, a stack a pane left included (`restFloor` in `nextToastPlaces`, 9.1).
 - So nothing of the room's own stands over the band's last 44 px unless the viewer asks (typing, or a toast shown whole), and the smallest real band is 3.1's.
-- The strip publishes no header to `spanToastSlot`, so no toast moves under it. The expanded bar does (5.1).
+- The strip publishes no header, so no toast moves under it. Since built the expanded bar moves none either: toasts stand above it (design-v1-bar-dock.md 1.3, D-261223-238).
 
 ### 3.6 Clearing its own token (D-261024-9 and 13)
 
@@ -204,7 +204,7 @@ The bar never covers its own token at the two events it controls: **when the vie
 - **Frozen**: H is worked out at Expand and for each new token the expanded bar shows, and again only on a frame change (rotation, interface size, toolbar, options row, top bars, a roll card, a column card stacking). It reads no token height, so a pinch never changes it (BC-OPUS-8). Content that grows after, such as a stat block that loads late or a drawer opened inside, scrolls under "Scroll for more" (review BS-O3).
 - At most 563 px at 390 x 844 (the DM's Thorn bar measures 502, so it shows whole), 410 at 375 x 667 with no card, 637 at 440 x 956 and 181 at 320 x 568 at 130%, all over 166. Not offered at 375 x 667 with a roll card (F = 237 by `freeArea`, reach 109, B.3) or at F = 209.
 - Its content is today's, in today's order, with the short layout ("More stats") where `barShort` gives it (9.1).
-- Its header publishes to `spanToastSlot` as the spanning header does today, so a toast that would cover Close or Collapse moves under it (docs/design/design-v1-bar-dock.md 1.5, reviews LP19-BS-2 and FU24-OPUS-1).
+- (Since built: toasts stand above the expanded bar instead, design-v1-bar-dock.md 1.3, D-261223-238.) Its header publishes to `spanToastSlot` as the spanning header does today, so a toast that would cover Close or Collapse moves under it (docs/design/design-v1-bar-dock.md 1.5, reviews LP19-BS-2 and FU24-OPUS-1).
 
 ### 5.2 The map as it expands
 
