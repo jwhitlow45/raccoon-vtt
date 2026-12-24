@@ -1,6 +1,7 @@
-import { useMemo, useRef } from "react";
+import { useMemo, type MouseEvent } from "react";
 import type { Character } from "#shared/model.ts";
 import { Icon } from "../../components/Icon.tsx";
+import { Act, Acts, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { inRoomOf } from "../../lib/handBack.ts";
@@ -14,7 +15,6 @@ import { openSetupSheet } from "./characterPage.ts";
 import { CREATURE_HEADING } from "./CreatureHeader.tsx";
 import { setupAction, setupSteps, setupSummary, type SetupStep, type SetupStepId } from "./setupSteps.ts";
 import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
-import { SmallButton } from "./ui.tsx";
 
 /** What finds a step's button again: a character's page, marked with the character's id, its First steps, and each step in it. */
 export const SETUP_MARK = { page: "data-character-page", group: "data-setup-group", step: "data-setup-step" } as const;
@@ -74,7 +74,7 @@ export function openStep(scope: RoomScope, characterId: string, step: SetupStepI
  * Each part has an Add of its own further down the page, in Uses and rest and
  * the Stat block group, where nobody new to the app found an order. The group
  * leaves once its steps are done. Only the first open step's button is
- * primary, so one thing at a time asks to be pressed.
+ * solid, so one thing at a time asks to be pressed.
  */
 export function SetupGroup(props: { character: Character; steps: readonly SetupStep[]; fold: { open: boolean; onToggle(): void } }) {
   const { character, steps } = props;
@@ -100,8 +100,11 @@ const MARK_PX = theme.icon.lg;
 function Step(props: { characterId: string; step: SetupStep; number: number; next: boolean }) {
   const { step } = props;
   const scope = useRoomScope();
-  const button = useRef<HTMLButtonElement>(null);
   const done = step.done !== null;
+  const opens = {
+    "data-rvtt-action": setupAction(step.id, props.characterId),
+    onClick: (e: MouseEvent<HTMLButtonElement>) => openStep(scope, props.characterId, step.id, e.currentTarget),
+  };
   // The check keeps the circle its number stood in, so the marks stay one column.
   const mark = { display: "grid", placeItems: "center", boxSizing: "border-box", width: MARK_PX, height: MARK_PX, borderRadius: theme.radius.round, fontSize: theme.font.small, fontWeight: theme.weight.bold, lineHeight: 1 } as const;
   return (
@@ -129,9 +132,7 @@ function Step(props: { characterId: string; step: SetupStep; number: number; nex
         {/* What it holds may be one unbroken word, as a weapon's or a resource's name may be. */}
         <Help style={{ overflowWrap: "anywhere" }}>{step.done ?? step.help}</Help>
         {step.button !== null ? (
-          <SmallButton ref={button} wrap action={setupAction(step.id, props.characterId)} tone={props.next ? "primary" : "default"} onClick={() => openStep(scope, props.characterId, step.id, button.current)}>
-            {step.button}
-          </SmallButton>
+          <Acts>{props.next ? <Main {...opens}>{step.button}</Main> : <Act {...opens}>{step.button}</Act>}</Acts>
         ) : null}
       </div>
     </li>

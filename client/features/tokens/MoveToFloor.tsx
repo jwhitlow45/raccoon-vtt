@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Token } from "#shared/model.ts";
-import { Spinner } from "../../components/Loading.tsx";
+import { GoRow } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -55,50 +55,11 @@ export function MoveToFloorList(props: { tokens: readonly Token[]; onMoved?(): v
   return (
     <div ref={root} {...{ [FLOOR_ROOT_ATTR]: FLOOR_ROOTS.moveList }} role="group" aria-label={MOVE_TO_FLOOR.replace("…", "")} style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
       {choices.length === 0 ? <p style={{ margin: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>No other floor to move to.</p> : null}
-      {choices.map((c) => {
-        const line = c.off ?? c.warning;
-        const lineId = `${listId}-${c.floor.id}`;
-        const busy = moving === c.floor.id;
-        return (
-          <button
-            key={c.floor.id}
-            type="button"
-            disabled={c.off !== null || (moving !== null && !busy)}
-            aria-busy={busy || undefined}
-            aria-describedby={line ? lineId : undefined}
-            onClick={() => go(c.floor.id)}
-            style={{
-              minHeight: theme.touch,
-              display: "flex",
-              alignItems: "center",
-              gap: theme.space(2),
-              padding: `${theme.space(1)}px ${theme.space(3)}px`,
-              borderRadius: theme.radius.md,
-              border: `${theme.line.border}px solid ${theme.color.controlBorder}`,
-              background: theme.color.surfaceRaised,
-              color: c.off !== null ? theme.color.textDisabled : theme.color.text,
-              fontFamily: theme.font.body,
-              textAlign: "left",
-              cursor: c.off !== null || moving !== null ? "default" : "pointer",
-            }}
-          >
-            <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-              <span style={{ overflowWrap: "anywhere", fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>{c.name}</span>
-              {line ? (
-                <span id={lineId} style={{ overflowWrap: "anywhere", fontSize: theme.font.small, lineHeight: theme.leading.body, color: c.off !== null ? theme.color.textDisabled : theme.color.warning }}>
-                  {line}
-                </span>
-              ) : null}
-            </span>
-            {busy ? (
-              <span style={{ display: "flex", alignItems: "center", gap: theme.space(1), fontSize: theme.font.small }}>
-                <Spinner size={16} />
-                {MOVING_TO_FLOOR}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
+      {choices.map((c) => (
+        <GoRow key={c.floor.id} detail={c.off === null && c.warning ? <span style={{ color: theme.color.warning }}>{c.warning}</span> : undefined} why={c.off ?? undefined} busy={moving === c.floor.id} busyWords={MOVING_TO_FLOOR} onClick={() => go(c.floor.id)}>
+          {c.name}
+        </GoRow>
+      ))}
     </div>
   );
 }

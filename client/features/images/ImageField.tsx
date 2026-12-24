@@ -1,15 +1,15 @@
-import { Children, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Children, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAssetImage, keepModel } from "#shared/imageRef.ts";
 import type { ImageRef } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, Acts, Remove } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import type { Initials } from "../../lib/tokenView.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ModelSheet } from "../models/ModelSheet.tsx";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, useHiddenHere, useModule } from "../modules/Gate.tsx";
-import { ConfirmButton } from "../tokens/ui.tsx";
 import { DEFAULT_CROP, type Crop } from "./crop.ts";
 import { CreditLine } from "./CreditLine.tsx";
 import { CropEditor } from "./CropEditor.tsx";
@@ -19,23 +19,16 @@ import { useAssetRow } from "./library.ts";
 
 export type { ImageRef };
 
-/**
- * The pair beside a compact preview, "Change image" and "Add another
- * image", with 8 px sides instead of 12, so the preview, its 8 px gap and
- * the pair fit the side panel's 327 px on one line at 14 px text.
- */
-export const PAIR_BUTTON: CSSProperties = { paddingLeft: theme.space(2), paddingRight: theme.space(2) };
-
-/** The tallest preview the pair beside it centers on. */
+/** The tallest preview the first line of buttons beside it centers on. */
 const FIRST_LINE_MAX = 64;
 
-const PAIR_ROW = { display: "flex", flexWrap: "wrap", gap: theme.space(1) } as const;
+const PAIR_ROW = { display: "flex", flexWrap: "wrap", gap: GAPS.group, minWidth: 0 } as const;
 
 /**
  * A row's buttons grouped so a wrap never leaves one alone under two or
  * more, as the alignment sweep reads a wrapped row (LP59-ALIGN-1): up to
  * two stand as they are, three keep the last two together and four wrap
- * as two pairs. A picture's buttons are two to four, with Isometric view
+ * as two pairs. A picture's buttons are one to four, with Isometric view
  * shown or hidden, so each count lays out whole at any width.
  */
 export function inPairs(items: readonly ReactNode[]): ReactNode {
@@ -70,13 +63,7 @@ export function ImageField(props: {
   initials?: Initials;
   /** The preview's width. The token panel's row is compact (docs/design/design-v1-token-panel.md 3.6). */
   previewSize?: number;
-  /**
-   * More in the button column: `beside` pairs with "Change image" on its
-   * line, and `below` follows Crop and Remove, such as a token's other
-   * images. The column then sits beside the preview wherever the preview,
-   * the gap and the pair fit on one line, and under it at full width
-   * elsewhere, where the pair shares a line if the width holds it.
-   */
+  /** More of a token's own, its other images: `beside` among the buttons, and `below` under them. */
   extra?: { beside?: ReactNode; below?: ReactNode };
   /**
    * Several wearers at once, the group edit sheet's: every change is worked
@@ -109,51 +96,43 @@ export function ImageField(props: {
   const hasModel = props.value?.model !== undefined;
   const modelShown = useModule("isometric");
 
-  const change = (
-    // Words alone, so the pair still fits beside the picture in the side panel and on a 390 px phone (docs/design/design-v1-icons.md 4.1).
-    <Button size="sm" onClick={() => setStep({ kind: "pick" })} style={props.extra ? PAIR_BUTTON : undefined}>
-      {set ? "Change image" : "Add image"}
-    </Button>
-  );
+  const change = <Act onClick={() => setStep({ kind: "pick" })}>{set ? "Change image\u2026" : "Add image\u2026"}</Act>;
   const crop = value ? (
-    <Button size="sm" icon="crop" onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
-      Crop
-    </Button>
+    <Act icon="crop" onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
+      {"Crop\u2026"}
+    </Act>
   ) : null;
   /*
    * Isometric view's: a model stands only there, so a device that hides it hides the button, and its way back stands under the buttons (D-261127-692).
    * The button carries the part's mark itself, since a wrapper around it would be a box the row's measures read in place of the button.
    */
   const model = modelShown ? (
-    <Button ref={modelButton} size="sm" icon="viewIsometric" {...partMark("isometric")} onClick={() => setStep({ kind: "model" })}>
-      3D model
-    </Button>
+    <Act ref={modelButton} icon="viewIsometric" {...partMark("isometric")} onClick={() => setStep({ kind: "model" })}>
+      {"3D model\u2026"}
+    </Act>
   ) : null;
-  const remove =
-    set && hasModel ? (
-      // The model goes with its picture and cannot be rebuilt from the room, so this asks twice (D-261127-388).
-      <ConfirmButton icon="delete" confirm="Remove both?" describedBy={removeHelp} onConfirm={() => each(() => null)}>
-        Remove
-      </ConfirmButton>
-    ) : set ? (
-      <Button size="sm" variant="danger" icon="delete" onClick={() => each(() => null)}>
-        Remove
-      </Button>
-    ) : null;
-  const removeLine = set && hasModel && props.canEdit ? <Help id={removeHelp}>Removes the picture and its 3D model.</Help> : null;
-  // A row of its own after Remove's help, and only while a part hides here, so the column keeps its gaps.
+  const gone = () => each(() => null);
+  const remove = !set ? null : hasModel ? (
+    // The model goes with its picture and cannot be rebuilt from the room, so this asks twice (D-261127-388).
+    <Remove aria-describedby={removeHelp} onRemove={gone}>
+      Remove
+    </Remove>
+  ) : (
+    <Remove asks="undo" onRemove={gone}>
+      Remove
+    </Remove>
+  );
+  // A row of its own under Remove, and only while a part hides here, so the column keeps its gaps.
   const hiddenHere = useHiddenHere("images").length > 0;
   const hiddenLine = props.canEdit && hiddenHere ? <HiddenHere home="images" /> : null;
-  const buttons = { display: "flex", flexWrap: "wrap", gap: theme.space(1) } as const;
   const width = props.previewSize ?? 64;
   const preview = <ImagePreview image={props.value} shape={props.shape} aspect={props.aspect} width={width} ring={props.ring} initials={props.initials} />;
   /*
-   * Beside the button column, the preview and the pair share a first line as
-   * tall as the taller of the two, each centered in it: a 48 px picture
-   * stood 2 px below the middle of its 44 px pair (LP22-ALIGN-1). A custom
-   * footprint's taller preview would push the pair, and Crop, Remove and
-   * the other images under it, down by half its height, so beyond 64 px the
-   * pair sits at its top (FU31 review F5, D-261025-1).
+   * The preview and the first line of buttons share a line as tall as the
+   * taller of the two, each centered in it: a 48 px picture stood 2 px below
+   * the middle of its 44 px pair (LP22-ALIGN-1). A custom footprint's taller
+   * preview would push the buttons down by half its height, so beyond 64 px
+   * they sit at its top (FU31 review F5, D-261025-1).
    */
   const tall = width / props.aspect;
   const firstLine = tall <= FIRST_LINE_MAX ? Math.max(theme.touch, tall) : theme.touch;
@@ -161,31 +140,28 @@ export function ImageField(props: {
   return (
     // One column no wider than its box, so the button column, sized to the pair, can still shrink and wrap.
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <div style={{ display: "flex", alignItems: props.extra ? "flex-start" : "center", flexWrap: props.extra ? "wrap" : undefined, gap: props.extra ? theme.space(2) : theme.space(3) }}>
-        {props.extra ? <span style={{ display: "flex", alignItems: "center", minHeight: firstLine, flex: "none" }}>{preview}</span> : preview}
-        {props.canEdit && props.extra ? (
-          /*
-           * The column's width is the pair's: rows that may run longer (the
-           * other images) take no width of their own (`width: 0` with a full
-           * minimum), so the column wraps under the preview exactly where the
-           * preview, the gap and the pair no longer fit on one line.
-           */
-          <div style={{ flex: "1 1 auto", width: "max-content", minWidth: 0, display: "grid", gap: theme.space(1) }}>
-            <div data-image-pair="" style={{ ...buttons, alignItems: "center", minHeight: firstLine }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: theme.space(3) }}>
+        <span style={{ display: "flex", alignItems: "center", minHeight: firstLine, flex: "none" }}>{preview}</span>
+        {props.canEdit ? (
+          <div style={{ flex: "1 1 0", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group }}>
+            <div data-image-pair="" style={{ ...PAIR_ROW, alignItems: "center", minHeight: firstLine }}>
               {change}
-              {props.extra.beside}
+              {crop}
             </div>
-            <div style={{ ...buttons, width: 0, minWidth: "100%" }}>{inPairs([crop, model, remove])}</div>
-            {removeLine ? <div style={{ width: 0, minWidth: "100%" }}>{removeLine}</div> : null}
+            {model || props.extra?.beside ? <Acts>{inPairs([model, props.extra?.beside])}</Acts> : null}
+            {props.extra?.below}
+            {remove ? (
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.group }}>
+                {hasModel ? (
+                  <span style={{ flex: "1 1 140px", minWidth: 0 }}>
+                    <Help id={removeHelp}>Removes the picture and its 3D model.</Help>
+                  </span>
+                ) : null}
+                <span style={{ display: "flex", marginInlineStart: "auto" }}>{remove}</span>
+              </div>
+            ) : null}
             {/* Always drawn, a box only while it holds the line, so a Show's focus still finds the button from the line's place once the line goes (ShowFocus.tsx). */}
-            <div style={{ display: hiddenLine ? "block" : "contents", width: 0, minWidth: "100%" }}>{hiddenLine}</div>
-            {props.extra.below ? <div style={{ width: 0, minWidth: "100%" }}>{props.extra.below}</div> : null}
-          </div>
-        ) : props.canEdit ? (
-          <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
-            <div style={buttons}>{inPairs([change, crop, model, remove])}</div>
-            {removeLine}
-            {hiddenLine}
+            <div style={{ display: hiddenLine ? "block" : "contents" }}>{hiddenLine}</div>
           </div>
         ) : null}
         {step?.kind === "pick" ? (

@@ -152,10 +152,10 @@ const ways = Object.entries(WAYS) as [keyof typeof WAYS, string][];
 /** What a person can leave half done on Ana's page: how it gets there, the sign that it is, and the press that would have finished it. */
 const HALF_DONE: { name: string; start(p: Page): Promise<void>; stands(p: Page): boolean; finish?: (p: Page) => Promise<void> }[] = [
   { name: "a Delete that asks", start: (p) => p.press("Delete…"), stands: (p) => p.asks() === "Delete Ana?", finish: (p) => p.press("Delete…") },
-  { name: "a picture's Remove pressed once", start: (p) => p.press("Remove"), stands: (p) => p.button("Remove both?") !== null, finish: (p) => p.press("Remove") },
+  { name: "a picture's Remove pressed once", start: (p) => p.press("Remove"), stands: (p) => p.button("Remove?") !== null, finish: (p) => p.press("Remove") },
   { name: "the shape picker", start: (p) => p.press("Take a shape…"), stands: (p) => p.dialog() === "Take a shape" },
-  { name: "the image picker", start: (p) => p.press("Change image"), stands: (p) => p.dialog() === "Choose an image" },
-  { name: "the condition picker", start: (p) => p.press("Add"), stands: (p) => p.button("Poisoned") !== null },
+  { name: "the image picker", start: (p) => p.press("Change image…"), stands: (p) => p.dialog() === "Choose an image" },
+  { name: "the condition picker", start: (p) => p.press("Add a condition"), stands: (p) => p.button("Poisoned") !== null },
   { name: "a rest chosen", start: (p) => p.choose("Long Rest"), stands: (p) => p.button("Finish the Long Rest") !== null },
   {
     name: "an HP change typed",

@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import type { Actor } from "#shared/model.ts";
 import type { ActorPatch } from "#shared/protocol.ts";
-import { Switch } from "../../components/Switch.tsx";
+import { Fold, Step, TurnOn } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { statRows } from "./panelDraws.ts";
 import { validSheetUrl } from "./statSummary.ts";
-import { FieldRow, Note, NumberField, Section, Stepper, TextField } from "./ui.tsx";
+import { FieldRow, Note, NumberField, TextField } from "./ui.tsx";
 
 /**
  * The light stat card (features section 15): AC, speeds, initiative,
@@ -116,32 +116,32 @@ export function StatsFields(props: {
       {speedRow("walk")}
       {OTHER_SPEEDS.filter((key) => !folded.includes(key)).map(speedRow)}
       {editSpeeds ? (
-        <Section
+        <Fold
           title="Other speeds"
-          fold={{
-            open: held !== null,
-            onToggle: () => setHeld(held === null ? foldedSpeeds(speeds, null) : null),
-            // Folded, a speed it holds is never set, so Hovers is the one thing it may hide.
-            summary: held === null && speeds.hover ? <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>Hovers</span> : undefined,
-          }}
+          level={3}
+          open={held !== null}
+          onToggle={() => setHeld(held === null ? foldedSpeeds(speeds, null) : null)}
+          // Folded, a speed it holds is never set, so Hovers is the one thing it may hide.
+          value={speeds.hover ? "Hovers" : undefined}
         >
           {folded.map(speedRow)}
-          <Switch
-            checked={speeds.hover === true}
+          <TurnOn
+            on={speeds.hover === true}
             onChange={(on) => {
               const next: Speeds = { ...speeds };
               if (on) next.hover = true;
               else delete next.hover;
               onPatch({ speeds: next });
             }}
-            label="Hovers"
-          />
-        </Section>
+          >
+            Hovers
+          </TurnOn>
+        </Fold>
       ) : speeds.hover ? (
         <Note>Hovers.</Note>
       ) : null}
       <Stat label="Initiative bonus" value={fromBlock ? withSource(signed(actor.initBonus)) : signed(actor.initBonus)} editable={!fromBlock && canEdit("initBonus")}>
-        <Stepper label="Initiative bonus" value={actor.initBonus ?? 0} step={1} min={-20} max={40} onChange={(n) => onPatch({ initBonus: n })} />
+        <Step label="Initiative bonus" value={actor.initBonus ?? 0} min={-20} max={40} onChange={(n) => onPatch({ initBonus: n })} />
       </Stat>
       {dm || actor.initScore !== undefined ? (
         <Stat
@@ -241,10 +241,10 @@ function LegendaryFields(props: { actor: Partial<Actor>; onPatch(patch: ActorPat
   return (
     <>
       <FieldRow label="Legendary Actions" hint={legendary.actionsMax > 0 ? `${legendary.actionsUsed} of ${legendary.actionsMax} used` : undefined}>
-        <Stepper label="Legendary Actions per round" value={legendary.actionsMax} step={1} min={0} max={10} onChange={(n) => set({ actionsMax: n })} />
+        <Step label="Legendary Actions per round" value={legendary.actionsMax} min={0} max={10} onChange={(n) => set({ actionsMax: n })} />
       </FieldRow>
       <FieldRow label="Legendary Resistance" hint={legendary.resistMax > 0 ? `${legendary.resistUsed} of ${legendary.resistMax} used today` : undefined}>
-        <Stepper label="Legendary Resistance per day" value={legendary.resistMax} step={1} min={0} max={10} onChange={(n) => set({ resistMax: n })} />
+        <Step label="Legendary Resistance per day" value={legendary.resistMax} min={0} max={10} onChange={(n) => set({ resistMax: n })} />
       </FieldRow>
     </>
   );

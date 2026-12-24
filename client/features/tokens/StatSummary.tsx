@@ -3,7 +3,7 @@ import { ABILITY_KEYS, type AbilityKey, type Actor, type Character, type Token }
 import { pcRollNumbers, type RollNumbers } from "#shared/dice/bonus.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
-import { Button } from "../../components/Button.tsx";
+import { Open } from "../../components/kinds/index.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Tag } from "../../components/Tag.tsx";
@@ -289,10 +289,9 @@ export function MoreStats(props: { more: readonly VitalItem[]; block: LinkedBloc
   if (!moreStatsShown(props.more, props.block)) return null;
   return (
     <div ref={ref} style={{ display: "grid", gap: theme.space(2) }}>
-      <Button size="sm" expanded={open} onClick={() => setOpen((o) => !o)} style={{ justifyContent: "space-between", width: "100%" }}>
+      <Open open={open} onClick={() => setOpen((o) => !o)}>
         More stats
-        <Icon name={open ? "chevronDown" : "chevronRight"} size="sm" />
-      </Button>
+      </Open>
       {open ? (
         <>
           <VitalsLine items={props.more} />

@@ -5,13 +5,11 @@ import { hpSettingIdle } from "#shared/dmCharacters.ts";
 import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { ErrorText, Input } from "../../components/Field.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Main, Remove } from "../../components/kinds/index.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
-import { Row, RowList } from "../../components/Row.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { SOURCE_TAG_PX } from "../monsters/MonsterList.tsx";
@@ -27,6 +25,7 @@ import { clearMiddle } from "../placing/start.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
@@ -138,32 +137,33 @@ export function CharacterCompanions(props: { search?: string; character: Charact
     <Module id="companions">
       <PanelFold title="Companions" icon="companion" search={props.search} fold={list.length > 0 ? props.group : { open: peek, onToggle: () => setPeek(!peek) }} value={list.length > 0 ? list.map((t) => displayName(t, labels)).join(", ") : "None yet"}>
         {list.length > 0 ? (
-          <RowList label={`${props.character.name}'s companions`}>
+          // The role, since Safari drops a list with no markers from what VoiceOver reads.
+          <ul role="list" aria-label={`${props.character.name}'s companions`} style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {list.map((t) => (
-              <Row
-                key={t.id}
-                leading={<CompanionPortrait token={t} size={28} />}
-                title={displayName(t, labels)}
-                detail={t.companion ? [blockName(t), turnLabel(props.character.name, t.companion.turn)].filter(Boolean).join(" · ") : undefined}
-                label={`${displayName(t, labels)}. Show it on the map with its actions`}
-                onClick={() => show(t)}
-                trailing={<Icon name="chevronRight" style={{ color: theme.color.textMuted }} />}
-              />
+              <li key={t.id}>
+                <GoRow
+                  leading={<CompanionPortrait token={t} size={28} />}
+                  detail={t.companion ? [blockName(t), turnLabel(props.character.name, t.companion.turn)].filter(Boolean).join(" · ") : undefined}
+                  label={`${displayName(t, labels)}. Show it on the map with its actions`}
+                  onClick={() => show(t)}
+                >
+                  {displayName(t, labels)}
+                </GoRow>
+              </li>
             ))}
-          </RowList>
+          </ul>
         ) : null}
         {props.canAdd ? (
-          // Side by side where the width holds both, else one under the other.
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            <Button size="sm" icon="plus" onClick={props.onAdd} data-opener={`companion:${props.character.id}`}>
+          <Acts>
+            <Add onClick={props.onAdd} data-opener={`companion:${props.character.id}`}>
               Add a companion
-            </Button>
+            </Add>
             {props.onBlocks ? (
-              <Button size="sm" onClick={props.onBlocks} data-opener={`blocks:${props.character.id}`}>
+              <Go onClick={props.onBlocks} data-opener={`blocks:${props.character.id}`}>
                 {`Stat blocks (${kept})`}
-              </Button>
+              </Go>
             ) : null}
-          </div>
+          </Acts>
         ) : null}
       </PanelFold>
     </Module>
@@ -230,7 +230,8 @@ export function CompanionForm(props: {
   const focusChange = useRef(false);
   // Typed changes ask first, but not once Add sent them: then leaving throws nothing away.
   const leave = useLeaveForm(formId, typed, !waiting && JSON.stringify(typed) !== start, props.onDone, props.opened, props.since);
-  const cancel = useAskingPlace(leave.asking);
+  // Cancel turns into the question it asks, so a double tap on it asks and throws nothing away.
+  const guard = useSwapGuard(leave.asking ? "question" : "cancel");
   usePanelHeader({
     title: `Add a companion for ${character.name}`,
     parent: character.name,
@@ -350,7 +351,7 @@ export function CompanionForm(props: {
         <Input aria-label="Name" value={draft.name} maxLength={80} error={error !== null && !draft.name.trim()} onChange={(e) => set({ name: e.target.value })} style={{ flex: 1 }} />
       </FieldRow>
       <FieldRow label="It is" fixed>
-        <Segmented<CompanionWhat> label="What it is" value={draft.what} options={WHAT_OPTIONS} onChange={(what) => set({ what })} />
+        <ChooseOne<CompanionWhat> label="What it is" value={draft.what} choices={WHAT_OPTIONS} onChange={(what) => set({ what })} />
       </FieldRow>
       {draft.what === "creature" ? (
         <BlockField
@@ -393,24 +394,15 @@ export function CompanionForm(props: {
         initials={initials(draft.name || "?")}
       />
       <ErrorText>{error}</ErrorText>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button variant="primary" size="sm" busy={waiting} disabled={!placement?.ok} aria-describedby="companion-where" onClick={add} style={{ flex: "1 1 auto" }}>
-          {waiting ? "Adding…" : "Add and place"}
-        </Button>
-        <Button
-          ref={cancel.button}
-          size="sm"
-          armed={leave.asking}
-          aria-label={cancel.name(DISCARD, "Cancel")}
-          style={{ flex: "1 1 auto", ...cancel.box }}
-          onClick={() => {
-            cancel.note();
-            leave.press();
-          }}
-        >
-          {cancel.says(DISCARD, "Cancel")}
-        </Button>
-        {cancel.line ? <AskingLine side={cancel.line}>{DISCARD}</AskingLine> : null}
+      <div {...guard}>
+        <ActionRow
+          main={
+            <Main busy={waiting} busyWords="Adding" disabled={!placement?.ok} aria-describedby="companion-where" onClick={add}>
+              Add and place
+            </Main>
+          }
+          leave={<Leave onClick={leave.press}>{leave.asking ? DISCARD : "Cancel"}</Leave>}
+        />
       </div>
       {where ? <Help id="companion-where">{where}</Help> : null}
       {choosing ? <ChooseBlockDialog character={character} name={draft.name} onChoose={choose} onClose={() => setChoosing(false)} /> : null}
@@ -444,23 +436,23 @@ function BlockField(props: {
             <Tag tone="muted" cut={SOURCE_TAG_PX}>
               {chosen.source === "srd" ? "SRD" : whose(props.character.name)}
             </Tag>
-            <span style={{ flex: 1 }} />
-            <Button ref={props.changeRef} size="sm" onClick={props.onChoose}>
-              Change
-            </Button>
-            <Button size="sm" onClick={props.onRemove}>
-              Remove
-            </Button>
           </div>
           <Help style={{ overflowWrap: "anywhere" }}>{fromTheBlock(chosen.view)}</Help>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: GAPS.group }}>
+            <Act ref={props.changeRef} onClick={props.onChoose}>
+              Change…
+            </Act>
+            {/* Nothing is saved yet, and Choose brings it back. */}
+            <Remove asks="undo" onRemove={props.onRemove}>
+              Remove
+            </Remove>
+          </div>
         </>
       ) : (
         <>
-          <div style={{ display: "flex" }}>
-            <Button size="sm" onClick={props.onChoose}>
-              Choose a stat block
-            </Button>
-          </div>
+          <Acts>
+            <Act onClick={props.onChoose}>Choose a stat block…</Act>
+          </Acts>
           <Help>{props.gone ? "The chosen stat block was deleted." : `Optional: an SRD creature, one of ${whose(props.character.name)}, or one you paste.`}</Help>
         </>
       )}
@@ -546,11 +538,11 @@ export function CompanionSection(props: {
           </Help>
         )}
         <FieldRow label="It is" fixed>
-          <Segmented<CompanionWhat>
+          <ChooseOne<CompanionWhat>
             label="What it is"
             value={what}
             disabled={kind.waiting}
-            options={WHAT_OPTIONS.map((o) => (o.value === "effect" && companion.turn === "own" ? { ...o, disabled: true } : o))}
+            choices={WHAT_OPTIONS.map((o) => (o.value === "effect" && companion.turn === "own" ? { ...o, disabled: true } : o))}
             onChange={(next) => next !== what && kind.send({ t: "token.update", tokenId: token.id, patch: { kind: next === "effect" ? "object" : "npc" } })}
           />
         </FieldRow>
@@ -565,12 +557,14 @@ export function CompanionSection(props: {
           </span>
         ) : null}
         {access.dm ? (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-            <Button size="sm" busy={detach.waiting} onClick={() => detach.send({ t: "token.update", tokenId: token.id, patch: { companion: null } })}>
-              Stop being a companion
-            </Button>
+          <>
+            <Acts>
+              <Act busy={detach.waiting} busyWords="Saving" onClick={() => detach.send({ t: "token.update", tokenId: token.id, patch: { companion: null } })}>
+                Stop being a companion
+              </Act>
+            </Acts>
             {staysLine}
-          </div>
+          </>
         ) : null}
       </PanelFold>
     </Module>
@@ -614,26 +608,33 @@ export function MakeCompanion(props: { token: Token }) {
     else if (focusOpener.current) opener.current?.focus();
     focusOpener.current = false;
   }, [open]);
+  const guard = useSwapGuard(open ? "form" : "opener");
   // A companion has stats of its own, so a token that reads a character's cannot be one.
   const cannot = token.kind === "pc" || token.companion || "ref" in token.actor;
   // Only its button sends the choices, so a sheet's swipe springs back while the form shows them changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(shown && open && !cannot && list.length > 0 && !make.waiting && (of !== NO_CHARACTER || turn !== "shared"));
   // Companions hidden on this device takes Make a companion with it (docs/design/design-v1-features.md 3).
   if (cannot || !shown) return null;
+  // One box around whichever stands, since the second tap of a double tap on the opener lands on the form's first field.
+  const box = (inside: ReactNode) => (
+    <div {...guard} {...partMark("companions")}>
+      {inside}
+    </div>
+  );
   if (!open) {
-    return (
-      <div {...partMark("companions")} style={{ display: "flex" }}>
-        <Button ref={opener} size="sm" onClick={() => setOpen(true)}>
-          Make a companion
-        </Button>
-      </div>
+    return box(
+      <Acts>
+        <Act ref={opener} onClick={() => setOpen(true)}>
+          Make a companion…
+        </Act>
+      </Acts>,
     );
   }
   if (list.length === 0) {
-    return (
-      <div ref={form} tabIndex={-1} {...partMark("companions")}>
+    return box(
+      <div ref={form} tabIndex={-1}>
         <Help>A companion belongs to a character. Make a character first.</Help>
-      </div>
+      </div>,
     );
   }
   const character = list.find((c) => c.id === of);
@@ -651,8 +652,8 @@ export function MakeCompanion(props: { token: Token }) {
     // To Token settings' fold, the group the form sits in.
     handFocusOn(form.current?.closest<HTMLElement>(GROUP_BOX), [FOLD_LINE]);
   };
-  return (
-    <div ref={form} {...partMark("companions")} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+  return box(
+    <div ref={form} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <FieldRow label="Belongs to" fill>
         <Select<string>
           label="Belongs to"
@@ -665,21 +666,15 @@ export function MakeCompanion(props: { token: Token }) {
         <Select<CompanionTurn> label="Turn" value={chosen.value} options={choices} onChange={setTurn} />
       </TurnField>
       <Help>{chosen.help}</Help>
-      <div style={{ display: "flex", gap: theme.space(2) }}>
-        <Button
-          size="sm"
-          variant="primary"
-          busy={make.waiting}
-          disabled={!character}
-          onClick={confirm}
-        >
-          Make a companion
-        </Button>
-        <Button size="sm" onClick={cancel}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+      <ActionRow
+        main={
+          <Main busy={make.waiting} busyWords="Saving" disabled={!character} onClick={confirm}>
+            Make a companion
+          </Main>
+        }
+        leave={<Leave onClick={cancel}>Cancel</Leave>}
+      />
+    </div>,
   );
 }
 

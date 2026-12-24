@@ -10,7 +10,6 @@ import type { SetupStepId } from "./setupSteps.ts";
 
 const { createElement, useMemo } = await import("react");
 const { VISUALLY_HIDDEN } = await import("../../lib/a11y.ts");
-const { buttonLook } = await import("../../components/looks.ts");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider, useScoped } = await import("../../state/scope.ts");
@@ -109,7 +108,7 @@ async function openFrom(b: Bree, id: SetupStepId) {
   await press("Enter");
 }
 
-const primary = (b: Bree) => (["classes", "statBlock", "attacks", "resources"] as const).filter((id) => b.button(id)?.style.background === buttonLook("primary").background);
+const primary = (b: Bree) => (["classes", "statBlock", "attacks", "resources"] as const).filter((id) => b.button(id)?.getAttribute("data-kind") === "main");
 
 describe("First steps on a character's page", () => {
   test("a new character's page opens on them, for its player and the DM, with the first open step's button standing out", async () => {

@@ -2,17 +2,16 @@ import { pointerWords } from "../../lib/pointerWords.ts";
 import { useId, useState, type ReactNode } from "react";
 import type { ImageRef, Token } from "#shared/model.ts";
 import type { TokenPatch } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { DEFAULT_CROP, type Crop } from "../images/crop.ts";
 import { CropEditor } from "../images/CropEditor.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
-import { PAIR_BUTTON } from "../images/ImageField.tsx";
 import { ImagePicker } from "../images/ImagePicker.tsx";
 import { addPatch, canAdd, removePatch, swapPatch } from "./altImages.ts";
-import { Note, SmallButton } from "./ui.tsx";
+import { Note } from "./ui.tsx";
 import { isAssetImage } from "#shared/imageRef.ts";
 
 /** What "Add another image" is for: its tooltip, its description and the line its picker shows. */
@@ -21,7 +20,7 @@ export const ALT_IMAGE_PURPOSE = "Another image this token can wear, for Wild Sh
 /**
  * A token's other images in its panel (features section 5), in the image
  * row's button column (docs/design/design-v1-token-panel.md 3.6): "Add another
- * image" beside "Change image" (`beside`), and under Crop and Remove the
+ * image" among the buttons (`beside`), and under them the
  * images themselves, a tap on one to wear it, and "Remove one" (`below`).
  * Shown to whoever may change the token's image, the DM and its owners,
  * who are also the only ones who receive the list.
@@ -49,9 +48,9 @@ export function useAltImages(props: {
   const beside = (
     <>
       {removing ? null : canAdd(token) ? (
-        <Button size="sm" title={pointerWords(ALT_IMAGE_PURPOSE)} aria-describedby={purposeId} onClick={() => setStep({ kind: "pick" })} style={PAIR_BUTTON}>
-          Add another image
-        </Button>
+        <Act title={pointerWords(ALT_IMAGE_PURPOSE)} aria-describedby={purposeId} onClick={() => setStep({ kind: "pick" })}>
+          Add another image…
+        </Act>
       ) : (
         <Note>That is as many as a token keeps. Remove one to add another.</Note>
       )}
@@ -107,10 +106,10 @@ export function useAltImages(props: {
               }}
             />
           ))}
-          {/* Armed while a tap on an image removes it, like a button waiting for its second tap. */}
-          <SmallButton tone="danger" pressed={removing} armed={removing} onClick={() => setRemoving((r) => !r)}>
-            {removing ? "Done" : "Remove one"}
-          </SmallButton>
+          {/* The rings are red while a tap on an image removes it. One button with two faces, so it keeps its place and the focus. */}
+          <Act faces={[{ words: "Remove one…" }, { words: "Done" }]} onClick={() => setRemoving((r) => !r)}>
+            {removing ? "Done" : "Remove one…"}
+          </Act>
         </div>
         <Help tapWords>{removing ? "Tap an image to remove it." : "Tap one to wear it."}</Help>
       </div>

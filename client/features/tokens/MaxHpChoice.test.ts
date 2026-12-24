@@ -14,9 +14,11 @@ afterEach(async () => {
 
 const inField = () => page.activeElement === m.field() && m.field().selectionStart === 0 && m.field().selectionEnd === m.field().value.length;
 const names = () => m.row()?.querySelectorAll("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+/** The one of the two in the solid accent. */
 const colored = () => {
-  const [fill, keep] = [m.button("Fill"), m.button("Keep")];
-  return fill!.style.background !== keep!.style.background ? (fill!.style.background === m.button("Cancel")!.style.background ? "Keep" : "Fill") : null;
+  const solid = (["Fill", "Keep"] as const).filter((name) => m.button(name)?.getAttribute("data-kind") === "main");
+  assert.equal(solid.length, 1);
+  return solid[0];
 };
 
 describe("a raised Max HP asks before anything is sent", () => {
@@ -28,9 +30,11 @@ describe("a raised Max HP asks before anything is sent", () => {
     assert.equal(m.field().value, "24", "the field keeps the number it asks about");
     assert.equal(m.row()!.getAttribute("aria-label"), "Max HP 24");
     assert.equal(m.words()!.textContent, "Max HP goes from 10 to 24. HP was full.");
-    assert.deepEqual(names(), ["Fill HP: 24 of 24", "Keep HP: 10 of 24", "Cancel"]);
+    assert.deepEqual(names(), ["Cancel", "Fill HP: 24 of 24", "Keep HP: 10 of 24"]);
     assert.equal(colored(), "Fill");
     assertFocus(m.words(), "Enter goes to the words, never to a button");
+    await press("Tab");
+    assertFocus(m.button("Cancel"));
     await press("Tab");
     assertFocus(m.button("Fill"));
     await press("Enter");
@@ -46,7 +50,7 @@ describe("a raised Max HP asks before anything is sent", () => {
     await ask(m, 24, "Tab");
     assertFocus(m.words(), "Tab goes to the words, not past them");
     assert.equal(m.words()!.textContent, "Max HP goes from 10 to 24. HP is 7.");
-    assert.deepEqual(names(), ["Fill HP: 24 of 24", "Keep HP: 7 of 24", "Cancel"]);
+    assert.deepEqual(names(), ["Cancel", "Fill HP: 24 of 24", "Keep HP: 7 of 24"]);
     assert.equal(colored(), "Keep");
     await pointer(m.button("Keep")!);
     assert.deepEqual(m.sent, [{ kind: "set", max: 24 }]);
@@ -59,7 +63,7 @@ describe("a raised Max HP asks before anything is sent", () => {
     await open(0, 0);
     await ask(m, 24);
     assert.equal(m.words()!.textContent, "Max HP goes from 0 to 24.");
-    assert.deepEqual(names(), ["Fill HP: 24 of 24", "Cancel"]);
+    assert.deepEqual(names(), ["Cancel", "Fill HP: 24 of 24"]);
     const was = m.field();
     await pointer(m.button("Fill")!);
     assert.deepEqual(m.sent, [{ kind: "set", max: 24, cur: 24 }]);
@@ -311,6 +315,7 @@ describe("how the row is reached", () => {
   test("Enter held on Fill never leaves the field it lands in", async () => {
     await open(10, 10);
     await ask(m, 24);
+    await press("Tab");
     await press("Tab");
     await press("Enter", { held: true });
     assert.ok(inField());

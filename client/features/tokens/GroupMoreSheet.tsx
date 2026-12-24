@@ -1,9 +1,8 @@
 import { useMemo, type ReactNode, type RefObject } from "react";
 import type { CreatureSize, HpVisibility, Member, Token } from "#shared/model.ts";
 import type { ClientOp, TokenGroupPatch } from "#shared/protocol.ts";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { ChooseOne, TickBox } from "../../components/kinds/index.ts";
 import { DotLabel } from "../../components/Row.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { theme } from "../../lib/theme.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -92,16 +91,16 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
       <Note>Each change applies to all {tokens.length} at once. Use Undo for size. Use Undo setup in Setup history for the other settings.</Note>
       <Section title="Look">
         <FieldRow label="Ring">
-          <Segmented<Token["disposition"]>
+          <ChooseOne<Token["disposition"]>
             label="Disposition"
             value={disposition ?? null}
-            options={[
+            choices={[
               { value: "ally", label: "Ally" },
               { value: "neutral", label: "Neutral" },
               { value: "hostile", label: "Hostile" },
             ]}
             onChange={(next) => patch({ disposition: next })}
-            grow
+            fill
           />
         </FieldRow>
         <FieldRow label="Size" fill>
@@ -113,15 +112,15 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
           />
         </FieldRow>
         <FieldRow label="Layer">
-          <Segmented<Token["layer"]>
+          <ChooseOne<Token["layer"]>
             label="Layer"
             value={layer ?? null}
-            options={[
+            choices={[
               { value: "token", label: "Creatures" },
               { value: "object", label: "Under creatures" },
             ]}
             onChange={(next) => patch({ layer: next })}
-            grow
+            fill
           />
         </FieldRow>
         <FieldRow label="Image" hint={sameImages ? undefined : "They differ. A new one goes on all of them."}>
@@ -197,7 +196,7 @@ function MemberLabel(props: { member: Member }) {
  */
 function TriToggle(props: { lit: Lit; label: ReactNode; hint?: string; onChange(on: boolean): void }) {
   return (
-    <Checkbox
+    <TickBox
       checked={props.lit === "all"}
       indeterminate={props.lit === "some"}
       onChange={() => props.onChange(props.lit !== "all")}
