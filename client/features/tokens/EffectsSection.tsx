@@ -463,7 +463,7 @@ function EffectDetail(props: {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+      <Line>
         <Leave sign="back" onClick={props.onBack}>
           Back
         </Leave>
@@ -478,7 +478,7 @@ function EffectDetail(props: {
             Remove
           </Remove>
         ) : null}
-      </div>
+      </Line>
       <p style={{ margin: 0, fontSize: theme.font.body14 }}>{info.summary}</p>
       {info.rules ? (
         <div>
