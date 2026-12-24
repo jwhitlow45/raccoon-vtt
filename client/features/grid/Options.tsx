@@ -13,7 +13,7 @@ import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
 import { calibrationFromBox, fitBounds, nearestLines, renumberedBox, sameCalibration, standingBox, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
-import { boxCalibration, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
+import { boxToApply, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
 
 /**
@@ -183,12 +183,10 @@ export default function GridOptions() {
   const grid = sceneGrid(scene);
   const hex = isHex(grid);
   const cell = cellWord(grid);
-  if (!box) return <OptionsStrip tool="Line up grid" line={{ tone: "hint", content: hex ? HEX_HINT : "Drag a box over three by three squares of the map." }} slots={[]} />;
+  const toApply = boxToApply({ box, found, fitScene }, scene);
+  if (!box || !toApply) return <OptionsStrip tool="Line up grid" line={{ tone: "hint", content: hex ? HEX_HINT : "Drag a box over three by three squares of the map." }} slots={[]} />;
 
-  const cal = boxCalibration(box, found, sceneId, grid);
-  const bounds = fitBounds({ ...map, ...cal }, grid);
-  const changed = !sameCalibration(cal, map);
-  const resize = fitScene && (bounds.w !== scene.bounds.w || bounds.h !== scene.bounds.h);
+  const { cal, resize, waiting } = toApply;
   // A nudge is a move by hand, so it ends a search as a drag does.
   const nudge = (dx: number, dy: number, dsize: number) => {
     endFinding(gridState, sceneId);
@@ -199,7 +197,6 @@ export default function GridOptions() {
     const stuck = dsize === 0 && sameCalibration(calibrationFromBox(next, grid), cal);
     gridState.setState(stuck ? { stopped: box } : { box: next, stopped: stoppedAtEdge(next) ? next : null });
   };
-  const waiting = changed || resize;
   const saved = applied?.box === box && applied.found === found && !waiting;
   // A search's note stands while the box is where the search left it.
   const left = noteFor(found, sceneId, grid);
@@ -320,7 +317,7 @@ export default function GridOptions() {
           always: true,
           control: (
             <OptButton label={`Also resize the scene to the ${cellWord(grid, true)} the map covers`} pressed={fitScene} onClick={() => gridState.setState({ fitScene: !fitScene })}>
-              {`Resize scene${resize ? ` to ${bounds.w} × ${bounds.h}` : ""}`}
+              {`Resize scene${resize ? ` to ${resize.w} × ${resize.h}` : ""}`}
             </OptButton>
           ),
         },

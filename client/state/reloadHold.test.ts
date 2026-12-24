@@ -42,7 +42,9 @@ const { usePdfJobRoom } = await import("../features/handouts/pdf/live.ts");
 const { stepRuns } = await import("../features/sound/upload/words.ts");
 const { EncounterHold, keptEncounterSlot } = await import("../features/encounters/kept.ts");
 const { GridHold } = await import("../features/grid/hold.ts");
+const { gridSlot } = await import("../features/grid/store.ts");
 const { EMPTY_DRAFT, handoutDraftSlot } = await import("../features/handouts/draft.ts");
+const { leaveQuestion } = await import("../panels/leaveQuestion.ts");
 const { HandoutHold, handoutUploadSlot } = await import("../features/handouts/hold.ts");
 const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
 const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
@@ -91,15 +93,16 @@ function commit(caught: readonly Effect[], draws = 1): () => void {
 }
 
 /** Mounts what `Form` draws in a room, and gives what holds that room's reload now and the unmount. */
-function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player" | null; characters?: Record<string, object>; draws?: number; tool?: string } = {}) {
+function mount(Form: () => ReactNode, scope = new RoomScope(), as: { role?: "dm" | "player" | null; characters?: Record<string, object>; draws?: number; tool?: string; scene?: object } = {}) {
   const room = newRoom();
   if (as.tool) room.ui.setTool(as.tool);
+  if (as.scene) room.store.setState({ sceneId: "s1", floorView: { scenes: { s1: as.scene } } } as never);
   room.store.setState({ you: as.role === null ? null : { memberId: "m1", role: as.role ?? "dm" }, view: { characters: as.characters ?? {}, sounds: {}, tokens: {}, log: [], meta: { settings: {} } } } as never);
   room.store.getInitialState = room.store.getState;
   effects = [];
   renderToStaticMarkup(createElement(RoomProvider, { store: room.store, actions: {} as never, ui: room.ui, children: createElement(RoomScopeProvider, { scope, children: createElement(Form) }) }));
   const unmount = commit(effects, as.draws);
-  return { held: (): ReloadHeld | null | undefined => room.store.getState().reloadHeld, unmount };
+  return { held: (): ReloadHeld | null | undefined => room.store.getState().reloadHeld, holds: () => room.ui.reloadHolds(), unmount };
 }
 
 /** `useUnsavedSince` from a first value, then on the one typed over it. */
@@ -221,6 +224,22 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.deepEqual(held("grid"), { until: "finish lining up the grid", place: true });
     assert.equal(held("select"), null);
     assert.equal(held("grid", "player"), null);
+  });
+
+  test("Leave room asks about Line up grid once Apply has something to send, a moved box or the scene's size, and the notice's words stay", () => {
+    const map = { assetId: "a1", widthPx: 1500, heightPx: 1000, cellPx: 50, originPx: { x: 0, y: 0 } };
+    const asks = (box: object | null, bounds = { w: 30, h: 20 }, fitScene = true) => {
+      const { held, holds } = mount(() => createElement(GridHold), keeping(gridSlot, { box, fitScene, sceneId: "s1" }), { tool: "grid", scene: { id: "s1", bounds, map } });
+      assert.deepEqual({ ...(held() as object), place: true }, { until: "finish lining up the grid", place: true });
+      return leaveQuestion({ pdf: false, unsavedEncounter: false, room: { pending: [] }, holds: holds() });
+    };
+    const question = "You still have to finish lining up the grid. Leave anyway? You lose what you typed or picked.";
+    const onTheGrid = { x: 0, y: 0, size: 150 };
+    assert.equal(asks(onTheGrid), null, "as the tool opens");
+    assert.equal(asks({ x: 10, y: 0, size: 150 }), question, "nudged or dragged");
+    assert.equal(asks(onTheGrid, { w: 40, h: 40 }), question, "a scene to be resized");
+    assert.equal(asks(onTheGrid, { w: 40, h: 40 }, false), null, "Resize scene off");
+    assert.equal(asks(null), null, "no box yet");
   });
 
   test("an encounter left unsaved holds nothing while Encounters is hidden in Features and is there again after, and one a DM made a player left is let go", () => {

@@ -1,9 +1,9 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
-import type { GridShape } from "#shared/model.ts";
-import { shapeOfGrid, type Grid } from "#shared/rules/grid.ts";
+import type { GridShape, Scene } from "#shared/model.ts";
+import { sceneGrid, shapeOfGrid, type Grid } from "#shared/rules/grid.ts";
 import type { MapShape } from "./detectHex.ts";
-import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, nudgeBox, standingBox, type CalBox, type Calibration, type Corner, type Point } from "./calibrate.ts";
+import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, fitBounds, nudgeBox, sameCalibration, standingBox, type CalBox, type Calibration, type Corner, type Point } from "./calibrate.ts";
 
 /**
  * The alignment box while the grid tool is active. It lives outside the
@@ -95,6 +95,22 @@ export function noteFor(found: FoundNote | null, sceneId: string, g: Grid): Foun
 export function boxCalibration(box: CalBox, found: FoundNote | null, sceneId: string, g: Grid): Calibration {
   const note = noteFor(found, sceneId, g);
   return note?.box === box && note.cal ? note.cal : calibrationFromBox(box, g);
+}
+
+/**
+ * What Apply would do with the box on this scene: the grid the box stands
+ * for, the size the scene would take to match the map (null when it has it
+ * or keeps its own), and whether that is a change at all. Null without a
+ * map or a box.
+ */
+export function boxToApply(s: Pick<GridToolState, "box" | "found" | "fitScene">, scene: Pick<Scene, "id" | "bounds" | "map" | "gridShape">) {
+  const { map, bounds } = scene;
+  if (!map || !s.box) return null;
+  const grid = sceneGrid(scene);
+  const cal = boxCalibration(s.box, s.found, scene.id, grid);
+  const fit = fitBounds({ ...map, ...cal }, grid);
+  const resize = s.fitScene && (fit.w !== bounds.w || fit.h !== bounds.h) ? fit : null;
+  return { cal, resize, waiting: resize !== null || !sameCalibration(cal, map) };
 }
 
 /**

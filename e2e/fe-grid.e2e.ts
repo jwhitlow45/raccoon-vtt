@@ -15,7 +15,8 @@ import { ConsoleWatch, openSceneGroup, pickTool, reopenRoom, Shots, SocketWatch,
  * grid is found, the line says it is lined up, and Done stands where Apply
  * would, since nothing waits. A disabled Apply there reads as
  * work still to do. A change brings Apply back, an Enter held past Apply
- * stays in the tool, and Done leaves it with focus on the map.
+ * stays in the tool, Done leaves it with focus on the map, and Leave room
+ * asks about a change not applied.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus five, one file after
  * another. The other environment variables are the smoke run's
@@ -206,6 +207,34 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
     await bar().waitFor({ state: "detached" });
     assert.equal(await focused(), "Map");
     assert.equal(cellPx(), saved);
+  });
+
+  test("fe10grid-3a. Leave room asks about a grid not applied, and Stay brings back the box as it was", async () => {
+    await pickTool(dm, "Line up grid");
+    await button("Done").waitFor();
+    const saved = cellPx();
+    await grow();
+    await button("Apply").waitFor();
+    const menu = dm.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
+    await dm.getByRole("button", { name: "Panels", exact: true }).tap();
+    await dm.getByRole("button", { name: "Menu", exact: true }).tap();
+    const inRoom = new URL(dm.url()).pathname;
+    await menu.getByRole("button", { name: /^Leave room/ }).tap();
+    const asks = menu.getByRole("group", { name: "Leave the room" });
+    await asks.getByText("You still have to finish lining up the grid. Leave anyway? You lose what you typed or picked.", { exact: true }).waitFor();
+    await pressSettled();
+    await shots.take(dm, "fe10grid-leave-room-asks");
+    await asks.getByRole("button", { name: "Stay", exact: true }).tap();
+    await asks.waitFor({ state: "detached" });
+    assert.equal(new URL(dm.url()).pathname, inRoom);
+    await menu.getByRole("button", { name: "Close Menu", exact: true }).tap();
+    await menu.waitFor({ state: "detached" });
+    await button("Apply").tap();
+    await line("Grid saved at").waitFor();
+    await waitFor("the box as it was, on the server", () => cellPx() === saved! + 1 || null);
+    await pressSettled();
+    await button("Done").tap();
+    await bar().waitFor({ state: "detached" });
   });
 
   test("fe10grid-4. the options with Done sit within 1 px at each size", async () => {
