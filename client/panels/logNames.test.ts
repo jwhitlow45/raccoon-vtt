@@ -16,6 +16,7 @@ import { memberInk } from "../lib/accent.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 function chatFrom(color: string): string {
@@ -25,7 +26,7 @@ function chatFrom(color: string): string {
   state.log = log;
   const view = projectState(state, DM, { sceneId: "s1" });
   const store = createStore(() => ({ roomId: "room", view, you: DM, sceneId: "s1" }));
-  return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) }));
+  return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) }) }));
 }
 
 test("a navy name is moved until it reads, and the raw navy is not drawn", () => {

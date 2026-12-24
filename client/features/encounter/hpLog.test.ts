@@ -13,6 +13,7 @@ import { canTakeBack, canUndoLogLine, fightHpLines } from "./hpLog.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { HpLog } = await import("./HpLog.tsx");
 const { default: LogPanel } = await import("../../panels/LogPanel.tsx");
 
@@ -33,7 +34,7 @@ describe("the combat log of HP changes", () => {
     const view = projectState(hurtGoblin(), DM, { sceneId: "s1" });
     const render = (hpUndoLogIds: string[] | undefined) => {
       const store = createStore(() => ({ roomId: "room", view: { ...view, meta: { ...view.meta, hpUndoLogIds } }, you: DM, sceneId: "s1" }));
-      return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) }));
+      return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) }) }));
     };
     assert.match(render(view.meta.hpUndoLogIds), /Undo this change/);
     assert.doesNotMatch(render([]), /Undo this change/, "cached revert data cannot override an empty live retention list");
@@ -126,7 +127,7 @@ describe("the combat log of HP changes", () => {
     const markup = (seq: number, panel: "tracker" | "log") => {
       const store = createStore(() => ({ roomId: "room", view, you: DM, sceneId: "s1", seq, pending: [] }));
       const child = panel === "tracker" ? createElement(HpLog) : createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} });
-      return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: child }));
+      return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }) }));
     };
     for (const panel of ["tracker", "log"] as const) {
       assert.doesNotMatch(markup(3, panel), /Undo this change/, `${panel}: the predicted line`);
