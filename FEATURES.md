@@ -2097,6 +2097,13 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - When the person leaves the room, the answer can't be sent, and the line over it says so.
   - View as a player shows a player's whispers and their notices without Reply.
 - A message that could not be delivered comes back with the reason, "Your whisper to Lee was not sent. They left the room.", and is never sent again by itself. Its words go back into the field if you have typed nothing since and the field is still for the same people. Otherwise they wait over the field until you press **Put back**. With Chat closed, a notice says it.
+- **Edit** at the end of your own message or whisper changes its words for 15 minutes after you sent it, up to 5 times. The new words go to the very people the message went to, and nobody else learns of it.
+  - The message is outlined and its words stand in the field, with **Cancel** and **Save** under it. Escape cancels too. What you were writing before is set aside and comes back after.
+  - The message keeps its place and its time, and reads **Edited** beside it for everyone who has it. Pressing that opens its earlier words with their times, oldest first.
+  - An edit makes no notice, no sound and no count of new messages.
+  - Save needs a connection. When the message is too old, edited too often or gone by then, Chat says so and keeps your words in the field.
+  - Where the message is on an older page than the ones loaded, its newest words stand alone as "Edit of an earlier message" until **Show older** reaches it.
+  - An exported file keeps both lines, the later one with the time of the message it edits. A backup carries the edits of the messages in it.
 - What you write in Chat stays until you send it, also when you close Chat, swipe it away, open another panel or turn the phone, and when the DM pauses the game. Leaving or reloading the room drops it, and nothing you write is stored on the device.
 - Chat opens at its newest line each time, however far back you had read. **Show older** brings back the rest, a room brought in from a backup included, which keeps its log in the order it was played, the DM's lines and each player's among the rest.
   - The room keeps every line of its log for as long as the room exists. A room that lost its oldest lines to the old limit of 10,000 keeps what was left.
