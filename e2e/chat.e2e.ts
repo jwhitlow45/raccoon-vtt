@@ -13,11 +13,15 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * player.
  * - chat-1: a player's upright phone has a button for messages beside Panels, with the count on it and none on Panels, and the toolbar never scrolls for it. Where it doesn't fit, its tile leads the list of panels.
  * - chat-2: it opens at the newest line, however far up it was left, after another tab, and from a hidden sheet.
+ * - chat-3: an author edits a message from its row, in place on every page, and an edited whisper reaches nobody who did not have it.
+ * - chat-4: a message on its way offers no edit, Save waits for a connection, a refusal keeps the words, and Escape goes back to the row.
+ * - chat-5: an edit whose message is on an older page stands alone, and goes into it once that page is loaded.
  * - chat-6: Reply on a whisper's toast answers whoever sent it and nobody else, with what was being written set aside and brought back.
  * - chat-6c: with Chat open the same Reply stands on the whisper's own line.
  * - chat-6d: a whisper to someone who left before it arrived comes back with what happened, never over newer words, and goes nowhere by itself.
  * - chat-6e: words that Undo brings back wait where another DM was named meanwhile, into an emptied field and over a Send, and To asks before anything is typed.
  * - chat-7: what is being written lasts through closing, a blackout and a turn across 900 px, and a reload drops it and finds none of it on the device.
+ * - chat-7c: so does an edit, and it ends on what it covered, a reply too.
  * - chat-7b: focus on that button goes to the side panel, or to its button, where the layout gets wide and takes the button away.
  * - chat-8: no page logged an error.
  *
@@ -99,6 +103,14 @@ const sheetOf = (page: Page, name = CHAT): Locator => page.locator(`dialog[data-
 const field = (page: Page): Locator => page.locator('form input[enterkeyhint="send"]').filter({ visible: true });
 /** What is being written, with who gets it. */
 const form = (page: Page): Locator => page.locator("form").filter({ has: page.locator('input[enterkeyhint="send"]'), visible: true });
+/** The field and the form of an edit, which sends nothing new. */
+const editField = (page: Page): Locator => page.locator('form input[aria-label^="Edit your"]').filter({ visible: true });
+const editForm = (page: Page): Locator => page.locator("form").filter({ has: page.locator('input[aria-label^="Edit your"]'), visible: true });
+const rowOf = (page: Page, words: string): Locator => page.locator("li[data-log-id]").filter({ hasText: words, visible: true });
+const editOf = (page: Page, words: string): Locator => rowOf(page, words).getByRole("button", { name: /^Edit your / });
+const editedOf = (page: Page, words: string): Locator => rowOf(page, words).getByRole("button", { name: /^Edited at / });
+/** Longer than a press is ignored after a field changes places, as the second of a double tap would be. */
+const pace = (page: Page): Promise<void> => page.waitForTimeout(600);
 const toastOf = (page: Page, words: string): Locator => page.locator("[data-toast]").filter({ hasText: words });
 
 /** The first tile of a phone's list of panels, by its name. Leaves the list closed. */
@@ -281,6 +293,161 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await newest(desk, "Line 44 ");
   });
 
+  test("chat-3. an edit from the row changes the message in place on every page, opens its earlier words, and one of a whisper reaches its reader alone", async () => {
+    const { page } = pat;
+    await chatButton(page).tap();
+    await field(page).fill("I rolled a 51");
+    await field(page).press("Enter");
+    await editOf(page, "I rolled a 51").waitFor();
+    await pace(page);
+    const id = await rowOf(page, "I rolled a 51").getAttribute("data-log-id");
+    const box = (await editOf(page, "I rolled a 51").boundingBox())!;
+    assert.ok(box.width >= 44 && box.height >= 44, `${box.width} x ${box.height} px to tap`);
+    assert.equal(await rowOf(page, "Line 44 ").getByRole("button").count(), 0, "a line of someone else's");
+    await editOf(page, "I rolled a 51").tap();
+    await waitFor("focus in the edit's field", async () => ((await focused(editField(page))) ? true : null));
+    assert.equal(await editField(page).inputValue(), "I rolled a 51");
+    assert.equal(await editField(page).getAttribute("aria-label"), "Edit your message");
+    await editForm(page).getByText(/^Editing your message from .+ It goes to the same people\.$/).waitFor();
+    assert.equal(await sheetOf(page).getByRole("combobox", { name: "Send to" }).count(), 0);
+    const save = editForm(page).getByRole("button", { name: "Save edit", exact: true });
+    assert.equal(await save.isDisabled(), true, "the same words");
+    await editField(page).fill("I rolled a 15");
+    assert.deepEqual(alignmentLines(await measureAlignment(editForm(page)), "an edit at 390 x 844"), []);
+    for (const [size, name] of [[{ width: 360, height: 740 }, "narrow"], [SIDEWAYS, "sideways"], [UPRIGHT, "upright"]] as const) {
+      await page.setViewportSize(size);
+      await editField(page).waitFor();
+      assert.deepEqual(alignmentLines(await measureAlignment(editForm(page)), `an edit at ${size.width} x ${size.height}`), []);
+      let last = "";
+      await waitFor(`the message being edited over the field at ${size.width} x ${size.height}`, async () => {
+        const row = (await page.locator(`li[data-log-id="${id}"]`).boundingBox())!;
+        const words = (await page.locator(`li[data-log-id="${id}"]`).getByText("I rolled a 51", { exact: true }).boundingBox())!;
+        const foot = (await editForm(page).boundingBox())!;
+        const body = (await page.locator("[data-pane-body]").filter({ has: editField(page) }).last().boundingBox())!;
+        last = JSON.stringify({ row, words, foot, body });
+        // On its side the row is a little taller than its room, and stands from its top.
+        return row.y >= body.y && words.y + words.height / 2 < foot.y ? true : null;
+      }).catch(async (err: unknown) => {
+        await shots.take(page, `chat-failed-edit-${name}`);
+        throw new Error(`the message being edited stands at ${last}`, { cause: err });
+      });
+      await shots.take(page, `chat-3-edit-${name}`);
+    }
+    await pace(page);
+    await save.tap();
+    const row = page.locator(`li[data-log-id="${id}"]`);
+    await row.getByText("I rolled a 15", { exact: true }).waitFor();
+    await field(page).waitFor();
+    assert.equal(await rowOf(page, "I rolled a 51").count(), 0);
+    await waitFor("focus back on the row", async () => ((await focused(editOf(page, "I rolled a 15"))) ? true : null));
+    await editedOf(page, "I rolled a 15").tap();
+    await row.getByRole("list", { name: "Earlier words" }).getByText(/^Sent .+: I rolled a 51$/).waitFor();
+    const earlier = (await row.getByRole("list", { name: "Earlier words" }).boundingBox())!;
+    assert.ok(earlier.y + earlier.height <= (await form(page).boundingBox())!.y, "the earlier words came up behind the field");
+    assert.deepEqual(alignmentLines(await measureAlignment(row), "an edited message, opened, at 390 x 844"), []);
+    await shots.take(page, "chat-3-edited-upright");
+
+    const desk = dana.page;
+    await openSideTab(desk, CHAT);
+    await rowOf(desk, "I rolled a 15").waitFor();
+    assert.equal(await rowOf(desk, "I rolled a 51").count(), 0, "the first words still stand on their own");
+    assert.equal(await editOf(desk, "I rolled a 15").count(), 0, "someone else's message");
+    await editedOf(desk, "I rolled a 15").click();
+    await rowOf(desk, "I rolled a 15").getByText(/^Sent .+: I rolled a 51$/).waitFor();
+    assert.deepEqual(alignmentLines(await measureAlignment(rowOf(desk, "I rolled a 15")), "an edited message, opened, at 1440 x 900"), []);
+    await shots.take(desk, "chat-3-edited-desk");
+
+    await sheetOf(page).getByRole("combobox", { name: "Send to" }).selectOption(`m:${leeId}`);
+    await field(page).fill("The ring is cursd");
+    await pace(page);
+    await field(page).press("Enter");
+    await editOf(page, "The ring is cursd").waitFor();
+    await pace(page);
+    await editOf(page, "The ring is cursd").tap();
+    assert.equal(await editField(page).getAttribute("aria-label"), "Edit your whisper");
+    await editField(page).fill("The ring is cursed");
+    await pace(page);
+    await editField(page).press("Enter");
+    await editedOf(page, "The ring is cursed").waitFor();
+    await leeOps.send({ t: "log.chat", text: "What ring?" });
+    await waitFor("the public line at Jake's", () => (holds(jake, "What ring?") ? true : null));
+    for (const words of ["The ring is cursd", "The ring is cursed"]) for (const seat of [jake, dana]) assert.equal(holds(seat, words), false, `a DM read "${words}"`);
+    await sheetOf(page).getByRole("combobox", { name: "Send to" }).selectOption("all");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-4. no edit of a message still on its way, none saved without a connection, a refusal keeps the words, and Escape goes back to the row", async () => {
+    const { page } = pat;
+    const watch = consoles.find((c) => c.label === "Pat")!;
+    await chatButton(page).tap();
+    // The page's socket logs each failed reconnect while it is offline.
+    watch.allow = [/ERR_INTERNET_DISCONNECTED/];
+    await field(page).fill("One moment");
+    await field(page).press("Enter");
+    await editOf(page, "One moment").waitFor();
+    await pace(page);
+    await editOf(page, "One moment").tap();
+    await editField(page).fill("One moment more");
+    await pat.context.setOffline(true);
+    try {
+      await editForm(page).getByText("Editing needs a connection.", { exact: true }).waitFor({ timeout: 45_000 });
+      assert.equal(await editForm(page).getByRole("button", { name: "Save edit", exact: true }).isDisabled(), true);
+      assert.deepEqual(alignmentLines(await measureAlignment(editForm(page)), "an edit without a connection at 390 x 844"), []);
+      await shots.take(page, "chat-4-edit-offline-upright");
+      await editField(page).press("Escape");
+      await field(page).waitFor();
+      assert.equal(await sheetOf(page).count(), 1, "Escape closed the sheet too");
+      await waitFor("focus on the row's Edit", async () => ((await focused(editOf(page, "One moment"))) ? true : null));
+      assert.equal(await rowOf(page, "One moment more").count(), 0, "a cancelled edit changed the row");
+      // T1: a public message and a whisper, one after the other, with another line between them and the room.
+      await field(page).fill("To all of you");
+      await pace(page);
+      await field(page).press("Enter");
+      await sheetOf(page).getByRole("combobox", { name: "Send to" }).selectOption(`m:${leeId}`);
+      await field(page).fill("To Lee alone");
+      await field(page).press("Enter");
+      await rowOf(page, "To Lee alone").waitFor();
+      await ops.send({ t: "log.chat", text: "Between the two" });
+      for (const words of ["To all of you", "To Lee alone"]) assert.equal(await editOf(page, words).count(), 0, `"${words}" is not the room's yet`);
+    } finally {
+      await pat.context.setOffline(false);
+    }
+    for (const words of ["To all of you", "To Lee alone"]) await editOf(page, words).waitFor({ timeout: 30_000 });
+    watch.allow = [];
+    await editOf(page, "To Lee alone").tap();
+    await editField(page).fill("To Lee and nobody else");
+    await pace(page);
+    await editField(page).press("Enter");
+    await editedOf(page, "To Lee and nobody else").waitFor();
+    await rowOf(page, "To all of you").waitFor();
+    await leeOps.send({ t: "log.chat", text: "Got it." });
+    await waitFor("the public line at Jake's", () => (holds(jake, "Got it.") ? true : null));
+    for (const words of ["To Lee alone", "To Lee and nobody else"]) assert.equal(holds(jake, words), false, `a DM read "${words}"`);
+    await sheetOf(page).getByRole("combobox", { name: "Send to" }).selectOption("all");
+
+    // Five edits from another device of Pat's, while one more is being written here.
+    await pace(page);
+    await editOf(page, "One moment").tap();
+    await editField(page).fill("One moment, please");
+    const id = (await rowOf(page, "One moment").getAttribute("data-log-id"))!;
+    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(pat.context) });
+    for (let n = 1; n <= 5; n++) await patOps.send({ t: "log.revise", id, kind: "chat", text: `Moment ${n}` });
+    patOps.close();
+    await rowOf(page, "Moment 5").waitFor();
+    assert.equal(await editField(page).inputValue(), "One moment, please", "words typed here were replaced");
+    await pace(page);
+    await editField(page).press("Enter");
+    await editForm(page).getByText("This message has been edited 5 times, the most it can be. Send a new message instead.", { exact: true }).waitFor();
+    assert.equal(await editField(page).inputValue(), "One moment, please");
+    assert.deepEqual(alignmentLines(await measureAlignment(editForm(page)), "an edit that was refused at 390 x 844"), []);
+    await shots.take(page, "chat-4-edit-refused-upright");
+    await editForm(page).getByRole("button", { name: "Cancel editing" }).tap();
+    await field(page).waitFor();
+    assert.equal(await editOf(page, "Moment 5").count(), 0, "no sixth edit is offered");
+    await waitFor("focus on the row", async () => ((await focused(editedOf(page, "Moment 5"))) ? true : null));
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
   test("chat-6a. a player's Reply to one DM of two never reaches the other, and a second line goes where the first did", async () => {
     const { page } = pat;
     await openSideTab(dana.page, "Dice");
@@ -362,7 +529,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     const row = (await line.boundingBox())!;
     assert.ok(row.height < 80, `the line grew to ${row.height} px for its button`);
     // What is said to everyone, and Pat's own whispers above it, have none.
-    for (const words of ["Done whispering?", "Through his teeth"]) assert.equal(await page.locator("li[data-log-id]").filter({ hasText: words }).getByRole("button").count(), 0, words);
+    for (const words of ["Done whispering?", "Through his teeth"]) assert.equal(await page.locator("li[data-log-id]").filter({ hasText: words }).getByRole("button", { name: /^Reply/ }).count(), 0, words);
     assert.deepEqual(alignmentLines(await measureAlignment(line), "a whisper's line at 390 x 844"), []);
     await shots.take(page, "chat-6-line-reply-upright");
     await button.tap();
@@ -542,6 +709,70 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
       assert.match(got ?? "the page", first ? /^button Panels/ : /^(tab |button Panels)/, `at ${wide.width} x ${wide.height}${first ? ", for the first time" : ""}`);
     }
     await page.setViewportSize({ width: 412, height: 915 });
+  });
+
+  test("chat-7c. an edit lasts through a close and a turn, and ends on the reply it covered", async () => {
+    const { page } = pat;
+    if (!(await field(page).isVisible())) await chatButton(page).tap();
+    await ops.send({ t: "log.whisper", to: [pat.id], text: "Who has the key?" });
+    await rowOf(page, "Who has the key?").getByRole("button", { name: "Reply to Dana", exact: true }).tap();
+    await field(page).fill("Lee does");
+    await pace(page);
+    await field(page).press("Enter");
+    await editOf(page, "Lee does").waitFor();
+    await pace(page);
+    await editOf(page, "Lee does").tap();
+    await editField(page).fill("Lee had");
+    const same = async (what: string) => {
+      await editField(page).waitFor();
+      assert.equal(await editField(page).inputValue(), "Lee had", what);
+    };
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
+    await chatButton(page).tap();
+    await same("after a close");
+    await page.setViewportSize({ width: 915, height: 412 });
+    await openSideTab(page, CHAT);
+    await same("in the side panel");
+    await page.setViewportSize({ width: 412, height: 915 });
+    await sheetOf(page).waitFor();
+    await same("turned back");
+    await pace(page);
+    await editField(page).press("Enter");
+    await editedOf(page, "Lee had").waitFor();
+    await waitFor("the edit at Dana's", () => (holds(dana, "Lee had") ? true : null));
+    await field(page).waitFor();
+    assert.equal(await field(page).getAttribute("aria-label"), "Reply to Dana");
+    assert.equal(await field(page).inputValue(), "");
+    await pace(page);
+    await sheetOf(page).getByRole("button", { name: "End reply to Dana" }).tap();
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    assert.equal(holds(jake, "Lee had"), false, "the other DM read the edit");
+  });
+
+  test("chat-5. an edit whose message is on an older page stands alone, and Show older puts it into its message with the lines in view where they were", async () => {
+    const { page } = dana;
+    const said = "Meet at the old mill";
+    await leeOps.send({ t: "log.chat", text: said });
+    const id = (await waitFor("the message at Dana's", () => dana.socket.state!.log.find((e) => e.text === said) ?? null)).id;
+    // The live log holds the newest 200 lines everyone reads: the message is still in it for the edit, and out of it after.
+    for (let n = 1; n <= 190; n++) await ops.send({ t: "log.chat", text: `Verse ${n} of the ballad.` });
+    await leeOps.send({ t: "log.revise", id, kind: "chat", text: "Meet at the new mill" });
+    for (let n = 191; n <= 205; n++) await ops.send({ t: "log.chat", text: `Verse ${n} of the ballad.` });
+    await reload(dana);
+    await openSideTab(page, CHAT);
+    const alone = rowOf(page, "Meet at the new mill");
+    await alone.getByText("Edit of an earlier message", { exact: true }).waitFor();
+    assert.equal(await alone.getByRole("button").count(), 0);
+    await alone.scrollIntoViewIfNeeded();
+    assert.deepEqual(alignmentLines(await measureAlignment(alone), "an edit alone at 1440 x 900"), []);
+    await shots.take(page, "chat-5-edit-alone-desk");
+    await page.locator("[data-pane-body]").filter({ has: field(page) }).last().evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
+    await page.getByRole("button", { name: "Show older", exact: true }).click();
+    await waitFor("the edit in its message", async () => ((await page.locator(`li[data-log-id="${id}"]`).filter({ hasText: "Meet at the new mill" }).count()) === 1 ? true : null));
+    assert.equal(await rowOf(page, "Meet at the new mill").count(), 1);
+    assert.equal(await page.getByText("Edit of an earlier message", { exact: true }).count(), 0);
+    await editedOf(page, "Meet at the new mill").waitFor();
   });
 
   test("chat-8. no page logged an error", () => {

@@ -240,6 +240,8 @@ const PHONE_ROOTS = new Set(["390x844", "320x568"]);
 const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 /** The sizes where the sweep measures the Dice panel's pass (docs/design/design-v1-dice-pass.md 11.3). */
 const DICE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
+/** The sizes where the sweep measures what a player writes in Chat: every phone, and the computers. */
+const CHAT_AT = new Set([...PHONE_ROOTS, "360x740", "844x390", ...DESKS]);
 /** The sizes where the sweep measures the pages outside a room (entryTest). */
 const ENTRY_AT = new Set([...PHONE_ROOTS, "1440x900"]);
 /**
@@ -3666,6 +3668,7 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await toastScreen(sweep, page, "pat-toast-roll", /Perception/, () => rollFor(ops, run.ids.goblin));
   await resetThorn();
   await outlinerScreen(sweep, page, "fe-outliner-player");
+  if (CHAT_AT.has(size.name)) await chatScreens(sweep, page);
 
   // Pat's pause screen while the DM blacks out the players' view (live play 18).
   await ops.send({ t: "view.blackout", blackout: true });
@@ -3674,6 +3677,48 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   else await sweep.missing(page, "pat-blackout", "the blackout showed no pause screen");
   await ops.send({ t: "view.blackout", blackout: false });
   await paused.waitFor({ state: "detached" });
+}
+
+/**
+ * Chat as Pat writes in it: its head, his message with Edit at its end, the
+ * edit of it, the message once edited with its earlier words open, and a
+ * reply to the DM's whisper (pat-toast-whisper) over a message half written.
+ */
+async function chatScreens(sweep: Sweep, page: Page): Promise<void> {
+  await escapeAll(page);
+  await dismissToasts(page);
+  const chat = await openPanelOf(page, "Chat");
+  const field = chat.locator("form input");
+  const form = chat.locator("form");
+  const row = (words: string) => chat.locator("li[data-log-id]").filter({ hasText: words }).last();
+  await sweep.measure(page, "pat-chat-head", chat.getByRole("switch", { name: "Messages only" }).locator("../.."));
+  await field.fill(`I rolled a 51 at ${sweep.at}`);
+  await field.press("Enter");
+  const edit = row(`I rolled a 51 at ${sweep.at}`).getByRole("button", { name: /^Edit your message/ });
+  if (!(await shows(edit))) return sweep.missing(page, "pat-chat-row", "Pat's message offered no Edit");
+  await sweep.measure(page, "pat-chat-row", row(`I rolled a 51 at ${sweep.at}`));
+  // Longer than a press is ignored for as the second of a double tap.
+  const pace = () => page.waitForTimeout(600);
+  await pace();
+  await edit.click();
+  await field.fill(`I rolled a 15 at ${sweep.at}`);
+  await sweep.measure(page, "pat-chat-edit", form);
+  await pace();
+  await field.press("Enter");
+  const edited = row(`I rolled a 15 at ${sweep.at}`).getByRole("button", { name: /^Edited at/ });
+  if (await shows(edited)) {
+    await edited.click();
+    await sweep.measure(page, "pat-chat-edited", row(`I rolled a 15 at ${sweep.at}`));
+  } else await sweep.missing(page, "pat-chat-edited", "the saved edit marked no line as edited");
+  await field.fill("Half a message");
+  await pace();
+  await row("You hear chanting.").getByRole("button", { name: /^Reply to/ }).click();
+  await chat.getByText("Your message to Everyone is set aside.").waitFor();
+  await sweep.measure(page, "pat-chat-reply", form);
+  await pace();
+  await chat.getByRole("button", { name: /^End reply to/ }).click();
+  await field.fill("");
+  await escapeAll(page);
 }
 
 /**
