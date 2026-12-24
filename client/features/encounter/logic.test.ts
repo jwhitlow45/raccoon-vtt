@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState, type Token } from "#shared/model.ts";
+import { coveredToken } from "#shared/players.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { encodeTile, fullTileBits } from "#shared/rules/fog.ts";
@@ -937,6 +938,19 @@ describe("one Initiative row a creature (LP52B-INIT-ROWS, D-261128-039, 040)", (
     assert.deepEqual(ids(fightCandidates(both, null, (e) => creatureKey(s, e))), ["sb", "gob"], "the group's Add to the fight");
     const ops = fightOps(both, null, () => "n", undefined, (e) => creatureKey(s, e));
     assert.deepEqual(ops, [{ t: "encounter.start", entries: [{ id: "n", tokenId: "sb" }, { id: "n", tokenId: "gob" }] }]);
+  });
+
+  test("a creature with an open token and one that hides its name joins by the open one, unless players see only the other", () => {
+    const s = shade();
+    s.tokens.sa = { ...s.tokens.sa!, sceneId: "s1", x: 9, y: 9, nameHidden: true, publicName: "Masked guard" };
+    const offered = () => [
+      ids(addCandidates(s, "s1", "scene", null, new Map())),
+      ids(ownCandidates(projectState(s, P1, { sceneId: "s1" }) as unknown as RoomState, "p1", "s1", new Map())),
+      ids(fightCandidates([s.tokens.sa!, s.tokens.sb!], null, (e) => creatureKey(s, e), (t) => coveredToken(s, s.tokens[t.id]!))),
+    ];
+    assert.deepEqual(offered(), [["gob", "sb"], ["sb"], ["sb"]]);
+    s.tokens.sb = { ...s.tokens.sb!, visibility: "dm" };
+    assert.deepEqual(offered(), [["gob", "sa"], ["sa"], ["sa"]]);
   });
 
   test("with Shade A's row, Shade B is offered nowhere: on Shade B's scene, after a reload and on another floor", () => {

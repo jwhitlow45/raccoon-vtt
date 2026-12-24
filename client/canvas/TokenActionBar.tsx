@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect, type Token } from "#shared/model.ts";
 import { stopFootprint } from "#shared/rules/footprint.ts";
+import { coveredToken } from "#shared/players.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { reshapeLeg } from "#shared/rules/path.ts";
@@ -741,6 +742,11 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   // A creature with a row by any token is in the fight (D-261128-039): the DM's rows name theirs, and a row still on its way, of a token the selection on this floor offered, is read off the floor's copy.
   const floorTokens = useRoomView((s) => s.floorView?.tokens);
   const creatureOf = useMemo((): CreatureOf => (entry) => creatureKey({ tokens: floorTokens ?? {} }, entry), [floorTokens]);
+  const members = useRoomView((s) => s.floorView?.members);
+  const covered = useCallback(({ id }: { id: string }) => {
+    const token = floorTokens?.[id];
+    return token !== undefined && members !== undefined && coveredToken({ members, characters }, token);
+  }, [floorTokens, members, characters]);
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -757,7 +763,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   const hidden = flagLit(tokens, "hidden");
   const locked = flagLit(tokens, "locked");
   // The rows join by the rule every path into a fight shares (combat/state.ts useFightJoin), reading their blocks for the DM only.
-  const joining = useMemo(() => (offers.dm ? fightCandidates(tokens, fight, creatureOf) : []), [offers.dm, tokens, fight, creatureOf]);
+  const joining = useMemo(() => (offers.dm ? fightCandidates(tokens, fight, creatureOf, covered) : []), [offers.dm, tokens, fight, creatureOf, covered]);
   const join = useFightJoin(joining);
   const joinState = join.stateOf(joining);
   const outOfFight = fightCandidates(tokens, fight, creatureOf).length;
@@ -878,7 +884,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
               </BarButton>
             ) : null}
             {offers.dm && outOfFight > 0 ? (
-              <BarButton busy={joinState === "loading"} disabled={joinState === "failed"} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf))}>
+              <BarButton busy={joinState === "loading"} disabled={joinState === "failed"} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf, covered))}>
                 {fight ? "Add to the fight" : "Start a fight"}
               </BarButton>
             ) : null}

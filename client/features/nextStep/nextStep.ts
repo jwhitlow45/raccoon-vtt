@@ -1,4 +1,5 @@
 import type { Character, InitEntry, MemberId, RoomState, Scene, Token } from "#shared/model.ts";
+import { coveredToken } from "#shared/players.ts";
 import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { cutName } from "../../lib/boardText.ts";
@@ -152,7 +153,8 @@ function joinStep(input: StepInput, view: StepView, scene: Scene): NextStep | nu
   const candidates = floorsOf(view, scene.id)
     .flatMap((floor) => ownCandidates(view, memberId, floor.id, labels))
     .filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
-  const own = candidates.find((t) => ownCharacter(view, memberId, t));
+  const owned = candidates.filter((t) => ownCharacter(view, memberId, t));
+  const own = owned.find((t) => !coveredToken(view, t)) ?? owned[0];
   const token = own ?? candidates[0];
   const inAlready = rows.some((e) => !isDefeated(entryActor(view, e)) && (own ? ownCharacterRow(view, memberId, e) : ownsEntry(view, memberId, e)));
   if (!token || inAlready) return null;

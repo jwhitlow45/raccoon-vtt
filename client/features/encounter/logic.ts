@@ -2,7 +2,7 @@ import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, To
 import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import { compareLogIds } from "#shared/keys.ts";
-import { anyPlayer, playersToken, rollsInitiative } from "#shared/players.ts";
+import { anyPlayer, coveredToken, playersToken, rollsInitiative } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -561,17 +561,20 @@ export function fightingCreatures(fight: FightCreatures | null | undefined, crea
 /**
  * One token for each creature not in the fight (D-261128-039, 040): a
  * creature with a row is not offered, and of a creature's tokens offered
- * together the first every player can see stands for it, else the first in
- * the list's order, so its row hides no creature players see. The list
- * keeps its order.
+ * together the first every player can see stands for it, so its row hides
+ * no creature players see. Among those, and where players see none, one
+ * that says whose it is comes before a `covered` one (shared/players.ts
+ * coveredToken), so a character does not join as its disguise, and then the
+ * list's order decides. The list keeps its order.
  */
-export function oncePerCreature<T extends Pick<Token, "id">>(tokens: readonly T[], fighting: ReadonlySet<string>, creatureOf: CreatureOf, seen: (token: T) => boolean): T[] {
+export function oncePerCreature<T extends Pick<Token, "id">>(tokens: readonly T[], fighting: ReadonlySet<string>, creatureOf: CreatureOf, seen: (token: T) => boolean, covered: (token: T) => boolean): T[] {
+  const worth = (token: T) => (seen(token) ? 2 : 0) + (covered(token) ? 0 : 1);
   const chosen = new Map<string, T>();
   for (const token of tokens) {
     const creature = creatureOf({ tokenId: token.id }) ?? `token:${token.id}`;
     if (fighting.has(creature)) continue;
     const first = chosen.get(creature);
-    if (first === undefined || (!seen(first) && seen(token))) chosen.set(creature, token);
+    if (first === undefined || worth(token) > worth(first)) chosen.set(creature, token);
   }
   return tokens.filter((token) => chosen.get(creatureOf({ tokenId: token.id }) ?? `token:${token.id}`) === token);
 }
@@ -628,7 +631,7 @@ export function addCandidates(view: RoomState, floors: string | ReadonlySet<stri
     out.push(token);
   }
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
-  return oncePerCreature(out.sort(tokenOrder(labels)), fightingCreatures(fight, creatureOf), creatureOf, (token) => playersSee(view, token));
+  return oncePerCreature(out.sort(tokenOrder(labels)), fightingCreatures(fight, creatureOf), creatureOf, (token) => playersSee(view, token), (token) => coveredToken(view, token));
 }
 
 /**
@@ -638,13 +641,13 @@ export function addCandidates(view: RoomState, floors: string | ReadonlySet<stri
  * server takes no hidden row from a player, and a button for it always
  * failed.
  */
-export function ownCandidates(view: Pick<RoomState, "tokens" | "characters" | "encounter">, memberId: string, sceneId: string | null, labels: Labels): Token[] {
+export function ownCandidates(view: Pick<RoomState, "members" | "tokens" | "characters" | "encounter">, memberId: string, sceneId: string | null, labels: Labels): Token[] {
   if (sceneId === null) return [];
   const own = Object.values(view.tokens)
     .filter((t) => t && t.sceneId === sceneId && t.kind !== "object" && t.visibility !== "dm" && !actsOnCharacterTurn(t) && ownsEntry(view, memberId, { tokenId: t.id }))
     .sort(tokenOrder(labels));
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
-  return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true);
+  return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true, (token) => coveredToken(view, token));
 }
 
 const REST_ON_THEIR_TURN = "Other creatures join the list on their first turn, if you can see them.";

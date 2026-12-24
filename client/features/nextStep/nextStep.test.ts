@@ -251,6 +251,18 @@ describe("who is asked into the fight", () => {
     for (const sceneId of ["s1", "up"]) assert.equal(step(fight(state, "gob"), { sceneId })?.subject, "character:thistle", sceneId);
   });
 
+  test("as the token that goes by the character's name, on whichever floor, before one that hides its name", () => {
+    const state = inPlay((s) => {
+      twoFloors(s);
+      s.tokens.thi = placed("thi", "thistle", { nameHidden: true, publicName: "Masked guard" });
+      s.tokens.open = placed("open", "thistle", { sceneId: "up", x: 6 });
+    });
+    const joins = (at: RoomState) => step(fight(at, "gob"))?.buttons.map((b) => b.does);
+    assert.deepEqual(joins(state), [{ t: "join", tokenId: "open" }]);
+    delete state.tokens.open;
+    assert.deepEqual(joins(state), [{ t: "join", tokenId: "thi" }]);
+  });
+
   test("their own before a lent creature or a companion that comes first by name, and never those once it is in", () => {
     const state = inPlay((s) => (s.tokens.bear = mule({ name: "Bear" })));
     assert.equal(step(fight(state, "gob"))?.subject, "character:thistle");

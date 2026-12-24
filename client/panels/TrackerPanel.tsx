@@ -979,11 +979,12 @@ function JoinFight() {
   const you = useYou();
   const tokens = useRoomView((s) => s.view?.tokens);
   const characters = useRoomView((s) => s.view?.characters);
+  const members = useRoomView((s) => s.view?.members);
   const encounter = useRoomView((s) => s.view?.encounter ?? null);
   const sceneId = useRoomView((s) => s.sceneId);
   const own = useMemo(
-    () => ownCandidates({ tokens: tokens ?? {}, characters: characters ?? {}, encounter }, you.memberId, sceneId, labels),
-    [tokens, characters, encounter, you.memberId, sceneId],
+    () => ownCandidates({ members: members ?? {}, tokens: tokens ?? {}, characters: characters ?? {}, encounter }, you.memberId, sceneId, labels),
+    [members, tokens, characters, encounter, you.memberId, sceneId],
   );
   if (own.length === 0) return null;
   return (
