@@ -35,7 +35,7 @@ import { resourcesAfter } from "../rules/classResources.ts";
 import { spentWithin } from "../rules/spellSlots.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcStatsTooBig, WILD_SHAPE_ALONE, withPcActorNumbers, withUnshaped } from "../rules/pcStats.ts";
 import { gone, invalid, Refuse, type Env, type ResolvedActor, type Tx } from "./tx.ts";
-import { partysCharacter } from "../players.ts";
+import { givesToPage, partysCharacter, takesFromPage } from "../players.ts";
 import { ownEntry } from "../records.ts";
 
 function tokenDefaults(kind: Token["kind"]): Pick<Token, "disposition" | "layer" | "hpVisibility"> {
@@ -223,6 +223,7 @@ function setOrDelete<T extends object, K extends keyof T>(target: T, field: K, v
 
 export function tokenUpdate(tx: Tx, op: OpOf<"token.update">): void {
   const token = tx.token(op.tokenId);
+  if (op.fromPage && !takesFromPage(tx.state, token, op.patch)) return;
   // Planned before anything is written: what its group does follows where it stood (docs/design/design-v1-attach.md 8.2).
   const along = carriedAlong(tx, op);
   const p = op.patch;
@@ -858,6 +859,7 @@ export function characterCreate(tx: Tx, op: OpOf<"character.create">): void {
 
 export function characterUpdate(tx: Tx, op: OpOf<"character.update">): void {
   const character = tx.character(op.characterId);
+  if (op.fromToken !== undefined && !givesToPage(tx.state, op.fromToken, character.id)) return;
   const p = op.patch;
   const next: Character = { ...character };
   if (p.name !== undefined) next.name = p.name;

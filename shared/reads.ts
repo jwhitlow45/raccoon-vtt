@@ -274,6 +274,10 @@ export function opReads(op: Op, state: RoomState): Reads {
       if (op.patch.actor) r.push(holderRead(state, { tokenId: op.tokenId }, op.patch.actor.hp ? ["hp", "life"] : ["life"]));
       // A companion's block link reads the block's character, which the DM's and the owners' views hold (docs/design/design-v1-companion-stat-blocks.md 4.4).
       if (op.patch.actor?.blockId) r.push({ key: keys.companionBlock(op.patch.actor.blockId), fields: ["characterId"] });
+      if (op.fromPage) {
+        const token = ownEntry(state.tokens, op.tokenId);
+        if (token && "ref" in token.actor) r.push({ key: keys.character(token.actor.ref) });
+      }
       return of(r);
     }
     // A companion's deletion rewrites the fight's history (docs/design/design-v1-combat-flow.md 3.6.8).
@@ -360,7 +364,7 @@ export function opReads(op: Op, state: RoomState): Reads {
       return of([]);
     // New owners reach the character's companions on every scene, which only a one-scene room viewed whole holds.
     case "character.update":
-      return of([{ key: keys.character(op.characterId), fields: op.patch.actor?.hp ? ["actor.hp", "actor.life"] : [] }], op.patch.ownerIds !== undefined ? ["tokens"] : []);
+      return of([{ key: keys.character(op.characterId), fields: op.patch.actor?.hp ? ["actor.hp", "actor.life"] : [] }, ...(op.fromToken !== undefined ? [{ key: keys.token(op.fromToken) }] : [])], op.patch.ownerIds !== undefined ? ["tokens"] : []);
     case "character.delete":
       return of([{ key: keys.character(op.characterId) }, { key: keys.encounterHistory }], ["tokens", "encounter"]);
 

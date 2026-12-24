@@ -1354,6 +1354,7 @@ function forPlayer(op: Op, c: Check): Decision {
       const character = c.heldCharacter(op.characterId);
       if (!character) return GONE;
       if (!ownsCharacter(c.actor, character)) return NOT_YOURS;
+      if (op.fromToken !== undefined && !c.visibleToken(op.fromToken)) return GONE;
       if (op.patch.party !== undefined) return PARTY_IS_THE_DMS;
       for (const field of Object.keys(op.patch)) {
         if (!OWNER_CHARACTER_FIELDS.has(field)) return refuse("forbidden", `owners cannot change ${field}`);

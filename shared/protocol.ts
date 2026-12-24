@@ -707,6 +707,12 @@ const tokenPatch = z.strictObject({
   drawnAt: drawnPoint.nullable().optional(),
 });
 
+/** Whether a token's patch holds only what its character's page has too: a name, a picture or both. */
+const copiesPage = (patch: Readonly<Record<string, unknown>>): boolean => {
+  const fields = Object.keys(patch);
+  return fields.length > 0 && fields.every((field) => field === "name" || field === "image");
+};
+
 /** A character's level, as the XP budget table counts them. */
 const characterLevel = z.number().int().min(1).max(20);
 
@@ -2530,9 +2536,11 @@ const stateClientOps = [
   }),
   op("token.create", { token: tokenInput }),
   // For both roles and for replay, so no mixed patch reaches a branch of the permission check that skips the move check.
-  op("token.update", { tokenId: id, patch: tokenPatch }).refine((o) => o.patch.drawnAt === undefined || Object.keys(o.patch).length === 1, {
-    message: "a placement between squares is sent alone",
-  }),
+  // From change format 74, `fromPage` says that the patch copies the name or the picture of the token's character, which the
+  // token takes only while it goes by that page (players.ts takesFromPage).
+  op("token.update", { tokenId: id, patch: tokenPatch, fromPage: z.literal(true).optional() })
+    .refine((o) => o.patch.drawnAt === undefined || Object.keys(o.patch).length === 1, { message: "a placement between squares is sent alone" })
+    .refine((o) => o.fromPage === undefined || copiesPage(o.patch), { message: "a token takes only a name or a picture from its page" }),
   op("token.delete", { tokenId: id }),
   /**
    * `squeeze` stops the token squeezed in a narrow opening (Token.squeeze),
@@ -2726,11 +2734,16 @@ const stateClientOps = [
    * (docs/design/design-v1-resync.md 4): a re-sync's Apply and Undo send it, and
    * the server refuses the op when any of them changed since. It is checked
    * where ops arrive, never on replay.
+   *
+   * From change format 74, `fromToken` is the token whose header the name
+   * was typed in, which the page takes only while that token goes by it
+   * (players.ts givesToPage).
    */
-  op("character.update", { characterId: id, patch: characterPatch, expect: characterExpect.optional() }).refine(
-    (o) => o.patch.spent === undefined || (o.patch.classes !== undefined && o.patch.ddbSync !== undefined && o.expect?.classes !== undefined),
-    { message: "spent counts come back only with a re-sync's Undo" },
-  ),
+  op("character.update", { characterId: id, patch: characterPatch, expect: characterExpect.optional(), fromToken: id.optional() })
+    .refine((o) => o.patch.spent === undefined || (o.patch.classes !== undefined && o.patch.ddbSync !== undefined && o.expect?.classes !== undefined), {
+      message: "spent counts come back only with a re-sync's Undo",
+    })
+    .refine((o) => o.fromToken === undefined || Object.keys(o.patch).join() === "name", { message: "a page takes only a name from a token" }),
   op("character.delete", { characterId: id }),
   op("monster.create", { monster: monsterInput }),
   op("monster.update", { monsterId: id, patch: monsterPatch }),

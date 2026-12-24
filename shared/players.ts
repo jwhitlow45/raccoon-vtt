@@ -1,4 +1,5 @@
-import type { Character, RoomState, Token } from "./model.ts";
+import { sameImage } from "./imageRef.ts";
+import type { Character, ImageRef, RoomState, Token } from "./model.ts";
 import type { ActorTarget } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 
@@ -79,6 +80,28 @@ function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token
 export function coveredToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): boolean {
   const character = playedCharacter(state, token);
   return character !== undefined && (token.nameHidden === true || !partysCharacter(state, character));
+}
+
+/**
+ * Whether a token takes a name or a picture off the page of the character
+ * it plays, and only what the page holds by now. A picture goes only on a
+ * token players read with its character (coveredToken). A name goes on a
+ * token that hides it too, which shows it to nobody, but never off the page
+ * of a character that is the DM's own. The server asks this as each change
+ * arrives, so a page shown before another DM hid the token, or took the
+ * character out of the party, changes the page alone.
+ */
+export function takesFromPage(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">, patch: { name?: string; image?: ImageRef | null }): boolean {
+  const character = playedCharacter(state, token);
+  if (!character || !partysCharacter(state, character)) return false;
+  if (patch.name !== undefined && patch.name !== character.name) return false;
+  return patch.image === undefined || (token.nameHidden !== true && sameImage(patch.image, character.defaultImage));
+}
+
+/** The other way round: whether a name typed on a token is its character's page's too. */
+export function givesToPage(state: Pick<RoomState, "members" | "characters" | "tokens">, tokenId: string, characterId: string): boolean {
+  const token = ownEntry(state.tokens, tokenId);
+  return token !== undefined && playedCharacter(state, token)?.id === characterId && !coveredToken(state, token);
 }
 
 /**
