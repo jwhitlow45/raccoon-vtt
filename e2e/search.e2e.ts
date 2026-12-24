@@ -1131,6 +1131,7 @@ describe("the room search", { concurrency: false }, () => {
     await landedOn(dm, "dm.display.add");
     await settle(dm);
     await sleep(300);
+    await dm.locator('[data-search="dm.display.add"]').waitFor();
     assert.equal(await dm.locator('[data-search="dm.display.add"]').count(), 1, "Add a TV still shows: no code made");
 
     await pick(dm, "goblin 2", `token:${run.g2}`, true);

@@ -144,18 +144,6 @@ async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
   await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
 }
 
-/** How many lines the first `length` letters of an element's words stand on. */
-function linesOf(words: Locator, length: number): Promise<number> {
-  return words.evaluate((el, letters) => {
-    type Doc = { createRange(): { setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getClientRects(): { length: number } } };
-    const node = el as unknown as { firstChild: unknown; ownerDocument: Doc };
-    const range = node.ownerDocument.createRange();
-    range.setStart(node.firstChild, 0);
-    range.setEnd(node.firstChild, letters);
-    return range.getClientRects().length;
-  }, length);
-}
-
 type Box = { x: number; y: number; width: number; height: number };
 const boxesOf = async (page: Page): Promise<Box[]> => Promise.all((await page.getByRole("button", { name: /^Continue as/ }).all()).map(async (b) => (await b.boundingBox())!));
 
@@ -209,7 +197,7 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
     await pick(page, "Kim", "Online").waitFor();
     await pick(page, "Lee", "Offline").waitFor();
     // The list keeps its order, whoever is online.
-    assert.deepEqual(await page.getByRole("button", { name: /^Continue as/ }).allInnerTexts().then((all) => all.map((t) => t.split(/\s*\n\s*/).join(" "))), ["Continue as Kim Online", "Continue as Lee Offline"]);
+    assert.deepEqual(await page.getByRole("button", { name: /^Continue as/ }).allInnerTexts().then((all) => all.map((t) => t.split(/\s*\n\s*/).join(" "))), ["Kim Online", "Lee Offline"]);
     await shots.take(page, "fo-2-online-tags");
 
     const wide = await browser.newContext(PHONE);
@@ -230,14 +218,13 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
         if (await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth > (globalThis as unknown as Win).innerWidth)) problems.push(`the page scrolls sideways at ${at}`);
         for (const [name, tag] of [["Kim", "Online"], ["Lee", "Offline"], [LONG, "Offline"]] as const) {
           const button = pick(page, name, tag);
-          const [outer, words, pill] = [await button.boundingBox(), await button.getByText(`Continue as ${name}`, { exact: true }).boundingBox(), await button.getByText(tag, { exact: true }).boundingBox()];
+          const [outer, words, pill] = [await button.boundingBox(), await button.getByText(name, { exact: true }).boundingBox(), await button.getByText(tag, { exact: true }).boundingBox()];
           assert.ok(outer && words && pill, `${name} at ${at}`);
           // Half a pixel for the rounding a scaled box takes.
           if (outer.height < 44 * scale - 0.5) problems.push(`${name} is ${outer.height} px tall at ${at}`);
           if (outer.x < 0 || outer.x + outer.width > width) problems.push(`${name} runs off the page at ${at}`);
           // Beside the name, or under it where a line has no room for both.
           if (words.x + words.width > pill.x && words.y + words.height > pill.y) problems.push(`${name} runs into its tag at ${at}`);
-          if ((await linesOf(button.getByText(`Continue as ${name}`, { exact: true }), "Continue".length)) > 1) problems.push(`the word Continue breaks before ${name} at ${at}`);
           if (words.y < outer.y || words.y + words.height > outer.y + outer.height) problems.push(`the words of ${name} leave their button at ${at}`);
           if (pill.x + pill.width > outer.x + outer.width || pill.y < outer.y || pill.y + pill.height > outer.y + outer.height) problems.push(`the tag of ${name} leaves its button at ${at}`);
         }

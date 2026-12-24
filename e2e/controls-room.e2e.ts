@@ -1,0 +1,479 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import type { RoomState } from "#shared/model.ts";
+import { theme } from "../client/lib/theme.ts";
+import { ConsoleWatch, openPage, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
+
+/**
+ * The room's own screens under a finger: Home, Join, the DM panel, the Menu,
+ * Members, This device, Show a handout and the shortcut sheet.
+ *
+ * - CR1: nothing moves where a tap changes what a control says: the DM
+ *   panel's two buttons and switches, the X-card over the Menu's lines and
+ *   Join while it joins.
+ * - CR2: what takes a whole thing away stands at the right end, its question
+ *   opens under it, and the red button never lies where the finger was. A
+ *   real double tap on Forget, Remove, Sign out and Delete room takes nothing.
+ * - CR3: a double tap on Next joins as nobody, and one on Reset in the
+ *   shortcut sheet resets one key.
+ * - CR4: every control is a finger's size and stands clear of the next on
+ *   the smallest phone, in both themes, and nothing is cut or runs past the
+ *   side. At 130%, the largest size that phone shows, what is cut is listed,
+ *   not failed.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as double-tap does,
+ * since the runs never overlap. The other environment variables are the
+ * smoke run's (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 40;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-controls-room-"));
+const assetDir = path.join(work, "assets");
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const PHONE = { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+/** From one tap to the next, as a finger does a double tap. */
+const TAPS_APART_MS = 250;
+/** How close two controls may stand, but for the lines of one list. */
+const APART = 4;
+
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let dm: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const watch = new ConsoleWatch("dm");
+const others: BrowserContext[] = [];
+
+const run = { roomId: "", shownId: "", roomName: `E2E controls room ${new Date().toISOString().slice(0, 19)}`, password: "" };
+const state = (): RoomState => dmSocket.state as RoomState;
+const players = () => Object.values(state().members).flatMap((m) => (m?.kind === "player" ? [m.name] : []));
+
+type Box = { x: number; y: number; width: number; height: number };
+async function boxOf(control: Locator, what: string): Promise<Box> {
+  const box = await control.boundingBox();
+  assert.ok(box, `${what} is on screen`);
+  return box;
+}
+const same = (what: string, a: Box, b: Box) => {
+  for (const side of ["x", "y", "width", "height"] as const) assert.ok(Math.abs(a[side] - b[side]) < 0.5, `${what}: its ${side} went from ${a[side]} to ${b[side]}`);
+};
+const middle = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+const holds = (b: Box, p: { x: number; y: number }) => p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
+
+/** Taps the middle of a control, and that place on the screen again a moment later, whatever stands there then. Gives the place. */
+async function tapTwice(page: Page, control: Locator): Promise<{ x: number; y: number }> {
+  await control.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const at = middle(await boxOf(control, "the control"));
+  const first = Date.now();
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(Math.max(0, TAPS_APART_MS - (Date.now() - first)));
+  await page.touchscreen.tap(at.x, at.y);
+  // Long enough for a wrong second press to reach the server and come back.
+  await page.waitForTimeout(800);
+  return at;
+}
+
+async function atSize(scale: number, scheme: "dark" | "light" = "dark"): Promise<void> {
+  await dm.evaluate(([s, t]) => (localStorage.setItem("rvtt.uiScale", s!), localStorage.setItem("rvtt.theme", t!)), [String(scale), scheme]);
+}
+
+/** A panel's sheet on the DM's phone, opened afresh. */
+async function openSheet(title: "DM" | "Menu"): Promise<Locator> {
+  await openPage(dm, `${server.origin}/r/${run.roomId}`);
+  await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+  await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+  await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}`) }).tap();
+  const sheet = dm.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
+  await sheet.getByRole("button", { name: title === "Menu" ? /^Members/ : /^Show a handout/ }).waitFor();
+  return sheet;
+}
+
+async function openMembers(): Promise<Locator> {
+  const sheet = await openSheet("Menu");
+  await sheet.getByRole("button", { name: /^Members/ }).tap();
+  await sheet.getByRole("list", { name: "DM devices" }).waitFor();
+  return sheet;
+}
+
+/** Whether the question `deed` answers shows from its first line. At 130% a long one fills the sheet, and its buttons are a scroll away. */
+async function startsInView(deed: Locator): Promise<boolean> {
+  return deed.evaluate((el) => {
+    type El = { firstElementChild: El; contains(e: unknown): boolean; getBoundingClientRect(): { left: number; top: number } };
+    const words = (el as unknown as { closest(s: string): El }).closest('[role="group"]').firstElementChild;
+    const r = words.getBoundingClientRect();
+    return words.contains((el as unknown as { ownerDocument: { elementFromPoint(x: number, y: number): unknown } }).ownerDocument.elementFromPoint(r.left + 6, r.top + 6));
+  });
+}
+
+async function join(name: string): Promise<BrowserContext> {
+  const context = await browser.newContext(PHONE);
+  others.push(context);
+  const headers = { Origin: server.origin, "content-type": "application/json" };
+  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
+  const { ticket } = (await joined.json()) as { ticket: string };
+  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
+  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  return context;
+}
+
+type Targets = { small: string[]; close: string[]; cut: string[]; seen: number };
+
+/** Every control under `root`: those smaller than a finger's target, pairs that stand closer than `APART`, and words or controls that are cut or run past the side. All in layout px. */
+async function targets(root: Locator): Promise<Targets> {
+  return root.evaluate(
+    (rootEl, { min, apart }) => {
+      type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
+      type El = {
+        tagName: string;
+        textContent: string | null;
+        clientWidth: number;
+        scrollWidth: number;
+        parentElement: El | null;
+        getAttribute(n: string): string | null;
+        currentCSSZoom?: number;
+        closest(s: string): El | null;
+        contains(e: El): boolean;
+        querySelectorAll(s: string): ArrayLike<El>;
+        getBoundingClientRect(): Rect;
+      };
+      const page = globalThis as unknown as { getComputedStyle(e: El): { visibility: string; display: string; overflowX: string; overflowY: string; textOverflow: string } };
+      const top = rootEl as unknown as El;
+      const name = (el: El) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60)}"`;
+      const shown = (el: El) => {
+        const r = el.getBoundingClientRect();
+        // A button only a screen reader finds is a pixel wide.
+        return r.width > 3 && r.height > 3 && page.getComputedStyle(el).visibility !== "hidden" && el.closest('[aria-hidden="true"], [hidden]') === null;
+      };
+      // What a finger lands on: a box or a radio counts as large as the label around it.
+      const raw = Array.from(top.querySelectorAll('button, a[href], input, select, textarea, [role="switch"], [role="slider"]')).filter(shown);
+      const controls = [...new Set(raw.map((el) => (el.tagName === "INPUT" ? (el.closest("label") ?? el) : el)))].filter((el) => shown(el) && !el.closest("p"));
+      const scroller = (el: El): El | null => {
+        for (let box = el.parentElement; box; box = box.parentElement) if (/auto|scroll/.test(page.getComputedStyle(box).overflowY)) return box;
+        return null;
+      };
+      const line = (el: El) => el.getAttribute("data-kind") === "goLine";
+      const small: string[] = [];
+      const close: string[] = [];
+      for (const el of controls) {
+        const r = el.getBoundingClientRect();
+        const zoom = el.currentCSSZoom ?? 1;
+        const [w, h] = [r.width / zoom, r.height / zoom];
+        if (w < min - 0.5 || h < min - 0.5) small.push(`${name(el)} ${w.toFixed(1)} x ${h.toFixed(1)}`);
+      }
+      for (const [i, a] of controls.entries())
+        for (const b of controls.slice(i + 1)) {
+          if (a.contains(b) || b.contains(a)) continue;
+          // The lines of one list stand on each other, each as high as its target.
+          if (line(a) && line(b)) continue;
+          // The parts of one joined frame are one control, a slider and its number stand together by design, and what scrolls may lie under a head or a foot that stays.
+          const frame = a.closest('[role="radiogroup"]');
+          if ((frame !== null && frame === b.closest('[role="radiogroup"]')) || scroller(a) !== scroller(b)) continue;
+          if (a.getAttribute("type") === "range" && b.tagName === "INPUT") continue;
+          const [ra, rb] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          const dx = Math.max(ra.left - rb.right, rb.left - ra.right);
+          const dy = Math.max(ra.top - rb.bottom, rb.top - ra.bottom);
+          const gap = Math.max(dx, dy) / (a.currentCSSZoom ?? 1);
+          if (gap < apart - 0.3) close.push(`${name(a)} and ${name(b)} ${gap.toFixed(1)}`);
+        }
+      const side = top.getBoundingClientRect();
+      const cut = Array.from(top.querySelectorAll("*"))
+        .filter((el) => shown(el) && el.tagName !== "OPTION")
+        .flatMap((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.right > side.right + 1 || r.left < side.left - 1) return el.closest("svg") ? [] : [`${name(el)} runs past the side`];
+          const style = page.getComputedStyle(el);
+          return el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && style.overflowX !== "visible" && (style.textOverflow === "ellipsis" || style.overflowX === "hidden") && !["INPUT", "SELECT"].includes(el.tagName) ? [`${name(el)} is cut: ${el.scrollWidth} in ${el.clientWidth}`] : [];
+        });
+      return { small, close, cut: [...new Set(cut)], seen: controls.length };
+    },
+    { min: theme.touch, apart: APART },
+  );
+}
+
+describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext(PHONE);
+    dm = await dmContext.newPage();
+    watch.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") {
+      console.error("[dm] errors", watch.errors, "warnings", watch.warnings);
+      console.error(server?.output().split("\n").slice(-40).join("\n"));
+    }
+    ops?.close();
+    for (const c of others) await c.close();
+    if (run.roomId && dmContext) {
+      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => null);
+      if (!res?.ok()) console.error(`Deleting room ${run.roomId} answered ${res?.status()}`);
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("cr-0. a DM on a 320 x 568 phone, two players, a handout showing and one shown before", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
+    await dm.getByRole("button", { name: "Create room" }).tap();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
+    assert.ok(match, "the DM link names the room");
+    run.shownId = match[1]!;
+    run.roomId = run.shownId.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).tap();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    await join("Ana");
+    await join("Pat");
+    await waitFor("both players in the room", () => (players().length === 2 ? true : null));
+    const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=handout`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: Buffer.from(PIXEL, "base64") });
+    assert.ok(res.ok(), `the upload answered ${res.status()}`);
+    const { id } = (await res.json()) as { id: string };
+    await ops.send({ t: "handout.show", handout: { id: uuidv7(), assetId: id, title: "The map to the mill", to: "all" } });
+    const recent = [{ kind: "image", assetId: id, title: "Letter from the abbot", to: "all", at: Date.now() - 1000 }];
+    await dm.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`rvtt.handoutsRecent.${run.roomId}`, JSON.stringify(recent)]);
+  });
+
+  for (const scale of [1, 1.3])
+    test(`cr-1. at ${scale * 100}%, turning something on moves nothing in the DM panel, and the X-card opens over the Menu's lines`, async () => {
+      await atSize(scale);
+      const panel = await openSheet("DM");
+      const bring = panel.getByRole("button", { name: "Bring everyone here", exact: true });
+      const follow = panel.getByRole("switch", { name: "Follow me" });
+      const black = panel.getByRole("switch", { name: "Black out players' screens" });
+      const preview = foldLine(panel, "Preview");
+      // From the panel's first button, since a tap may scroll the sheet to what it presses.
+      const first = panel.getByRole("button", { name: "Show a handout…", exact: true });
+      const boxes = async () => {
+        const top = (await boxOf(first, "Show a handout")).y;
+        const all = await Promise.all([boxOf(bring, "Bring everyone here"), boxOf(follow, "Follow me"), boxOf(black, "Black out"), boxOf(preview, "Preview")]);
+        return all.map((b) => ({ ...b, y: b.y - top }));
+      };
+      await bring.scrollIntoViewIfNeeded();
+      const rest = await boxes();
+      const unmoved = async (what: string) => (await boxes()).forEach((b, i) => same(`${what}, control ${i + 1}`, rest[i]!, b));
+      await bring.tap();
+      await panel.getByText(/^Done\. Everyone.s map shows/).first().waitFor();
+      await unmoved("after Bring everyone here");
+      await black.tap();
+      await waitFor("the screens black", () => (state().meta.view.blackout ? true : null));
+      await unmoved("with the screens black");
+      await black.tap();
+      await follow.tap();
+      await waitFor("Follow me on", () => (state().meta.view.follow ? true : null));
+      await unmoved("with Follow me on");
+      await follow.tap();
+      await waitFor("Follow me off", () => (state().meta.view.follow ? null : true));
+
+      const menu = await openSheet("Menu");
+      const card = menu.getByRole("button", { name: /^X-card/ });
+      const lines = menu.getByRole("button", { name: /^(Members|This device|Room settings)/ });
+      const tops = async () => Promise.all((await lines.all()).map(async (l) => Math.round((await boxOf(l, "a line")).y)));
+      // Once the sheet has come up and stands still.
+      await card.tap({ trial: true });
+      const before = await tops();
+      assert.ok(before.length >= 3, `only ${before.length} lines found`);
+      const finger = middle(await boxOf(card, "the X-card"));
+      await card.tap();
+      const send = menu.getByRole("button", { name: "Send the X-card" });
+      await send.waitFor();
+      assert.deepEqual(await tops(), before, "a line moved as the X-card opened");
+      assert.ok(!holds(await boxOf(send, "the X"), finger), "the X lies where the finger was");
+      await shots.take(dm, `controls-room-xcard-${scale * 100}`);
+      await menu.getByRole("button", { name: "Cancel", exact: true }).tap();
+      await send.waitFor({ state: "detached" });
+      assert.deepEqual(await tops(), before);
+    });
+
+  test("cr-2. a double tap on Remove, Sign out or Delete room takes nothing, and the red button lies away from the finger, at the right end", async () => {
+    await atSize(1.3);
+    const sheet = await openMembers();
+    const end = async () => {
+      const b = await boxOf(lastPart(sheet), "the part");
+      return b.x + b.width;
+    };
+    await sheet.getByRole("button", { name: /^Manage Ana/ }).tap();
+    const actions = sheet.getByRole("group", { name: "Manage Ana" });
+    const remove = actions.getByRole("button", { name: "Remove…", exact: true });
+    const finger = await tapTwice(dm, remove);
+    const deed = actions.getByRole("button", { name: "Remove", exact: true });
+    await deed.waitFor();
+    assert.ok(players().includes("Ana"), "a double tap removed Ana");
+    assert.ok(!holds(await boxOf(deed, "Remove"), finger), "Remove lies where Remove… was tapped");
+    assert.ok(await startsInView(deed), "the question before Remove opened out of view");
+    await shots.take(dm, "controls-room-remove-member");
+    await actions.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await deed.waitFor({ state: "detached" });
+
+    const devices = sheet.getByRole("list", { name: "DM devices" }).getByRole("listitem");
+    const signOut = devices.first().getByRole("button", { name: /^Sign out/ }).first();
+    await tapTwice(dm, signOut);
+    assert.equal((await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/me`)).status(), 200, "a double tap signed this device out");
+    await devices.first().getByRole("button", { name: "Cancel", exact: true }).tap();
+
+    const name = sheet.getByLabel(/^Type the room name/);
+    await name.fill(run.roomName);
+    const opener = sheet.getByRole("button", { name: "Delete room…", exact: true });
+    await opener.scrollIntoViewIfNeeded();
+    const box = await boxOf(opener, "Delete room");
+    assert.ok(Math.abs(box.x + box.width - (await end())) < 2, `Delete room ends at ${box.x + box.width}, its page at ${await end()}`);
+    const at = await tapTwice(dm, opener);
+    const red = sheet.getByRole("button", { name: "Delete room", exact: true });
+    await red.waitFor();
+    assert.ok(!holds(await boxOf(red, "Delete room"), at), "the red button lies where the opener was tapped");
+    assert.ok(await startsInView(red), "the question before Delete room opened out of view");
+    await shots.take(dm, "controls-room-delete-room");
+    assert.equal((await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/me`)).status(), 200, "a double tap deleted the room");
+    await sheet.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await name.fill("");
+  });
+
+  test("cr-2b. on Home a double tap on Forget only asks, naming the room", async () => {
+    await atSize(1.3);
+    await dm.goto(`${server.origin}/`);
+    const bin = dm.getByRole("button", { name: `Forget ${run.roomName}…`, exact: true });
+    await bin.waitFor();
+    const finger = await tapTwice(dm, bin);
+    const question = dm.getByRole("dialog", { name: `Forget ${run.roomName}?`, exact: true });
+    await question.waitFor();
+    assert.ok(!holds(await boxOf(question.getByRole("button", { name: "Forget room", exact: true }), "Forget room"), finger), "the red button lies where the finger was");
+    await shots.take(dm, "controls-room-forget");
+    await question.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await question.waitFor({ state: "detached" });
+    assert.equal(await bin.count(), 1, "the room is still listed");
+  });
+
+  test("cr-3. a double tap on Next joins as nobody, and the row that is pressed keeps its size as it joins", async () => {
+    const context = await browser.newContext(PHONE);
+    others.push(context);
+    const page = await context.newPage();
+    await page.goto(`${server.origin}/r/${run.shownId}`);
+    await page.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
+    await page.reload();
+    await page.getByLabel("Player password").fill(run.password);
+    let asked = 0;
+    let let_in: (() => void) | null = null;
+    await page.route("**/join/complete", async (route) => {
+      asked++;
+      await new Promise<void>((done) => (let_in = done));
+      await route.continue();
+    });
+    await tapTwice(page, page.getByRole("button", { name: "Next", exact: true }));
+    const ana = page.getByRole("button", { name: /^Continue as Ana/ });
+    await ana.waitFor();
+    assert.equal(asked, 0, "the second tap joined as somebody");
+    await shots.take(page, "controls-room-pick");
+    const rest = await boxOf(ana, "Ana's row");
+    const below = page.getByRole("button", { name: /^Continue as Pat/ });
+    const next = await boxOf(below, "Pat's row");
+    await ana.tap();
+    await waitFor("Ana's row busy", async () => ((await ana.getAttribute("aria-busy")) === "true" ? true : null));
+    same("Ana's row as it joins", rest, await boxOf(ana, "Ana's row"));
+    same("Pat's row under it", next, await boxOf(below, "Pat's row"));
+    assert.equal(asked, 1);
+    (let_in as (() => void) | null)?.();
+    await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    assert.deepEqual(players().sort(), ["Ana", "Pat"], "nobody new came in");
+  });
+
+  test("cr-3b. two quick clicks on Reset in the shortcut sheet reset one key", async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, storageState: await dmContext.storageState() });
+    others.push(context);
+    const page = await context.newPage();
+    await page.goto(`${server.origin}/r/${run.roomId}`);
+    await page.evaluate(() => (localStorage.setItem("rvtt.uiScale", "1"), localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { "tool:fog": "j", "tool:draw": "k", "tool:ruler": "y" } }))));
+    await page.reload();
+    await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    await page.keyboard.press("?");
+    const sheet = page.getByRole("dialog", { name: "Shortcuts" });
+    const resets = sheet.getByRole("button", { name: /^Reset the key for / });
+    await resets.nth(2).waitFor();
+    await pressSettled();
+    await resets.first().scrollIntoViewIfNeeded();
+    const at = middle(await boxOf(resets.first(), "Reset"));
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(TAPS_APART_MS);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(500);
+    const left = await page.evaluate(() => Object.keys((JSON.parse(localStorage.getItem("rvtt.keys") ?? "{}") as { keys?: object }).keys ?? {}));
+    assert.equal(left.length, 2, `still changed: ${left.join(", ")}`);
+  });
+
+  test("cr-4. on a 320 px phone every control is a finger's size and apart from the next, and nothing is cut, in both themes", async () => {
+    // A member's own name ends in dots where its row has no room for it.
+    const byDesign = (line: string) => /^span "Dana the DM/.test(line);
+    const wrong: string[] = [];
+    const listed: string[] = [];
+    const measure = async (what: string, root: Locator, scale: number) => {
+      const found = await targets(root);
+      assert.ok(found.seen >= 3, `${what}: only ${found.seen} controls found`);
+      for (const kind of ["small", "close", "cut"] as const) for (const line of found[kind].filter((l) => !byDesign(l))) (scale === 1 ? wrong : listed).push(`${what} at ${scale * 100}%, ${kind}: ${line}`);
+    };
+    for (const [scale, scheme] of [[1, "dark"], [1, "light"], [1.3, "dark"], [1.3, "light"]] as const) {
+      const at = `${scheme}-${scale * 100}`;
+      await dm.goto(`${server.origin}/`);
+      await atSize(scale, scheme);
+      await dm.reload();
+      await dm.getByRole("heading", { name: "Your rooms" }).waitFor();
+      await measure("Home", dm.locator("main"), scale);
+      await shots.take(dm, `controls-room-home-${at}`);
+      const panel = await openSheet("DM");
+      for (const fold of ["Preview", "Player link", "Table display"]) await openGroup(panel, fold);
+      await measure("the DM panel", panel, scale);
+      await shots.take(dm, `controls-room-dm-${at}`);
+      await panel.getByRole("button", { name: "Show a handout…", exact: true }).tap();
+      const handout = dm.getByRole("dialog", { name: "Show a handout", exact: true });
+      await handout.waitFor();
+      await handout.getByText("Loading the library…").waitFor({ state: "detached" });
+      await measure("Show a handout", handout, scale);
+      await shots.take(dm, `controls-room-show-${at}`);
+      const menu = await openSheet("Menu");
+      await measure("the Menu", menu, scale);
+      await shots.take(dm, `controls-room-menu-${at}`);
+      await menu.getByRole("button", { name: /^This device/ }).tap();
+      for (const fold of ["Interface size", "Theme", "Map", "Sounds", "Rolls", "Sheet handle"]) await openGroup(menu, fold);
+      await measure("This device", menu, scale);
+      await shots.take(dm, `controls-room-device-${at}`);
+      const members = await openMembers();
+      await members.getByRole("button", { name: /^Manage Ana/ }).tap();
+      await measure("Members", members, scale);
+      await shots.take(dm, `controls-room-members-${at}`);
+    }
+    if (listed.length > 0) console.log(`at 130%:\n${listed.join("\n")}`);
+    assert.deepEqual(wrong, []);
+  });
+
+  test("cr-5. the DM's page logged no error", () => {
+    assert.deepEqual(watch.errors, []);
+  });
+});
+
+/** The part Members ends with, whose right edge is where its rows end. */
+function lastPart(sheet: Locator): Locator {
+  return sheet.locator('[data-search="menu.members.delete"]');
+}
