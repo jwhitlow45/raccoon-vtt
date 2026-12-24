@@ -1,4 +1,4 @@
-import { fakeWindow, page, place, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { fakeWindow, page, PageElement, place, pointer, press, settled, type } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand";
@@ -51,14 +51,23 @@ async function field(label: string, text: string) {
   [...all("input"), ...all("textarea")].find((el) => el.getAttribute("id") === id)!.focus();
   await type(text);
 }
+/** What a button says, without its unseen words: a kind keeps the room of its other faces. */
+function shown(el: PageElement): string {
+  return el.childNodes.map((c) => (!(c instanceof PageElement) ? c.textContent : c.hasAttribute("hidden") || c.getAttribute("aria-hidden") === "true" ? "" : shown(c))).join("");
+}
+/** The page's clock runs ahead here, so a press on what just came up is no second tap of a double tap (lib/pressAgain.ts). */
+let ahead = 0;
+const now = performance.now.bind(performance);
+performance.now = () => now() + ahead;
+const later = () => void (ahead += 1_000);
 async function pressed(label: string) {
-  all("button").find((el) => el.textContent === label)!.focus();
-  await press("Enter");
+  later();
+  await pointer(all("button").find((el) => shown(el) === label)!, { at: performance.now() });
 }
 const JSON_BOX = "Open its data in D&D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.";
 /** Fills the open editor from a D&D Beyond character with a weapon for each name, as its first ticks have it. */
 async function readDdb(...weapons: string[]) {
-  await pressed("D&D Beyond");
+  await pressed("D&D Beyond…");
   await pressed("Paste its JSON instead");
   await field(JSON_BOX, JSON.stringify(ddbSheet("Bree", weapons)));
   await pressed("Read it");
@@ -146,7 +155,7 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
 
   test("a link typed there is asked about", async () => {
     const e = await openEditor(undefined, SHEET);
-    await pressed("D&D Beyond");
+    await pressed("D&D Beyond…");
     await field(LINK, "https://www.dndbeyond.com/characters/678");
     await pressed("Back");
     await pressed("Cancel");
@@ -157,9 +166,9 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
 
   test("one changed after the question is asked about again, as is anything else typed after it", async () => {
     const places = [
-      { name: "the link", steps: ["D&D Beyond"], label: LINK },
-      { name: "its JSON", steps: ["D&D Beyond", "Paste its JSON instead"], label: JSON_BOX },
-      { name: "pasted text", steps: ["Paste text"], label: "Paste a whole stat block, from its name to its last action. It is read on this device, and you check what it read before anything is saved." },
+      { name: "the link", steps: ["D&D Beyond…"], label: LINK },
+      { name: "its JSON", steps: ["D&D Beyond…", "Paste its JSON instead"], label: JSON_BOX },
+      { name: "pasted text", steps: ["Paste text…"], label: "Paste a whole stat block, from its name to its last action. It is read on this device, and you check what it read before anything is saved." },
       { name: "a field of the block", steps: [], label: "Level" },
     ];
     for (const at of places) {
@@ -173,6 +182,9 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
       await press("Escape");
       assert.deepEqual([asks(), e.closed()], [true, 0], `${at.name}: the next Escape asks again`);
       await press("Escape");
+      assert.equal(e.closed(), 0, `${at.name}: a second one at once is no answer`);
+      later();
+      await press("Escape");
       assert.equal(e.closed(), 1, at.name);
       await leave();
     }
@@ -180,7 +192,7 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
 
   test("the character's own sheet link, which the field starts with, is not", async () => {
     const e = await openEditor(undefined, SHEET);
-    await pressed("D&D Beyond");
+    await pressed("D&D Beyond…");
     await pressed("Back");
     await pressed("Cancel");
     assert.deepEqual([asks(), e.closed()], [false, 1]);
@@ -432,6 +444,7 @@ describe("an editor opened again while its last Save is on its way", () => {
 
     await pressed(all("button").find((el) => el.textContent.startsWith("Dagger"))!.textContent);
     await pressed("Remove");
+    await pressed("Remove?");
     await pressed("Save");
     await t.arrive();
     assert.deepEqual(t.names(), ["Longsword"]);
@@ -491,7 +504,7 @@ describe("an editor opened again while its last Save is on its way", () => {
 
   test("its buttons are the fields' own while it waits, with Save off", async () => {
     const t = await atTheTable();
-    const footer = () => all("footer")[0]!.querySelectorAll("button").map((b) => `${b.textContent}${(b as { disabled?: boolean }).disabled ? " off" : ""}`);
+    const footer = () => all("footer")[0]!.querySelectorAll("button").map((b) => `${shown(b)}${(b as { disabled?: boolean }).disabled ? " off" : ""}`);
     await t.open();
     const fields = footer();
     await readDdb("Dagger");

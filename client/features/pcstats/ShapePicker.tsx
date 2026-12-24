@@ -1,17 +1,16 @@
-import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Character } from "#shared/model.ts";
 import { MAX_KNOWN_FORMS } from "#shared/protocol.ts";
 import { pcShape } from "#shared/rules/pcStats.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
 import { ErrorText, Input, Select } from "../../components/Field.tsx";
+import { Act, ActionRow, ChooseCards, Leave, Main, TickBox } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note, SectionLabel } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
-import { ACCENT_FILL } from "../../components/looks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { MonsterList, MonsterRow, ROWS, type ListedRow } from "../monsters/MonsterList.tsx";
@@ -19,7 +18,6 @@ import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { SrdCredit, useSrdMonsters } from "../monsters/StatBlockView.tsx";
 import { editsPcStats } from "../tokens/access.ts";
 import { whose } from "../tokens/companionBlocks.ts";
-import { SmallButton } from "../tokens/ui.tsx";
 import { monsterMatcher } from "../tokens/monsterSearch.ts";
 import { formLabel, formMark, knownFormCountWords, isCurrentForm, knownFormPatch, knownFormsIn, missingFormText, rememberDruidLevel, rememberedDruidLevel, startDruidLevel, toggleKnownForm } from "./knownForms.ts";
 import { byCrThenName, DRUID_LEVELS, fitsShapeLimit, shapeLimit } from "./shapeLevel.ts";
@@ -39,7 +37,7 @@ function isBeast(m: SrdMonster): boolean {
  * character's.
  *
  * A Druid's known forms come first, each taking Wild Shape in one tap, and
- * "Change" opens the step that chooses them, sharing the search and both
+ * "Change…" opens the step that chooses them, sharing the search and both
  * filters with the first page (docs/design/design-v1-known-forms.md 5.1 and 5.2).
  *
  * A druid in Wild Shape reaches it from the row's button too: the form she
@@ -103,12 +101,15 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
   const name = props.character.name;
   const you = useRoomView((s) => s.you);
 
+  // A pick puts Take the shape where the last rows stood, and the known forms' page puts rows where its button stood.
+  const guard = useSwapGuard(picked ? picked.srdId : choosing ? "known" : "all");
+
   // One search and one pair of filters for both pages, so a level picked on either carries to the other (5.2).
   const filters = (
     <>
       <Input type="search" aria-label="Search creatures" placeholder="Search: wolf, cr 0-1" value={query} enterKeyHint="search" onChange={(e) => setQuery(e.target.value)} style={{ width: "100%" }} />
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(4), rowGap: theme.space(1) }}>
-        <Checkbox label="Beasts only" checked={beastsOnly} onChange={setBeastsOnly} />
+        <TickBox label="Beasts only" checked={beastsOnly} onChange={setBeastsOnly} />
         <label style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
           Druid level
           <Select value={druidLevel === null ? "" : String(druidLevel)} onChange={(e) => chooseLevel(e.target.value)}>
@@ -163,12 +164,9 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
         phone="sheet"
         width="md"
         footer={
-          <>
-            <Button onClick={props.onClose}>Cancel</Button>
-            <Button variant="primary" onClick={take}>
-              Take the shape
-            </Button>
-          </>
+          <div {...guard} style={{ flex: "1 1 100%", minWidth: 0 }}>
+            <ActionRow main={<Main onClick={take}>Take the shape</Main>} leave={<Leave onClick={props.onClose}>Cancel</Leave>} />
+          </div>
         }
       >
         {/* Its step rises from the bottom on a phone, so a shape other than Wild Shape, which only Take the shape sends, holds it against a swipe (docs/design/design-v1-sheet-swipe.md 4.6). */}
@@ -183,7 +181,7 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
           {holding >= temp ? (
             <Help>{`${whose(name)} ${holding} Temporary HP stay, as they are no fewer than the ${temp} the shape gives.`}</Help>
           ) : (
-            <Checkbox
+            <TickBox
               label={`Gain ${temp} Temporary HP (${shapeKind === "wild" ? "Wild Shape" : "Polymorph"})`}
               help={shapeKind === "wild" ? druidWords : `${whose(picked.name)} HP. What is left of them goes when the shape ends.`}
               checked={gainTemp}
@@ -236,7 +234,7 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
         phone="fill"
         width="md"
       >
-        <PickerBody>
+        <PickerBody guard={guard}>
           <Help>{`The Beast forms ${name} knows for Wild Shape, listed first in Take a shape. By the rules a Druid replaces one after each Long Rest, and the DM may allow other Beasts.`}</Help>
           {/* Where the focus goes when a toggled row leaves the list and no row follows it. */}
           <div ref={countLine} tabIndex={-1} style={{ outline: "none" }}>
@@ -284,7 +282,7 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
   const none = (knownIds?.length ?? 0) === 0;
   return (
     <Dialog title="Take a shape" onClose={props.onClose} phone="fill" width="md" bodyStyle={{ scrollbarGutter: "stable" }}>
-      <PickerBody>
+      <PickerBody guard={guard}>
         <Help>{`An SRD creature for ${whose(name)} token to take the shape of. The token keeps ${whose(name)} HP and conditions.`}</Help>
         {refusalLine}
         {/* The rows need the SRD list's names, AC and speeds, so the group waits under the list's own loading and failure lines (5.1). */}
@@ -294,9 +292,7 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
               action={
                 <>
                   {none ? null : <span style={{ fontSize: theme.font.small, color: count.over ? theme.color.warning : theme.color.textMuted, whiteSpace: "nowrap" }}>{count.short}</span>}
-                  <SmallButton wrap onClick={leaving(() => setChoosing(true))}>
-                    {none ? "Choose known forms" : "Change"}
-                  </SmallButton>
+                  <Act onClick={leaving(() => setChoosing(true))}>{none ? "Choose known forms…" : "Change…"}</Act>
                 </>
               }
             >
@@ -347,28 +343,21 @@ function refocusAfterToggle(list: HTMLElement, was: Toggled, count: HTMLElement 
 }
 
 /** Each page's body: one column no wider than the dialog, so a long name cuts or wraps rather than scroll it sideways. */
-function PickerBody(props: { children: ReactNode }) {
-  return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>{props.children}</div>;
+function PickerBody(props: { guard: ReturnType<typeof useSwapGuard>; children: ReactNode }) {
+  return <div {...props.guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>{props.children}</div>;
 }
 
-/** Wild Shape or another shape, as two radios each 44 px tall, whose words say what the shape keeps. */
+/** Wild Shape or another shape, as two cards whose words say what the shape keeps. */
 function ShapeChoice(props: { name: string; creature: string; wild: string; value: ShapeKind; onChange(kind: ShapeKind): void }) {
-  const group = useId();
-  const options: { value: ShapeKind; label: string; detail: string }[] = [
-    { value: "wild", label: "Wild Shape", detail: props.wild },
-    { value: "other", label: "Polymorph or another shape", detail: `All of ${props.creature}'s numbers.` },
-  ];
   return (
-    <div role="radiogroup" aria-label="Which shape" style={{ display: "grid", gap: theme.space(1) }}>
-      {options.map((o) => (
-        <label key={o.value} style={{ display: "flex", alignItems: "flex-start", gap: theme.space(3), minHeight: theme.touch, padding: `${theme.space(2)}px 0`, cursor: "pointer" }}>
-          <input type="radio" name={group} value={o.value} checked={props.value === o.value} onChange={() => props.onChange(o.value)} style={{ width: 22, height: 22, margin: 0, flex: "none", accentColor: theme.color.accent, ...(props.value === o.value ? ACCENT_FILL : null) }} />
-          <span style={{ display: "grid", gap: theme.space(1) }}>
-            <strong>{o.label}</strong>
-            <span style={{ color: theme.color.textMuted }}>{o.detail}</span>
-          </span>
-        </label>
-      ))}
-    </div>
+    <ChooseCards<ShapeKind>
+      legend="Which shape"
+      value={props.value}
+      options={[
+        { value: "wild", label: "Wild Shape", help: props.wild },
+        { value: "other", label: "Polymorph or another shape", help: `All of ${props.creature}'s numbers.` },
+      ]}
+      onChange={props.onChange}
+    />
   );
 }

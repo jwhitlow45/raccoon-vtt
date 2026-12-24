@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { DDB_LINK_ERROR, ddbCharacterId, ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { BLOCK_SAVES_TOO_FAST, CHARACTER_CHANGED, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { Character } from "#shared/model.ts";
@@ -6,7 +6,8 @@ import { expectOf } from "#shared/permissions.ts";
 import type { ExpectPart } from "#shared/protocol.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
 import { defaultTicks, leavesAsIs, planSync, recordFits, syncPatch, syncResult, undoSync, type SyncPlan } from "#shared/rules/pcSync.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, ActionRow, Leave, Main } from "../../components/kinds/index.ts";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Dialog, PINNED_FOOT } from "../../components/Dialog.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -266,6 +267,13 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
     if (flow.step !== "review") lastSection.current = null;
   }, [flow.step]);
 
+  // Each step's foot comes up where the last one's stood, Apply where Get it was, so the second tap of a double tap does nothing there.
+  const guard = useSwapGuard(flow.step);
+  const foot = (row: ReactElement) => (
+    <div {...guard} style={{ flex: "1 1 100%", minWidth: 0 }}>
+      {row}
+    </div>
+  );
   const who = name.current;
   const refused = flow.refused;
   const notice = !refused ? null : refused.answer === "stale" && refused.of === "apply" ? (
@@ -287,16 +295,16 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
         onClose={close}
         phone="fill"
         width="lg"
-        footer={
-          <>
-            <Button key="secondary" onClick={close}>
-              Cancel
-            </Button>
-            <Button key="primary" variant="primary" busy={waiting} onClick={getIt}>
-              {waiting ? "Getting it…" : failed ? "Try again" : "Get it"}
-            </Button>
-          </>
-        }
+        footer={foot(
+          <ActionRow
+            main={
+              <Main busy={waiting} busyWords="Getting it" onClick={getIt}>
+                {failed ? "Try again" : "Get it"}
+              </Main>
+            }
+            leave={<Leave onClick={close}>Cancel</Leave>}
+          />,
+        )}
       >
         <div ref={root}>
           {flow.field ? (
@@ -331,11 +339,7 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
         onClose={close}
         phone="fill"
         width="lg"
-        footer={
-          <Button key="primary" variant="primary" onClick={close}>
-            Done
-          </Button>
-        }
+        footer={foot(<ActionRow main={<Main onClick={close}>Done</Main>} />)}
       >
         <div ref={root}>
           <Notice tone="warning" role="alert">
@@ -357,18 +361,16 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
         status={statusLine}
         phone="fill"
         width="lg"
-        footer={
-          <>
-            {nothing ? null : (
-              <Button key="secondary" onClick={close}>
-                Cancel
-              </Button>
-            )}
-            <Button key="primary" variant="primary" busy={applying} disabled={!nothing && (!yours || tooBig || retryAt !== null)} onClick={apply}>
-              {applying ? "Applying…" : nothing ? "Done" : "Apply"}
-            </Button>
-          </>
-        }
+        footer={foot(
+          <ActionRow
+            main={
+              <Main busy={applying} busyWords="Applying" disabled={!nothing && (!yours || tooBig || retryAt !== null)} onClick={apply}>
+                {nothing ? "Done" : "Apply"}
+              </Main>
+            }
+            leave={nothing ? undefined : <Leave onClick={close}>Cancel</Leave>}
+          />,
+        )}
       >
         <div ref={root} style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
           {!yours ? (
@@ -417,18 +419,18 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
       onClose={close}
       phone="fill"
       width="lg"
-      footer={
-        <>
-          {undone ? null : (
-            <Button key="secondary" busy={flow.undoing} disabled={!undo || flow.undoStale} onClick={() => undo && send({ t: "undo", op: undo })}>
-              {flow.undoing ? "Undoing…" : "Undo the re-sync"}
-            </Button>
-          )}
-          <Button key="primary" variant="primary" onClick={close}>
-            Done
-          </Button>
-        </>
-      }
+      footer={foot(
+        <ActionRow
+          main={<Main onClick={close}>Done</Main>}
+          act={
+            undone ? undefined : (
+              <Act busy={flow.undoing} busyWords="Undoing" disabled={!undo || flow.undoStale} onClick={() => undo && send({ t: "undo", op: undo })}>
+                Undo the re-sync
+              </Act>
+            )
+          }
+        />,
+      )}
     >
       <div ref={root} style={{ display: "grid", gap: theme.space(3) }}>
         {/* A plain status line: the check mark means chosen in this app, never done (docs/design/design-v1-look-pass-2.md 2.3). */}

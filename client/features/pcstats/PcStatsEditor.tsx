@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Character, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
@@ -9,18 +9,19 @@ import { DAMAGE_TYPES, type DamageType } from "#shared/rules/damage.ts";
 import { pcActorNumbers, pcDerived, pcProficiency, srdOnPass, unknownOnPass, type PcNumber } from "#shared/rules/pcStats.ts";
 import { ABILITY_ABBR, ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { signed } from "#shared/statBlock.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
 import { Held } from "../../components/Held.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Acts, Add, Fold, Go, Leave, Main, Open, Remove, TickBox } from "../../components/kinds/index.ts";
+import { AskRow } from "../../components/kinds/Remove.tsx";
 import { Field, Input, Select, TextArea } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { Loading } from "../../components/Loading.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useHandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
@@ -95,14 +96,7 @@ export function PcStatsEditor(props: { characterId: string; start?: PcStatsStart
   const [opener] = useState(() => ({ current: openerNow()?.el ?? null }));
   if (on.current) return <BlockEditor {...props} on={on.current} opener={opener} />;
   // The fields' own two buttons, so none stands elsewhere, or under a finger on Cancel, once they come in.
-  const footer = (
-    <>
-      <Button onClick={props.onClose}>Cancel</Button>
-      <Button variant="primary" disabled>
-        Save
-      </Button>
-    </>
-  );
+  const footer = <ActionRow main={<Main disabled>Save</Main>} leave={<Leave onClick={props.onClose}>Cancel</Leave>} />;
   return (
     <Dialog title={`${whose(name)} stat block`} onClose={props.onClose} backClose footer={footer} phone="fill" width="lg">
       <Loading text="Saving…" delay={0} />
@@ -307,10 +301,14 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const setDraft = (update: (d: PcDraft) => PcDraft) => send({ t: "edit", update });
   const setStats = (update: (stats: PcStats) => PcStats) => setDraft((d) => ({ ...d, stats: update(d.stats) }));
 
+  const askedAt = useRef(0);
   const close = () => {
     // A save in flight lands whatever the editor does, and a late refusal is a toast, so closing never waits on it.
-    if (dirty && !leaving && !held) setLeaving(true);
-    else send({ t: "close" });
+    if (dirty && !leaving && !held) {
+      askedAt.current = performance.now();
+      setLeaving(true);
+    } else if (!leaving || performance.now() - askedAt.current >= PRESS_AGAIN_MS) send({ t: "close" });
+    // Else the second tap of a double tap on the cross, or beside the dialog, which only asked.
   };
 
   const save = () => {
@@ -358,14 +356,19 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
     );
   };
 
-  const discard = leaving ? (
-    <>
-      <Button onClick={() => setLeaving(false)}>Keep editing</Button>
-      <Button variant="danger" armed onClick={() => send({ t: "close" })}>
-        Discard
-      </Button>
-    </>
-  ) : null;
+  // Each step's foot comes up where the last one's stood, Save where Use it was, so the second tap of a double tap does nothing there.
+  const guard = useSwapGuard(`${flow.step} ${leaving}`);
+  const foot = (row: ReactElement) => (
+    <div {...guard} style={{ flex: "1 1 100%", minWidth: 0 }}>
+      {leaving ? (
+        <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={() => send({ t: "close" })}>
+          Discard
+        </AskRow>
+      ) : (
+        row
+      )}
+    </div>
+  );
   const status = leaving ? <DiscardQuestion /> : retryAt !== null ? "You can save again in a few seconds." : null;
   // A stale rebuild moves focus to the review's first line (docs/design/design-v1-resync.md 3.6).
   const staleFirst = useRef<HTMLParagraphElement>(null);
@@ -386,16 +389,16 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
         opener={props.opener}
         phone="fill"
         width="lg"
-        footer={
-          discard ?? (
-            <>
-              <Button onClick={() => send({ t: "back" })}>Back</Button>
-              <Button variant="primary" disabled={pasted.trim() === ""} onClick={readPaste}>
+        footer={foot(
+          <ActionRow
+            main={
+              <Main disabled={pasted.trim() === ""} onClick={readPaste}>
                 Read it
-              </Button>
-            </>
-          )
-        }
+              </Main>
+            }
+            leave={<Leave onClick={() => send({ t: "back" })}>Back</Leave>}
+          />,
+        )}
       >
         <PasteStep text={pasted} onText={setPasted} level={draft.level} name={name.current} />
       </Dialog>
@@ -413,16 +416,16 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
         opener={props.opener}
         phone="fill"
         width="lg"
-        footer={
-          discard ?? (
-            <>
-              <Button onClick={() => send({ t: "back" })}>Back</Button>
-              <Button variant="primary" busy={flow.get !== null} onClick={getIt}>
-                {flow.get !== null ? "Getting it…" : "Get it"}
-              </Button>
-            </>
-          )
-        }
+        footer={foot(
+          <ActionRow
+            main={
+              <Main busy={flow.get !== null} busyWords="Getting it" onClick={getIt}>
+                Get it
+              </Main>
+            }
+            leave={<Leave onClick={() => send({ t: "back" })}>Back</Leave>}
+          />,
+        )}
       >
         <DdbStep
           link={ddbLink}
@@ -470,16 +473,16 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
         opener={props.opener}
         phone="fill"
         width="lg"
-        footer={
-          discard ?? (
-            <>
-              <Button onClick={() => send({ t: "back" })}>Back</Button>
-              <Button variant="primary" disabled={recordBig} onClick={use}>
+        footer={foot(
+          <ActionRow
+            main={
+              <Main disabled={recordBig} onClick={use}>
                 Use it
-              </Button>
-            </>
-          )
-        }
+              </Main>
+            }
+            leave={<Leave onClick={() => send({ t: "back" })}>Back</Leave>}
+          />,
+        )}
       >
         {review.only === "resources" && resourcesStale ? (
           <Notice tone="danger" role="alert">
@@ -511,17 +514,26 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
     );
   }
 
-  const footer = discard ?? (
-    <>
-      <Button onClick={close}>Cancel</Button>
-      <Button variant="primary" busy={held} disabled={gone || retryAt !== null || problems.length > 0} onClick={save}>
-        {held ? "Saving…" : "Save"}
-      </Button>
-    </>
-  );
-
   return (
-    <Dialog title={`${whose(name.current)} stat block`} onClose={close} backClose footer={footer} status={status} opener={props.opener} phone="fill" width="lg">
+    <Dialog
+      title={`${whose(name.current)} stat block`}
+      onClose={close}
+      backClose
+      status={status}
+      opener={props.opener}
+      phone="fill"
+      width="lg"
+      footer={foot(
+        <ActionRow
+          main={
+            <Main busy={held} busyWords="Saving" disabled={gone || retryAt !== null || problems.length > 0} onClick={save}>
+              Save
+            </Main>
+          }
+          leave={<Leave onClick={close}>Cancel</Leave>}
+        />,
+      )}
+    >
       {/* While a save waits, the draft it sent is the draft: the fields hold still until its answer. */}
       <Held held={held} style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>
         {gone ? (
@@ -570,16 +582,14 @@ function FillFrom(props: { onPaste(): void; onDdb(): void }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
       <span style={{ fontWeight: theme.weight.strong }}>Fill from</span>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button size="sm" onClick={props.onPaste}>
-          Paste text
-        </Button>
+      <Acts>
+        <Act onClick={props.onPaste}>Paste text…</Act>
         {ddbShown ? (
-          <Button size="sm" {...partMark("ddb")} onClick={props.onDdb}>
-            D&amp;D Beyond
-          </Button>
+          <Act {...partMark("ddb")} onClick={props.onDdb}>
+            D&D Beyond…
+          </Act>
         ) : null}
-      </div>
+      </Acts>
     </div>
   );
 }
@@ -632,24 +642,29 @@ export function DdbStep(props: {
         </Notice>
       ) : null}
       {id ? (
-        <a href={ddbCharacterUrl(id)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" style={{ display: "inline-flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch, color: theme.color.accent, fontWeight: theme.weight.strong }}>
-          Open its data in D&amp;D Beyond
-          <Icon name="external" size="sm" />
-        </a>
+        <Acts>
+          <Go href={ddbCharacterUrl(id)} out>
+            Open its data in D&D Beyond
+          </Go>
+        </Acts>
       ) : null}
-      <Button size="sm" expanded={pasting} onClick={() => setPasting((p) => !p)} style={{ justifySelf: "start" }}>
-        Paste its JSON instead
-      </Button>
+      <Acts>
+        <Open open={pasting} onClick={() => setPasting((p) => !p)}>
+          Paste its JSON instead
+        </Open>
+      </Acts>
       {pasting ? (
         <>
           <label htmlFor={jsonId} style={{ color: theme.color.textMuted, lineHeight: theme.leading.body }}>
             Open its data in D&amp;D Beyond, copy the whole page, and paste it here. It is read on this device, up to 5 MiB.
           </label>
           <TextArea id={jsonId} value={props.json} onChange={(e) => props.onJson(e.target.value)} rows={8} spellCheck={false} style={{ width: "100%", fontFamily: theme.font.mono }} />
-          {/* Secondary: the footer's Get it stays the step's one primary (docs/design/design-v1-look-pass-2.md 2.2). */}
-          <Button size="sm" busy={props.readingJson} disabled={props.json.trim() === ""} onClick={props.onReadJson} style={{ justifySelf: "start" }}>
-            {props.readingJson ? "Reading…" : "Read it"}
-          </Button>
+          {/* Not solid: the footer's Get it stays the step's one main (docs/design/design-v1-look-pass-2.md 2.2). */}
+          <Acts>
+            <Act busy={props.readingJson} busyWords="Reading" disabled={props.json.trim() === ""} onClick={props.onReadJson}>
+              Read it
+            </Act>
+          </Acts>
           {props.readingJson ? <Loading text="Reading the character…" /> : null}
         </>
       ) : null}
@@ -712,7 +727,7 @@ function ReviewStep(props: { review: Review; onToggle(key: AlsoKey): void }) {
         <section style={REVIEW_SECTION}>
           <SectionLabel>Other fields</SectionLabel>
           {review.lines.map((line) => (
-            <Checkbox key={line.key} label={line.text} checked={line.on} onChange={() => props.onToggle(line.key)} />
+            <TickBox key={line.key} label={line.text} checked={line.on} onChange={() => props.onToggle(line.key)} />
           ))}
         </section>
       ) : null}
@@ -833,7 +848,7 @@ function Abilities(props: StatsProps) {
             controls={
               <>
                 <IntInput label={`${ABILITY_NAMES[a]} score`} value={stats.abilities[a]} min={1} max={30} onChange={(n) => setStats((s) => ({ ...s, abilities: { ...s.abilities, [a]: n ?? 10 } }))} width={64} />
-                <Checkbox
+                <TickBox
                   // Six of these sit in a column, so each says which save it is to a screen reader.
                   label={
                     <>
@@ -877,7 +892,7 @@ function Skills(props: StatsProps) {
     });
   return (
     <Section label="Skills" divider={false} style={STACKED}>
-      <Checkbox label="Jack of All Trades" help="Half the Proficiency Bonus, rounded down, on every skill with neither" checked={stats.jack === true} onChange={(on) => setStats((s) => withFlag(s, "jack", on))} />
+      <TickBox label="Jack of All Trades" help="Half the Proficiency Bonus, rounded down, on every skill with neither" checked={stats.jack === true} onChange={(on) => setStats((s) => withFlag(s, "jack", on))} />
       {SKILL_KEYS.map((skill) => (
         <NumberRow
           key={skill}
@@ -922,7 +937,7 @@ function OtherNumbers(props: StatsProps) {
         hint={held.initBonus === d.initiative.total ? partsText(d.initiative) : `${partsText(d.initiative)}. The token's Initiative stops at ${signed(held.initBonus)}.`}
         controls={
           <>
-            <Checkbox label="Alert: add Proficiency Bonus" checked={stats.alert === true} onChange={(on) => setStats((s) => withFlag(s, "alert", on))} />
+            <TickBox label="Alert: add Proficiency Bonus" checked={stats.alert === true} onChange={(on) => setStats((s) => withFlag(s, "alert", on))} />
             <TotalInput label="Initiative" number={d.initiative} onTotal={total({ kind: "init" })} />
           </>
         }
@@ -1028,13 +1043,8 @@ function Defenses(props: Pick<StatsProps, "stats" | "setStats">) {
   const [open, setOpen] = useState(false);
   const count = Object.keys(stats.defenses).length + (stats.evasion ? 1 : 0);
   return (
-    <section style={{ display: "grid", gap: theme.space(2) }}>
-      <Button size="sm" expanded={open} onClick={() => setOpen((o) => !o)} style={{ justifyContent: "space-between", width: "100%" }}>
-        {count > 0 ? `Defenses (${count})` : "Defenses"}
-      </Button>
-      {open ? (
-        <>
-          <Checkbox label="Evasion" help="A Dexterity save for half the damage takes none on a pass and half on a fail" checked={stats.evasion === true} onChange={(on) => setStats((s) => withFlag(s, "evasion", on))} />
+    <Fold title="Defenses" open={open} onToggle={() => setOpen((o) => !o)} value={count > 0 ? `${count} set` : "None"}>
+          <TickBox label="Evasion" help="A Dexterity save for half the damage takes none on a pass and half on a fail" checked={stats.evasion === true} onChange={(on) => setStats((s) => withFlag(s, "evasion", on))} />
           {DAMAGE_TYPES.map((type) => (
             <NumberRow
               key={type}
@@ -1063,9 +1073,7 @@ function Defenses(props: Pick<StatsProps, "stats" | "setStats">) {
               }
             />
           ))}
-        </>
-      ) : null}
-    </section>
+    </Fold>
   );
 }
 
@@ -1117,9 +1125,9 @@ function Rolls(props: StatsProps & { newId(): string; startOpen: string | null }
               />
             ))}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
-            <Button size="sm" disabled={full} onClick={() => add(group.kind)}>
+            <Add disabled={full} onClick={() => add(group.kind)}>
               {group.add}
-            </Button>
+            </Add>
             <span style={{ color: theme.color.textMuted, fontSize: theme.font.small }}>{full ? "At most 40 rolls." : `${stats.rolls.length} of ${MAX_PC_ROLLS} rolls`}</span>
           </div>
         </Section>
@@ -1159,7 +1167,7 @@ function FieldsRow(props: { children: ReactNode }) {
   return <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: theme.space(3) }}>{props.children}</div>;
 }
 
-/** One roll: a disclosure with its name and what it reads, opening to its fields. */
+/** One roll: a line with its name and what it reads, opening to its fields. */
 function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStats; level: number | undefined; open: boolean; onToggle(): void; onChange(next: PcRoll): void; onRemove(): void }) {
   const { roll, stats, level, onChange } = props;
   const title = roll.name.trim() || (roll.kind === "weapon" ? "New weapon" : roll.kind === "spell" ? "New spell" : "New roll");
@@ -1173,18 +1181,8 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
   const spell = roll.kind === "spell";
   const setPart = (i: number, part: PcDice) => onChange({ ...roll, dice: roll.dice.map((p, k) => (k === i ? tidyPart(part) : p)) });
   return (
-    <div ref={props.ref} style={{ display: "grid", gap: theme.space(2), padding: theme.space(2), borderRadius: theme.radius.md, background: theme.color.surfaceRaised, minWidth: 0 }}>
-      <Button size="sm" variant="quiet" expanded={props.open} onClick={props.onToggle} style={{ justifyContent: "flex-start", textAlign: "left", width: "100%", whiteSpace: "normal", minWidth: 0 }}>
-        <span style={{ display: "grid", minWidth: 0 }}>
-          <strong style={{ overflowWrap: "anywhere" }}>
-            {title}
-            {roll.ddb ? <span style={{ fontWeight: theme.weight.regular, color: theme.color.textMuted }}> (from D&D Beyond)</span> : null}
-          </strong>
-          {reading ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular, overflowWrap: "anywhere" }}>{reading}</span> : null}
-        </span>
-      </Button>
-      {props.open ? (
-        <div style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
+    <div ref={props.ref} style={{ minWidth: 0 }}>
+      <Fold title={title} level={4} open={props.open} onToggle={props.onToggle} value={[reading, roll.ddb ? "from D&D Beyond" : ""].filter(Boolean).join(", ") || undefined}>
           <Labeled label="Name">
             {(id) => <Input id={id} type="text" value={roll.name} maxLength={60} autoFocus={roll.name === ""} onChange={(e) => set({ name: e.target.value })} style={{ width: "100%" }} />}
           </Labeled>
@@ -1244,14 +1242,14 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
               </Labeled>
             ) : null}
           </FieldsRow>
-          <Checkbox label="Attack roll" checked={roll.attack !== undefined} onChange={(on) => onChange(on ? { ...roll, attack: { prof: true, bonus: 0 } } : without("attack"))} />
+          <TickBox label="Attack roll" checked={roll.attack !== undefined} onChange={(on) => onChange(on ? { ...roll, attack: { prof: true, bonus: 0 } } : without("attack"))} />
           {roll.attack ? (
             <FieldsRow>
-              {spell ? null : <Checkbox label="Proficient" checked={roll.attack.prof} onChange={(prof) => set({ attack: { ...roll.attack!, prof } })} />}
+              {spell ? null : <TickBox label="Proficient" checked={roll.attack.prof} onChange={(prof) => set({ attack: { ...roll.attack!, prof } })} />}
               <Labeled label="Other bonus">{(id) => <IntInput id={id} value={roll.attack!.bonus} min={-20} max={20} nullable sign onChange={(n) => set({ attack: { ...roll.attack!, bonus: n ?? 0 } })} />}</Labeled>
             </FieldsRow>
           ) : null}
-          <Checkbox label="Save" help="A saving throw it forces" checked={roll.save !== undefined} onChange={(on) => onChange(on ? { ...roll, save: { ability: "dex" } } : without("save"))} />
+          <TickBox label="Save" help="A saving throw it forces" checked={roll.save !== undefined} onChange={(on) => onChange(on ? { ...roll, save: { ability: "dex" } } : without("save"))} />
           {roll.save ? (
             <FieldsRow>
               <Labeled label="Save ability">
@@ -1310,15 +1308,14 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
             <PartFields key={i} roll={roll} part={part} index={i} onChange={(next) => setPart(i, next)} onRemove={() => onChange({ ...roll, dice: roll.dice.filter((_, k) => k !== i) })} />
           ))}
           <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), justifyContent: "space-between" }}>
-            <Button size="sm" disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
+            <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
               Add dice
-            </Button>
-            <Button size="sm" variant="danger" aria-label={`Remove ${title}`} onClick={props.onRemove}>
+            </Add>
+            <Remove aria-label={`Remove ${title}`} onRemove={props.onRemove}>
               Remove
-            </Button>
+            </Remove>
           </div>
-        </div>
-      ) : null}
+      </Fold>
     </div>
   );
 }
@@ -1374,13 +1371,13 @@ function PartFields(props: { roll: PcRoll; part: PcDice; index: number; onChange
           )}
         </Labeled>
       </FieldsRow>
-      <Checkbox label="Add the modifier" checked={part.mod === true} onChange={(on) => flag("mod", on)} />
-      {damage ? <Checkbox label="Only sometimes" help="A rider, such as Sneak Attack, rolled only when it applies" checked={part.optional === true} onChange={(on) => flag("optional", on)} /> : null}
+      <TickBox label="Add the modifier" checked={part.mod === true} onChange={(on) => flag("mod", on)} />
+      {damage ? <TickBox label="Only sometimes" help="A rider, such as Sneak Attack, rolled only when it applies" checked={part.optional === true} onChange={(on) => flag("optional", on)} /> : null}
       {damage && part.optional ? (
         <Labeled label="Its name">{(id) => <Input id={id} type="text" value={part.name ?? ""} maxLength={30} placeholder="Sneak Attack" onChange={(e) => onChange({ ...part, name: e.target.value })} style={{ width: "100%" }} />}</Labeled>
       ) : null}
       {/* A leveled spell saved with the mark before editedRoll dropped it shows the box too, so the mark can be seen and taken off. */}
-      {cantrip || part.grows === true ? <Checkbox label="Grows with level" help="Twice the dice from level 5, three times from 11 and four times from 17" checked={part.grows === true} onChange={(on) => flag("grows", on)} /> : null}
+      {cantrip || part.grows === true ? <TickBox label="Grows with level" help="Twice the dice from level 5, three times from 11 and four times from 17" checked={part.grows === true} onChange={(on) => flag("grows", on)} /> : null}
       {leveled && part.type !== undefined ? (
         <Labeled label="At higher levels">
           {(id) => (
@@ -1403,9 +1400,7 @@ function PartFields(props: { roll: PcRoll; part: PcDice; index: number; onChange
         </Labeled>
       ) : null}
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Button size="sm" variant="quiet" onClick={props.onRemove}>
-          Remove these dice
-        </Button>
+        <Remove onRemove={props.onRemove}>Remove these dice</Remove>
       </div>
     </fieldset>
   );

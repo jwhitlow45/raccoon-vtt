@@ -15,9 +15,8 @@ import { useUsesPresence } from "../features/combat/CombatUses.tsx";
 import { useModule } from "../features/modules/Gate.tsx";
 import { UsesSection } from "../features/combat/UsesSection.tsx";
 import { ReactionSection, reactionFor } from "../features/encounter/ReactionSection.tsx";
-import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
-import { Act, Line, TurnOn } from "../components/kinds/index.ts";
+import { Act, Line, Step, TickBox, TurnOn } from "../components/kinds/index.ts";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { tokenSizeLabel } from "../features/grid/words.ts";
 import { DotLabel } from "../components/Row.tsx";
@@ -56,7 +55,7 @@ import { QuickBand, useBandWaits } from "../features/tokens/QuickBand.tsx";
 import { QuickNumbers } from "../features/tokens/QuickNumbers.tsx";
 import { TokenNotes } from "../features/tokens/TokenNotes.tsx";
 import { TokenSight } from "../features/vision/TokenSight.tsx";
-import { FieldRow, Note, NumberField, Section, Select, Stepper, TextField } from "../features/tokens/ui.tsx";
+import { FieldRow, Note, NumberField, Section, Select, TextField } from "../features/tokens/ui.tsx";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { DISPOSITION_RING, elevationBadge, initials, initialsOf } from "../lib/tokenView.ts";
@@ -362,11 +361,10 @@ function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | 
   const fp = footprint(token);
   // What carries it and what it carries, from the links in this copy (docs/design/design-v1-attach.md 4.5).
   const linkTags = usePanelLinkTags(token);
-  // The tracker's words and icons for the same states (docs/design/design-v1-icons-2.md 5): "Hidden" with the eye struck through fits a 320 px phone at 130% where "Hidden from players" with it would cut.
+  // The card's words for the same state. They are the whole sentence, so no eye stands beside them.
   const tags: (string | HeaderTag)[] = [];
-  if (token.visibility === "dm") tags.push({ text: "Hidden", icon: "hidden", title: "Hidden from players", spoken: "from players" });
+  if (token.visibility === "dm") tags.push("Hidden from players");
   if (token.locked) tags.push({ text: "Locked", icon: "locked" });
-  // Words alone: the Hidden tag beside it already draws the struck-out eye (docs/design/design-v1-icons-2.md 3.2).
   if (token.nameHidden) tags.push("Name hidden");
   tags.push(...linkTags);
   const kind = tokenKind({ token, companionOf: keeper?.name, character: props.character, cr: props.actor?.cr });
@@ -436,13 +434,13 @@ function PositionSection(props: { token: Token; access: TokenAccess; update(patc
     <Section>
       {canElevate ? (
         <FieldRow label="Elevation" hint="Feet. Negative is below ground." fixed>
-          <Stepper label="Elevation" value={token.elevation ?? 0} step={5} min={-100_000} max={100_000} onChange={(elevation) => update({ elevation })} />
+          <Step label="Elevation" value={token.elevation ?? 0} by={5} min={-100_000} max={100_000} onChange={(elevation) => update({ elevation })} />
         </FieldRow>
       ) : null}
       <GroundNotice token={token} />
       {canRotate ? (
         <FieldRow label="Facing" hint="Degrees clockwise" fixed>
-          <Stepper label="Facing" value={rotation} step={45} min={-360} max={360} onChange={(r) => update({ rotation: ((r % 360) + 360) % 360 })} />
+          <Step label="Facing" value={rotation} by={45} min={-360} max={360} onChange={(r) => update({ rotation: ((r % 360) + 360) % 360 })} />
         </FieldRow>
       ) : null}
     </Section>
@@ -753,7 +751,7 @@ function Owners(props: { token: Token; update(patch: TokenPatch): void; group: {
         {list.map((m) => (
           <div key={m.id} style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
             <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-              <Checkbox
+              <TickBox
                 checked={owners.includes(m.id)}
                 onChange={(on) => update({ ownerIds: on ? [...owners, m.id] : owners.filter((id) => id !== m.id) })}
                 label={

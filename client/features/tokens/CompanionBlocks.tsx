@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Actor, Character, CompanionBlock, Token } from "#shared/model.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { Held } from "../../components/Held.tsx";
+import { Act, ActionRow, Acts, Add, ChooseOne, Fold, Leave, Main } from "../../components/kinds/index.ts";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
-import { Row, RowChevron, RowList } from "../../components/Row.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -18,6 +17,7 @@ import { CompanionPickerBody } from "../monsters/MonsterPicker.tsx";
 import { StatBlockView } from "../monsters/StatBlockView.tsx";
 import { blockLines, viewOf } from "../monsters/draft.ts";
 import type { TokenAccess } from "./access.ts";
+import { AwayRow } from "./AwayRow.tsx";
 import {
   attachActorPatch,
   blockDetail,
@@ -32,7 +32,7 @@ import {
   type PickerRow,
 } from "./companionBlocks.ts";
 import { growthsSlot } from "./resizeMemory.ts";
-import { ConfirmButton, NumberField } from "./ui.tsx";
+import { NumberField } from "./ui.tsx";
 
 /**
  * A companion's stat blocks in the interface
@@ -119,6 +119,9 @@ export function AttachBlockDialog(props: {
   const newBlock = useNewBlock(character, choose);
   const numbers = picked ? blockNumbers(picked.view, token, props.actor, hp) : null;
   const linking = phase.phase === "linking" || phase.phase === "resizing";
+  const stopped = phase.phase === "sizeStopped";
+  // A pick puts Attach where the last rows stood, Back puts rows where it stood, and Done comes up where Attach was.
+  const guard = useSwapGuard(picked ? `${picked.key} ${stopped}` : "blocks");
   const missingHp = use && hp.kind === "typed" && numbers?.max === null;
   // The Size line before Attach: the token window's own rule on the view as it stands.
   const plan = picked && view ? sizePlan({ view, token, size: picked.view.size, use, role, owner: props.access.owner, growths: growths.getState()[token.id] ?? [] }) : null;
@@ -160,52 +163,62 @@ export function AttachBlockDialog(props: {
       <Dialog
         title={picked ? `Attach ${picked.view.name}` : "Attach a stat block"}
         onClose={props.onClose}
-        back={picked && phase.phase !== "sizeStopped" && !linking ? { label: "Back to the stat blocks", onBack: back } : null}
+        back={picked && !stopped && !linking ? { label: "Back to the stat blocks", onBack: back } : null}
         phone="fill"
         width="md"
         status={picked ? status : null}
         footer={
-          !picked ? undefined : phase.phase === "sizeStopped" ? (
-            <Button variant="primary" onClick={props.onClose}>
-              Done
-            </Button>
-          ) : (
-            <>
-              <Button disabled={linking} onClick={back}>
-                Back
-              </Button>
-              <Button variant="primary" busy={linking} disabled={missingHp} onClick={attach}>
-                {linking ? "Attaching…" : "Attach"}
-              </Button>
-            </>
-          )
+          picked ? (
+            <div {...guard} style={{ flex: "1 1 100%", minWidth: 0 }}>
+              <ActionRow
+                main={
+                  stopped ? (
+                    <Main onClick={props.onClose}>Done</Main>
+                  ) : (
+                    <Main busy={linking} busyWords="Attaching" disabled={missingHp} onClick={attach}>
+                      Attach
+                    </Main>
+                  )
+                }
+                leave={
+                  stopped ? undefined : (
+                    <Leave disabled={linking} onClick={back}>
+                      Back
+                    </Leave>
+                  )
+                }
+              />
+            </div>
+          ) : undefined
         }
       >
-        {picked && numbers ? (
-          <NumbersStep
-            token={token}
-            actor={props.actor}
-            block={picked.view.name}
-            numbers={numbers}
-            sizeLine={sizeLine}
-            frozen={linking || phase.phase === "sizeStopped"}
-            use={use}
-            onUse={setUse}
-            hp={hp}
-            onHp={setHp}
-          />
-        ) : (
-          <CompanionPickerBody
-            character={character}
-            name={token.name}
-            help={`${whose(character.name)} players and the DM read it. Next you choose whether it sets ${token.name}'s numbers.`}
-            query={query}
-            onQuery={setQuery}
-            onPick={choose}
-            onPaste={() => newBlock(true)}
-            onNew={() => newBlock(false)}
-          />
-        )}
+        <div {...guard}>
+          {picked && numbers ? (
+            <NumbersStep
+              token={token}
+              actor={props.actor}
+              block={picked.view.name}
+              numbers={numbers}
+              sizeLine={sizeLine}
+              frozen={linking || stopped}
+              use={use}
+              onUse={setUse}
+              hp={hp}
+              onHp={setHp}
+            />
+          ) : (
+            <CompanionPickerBody
+              character={character}
+              name={token.name}
+              help={`${whose(character.name)} players and the DM read it. Next you choose whether it sets ${token.name}'s numbers.`}
+              query={query}
+              onQuery={setQuery}
+              onPick={choose}
+              onPaste={() => newBlock(true)}
+              onNew={() => newBlock(false)}
+            />
+          )}
+        </div>
       </Dialog>
     </>
   );
@@ -244,11 +257,11 @@ export function NumbersStep(props: {
   ];
   return (
     <Held held={props.frozen} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), fontSize: theme.font.body14 }}>
-      <Segmented<"use" | "keep">
+      <ChooseOne<"use" | "keep">
         label="Numbers"
         value={props.use ? "use" : "keep"}
-        wrap
-        options={[
+        fill
+        choices={[
           { value: "use", label: `Use ${whose(props.block)} numbers` },
           { value: "keep", label: `Keep ${whose(token.name)} numbers` },
         ]}
@@ -270,10 +283,11 @@ export function NumbersStep(props: {
             {props.sizeLine}
           </p>
           <SectionLabel>Max HP</SectionLabel>
-          <Segmented<HpChoice["kind"]>
+          <ChooseOne<HpChoice["kind"]>
             label="Max HP"
             value={props.hp.kind}
-            options={hpOptions}
+            choices={hpOptions}
+            fill
             onChange={(kind) => props.onHp(kind === "typed" ? { kind, value: props.hp.kind === "typed" ? props.hp.value : null } : { kind })}
           />
           {props.hp.kind === "typed" ? (
@@ -318,8 +332,8 @@ export function ChooseBlockDialog(props: { character: Pick<Character, "id" | "na
  * and the character's players, opened from the character's page and named
  * in the panel's header with "Back to Bree" (docs/design/design-v1-look-pass.md
  * 3.1): "Paste a stat block" and "New stat block", then each block as a
- * disclosure row that opens its view with Edit and Delete. A delete takes
- * two taps, and the companions that used it keep their numbers and show
+ * line that opens its view, with Edit first and Delete last. A delete asks
+ * first, and the companions that used it keep their numbers and show
  * that it was deleted. A list, not a form, so Back is all it needs, and
  * Back hands focus to the page's "Stat blocks".
  */
@@ -335,22 +349,18 @@ export function CharacterBlocksPage(props: { character: Pick<Character, "id" | "
   return (
     // The empty line and the rows name the character, whose name may be long and unbroken: it wraps rather than run out of the page.
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button size="sm" onClick={() => newBlock(true)}>
-          Paste a stat block
-        </Button>
-        <Button size="sm" onClick={() => newBlock(false)}>
-          New stat block
-        </Button>
-      </div>
+      <Acts>
+        <Act onClick={() => newBlock(true)}>Paste a stat block…</Act>
+        <Add onClick={() => newBlock(false)}>New stat block</Add>
+      </Acts>
       {blocks.length === 0 ? (
         <Empty>{`${whose(character.name)} companions' stat blocks go here. Paste one from a book, start one, or pick an SRD creature when you add a companion.`}</Empty>
       ) : (
-        <RowList label={`${whose(character.name)} stat blocks`}>
+        <div role="group" aria-label={`${whose(character.name)} stat blocks`}>
           {blocks.map((block) => (
             <BlockRow key={block.id} block={block} open={openId === block.id} onToggle={() => setOpenId(openId === block.id ? null : block.id)} onEdit={() => edit(block)} />
           ))}
-        </RowList>
+        </div>
       )}
     </div>
   );
@@ -360,28 +370,22 @@ function BlockRow(props: { block: CompanionBlock; open: boolean; onToggle(): voi
   const { block } = props;
   const remove = useSend();
   return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
-      <Row
-        expanded={props.open}
-        onClick={props.onToggle}
-        title={block.name}
-        detail={blockDetail(block)}
-        trailing={<RowChevron open={props.open} />}
-      />
-      {props.open ? (
-        <div style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px ${theme.space(2)}px` }}>
-          <StatBlockView view={viewOf(block)} source={block.fromSrd ? "srd" : "room"} credit={block.fromSrd !== undefined} />
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            <Button size="sm" icon="edit" onClick={props.onEdit}>
-              Edit
-            </Button>
-            <ConfirmButton icon="delete" confirm="Tap again to delete" busy={remove.waiting} onConfirm={() => remove.send({ t: "companionBlock.delete", blockId: block.id })}>
-              Delete
-            </ConfirmButton>
-          </div>
-          <Help>Companions using it keep their numbers and show that it was deleted.</Help>
-        </div>
-      ) : null}
-    </div>
+    <Fold title={block.name} level={2} open={props.open} onToggle={props.onToggle} value={blockDetail(block)}>
+      <Acts>
+        <Act icon="edit" onClick={props.onEdit}>
+          Edit…
+        </Act>
+      </Acts>
+      <StatBlockView view={viewOf(block)} source={block.fromSrd ? "srd" : "room"} credit={block.fromSrd !== undefined} />
+      <AwayRow
+        lost="Companions using it keep their numbers and show that it was deleted."
+        question={`Delete ${block.name}?`}
+        busy={remove.waiting}
+        busyWords="Deleting"
+        onRemove={() => remove.send({ t: "companionBlock.delete", blockId: block.id })}
+      >
+        Delete
+      </AwayRow>
+    </Fold>
   );
 }

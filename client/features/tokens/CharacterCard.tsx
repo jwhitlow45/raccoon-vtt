@@ -2,9 +2,8 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { SIZE_CELLS, type Character, type CreatureSize, type Member, type RoomState } from "#shared/model.ts";
 import { playsAlone } from "#shared/permissions.ts";
 import type { ActorPatch, CharacterPatch } from "#shared/protocol.ts";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { FieldRow, Select } from "../../components/Field.tsx";
-import { Act, TurnOn } from "../../components/kinds/index.ts";
+import { Act, TickBox, TurnOn } from "../../components/kinds/index.ts";
 import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { DotLabel } from "../../components/Row.tsx";
@@ -332,7 +331,7 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
       ) : null}
       <div {...guard} role="group" aria-label="Played by" aria-describedby={warnings.length > 0 ? warningsId : undefined}>
         {listed.map((m) => (
-          <Checkbox
+          <TickBox
             key={m.id}
             checked={owners.includes(m.id)}
             onChange={(on) => setOwner(m, on)}

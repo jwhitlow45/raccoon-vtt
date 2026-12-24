@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Token } from "#shared/model.ts";
+import { ChooseOne } from "../../components/kinds/index.ts";
 import { Spinner, useDelayed } from "../../components/Loading.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { Help } from "../../components/Panel.tsx";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useAttachViewer } from "./BarParts.tsx";
@@ -40,16 +42,17 @@ export function SteerControl(props: { token: Token }) {
   const [asked, setAsked] = useState<Steer | null>(null);
   const waiting = asked !== null;
   const spin = useDelayed(waiting);
+  const words = useId();
   if (!choice) return null;
   const value: Steer = asked ?? (choice.controlled ? "controlled" : "independent");
   return (
     <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-      <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-        <Segmented<Steer>
+      <div style={{ flex: "1 1 auto", minWidth: 0, display: "grid", gap: GAPS.label }}>
+        <ChooseOne<Steer>
           label={`How ${choice.holderName} moves`}
           value={value}
           disabled={waiting}
-          options={STEER_OPTIONS}
+          choices={STEER_OPTIONS}
           onChange={(next) => {
             if (waiting || next === value || !view) return;
             const op = steerOp(token, choice.holderId, next === "controlled");
@@ -60,9 +63,10 @@ export function SteerControl(props: { token: Token }) {
             setAsked(next);
             if (actions.dispatch(op, { onAnswer: () => setAsked(null) }) === null) setAsked(null);
           }}
-          even
-          description={steerWords(value === "controlled", choice.holderName, choice.riderName)}
+          fill
+          describedBy={words}
         />
+        <Help id={words}>{steerWords(value === "controlled", choice.holderName, choice.riderName)}</Help>
       </div>
       {spin ? <Spinner label="Saving" /> : null}
     </div>

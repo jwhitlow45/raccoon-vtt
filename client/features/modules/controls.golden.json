@@ -859,12 +859,12 @@
   "Characters / Re-sync from D&D Beyond, getting it / dm": {
     "button \"Close Re-sync Bree\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Get it\"": "core"
+    "button \"Get it Get it\"": "core"
   },
   "Characters / Re-sync from D&D Beyond, getting it / player": {
     "button \"Close Re-sync Bree\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Get it\"": "core"
+    "button \"Get it Get it\"": "core"
   },
   "Token panel / Bree's token / dm": {
     "button \"Bree, rename\"": "core",
@@ -1196,11 +1196,11 @@
     "button \"Dismiss…\"": "core"
   },
   "Token panel / Bree's companion stat blocks / dm": {
-    "button \"Paste a stat block\"": "core",
+    "button \"Paste a stat block…\"": "core",
     "button \"New stat block\"": "core"
   },
   "Token panel / Bree's companion stat blocks / player": {
-    "button \"Paste a stat block\"": "core",
+    "button \"Paste a stat block…\"": "core",
     "button \"New stat block\"": "core"
   },
   "Token panel / the owl's Attach a stat block / dm": {
@@ -1503,8 +1503,8 @@
   },
   "Dialogs and sheets / the stat block editor at Fill from / dm": {
     "button \"Close Bree's stat block\"": "core",
-    "button \"Paste text\"": "core",
-    "button \"D&D Beyond\"": "ddb",
+    "button \"Paste text…\"": "core",
+    "button \"D&D Beyond…\"": "ddb",
     "input[text] \"Level\"": "core",
     "input[text] \"Strength score\"": "core",
     "input[checkbox] \"Proficient in Strength saves\"": "core",
@@ -1573,12 +1573,12 @@
     "button \"Add a spell\"": "core",
     "button \"Add a roll\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Save\"": "core"
+    "button \"Save Save\"": "core"
   },
   "Dialogs and sheets / the stat block editor at Fill from / player": {
     "button \"Close Bree's stat block\"": "core",
-    "button \"Paste text\"": "core",
-    "button \"D&D Beyond\"": "ddb",
+    "button \"Paste text…\"": "core",
+    "button \"D&D Beyond…\"": "ddb",
     "input[text] \"Level\"": "core",
     "input[text] \"Strength score\"": "core",
     "input[checkbox] \"Proficient in Strength saves\"": "core",
@@ -1647,7 +1647,7 @@
     "button \"Add a spell\"": "core",
     "button \"Add a roll\"": "core",
     "button \"Cancel\"": "core",
-    "button \"Save\"": "core"
+    "button \"Save Save\"": "core"
   },
   "Dialogs and sheets / the paste dialog with an image / dm": {
     "button \"Close Use the pasted image\"": "core",

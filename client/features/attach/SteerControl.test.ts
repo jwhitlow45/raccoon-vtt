@@ -43,7 +43,7 @@ describe("Ride's question in the rider's panel", () => {
       const id = /role="radiogroup"[^>]* aria-describedby="([^"]+)"/.exec(markup)?.[1];
       assert.ok(id, "the radiogroup names its description");
       assert.match(markup, new RegExp(`<p id="${id}"[^>]*>${words}</p>`));
-      assert.match(markup, /rvtt-even-choices/, "the options share the row");
+      assert.match(markup, /role="radiogroup"[^>]*display:flex/, "the options share the row");
     }
   });
 });

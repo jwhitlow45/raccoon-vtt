@@ -2,12 +2,11 @@ import { useId, useState, type ReactNode, type Ref } from "react";
 import type { Character, PcStats } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { bulkIds, bulkPressed, bulkToggle, SYNC_GROUPS, type AlsoItem, type SyncGroup, type SyncItem, type SyncPlan, type SyncResult, type SyncSection } from "#shared/rules/pcSync.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { Fold, TickBox } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { SectionLabel } from "../../components/Panel.tsx";
-import { Row, RowChevron, RowList } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { alsoLine, changeLine, checkLines, differentIntro, goneDroppedLine, groupSummary, keptRow, lossesText, NOTHING_NEW, ownRollsLine, replacesLine, spentLine, syncReadLine, type ReadingBlocks } from "./resync.ts";
 
@@ -96,7 +95,7 @@ export function SyncReview(props: {
   // After a refusal only the class resources show, so the bulk buttons cover only them (DDBBUILD-ASTRA-03).
   const shown = only ? ("Class resources" as const) : undefined;
   const overwrite = [...bulkIds(plan, "kept", shown), ...bulkIds(plan, "different", shown)];
-  const overwriteAll = overwrite.length > 0 ? <BulkButton ids={overwrite} ticks={ticks} onBulk={props.onBulk} disabled={props.disabled} words="Overwrite all" /> : null;
+  const overwriteAll = overwrite.length > 0 ? <BulkTick ids={overwrite} ticks={ticks} onBulk={props.onBulk} disabled={props.disabled} words="Overwrite all" /> : null;
   const section = (key: ReviewSection, label: string, body: ReactNode, action?: ReactNode) => (
     <section style={SECTION} onFocusCapture={() => props.onFocusSection?.(key)}>
       <SectionLabel id={props.labelId(key)} tabIndex={-1} action={action}>
@@ -150,7 +149,7 @@ export function SyncReview(props: {
               ))}
               {spent.map((line) => {
                 const words = spentLine(line);
-                return <Checkbox key={line.id} label={words.text} help={words.help} checked={ticks.has(line.id)} disabled={props.disabled} onChange={() => props.onTick(line.id)} />;
+                return <TickBox key={line.id} label={words.text} help={words.help} checked={ticks.has(line.id)} disabled={props.disabled} onChange={() => props.onTick(line.id)} />;
               })}
               {nameLine ? <AlsoRow item={nameLine} character={props.character} source={plan.input.fill.source} ticked={ticks.has(nameLine.id)} onTick={props.onTick} disabled={props.disabled} /> : null}
             </>,
@@ -204,7 +203,7 @@ export function SyncReview(props: {
             ) : (
               replaces.map((item) => <ReplacesRow key={item.id} item={item} blocks={blocks} ticked={ticks.has(item.id)} onTick={props.onTick} disabled={props.disabled} />)
             ),
-            <BulkButton ids={bulkIds(plan, "replaces", shown)} ticks={ticks} onBulk={props.onBulk} disabled={props.disabled} words="Keep all of yours" />,
+            <BulkTick ids={bulkIds(plan, "replaces", shown)} ticks={ticks} onBulk={props.onBulk} disabled={props.disabled} words="Keep all of yours" />,
           )
         : null}
       {plan.ownRolls > 0 && !only ? <p style={{ ...LINE, color: theme.color.textMuted }}>{ownRollsLine(plan.ownRolls)}</p> : null}
@@ -213,21 +212,32 @@ export function SyncReview(props: {
 }
 
 /**
- * A bulk button (3.3): a secondary toggle with a fixed name, pressed while
- * every row it covers is ticked. A press ticks them all, or, pressed,
- * unticks them.
+ * One tick for every row it covers (3.3): ticked while all of them are,
+ * with the browser's mixed mark while some are. A tap ticks them all, or
+ * where all are, unticks them. `of` names the rows to a screen reader where
+ * a list has several.
  */
-function BulkButton(props: { ids: readonly string[]; ticks: ReadonlySet<string>; onBulk(ticks: Set<string>): void; disabled?: boolean; words: string; label?: string }) {
+function BulkTick(props: { ids: readonly string[]; ticks: ReadonlySet<string>; onBulk(ticks: Set<string>): void; disabled?: boolean; words: string; of?: string }) {
+  const all = bulkPressed(props.ids, props.ticks);
   return (
-    <Button size="sm" pressed={bulkPressed(props.ids, props.ticks)} aria-label={props.label} disabled={props.disabled} onClick={() => props.onBulk(bulkToggle(props.ids, props.ticks))} style={{ whiteSpace: "normal" }}>
-      {props.words}
-    </Button>
+    <TickBox
+      label={
+        <>
+          {props.words}
+          {props.of ? <span style={VISUALLY_HIDDEN}>{`: ${props.of}`}</span> : null}
+        </>
+      }
+      checked={all}
+      indeterminate={!all && props.ids.some((id) => props.ticks.has(id))}
+      disabled={props.disabled}
+      onChange={() => props.onBulk(bulkToggle(props.ids, props.ticks))}
+    />
   );
 }
 
 function AlsoRow(props: { item: AlsoItem; character: Pick<Character, "name" | "actor">; source: "paste" | "ddb"; ticked: boolean; onTick(id: string): void; disabled?: boolean }) {
   const line = alsoLine(props.item, props.character, props.source);
-  return <Checkbox label={line.text} help={line.help} checked={props.ticked} disabled={props.disabled} onChange={() => props.onTick(props.item.id)} />;
+  return <TickBox label={line.text} help={line.help} checked={props.ticked} disabled={props.disabled} onChange={() => props.onTick(props.item.id)} />;
 }
 
 /** A kept or different row (3.3): a group named by its first line, holding its tag, D&D Beyond's value and its unticked checkbox. */
@@ -250,7 +260,7 @@ function KeptRowView(props: { item: SyncItem; blocks: ReadingBlocks; ticked: boo
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(3), minWidth: 0 }}>
         <p style={{ ...LINE, flex: "1 1 240px", minWidth: 0 }}>{row.theirs}</p>
         <div style={{ flex: "0 1 auto", minWidth: 0 }}>
-          <Checkbox label={row.tick} checked={props.ticked} disabled={props.disabled} onChange={() => props.onTick(props.item.id)} />
+          <TickBox label={row.tick} checked={props.ticked} disabled={props.disabled} onChange={() => props.onTick(props.item.id)} />
         </div>
       </div>
     </div>
@@ -265,16 +275,15 @@ function ReplacesRow(props: { item: SyncItem; blocks: ReadingBlocks; ticked: boo
       <p id={id} style={LINE}>
         {replacesLine(props.item, props.blocks)}
       </p>
-      <Checkbox label="Keep mine" checked={props.ticked} disabled={props.disabled} onChange={() => props.onTick(props.item.id)} />
+      <TickBox label="Keep mine" checked={props.ticked} disabled={props.disabled} onChange={() => props.onTick(props.item.id)} />
     </div>
   );
 }
 
 /**
- * A long list by its groups (3.3): each a row named by its group, whose
- * summary wraps and describes it, that opens to show its lines, with a
- * bulk toggle beside it, outside its button, which wraps under it when the
- * line is narrow. Folded or open as the list opens, each then as tapped.
+ * A long list by its groups (3.3): each a part named by its group, with
+ * what it holds in short, that opens to its lines under one tick for all of
+ * them. Folded or open as the list opens, each then as tapped.
  */
 function Groups(props: {
   items: readonly SyncItem[];
@@ -289,35 +298,21 @@ function Groups(props: {
 }) {
   const [open, setOpen] = useState<Partial<Record<SyncGroup, boolean>>>({});
   return (
-    <RowList>
+    <div>
       {groupsOf(props.items).map(({ group, items }) => {
         const shown = open[group] ?? !props.folded;
         const bulk = props.bulk?.(group);
         return (
-          <div key={group} style={{ display: "grid", gap: theme.space(1), padding: `${theme.space(1)}px 0`, minWidth: 0 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
-              <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                <Row
-                  title={group}
-                  detail={groupSummary(items, props.blocks, props.first)}
-                  fullDetail
-                  expanded={shown}
-                  trailing={<RowChevron open={shown} />}
-                  onClick={() => setOpen((o) => ({ ...o, [group]: !shown }))}
-                />
-              </div>
-              {bulk && props.ticks && props.onBulk ? <BulkButton ids={bulk.ids} ticks={props.ticks} onBulk={props.onBulk} disabled={props.disabled} words={bulk.words} label={`${bulk.words}: ${group}`} /> : null}
+          <Fold key={group} title={group} level={4} value={groupSummary(items, props.blocks, props.first)} open={shown} onToggle={() => setOpen((o) => ({ ...o, [group]: !shown }))}>
+            {bulk && props.ticks && props.onBulk ? <BulkTick ids={bulk.ids} ticks={props.ticks} onBulk={props.onBulk} disabled={props.disabled} words={bulk.words} of={group} /> : null}
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+              {items.map((item) => (
+                <div key={item.id}>{props.render(item)}</div>
+              ))}
             </div>
-            {shown ? (
-              <div style={{ display: "grid", gap: theme.space(1), paddingLeft: theme.space(3), minWidth: 0 }}>
-                {items.map((item) => (
-                  <div key={item.id}>{props.render(item)}</div>
-                ))}
-              </div>
-            ) : null}
-          </div>
+          </Fold>
         );
       })}
-    </RowList>
+    </div>
   );
 }

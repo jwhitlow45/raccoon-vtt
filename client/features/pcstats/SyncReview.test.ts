@@ -18,7 +18,6 @@ import { uuidv7 } from "../../../shared/ids.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SyncReview } = await import("./SyncReview.tsx");
-const { RowChevron } = await import("../../components/Row.tsx");
 
 const SHEET = "https://www.dndbeyond.com/characters/12345678";
 const empty = (): PcStats => structuredClone(EMPTY_PC_STATS) as PcStats;
@@ -40,8 +39,14 @@ function render(c: Character, fill: PcFill, ticks?: Set<string>, mode: "resync" 
 
 const roll = (i: number): PcRoll => ({ id: `r${i}`, name: i === 0 ? "Longsword" : `Blade ${i}`, kind: "weapon", attack: { prof: true, bonus: 0 }, dice: [{ formula: "1d6" }] });
 
+/** Whether the tick box with these words is ticked, or null without one. */
+function ticked(html: string, words: string): boolean | null {
+  const label = html.split("<label").find((part) => part.slice(0, part.indexOf("</label>")).replace(/^[^>]*>|<[^>]*>/g, "") === words);
+  return label === undefined ? null : /<input[^>]*checked=""/.test(label);
+}
+
 describe("the review's markup", () => {
-  test("its sections are h3s that take focus, a kept row is a group named by its first line, and Overwrite all is a toggle", () => {
+  test("its sections are h3s that take focus, a kept row is a group named by its first line, and Overwrite all is one tick for all", () => {
     const c0 = bree();
     const p0 = planSync({ mode: "resync", stats: undefined, level: 5, character: c0, fill: fillOf({ spellAbility: "wis" }), newId: () => uuidv7() });
     const synced = { ...c0, ...afterSync(c0, syncPatch(c0, syncResult(p0, defaultTicks(p0)))!.patch, "2026-10-20T19:00:00.000Z") } as Character;
@@ -53,7 +58,7 @@ describe("the review's markup", () => {
     const group = /<div role="group" aria-labelledby="([^"]+)"/.exec(html);
     assert.ok(group);
     assert.match(html, new RegExp(`<p id="${group[1]}"[^>]*>Spellcasting ability: Charisma</p>`));
-    assert.match(html, /aria-pressed="false"[^>]*>Overwrite all/);
+    assert.equal(ticked(html, "Overwrite all"), false);
     assert.match(html, /Overwrite with Wisdom/);
     assert.match(html, /<p tabindex="-1"[^>]*>Read from D&amp;D Beyond: Bree, level 5\. Last synced on/);
   });
@@ -87,24 +92,24 @@ describe("the review's markup", () => {
     const typed = bree({ ...empty(), spellAbility: "cha", abilities: { ...empty().abilities, wis: 12 } });
     const { html } = render(typed, fillOf({ spellAbility: "wis", abilities: { ...empty().abilities, wis: 16 } }));
     assert.match(html, /Bree has no record of a past sync/);
-    assert.match(html, /aria-label="Take these: Ability scores"/);
-    assert.match(html, /aria-label="Take these: Spellcasting"/);
+    assert.equal(ticked(html, "Take these: Ability scores"), false);
+    assert.equal(ticked(html, "Take these: Spellcasting"), false);
     assert.match(html, /aria-expanded="true"/);
     assert.match(html, /Overwrite with Wisdom 16/);
   });
 });
 
-describe("the review's spacing and chevrons (docs/design/design-v1-look-pass-2.md 2.5 and 3)", () => {
+describe("the review's spacing and groups (docs/design/design-v1-look-pass-2.md 2.5 and 3)", () => {
   const typed = () => bree({ ...empty(), spellAbility: "cha", abilities: { ...empty().abilities, wis: 12 } });
   const fill = () => fillOf({ spellAbility: "wis", abilities: { ...empty().abilities, wis: 16 } });
   const rowStyles = (html: string) => [...html.matchAll(/data-sync-row="[^"]+" style="([^"]+)"/g)].map((m) => m[1]);
 
-  test("a group's row ends in the chevron every unfolding row shares", () => {
+  test("a group is a part that folds, and its tick for all stands inside it, never on the line that opens it", () => {
     const { html } = render(typed(), fill());
-    assert.match(html, /aria-expanded="true"/);
-    assert.ok(html.includes(renderToStaticMarkup(createElement(RowChevron, { open: true }))), "the shared chevron, open");
-    const folded = render(bree(empty()), fillOf({ rolls: Array.from({ length: 40 }, (_, i) => roll(i)) })).html;
-    assert.ok(folded.includes(renderToStaticMarkup(createElement(RowChevron, { open: false }))), "the shared chevron, folded");
+    const lines = [...html.matchAll(/<button[^>]*data-kind="openLine"[^>]*>.*?<\/button>/g)].map((m) => m[0]);
+    assert.ok(lines.length > 1);
+    for (const line of lines) assert.doesNotMatch(line, /Take these|<input/);
+    assert.equal(ticked(html, "Take these: Ability scores"), false, "drawn, since the group is open");
   });
 
   test("Overwritten changes rows are spaced as kept and different rows are, and every section stacks its rows by Section's gap", () => {
@@ -154,14 +159,14 @@ describe("the review's class resources (docs/design/design-v1-ddb-resources.md 6
     const { plan } = render(mine, fill);
     const rageRow = plan.items.find((i) => i.type === "resource" && i.section === "kept")!;
     const ticks = new Set([...defaultTicks(plan), rageRow.id]);
-    assert.match(render(mine, fill, ticks).html, /aria-pressed="false"[^>]*>Overwrite all/, "the hidden field is not ticked");
-    assert.match(render(mine, fill, ticks, "resync", "resources").html, /aria-pressed="true"[^>]*>Overwrite all/);
+    assert.equal(ticked(render(mine, fill, ticks).html, "Overwrite all"), false, "the hidden field is not ticked");
+    assert.equal(ticked(render(mine, fill, ticks, "resync", "resources").html, "Overwrite all"), true);
     const typed = { ...bree({ ...empty(), spellAbility: "cha" }), resources: [{ id: "t1", name: "Rage", max: 2, used: 0, reset: "long" as const }] };
     const editor = render(typed, fill, undefined, "editor").plan;
     const keep = editor.items.find((i) => i.type === "resource" && i.section === "replaces")!;
     const keepTicks = new Set([...defaultTicks(editor), keep.id]);
-    assert.match(render(typed, fill, keepTicks, "editor").html, /aria-pressed="false"[^>]*>Keep all of yours/);
-    assert.match(render(typed, fill, keepTicks, "editor", "resources").html, /aria-pressed="true"[^>]*>Keep all of yours/);
+    assert.equal(ticked(render(typed, fill, keepTicks, "editor").html, "Keep all of yours"), false);
+    assert.equal(ticked(render(typed, fill, keepTicks, "editor", "resources").html, "Keep all of yours"), true);
   });
 
   test("after a refused Save, the class resources alone: no other group, Warnings or name line", () => {
