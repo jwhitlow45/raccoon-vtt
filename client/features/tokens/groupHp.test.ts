@@ -5,7 +5,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { actor, customMonster, DM, room, token } from "#shared/testutil.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, hpOps, hpTargets, sendHpEntry, type EntryOperation, type HpTarget } from "./groupHp.ts";
-import { parseHpInput, type HpMode } from "./hpInput.ts";
+import { parseHpInput, typedMode } from "./hpInput.ts";
 
 const target = (id: string, over: Partial<HpTarget> = {}): HpTarget => ({
   holder: `token:${id}`,
@@ -136,8 +136,8 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
   const thorn = target("thorn", { name: "Thorn", dead: true });
   const on = { revives: true, dm: true };
   const off = { revives: false, dm: true };
-  /** The operation a DM's entry sends: the typed text once it parses, the chosen mode before, as HpEntry asks. */
-  const op = (text: string, mode: HpMode, access: "all" | "relative" = "all"): EntryOperation => entryOperation(access, mode, text.trim() ? parseHpInput(text, mode) : null);
+  /** What a DM's entry holds, as HpEntry asks: the typed text's own words, else `rolled`, what a rolled amount in the field does, null for a number typed. */
+  const op = (text: string, rolled: "damage" | "heal" | null = null, access: "all" | "relative" = "all"): EntryOperation => entryOperation(access, typedMode(text) ?? rolled, text.trim() ? parseHpInput(text, rolled ?? "damage") : null);
 
   test("a target's dead flag and maximum come from the viewer's copy", () => {
     const state = room({
@@ -155,33 +155,36 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
   test("with healing on, a heal counts the dead it brings back, and so does a set of a current HP above 0", () => {
     assert.deepEqual(deadLines([thorn], op("5", "heal"), on), ["Brings back 1 dead creature."]);
     assert.deepEqual(deadLines([thorn, target("b", { dead: true }), target("c")], op("5", "heal"), on), ["Brings back 2 dead creatures."]);
-    assert.deepEqual(deadLines([thorn], op("=4", "damage"), on), ["Brings back 1 dead creature."]);
-    assert.deepEqual(deadLines([thorn], op("=0", "damage"), on), [], "a set of 0 brings nobody back");
-    assert.deepEqual(deadLines([thorn], op("", "set"), on), [], "a set says nothing until its HP is typed");
+    assert.deepEqual(deadLines([thorn], op("=4"), on), ["Brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([thorn], op("=0"), on), [], "a set of 0 brings nobody back");
+    assert.deepEqual(deadLines([thorn], op("="), on), [], "a set says nothing until its HP is typed");
   });
 
-  test("the lines follow what will be sent: +5 under Damage is a heal, -7 under Heal is damage, and the mode decides only before anything parses", () => {
-    assert.deepEqual(deadLines([thorn], op("+5", "damage"), on), ["Brings back 1 dead creature."]);
-    assert.deepEqual(deadLines([thorn], op("-7", "heal"), on), []);
-    assert.deepEqual(deadLines([thorn], op("-7", "heal"), off), [], "damage adds no line with the setting off either");
-    assert.deepEqual(deadLines([thorn], op("", "heal"), on), ["Brings back 1 dead creature."]);
-    assert.deepEqual(deadLines([thorn], op("", "damage"), on), []);
-    assert.deepEqual(deadLines([thorn], op("t5", "heal"), off), [], "temporary HP adds no line");
+  test("the lines follow what will be sent, and a bare number says what healing would do, since Heal is one press away", () => {
+    assert.deepEqual(deadLines([thorn], op("+5"), on), ["Brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([thorn], op("-7"), on), []);
+    assert.deepEqual(deadLines([thorn], op("-7"), off), [], "damage adds no line with the setting off either");
+    assert.deepEqual(deadLines([thorn], op("7", "damage"), on), [], "nor does a rolled one");
+    assert.deepEqual(deadLines([thorn], op(""), on), []);
+    assert.deepEqual(deadLines([thorn], op("t5"), off), [], "temporary HP adds no line");
+    assert.deepEqual(deadLines([thorn], op("5"), on), ["Healing brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([thorn, target("b", { dead: true }), target("c")], op("5"), on), ["Healing brings back 2 dead creatures."]);
+    assert.deepEqual(deadLines([thorn], op("5"), off), ["Healing does nothing while Thorn is dead. Revive Thorn first."]);
+    assert.deepEqual(deadLines([target("z", { dead: true, max: 0 })], op("5"), on), []);
   });
 
   test("the count leaves out a maximum of 0 and counts an unknown maximum", () => {
     assert.deepEqual(deadLines([target("z", { dead: true, max: 0 })], op("5", "heal"), on), []);
     assert.deepEqual(deadLines([target("u", { dead: true, max: undefined })], op("5", "heal"), on), ["Brings back 1 dead creature."]);
-    assert.deepEqual(deadLines([target("z", { dead: true, max: 0 }), target("u", { dead: true, max: undefined })], op("=3", "set"), on), ["Brings back 1 dead creature."]);
+    assert.deepEqual(deadLines([target("z", { dead: true, max: 0 }), target("u", { dead: true, max: undefined })], op("=3"), on), ["Brings back 1 dead creature."]);
   });
 
   test("with healing off, a heal and a set say the dead stay dead, for one target and a group, and only the DM is told to Revive first", () => {
     assert.deepEqual(deadLines([thorn], op("5", "heal"), off), ["Healing does nothing while Thorn is dead. Revive Thorn first."]);
     assert.deepEqual(deadLines([thorn], op("5", "heal"), { revives: false, dm: false }), ["Healing does nothing while Thorn is dead."]);
     assert.deepEqual(deadLines([thorn, target("b", { dead: true }), target("c")], op("5", "heal"), off), ["Healing does nothing to the 2 dead among them."]);
-    assert.deepEqual(deadLines([thorn], op("=9", "damage"), off), ["Thorn stays dead at the new HP. Only Revive brings Thorn back."]);
-    assert.deepEqual(deadLines([thorn], op("", "set"), off), ["Thorn stays dead at the new HP. Only Revive brings Thorn back."]);
-    assert.deepEqual(deadLines([thorn, target("b", { dead: true })], op("=9", "set"), off), ["The 2 dead among them stay dead at the new HP. Only Revive brings them back."]);
+    assert.deepEqual(deadLines([thorn], op("=9"), off), ["Thorn stays dead at the new HP. Only Revive brings Thorn back."]);
+    assert.deepEqual(deadLines([thorn, target("b", { dead: true })], op("=9"), off), ["The 2 dead among them stay dead at the new HP. Only Revive brings them back."]);
     assert.deepEqual(deadLines([thorn], op("7", "damage"), off), []);
   });
 
@@ -192,7 +195,7 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
     assert.deepEqual(deadLines(twice, op("5", "heal"), on), ["Brings back 1 dead creature."]);
   });
 
-  test("a player who may only deal damage and heal: a typed set or temporary HP is refused before Apply, and its lines follow the mode (SFB-P-10)", () => {
+  test("a player who may only deal damage and heal: a typed set or temporary HP is refused before a press, and adds no line (SFB-P-10)", () => {
     const set = parseHpInput("=12", "damage");
     assert.ok(set.ok);
     assert.equal(entryRefusal("relative", set.change, 1), "You can only deal damage to or heal this creature.");
@@ -206,11 +209,9 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
       assert.equal(entryRefusal("relative", parsed.change, 1), null, `${text} may go`);
     }
     assert.equal(entryRefusal("all", set.change, 1), null, "the DM sets HP");
-    // =12 under Damage promises nothing to the dead, and under Heal says what the heal it will send does.
-    assert.deepEqual(deadLines([thorn], op("=12", "damage", "relative"), on), []);
-    assert.deepEqual(deadLines([thorn], op("=12", "heal", "relative"), on), ["Brings back 1 dead creature."]);
-    assert.deepEqual(deadLines([thorn], op("=12", "damage", "relative"), off), [], "no line about a set it cannot send");
-    assert.deepEqual(deadLines([thorn], op("=12", "damage"), on), ["Brings back 1 dead creature."], "the DM's set does");
+    assert.deepEqual(deadLines([thorn], op("=12", null, "relative"), on), [], "it promises nothing to the dead");
+    assert.deepEqual(deadLines([thorn], op("=12", null, "relative"), off), [], "no line about a set it cannot send");
+    assert.deepEqual(deadLines([thorn], op("=12"), on), ["Brings back 1 dead creature."], "the DM's set does");
   });
 
   test("a dead creature's bar tells a player who may heal it what healing will do", () => {

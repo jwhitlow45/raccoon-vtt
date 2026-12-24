@@ -609,7 +609,6 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           targets={[oneTarget(target, access.hp, atZero, { name: displayName(token, labels), dead: life === "dead", max: actor?.hp?.max }, token)]}
           access={access.hp}
           place="bar"
-          fieldFirst={short}
           rest={rest ? { resting, scrolls, items: restItems, shown: drawn, onFit: setDrawn, onStatus: setEntry } : undefined}
         />
       ) : resting ? (
@@ -1008,10 +1007,9 @@ function useGroupSaveStart(tokenIds: readonly string[]): { start(): void; confir
   return { start, confirm };
 }
 
-/** The group's HP entry, field and Apply first while the window is short, as the frame decides (5.8), and the strip's lead on an upright phone. */
+/** The group's HP entry, and the strip's lead on an upright phone. */
 function GroupBarHp(props: { tokens: readonly ViewToken[]; rest?: HpRest }) {
-  const frame = useContext(FrameContext);
-  return <GroupHpEntry tokens={props.tokens} place="bar" fieldFirst={frame.short} rest={props.rest} />;
+  return <GroupHpEntry tokens={props.tokens} place="bar" rest={props.rest} />;
 }
 
 /**

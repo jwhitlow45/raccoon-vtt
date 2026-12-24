@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, nextRestMode, restButtons, restFit, restStatus, rowUnits, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
+import { barButtons, barCapacity, barShort, CLIMB_ICON, critSent, groupRestButtons, isCompanion, restButtons, restFit, restStatus, rowUnits, SPAN_SHORT_BAR_PX, type BarButtonInput, type BarRoom, type EntryStatus, type RestFit, type RestStatusInput } from "./barButtons.ts";
 import { deadCase, type HpTarget } from "../features/tokens/groupHp.ts";
 import { parseHpInput } from "../features/tokens/hpInput.ts";
 import { DEFAULT_SPOT, freeArea, placeBar, spanRoomAtWorst, type Chrome } from "./barDock.ts";
@@ -478,13 +478,6 @@ describe("the strip's candidates by role and token (docs/design/design-v1-bar-co
     assert.deepEqual(groupRestButtons({ dm: false, lead: false, conditions: false, undoMove: false }), ["multiSelect"]);
     assert.deepEqual(groupRestButtons({ dm: true, lead: true, conditions: true, undoMove: true }), ["mode", "conditions", "undoMove", "roll", "multiSelect", "hidden"]);
     assert.deepEqual(groupRestButtons({ dm: false, lead: true, conditions: true, undoMove: true }), ["mode", "conditions", "undoMove", "multiSelect"]);
-  });
-
-  test("the mode toggle switches Damage and Heal, and takes Set or Temp back to Damage", () => {
-    assert.equal(nextRestMode("damage"), "heal");
-    assert.equal(nextRestMode("heal"), "damage");
-    assert.equal(nextRestMode("set"), "damage");
-    assert.equal(nextRestMode("temp"), "damage");
   });
 });
 

@@ -5,7 +5,7 @@ import { parseParts, partAmounts, partsText, type PartAmount } from "#shared/rul
 /**
  * The HP quick entry (features section 5): `-7` deals 7 damage, `+5` heals
  * 5, `=20` sets current HP to 20, and `t5` gives 5 temporary HP. A number
- * with no sign uses the mode picked next to the field, because a phone's
+ * with no sign does what the button pressed after it says, because a phone's
  * number pad has no minus key.
  *
  * Several terms add up, so `-7-3` is 10 damage and `+5+3` heals 8. A signed
@@ -13,24 +13,6 @@ import { parseParts, partAmounts, partsText, type PartAmount } from "#shared/rul
  * Typographic minus signs (as in the SRD's text) count as minus.
  */
 export type HpMode = "damage" | "heal" | "set" | "temp";
-
-/** The entry's modes. `name` is what a screen reader and a tooltip call each, `label` what it shows, and `short` what it shows where the four do not fit side by side (entryWords.ts). */
-export const HP_MODES: readonly { mode: HpMode; name: string; label: string; short: string }[] = [
-  { mode: "damage", name: "Damage", label: "Damage", short: "Damage" },
-  { mode: "heal", name: "Heal", label: "Heal", short: "Heal" },
-  { mode: "set", name: "Set HP", label: "Set HP", short: "Set" },
-  { mode: "temp", name: "Temporary HP", label: "Temp HP", short: "Temp" },
-];
-
-/**
- * The mode the entry falls back to once a change is applied. Damage and
- * healing come in runs, a hit after a hit, so they stay. Temporary HP and a
- * set value are one-off corrections, and the next number typed after one is
- * almost always damage again.
- */
-export function modeAfterApply(mode: HpMode): HpMode {
-  return mode === "temp" || mode === "set" ? "damage" : mode;
-}
 
 /** The protocol's cap on any HP amount. */
 export const MAX_HP_AMOUNT = 100_000;
@@ -52,12 +34,49 @@ function sum(text: string): { value: number; signed: boolean } | null {
   return { value, signed: compact.startsWith("+") || compact.startsWith("-") };
 }
 
+/** What was typed with every minus the plain one, in small letters. */
+function plain(raw: string): string {
+  return raw.trim().replace(/[\u2212\u2013\u2014]/g, "-").toLowerCase();
+}
+
+/** A number and a word after it, such as "10 fire". */
+const NAMES_A_TYPE = /\d\s*[a-z]{3,}/;
+
+/**
+ * What the typed text does by its own words: `+5` heals, `=20` sets HP, `t5`
+ * gives Temporary HP, and `-7` and `10 fire` deal damage. Null for a bare
+ * number, which does what the button pressed after it says.
+ */
+export function typedMode(raw: string): HpMode | null {
+  const text = plain(raw);
+  if (text.startsWith("t")) return "temp";
+  if (text.startsWith("=")) return "set";
+  if (NAMES_A_TYPE.test(text)) return "damage";
+  const s = sum(text);
+  if (s) return s.signed ? (s.value > 0 ? "heal" : "damage") : null;
+  return text.startsWith("+") ? "heal" : text.startsWith("-") ? "damage" : null;
+}
+
+const TYPED_SAYS: Record<HpMode, string> = {
+  damage: "What is typed deals damage.",
+  heal: "What is typed heals.",
+  set: "What is typed sets HP.",
+  temp: "What is typed gives Temporary HP.",
+};
+
+/** Why the button for `mode` can do nothing with what is typed, or null where it can: nothing is typed, or it says something else, as `+5` does beside Damage. */
+export function verbOff(raw: string, mode: HpMode): string | null {
+  if (raw.trim() === "") return "Type a number first.";
+  const said = typedMode(raw);
+  return said === null || said === mode ? null : TYPED_SAYS[said];
+}
+
 function tooLarge(n: number): boolean {
   return !Number.isSafeInteger(n) || n > MAX_HP_AMOUNT;
 }
 
 export function parseHpInput(raw: string, mode: HpMode, rolled?: { amount: number; parts?: readonly PartAmount[] } | null): HpParse {
-  const text = raw.trim().replace(/[\u2212\u2013\u2014]/g, "-").toLowerCase();
+  const text = plain(raw);
   if (text === "") return { ok: false, error: EMPTY };
 
   // An unchanged chip keeps its exact parts, including adjacent untyped rolls that the text grammar cannot distinguish.
@@ -78,7 +97,7 @@ export function parseHpInput(raw: string, mode: HpMode, rolled?: { amount: numbe
     return set(s.value);
   }
 
-  if (/\d\s*[a-z]{3,}/.test(text)) {
+  if (NAMES_A_TYPE.test(text)) {
     const negative = text.startsWith("-");
     if ((!negative && mode !== "damage") || text.startsWith("+")) return { ok: false, error: "Damage types go with damage only." };
     const parsed = parseParts(negative ? text.slice(1).trim() : text);

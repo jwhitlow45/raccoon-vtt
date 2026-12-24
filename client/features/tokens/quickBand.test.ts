@@ -31,23 +31,18 @@ const { default: TokenPanel } = await import("../../panels/TokenPanel.tsx");
 
 trackNumberEntry(page as never, globalThis.window as never);
 
-/** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. `name` stands over the band and `below` under it, with the Max HP field `field` px down in that. The HP entry is `form` px wide and its field `entry`. `anchors` is a browser with scroll anchoring. */
-const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, named: 240, name: 100, below: 3000, field: 0, form: 0, entry: 0, anchors: false };
+/** The sizes a browser would give, in layout px: a side panel 855 px tall over a band with the HP line on one line and nothing under its field. `name` stands over the band and `below` under it, with the Max HP field `field` px down in that. The entry's field and buttons are `rows` tall, its field `entry` wide, and each rolled amount `amount` wide in a line of `line`. `anchors` is a browser with scroll anchoring. */
+const START = { room: 855, width: 360, hpLine: 44, under: 0, header: 0, padTop: 16, scrollPadding: 0, touch: false, line: 327, amount: 97, name: 100, below: 3000, field: 0, rows: 92, entry: 0, anchors: false };
 let layout = { ...START };
-/** The modes and the field, with a second row where the modes go two by two. */
-const rowsHeight = () => 92 + (page.querySelector(".rvtt-even-pairs") ? 48 : 0);
-const wholeBand = () => layout.hpLine + 4 + rowsHeight() + (layout.under > 0 ? layout.under + 4 : 0) + 8 + 1;
+const wholeBand = () => layout.hpLine + 4 + layout.rows + (layout.under > 0 ? layout.under + 4 : 0) + 8 + 1;
 /** The band as drawn, cut where it scrolls inside itself. */
 const bandHeight = () => Math.min(wholeBand(), (parseFloat(String((page.querySelector("[data-quick-band-body]")?.style as Record<string, unknown> | undefined)?.maxHeight)) || Infinity) + 1);
 
 const sized = (name: string, get: (el: PageElement) => unknown) => Object.defineProperty(PageElement.prototype, name, { configurable: true, get(this: PageElement) { return get(this); } });
 sized("clientHeight", (el) => (el.matches("[data-pane-body]") ? layout.room : 0));
-/** The unseen copy of the rolled amounts with every name in, `named` wide in a line of `line`. */
-const isCopy = (el: PageElement) => el.getAttribute("aria-hidden") === "true" && el.parentElement?.matches("[data-hp-amounts]") === true;
-sized("clientWidth", (el) => (isCopy(el) ? layout.line : el.matches("form") ? layout.form : el.matches("[data-rest-field]") ? layout.entry : 0));
-sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : 0));
-sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? rowsHeight() : el.matches("[data-block-header]") ? layout.header : 0));
-sized("scrollWidth", (el) => (isCopy(el) ? layout.named : 0));
+sized("clientWidth", (el) => (el.matches("[data-hp-amounts]") ? layout.line : el.matches("[data-rest-field]") ? layout.entry : 0));
+sized("offsetWidth", (el) => (el.matches("[data-pane-body]") ? layout.width : el.parentElement?.matches("[data-hp-amounts]") ? layout.amount : 0));
+sized("offsetHeight", (el) => (el.matches("[data-quick-band]") ? bandHeight() : el.matches("[data-hp-rows]") ? layout.rows : el.matches("[data-block-header]") ? layout.header : 0));
 sized("scrollHeight", (el) => (el.matches("[data-quick-band-body]") ? wholeBand() - 1 : el.matches("[data-pane-body]") ? layout.padTop + layout.name + bandHeight() + layout.below : 0));
 sized("currentCSSZoom", () => 1);
 // No canvas to measure words with, so they are taken by their length.
@@ -171,7 +166,9 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
   };
   const band = () => pane.querySelector("[data-quick-band]");
   const all = (selector: string, inside: PageElement | null = pane) => inside?.querySelectorAll(selector) ?? [];
-  const named = (el: PageElement) => el.getAttribute("aria-label") ?? el.textContent;
+  /** What a control says, without its unseen words, such as the reason one is off. */
+  const words = (el: PageElement): string => el.childNodes.map((c) => (!(c instanceof PageElement) ? c.textContent : c.hasAttribute("hidden") || c.getAttribute("aria-hidden") === "true" ? "" : words(c))).join("");
+  const named = (el: PageElement) => el.getAttribute("aria-label") ?? words(el);
   return {
     pane,
     sheet,
@@ -189,7 +186,13 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
     covers: () => (band()?.parentElement?.style as Record<string, unknown> | undefined)?.["--quick-band-covers"],
     /** Every op is refused as it is sent, as a view as a player does. */
     queuesNothing: () => void Object.assign(store, { dispatch: () => null }),
-    /** Apply, or Enter in the field: either submits the form, which the test page leaves to the test. */
+    /** The pencil: the Max HP and Temp HP fields come up under the band. */
+    async edit(): Promise<void> {
+      await pointer(this.button("Edit Max HP and Temp HP")!);
+    },
+    /** Every op is refused as it is sent, as a view as a player does. */
+    queuesNothing: () => void Object.assign(store, { dispatch: () => null }),
+    /** Enter in the field, which submits the form. The test page leaves that to the test. */
     async apply(): Promise<void> {
       band()!.querySelector("form")!.dispatchEvent(new PageEvent("submit"));
       await settled();
@@ -226,10 +229,10 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
       for (const run of [...observers]) run();
       await settled();
     },
-    /** A press on one of the band's buttons or modes, and the frame after it, with what stands under the field then `under` px tall. */
+    /** A press on one of the band's buttons, and the frame after it, with what stands under the field then `under` px tall. */
     async presses(name: string | RegExp, under: number): Promise<void> {
       await this.frame(under, async () => {
-        const el = this.button(name, band()) ?? all(".rvtt-choice", band()).find((mode) => mode.textContent === name)!;
+        const el = this.button(name, band())!;
         el.dispatchEvent(new PageEvent("pointerdown"));
         el.dispatchEvent(new PageEvent("click"));
         await settled();
@@ -274,11 +277,17 @@ describe("who gets a quick band", () => {
         assert.equal(p.all("[data-quick-band]").length, 1, `${you.role} ${JSON.stringify(on)}`);
         const parts = p.band()!.parentElement!.childNodes.filter((n) => n instanceof PageElement && n.getAttribute("aria-hidden") !== "true") as PageElement[];
         assert.ok(parts[0]!.matches("[data-creature-header]"), "the name first");
-        assert.ok(parts[1]!.matches("[data-quick-band]"), "then the band");
+        assert.equal(parts[1]!.querySelector("h3")?.textContent, "Hit Points", "then its heading");
+        assert.ok(parts[2]!.matches("[data-quick-band]"), "then the band");
         assert.equal(p.all("[data-hp-vitals]").length, 1, "one HP line");
         assert.equal(p.all('[aria-label="HP change"]').length, 1, "one entry");
         assert.ok(p.band()!.contains(p.field("HP change")!), "in the band");
-        assert.ok(p.field("Max HP") && !p.band()!.contains(p.field("Max HP")!), "Max HP stays in Combat");
+        assert.equal(p.field("Max HP"), undefined);
+        await p.edit();
+        assert.ok(p.field("Max HP") && !p.band()!.contains(p.field("Max HP")!), "Max HP opens under the band, which grows by nothing");
+        assert.equal(p.button("Edit Max HP and Temp HP")!.getAttribute("aria-expanded"), "true");
+        await p.edit();
+        assert.equal(p.field("Max HP"), undefined);
         await leave();
       }
     }
@@ -417,7 +426,7 @@ describe("the band sticks", () => {
   });
 
   for (const [what, next] of [["a sheet brought back", { room: 444 }], ["a slots button gone to a line of its own", { room: 523, hpLine: 69 }]] as const)
-    test(`the tap on Apply is not lost to ${what} while an amount was typed: the band lets go after its click`, async () => {
+    test(`the tap on Damage is not lost to ${what} while an amount was typed: the band lets go after its click`, async () => {
       layout = { ...START, room: 523, touch: true };
       const p = await panel({ token: "t1" });
       const field = p.field("HP change", p.band())!;
@@ -426,13 +435,14 @@ describe("the band sticks", () => {
       p.sheet.setAttribute("data-rvtt-sheet", what);
       await p.resize(next);
       assert.ok(p.sticks(), "under the field");
-      const apply = p.button("Apply", p.band())!;
+      const damage = p.button("Damage", p.band())!;
       // As a tap goes: the press, then focus as the finger lifts, then the click.
-      apply.dispatchEvent(new PageEvent("pointerdown"));
-      apply.focus();
+      page.pointed = true;
+      damage.dispatchEvent(new PageEvent("pointerdown"));
+      damage.focus();
       await settled();
       assert.ok(p.sticks(), "between the press and its click");
-      apply.dispatchEvent(new PageEvent("click"));
+      damage.dispatchEvent(new PageEvent("click"));
       await settled();
       assert.ok(!p.sticks(), "once the press has ended");
     });
@@ -445,12 +455,12 @@ describe("the band sticks", () => {
     await type("7");
     p.sheet.setAttribute("data-rvtt-sheet", "filled");
     await p.resize({ room: 444 });
-    const apply = p.button("Apply", p.band())!;
-    apply.dispatchEvent(new PageEvent("pointerdown"));
+    const damage = p.button("Damage", p.band())!;
+    damage.dispatchEvent(new PageEvent("pointerdown"));
     field.blur();
     await settled();
     assert.ok(p.sticks(), "between the press and its click");
-    apply.dispatchEvent(new PageEvent("pointercancel"));
+    damage.dispatchEvent(new PageEvent("pointercancel"));
     await settled();
     assert.ok(!p.sticks(), "a press the browser takes for a scroll ends too");
   });
@@ -470,16 +480,14 @@ describe("the band sticks", () => {
     assert.ok(!p.sticks());
   });
 
-  test("Tab from the field to Apply and back holds the band, and Tab out of it lets go", async () => {
+  test("Tab from the field to Damage and back holds the band, and Tab out of it lets go", async () => {
     layout = { ...START, room: 700, touch: true };
     const p = await panel({ token: "t1" });
     const field = p.field("HP change", p.band())!;
     field.focus();
-    // Apply takes no focus while there is nothing to apply.
-    await type("7");
     p.sheet.setAttribute("data-rvtt-sheet", "filled");
     await p.resize({ room: 444 });
-    p.button("Apply", p.band())!.focus();
+    p.button("Damage", p.band())!.focus();
     await settled();
     assert.ok(p.sticks());
     field.focus();
@@ -603,7 +611,7 @@ describe("what shows below the band stays where it is as the band's height chang
     layout.under = AMOUNTS;
     const p = await panel({ token: "t1" });
     p.scroll(60);
-    const heal = p.all(".rvtt-choice", p.band())[1]!;
+    const heal = p.button("Heal", p.band())!;
     heal.dispatchEvent(new PageEvent("pointerdown"));
     t.mock.timers.tick(3000);
     await p.frame(0, async () => {
@@ -613,7 +621,7 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(p.pane.scrollTop, 60);
   });
 
-  test("a used amount takes no focus in Safari, and neither its preview, Apply nor the server's answer to it moves the band", async (t) => {
+  test("a used amount takes no focus in Safari, and neither its preview, Damage nor the server's answer to it moves the band", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     const p = await panel({ token: "t1" }, DM, { log: [damage(1, "dm", 42, "Fire Bolt damage")] } as never);
     await p.draws(AMOUNTS);
@@ -624,14 +632,14 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(bandTop(), stood, "the preview");
     t.mock.timers.tick(5000);
     await p.draws(AMOUNTS + 48 + 90);
-    assert.equal(bandTop(), stood, "an amount rolled while this one waits for Apply");
+    assert.equal(bandTop(), stood, "an amount rolled while this one waits for Damage");
     assert.ok(p.button(/^Use 42/, p.band()), "it stands while it is in the field");
     await p.frame(AMOUNTS, async () => {
-      p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
+      p.button("Damage", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
       await p.apply();
     });
     assert.equal(p.button(/^Use 42/, p.band()), null, "its roll is on its way, so it is offered no more");
-    assert.equal(bandTop(), stood, "Apply, with the used amount going");
+    assert.equal(bandTop(), stood, "Damage, with the used amount going");
     t.mock.timers.tick(1500);
     await p.frame(AMOUNTS, () => p.deliver());
     assert.equal(p.button(/^Use 42/, p.band()), null);
@@ -642,14 +650,15 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(below(), content, "and a later change is someone else's again");
   });
 
-  test("an answer to Apply that finds the person below the band moves nothing there", async (t) => {
+  test("an answer to Damage that finds the person below the band moves nothing there", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     layout.under = AMOUNTS;
     const p = await panel({ token: "t1" }, DM, { log: [damage(1, "dm", 42, "Fire Bolt damage")] } as never);
+    await p.edit();
     p.scroll(60);
     await p.presses(/^Use /, AMOUNTS + 90);
     await p.frame(AMOUNTS, async () => {
-      p.button("Apply", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
+      p.button("Damage", p.band())!.dispatchEvent(new PageEvent("pointerdown"));
       await p.apply();
     });
     p.field("Max HP")!.focus();
@@ -666,6 +675,7 @@ describe("what shows below the band stays where it is as the band's height chang
       for (const from of [0, 400]) {
         layout = { ...START };
         const p = await panel({ token: "t1" });
+        await p.edit();
         p.scroll(from);
         p.field("HP change", p.band())!.focus();
         await p.frame(90, () => type("7"));
@@ -745,11 +755,10 @@ describe("what shows below the band stays where it is as the band's height chang
     assert.equal(p.pane.scrollTop, 400);
   });
 
-  test("the modes going two by two as a token's panel opens scroll nothing, however many are picked", async () => {
-    layout = { ...layout, room: 410, touch: true, form: 213, entry: 100 };
+  test("the buttons' words on two lines as a token's panel opens scroll nothing, however many are picked", async () => {
+    layout = { ...layout, room: 410, touch: true, rows: 108 };
     const tokens = Object.fromEntries(["t1", "t2", "t3"].map((id) => [id, token(id, { name: id, actor: { inline: actor({ hp: { cur: 9, max: 9, temp: 0 } }) } as never })]));
     const p = await panel({ token: "t1" }, DM, { tokens });
-    assert.equal(rowsHeight(), 140, "a second row of modes");
     for (const id of ["t2", "t3", "t1"]) {
       await p.pick(id);
       // The entry's own fit may come a frame later, as after its font.
@@ -758,13 +767,11 @@ describe("what shows below the band stays where it is as the band's height chang
     }
   });
 
-  test("nor do they as a new width brings the second row, in that frame or the next", async () => {
-    layout = { ...layout, room: 410, touch: true, form: 327, entry: 100 };
+  test("nor do they as a new width breaks them, in that frame or the next", async () => {
+    layout = { ...layout, room: 410, touch: true };
     const p = await panel({ token: "t1" });
     p.scroll(30);
-    assert.equal(rowsHeight(), 92);
-    await p.resize({ form: 213, width: 245 });
-    assert.equal(rowsHeight(), 140);
+    await p.resize({ rows: 108, width: 245 });
     await p.resize({});
     assert.equal(p.pane.scrollTop, 30);
   });
@@ -801,6 +808,7 @@ describe("what shows below the band stays where it is as the band's height chang
     // The field starts 12 px under the stuck band's foot, where the search lands one.
     layout.field = 400 - layout.padTop - layout.name + 12;
     const p = await panel({ token: "t1" });
+    await p.edit();
     p.scroll(400);
     const max = p.field("Max HP")!;
     max.focus();
@@ -876,6 +884,7 @@ describe("where focus is after Apply", () => {
 describe("HP in the band is the same HP", () => {
   test("what is typed in it goes out once, and the band and Combat's fields read the answer", async () => {
     const p = await panel({ token: "t1" });
+    await p.edit();
     p.field("HP change")!.focus();
     await type("9");
     await p.apply();
@@ -891,6 +900,7 @@ describe("HP in the band is the same HP", () => {
 
   test("a half typed amount lasts while Combat folds, and a half typed Max HP while the band changes", async () => {
     const p = await panel({ token: "t1" });
+    await p.edit();
     p.field("HP change")!.focus();
     await type("7 fi");
     p.folds.tap("combat", false, false);
@@ -926,15 +936,14 @@ describe("HP in the band is the same HP", () => {
   });
 });
 
-test("the field asks for New HP in whole words as soon as it has the room, also where it alone grew wider", async () => {
+test("the field's hint shows whole as soon as it has the room, also where it alone grew wider", async () => {
   // The strip on a phone gives the field what its other buttons leave, and expands at the same width.
-  layout = { ...START, form: 327, entry: 60 };
+  layout = { ...START, entry: 60 };
   const p = await panel({ token: "t1" });
-  await pointer(p.all('[type="radio"]', p.band()).find((mode) => (mode as PageInput).value === "set")!);
   const field = () => p.field("HP change", p.band())!.getAttribute("placeholder");
-  assert.equal(field(), "20");
+  assert.equal(field(), "7");
   await p.resize({ entry: 250 });
-  assert.equal(field(), "New HP, such as 20");
+  assert.equal(field(), "7 or 10 fire");
 });
 
 describe("focus after a life button", () => {
@@ -961,6 +970,36 @@ describe("focus after a life button", () => {
   });
 });
 
+describe("Mark dead stands in one place", () => {
+  const in_ = (life: "alive" | "dying" | "stable" | "dead") => ({ characters: { mira: mira({}, { hp: { cur: life === "alive" ? 21 : 0, max: 27, temp: 0 }, life, deathSaves: { ok: 0, fail: 1 } }) } });
+
+  test("at the end of the line with Hit Points, whatever state the creature is in, and there it offers Revive once dead", async () => {
+    for (const on of [{ token: "t1" }, "page"] as const) {
+      for (const [life, name] of [["alive", "Mark dead"], ["dying", "Mark dead"], ["stable", "Mark dead"], ["dead", "Revive"]] as const) {
+        const p = await panel(on, DM, in_(life));
+        const where = `${life} on ${JSON.stringify(on)}`;
+        const line = p.all("[data-dead-or-back]");
+        assert.equal(line.length, 1, where);
+        assert.equal(line[0]!.parentElement!.querySelector("h3")?.textContent, "Hit Points", where);
+        assert.deepEqual(line[0]!.querySelectorAll("button").map((b) => b.textContent), [name], where);
+        assert.equal(p.all("button").filter((b) => b.textContent === "Mark dead").length, life === "dead" ? 0 : 1, where);
+        await leave();
+      }
+    }
+  });
+
+  test("and a double tap on it marks the creature dead and doesn't bring it back", async () => {
+    const p = await panel({ token: "t1" }, DM, in_("alive"));
+    const line = () => p.all("[data-dead-or-back]")[0]!.querySelectorAll("button")[0]!;
+    await pointer(line(), { at: performance.now() });
+    assert.equal(line().textContent, "Revive");
+    await pointer(line(), { at: performance.now() });
+    assert.deepEqual(p.sent, [{ t: "actor.life", target: { tokenId: "t1" }, life: "dead" }]);
+    await pointer(line(), { at: performance.now() + 1_000 });
+    assert.equal(p.sent.length, 2, "a press after it does");
+  });
+});
+
 test("a Death Save's options that close as someone stabilizes the creature leave focus on the band's HP line", async () => {
   const p = await panel({ token: "t1" }, DM, { characters: { mira: mira({}, { hp: { cur: 0, max: 27, temp: 0 }, life: "dying", deathSaves: { ok: 0, fail: 1 } }) } });
   const roll = p.button(/^(Roll|Death Sav)/)!;
@@ -980,7 +1019,7 @@ describe("the rolled amounts in the band", () => {
     assert.deepEqual(p.buttons(line).filter((n) => n !== ""), ["Use 44 (Longsword damage)", "Use p2's 42 (p2's Fireball damage)"]);
     assert.equal(p.button(/^Use 44/, line)!.textContent, "Use 44");
     assert.equal(p.button(/^Use p2/, line)!.textContent, "Use p2's 42", "bare numbers do not say whose is whose");
-    assert.equal((line.childNodes.at(-1) as PageElement).style.flexWrap, "nowrap");
+    assert.equal(line.style.flexWrap, "nowrap");
     assert.doesNotMatch(p.band()!.textContent, /cold/i, "no breakdown under them, nor a second row of them");
     await pointer(p.button(/^Use p2/, line)!);
     assert.equal(p.field("HP change")!.value, "42");
@@ -1005,7 +1044,7 @@ describe("the rolled amounts in the band", () => {
   test("may wrap where the band scrolls away", async () => {
     layout.room = 444;
     const p = await panel({ token: "t1" }, DM, { log });
-    assert.equal((p.all("[data-hp-amounts]", p.band())[0]!.childNodes.at(-1) as PageElement).style.flexWrap, "wrap");
+    assert.equal(p.all("[data-hp-amounts]", p.band())[0]!.style.flexWrap, "wrap");
   });
 
   test("Crit stands with them at 0 HP, and sends a critical hit", async () => {

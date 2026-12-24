@@ -4,24 +4,25 @@ import { healRevivesDead } from "#shared/migrate.ts";
 import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { Button, ButtonGhost } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { Chip, ChipRow } from "../../components/Chip.tsx";
-import { fieldStyle, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { createStore } from "zustand/vanilla";
+import { NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
+import { Act, Acts, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { Section as PanelSection } from "../../components/Panel.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
-import { useTooltip } from "../../components/Tooltip.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
-import { critSent, nextRestMode, REST_FIELD_MIN, type EntryStatus } from "../../canvas/barButtons.ts";
+import { critSent, REST_FIELD_MIN, type EntryStatus } from "../../canvas/barButtons.ts";
+import { measureLabel } from "../../canvas/measureText.ts";
 import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
-import { keyboardFocus } from "../../lib/inputModality.ts";
+import { KIND_SIZES } from "../../lib/kindLooks.ts";
+import { nearInScrollBox } from "../../lib/reveal.ts";
 import { hpDisplay, hpLabel, hpText, type HpView } from "../../lib/tokenView.ts";
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
-import { useScoped } from "../../state/scope.ts";
+import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { applySlot, offeredChips } from "../dice/apply.ts";
 import { useChipOwners, useHpChips, useMarkChipApplied } from "../dice/hpChips.ts";
@@ -40,13 +41,13 @@ import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, type HpTarget } from "./groupHp.ts";
-import { applyEntry, editEntry, entryFor, fillByChip, fillByUse, hpDraftKey, keptDraft, pickEntryMode, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpPlace } from "./hpDraft.ts";
-import { FIELD_HINT, wholeHintFits, modesFit } from "./entryWords.ts";
+import { applyEntry, editEntry, enterMode, entryFor, fillByChip, fillByUse, hpDraftKey, keptDraft, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, type HpDraft, type HpPlace } from "./hpDraft.ts";
+import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
-import { HP_MODES, MAX_HP_AMOUNT, parseHpInput, type HpMode } from "./hpInput.ts";
+import { MAX_HP_AMOUNT, parseHpInput, typedMode, verbOff, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
-import { FieldRow, Note, NumberField, Section, SmallButton } from "./ui.tsx";
+import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
 
 /**
  * HP, temporary HP, death saves and life state (design section 9.6). Every
@@ -60,7 +61,7 @@ export type HpAccessLevel = "all" | "relative" | "none";
 
 /**
  * The HP entry's target for a single creature: its name, life and maximum feed the entry's lines on the dead (groupHp.ts deadLines).
- * A token names its holder as the Fill chips do (targets.ts holderOf), so Apply marks the chip it filled from.
+ * A token names its holder as the Fill chips do (targets.ts holderOf), so a press marks the chip it filled from.
  */
 export function oneTarget(target: { tokenId: string }, access: HpAccessLevel, atZero: boolean, vitals: Pick<HpTarget, "name" | "dead" | "max">, token: Pick<Token, "id" | "actor">): HpTarget;
 export function oneTarget(target: { characterId: string }, access: HpAccessLevel, atZero: boolean, vitals: Pick<HpTarget, "name" | "dead" | "max">): HpTarget;
@@ -78,7 +79,7 @@ export function oneTarget(target: ActorTarget, access: HpAccessLevel, atZero: bo
  * carries over as the bar expands and rests.
  */
 export type HpRest = {
-  /** The strip shows: the mode toggle in the modes' place, Crit and the newest rolled amount in the quick row, and the feedback in the status line. False while expanded. */
+  /** The strip shows: Heal, the field and Damage in one row, with Crit and the newest rolled amount after them, and the feedback in the status line. False while expanded. */
   resting: boolean;
   /** The strip scrolls (5.4), holding under its quick row whatever the row leaves out. */
   scrolls: boolean;
@@ -92,11 +93,28 @@ export type HpRest = {
   onStatus(status: EntryStatus): void;
 };
 
+/** A rolled amount the entry offers, and what it does there. */
+type Offer = { chip: HpChip; mode: HpDraft["mode"] };
+
+/** What each of the entry's buttons says. The field takes the number before any of them, so a tap on one ends the change. */
+const VERB: Record<HpMode, string> = { damage: "Damage", heal: "Heal", set: "Set HP", temp: "Temp HP" };
+/** The buttons under the field. Damage stands beside it, since it is what most numbers do. */
+const UNDER: readonly HpMode[] = ["heal", "temp", "set"];
+/** What a screen reader hears once Enter no longer deals damage. The solid button says it to the eye. */
+const ENTER_SAYS: Record<HpMode, string> = { damage: "", heal: "Enter heals.", set: "Enter sets HP.", temp: "Enter gives Temporary HP." };
+
 /**
- * The quick entry: a mode, then a number, or math typed straight in
- * (`-7`, `+5`, `=20`, `t5`). `relative` access is the room's "players can
- * apply damage" setting, which allows damage and healing only. With several
- * creatures selected, one entry applies to each of them (groupHp.ts).
+ * The quick entry: a number, then the button that says what it does, or
+ * math typed straight in (`-7`, `+5`, `=20`, `t5`). Enter does what the
+ * solid button says: Damage, or Heal while a rolled heal fills the field,
+ * or what the typed math says. `relative` access is the room's "players
+ * can apply damage" setting, which allows damage and healing only. With
+ * several creatures selected, one entry applies to each of them
+ * (groupHp.ts).
+ *
+ * The field and the buttons are the entry's first two rows, and all that
+ * comes and goes with what is typed or rolled stands under them, so no
+ * button moves between the number and the tap.
  */
 export function HpEntry(props: {
   /** One creature, or each of a multi-selection. */
@@ -105,12 +123,6 @@ export function HpEntry(props: {
   /** Where it stands, so the token bar and a panel showing the same creature each keep their own typing through a blackout (hpDraft.ts). */
   place: HpPlace;
   onApplied?(): void;
-  /**
-   * The field and Apply above the mode buttons, for a short bar, so Apply
-   * shows without a scroll on a phone held sideways
-   * (docs/design/design-v1-token-panel.md 3.3). Typed math works from the field alone.
-   */
-  fieldFirst?: boolean;
   rest?: HpRest;
   /** A group's standing note, which the status line shows while the field is empty. */
   standing?: string | null;
@@ -118,12 +130,12 @@ export function HpEntry(props: {
   describedBy?: string;
   /**
    * In the quick band (QuickBand.tsx): the rolled amounts and Crit in one
-   * line of short buttons under the field, an amount's types left to the
+   * line of short buttons under the rows, an amount's types left to the
    * preview once it is in the field. `oneLine` keeps that line from
    * wrapping, where the band sticks and must not grow. `onDrawn` hears each
    * drawing in its layout effect, since the entry draws a new amount or a
    * preview with no drawing of the band's own. `onUsed` hears an amount go
-   * once the server has taken its Apply.
+   * once the server has taken it.
    */
   brief?: { oneLine: boolean; onDrawn(): void; onUsed(): void };
 }) {
@@ -132,38 +144,46 @@ export function HpEntry(props: {
   const key = hpDraftKey(props.place, props.targets);
   const kept = useKeptHpDraft(key);
   const [held, setEntry] = useState(() => startEntry(kept));
-  // The words of the last Apply go for good once the entry stands for other creatures, so picking the first ones again asks afresh.
+  // The words of the last press go for good once the entry stands for other creatures, so picking the first ones again asks afresh.
   useEffect(() => setEntry((now) => entryFor(now, key)), [key]);
   const entry = entryFor(held, key);
-  const { mode, text, crit } = entry;
+  const { text, crit } = entry;
   useTypedText(text, "");
   const filled = entry.chip ?? null;
   const setCrit = (next: boolean) => setEntry((now) => ({ ...now, crit: next }));
   useKeepHpDraft(key, keptDraft(entry));
-  const modes = props.access === "all" ? HP_MODES : HP_MODES.filter((m) => m.mode === "damage" || m.mode === "heal");
-  const preview = text.trim() ? parseHpInput(text, mode, filled) : null;
+  const enter = enterMode(entry);
+  // Relative access offers no Set HP and no Temp HP, so there Damage keeps the solid look while what was typed is refused.
+  const verbs: readonly HpMode[] = props.access === "all" ? UNDER : ["heal"];
+  const solid = enter === "damage" || verbs.includes(enter) ? enter : "damage";
+  const preview = text.trim() ? parseHpInput(text, enter, filled) : null;
   const typedDamage = preview?.ok && preview.change.kind === "damage" && preview.change.parts !== undefined;
   const { dice } = useDiceView(typedDamage ? props.targets.filter((target) => target.access !== "none").map((target) => target.target) : []);
   const damage = preview?.ok ? damagePreview(props.targets, preview.change, dice) : null;
   // At 0 HP and dying or stable, damage can be a critical hit: two failed death saves.
   const atZero = props.targets.some((t) => t.atZero);
-  const showCrit = atZero && (preview?.ok ? preview.change.kind === "damage" : mode === "damage");
-  const sendsCrit = critSent({ crit, atZero, mode, preview });
+  const showCrit = atZero && (preview?.ok ? preview.change.kind === "damage" : enter === "damage");
+  const sendsCrit = critSent({ crit, atZero, mode: enter, preview });
   const reach = new Set(props.targets.filter((t) => t.access !== "none").map((t) => t.holder)).size;
   const suffix = reach > 1 ? `, to each of ${reach}` : "";
 
   // Typed math such as =12 may ask for what this viewer cannot send, which shows at once in the summary's place.
   const refusal = preview?.ok ? entryRefusal(props.access, preview.change, props.targets.length) : null;
-  // What will be sent decides the lines on the dead: the typed text once it parses and may go, the chosen mode otherwise.
+  // What will be sent decides the lines on the dead. A bare number may still become a heal.
   const revives = useRoomView((s) => healRevivesDead(s.view?.meta.settings ?? {}));
   const dm = useRoomView((s) => s.you?.role === "dm");
-  const operation = entryOperation(props.access, mode, preview);
+  const operation = entryOperation(props.access, typedMode(text) ?? (filled ? entry.mode : null), preview);
   const lines = deadLines(props.targets, operation, { revives, dm });
-  // The newest rolled damage or healing, offered under Damage and Heal (docs/design/design-v1-roll-options.md 4.3).
-  const rolled = useHpChips(mode === "damage" || mode === "heal" ? mode : null);
+  // The newest rolled damage and the newest rolled healing, this viewer's own and another's (docs/design/design-v1-roll-options.md 4.3).
+  const rolledDamage = useHpChips("damage");
+  const rolledHealing = useHpChips("heal");
   const markApplied = useMarkChipApplied();
   const applies = useScoped(applySlot);
-  const chips = offeredChips(rolled, useStore(applies, (s) => s.rolls), props.targets);
+  const rolls = useStore(applies, (s) => s.rolls);
+  const offers: readonly Offer[] = [
+    ...offeredChips(rolledDamage, rolls, props.targets).map((chip): Offer => ({ chip, mode: "damage" })),
+    ...offeredChips(rolledHealing, rolls, props.targets).map((chip): Offer => ({ chip, mode: "heal" })),
+  ];
   const rest = props.rest;
   const resting = rest?.resting === true;
   const descriptionId = useId();
@@ -180,14 +200,13 @@ export function HpEntry(props: {
     if (fill.focus) field.current?.focus();
   }, [fill, take, props.targets]);
 
-  const fillFrom = (chip: HpChip) => setEntry((now) => fillByUse(now, chip, props.targets));
-  const pickMode = (next: HpMode) => setEntry((now) => pickEntryMode(now, next));
-  const apply = (at: number) => {
+  const fillFrom = (offer: Offer) => setEntry((now) => fillByUse(now, offer.chip, props.targets, offer.mode));
+  const send = (as: HpMode, at: number, pressed?: HTMLElement) => {
     const used = (lineIds: readonly string[]) => {
       markApplied(lineIds);
       props.brief?.onUsed();
     };
-    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at });
+    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, as });
     if (next.applied) {
       // Apply turns off with the field empty again, and a focused button that turns off drops the focus to the page. The field is where the next amount goes, as after Enter in it. A press that sent nothing leaves it on Apply.
       const form = formRef.current;
@@ -197,7 +216,7 @@ export function HpEntry(props: {
     setEntry(next.state);
     if (next.applied) props.onApplied?.();
   };
-  // Why nothing went, or whom the last Apply left out, where the entry's errors stand.
+  // Why nothing went, or whom the last press left out, where the entry's errors stand.
   const why = entry.error ?? refusal ?? entry.told?.words ?? null;
 
   /*
@@ -209,7 +228,8 @@ export function HpEntry(props: {
   const left = props.targets.filter((t) => t.access === "none").map((t) => t.name);
   const said = {
     error: why,
-    dead: deadCase(props.targets, operation, { revives, dm }),
+    // The strip has one line, so what healing would do to some of a group does not take the place of what Enter does to all of it.
+    dead: operation.kind === "any" && props.targets.some((t) => t.access !== "none" && !t.dead) ? null : deadCase(props.targets, operation, { revives, dm }),
     preview: refusal === null && preview?.ok ? damage ? damage.parts.map((part) => `${part.original !== undefined ? `${part.original} to ` : ""}${part.amount} ${part.label}`).join(" + ") : preview.summary : null,
     defenseWords: damage ? [...damage.defenses.map(defenseSummaryText), ...damage.targets.map((target) => `${target.name}: ${target.amount} damage (${target.defenses.map(defenseSummaryText).join(". ")})`)] : [],
     typed: text.trim() !== "",
@@ -224,96 +244,58 @@ export function HpEntry(props: {
     if (onStatus) onStatus(JSON.parse(saidKey) as EntryStatus);
   }, [onStatus, saidKey]);
 
-  /*
-   * Tab and a screen reader follow what shows: the field first in the
-   * short layout, the modes first otherwise, in the page's own order. A
-   * flip while focus is inside the entry, as the window is resized or alert
-   * cards come and go, keeps that order and shows the new one by CSS order
-   * alone, since moving the focused element would drop its focus
-   * (docs/design/design-v1-token-window.md 5.8). Once focus leaves, the order
-   * follows what shows again.
-   */
-  const fieldFirst = props.fieldFirst === true;
-  const formRef = useRef<HTMLFormElement>(null);
-  const words = useWholeWords(formRef, field);
+  const wholeHint = useWholeHint(field);
   const onDrawn = props.brief?.onDrawn;
   useLayoutEffect(() => onDrawn?.());
-  const [fieldFirstInPage, setFieldFirstInPage] = useState(fieldFirst);
-  useLayoutEffect(() => {
-    if (fieldFirstInPage === fieldFirst) return;
-    const active = document.activeElement;
-    if (active && formRef.current?.contains(active)) return;
-    setFieldFirstInPage(fieldFirst);
-  }, [fieldFirst, fieldFirstInPage]);
-  const modeButtons = (
-    <Segmented<HpMode>
-      key="modes"
-      label="What the number does"
-      even
-      value={mode}
-      options={modes.map((m) => ({ value: m.mode, label: words.modes.whole ? m.label : m.short, name: m.name, chosenStyle: modeLook(m.mode) }))}
-      pairs={words.modes.pairs}
-      onChange={pickMode}
-      style={{ order: fieldFirst ? 1 : 0 }}
-    />
+  const verb = (mode: HpMode) => (
+    <Main key={mode} solid={solid === mode} why={verbOff(text, mode) ?? undefined} onClick={(e) => send(mode, e.timeStamp, e.currentTarget)}>
+      {VERB[mode]}
+    </Main>
   );
   // The strip's own sentences show in its header, so the field is described by the entry's whole ones (3.3).
   const describedBy = [resting ? descriptionId : null, props.describedBy ?? null].filter((id) => id !== null).join(" ") || undefined;
-  // The toggle's slot stays in place while it is empty, so the field after it is never mounted afresh.
+  // Heal's slot stays in place while it is empty, so the field after it is never mounted afresh.
   const leadParts = (
     <>
-      {resting ? <ModeToggle mode={mode} onPick={() => pickMode(nextRestMode(mode))} /> : null}
-      <input
-        ref={field}
-        aria-label="HP change"
-        aria-describedby={describedBy}
-        data-rest-field=""
-        // An amount left half typed waits for the next press, so entering it keeps its caret (lib/numberEntry.ts).
-        data-entry=""
-        value={text}
-        inputMode={mode === "damage" ? "text" : "numeric"}
-        enterKeyHint="done"
-        autoComplete="off"
-        // The toggle names the mode in the strip, so its sample alone is enough there.
-        placeholder={resting || (!words.hint && (mode === "set" || mode === "temp")) ? MODE_SAMPLE[mode] : FIELD_HINT[mode]}
-        onChange={(e) => {
-          const typed = e.target.value;
-          setEntry((now) => editEntry(now, typed));
-        }}
-        style={{ ...fieldStyle(), flex: 1, width: 0, minWidth: resting ? REST_FIELD_MIN : undefined }}
-      />
-      <SmallButton type="submit" tone="primary" disabled={!text.trim() || refusal !== null}>
-        Apply
-      </SmallButton>
+      {resting ? verb("heal") : null}
+      <div style={{ flex: "1 1 0", minWidth: resting ? REST_FIELD_MIN : 0, display: "flex" }}>
+        <TypeAlone
+          ref={field}
+          aria-label="HP change"
+          aria-describedby={describedBy}
+          data-rest-field=""
+          // An amount left half typed waits for the next press, so entering it keeps its caret (lib/numberEntry.ts).
+          data-entry=""
+          value={text}
+          inputMode="text"
+          enterKeyHint="done"
+          autoComplete="off"
+          placeholder={wholeHint ? FIELD_HINT : SHORT_HINT}
+          onChange={(e) => {
+            const typed = e.target.value;
+            setEntry((now) => editEntry(now, typed));
+          }}
+        />
+      </div>
+      {verb("damage")}
     </>
   );
   const lead = <div style={{ display: "flex", gap: theme.space(1), flex: "1 1 auto", minWidth: 0 }}>{leadParts}</div>;
-  // The newest rolled amount for the mode, the one the strip offers (3.3).
-  const newest = useNewestChip(chips);
+  // The newest rolled amount, the one the strip offers (3.3).
+  const newest = useNewest(offers);
   const shown = (id: string) => rest?.shown == null || rest.shown.includes(id);
   const restItems: RestItem[] = resting
     ? [
         { id: "mode", node: lead },
-        ...(showCrit
-          ? [
-              {
-                id: "crit",
-                node: (
-                  <Button size="sm" pressed={crit} aria-label={CRIT_WORDS} title={CRIT_WORDS} onClick={() => setCrit(!crit)}>
-                    {CRIT_SHORT}
-                  </Button>
-                ),
-              },
-            ]
-          : []),
+        ...(showCrit ? [{ id: "crit", node: <CritPill on={crit} onChange={setCrit} /> }] : []),
         ...(newest
           ? [
               {
                 id: "useRoll",
                 node: (
-                  <Button size="sm" aria-label={newest.text} title={newest.text} onClick={() => fillFrom(newest)}>
-                    {`Use ${newest.amount}`}
-                  </Button>
+                  <FillIn aria-label={newest.chip.text.replace(shortAmount(newest), () => amountWords(newest))} title={newest.chip.text} onClick={() => fillFrom(newest)}>
+                    {amountWords(newest)}
+                  </FillIn>
                 ),
               },
             ]
@@ -322,19 +304,10 @@ export function HpEntry(props: {
       ]
     : [{ id: "mode", node: lead }];
   // The same wrapper in both states of an upright bar, so the field under it is never mounted afresh.
-  const fieldRow = rest ? (
-    <div key="field" style={{ order: !resting && fieldFirst ? 0 : 1, minWidth: 0 }}>
-      <RestRow items={restItems} onFit={rest.onFit} />
-    </div>
-  ) : (
-    <div key="field" style={{ display: "flex", gap: theme.space(1), order: fieldFirst ? 0 : 1 }}>
-      {leadParts}
-    </div>
-  );
-  // The strip's quick row stands in the modes' place, and the scrolling strip holds what the row leaves out under it (5.4).
-  const rows = resting ? [fieldRow] : fieldFirstInPage ? [fieldRow, modeButtons] : [modeButtons, fieldRow];
+  const fieldRow = rest ? <RestRow items={restItems} onFit={rest.onFit} /> : lead;
   const brief = props.brief;
-  const chipRow = brief || (resting && !rest!.scrolls) ? [] : chips.filter((chip) => !(resting && chip === newest && shown("useRoll")));
+  // The scrolling strip holds under its quick row what the row leaves out (5.4).
+  const offered = brief || (resting && !rest!.scrolls) ? [] : offers.filter((offer) => !(resting && offer === newest && shown("useRoll")));
   const critBox = showCrit && !brief && (!resting || (rest!.scrolls && !shown("crit")));
   const feedback =
     why ? (
@@ -344,35 +317,31 @@ export function HpEntry(props: {
     ) : null;
 
   return (
+    // Enter in the field sends the form, whose one field needs no submit button for that.
     <form
-      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
-        apply(e.timeStamp);
+        if (text.trim() && refusal === null) send(enter, e.timeStamp);
       }}
-      onBlur={(e) => {
-        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setFieldFirstInPage(fieldFirst);
-      }}
-      style={{ position: "relative", display: "grid", gap: theme.space(1) }}
+      style={{ position: "relative", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}
     >
-      <div data-hp-rows="" style={{ display: "grid", gap: theme.space(1) }}>
-        {rows}
+      <div data-hp-rows="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+        {fieldRow}
+        {resting ? null : <div style={{ display: "grid", gridTemplateColumns: `repeat(${verbs.length}, auto)`, gap: theme.space(1) }}>{verbs.map(verb)}</div>}
       </div>
-      {brief ? <BriefAmounts chips={chips} onUse={fillFrom} crit={showCrit ? { on: crit, set: setCrit } : null} oneLine={brief.oneLine} /> : null}
-      {chipRow.length > 0 ? (
-        <ChipRow label="Rolled amounts">
-          {chipRow.map((chip) => (
-            // A long label wraps inside its chip rather than pushing the entry wider than a phone.
-            <div key={chip.lineId} style={{ display: "grid", maxWidth: "100%" }}>
-              <Chip onClick={() => fillFrom(chip)}>
-                <span style={{ whiteSpace: "normal", textAlign: "center" }}>{chip.text}</span>
-              </Chip>
-              {chip.breakdown ? <DamageSummary summary={chip.breakdown} /> : null}
+      {brief ? <BriefAmounts offers={offers} onUse={fillFrom} crit={showCrit ? { on: crit, set: setCrit } : null} oneLine={brief.oneLine} /> : null}
+      {offered.length > 0 ? (
+        <Line dense label="Rolled amounts">
+          {offered.map((offer) => (
+            // A long label wraps inside its box rather than pushing the entry wider than a phone.
+            <div key={offer.chip.lineId} style={{ display: "grid", maxWidth: "100%" }}>
+              <FillIn onClick={() => fillFrom(offer)}>{offer.chip.text}</FillIn>
+              {offer.chip.breakdown ? <DamageSummary summary={offer.chip.breakdown} /> : null}
             </div>
           ))}
-        </ChipRow>
+        </Line>
       ) : null}
-      {critBox ? <Checkbox checked={crit} onChange={setCrit} label={CRIT_WORDS} /> : null}
+      {critBox ? <TickBox checked={crit} onChange={setCrit} label={CRIT_WORDS} /> : null}
       {resting ? (
         <>
           {/* Keep the clipped preview at the field's width. Its amount columns cannot fit in a 1 px text box. */}
@@ -391,9 +360,12 @@ export function HpEntry(props: {
           ))}
         </>
       )}
-      {/* Said once as it comes. The strip shows every error in its header, away from the field (3.3). Always mounted, so an Apply's words are heard in each layout. */}
+      {/* Said once as it comes. The strip shows every error in its header, away from the field (3.3). Always mounted, so a press's words are heard in each layout. */}
       <span role="status" style={VISUALLY_HIDDEN}>
         {(resting ? why : entry.told?.words) ?? ""}
+      </span>
+      <span role="status" data-enter-says="" style={VISUALLY_HIDDEN}>
+        {ENTER_SAYS[solid]}
       </span>
     </form>
   );
@@ -401,163 +373,108 @@ export function HpEntry(props: {
 
 /** The Crit toggle's and box's words: what a critical hit at 0 HP does. */
 const CRIT_WORDS = "Critical Hit (two failed Death Saves)";
-/** The same on a button in a line with others, whose name and tooltip are the whole words. */
-const CRIT_SHORT = "Crit";
 
-/** Which of the entry's words fit whole (entryWords.ts), measured once laid out and again as the entry or its field changes width, as the field does alone where a phone's strip expands, or the interface font loads. */
-function useWholeWords(form: RefObject<HTMLFormElement | null>, field: RefObject<HTMLInputElement | null>): { modes: { whole: boolean; pairs: boolean }; hint: boolean } {
-  const [words, setWords] = useState({ modes: { whole: true, pairs: false }, hint: true });
+/** Crit in a line with others, whose name and tooltip are the whole words. */
+function CritPill(props: { on: boolean; onChange(on: boolean): void }) {
+  return (
+    <Pill picked={props.on} aria-label={CRIT_WORDS} title={CRIT_WORDS} onClick={() => props.onChange(!props.on)}>
+      Crit
+    </Pill>
+  );
+}
+
+/** Whether the field's whole hint fits it (entryWords.ts), measured once laid out and again as the field changes width, as it does where a phone's strip expands, or the interface font loads. */
+function useWholeHint(field: RefObject<HTMLInputElement | null>): boolean {
+  const [whole, setWhole] = useState(true);
   useLayoutEffect(() => {
-    const el = form.current;
+    const el = field.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const fit = () => {
       // Not on screen, as in a hidden pane: it is measured as it shows.
       if (el.clientWidth === 0) return;
-      const style = field.current ? getComputedStyle(field.current) : null;
-      const room = field.current && style ? field.current.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) : 0;
-      const next = { modes: modesFit(el.clientWidth), hint: wholeHintFits(room) };
-      setWords((was) => (was.modes.whole === next.modes.whole && was.modes.pairs === next.modes.pairs && was.hint === next.hint ? was : next));
+      const style = getComputedStyle(el);
+      setWhole(wholeHintFits(el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)));
     };
     fit();
-    const offs = [refitOn(el, fit), ...(field.current ? [refitOn(field.current, fit)] : [])];
-    return () => offs.forEach((off) => off());
-  }, [form, field]);
-  return words;
+    return refitOn(el, fit);
+  }, [field]);
+  return whole;
+}
+
+/** How a rolled amount's own words begin (dice/options.ts hpChips). */
+function shortAmount(offer: Offer): string {
+  return `Use ${offer.chip.amount}`;
+}
+
+/** A rolled amount in a line of short buttons. A bare number is damage, so healing says so. */
+function amountWords(offer: Offer, owner?: string | null): string {
+  return `Use ${owner ? `${whose(owner)} ` : ""}${offer.chip.amount}${offer.mode === "heal" ? " healing" : ""}`;
+}
+
+/** The newest rolled damage and the newest rolled healing, whoever rolled them. */
+function useNewestOfEach(offers: readonly Offer[]): Offer[] {
+  const damage = useNewest(offers.filter((o) => o.mode === "damage"));
+  const healing = useNewest(offers.filter((o) => o.mode === "heal"));
+  return [damage, healing].filter((o): o is Offer => o !== null);
 }
 
 /**
  * The rolled amounts and Crit in one line of short buttons, 44 px tall, in
- * the quick band. Another member's amount is named, "Use Jake's 42", where
- * the whole line still fits, since two bare numbers do not say whose is
- * whose. An unseen copy of the named line measures that. Every button's
- * name and tooltip say the roll whole.
+ * the quick band: with more than two, the newest damage and the newest
+ * healing. Another member's amount is named, "Use Jake's 42", where the
+ * whole line still fits, since two bare numbers do not say whose is whose.
+ * Every button's name and tooltip say the roll whole.
  */
-function BriefAmounts(props: { chips: readonly HpChip[]; onUse(chip: HpChip): void; crit: { on: boolean; set(on: boolean): void } | null; oneLine: boolean }) {
-  const { chips, crit } = props;
-  const owners = useChipOwners(chips);
-  const ghost = useRef<HTMLDivElement>(null);
+function BriefAmounts(props: { offers: readonly Offer[]; onUse(offer: Offer): void; crit: { on: boolean; set(on: boolean): void } | null; oneLine: boolean }) {
+  const { crit } = props;
+  const each = useNewestOfEach(props.offers);
+  const offers = props.offers.length > 2 ? each : props.offers;
+  const owners = useChipOwners(offers.map((o) => o.chip));
+  const line = useRef<HTMLDivElement>(null);
   const [named, setNamed] = useState(false);
-  const short = (chip: HpChip) => `Use ${chip.amount}`;
-  const words = (chip: HpChip, whole: boolean) => {
-    const owner = whole ? owners.get(chip.lineId) : null;
-    return owner ? `Use ${whose(owner)} ${chip.amount}` : short(chip);
-  };
-  const wanted = chips.map((chip) => words(chip, true)).join("\n");
+  const wordsOf = (offer: Offer, whole: boolean) => amountWords(offer, whole ? owners.get(offer.chip.lineId) : null);
+  // The two forms differ by their letters alone, so what the line would need with the names is what it needs now and the letters' difference.
+  const wider = offers.reduce((sum, o) => sum + Math.ceil(measureLabel(wordsOf(o, true), KIND_SIZES.letters) - measureLabel(wordsOf(o, named), KIND_SIZES.letters)), 0);
+  const words = offers.map((o) => wordsOf(o, named)).join("\n");
   useLayoutEffect(() => {
-    const el = ghost.current;
+    const el = line.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const fit = () => setNamed(el.scrollWidth <= el.clientWidth);
+    const fit = () => {
+      const boxes = [...el.children] as HTMLElement[];
+      const needs = boxes.reduce((sum, b) => sum + b.offsetWidth, 0) + theme.space(1) * Math.max(0, boxes.length - 1) + wider;
+      if (el.clientWidth > 0) setNamed(needs <= el.clientWidth);
+    };
     fit();
     return refitOn(el, fit);
-  }, [wanted, crit === null]);
-  if (chips.length === 0 && !crit) return null;
-  const line: CSSProperties = { display: "flex", gap: theme.space(1), alignItems: "center" };
+  }, [words, wider, crit === null]);
+  if (offers.length === 0 && !crit) return null;
+  // Each box is as wide as its words on one line, so none grows a second line where the band must not grow.
+  const box: CSSProperties = { display: "flex", flex: "none", maxWidth: props.oneLine ? undefined : "100%" };
   return (
-    <div {...(chips.length > 0 ? { role: "group", "aria-label": "Rolled amounts" } : null)} data-hp-amounts="" style={{ position: "relative", minWidth: 0 }}>
-      {/* No taller than nothing and cut at the line's own width, so it never widens the panel. */}
-      <div ref={ghost} aria-hidden style={{ position: "absolute", left: 0, right: 0, height: 0, overflow: "hidden", visibility: "hidden" }}>
-        <div style={{ ...line, width: "max-content" }}>
-          {chips.map((chip) => (
-            <ButtonGhost key={chip.lineId} size="sm" style={{ whiteSpace: "nowrap" }}>
-              {words(chip, true)}
-            </ButtonGhost>
-          ))}
-          {crit ? <ButtonGhost size="sm">{CRIT_SHORT}</ButtonGhost> : null}
+    <div ref={line} {...(offers.length > 0 ? { role: "group", "aria-label": "Rolled amounts" } : null)} data-hp-amounts="" style={{ display: "flex", gap: theme.space(1), alignItems: "center", minWidth: 0, flexWrap: props.oneLine ? "nowrap" : "wrap" }}>
+      {offers.map((offer) => (
+        <div key={offer.chip.lineId} style={box}>
+          {/* The whole roll's words after the ones shown, so speech input finds it by either form. */}
+          <FillIn aria-label={offer.chip.text.replace(shortAmount(offer), () => wordsOf(offer, named))} title={offer.chip.text} onClick={() => props.onUse(offer)}>
+            {wordsOf(offer, named)}
+          </FillIn>
         </div>
-      </div>
-      <div style={{ ...line, flexWrap: props.oneLine ? "nowrap" : "wrap" }}>
-        {chips.map((chip) => (
-          // The whole roll's words after the ones shown, so speech input finds it by either form.
-          <Button key={chip.lineId} size="sm" aria-label={chip.text.replace(short(chip), () => words(chip, named))} title={chip.text} onClick={() => props.onUse(chip)} style={{ whiteSpace: "nowrap" }}>
-            {words(chip, named)}
-          </Button>
-        ))}
-        {crit ? (
-          <Button size="sm" pressed={crit.on} aria-label={CRIT_WORDS} title={CRIT_WORDS} onClick={() => crit.set(!crit.on)}>
-            {CRIT_SHORT}
-          </Button>
-        ) : null}
-      </div>
+      ))}
+      {crit ? (
+        <div style={box}>
+          <CritPill on={crit.on} onChange={crit.set} />
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** Each mode's sample, the strip's placeholder, since its toggle names the mode, and a narrow entry's. */
-const MODE_SAMPLE: Record<HpMode, string> = { damage: "7", heal: "5", set: "20", temp: "5" };
-
-/** Each mode as the strip's toggle draws it, a sign in the mode's color. */
-const MODE_SIGN: Record<HpMode, string> = { damage: "\u2212", heal: "+", set: "=", temp: "T" };
-
-/**
- * The strip's mode toggle (3.3, D-261024-10 and 13): one 44 px button that
- * draws the entry's mode as its sign, named and tipped by the mode, and a
- * tap switches Damage and Heal, so an iPhone's number pad, which has no
- * plus key, can heal.
- */
-function ModeToggle(props: { mode: HpMode; onPick(): void }) {
-  const name = HP_MODES.find((m) => m.mode === props.mode)?.name ?? props.mode;
-  const tooltip = useTooltip(name);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={name}
-        data-rest-mode={props.mode}
-        {...tooltip.anchor()}
-        onClick={props.onPick}
-        style={{
-          flex: "none",
-          width: theme.touch,
-          height: theme.touch,
-          display: "grid",
-          placeItems: "center",
-          padding: 0,
-          borderRadius: theme.radius.md,
-          ...modeLook(props.mode),
-          color: modeColor(props.mode),
-          fontFamily: theme.font.body,
-          fontSize: theme.font.heading,
-          fontWeight: theme.weight.bold,
-          lineHeight: 1,
-          cursor: "pointer",
-        }}
-      >
-        <span aria-hidden>{MODE_SIGN[props.mode]}</span>
-      </button>
-      {tooltip.tip}
-    </>
-  );
-}
-
 /** The newest of the entry's rolled amounts, by its place in the log: this viewer's own or another's. */
-function useNewestChip(chips: readonly HpChip[]): HpChip | null {
+function useNewest(offers: readonly Offer[]): Offer | null {
   const log = useRoomView((s) => s.view?.log);
-  if (chips.length <= 1) return chips[0] ?? null;
-  const at = (chip: HpChip) => log?.findLastIndex((e) => e.id === chip.lineId) ?? -1;
-  return chips.reduce((a, b) => (at(b) > at(a) ? b : a));
-}
-
-function modeColor(mode: HpMode): string {
-  switch (mode) {
-    case "damage":
-      return theme.color.danger;
-    case "heal":
-      return theme.color.success;
-    case "set":
-      return theme.color.accent;
-    case "temp":
-      return theme.color.ally;
-  }
-}
-
-/** The chosen mode's faint fill, its color at 20%. Set takes the accent's own tint. The colors are CSS variables, so no alpha can be appended to their hex. */
-function modeFill(mode: HpMode): string {
-  return mode === "set" ? theme.color.accentTint : `color-mix(in srgb, ${modeColor(mode)} 20%, transparent)`;
-}
-
-/** The chosen mode in its own color rather than the accent: red for damage and green for healing carry meaning (docs/design/design-v1-visual.md 2.3). */
-function modeLook(mode: HpMode): CSSProperties {
-  return { border: `${theme.line.border}px solid ${modeColor(mode)}`, background: modeFill(mode), color: theme.color.text };
+  if (offers.length <= 1) return offers[0] ?? null;
+  const at = (offer: Offer) => log?.findLastIndex((e) => e.id === offer.chip.lineId) ?? -1;
+  return offers.reduce((a, b) => (at(b) > at(a) ? b : a));
 }
 
 const LIFE_TEXT: Record<LifeState, string> = { alive: "", dying: "Dying", stable: "Stable", dead: "Dead" };
@@ -592,14 +509,42 @@ function vitalsWords(hp: { cur: number; max: number; temp: number }, life: LifeS
   return `${hp.cur} of ${hp.max}, ${LIFE_TEXT[life] || hpLabel({ hp, life })}`;
 }
 
-/** The HP line: "21 / 27", the Temporary HP and the state. Focusable from script alone: where focus goes once a life button takes itself away (hpFocusSpot.ts). */
-function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; style?: CSSProperties; end?: boolean }) {
+/**
+ * Whose Max HP and Temp HP fields the pencil has open, by creature
+ * (hpDraft.ts hpDraftKey), kept for the Room: the pencil stands in the quick
+ * band and the fields under it, in Hit Points.
+ */
+const hpFieldsSlot = scopeSlot(() => createStore<{ open: string | null }>(() => ({ open: null })));
+
+/** Whether a creature's Max HP and Temp HP fields are open, and the pencil's tap. */
+function useHpFields(target: ActorTarget): { open: boolean; toggle(): void } {
+  const store = useScoped(hpFieldsSlot);
+  const key = "tokenId" in target ? target.tokenId : target.characterId;
+  const open = useStore(store, (s) => s.open === key);
+  return { open, toggle: () => store.setState({ open: open ? null : key }) };
+}
+
+/** The pencil beside the HP numbers, for whoever may set both. It opens the two fields under the entry's rows, so neither it nor a button of theirs moves. */
+function EditHp(props: { target: ActorTarget }) {
+  const fields = useHpFields(props.target);
+  return (
+    <span style={{ alignSelf: "center", marginInlineStart: -theme.space(2) }}>
+      <Act alone="bare" icon="edit" aria-expanded={fields.open} onClick={fields.toggle}>
+        Edit Max HP and Temp HP
+      </Act>
+    </span>
+  );
+}
+
+/** The HP line: "21 / 27", the Temporary HP, the pencil and the state. Focusable from script alone: where focus goes once a life button takes itself away (hpFocusSpot.ts). */
+function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; style?: CSSProperties; end?: boolean; edit?: ReactNode }) {
   const { hp, life } = props;
   return (
     <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums", ...props.style }}>
       <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
       <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
       {hp.temp > 0 ? <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>+{hp.temp} temp</span> : null}
+      {props.edit}
       {props.end ? <span style={{ flex: 1 }} /> : null}
       <LifeBadge life={life} label={hpLabel({ hp, life })} />
     </div>
@@ -619,7 +564,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(2)}px`, minHeight: theme.touch }}>
-        <Vitals hp={hp} life={props.actor?.life ?? "alive"} size={theme.font.heading} style={{ flex: "1 1 auto", minWidth: 0 }} />
+        <Vitals hp={hp} life={props.actor?.life ?? "alive"} size={theme.font.heading} style={{ flex: "1 1 auto", minWidth: 0 }} edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
         {props.slots}
       </div>
       <div data-search={props.search}>
@@ -632,15 +577,14 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
 /**
  * A creature's Hit Points in Combat. `rest` leaves out the HP line and the
  * entry, which the quick band over it draws (HpBand), and keeps what a turn
- * asks for less often: Max HP and Temporary HP, Death Saves and the life
- * buttons. `onLone` hears whether the one Max HP field of a creature with no
+ * asks for less often: Max HP and Temporary HP once the pencil opens them,
+ * Death Saves and the life buttons. With none of these it draws nothing. `onLone` hears whether the one Max HP field of a creature with no
  * HP stands, which the band waits for (QuickBand.tsx useBandWaits).
  */
 export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stands: boolean): void }) {
   const { actor, access, target } = props;
   const rest = props.rest === true;
   const actions = useRoomActions();
-  const spokenId = useId();
   const display = hpDisplay({ actor, hpVisibility: props.hpVisibility, fullAccess: access.full });
   const hp = actor?.hp;
   const life = actor?.life ?? "alive";
@@ -653,6 +597,16 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   const less = useRef(false);
   if (!maxHp.typing && !maxHp.row) less.current = noHp;
   const lone = less.current;
+  const fields = useHpFields(target);
+  // A number being typed and the question it may end in keep the fields, whatever the pencil says.
+  const fieldsOpen = access.hp === "all" && hp !== undefined && !lone && (fields.open || maxHp.typing || maxHp.row !== null);
+  const pair = useRef<HTMLDivElement>(null);
+  const wereOpen = useRef(fieldsOpen);
+  useLayoutEffect(() => {
+    // The band may be stuck far down the panel, and the fields then open out of sight above.
+    if (fieldsOpen && !wereOpen.current && pair.current) nearInScrollBox(pair.current);
+    wereOpen.current = fieldsOpen;
+  }, [fieldsOpen]);
   const { onLone } = props;
   useLayoutEffect(() => {
     onLone?.(lone);
@@ -682,16 +636,11 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
     );
   }
 
-  return (
-    <Section title="Hit Points" search={rest ? undefined : props.search} describedBy={rest && hp ? spokenId : undefined}>
-      {rest ? (
-        hp ? (
-          <span id={spokenId} hidden>
-            {vitalsWords(hp, life)}
-          </span>
-        ) : null
-      ) : access.full && hp ? (
-        <Vitals hp={hp} life={life} size={theme.font.display} end />
+  const down = life === "dying" || life === "stable";
+  const body = (
+    <>
+      {rest ? null : access.full && hp ? (
+        <Vitals hp={hp} life={life} size={theme.font.display} end edit={access.hp === "all" ? <EditHp target={target} /> : null} />
       ) : (
         <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
           <span style={{ fontSize: theme.font.heading, fontWeight: theme.weight.strong, fontVariantNumeric: "tabular-nums" }}>{hpText(display) ?? "Hidden"}</span>
@@ -701,10 +650,11 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
 
       {entry && !rest ? <HpEntry targets={[entry.target]} access={entry.access} place="panel" /> : null}
 
-      {access.hp === "all" && hp ? (
+      {fieldsOpen ? (
         // Side by side at every width (docs/design/design-v1-token-panel.md 3.7): two equal columns, and where a column cannot hold a
         // label beside its field, both labels go above their fields together (globals.css), so the pair never staggers.
         <div
+          ref={pair}
           role="group"
           aria-label="Maximum and Temporary HP"
           data-rvtt-hp-pair=""
@@ -745,9 +695,33 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
       ) : null}
       {life === "stable" ? <Note>Stable: Unconscious, but no more Death Saving Throws.</Note> : null}
 
-      {/* No HP rule kills an object, so its life controls would only ever mark one dead by hand (3.6.6). */}
-      {access.life && props.token?.kind !== "object" ? <LifeControls life={life} onLife={(next) => actions.dispatch({ t: "actor.life", target, life: next })} /> : null}
-    </Section>
+      {down && changesLife(props) ? <WhileDown life={life} target={target} /> : null}
+    </>
+  );
+  if (!rest)
+    return (
+      <Section title="Hit Points" search={props.search} aside={changesLife(props) ? <DeadOrBack {...props} /> : undefined}>
+        {body}
+      </Section>
+    );
+  // It stays with nothing to show, since focus is handed on from it as its last control goes (hpFocusSpot.ts).
+  return <PanelSection style={fieldsOpen || down ? undefined : { display: "none" }}>{body}</PanelSection>;
+}
+
+/** Whether the viewer may mark the creature dead or bring it back by hand. Not an object: no HP rule kills one (docs/design/design-v1-combat-flow.md 3.6.6). */
+const changesLife = (props: Pick<HpSectionProps, "access" | "token">) => props.access.life && props.token?.kind !== "object";
+
+/** The line over the quick band: "Hit Points", with Mark dead at its end. The band's own line reads the HP, so the heading says them only to a screen reader. */
+export function HpHead(props: HpSectionProps) {
+  const spokenId = useId();
+  const hp = props.actor?.hp;
+  if (!hp || !entryTarget(props)) return null;
+  return (
+    <PanelSection label="Hit Points" action={changesLife(props) ? <DeadOrBack {...props} /> : undefined} describedBy={spokenId} style={{ paddingBottom: 0 }}>
+      <span id={spokenId} data-hp-said="" hidden>
+        {vitalsWords(hp, props.actor?.life ?? "alive")}
+      </span>
+    </PanelSection>
   );
 }
 
@@ -778,7 +752,7 @@ function LifeBadge(props: { life: LifeState; label: string }) {
 function Bar(props: { fraction: number }) {
   const color = props.fraction > 0.5 ? theme.color.success : props.fraction > 0.25 ? theme.color.warning : theme.color.danger;
   return (
-    <span style={{ flex: 1, height: 8, borderRadius: theme.radius.xs, background: theme.color.surfaceRaised, overflow: "hidden" }}>
+    <span style={{ flex: 1, height: 8, borderRadius: theme.radius.xs, background: theme.color.surfaceRaised, overflow: "hidden", forcedColorAdjust: "none" }}>
       <span style={{ display: "block", width: `${Math.round(props.fraction * 100)}%`, height: "100%", background: color }} />
     </span>
   );
@@ -867,7 +841,6 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
   const { dice } = useDiceView([target]);
   const row = `deathSave:${"tokenId" in target ? target.tokenId : target.characterId}`;
   const { receipt, rolls, waiting } = useRowResult(row);
-  const blockedId = useId();
   const valid = () => {
     const state = room.getState();
     return state.connection === "open" && !!state.view && actorOf(state.view, target)?.life === "dying";
@@ -886,6 +859,7 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
     fallbackFocus: () => (fallback.current ? (hpFocusSpot(fallback.current) ?? fallback.current.closest<HTMLElement>("[role='dialog'][data-bar-mode]")) : null),
     onTap: () => roll(), onRoll: roll,
   });
+  const { tooltipHold: _hold, ...press } = menu.buttonProps;
   const mode = receipt?.state === "committed" && !rolls[0]?.cancelled ? returnedRollMode(receipt.lines) : "";
   const said = blocked
     ? null
@@ -900,27 +874,30 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
     <>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2) }}>
         {props.children}
-        <Button
-          {...menu.buttonProps}
-          ref={(node) => {
-            // What holds the row, since the row itself goes with the state it changes.
-            if (node) fallback.current = node.closest<HTMLElement>("section") ?? node.closest<HTMLElement>("[role='dialog'][data-bar-mode]");
-            menu.buttonProps.ref(node);
-          }}
-          size="sm"
-          busy={waiting || turnWait.shown}
-          aria-busy={waiting || turnWait.waits || undefined}
-          disabled={blocked !== null || !dice}
-          aria-label={waiting ? "Rolling a Death Save" : "Roll a Death Save"}
-          aria-describedby={menu.describe(blocked ? blockedId : undefined)}
-          style={{ flex: "none", whiteSpace: "nowrap", ...menu.pressStyle }}
-        >
-          {waiting ? "Rolling…" : "Roll"}
-        </Button>
+        {/* The press style is inherited, so it holds for the button in it. */}
+        <span style={menu.pressStyle}>
+          <Act
+            {...press}
+            ref={(node) => {
+              // What holds the row, since the row itself goes with the state it changes.
+              if (node) fallback.current = node.closest<HTMLElement>("section") ?? node.closest<HTMLElement>("[role='dialog'][data-bar-mode]");
+              menu.buttonProps.ref(node);
+            }}
+            busy={waiting || turnWait.shown}
+            busyWords="Rolling a Death Save"
+            aria-busy={waiting || turnWait.waits || undefined}
+            disabled={!dice}
+            why={blocked ?? undefined}
+            aria-label="Roll a Death Save"
+            aria-describedby={menu.describe()}
+          >
+            Roll
+          </Act>
+        </span>
         {menu.menu}
       </div>
       {blocked ? (
-        <span id={blockedId} style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
+        <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
           {blocked}
         </span>
       ) : said ? (
@@ -933,40 +910,59 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
 }
 
 /**
- * The DM's direct life changes. Reviving at 0 HP gives 1 HP, so nobody
- * stands alive at 0. Each button goes with the state it changes, so focus
- * moves to what reads the new state (hpFocusSpot.ts). Not the HP field,
- * where Ctrl+Z would not reach the room's undo, and not the button that
- * comes in its place, where a second Enter would undo the change. A double
+ * Sends a change of a creature's life by the DM's own hand. Reviving at 0 HP
+ * gives 1 HP, so nobody stands alive at 0. The button goes with the state it
+ * changes, so focus moves to what reads the new state (hpFocusSpot.ts). Not
+ * to the HP field, where Ctrl+Z would not reach the room's undo, and not to
+ * the button that comes in its place, where a second Enter would undo the
+ * change. A double
  * tap has its second half refused there for the same reason.
  */
-function LifeControls(props: { life: LifeState; onLife(life: LifeState): void }) {
-  const { life } = props;
-  const root = useRef<HTMLDivElement>(null);
-  const press = (next: LifeState) => {
-    props.onLife(next);
-    handFocusTo(() => (root.current ? hpFocusSpot(root.current) : null));
+function useLifePress(target: ActorTarget): { place: RefObject<HTMLSpanElement | null>; press(life: LifeState): void } {
+  const actions = useRoomActions();
+  const place = useRef<HTMLSpanElement>(null);
+  const press = (life: LifeState) => {
+    const section = place.current?.closest("section");
+    actions.dispatch({ t: "actor.life", target, life });
+    if (section) handFocusTo(() => hpFocusSpot(section));
   };
-  // Two or three grow to fill their line, so where they do not fit on one, Mark dead never stands alone under the others (LP22-ALIGN-4). Mark dead alone keeps its own width.
-  const several = life !== "alive" && life !== "dead";
-  const guard = usePressGuard([life]);
+  return { place, press };
+}
+
+/**
+ * Mark dead, or Revive once the creature is dead, at the end of the line
+ * that says "Hit Points". It stands there in every state, so it is always
+ * found in one place and never moves with what a roll offers under the HP.
+ */
+function DeadOrBack(props: Pick<HpSectionProps, "actor" | "target">) {
+  const { place, press } = useLifePress(props.target);
+  const dead = props.actor?.life === "dead";
+  // One takes the other's place, so the second tap of a double tap would take the first one back.
+  const guard = usePressGuard([dead ? "Revive" : "Mark dead"]);
   return (
-    <div ref={root} data-life-controls="" {...guard} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-      {life !== "alive" ? (
-        <SmallButton grow={several} onClick={() => press("alive")}>
-          Revive
-        </SmallButton>
-      ) : null}
-      {life === "dying" ? (
-        <SmallButton grow={several} onClick={() => press("stable")}>
-          Stabilize
-        </SmallButton>
-      ) : null}
-      {life !== "dead" ? (
-        <SmallButton grow={several} tone="danger" onClick={() => press("dead")}>
+    <span ref={place} data-dead-or-back="" {...guard} style={{ display: "flex", marginInlineStart: "auto" }}>
+      {dead ? (
+        <Act onClick={() => press("alive")}>Revive</Act>
+      ) : (
+        <Remove sign="dead" asks="undo" onRemove={() => press("dead")}>
           Mark dead
-        </SmallButton>
-      ) : null}
-    </div>
+        </Remove>
+      )}
+    </span>
+  );
+}
+
+/** What else the DM may do for a creature at 0 HP that is not dead, under its Death Saves. */
+function WhileDown(props: { life: LifeState; target: ActorTarget }) {
+  const { place, press } = useLifePress(props.target);
+  const dying = props.life === "dying";
+  const guard = usePressGuard(dying ? ["Stabilize", "Revive"] : ["Revive"]);
+  return (
+    <span ref={place} data-while-down="" {...guard} style={{ display: "block" }}>
+      <Acts>
+        {dying ? <Act onClick={() => press("stable")}>Stabilize</Act> : null}
+        <Act onClick={() => press("alive")}>Revive</Act>
+      </Acts>
+    </span>
   );
 }

@@ -331,22 +331,14 @@ export function groupRestButtons(input: { dm: boolean; lead: boolean; conditions
   return restOrder(ids);
 }
 
-/**
- * The strip's mode toggle (3.3, D-261024-10): Damage and Heal switch, and
- * Set or Temp, chosen in the expanded bar or by typed math, go back to
- * Damage.
- */
-export function nextRestMode(mode: HpMode): HpMode {
-  return mode === "damage" ? "heal" : "damage";
-}
-
 // ------------------------------------------------------------ the strip's status line
 
 /**
- * Whether Apply sends a Critical Hit (design section 9.6): the kept tick,
+ * Whether a press sends a Critical Hit (design section 9.6): the kept tick,
  * on a creature at 0 HP, for what will be sent as damage, the typed text
- * once it parses and the chosen mode otherwise. So a tick kept into Heal,
- * or past the creature's rise above 0 HP, sends none and is named nowhere.
+ * once it parses and what Enter does (`mode`) otherwise. So a tick kept as a
+ * heal goes out, or past the creature's rise above 0 HP, sends none and is
+ * named nowhere.
  */
 export function critSent(input: { crit: boolean; atZero: boolean; mode: HpMode; preview: HpParse | null }): boolean {
   return input.crit && input.atZero && (input.preview?.ok ? input.preview.change.kind === "damage" : input.mode === "damage");
@@ -491,6 +483,8 @@ function deadWords(dead: DeadCase, name: string): string {
       return `${dead.count} dead ${dead.count === 1 ? "stays" : "stay"} dead. Only Revive brings them back.`;
     case "back":
       return dead.count === 1 ? "Brings back 1 dead creature." : `Brings back ${dead.count} dead creatures.`;
+    case "wouldBack":
+      return dead.count === 1 ? "Healing brings back 1 dead creature." : `Healing brings back ${dead.count} dead creatures.`;
   }
 }
 

@@ -1,4 +1,4 @@
-import { page, PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { page, PageInput, PageElement, place, pointer, press, settled, type } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { Character, ImageRef } from "#shared/model.ts";
@@ -39,6 +39,14 @@ function aim(op: ClientOp): string {
   const o = op as { characterId?: string; target?: { characterId?: string } };
   return o.characterId ?? o.target?.characterId ?? `nobody's: ${op.t}`;
 }
+
+/** What a control says, without its unseen words: the reason one is off, and a second face it keeps room for. */
+function words(el: PageElement): string {
+  return el.childNodes.map((c) => (!(c instanceof PageElement) ? c.textContent : c.hasAttribute("hidden") || c.getAttribute("aria-hidden") === "true" ? "" : words(c))).join("");
+}
+
+/** Nothing on the page scrolls. */
+globalThis.getComputedStyle = (() => ({ overflowY: "visible" })) as never;
 
 let leave = async () => {};
 afterEach(() => leave());
@@ -91,7 +99,7 @@ async function anaPage() {
     at.remove();
   };
   // A dialog is drawn on the page itself, outside the panel's box.
-  const named = (el: PageElement) => el.getAttribute("aria-label") ?? el.textContent;
+  const named = (el: PageElement) => el.getAttribute("aria-label") ?? words(el);
   const button = (name: string) => page.querySelectorAll("button").find((el) => named(el) === name) ?? null;
   const press = async (el: PageElement | null, what: string) => {
     assert.ok(el, `${what} is on the page`);
@@ -149,12 +157,11 @@ const HALF_DONE: { name: string; start(p: Page): Promise<void>; stands(p: Page):
   {
     name: "an HP change typed",
     start: async (p) => {
-      await p.choose("Heal");
       p.field("HP change")!.focus();
       await type("7");
     },
     stands: (p) => p.field("HP change")!.value === "7",
-    finish: (p) => p.press("Apply"),
+    finish: (p) => p.press("Heal"),
   },
 ];
 
@@ -186,8 +193,8 @@ for (const [way, how] of ways) {
       test(`leaves ${label}, half typed, to Ana`, async () => {
         const p = await anaPage();
         const before = kept(p.stored("bo")!);
-        // The name's field stands in Stats, or in place of the header's name once that is pressed.
-        if (!p.field(label)) await p.press("Ana");
+        // The name's field stands in Stats, or in place of the header's name once that is pressed, and Max HP's under the pencil.
+        if (!p.field(label)) await p.press(label === "Max HP" ? "Edit Max HP and Temp HP" : "Ana");
         const field = p.field(label)!;
         field.focus();
         field.setSelectionRange(0, field.value.length);
@@ -207,6 +214,7 @@ for (const [way, how] of ways) {
 
     test("takes over no question about HP, and Ana's maximum goes alone", async () => {
       const p = await anaPage();
+      await p.press("Edit Max HP and Temp HP");
       const max = p.field("Max HP")!;
       max.focus();
       await type("30");
@@ -214,7 +222,7 @@ for (const [way, how] of ways) {
       assert.ok(p.button("Keep HP: 10 of 30"), "the question stands on Ana's page");
       await p[way]();
       assert.equal(p.button("Keep HP: 10 of 30"), null);
-      assert.equal(p.field("Max HP")!.value, "20");
+      assert.equal(p.field("Max HP"), undefined, "nor are Bo's fields open");
       // The question reads the character before it sends anything, so for one that is gone it sends nothing.
       assert.deepEqual(p.sent, way === "deleted" ? [] : [{ t: "actor.hp", target: { characterId: "ana" }, change: { kind: "set", max: 30 } }]);
     });

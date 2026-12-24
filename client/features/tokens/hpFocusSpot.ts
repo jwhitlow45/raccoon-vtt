@@ -3,8 +3,8 @@ type Spot = { closest(selector: string): Spot | null; querySelector(selector: st
 
 /** Marks a creature's HP line, which takes focus from script (HpSection.tsx). */
 const VITALS = "[data-hp-vitals]";
-/** A section's heading that a line describes (components/Panel.tsx SectionLabel `describedBy`), which takes focus from script too. */
-const DESCRIBED_HEADING = "[data-section-label][aria-describedby]";
+/** The words that describe the heading "Hit Points" over a quick band, in that heading's own section (HpSection.tsx HpHead). */
+const SAID = "[data-hp-said]";
 
 /**
  * Where focus goes once a control in Hit Points takes itself away, as
@@ -13,14 +13,14 @@ const DESCRIBED_HEADING = "[data-section-label][aria-describedby]";
  * HP line in the same section. The quick band (QuickBand.tsx) takes that
  * line out of the section, so then it is the band's line where the band
  * sticks and so shows. A band that scrolls away would pull the panel up from
- * the press, so there it is the section's own heading, which the same
- * words describe.
+ * the press, so there it is the heading "Hit Points" over the band, which
+ * the same words describe.
  */
 export function hpFocusSpot(node: Element): HTMLElement | null {
   const from = node as unknown as Spot;
-  const section = from.closest("section");
-  const own = section?.querySelector(VITALS);
+  const own = from.closest("section")?.querySelector(VITALS);
   if (own) return own;
-  const band = from.closest("[data-block-header-host]")?.querySelector('[data-quick-band="sticks"]');
-  return band?.querySelector(VITALS) ?? section?.querySelector(DESCRIBED_HEADING) ?? null;
+  const host = from.closest("[data-block-header-host]");
+  const said = host?.querySelector(SAID) as Spot | null | undefined;
+  return host?.querySelector('[data-quick-band="sticks"]')?.querySelector<HTMLElement>(VITALS) ?? said?.closest("section")?.querySelector("h3") ?? null;
 }

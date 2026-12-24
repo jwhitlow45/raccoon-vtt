@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
-import { modeAfterApply, parseHpInput, withCrit, type HpMode } from "./hpInput.ts";
+import { parseHpInput, typedMode, verbOff, withCrit, type HpMode } from "./hpInput.ts";
 
 function change(text: string, mode: HpMode = "damage") {
   const r = parseHpInput(text, mode);
@@ -23,7 +23,7 @@ describe("HP math input", () => {
     assert.deepEqual(change("=20"), { kind: "set", cur: 20 });
   });
 
-  test("a bare number uses the picked mode, so a phone's number pad is enough", () => {
+  test("a bare number does what the button pressed says, so a phone's number pad is enough", () => {
     assert.deepEqual(change("7", "damage"), { kind: "damage", amount: 7 });
     assert.deepEqual(change("7", "heal"), { kind: "heal", amount: 7 });
     assert.deepEqual(change("7", "set"), { kind: "set", cur: 7 });
@@ -31,7 +31,7 @@ describe("HP math input", () => {
     assert.deepEqual(change("0", "set"), { kind: "set", cur: 0 });
   });
 
-  test("an operator wins over the picked mode", () => {
+  test("an operator wins over the button", () => {
     assert.deepEqual(change("+5", "damage"), { kind: "heal", amount: 5 });
     assert.deepEqual(change("-5", "heal"), { kind: "damage", amount: 5 });
     assert.deepEqual(change("=5", "temp"), { kind: "set", cur: 5 });
@@ -87,12 +87,29 @@ describe("HP math input", () => {
   });
 });
 
-describe("the mode after an apply", () => {
-  test("temporary HP and set go back to damage, damage and heal stay for the next hit", () => {
-    assert.equal(modeAfterApply("temp"), "damage");
-    assert.equal(modeAfterApply("set"), "damage");
-    assert.equal(modeAfterApply("damage"), "damage");
-    assert.equal(modeAfterApply("heal"), "heal");
+describe("what the typed text says it does", () => {
+  test("a sign, = , t and a damage type say it, and a bare number does not", () => {
+    const says: [string, HpMode | null][] = [["7", null], ["7+3", null], ["3-10", null], ["", null], ["abc", null], ["+5", "heal"], ["+", "heal"], ["-3+10", "heal"], ["-7", "damage"], ["-", "damage"], ["\u22127", "damage"], ["10 fire", "damage"], ["10 fire + 4 cold", "damage"], ["=20", "set"], ["=", "set"], ["t5", "temp"], ["T 8", "temp"], ["temp 12", "temp"]];
+    for (const [text, mode] of says) assert.equal(typedMode(text), mode, JSON.stringify(text));
+  });
+
+  test("wherever the text parses, what it says is what it does whichever button sends it, so no button can do another's work", () => {
+    for (const text of ["7", "7+3", "+5", "-3+10", "-7", "10 fire", "-10 fire + 4 cold", "=20", "=20+5", "t5", "temp 12"]) {
+      for (const mode of ["damage", "heal", "set", "temp"] as const) {
+        const parsed = parseHpInput(text, mode);
+        if (verbOff(text, mode) === null) assert.equal(parsed.ok && parsed.change.kind, mode, `${text} by ${mode}`);
+        else if (parsed.ok) assert.equal(parsed.change.kind, typedMode(text), `${text} by ${mode}`);
+      }
+    }
+  });
+
+  test("a button that cannot send what is typed says why", () => {
+    assert.equal(verbOff("  ", "damage"), "Type a number first.");
+    assert.equal(verbOff("+5", "damage"), "What is typed heals.");
+    assert.equal(verbOff("10 fire", "heal"), "What is typed deals damage.");
+    assert.equal(verbOff("=20", "temp"), "What is typed sets HP.");
+    assert.equal(verbOff("t5", "set"), "What is typed gives Temporary HP.");
+    assert.equal(verbOff("abc", "heal"), null, "a press then says what to type");
   });
 });
 
@@ -112,7 +129,7 @@ describe("FL-3 typed HP damage", () => {
     assert.match(error("100001 fire"), /1 to 100,000/);
   });
 
-  test("an unchanged rolled amount keeps its parts for both the preview and Apply", () => {
+  test("an unchanged rolled amount keeps its parts for both the preview and the press", () => {
     const chip = { amount: 15, parts: [{ amount: 3 }, { amount: 2 }, { amount: 10, type: "fire" as const }] };
     const parsed = parseHpInput("15", "damage", chip);
     assert.deepEqual(parsed, { ok: true, change: { kind: "damage", amount: 15, parts: chip.parts }, summary: "3 + 2 + 10 Fire damage" });

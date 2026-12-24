@@ -10,7 +10,7 @@ import { useRollHeaderHeight } from "../dice/BlockHeader.tsx";
 import { useModule } from "../modules/Gate.tsx";
 import { SlotsMenu } from "../slots/SlotsMenu.tsx";
 import { bandCovers, bandMost, holdBand, panelShape, restToScroll, type BandHold } from "./bandSticks.ts";
-import { HpBand, type HpSectionProps } from "./HpSection.tsx";
+import { HpBand, HpHead, type HpSectionProps } from "./HpSection.tsx";
 
 /** Over what scrolls under it, and under the roll header (theme.z.stickyHeader), whose thrown dice show over the band. */
 const BAND_Z = theme.z.stickyHeader - 1;
@@ -40,7 +40,8 @@ const RESTING: Place = { sticks: false, top: 0, most: null };
  * on the token panel and on a character's page: the HP line with the slots
  * left at its end, then the entry that changes HP. It reads and sends what
  * Hit Points and Uses under it do, and keeps nothing of its own but what is
- * typed in its field.
+ * typed in its field. The line that says "Hit Points" stands over it and
+ * scrolls away with the name.
  *
  * It sticks to the top of the panel where it leaves enough of it
  * (bandSticks.ts), and says how much it covers to what stands below it:
@@ -62,6 +63,7 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
   const { sticks, top, most } = place;
   return (
     <>
+      <HpHead {...hp} />
       {sticks ? <div aria-hidden style={{ ...SURFACE, position: "sticky", top: `calc(-1 * ${PAD_TOP})`, height: PAD_TOP, marginBottom: `calc(-1 * ${PAD_TOP})`, zIndex: BAND_Z }} /> : null}
       <div
         ref={box}
@@ -118,10 +120,10 @@ function footIn(el: HTMLElement, box: HTMLElement): number {
 
 const px = (value: string) => parseFloat(value) || 0;
 
-/** Whether an amount waits in the band's field for its Apply. */
+/** Whether an amount waits in the band's field to be sent. */
 const amountWaits = (band: HTMLElement) => !!band.querySelector<HTMLInputElement>("[data-rest-field]")?.value;
 
-/** How long after a press or key in the band, or the answer to its Apply, a change of its height counts as that press's. */
+/** How long after a press or key in the band, or the answer to what it sent, a change of its height counts as that press's. */
 const OWN_MS = 1000;
 
 /** The room a control brought clear of the band keeps under it, as its own scroll margin does (globals.css). */
@@ -136,7 +138,7 @@ const CLEAR = theme.space(2);
  *
  * `settle` is for the layout effect of each part whose drawing may change
  * the band's height, `touch` for each press and key in the band, and
- * `answered` for the server's answer to Apply, which takes the used amount
+ * `answered` for the server's answer to an amount sent, which takes the used amount
  * from its line however long after the press.
  */
 function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place; settle(): void; touch(): void; answered(): void } {
@@ -144,7 +146,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
   const [place, setPlace] = useState(RESTING);
   const hold = useRef<BandHold | null>(null);
   const told = useRef(false);
-  /** The band as last painted, null before its first frame and while it does not show: its whole height, that without the modes and the field, and the panel's size. */
+  /** The band as last painted, null before its first frame and while it does not show: its whole height, that without the field and its buttons, and the panel's size. */
   const painted = useRef<{ whole: number; height: number; width: number; room: number } | null>(null);
   /** The panel's scroll place as last heard of, so the one before the frame's changes. */
   const seen = useRef(0);
@@ -188,7 +190,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
    *
    * The band's first size is nothing the person was looking at, and a new
    * size of the panel lays all of it out afresh, so neither has a place to
-   * keep. The modes and the field change their height with the width, their
+   * keep. The field and its buttons change their height with the width, their
    * words and the font alone, some of it a frame later, so they are left
    * out.
    */
@@ -228,7 +230,7 @@ function useBandPlace(): { box: { current: HTMLDivElement | null }; place: Place
     if (!el || !scroller || typeof ResizeObserver === "undefined") return;
     const typesIn = (focused: Element | null) => focused !== null && scroller.contains(focused) && opensKeyboard(focused as unknown as FocusTarget);
     /*
-     * A tap on Apply takes focus from the field between its press and its
+     * A tap on Damage takes focus from the field between its press and its
      * click. A band let go there would jump off the screen from under the
      * finger, and the click would miss. So the typing lasts while focus
      * stays in the band, or while a press that began in it goes on, and

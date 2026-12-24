@@ -8,7 +8,7 @@ import { diceLine, room, token } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import type { OnAnswer, OpAnswer } from "../../state/types.ts";
 import { hpTargets, type HpTarget } from "../tokens/groupHp.ts";
-import { applyEntry, editEntry, entryFor, fillByChip, hpDraftKey, keptDraft, pickEntryMode, startEntry, fillByUse, type HpEntryState, type HpPlace } from "../tokens/hpDraft.ts";
+import { applyEntry, editEntry, entryFor, fillByChip, hpDraftKey, keptDraft, startEntry, fillByUse, type HpEntryState, type HpPlace } from "../tokens/hpDraft.ts";
 import { APPLY_BUSY, applyNow, offeredChips, pressChip, rollApplied, type Applies, type ApplyEnv } from "./apply.ts";
 import { askOutcome, followOutcomes, type SaveAsk } from "./groupSave/landings.ts";
 import { keyedChips } from "./hpChips.ts";
@@ -54,7 +54,7 @@ type Step = { do: (typeof DOES | typeof SAVE_DOES)[number]; a: number; b: number
  * whatever happened between, and "twice" and "savetwice" are an Apply with its
  * confirmation at once.
  */
-const DOES = ["use", "use", "use", "use", "edit", "mode", "chip", "chip", "toast", "apply", "apply", "confirm", "twice", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide", "save", "outcome"] as const;
+const DOES = ["use", "use", "use", "use", "edit", "edit", "chip", "chip", "toast", "apply", "apply", "confirm", "twice", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide", "save", "outcome"] as const;
 /** The same table busy with its group saves, so an Undo often comes with other landings beside the outcome's. */
 const SAVE_DOES = ["use", "chip", "toast", "toast", "apply", "twice", "confirm", "answer", "answer", "answer", "save", "save", "save", "savetwice", "resave", "outcome", "outcome", "outcome", "unsave", "unsave", "redo", "savepicks"] as const;
 const stepOf = (does: readonly Step["do"][]): fc.Arbitrary<Step> => fc.record({ do: fc.constantFrom(...does), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, PRESS_AGAIN_MS - 1, PRESS_AGAIN_MS, 700, 2_000) });
@@ -202,16 +202,13 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         assert.ok(e.picks.some((p) => !landed(its, holderOf(p))), "nor once it landed on every creature the entry holds");
       }
       const chip = offered[step.b % Math.max(1, offered.length)];
-      if (chip && e.state.mode === "damage") {
+      if (chip) {
         e.state = fillByUse(e.state, chip, targets);
         e.from = ROLLS.find((r) => lines(r).some((l) => l.id === chip.lineId))!;
         e.told = e.quiet = null;
       }
     } else if (step.do === "edit") {
       e.state = editEntry(e.state, step.b % 4 === 0 ? "" : String(1 + (step.b % 9)));
-      e.from = e.told = e.quiet = null;
-    } else if (step.do === "mode") {
-      e.state = pickEntryMode(e.state, step.b % 3 === 0 ? "heal" : "damage");
       e.from = e.told = e.quiet = null;
     } else if (step.do === "picks") {
       const g = entries[2 + (step.a % 2)]!;
@@ -342,7 +339,9 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       last = e;
       const targets = targetsOf(e.picks);
       const holders = e.picks.map(holderOf);
-      const linked = e.from;
+      // Heal sends the damage a roll filled in as a number like any other.
+      const as = step.b % 7 === 3 ? "heal" : "damage";
+      const linked = as === "heal" ? null : e.from;
       const before = e.state;
       const quiet = e.quiet !== null && now - e.quiet < PRESS_AGAIN_MS;
       const told = e.told;
@@ -350,7 +349,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       const confirmed = linked === null ? [] : expected.filter((h) => !free(linked, h));
       refuseQueue = step.b % 13 === 0;
       const went = pressed(linked, () => {
-        const next = applyEntry(e.state, { env, targets, access: "relative", key: keyOf(e), at: now });
+        const next = applyEntry(e.state, { env, targets, access: "relative", key: keyOf(e), at: now, as });
         e.state = next.state;
       });
       const queue = refuseQueue;
@@ -365,7 +364,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         e.quiet = null;
         continue;
       }
-      assert.deepEqual([...went].sort(), queue ? [] : [...expected].sort(), linked === null ? "a typed amount always sends" : told !== null ? "a go-ahead sends to the free and to whom the words still hold for" : "a linked Apply sends to every free creature and to no other");
+      assert.deepEqual([...went].sort(), queue ? [] : [...expected].sort(), linked === null ? "a typed amount always sends" : told !== null ? "a go-ahead sends to the free and to whom the words still hold for" : "a linked press sends to every free creature and to no other");
       if (queue && expected.length > 0) {
         assert.deepEqual(e.state, { ...before, error: null }, "nothing was queued, so everything stays for the next press");
         continue;
@@ -384,7 +383,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       if (!/of these creatures/.test(words)) for (const name of CREATURES) assert.equal(words.includes(name), names.includes(name), `${words} names exactly whom it did not send to`);
       e.quiet = now;
       if (expected.length === 0) {
-        assert.match(words, /Press Apply again to send it anyway\.$/);
+        assert.match(words, /Press Damage again to send it anyway\.$/);
         assert.deepEqual([e.state.text, e.state.chip], [before.text, before.chip], "the amount and its link stay for the next press");
         e.told = say(linked!, kept);
       } else {

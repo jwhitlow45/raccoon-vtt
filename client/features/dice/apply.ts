@@ -321,7 +321,7 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
   const result: FilledSend = {
     sent: free,
     kept: toldOf(rollApplied(env.applies, key), [...claimed.landed, ...claimed.going, ...claimed.lost]),
-    words: said.length === 0 ? null : [...said, free.length > 0 ? "Sent to the others only." : "Press Apply again to send it anyway."].join(" "),
+    words: said.length === 0 ? null : [...said, free.length > 0 ? "Sent to the others only." : `Press ${change.kind === "heal" ? "Heal" : "Damage"} again to send it anyway.`].join(" "),
   };
   if (free.length === 0) return result;
   const sentTo = all.filter((t) => free.includes(t.holder));
