@@ -625,17 +625,21 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
-  test("4d. on a page shorter than its panel a foot stands at the panel's end, and stays there as the page grows", async () => {
+  test("4d. on a page shorter than its panel a foot stands at the panel's end, and stays there as the page and what is over it grow and shrink", async () => {
     const pane = page.locator("[data-short]");
     const send = pane.getByRole("button", { name: "Send" });
+    const away = pane.getByRole("button", { name: "End fight" });
     for (const { width, scale } of SCREENS) {
       await open(width, scale);
       const where = `${width} px at ${scale * 100}%`;
       const at = async () => (await box(send)).y;
-      const [foot, edge, link] = [await box(pane.locator("[data-foot]")), await box(pane), await box(pane.getByRole("link", { name: /^Guide/ }).locator(".."))];
+      const [foot, edge, link] = [await box(pane.locator("[data-foot]").first()), await box(pane), await box(pane.getByRole("link", { name: /^Guide/ }).locator(".."))];
       assert.ok(Math.abs(foot.y + foot.height - edge.y - edge.height) < 1, `${where}: at the end: ${foot.y + foot.height} of ${edge.y + edge.height}`);
       assert.ok(foot.y - link.y - link.height > 23, `${where}: the free room is over it`);
       assert.equal(await past(pane), 0, `${where}: nothing to scroll`);
+      const [lone, row] = [await box(away), await box(pane.getByRole("button", { name: "Goblin 1", exact: true }))];
+      assert.ok(Math.abs(lone.x + lone.width - row.x - row.width) < 1 && lone.width < row.width - 8, `${where}: a Remove by itself keeps the right end and its own width: ${lone.width} of ${row.width}`);
+      assert.equal(await pane.locator("[data-away-view]").isVisible(), false, `${where}: a view that is away stays so, with a foot in it`);
       const first = await at();
       for (let i = 0; i < 14; i++) {
         await pane.getByRole("button", { name: "Goblin 1", exact: true }).click();

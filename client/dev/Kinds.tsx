@@ -1221,7 +1221,7 @@ function Rows(props: { stand: "over" | "in"; width: number }) {
   );
 }
 
-/** A page shorter than its panel, which grows by a line at a tap. */
+/** A page shorter than its panel, which grows by a line at a tap. A notice over it goes with the second line, and comes back with every third, and a view that is away has a Foot of its own. */
 function ShortPage() {
   const pad = theme.space(4);
   const [lines, setLines] = useState(1);
@@ -1230,28 +1230,37 @@ function ShortPage() {
     <div data-frame="" style={{ position: "relative", overflow: "hidden", minWidth: 0, width: "100%", maxWidth: 372 }}>
       <section aria-label="A short page" data-short="" data-pane-body="" style={{ ...paneBodyPadding(pad, pad, pad), height: 420, overflowY: "auto", padding: pad, borderRadius: theme.radius.lg, background: theme.color.surface }}>
         <EndsWith end={<PanelGuideLink section="scenes" panel="Scenes" />}>
-          <Parts>
-            <Part title="In this fight">
-              {Array.from({ length: lines }, (_, i) => (
-                // Each in a box of its own, so its unseen words lie as far down as it does.
-                <Together key={i}>
-                  <GoRow busy={false} busyWords="Opening" onClick={() => setLines(lines + 1)}>
-                    {`Goblin ${i + 1}`}
-                  </GoRow>
-                </Together>
-              ))}
-            </Part>
-            <div>
-              Round 3
-              <span data-late="" tabIndex={-1} style={VISUALLY_HIDDEN}>
-                , two creatures wait
-              </span>
-            </div>
-            <Foot>
-              <ActionRow main={send} />
-            </Foot>
-          </Parts>
+          <div>
+            {lines % 3 === 1 ? <p style={{ margin: 0, paddingBottom: pad }}>A fight is on.</p> : null}
+            <Parts>
+              <Part title="In this fight">
+                {Array.from({ length: lines }, (_, i) => (
+                  // Each in a box of its own, so its unseen words lie as far down as it does.
+                  <Together key={i}>
+                    <GoRow busy={false} busyWords="Opening" onClick={() => setLines(lines + 1)}>
+                      {`Goblin ${i + 1}`}
+                    </GoRow>
+                  </Together>
+                ))}
+              </Part>
+              <Remove onRemove={nothing}>End fight</Remove>
+              <div>
+                Round 3
+                <span data-late="" tabIndex={-1} style={VISUALLY_HIDDEN}>
+                  , two creatures wait
+                </span>
+              </div>
+              <Foot>
+                <ActionRow main={send} />
+              </Foot>
+            </Parts>
+          </div>
         </EndsWith>
+        <div hidden data-away-view="">
+          <Foot>
+            <ActionRow main={send} />
+          </Foot>
+        </div>
       </section>
     </div>
   );
