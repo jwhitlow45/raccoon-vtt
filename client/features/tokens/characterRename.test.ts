@@ -117,6 +117,12 @@ describe("a new name in a token's header", () => {
     assert.deepEqual(renames(tokenRenameOps(state, DM, "statue", "Mira")), ["statue=Mira"]);
   });
 
+  test("says where each name comes from, all but the typed token's own", () => {
+    const from = (ops: readonly ClientOp[]) => ops.map((op) => (op.t === "character.update" ? (op.fromToken ?? null) : op.t === "token.update" && op.fromPage === true));
+    assert.deepEqual(from(tokenRenameOps(fixture(), DM, "pc", "Mira")), ["pc", false, true]);
+    assert.deepEqual(from(characterRenameOps(fixture(), DM, "hero", "Mira")), [null, true, true]);
+  });
+
   test("from a player lent only the token renames the token, never the character", () => {
     const state = fixture();
     state.tokens.pc = { ...state.tokens.pc!, ownerIds: ["p2"] };

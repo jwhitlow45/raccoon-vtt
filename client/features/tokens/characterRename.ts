@@ -14,7 +14,10 @@ import { characterAccess, characterOf, tokenAccess } from "./access.ts";
  *
  * The two never follow each other where players read a token without its
  * character (shared/players.ts coveredToken): a new name goes where it was
- * typed alone, and the field says so (pageNameNote, tokenNameNote).
+ * typed alone, and the field says so (pageNameNote, tokenNameNote). Each op
+ * past the one that was typed says where its name comes from (`fromPage`,
+ * `fromToken`), so the server settles that by the room as the op arrives,
+ * not by what this device last saw.
  */
 
 type You = Pick<NonNullable<RoomView["you"]>, "role" | "memberId">;
@@ -44,14 +47,16 @@ export function characterRenameOps(view: View, you: You, characterId: CharacterI
   if (!character || !mayRename(character, you)) return [];
   const name = newName(text, character.name);
   if (name === null) return [];
-  const ops: ClientOp[] = [{ t: "character.update", characterId, patch: { name } }];
-  if (!partysCharacter(view, character)) return ops;
-  for (const token of Object.values(view.tokens)) {
-    if (!token || characterOf(view, token) !== character || token.name !== character.name) continue;
-    if (!tokenAccess({ role: you.role, memberId: you.memberId, view, token }).canEditToken("name")) continue;
-    ops.push({ t: "token.update", tokenId: token.id, patch: { name } });
-  }
-  return ops;
+  return [{ t: "character.update", characterId, patch: { name } }, ...followers(view, you, character).map((tokenId): ClientOp => ({ t: "token.update", tokenId, patch: { name }, fromPage: true }))];
+}
+
+/** The character's tokens in this view that a new name on its page goes to. */
+function followers(view: View, you: You, character: Character): TokenId[] {
+  if (!partysCharacter(view, character)) return [];
+  return Object.values(view.tokens).flatMap((token) => {
+    if (!token || characterOf(view, token) !== character || token.name !== character.name) return [];
+    return tokenAccess({ role: you.role, memberId: you.memberId, view, token }).canEditToken("name") ? [token.id] : [];
+  });
 }
 
 /**
@@ -63,10 +68,17 @@ export function characterRenameOps(view: View, you: You, characterId: CharacterI
 export function tokenRenameOps(view: View, you: You, tokenId: TokenId, text: string): ClientOp[] {
   const token: Token | undefined = view.tokens[tokenId];
   if (!token) return [];
-  const character = characterOf(view, token);
-  if (character && !coveredToken(view, token) && character.name === token.name && mayRename(character, you)) return characterRenameOps(view, you, character.id, text);
   const name = newName(text, token.name);
-  return name === null ? [] : [{ t: "token.update", tokenId, patch: { name } }];
+  if (name === null) return [];
+  const typed: ClientOp = { t: "token.update", tokenId, patch: { name } };
+  const character = characterOf(view, token);
+  if (!character || coveredToken(view, token) || character.name !== token.name || !mayRename(character, you)) return [typed];
+  const others = followers(view, you, character).filter((id) => id !== tokenId);
+  return [
+    { t: "character.update", characterId: character.id, patch: { name }, fromToken: tokenId },
+    typed,
+    ...others.map((id): ClientOp => ({ t: "token.update", tokenId: id, patch: { name }, fromPage: true })),
+  ];
 }
 
 /** What the field says of a character's tokens while its page's name is typed, where they do not follow it. */
