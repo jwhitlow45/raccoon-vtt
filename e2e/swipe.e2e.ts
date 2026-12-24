@@ -1280,8 +1280,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await setUp(dm, { ...view, scale: 1 });
       const sheet = await openPanel(dm, "Log");
       await steadyRect(sheet);
-      await sheet.getByRole("button", { name: "Expand sheet" }).focus();
-      await dm.keyboard.press("Enter");
+      // By its locator, which keeps this apart from the tap that opened the sheet (helpers/pace.ts): no Tab or arrow leads to it here.
+      await sheet.getByRole("button", { name: "Expand sheet" }).press("Enter");
       await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
       await dm.setViewportSize({ width: view.height, height: view.width });
       await dm.getByRole("tab", { name: /^Log/ }).first().waitFor();
