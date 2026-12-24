@@ -1511,6 +1511,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("its row", () => dmSocket.state?.encounter?.entries.some((e) => e.tokenId === spirit.id) || null);
     // Its player types its value, and the row reads whose companion it is.
     const row = await rowButton(ana, "Wildfire Spirit");
+    // A row that has just come takes no press for half a second.
+    await pressSettled();
     await ana.getByRole("button", { name: /^Wildfire Spirit Initiative not set/ }).click();
     await ana.getByRole("textbox", { name: "Wildfire Spirit Initiative" }).fill("13");
     await ana.keyboard.press("Enter");
@@ -2832,7 +2834,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the Next on the wire", () => (wire.held.length === 1 ? true : null));
       await waitFor("Next busy", async () => ((await next.getAttribute("aria-busy")) === "true" ? true : null), 3_000);
       assert.equal(await previous.getAttribute("aria-busy"), "true", "Previous is not busy with the waiting Next");
-      assert.equal(await header.locator(".rvtt-spin").count(), 1, "one spinner, Next's");
+      assert.equal(await header.locator(".rvtt-spin").filter({ visible: true }).count(), 1, "one spinner, Next's");
       // Nothing moves before the answer: the device shows no turn the server has not numbered.
       assert.match(await acting(), /Goblin Warrior/, "the turn moved before the answer");
       await next.dispatchEvent("click");
@@ -2961,8 +2963,6 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const roll = page.getByRole("switch", { name: /^Roll monsters' Initiative/ });
     assert.equal(await roll.getAttribute("aria-checked"), "true", "the switch starts on");
     const everyone = page.getByRole("button", { name: /^Everyone here \(\d+\)$/ });
-    // The innermost section that holds the Auto Initiative heading: the panel's own sections may hold it too.
-    const auto = page.locator("section").filter({ has: page.locator('[data-search="tracker.auto"]') }).last();
     const count = Number(/\((\d+)\)/.exec(await everyone.innerText())?.[1]);
     assert.ok(count > 100, `only ${count} creatures here`);
     const rolls = sentOps(wire, "dice.roll");
@@ -2996,8 +2996,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       return rows && rows.all === count && rows.monsters.every((v) => v !== null) ? true : null;
     }, 20_000);
     assert.deepEqual(fightRows()!.party, [null, null], "the party's rows did not wait for their players");
-    await trackerFold(page, "Initiative values");
-    await auto.getByRole("button", { name: /^Auto Initiative/ }).waitFor();
+    await (await trackerFold(page, "Initiative values")).getByRole("button", { name: /^Auto Initiative/ }).waitFor();
     assert.equal(await page.locator('[data-fight-starts] button[aria-busy="true"]').count(), 0, "a start still waits");
     assert.ok(sentOps(wire, "dice.roll") > rolls, "no roll went");
     const line = newestRoll(/Initiative/);
@@ -3177,6 +3176,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
             return { label: el.getAttribute("aria-label"), whole: r.top >= header.getBoundingClientRect().bottom - 0.5 && r.bottom <= scroller.getBoundingClientRect().bottom + 0.5 };
           }),
         );
+      // The fold may stand open from an earlier step, over rows that have just come.
+      await pressSettled();
       // A click, with the panel scrolled to the button, as a DM reaching for it would have it.
       await press.scrollIntoViewIfNeeded();
       await press.click();
