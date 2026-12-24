@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { useId, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
@@ -29,11 +29,14 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
 export function Open(props: OwnProps & { children: string; open: boolean; menu?: "menu" | "listbox" | "dialog"; controls?: string; sign?: "dots" | "lines"; detail?: string } & ({ icon?: OwnIcon; players?: "see" | "none"; leading?: undefined } | { icon?: undefined; players?: undefined; leading: ReactNode })) {
   const { children, open, icon, sign, players, leading, detail, menu, controls, ...rest } = props;
   const off = useHeld(rest.disabled);
-  const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined };
+  const detailId = useId();
+  // A name of its own hides the button's words from a screen reader, so the second line is then said as what describes it.
+  const describes = detail !== undefined && !sign && rest["aria-label"] !== undefined;
+  const aria = { "aria-expanded": open, "aria-haspopup": menu ?? rest["aria-haspopup"], "aria-controls": open ? (controls ?? rest["aria-controls"]) : undefined, "aria-describedby": [describes ? detailId : null, rest["aria-describedby"]].filter(Boolean).join(" ") || undefined };
   const state = open ? "chosen" : "rest";
   if (sign) return <Press {...rest} {...aria} kind="openIcon" state={state} face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
   const before = leading ?? (players ? <Sign name={players === "see" ? SIGNS.seen : SIGNS.unseen} /> : icon ? <Sign name={icon} /> : undefined);
-  const quiet = detail === undefined ? undefined : { words: detail, color: off ? theme.color.textDisabled : theme.color.textMuted };
+  const quiet = detail === undefined ? undefined : { words: detail, id: describes ? detailId : undefined, color: off ? theme.color.textDisabled : theme.color.textMuted };
   return <Press {...rest} {...aria} kind="open" state={state} face={{ before, words: children, detail: quiet, after: <Sign name={open ? SIGNS.opened : SIGNS.opens} /> }} />;
 }
 

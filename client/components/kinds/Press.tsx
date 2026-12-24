@@ -40,7 +40,7 @@ export type Keys = { title: string; aria: string };
 export type Why = { why?: string };
 
 /** What a control shows at one time: a sign, words, a line under them and the sign after them. */
-export type Face = { before?: ReactNode; words?: ReactNode; detail?: { words: string; color: string }; after?: ReactNode };
+export type Face = { before?: ReactNode; words?: ReactNode; detail?: { words: string; color: string; id?: string }; after?: ReactNode };
 
 /** `maxWidth` too, or a word longer than the line would widen the line in place of breaking. */
 const LINE: CSSProperties = { display: "inline-flex", alignItems: "center", gap: theme.space(2), gridArea: "1 / 1", minWidth: 0, maxWidth: "100%" };
@@ -73,7 +73,7 @@ function Shown(props: { face: Face; hidden?: boolean }) {
       ) : (
         <span data-lines="" style={{ display: "flex", flexDirection: "column", gap: theme.space(0.5), minWidth: 0, textAlign: "start" }}>
           {said}
-          <Words style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: detail.color }}>{detail.words}</Words>
+          <Words id={detail.id} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: detail.color }}>{detail.words}</Words>
         </span>
       )}
       {after}

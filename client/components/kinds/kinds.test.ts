@@ -332,6 +332,15 @@ test("an Open says its second line after its words, and nothing of its picture",
   const markup = html(h(Open, { open: false, leading: h("i", { "aria-hidden": true }), detail: "Until dawn", onClick: go, children: "Restrained" }));
   assert.equal(heard(markup), "Restrained Until dawn");
   assert.ok(markup.indexOf("<i ") < markup.indexOf("<svg"), "the picture, then the arrow");
+  assert.ok(!markup.includes("aria-describedby"), "the line is in its name already");
+});
+
+test("an Open with a name of its own says its second line as what describes it, beside what the screen adds", () => {
+  const markup = html(h(Open, { open: false, detail: "Only the DM", "aria-label": "Edit Restrained", "aria-describedby": "more", onClick: go, children: "Restrained" }));
+  const ids = /aria-describedby="([^"]*)"/.exec(markup)?.[1]?.split(" ") ?? [];
+  assert.equal(ids.length, 2, markup);
+  assert.equal(ids[1], "more");
+  assert.ok(markup.includes(`id="${ids[0]}"`) && markup.slice(markup.indexOf(`id="${ids[0]}"`)).split("</span>")[0]!.endsWith(">Only the DM"), markup);
 });
 
 describe("a row of actions", () => {
