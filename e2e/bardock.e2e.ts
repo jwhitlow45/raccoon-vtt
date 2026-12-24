@@ -41,6 +41,7 @@ import {
   WINDOW_STATUS,
 } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
+import { UNSEEN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
@@ -1450,23 +1451,34 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       await dm.waitForTimeout(900);
       const first = await rectOf(button);
       assert.ok(first.top > (await rectOf(checks.first())).bottom, "the toast stands under the card");
-      const pressed = button.getByRole("button", { name: "Ask for the save", exact: true }).evaluate((el) => {
-        type Pressed = { getBoundingClientRect(): { top: number }; dispatchEvent(e: unknown): boolean };
-        const g = globalThis as unknown as { MouseEvent: new (type: string, init: object) => unknown; requestAnimationFrame(f: () => void): void };
-        const it = el as unknown as Pressed;
-        const top = it.getBoundingClientRect().top;
-        return new Promise<number>((done) => {
+      // Pressed by the mouse, since the guard lets a script's own click through.
+      const wentDown = button.getByRole("button", { name: "Ask for the save", exact: true }).evaluate((el) => {
+        type Drawn = { getBoundingClientRect(): { left: number; top: number; width: number; height: number } };
+        const g = globalThis as unknown as { requestAnimationFrame(f: () => void): void; performance: { now(): number } };
+        const it = el as unknown as Drawn;
+        const { top } = it.getBoundingClientRect();
+        return new Promise<{ by: number; x: number; y: number; at: number }>((done) => {
           const look = () => {
-            const now = it.getBoundingClientRect().top;
-            if (Math.abs(now - top) < 1) return g.requestAnimationFrame(look);
-            it.dispatchEvent(new g.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
-            done(now - top);
+            const now = it.getBoundingClientRect();
+            if (Math.abs(now.top - top) < 1) return g.requestAnimationFrame(look);
+            done({ by: now.top - top, x: now.left + now.width / 2, y: now.top + now.height / 2, at: g.performance.now() });
           };
           look();
         });
       });
+      const pressed = wentDown.then(async (went) => {
+        await dm.evaluate(() => {
+          type Heard = { timeStamp: number };
+          const g = globalThis as unknown as { heardAt?: number; addEventListener(type: string, f: (e: Heard) => void, how: object): void };
+          g.addEventListener("click", (e) => (g.heardAt = e.timeStamp), { capture: true, once: true });
+        });
+        await dm.mouse.click(went.x, went.y);
+        return { by: went.by, after: ((await dm.evaluate("heardAt")) as number) - went.at };
+      });
       await asks();
-      assert.ok((await pressed) > 0, "the toast went down");
+      const press = await pressed;
+      assert.ok(press.by > 0, "the toast went down");
+      assert.ok(press.after < UNSEEN_MS, `the press came ${press.after} ms after that, too late to show anything`);
       assert.equal(await checks.count(), 2, "a second card");
       const lower = await rectOf(button);
       const foot = Math.max(...(await Promise.all([rectOf(checks.nth(0)), rectOf(checks.nth(1))])).map((r) => r.bottom));
