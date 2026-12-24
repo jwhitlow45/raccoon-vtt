@@ -1,6 +1,6 @@
 import { copyText } from "../lib/clipboard.ts";
 import { useShareOrigin } from "../lib/shareOrigin.ts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { Act, GoRow, Line, Part, Parts, RemoveStep } from "../components/kinds/index.ts";
@@ -8,6 +8,7 @@ import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
+import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { ENCOUNTER_UNTIL, useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
@@ -28,6 +29,7 @@ import { useRoomViewChoice, ViewName, ViewSheetDialog } from "../features/view/V
 import { api } from "../lib/api.ts";
 import { nearInScrollBox } from "../lib/reveal.ts";
 import { navigate } from "../lib/navigation.ts";
+import { nearInScrollBox } from "../lib/reveal.ts";
 import { formatRoomId } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
@@ -70,24 +72,45 @@ export default function MenuPanel(props: PanelProps) {
   const page = useMenuPageShown(pages);
   const setPage = pages.setPage;
   const [copied, setCopied] = useState(false);
-  const pdf = useJobActive();
+  const uploading = useJobActive();
   const unsavedEncounter = useUnsavedEncounter();
-  const store = useRoomStore();
-  // Leave room asks once for what it would lose: a PDF upload under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), and whatever the page's own reload waits for. Read at the press, since a field pressed out of has just let go of its text.
-  const wouldAsk = () => {
-    // The encounter has words of its own above.
-    const holds = ui.reloadHolds().filter((h) => typeof h !== "object" || h.until !== ENCOUNTER_UNTIL);
-    return leaveQuestion({ pdf, unsavedEncounter, room: store.getState(), holds });
-  };
+  // Leave room asks once while a PDF upload is under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), or an encounter is left open with unsaved changes.
+  const wouldAsk = () => leaveQuestion({ uploading, unsavedEncounter });
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
   const [asking, setAsking] = useState<string | null>(null);
+  const nav = useRef<HTMLElement>(null);
   const question = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const [hold] = useState(() => holdInPane(foot));
+  const leaveRow = () => nav.current?.querySelector<HTMLElement>('[data-opener="menu-leave"]') ?? null;
+  /** Asks with these words, or takes the question away, with Leave room staying where it stands on screen. */
+  const turn = (words: string | null) => {
+    const row = leaveRow();
+    if (!row) return setAsking(words);
+    hold.press(row, () => {
+      setAsking(words);
+      return true;
+    });
+  };
+  const showQuestion = () => {
+    question.current?.querySelector<HTMLElement>('[role="group"]')?.focus({ preventScroll: true });
+    // Where the row stood too near the pane's head for the question above it, the row moves down after all.
+    if (question.current) nearInScrollBox(question.current);
+  };
+  useLayoutEffect(() => {
+    hold.settle();
+    if (asking) showQuestion();
+    else hold.letGo();
+  }, [hold, asking]);
+  useLayoutEffect(() => () => hold.unmount(), [hold]);
+  // Around the whole Menu, since the lines above come down to where Stay stood.
+  const guard = usePressGuard([asking === null ? "leave" : "asks"]);
   const [xcard, setXcard] = useState(false);
-  // The question makes a phone's sheet taller or scrolls it, and Stay the reverse, and the open X-card bares the lines it lay over as it closes. Each puts another line under the second tap of a double tap.
-  const guard = usePressGuard([xcard ? "covered" : "clear", asking === null ? "leave" : "asks"]);
+  // The open X-card bares the lines it lay over as it closes, right under the finger.
+  const bared = usePressGuard([xcard ? "covered" : "clear"]);
   const shareOrigin = useShareOrigin();
   const playerLink = useDmPlayerLink(roomId, role === "dm" && preview === null, page === null);
-  // "Copied, with the password" would vouch for a link the server has since replaced.
+  // "Copied" would vouch for a link the server has since replaced.
   useEffect(() => setCopied(false), [playerLink]);
   // The search's route turns the page (features/search/route.ts). Room settings is a DM's alone, so a player's route never reaches it.
   useRouteRequest("menu", (request) => setPage((shown) => pageAfter(request, role === "dm" ? MENU_PAGES : PLAYER_PAGES, shown)));
@@ -108,11 +131,11 @@ export default function MenuPanel(props: PanelProps) {
     navigate("/");
   };
   return (
-    <nav aria-label="Room menu">
+    <nav ref={nav} {...guard} aria-label="Room menu">
       <Parts>
         <XCardButton over onTurn={setXcard} />
-        {/* The guard leaves the X-card out: its X sends at once, whenever it is pressed. */}
-        <div {...guard}>
+        {/* This guard leaves the X-card out: its X sends at once, whenever it is pressed. */}
+        <div {...bared}>
           <Parts>
             <Part title="You">
               <GoRow line leading={lineIcon("device")} detail="Size, theme, sounds, shortcuts" opener="menu-device" onClick={() => setPage("device")}>
@@ -162,6 +185,14 @@ export default function MenuPanel(props: PanelProps) {
               </Lines>
             </Part>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+              {/* Above the row, which stays under the finger (`turn`), so the question shows with both its buttons and a second tap finds neither. */}
+              {asking ? (
+                <div ref={question}>
+                  <RemoveStep sign="door" lost={asking} leave="Stay" onLeave={() => turn(null)} onRemove={leave}>
+                    Leave anyway
+                  </RemoveStep>
+                </div>
+              ) : null}
               <GoRow
                 line
                 index
@@ -170,21 +201,21 @@ export default function MenuPanel(props: PanelProps) {
                 why={preview ? "Not available while viewing as a player." : undefined}
                 opener="menu-leave"
                 // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
-                onClick={() => (asking ? question.current?.querySelector<HTMLElement>('[role="group"]')?.focus() : wouldAsk ? setAsking(wouldAsk) : leave())}
+                onClick={() => {
+                  if (asking) return showQuestion();
+                  const words = wouldAsk();
+                  if (words) turn(words);
+                  else leave();
+                }}
               >
                 Leave room
               </GoRow>
-              {asking ? (
-                <div ref={question}>
-                  <RemoveStep sign="door" lost={asking} leave="Stay" onLeave={() => setAsking(null)} onRemove={leave}>
-                    Leave anyway
-                  </RemoveStep>
-                </div>
-              ) : null}
             </div>
           </Parts>
         </div>
       </Parts>
+      {/* Room for the scroll that keeps Leave room still where the Menu is too short to scroll (features/encounters/holdStill.ts). Its height is set there, never by React. */}
+      <div ref={foot} aria-hidden="true" />
     </nav>
   );
 }
