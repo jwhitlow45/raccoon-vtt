@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, expandBar, namedId, openPage, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The quick band: a creature's HP and spell slots at the top of the Token
@@ -839,6 +840,8 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
         await button.scrollIntoViewIfNeeded();
         const heading = panel.getByRole("heading", { name: "Hit Points", exact: true });
         const stood = (await heading.boundingBox())!.y;
+        // Focus from script is no step by keys, so the button that has just come up here takes no press yet.
+        await pressSettled();
         await button.focus();
         await dm.keyboard.press("Enter");
         await waitFor(`Kess ${life}`, () => (dmSocket.state!.characters[run.kess.character]!.actor.life === life ? true : null));

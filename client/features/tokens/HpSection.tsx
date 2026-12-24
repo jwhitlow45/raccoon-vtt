@@ -10,6 +10,7 @@ import { fieldStyle, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useTooltip } from "../../components/Tooltip.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { critSent, nextRestMode, REST_FIELD_MIN, type EntryStatus } from "../../canvas/barButtons.ts";
 import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";
@@ -949,7 +950,8 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
  * stands alive at 0. Each button goes with the state it changes, so focus
  * moves to what reads the new state (hpFocusSpot.ts). Not the HP field,
  * where Ctrl+Z would not reach the room's undo, and not the button that
- * comes in its place, where a second Enter would undo the change.
+ * comes in its place, where a second Enter would undo the change. A double
+ * tap has its second half refused there for the same reason.
  */
 function LifeControls(props: { life: LifeState; onLife(life: LifeState): void }) {
   const { life } = props;
@@ -960,8 +962,9 @@ function LifeControls(props: { life: LifeState; onLife(life: LifeState): void })
   };
   // Two or three grow to fill their line, so where they do not fit on one, Mark dead never stands alone under the others (LP22-ALIGN-4). Mark dead alone keeps its own width.
   const several = life !== "alive" && life !== "dead";
+  const guard = usePressGuard([life]);
   return (
-    <div ref={root} data-life-controls="" style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+    <div ref={root} data-life-controls="" {...guard} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
       {life !== "alive" ? (
         <SmallButton grow={several} onClick={() => press("alive")}>
           Revive

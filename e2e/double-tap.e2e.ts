@@ -6,8 +6,9 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { outlinerRow } from "./helpers/outliner.ts";
 
 /**
  * A double tap presses one thing (D-261223-137 to D-261223-139). Each step
@@ -50,6 +51,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   move one turn, and so do two clicks on Next or Previous and N pressed
  *   twice at a computer. The server has answered the first by then. A press
  *   that comes later moves the next.
+ * - DT12: two taps on Revive on a character's page leave the character alive,
+ *   though Mark dead stands there by then, and two on Mark dead leave it dead.
+ *   So do two clicks in the Token panel at a computer.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 40, as fe-positions does,
  * since the runs never overlap. The other environment variables are the
@@ -102,8 +106,13 @@ const playersIn = () => Object.values(state().members).flatMap((m) => (m?.kind =
 const inParty = () => Object.values(state().characters).flatMap((c) => (c?.party ? [c.name] : []));
 const foundTraps = () => Object.values(state().traps ?? {}).flatMap((t) => (t?.found ? [t.name] : []));
 
-/** Taps the middle of a control, and that place on the screen again a moment later, whatever stands there then. */
-async function tapTwice(control: Locator, page = dm): Promise<void> {
+/** The words of the button or label that stands at a place on the screen. */
+function wordsAt(page: Page, x: number, y: number): Promise<string> {
+  return page.evaluate<string>(`(() => { const el = document.elementFromPoint(${x}, ${y})?.closest("label, button"); return el?.getAttribute("aria-label") ?? el?.textContent ?? ""; })()`);
+}
+
+/** Taps the middle of a control, and that place on the screen again a moment later, whatever stands there then: its words. */
+async function tapTwice(control: Locator, page = dm): Promise<string> {
   await control.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   const box = await control.boundingBox();
@@ -112,9 +121,11 @@ async function tapTwice(control: Locator, page = dm): Promise<void> {
   const first = Date.now();
   await page.touchscreen.tap(at.x, at.y);
   await page.waitForTimeout(Math.max(0, TAPS_APART_MS - (Date.now() - first)));
+  const under = await wordsAt(page, at.x, at.y);
   await page.touchscreen.tap(at.x, at.y);
   // Long enough for a wrong second press to reach the room and come back.
   await page.waitForTimeout(800);
+  return under;
 }
 
 /** A list with a row that says what was pressed still lines up, since no other test draws one. */
@@ -168,7 +179,7 @@ async function clickTwice(desk: Page, control: Locator, down = 0.5): Promise<str
   const [x, y] = [box.x + box.width / 2, box.y + box.height * down];
   await desk.mouse.click(x, y);
   await desk.waitForTimeout(TAPS_APART_MS);
-  const under = await desk.evaluate<string>(`(() => { const el = document.elementFromPoint(${x}, ${y})?.closest("label, button"); return el?.getAttribute("aria-label") ?? el?.textContent ?? ""; })()`);
+  const under = await wordsAt(desk, x, y);
   await desk.mouse.click(x, y);
   await desk.waitForTimeout(800);
   return under;
@@ -206,9 +217,14 @@ async function onTallPhone(steps: (phone: Page) => Promise<void>): Promise<void>
 /** A panel's sheet, opened afresh. */
 async function openSheet(title: string): Promise<Locator> {
   await reload();
-  await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
-  await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}`) }).tap();
-  const sheet = dm.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
+  return sheetOf(dm, title);
+}
+
+/** A panel's sheet, on a phone that shows the map. */
+async function sheetOf(phone: Page, title: string): Promise<Locator> {
+  await phone.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+  await phone.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${title}`) }).tap();
+  const sheet = phone.locator(`dialog[data-rvtt-sheet][aria-label="${title}"]`);
   await sheet.waitFor();
   return sheet;
 }
@@ -701,6 +717,37 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
       await waitFor("a later N to move the next turn", () => (turn() === 5 ? true : null), 3_000);
     });
     await ops.send({ t: "encounter.end" });
+  });
+
+  test("dt-12. two taps on Revive bring a character back and two on Mark dead kill it, on its page and in the Token panel", async () => {
+    const target = { characterId: run.thorn };
+    const life = () => state().characters[run.thorn]?.actor.life;
+    await ops.send({ t: "actor.life", target, life: "dead" });
+    await waitFor("Thorn dead", () => (life() === "dead" ? true : null));
+    const press = (panel: Locator, name: string) => panel.locator("[data-life-controls]").getByRole("button", { name, exact: true });
+    await onTallPhone(async (phone) => {
+      const sheet = await sheetOf(phone, "Characters");
+      await sheet.getByRole("button", { name: /^Thorn/ }).first().tap();
+      assert.equal(await tapTwice(press(sheet, "Revive"), phone), "Mark dead", "Mark dead must come up under the finger, else this step shows nothing");
+      assert.equal(life(), "alive", "two taps on Revive on the character's page");
+      assert.equal(await tapTwice(press(sheet, "Mark dead"), phone), "Revive");
+      assert.equal(life(), "dead", "two taps on Mark dead there");
+      await shots.take(phone, "double-tap-revive");
+      await press(sheet, "Revive").tap();
+      await waitFor("one tap to bring Thorn back", () => (life() === "alive" ? true : null), 3_000);
+    });
+
+    await atComputer(async (desk) => {
+      await openSideTab(desk, "Outliner");
+      await outlinerRow(desk.getByRole("tabpanel", { name: "Outliner" }), /^Thorn/).click();
+      await openSideTab(desk, "Token");
+      const panel = desk.getByRole("tabpanel", { name: sideTabName("Token") });
+      await press(panel, "Mark dead").scrollIntoViewIfNeeded();
+      assert.equal(await clickTwice(desk, press(panel, "Mark dead")), "Revive");
+      assert.equal(life(), "dead", "two clicks on Mark dead in the Token panel");
+      assert.equal(await clickTwice(desk, press(panel, "Revive")), "Mark dead");
+      assert.equal(life(), "alive", "two clicks on Revive there");
+    });
   });
 
   test("dt-10. nothing was logged to the console", () => {

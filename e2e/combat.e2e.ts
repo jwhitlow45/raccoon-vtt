@@ -1752,6 +1752,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await panel.getByRole("heading", { name: goblin }).waitFor();
     await press(dm, panel.getByRole("button", { name: "Revive" }));
     await lands(dm, /^div HP line$/, "Revive in the panel");
+    await pressSettled();
     await press(dm, panel.getByRole("button", { name: "Mark dead" }));
     await lands(dm, /^div HP line$/, "Mark dead in the panel");
     await ops.send({ t: "actor.life", target: { tokenId: run.goblins[10]! }, life: "alive" });
