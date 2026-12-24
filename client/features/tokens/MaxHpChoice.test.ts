@@ -1,4 +1,4 @@
-import { assertFocus, page, PageEvent, pointer, press, letGo, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { assertFocus, fakeWindow, page, PageEvent, pointer, press, letGo, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { LifeState } from "#shared/model.ts";
@@ -353,6 +353,35 @@ describe("how the row is reached", () => {
     m.field().blur();
     await settled();
     assert.ok(m.row());
+  });
+
+  for (const [what, button, types] of [
+    ["a right click", 2, ["pointerdown", "contextmenu"]],
+    ["a right click with no menu told", 2, ["pointerdown"]],
+    ["a press", 0, ["pointerdown"]],
+  ] as const) test(`${what} in the field whose release is never told does not hold back the row that Enter then asks for`, async () => {
+    await open(7, 10);
+    m.field().focus();
+    await settled();
+    for (const type of types) m.field().dispatchEvent(new PageEvent(type, { button }));
+    await ask(m, 24);
+    assertFocus(m.words());
+  });
+
+  test("the button held as the window loses the focus: the row comes then, with no other press", async () => {
+    await open(7, 10);
+    m.field().focus();
+    await settled();
+    await type("24");
+    m.elsewhere.dispatchEvent(new PageEvent("pointerdown", { button: 0 }));
+    m.elsewhere.focus();
+    await settled();
+    assert.ok(m.row() === null, "a click may still come");
+    for (const { fn } of fakeWindow.listeners.get("blur") ?? []) fn(new PageEvent("blur", { bubbles: false }));
+    await new Promise((done) => setTimeout(done, 5));
+    await settled();
+    assert.ok(m.row());
+    assert.deepEqual(m.sent, []);
   });
 
   test("a screen reader's click, which comes with no press, answers", async () => {

@@ -309,7 +309,13 @@ export function followField(scroller: HTMLElement, margin: number): { keep(): vo
 /** How long after a press ends its click may still come. One that never comes, as after a long press, must not hold the typing for good. */
 const CLICK_WAIT_MS = 400;
 
-/** Follows the page's presses: `pressing` lasts from a press until its click has been handled, and `ended` is told then. */
+/**
+ * Follows the page's presses: `pressing` lasts from a press until its click
+ * has been handled, and `ended` is told then. Only the main button clicks.
+ * A press that opens the browser's own menu, as Ctrl with a click does on a
+ * Mac, makes no click either, and its release may never be told, as when
+ * the window loses the focus or the page goes with the button down.
+ */
 function followPress(ended: () => void): { pressing(): boolean; stop(): void } {
   let pressing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -320,25 +326,30 @@ function followPress(ended: () => void): { pressing(): boolean; stop(): void } {
       ended();
     }, ms);
   };
-  const onDown = () => {
+  const onDown = (e: Event) => {
+    if ((e as PointerEvent).button !== 0) return;
     clearTimeout(timer);
     pressing = true;
   };
   const onUp = () => endIn(CLICK_WAIT_MS);
   // In a task of its own: a change told here would be drawn before the button's own click handler runs.
   const onPressed = () => endIn(0);
-  const listeners: [string, () => void][] = [
+  const listeners: [string, (e: Event) => void][] = [
     ["pointerdown", onDown],
     ["pointerup", onUp],
     ["click", onPressed],
     ["pointercancel", onPressed],
+    ["contextmenu", onPressed],
   ];
   for (const [type, fn] of listeners) document.addEventListener(type, fn, true);
+  // Not in the capture phase, where each field's own blur would pass the window too.
+  for (const type of ["blur", "pagehide"]) window.addEventListener(type, onPressed);
   return {
     pressing: () => pressing,
     stop: () => {
       clearTimeout(timer);
       for (const [type, fn] of listeners) document.removeEventListener(type, fn, true);
+      for (const type of ["blur", "pagehide"]) window.removeEventListener(type, onPressed);
     },
   };
 }
@@ -371,10 +382,11 @@ export function followTyping(within: () => boolean, changed: (typing: boolean) =
  * `key`, which names a row that leaving a field brings in, or null until
  * the press that left the field has made its click: a row drawn between the
  * two moves what is under the finger, and the click misses it. With no
- * press under way, as after Enter or Tab, it is `key` at once. A row once
- * let in stays through later presses.
+ * press under way it is `key` at once, and so it is with `byKey`, where
+ * Enter or Tab left the field and no press can be waiting for its click. A
+ * row once let in stays through later presses.
  */
-export function useAfterPress<K extends string | number>(key: K | null): K | null {
+export function useAfterPress<K extends string | number>(key: K | null, byKey: boolean): K | null {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const press = useRef<ReturnType<typeof followPress> | null>(null);
   const waits = useRef(false);
@@ -389,7 +401,7 @@ export function useAfterPress<K extends string | number>(key: K | null): K | nul
       press.current = null;
     };
   }, []);
-  if (shown.current !== key) shown.current = press.current?.pressing() ? null : key;
+  if (shown.current !== key) shown.current = !byKey && press.current?.pressing() ? null : key;
   waits.current = shown.current !== key;
   return shown.current;
 }

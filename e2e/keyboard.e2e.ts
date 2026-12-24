@@ -1264,6 +1264,32 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
+  test("kb-28. at a desk, a right click in Max HP whose release the page never hears, as under the browser's own menu, holds nothing back: a higher number and Enter ask at once, and so does leaving the field", async () => {
+    await dm.keyboard.press("Escape");
+    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
+    const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
+    const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
+    const question = panel.getByRole("group", { name: "Max HP 60" });
+    try {
+      for (const by of ["Enter", "leaving"] as const) {
+        const at = await settledBox(max, "Max HP");
+        await dm.mouse.move((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+        await dm.mouse.down({ button: "right" });
+        await max.fill("60");
+        if (by === "Enter") await dm.keyboard.press("Enter");
+        else await max.blur();
+        await question.waitFor({ timeout: 5_000 }).catch(() => assert.fail(`no question came after ${by}`));
+        await dm.mouse.up({ button: "right" });
+        await question.getByRole("button", { name: "Cancel", exact: true }).click();
+        await question.waitFor({ state: "detached" });
+      }
+    } finally {
+      await dm.mouse.up({ button: "right" });
+      await dm.keyboard.press("Escape");
+    }
+  });
+
   /*
    * Sideways over the visual viewport, as iOS Safari's keyboard is, before any fight: the ask opens the alerts over the
    * whole screen, which must stop at the keyboard's top for Total to scroll into view (LP23-A-KBD-1). In the fight the

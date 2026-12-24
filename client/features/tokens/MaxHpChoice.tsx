@@ -65,7 +65,7 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
   const [typing, setTyping] = useState(false);
   const raise = asked && idOf(asked.target) === idOf(target) && pending === asked.to ? stillAsks(asked, actor) : null;
   // A press that leaves the field may be on a button under it, which the row would move away before its click.
-  const drawn = useAfterPress(asked && raise ? asked.n : null) !== null;
+  const drawn = useAfterPress(asked && raise ? asked.n : null, asked?.by === "key") !== null;
   // The number is in the question alone until it is answered, wherever the focus is.
   useReloadHold(raise !== null, "typed", "answer the Max HP question");
   const shown = useRef<{ n: number; words: string } | null>(null);

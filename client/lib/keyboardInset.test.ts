@@ -77,22 +77,24 @@ describe("typing in a surface, through the tap that ends it", () => {
   const setUp = (t: TestContext) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const doc = new EventTarget();
-    const g = globalThis as unknown as { document?: unknown };
-    const before = g.document;
+    const win = new EventTarget();
+    const g = globalThis as unknown as { document?: unknown; window?: unknown };
+    const before = { document: g.document, window: g.window };
     g.document = doc;
+    g.window = win;
     let within = false;
     const told: boolean[] = [];
     const stop = followTyping(() => within, (typing) => void (typing !== told.at(-1) && told.push(typing)));
     t.after(() => {
       stop();
-      g.document = before;
+      Object.assign(g, before);
     });
-    const send = (type: string) => void doc.dispatchEvent(new Event(type));
+    const send = (type: string, button = 0) => void doc.dispatchEvent(Object.assign(new Event(type), { button }));
     const focus = (inside: boolean) => {
       within = inside;
       send(inside ? "focusin" : "focusout");
     };
-    return { send, focus, stop, typing: () => told.at(-1), told };
+    return { send, focus, stop, typing: () => told.at(-1), told, win };
   };
 
   test("a tap on Send takes focus from the field, and the typing lasts until its click has been handled", (t) => {
@@ -122,9 +124,9 @@ describe("typing in a surface, through the tap that ends it", () => {
     assert.equal(at.typing(), true);
   });
 
-  test("a press that scrolls, or lifts with no click, ends the typing too", (t) => {
+  test("a press that scrolls, opens the browser's menu, or lifts with no click, ends the typing too", (t) => {
     const at = setUp(t);
-    for (const [end, wait] of [["pointercancel", 0], ["pointerup", 400]] as const) {
+    for (const [end, wait] of [["pointercancel", 0], ["contextmenu", 0], ["pointerup", 400]] as const) {
       at.focus(true);
       at.send("pointerdown");
       at.focus(false);
@@ -132,6 +134,30 @@ describe("typing in a surface, through the tap that ends it", () => {
       assert.equal(at.typing(), true, end);
       t.mock.timers.tick(wait);
       assert.equal(at.typing(), false, end);
+    }
+  });
+
+  test("a press whose release goes to another window, or that the page goes away under, ends the typing too", (t) => {
+    const at = setUp(t);
+    for (const end of ["blur", "pagehide"]) {
+      at.focus(true);
+      at.send("pointerdown");
+      at.focus(false);
+      t.mock.timers.tick(1_000);
+      assert.equal(at.typing(), true, "held as long as the button is");
+      at.win.dispatchEvent(new Event(end));
+      t.mock.timers.tick(0);
+      assert.equal(at.typing(), false, end);
+    }
+  });
+
+  test("a press of another button holds nothing, whether or not its release is told", (t) => {
+    const at = setUp(t);
+    for (const button of [1, 2]) {
+      at.focus(true);
+      at.send("pointerdown", button);
+      at.focus(false);
+      assert.equal(at.typing(), false, `button ${button}`);
     }
   });
 
