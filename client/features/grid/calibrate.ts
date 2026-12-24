@@ -92,6 +92,9 @@ export function renumberedBox(box: CalBox): boolean {
   return renumbered.has(box);
 }
 
+/** The box each size step came from and which way it went. A move or a drag makes a box with none. */
+const cameFrom = new WeakMap<CalBox, { box: CalBox; way: number }>();
+
 /**
  * A box after one nudge of it, standing for `cal`, the grid it showed, with
  * that step made. A move adds its step to the origin, so the axis it leaves
@@ -111,6 +114,9 @@ export function renumberedBox(box: CalBox): boolean {
  * Hexes always stop, since the server holds them there (`HEX_ORIGIN`).
  */
 export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number, dsize: number, g: Grid = SQUARES, edge: "free" | "stop" | "reduce" = "free"): CalBox {
+  // The opposite size step goes back to the box itself, since a stop or a hold at the edge would not undo by arithmetic.
+  const last = dsize === 0 ? undefined : cameFrom.get(box);
+  if (last && last.way === -Math.sign(dsize)) return last.box;
   // A box dragged by hand can stand a few pixels off the lines it shows (ORIGIN_SNAP), so the step is taken from them.
   const on = onLines(cal, box, g);
   const next = nudgeBox(on, dx, dy, dsize, g);
@@ -143,6 +149,7 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
   // Under a hundredth of a pixel is rounding, not a stop the DM would see.
   if (held.x - to.x > 0.01 || held.y - to.y > 0.01) atEdge.add(stepped);
   if (numbers) renumbered.add(stepped);
+  if (dsize !== 0) cameFrom.set(stepped, { box, way: Math.sign(dsize) });
   return stepped;
 }
 

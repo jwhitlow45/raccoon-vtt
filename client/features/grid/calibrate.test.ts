@@ -419,6 +419,25 @@ describe("a run of nudges from a saved grid", () => {
     assert.deepEqual(nearestLines(cal, { x: 30, y: 0 }, gridOfShape("hexRows")), cal);
   });
 
+  test("six size steps and six back are the box they started from, on squares and hexes", () => {
+    for (const g of SHAPES) {
+      const saved = { cellPx: 70, originPx: { x: 0, y: 0 } };
+      const start = standingBox(saved, boxAt(saved, g, { x: 5, y: 4 }));
+      for (const way of [1, -1]) {
+        let box = start;
+        const step = (d: number) => (box = steppedBox(calibrationFromBox(box, g), box, 0, 0, d, g, "stop"));
+        for (let i = 0; i < 6; i++) step(way);
+        for (let i = 0; i < 6; i++) step(-way);
+        assert.equal(box, start);
+        assert.deepEqual(calibrationFromBox(box, g), saved);
+      }
+      // A move between them forgets the way back.
+      let box = steppedBox(saved, start, 0, 0, 1, g, "stop");
+      box = steppedBox(calibrationFromBox(box, g), box, 1, 0, 0, g, "stop");
+      assert.notEqual(steppedBox(calibrationFromBox(box, g), box, 0, 0, -1, g, "stop"), start);
+    }
+  });
+
   test("on a map that came with its grid a size step keeps the cells, before the image too", () => {
     const saved = { cellPx: 70, originPx: { x: 0, y: 0 } };
     const box = standingBox(saved, boxAt(saved, SQUARES, { x: 15, y: 10 }));

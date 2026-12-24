@@ -378,13 +378,14 @@ describe("Line up grid's nudges at the image's edge", () => {
   test("Apply on a scene something now stands on takes the origin with the same lines nearest the saved one", () => {
     const saved = { ...map, originPx: { x: 100, y: 0 } };
     const start = standingBox(saved, boxAt(saved, SQUARES, { x: 15, y: 15 }));
-    assert.equal(nudged(["Make the squares larger", "Make the squares smaller"], start, undefined, { at: saved.originPx }).originPx.x, 13);
+    const larger = nudged(["Make the squares larger"], start, undefined, { at: saved.originPx }).originPx;
+    assert.ok(Math.abs(larger.x - 7.5) < 0.1, JSON.stringify(larger));
     const at = last.room_.getState();
     last.room_.setState({ view: { ...at.view, tokens: { t1: { id: "t1", sceneId: "s1" } } } as never });
     const sent: { t: string }[] = [];
     press(sent);
-    assert.deepEqual(sent.filter((op) => op.t === "scene.setGrid"), []);
-    assert.deepEqual(boxCalibration(last.store.getState().box!, null, "s1", SQUARES).originPx, { x: 100, y: 0 });
+    const { originPx } = sent.find((op) => op.t === "scene.setGrid") as unknown as { originPx: { x: number } };
+    assert.ok(Math.abs(originPx.x - 94.83) < 0.1, `${originPx.x}`);
   });
 
   test("Apply on an occupied scene sends a drag as it shows, after a size step too", () => {
