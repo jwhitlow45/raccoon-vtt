@@ -20,7 +20,9 @@ function lineStyle(gap: number): CSSProperties {
  * the few places with sets of small equal boxes.
  *
  * A bin after another control, as at the end of a line with a Step, stands
- * 16 px clear of it, and its sign ends on the line's edge.
+ * 16 px clear of it, and its sign ends on the line's edge. With a name before
+ * them the two go in a Line of their own inside this one, so where the three
+ * don't fit both go under the name, and not the bin by itself.
  */
 export function Line(props: { children: ReactNode; dense?: boolean; label?: string }) {
   return (

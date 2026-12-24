@@ -76,7 +76,7 @@ function find([root, EDGE]: [string, number]): Found {
   const VALUE = '[data-kind-frame] > :not([data-kind], .rvtt-choice, [aria-hidden])';
   // What a control only says to a screen reader is a status too.
   const seen = (el: El) => dom.getComputedStyle(el).visibility !== "hidden" && (!el.closest('[role="status"], [hidden], [popover]') || el.closest('[role="status"]')?.matches(VALUE) === true);
-  const all = [...dom.document.querySelectorAll(`${root} [data-kind], ${root} ${VALUE}`)].filter((el) => !el.matches('[data-kind="goLink"], textarea'));
+  const all = [...dom.document.querySelectorAll(`${root} [data-kind], ${root} ${VALUE}`)].filter((el) => !el.matches('[data-kind="goLink"], textarea') && el.offsetHeight > 0);
   const names = all.map((el) => `${el.closest("[data-sample]")?.dataset.sample ?? "?"}, ${el.closest("figure")?.dataset.state ?? "?"} (${[...el.querySelectorAll("[data-words]")].filter(seen).map((w) => w.textContent).join(" ")})`);
   for (const el of all) {
     for (const words of el.querySelectorAll("[data-words]")) {

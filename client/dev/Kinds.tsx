@@ -1043,10 +1043,12 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     "A number and a bin",
     <Line>
       <span style={{ flex: "1 1 auto", minWidth: 0 }}>Goblin</span>
-      <Step label="How many" value={3} min={1} max={8} onChange={nothing} />
-      <Remove onRemove={nothing} alone>
-        Take out Goblin
-      </Remove>
+      <Line>
+        <Step label="How many" value={3} min={1} max={8} onChange={nothing} />
+        <Remove onRemove={nothing} alone>
+          Take out Goblin
+        </Remove>
+      </Line>
     </Line>,
   ],
   [

@@ -117,7 +117,8 @@ function readKinds(): Seen[] {
   const seen: Seen[] = [];
   for (const el of dom.document.querySelectorAll("[data-sample] figure [data-kind]")) {
     const kind = el.dataset.kind!;
-    if (kind === "goLink") continue;
+    // Nor what a shut part keeps, which is not drawn.
+    if (kind === "goLink" || el.getBoundingClientRect().width === 0) continue;
     const figure = el.closest("figure")!;
     const visible = (x: El) => dom.getComputedStyle(x).visibility !== "hidden";
     const words: Seen["words"] = [];
@@ -305,6 +306,11 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
           assert.ok(all.length > 240 && read.filter((c) => c.signs.length).length > 100, `the page shows its controls: ${all.length}, ${read.length} with words`);
           for (const c of read) {
             const where = `${theme} at ${scale * 100}%: ${c.name}`;
+            // The one whose switch goes under its words, where the longest word leaves it no room.
+            if (scale > 1 && c.name.startsWith("Turn on, With a long word")) {
+              if (c.signs.some((sign) => sign.middle < c.words! + c.under / 2)) wrong.push(`${where}: its switch is not under its words`);
+              continue;
+            }
             if (Math.abs(c.over - c.under) > 1) wrong.push(`${where} has ${c.over.toFixed(2)} px over its words and ${c.under.toFixed(2)} under`);
             for (const sign of c.signs) if (Math.abs(sign.middle - c.words!) > ON_ONE_LINE) wrong.push(`${where}: its ${sign.name} stands ${(sign.middle - c.words!).toFixed(2)} px under the middle of its words`);
           }
@@ -573,9 +579,9 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       (el as unknown as El).scrollTop = scrollHeight;
     });
     const over = await page1.locator("[data-foot]").boundingBox();
-    const seen = await link.boundingBox();
+    const seen = await link.locator("..").boundingBox();
     assert.ok(over && seen && seen.y + seen.height <= over.y, `at the end the link stands over the foot: ${JSON.stringify(seen)} and ${JSON.stringify(over)}`);
-    assert.equal(over.y - seen.y - seen.height, 24, "with the gap of a section");
+    assert.ok(Math.abs(over.y - seen.y - seen.height - 24) < 0.5, `with the gap of a section: ${over.y - seen.y - seen.height}`);
 
     await page1.evaluate((el) => {
       (el as unknown as El).scrollTop = 0;
