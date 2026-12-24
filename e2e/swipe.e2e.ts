@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
+import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { LIMITS } from "../shared/limits.ts";
 import { GRABBER_DESIGNS, grabberRoom, heldShare, STRETCH_X, STRETCH_Y, type GrabberId } from "../client/components/grabberDesigns.ts";
 import { barControl, ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, readCamera, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
@@ -82,7 +83,28 @@ function actor(hp = 20) {
 }
 
 /** Sets the window and the interface size, then loads the room again. */
+/** When each of the DM's room sockets opened: each takes a snapshot from their session's budget (server/rooms/budgets.ts). */
+const dmSnapshots: number[] = [];
+/** The test notes a socket a little before the server counts its snapshot, so an entry leaves the server's window this much later. */
+const SNAPSHOT_SLACK_MS = 2_000;
+
+/**
+ * Waits until one more of the DM's loads fits their session's snapshot
+ * budget, 20 a minute. The steps that load the room for each size keep it
+ * over that budget for 30 s, which the server takes for abuse: it closes
+ * every socket of the session, `ops` among them.
+ */
+async function underSnapshotBudget(page: Page): Promise<void> {
+  const { windowMs, sessionCount } = DEFAULT_SNAPSHOT_BUDGET;
+  for (;;) {
+    const live = dmSnapshots.filter((t) => t > Date.now() - windowMs - SNAPSHOT_SLACK_MS);
+    if (live.length < sessionCount) return;
+    await page.waitForTimeout(live[0]! + windowMs + SNAPSHOT_SLACK_MS - Date.now());
+  }
+}
+
 async function setUp(page: Page, view: { width: number; height: number; scale: number }): Promise<void> {
+  if (page === dm) await underSnapshotBudget(page);
   await page.setViewportSize({ width: view.width, height: view.height });
   await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   for (let attempt = 1; ; attempt++) {
@@ -393,6 +415,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await dmContext.addInitScript(countLifts);
     dm = await dmContext.newPage();
     dmConsole.attach(dm);
+    dm.on("websocket", (ws) => {
+      if (new URL(ws.url()).pathname === "/ws") dmSnapshots.push(Date.now());
+    });
     await dmSocket.attach(dmContext, dm);
     dmCdp = await dmContext.newCDPSession(dm);
     playerContext = await browser.newContext(phone);
