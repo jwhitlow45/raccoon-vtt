@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ORDER_REVEALS, type InitEntry, type LogEntry, type RoomState, type Token } from "#shared/model.ts";
-import { coveredToken } from "#shared/players.ts";
+import { tokenOpenness } from "#shared/players.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { encodeTile, fullTileBits } from "#shared/rules/fog.ts";
@@ -946,11 +946,15 @@ describe("one Initiative row a creature (LP52B-INIT-ROWS, D-261128-039, 040)", (
     const offered = () => [
       ids(addCandidates(s, "s1", "scene", null, new Map())),
       ids(ownCandidates(projectState(s, P1, { sceneId: "s1" }) as unknown as RoomState, "p1", "s1", new Map())),
-      ids(fightCandidates([s.tokens.sa!, s.tokens.sb!], null, (e) => creatureKey(s, e), (t) => coveredToken(s, s.tokens[t.id]!))),
+      ids(fightCandidates([s.tokens.sa!, s.tokens.sb!], null, (e) => creatureKey(s, e), (t) => tokenOpenness(s, s.tokens[t.id]!))),
     ];
     assert.deepEqual(offered(), [["gob", "sb"], ["sb"], ["sb"]]);
     s.tokens.sb = { ...s.tokens.sb!, visibility: "dm" };
     assert.deepEqual(offered(), [["gob", "sa"], ["sa"], ["sa"]]);
+    // Out of the party neither says whose it is, and the one that shows a name of its own joins.
+    s.tokens.sb = { ...s.tokens.sb, visibility: "all" };
+    s.characters.shade = { ...s.characters.shade!, ownerIds: [] };
+    assert.deepEqual([offered()[0], offered()[2]], [["gob", "sb"], ["sb"]]);
   });
 
   test("with Shade A's row, Shade B is offered nowhere: on Shade B's scene, after a reload and on another floor", () => {

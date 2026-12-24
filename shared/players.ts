@@ -104,6 +104,12 @@ export function givesToPage(state: Pick<RoomState, "members" | "characters" | "t
   return token !== undefined && playedCharacter(state, token)?.id === characterId && !coveredToken(state, token);
 }
 
+/** How openly a token stands for its character: 2 for one that says whose it is, 1 for one that shows a name of its own, 0 for one that hides its name. */
+export function tokenOpenness(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): number {
+  if (!coveredToken(state, token)) return 2;
+  return token.nameHidden === true ? 0 : 1;
+}
+
 /**
  * The creature an act through a token names: the character the token plays
  * where it says whose it is, else the token itself, as the table reads it.

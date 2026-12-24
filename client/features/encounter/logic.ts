@@ -2,7 +2,7 @@ import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, To
 import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import { compareLogIds } from "#shared/keys.ts";
-import { anyPlayer, coveredToken, playersToken, rollsInitiative } from "#shared/players.ts";
+import { anyPlayer, playersToken, rollsInitiative, tokenOpenness } from "#shared/players.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { orderShown } from "#shared/project.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -563,12 +563,12 @@ export function fightingCreatures(fight: FightCreatures | null | undefined, crea
  * creature with a row is not offered, and of a creature's tokens offered
  * together the first every player can see stands for it, so its row hides
  * no creature players see. Among those, and where players see none, one
- * that says whose it is comes before a `covered` one (shared/players.ts
- * coveredToken), so a character does not join as its disguise, and then the
- * list's order decides. The list keeps its order.
+ * that stands more openly for it comes first (`openness`, shared/players.ts
+ * tokenOpenness), so a character does not join as its disguise, and then
+ * the list's order decides. The list keeps its order.
  */
-export function oncePerCreature<T extends Pick<Token, "id">>(tokens: readonly T[], fighting: ReadonlySet<string>, creatureOf: CreatureOf, seen: (token: T) => boolean, covered: (token: T) => boolean): T[] {
-  const worth = (token: T) => (seen(token) ? 2 : 0) + (covered(token) ? 0 : 1);
+export function oncePerCreature<T extends Pick<Token, "id">>(tokens: readonly T[], fighting: ReadonlySet<string>, creatureOf: CreatureOf, seen: (token: T) => boolean, openness: (token: T) => number): T[] {
+  const worth = (token: T) => (seen(token) ? 3 : 0) + openness(token);
   const chosen = new Map<string, T>();
   for (const token of tokens) {
     const creature = creatureOf({ tokenId: token.id }) ?? `token:${token.id}`;
@@ -631,7 +631,7 @@ export function addCandidates(view: RoomState, floors: string | ReadonlySet<stri
     out.push(token);
   }
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
-  return oncePerCreature(out.sort(tokenOrder(labels)), fightingCreatures(fight, creatureOf), creatureOf, (token) => playersSee(view, token), (token) => coveredToken(view, token));
+  return oncePerCreature(out.sort(tokenOrder(labels)), fightingCreatures(fight, creatureOf), creatureOf, (token) => playersSee(view, token), (token) => tokenOpenness(view, token));
 }
 
 /**
@@ -647,7 +647,7 @@ export function ownCandidates(view: Pick<RoomState, "members" | "tokens" | "char
     .filter((t) => t && t.sceneId === sceneId && t.kind !== "object" && t.visibility !== "dm" && !actsOnCharacterTurn(t) && ownsEntry(view, memberId, { tokenId: t.id }))
     .sort(tokenOrder(labels));
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
-  return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true, (token) => coveredToken(view, token));
+  return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true, (token) => tokenOpenness(view, token));
 }
 
 const REST_ON_THEIR_TURN = "Other creatures join the list on their first turn, if you can see them.";

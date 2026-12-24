@@ -237,7 +237,7 @@ export function deleteButtonWords(armed: boolean, armedText?: string): { text: s
 
 /** Each token its own creature, each row by its own ids: what a list read without the room's tokens can tell. */
 const BY_IDS: CreatureOf = (entry) => creatureKey({ tokens: {} }, entry);
-const OPEN = () => false;
+const ALIKE = () => 0;
 
 /**
  * The selected tokens "Add to the fight" would add: the creatures not in it
@@ -248,12 +248,12 @@ const OPEN = () => false;
  * (state/store.ts fightAhead). `creatureOf` reads the copy's tokens, so a
  * character with a row by another token, on any scene or floor, is not
  * offered, and of its two tokens selected the one players see joins, then
- * the one that is not `covered` (encounter/logic.ts oncePerCreature).
+ * the one that stands more openly for it (encounter/logic.ts oncePerCreature).
  */
-export function fightCandidates<T extends Pick<Token, "id" | "kind"> & Partial<Pick<Token, "visibility">> & { companion?: Token["companion"] }>(tokens: readonly T[], encounter: FightCreatures | null | undefined, creatureOf: CreatureOf = BY_IDS, covered: (token: T) => boolean = OPEN): T[] {
+export function fightCandidates<T extends Pick<Token, "id" | "kind"> & Partial<Pick<Token, "visibility">> & { companion?: Token["companion"] }>(tokens: readonly T[], encounter: FightCreatures | null | undefined, creatureOf: CreatureOf = BY_IDS, openness: (token: T) => number = ALIKE): T[] {
   // A companion that acts on its character's turn takes no row of its own (docs/design/design-v1-combat-flow.md 3.6.7).
   const offered = tokens.filter((t) => t.kind !== "object" && !actsOnCharacterTurn(t));
-  return oncePerCreature(offered, fightingCreatures(encounter, creatureOf), creatureOf, (t) => t.visibility !== "dm", covered);
+  return oncePerCreature(offered, fightingCreatures(encounter, creatureOf), creatureOf, (t) => t.visibility !== "dm", openness);
 }
 
 /**
@@ -270,9 +270,9 @@ export function fightOps(
   newId: () => string,
   mark: (entry: EntryInput) => EntryInput = (entry) => entry,
   creatureOf: CreatureOf = BY_IDS,
-  covered?: (token: Pick<Token, "id">) => boolean,
+  openness?: (token: Pick<Token, "id">) => number,
 ): ClientOp[] {
-  const entries = fightCandidates(tokens, encounter, creatureOf, covered).map((t) => mark({ id: newId(), tokenId: t.id }));
+  const entries = fightCandidates(tokens, encounter, creatureOf, openness).map((t) => mark({ id: newId(), tokenId: t.id }));
   const parts = chunks(entries, MAX_ENTRIES_PER_OP);
   if (!encounter) {
     const [first = [], ...rest] = parts;
