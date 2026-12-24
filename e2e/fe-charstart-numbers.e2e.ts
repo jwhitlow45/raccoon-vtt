@@ -224,6 +224,8 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
     assert.equal(patSocket.state?.characters[run.morgan]?.actor.hp?.max, 10, "Max HP was sent though every edit was dropped");
 
     // A drag into the last digits of a longer number, from past its end.
+    // Out of the box first: Enter keeps the keyboard in it with its number selected, and a drag that starts on selected digits carries them off, as in any text box.
+    await temp.blur();
     await ops.send({ t: "actor.hp", target: { characterId: run.morgan }, change: { kind: "temp", amount: 1234 } } as never);
     await waitFor("1234 in Temporary HP", async () => ((await temp.inputValue()) === "1234" ? true : null));
     const at = await temp.boundingBox();
