@@ -187,18 +187,19 @@ describe("the Online and Offline tags of the players to continue as (docs/design
     assert.equal(f.count(), 0);
   });
 
-  test("a button says the tag after the name, and one past its time keeps its room and gives up its words", () => {
+  test("a row shows the name alone and says what it does, then the tag, and one past its time keeps its room and gives up its words", () => {
     const button = (online: boolean | undefined, tagStands: boolean) =>
-      renderToStaticMarkup(createElement(ContinueAs, { player: { id: "k", name: "Kim", color: "#30a46c", ...(online === undefined ? {} : { online }) }, tagStands, disabled: false, onPick: () => undefined }));
+      renderToStaticMarkup(createElement(ContinueAs, { player: { id: "k", name: "Kim", color: "#30a46c", ...(online === undefined ? {} : { online }) }, tagStands, busy: false, onPick: () => undefined }));
     assert.match(button(true, true), /aria-label="Continue as Kim, Online"/);
     assert.match(button(false, true), /aria-label="Continue as Kim, Offline"/);
     assert.doesNotMatch(button(true, true), /visibility/);
     const old = button(true, false);
-    assert.doesNotMatch(old, /aria-label/, "its name is its words alone");
+    assert.match(old, /aria-label="Continue as Kim"/, "it no longer says the tag");
     assert.match(old, /visibility:hidden[^>]*><span[^>]*>Online</, "the tag keeps its room, unseen");
     const unknown = button(undefined, true);
-    assert.doesNotMatch(unknown, /aria-label|Online|Offline/);
-    for (const markup of [old, unknown, button(true, true)]) assert.match(markup, />Continue as Kim</);
+    assert.match(unknown, /aria-label="Continue as Kim"/);
+    assert.doesNotMatch(unknown, /Online|Offline/);
+    for (const markup of [old, unknown, button(true, true)]) assert.match(markup, />Kim</);
     for (const markup of [button(true, true), button(false, true)]) assert.doesNotMatch(markup, /disabled/, "an online player is picked like any other");
   });
 });

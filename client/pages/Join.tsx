@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Button } from "../components/Button.tsx";
+import { ActionRow, GoRow, Main } from "../components/kinds/index.ts";
 import { Card, ErrorText, Field, Page } from "../components/Field.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { RowDot } from "../components/Row.tsx";
+import { usePressGuard } from "../components/rowsInPlace.ts";
 import { Swatches } from "../components/Swatches.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { useTurnstile } from "../components/Turnstile.tsx";
@@ -78,7 +79,7 @@ export function Join(props: {
       hint="This device was a DM in this room and is signed out now. Paste your DM link, or an invite from another DM device, to come back as DM."
     />
   ) : (
-    <DmLinkEntry />
+    <DmLinkEntry folds />
   );
 
   // A device with a live request goes straight to its waiting card, in any
@@ -146,18 +147,22 @@ export function Join(props: {
     body = (
       <>
         <OutcomeCard outcome="closed">
-          <Button
-            // Under it the password card's Next stays the main way in, as beside No password?'s Ask to join.
-            variant={mode === "ask" ? "secondary" : "primary"}
-            onClick={() => {
-              setClosed(false);
-              // The request it ended on is spent, so the ask card starts fresh.
-              setSpent(true);
-              setTapped(true);
-            }}
-          >
-            Ask again
-          </Button>
+          <ActionRow
+            main={
+              <Main
+                // Under it the password card's Next stays the main way in, as beside No password?'s Ask to join.
+                solid={mode !== "ask"}
+                onClick={() => {
+                  setClosed(false);
+                  // The request it ended on is spent, so the ask card starts fresh.
+                  setSpent(true);
+                  setTapped(true);
+                }}
+              >
+                Ask again
+              </Main>
+            }
+          />
         </OutcomeCard>
         {mode === "ask" ? passwordCard : null}
       </>
@@ -178,7 +183,7 @@ export function Join(props: {
         {mode === "ask" ? (
           <Card title="No password?">
             <p style={{ margin: 0 }}>Ask the DM to let you in.</p>
-            <Button onClick={() => setTapped(true)}>Ask to join</Button>
+            <ActionRow main={<Main solid={false} onClick={() => setTapped(true)}>Ask to join</Main>} />
           </Card>
         ) : null}
       </>
@@ -344,9 +349,13 @@ function PasswordStep(props: {
           </>
         ) : null}
         {/* Not disabled while waiting: a check that errors out must not leave the player stuck. */}
-        <Button type="submit" variant="primary" busy={busy} disabled={password === ""}>
-          {busy ? "Checking…" : waiting ? "Checking you're human…" : "Next"}
-        </Button>
+        <ActionRow
+          main={
+            <Main submit busy={busy} busyWords="Checking" disabled={password === ""}>
+              {waiting ? "Checking you're human" : "Next"}
+            </Main>
+          }
+        />
       </form>
     </Card>
   );
@@ -367,31 +376,31 @@ function settling(err: unknown): boolean {
  * One player to continue as, with whether they were online when the
  * password was accepted, so nobody takes over a player in use without
  * knowing it. It asks for nothing more: two devices may play one player.
+ * The names stand alone, so a player finds their own at a glance, and a
+ * screen reader hears what a press does.
  */
-export function ContinueAs(props: { player: JoinPlayer; tagStands: boolean; disabled: boolean; onPick(): void }) {
+export function ContinueAs(props: { player: JoinPlayer; tagStands: boolean; busy: boolean; onPick(): void }) {
   const { player, tagStands } = props;
   const tag = presenceTag(player.online);
   return (
-    <Button
-      disabled={props.disabled}
+    <GoRow
+      leading={<RowDot color={player.color} size={14} />}
       // The tag's word follows the name after a comma, so a screen reader pauses between the two.
-      aria-label={tag && tagStands ? `Continue as ${player.name}, ${tag.word}` : undefined}
-      onClick={props.onPick}
-      // Button centers its content. A list of names reads down its left edge, and a long name's lines keep clear of the button's own.
-      style={{ justifyContent: "flex-start", gap: theme.space(3), padding: `${theme.space(2)}px ${theme.space(4)}px`, textAlign: "left" }}
-    >
-      <RowDot color={player.color} size={14} />
-      <span style={{ display: "flex", flexWrap: "wrap", flex: 1, minWidth: 0, alignItems: "center", gap: `${theme.space(1)}px ${theme.space(3)}px` }}>
-        {/* 6em holds "Continue as". With less than that beside it the tag goes under the name, which would break inside a word. */}
-        <span style={{ flex: "1 1 6em", minWidth: 0, overflowWrap: "anywhere" }}>Continue as {player.name}</span>
-        {tag ? (
-          // A tag past its time keeps its room, so no name moves or wraps anew under a finger.
-          <span style={{ display: "flex", flex: "none", visibility: tagStands ? undefined : "hidden" }}>
+      label={`Continue as ${player.name}${tag && tagStands ? `, ${tag.word}` : ""}`}
+      // A tag past its time keeps its room, so no name moves or wraps anew under a finger.
+      value={
+        tag ? (
+          <span style={{ display: "flex", visibility: tagStands ? undefined : "hidden" }}>
             <Tag tone={tag.tone}>{tag.word}</Tag>
           </span>
-        ) : null}
-      </span>
-    </Button>
+        ) : undefined
+      }
+      busy={props.busy}
+      busyWords="Joining"
+      onClick={props.onPick}
+    >
+      {player.name}
+    </GoRow>
   );
 }
 
@@ -410,7 +419,10 @@ function PickPlayer(props: {
   // A color nobody uses yet, so each player draws in their own (lib/memberColor.ts).
   const [color, setColor] = useState<string>(() => freeColor(props.players.map((p) => p.color), props.dmColors));
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** Who the server is asked to let in: a player's id, or "new". */
+  const [joining, setJoining] = useState<string | null>(null);
+  /** Who the error is about, so it stands by what was pressed. */
+  const [failed, setFailed] = useState<string | null>(null);
   /**
    * The last real answer was a full room, so the next one is a second look at it and says so (joinChallenge.ts ROOM_STILL_FULL).
    * A dropped connection is no answer, so it leaves this as it was, as the claim page's Try again does.
@@ -422,6 +434,10 @@ function PickPlayer(props: {
   const stand = useTagsStand(props.answeredAt);
   const swatches = memberSwatches({ players, dmColors: props.dmColors });
   const colorLabel = useId();
+  // The list comes up where Next was, and a removed player's row takes the next one up with it. The second tap of a double tap there would join as somebody else.
+  const [up, setUp] = useState(false);
+  useEffect(() => setUp(true), []);
+  const guard = usePressGuard([`${up}`, ...players.map((p) => p.id)]);
 
   /*
    * The password step's form unmounts with its Next button, and focus fell
@@ -436,7 +452,10 @@ function PickPlayer(props: {
   }, []);
 
   async function complete(input: { memberId: string } | { name: string; color: string }, remembered: string) {
-    setBusy(true);
+    // Nothing here looks off while one is let in, so a press on another waits for the answer.
+    if (joining !== null) return;
+    const who = "memberId" in input ? input.memberId : "new";
+    setJoining(who);
     const startedAt = Date.now();
     const again = wasFull.current;
     // A retry at a full room keeps its line under the checking button. Clearing it moved the button up and back down a moment later.
@@ -457,11 +476,13 @@ function PickPlayer(props: {
       if (err instanceof ApiError && err.code === "member_removed") {
         wasFull.current = false;
         if ("memberId" in input) setGone((g) => [...g, input.memberId]);
+        setFailed(who);
         setError("That member was just removed from the room. Join as someone new.");
         return;
       }
       if (settling(err)) {
         wasFull.current = false;
+        setFailed(who);
         setError("Something went wrong. Try again.");
         return;
       }
@@ -478,23 +499,23 @@ function PickPlayer(props: {
         if (full || !(err instanceof ApiError && err.code === "network")) wasFull.current = full;
         // The checking button must outlast a fast answer, or the same line looks like it never ran.
         await holdRetry(startedAt, again && full);
+        setFailed(who);
         setError(refusal.error);
       }
     } finally {
-      setBusy(false);
+      setJoining(null);
     }
   }
 
   function submitNew(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
     const trimmed = name.trim();
-    if (!trimmed) {
-      setError("Enter a name.");
-      return;
-    }
+    if (!trimmed) return;
     void complete({ name: trimmed, color }, trimmed);
   }
+
+  // With its list gone, what it says stands over Join.
+  const errorInList = failed !== "new" && players.length > 0;
 
   return (
     <>
@@ -503,11 +524,12 @@ function PickPlayer(props: {
           <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.body14 }}>
             Joining from a new phone? Pick yourself to carry on as the same player.
           </p>
-          <div style={{ display: "grid", gap: theme.space(2) }}>
+          <div {...guard} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
             {players.map((p) => (
-              <ContinueAs key={p.id} player={p} tagStands={stand} disabled={busy} onPick={() => void complete({ memberId: p.id }, p.name)} />
+              <ContinueAs key={p.id} player={p} tagStands={stand} busy={joining === p.id} onPick={() => void complete({ memberId: p.id }, p.name)} />
             ))}
           </div>
+          {errorInList ? <ErrorText>{error}</ErrorText> : null}
         </Card>
       ) : null}
       <Card title={players.length > 0 ? "Or join as someone new" : "Join as a new player"}>
@@ -520,10 +542,14 @@ function PickPlayer(props: {
             {/* A color in use keeps its full color and a badge, and stays pickable: two players may share one. */}
             <Swatches flush labelledBy={colorLabel} value={color} options={swatches} onChange={setColor} />
           </div>
-          <ErrorText>{error}</ErrorText>
-          <Button type="submit" variant="primary" busy={busy}>
-            {busy ? "Joining…" : "Join"}
-          </Button>
+          {errorInList ? null : <ErrorText>{error}</ErrorText>}
+          <ActionRow
+            main={
+              <Main submit busy={joining === "new"} busyWords="Joining" disabled={name.trim() === ""}>
+                Join
+              </Main>
+            }
+          />
         </form>
       </Card>
     </>

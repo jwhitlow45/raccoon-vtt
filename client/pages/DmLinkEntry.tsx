@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Button } from "../components/Button.tsx";
+import { ActionRow, Fold, Main } from "../components/kinds/index.ts";
 import { Card, Field } from "../components/Field.tsx";
 import { api, ApiError } from "../lib/api.ts";
 import { parseClaimInput, type ClaimInput } from "../lib/links.ts";
@@ -25,8 +25,11 @@ export function openClaim(claim: Exclude<ClaimInput, { kind: "bareInvite" }>): v
  * invite as a link, where it picks who it is. Asking spends nothing.
  *
  * `foot` is a line about this way in, under the form in the same card.
+ * `folds` makes it one line that opens, for a player's way in, where only
+ * the odd DM looks for it. What was typed stays while it is shut.
  */
-export function DmLinkEntry(props: { title?: string; hint?: string; foot?: ReactNode }) {
+export function DmLinkEntry(props: { title?: string; hint?: string; foot?: ReactNode; folds?: boolean }) {
+  const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,25 +69,40 @@ export function DmLinkEntry(props: { title?: string; hint?: string; foot?: React
     }
   }
 
+  const form = (
+    <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3) }}>
+      <Field
+        label="DM link or invite"
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="https://…/r/K7QH-2MXA#dm=…"
+        autoCapitalize="none"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        hint={props.hint ?? "Paste the DM link you saved, or an invite from another DM device."}
+        error={error}
+      />
+      {/* Beside a page's own main way in, so it is drawn as one of the others. */}
+      <ActionRow
+        main={
+          <Main solid={false} submit busy={busy} busyWords="Checking" disabled={!busy && input.trim() === ""}>
+            Continue
+          </Main>
+        }
+      />
+    </form>
+  );
+  if (props.folds) {
+    return (
+      <Fold title="I have a DM link or invite" level={2} open={open} onToggle={() => setOpen((was) => !was)} keep>
+        {form}
+      </Fold>
+    );
+  }
   return (
     <Card title={props.title ?? "DM sign-in"}>
-      <form onSubmit={submit} style={{ display: "grid", gap: theme.space(3) }}>
-        <Field
-          label="DM link or invite"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="https://…/r/K7QH-2MXA#dm=…"
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          hint={props.hint ?? "Paste the DM link you saved, or an invite from another DM device."}
-          error={error}
-        />
-        <Button type="submit" block busy={busy} disabled={!busy && input.trim() === ""}>
-          {busy ? "Checking…" : "Continue"}
-        </Button>
-      </form>
+      {form}
       {props.foot}
     </Card>
   );
