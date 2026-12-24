@@ -191,6 +191,44 @@ describe("the chips keep their places (C1 to C4)", () => {
 });
 
 describe("one press is one press", () => {
+  test("a double tap on a chip whose answer comes between its two halves is one press, whatever the answer, for the DM's one hit and a player's one fill", () => {
+    const halves = (you: You, between: (t: ReturnType<typeof mount>) => void) => {
+      const t = mount(table(CREW.slice(0, 3)), you);
+      t.press(t.row().chip("Thistle"));
+      between(t);
+      const line = t.row().line;
+      for (const after of [160, PRESS_AGAIN_MS - 161]) t.press(t.row().chip("Thistle"), after);
+      assert.equal(t.row().line, line, "the second half says nothing");
+      return t;
+    };
+    const taken = halves(DM, (t) => t.answer(0, "taken"));
+    assert.deepEqual([taken.sent.length, taken.row().line], [1, "Applied to Thistle."]);
+    taken.press(taken.row().chip("Thistle"), 1);
+    assert.match(taken.row().line, /^Already applied to Thistle\./, "a press after that time is a press");
+
+    const refused = halves(DM, (t) => t.answer(0, "refused", { code: "invalid", message: "that creature is gone", text: "" }));
+    assert.deepEqual([refused.sent.length, refused.row().line], [1, "That creature is gone."]);
+    refused.press(refused.row().chip("Morgan"), 1);
+    assert.equal(refused.sent.length, 2, "another creature's chip is no second half");
+
+    const lost = halves(DM, (t) => t.answer(0, "unknown"));
+    assert.deepEqual([lost.sent.length, lost.row().line], [1, "This may have happened. Check the log."]);
+
+    const player = halves(ANA, (t) => t.page.settled(() => t.scope.get(hpFillSlot).setState({ fill: null })));
+    assert.equal(player.fill(), null, "a player's entry is filled once");
+  });
+
+  test("the first half turned away while another chip waits: the second, after that answer, neither sends nor speaks, and the next press sends", () => {
+    const t = mount(table(CREW.slice(0, 3)));
+    t.press(t.row().chip("Thistle"));
+    t.press(t.row().chip("Morgan"));
+    t.answer(0, "taken");
+    t.press(t.row().chip("Morgan"), 160);
+    assert.deepEqual([t.sent.length, t.row().line], [1, "Already applying this roll."]);
+    t.press(t.row().chip("Morgan"), PRESS_AGAIN_MS - 160);
+    assert.deepEqual([t.sent.length, t.row().line], [2, "Applied to Thistle."]);
+  });
+
   test("a held Enter or Space on a creature whose answer was lost says so once and sends nothing, and a new press sends", () => {
     for (const key of ["Enter", " "]) {
       const t = mount(table(CREW.slice(0, 2)));

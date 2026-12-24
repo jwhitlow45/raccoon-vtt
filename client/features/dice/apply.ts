@@ -59,6 +59,8 @@ export type RollApplied = {
   again?: string;
   /** When More creatures was last pressed, on the page's clock (Event.timeStamp). */
   turnedAt?: number;
+  /** The row's chip last pressed and when, on the same clock, so the second half of a double tap is no press of its own. */
+  pressed?: { holder: string; at: number };
 } & ChipOrder;
 export type Applies = {
   rolls: Readonly<Record<string, RollApplied>>;
@@ -116,6 +118,11 @@ export function wordsOnLanding(roll: RollApplied): Partial<RollApplied> {
 /** Whether More creatures was pressed just before `at`, so a press now is the rest of that one, whichever chip it meets. */
 function justTurned(roll: RollApplied, at: number): boolean {
   return roll.turnedAt !== undefined && at - roll.turnedAt < PRESS_AGAIN_MS;
+}
+
+/** Whether this creature's chip was pressed just before `at`. The answer can come between the two halves of a double tap, and the chip then stands there checked, or free again. */
+function justPressed(roll: RollApplied, holder: string, at: number): boolean {
+  return roll.pressed?.holder === holder && at - roll.pressed.at < PRESS_AGAIN_MS;
 }
 
 /** Whether the roll landed on this creature, whichever control sent it. An Undo does not change that. */
@@ -455,16 +462,18 @@ export function fillEntry(ui: RoomUi, local: LocalUi, askFill: (fill: HpFill) =>
  * (applyNow), and for a player fills the HP entry (`fill`). While another
  * chip of the roll waits, the row says so until the next press, or until a
  * refusal of that chip has words of its own. One whose last answer was lost
- * says that first. A press
- * just after More creatures does nothing, since the names changed under it.
- * A toast's button needs no such guard: a toast has no More creatures, so
- * its names never change.
+ * says that first. A press just after one on the same chip is the rest of
+ * it, whatever the answer between them was, and does nothing. So does one
+ * just after More creatures, since the names changed under it. A toast's
+ * button needs no guard against that: a toast has no More creatures, so its
+ * names never change.
  * `at` is the press's time (Event.timeStamp).
  */
 export function pressChip(env: ApplyEnv, chip: HpChip, to: ApplyTarget, fill: () => void, at: number): void {
   const key = chipKey(chip);
   const roll = rollApplied(env.applies, key);
-  if (justTurned(roll, at) || onItsWay(roll, to.holder)) return;
+  if (justTurned(roll, at) || justPressed(roll, to.holder, at) || onItsWay(roll, to.holder)) return;
+  patchRoll(env.applies, key, { pressed: { holder: to.holder, at } });
   if (hasLanded(roll, to.holder)) return patchRoll(env.applies, key, { again: to.holder, said: null });
   if (env.room().you?.role !== "dm") {
     if (justTold(roll, to.holder, at) || tellLost(env.applies, key, to, at) !== null) return;

@@ -111,6 +111,8 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   /** Whose answer never came, and from which press: a save's outcome settles only its own. */
   const lost = new Map<string, Set<number>>();
   const chipQuiet = new Map<string, number>();
+  /** The row's last press that counted on each roll, whose second half is none. */
+  const rowPress = new Map<Roll, { holder: string; at: number }>();
   const at = (roll: Roll, holder: string) => `${roll} ${holder}`;
   const of = (roll: Roll, holder: string) => sends.filter((s) => s.roll === roll && s.holder === holder);
   /** A change is on its way until every answer of its press is in. */
@@ -271,8 +273,12 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       const to = { tokenId: name, holder, name };
       const wasFree = free(roll, holder);
       const wasLost = !going(roll, holder) && !landed(roll, holder) && lost.has(at(roll, holder));
-      const quiet = now - (chipQuiet.get(at(roll, holder)) ?? -Infinity) < PRESS_AGAIN_MS;
+      const was = rowPress.get(roll);
+      const twice = step.do === "chip" && was?.holder === holder && now - was.at < PRESS_AGAIN_MS;
+      const quiet = twice || now - (chipQuiet.get(at(roll, holder)) ?? -Infinity) < PRESS_AGAIN_MS;
+      if (step.do === "chip" && !twice && !going(roll, holder)) rowPress.set(roll, { holder, at: now });
       const other = chipWaits(roll);
+      const before = rollApplied(env.applies, chip.roll!);
       let filled = false;
       let said: string | null | undefined;
       const went = pressed(roll, () => {
@@ -282,6 +288,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
           said = record.again === undefined ? record.said : undefined;
         } else void applyNow(env, chip, to, now).then((words) => (said = words));
       });
+      if (twice) assert.equal(rollApplied(env.applies, chip.roll!), before, "the second half of a double tap changes nothing, the words included");
       if (wasLost && !quiet && !(other && !asPlayer)) {
         assert.deepEqual([went, filled], [[], false], "a lost answer's words come before a second send");
         if (step.do === "chip") assert.equal(said, `This may have happened to ${name}. Check the log, then press again.`);
