@@ -1628,8 +1628,8 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     const [rookA, rookB, snik, bree] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()].sort() as [string, string, string, string];
     const wireId = uuidv7();
     await ops.send({ t: "scene.create", scene: { id: cellar, name: "Cellar", bounds: BOUNDS } });
-    await ops.send({ t: "character.create", character: { id: rookChar, name: "Rook", size: "medium", ownerIds: [], actor: actor() } });
-    await ops.send({ t: "character.create", character: { id: breeChar, name: "Bree", size: "medium", ownerIds: [], actor: actor() } });
+    await ops.send({ t: "character.create", character: { id: rookChar, name: "Rook", size: "medium", ownerIds: [], party: true, actor: actor() } });
+    await ops.send({ t: "character.create", character: { id: breeChar, name: "Bree", size: "medium", ownerIds: [], party: true, actor: actor() } });
     for (const [id, name, x, ref] of [
       [rookA, "Rook", 10, rookChar],
       [rookB, "Rook", 11, rookChar],

@@ -862,7 +862,8 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
 
   test("lp14-rs-a. the DM takes Bree from Ana while her re-sync review, then her editor's D&D Beyond review, is open: each keeps its review, says Bree is no longer hers, the re-sync review rebuilds when she comes back, and the room stays up", async () => {
     const crashed = ana.getByText("Something went wrong in the room.", { exact: true });
-    const playedBy = (ownerIds: string[]) => ops.send({ t: "character.update", characterId: run.bree.characterId, patch: { ownerIds } });
+    // Bree stays in the party, so Ana still reads of her, unless the DM keeps her out of it too.
+    const playedBy = (ownerIds: string[], party = true) => ops.send({ t: "character.update", characterId: run.bree.characterId, patch: { ownerIds, party } });
     // A new Speed, so the review has a Speed line, which reads the actor's speeds that another player's copy lacks.
     const faster = () => {
       const json = fixtureB() as { data: Json };
@@ -881,6 +882,14 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await review.getByText("Bree changed on another device. The lists show the latest.", { exact: true }).waitFor();
     assert.equal(await review.getByText("This character was deleted or is no longer yours, so it cannot be re-synced.", { exact: true }).count(), 0, "the notice goes");
     assert.equal(await review.getByRole("button", { name: "Apply", exact: true }).isEnabled(), true, "Apply is on again");
+    await review.getByRole("checkbox", { name: "Speed 35 ft, now 30 ft", exact: true }).waitFor();
+    // Out of the party she leaves Ana's copy, and the review holds the notice alone until she is back.
+    await playedBy([], false);
+    await review.getByText("This character was deleted or is no longer yours, so it cannot be re-synced.", { exact: true }).waitFor();
+    await review.getByRole("button", { name: "Apply", exact: true }).waitFor({ state: "detached" });
+    await waitFor("Bree gone from Ana's view", () => (anaSocket.state && !breeIn(anaSocket) ? true : null));
+    assert.equal(await crashed.count(), 0, "the room stays up");
+    await playedBy([run.anaId]);
     await review.getByRole("checkbox", { name: "Speed 35 ft, now 30 ft", exact: true }).waitFor();
     await review.getByRole("button", { name: "Cancel", exact: true }).click();
     await review.waitFor({ state: "detached" });
