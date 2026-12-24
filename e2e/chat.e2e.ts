@@ -13,6 +13,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * player.
  * - chat-1: a player's upright phone has a button for messages beside Panels, with the count on it and none on Panels, and the toolbar never scrolls for it. Where it doesn't fit, its tile leads the list of panels.
  * - chat-2: it opens at the newest line, however far up it was left, after another tab, and from a hidden sheet.
+ * - chat-2b: it stays there as the sheet fills the screen and comes back, as the phone turns, and after a close while it fills it.
  * - chat-3: an author edits a message from its row, in place on every page, and an edited whisper reaches nobody who did not have it.
  * - chat-4: a message on its way offers no edit, Save waits for a connection, a refusal keeps the words, and Escape goes back to the row.
  * - chat-5: an edit whose message is on an older page stands alone, and goes into it once that page is loaded.
@@ -291,6 +292,36 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await ops.send({ t: "log.chat", text: "Line 44 of a long evening." });
     await openSideTab(desk, CHAT);
     await newest(desk, "Line 44 ");
+  });
+
+  test("chat-2b. it stays at its newest line as its sheet fills the screen and comes back, turns, and closes while it fills it", async () => {
+    const { page } = pat;
+    await page.setViewportSize(UPRIGHT);
+    await chatButton(page).tap();
+    await newest(page, "Line 44 ");
+    const body = page.locator("[data-pane-body]").filter({ has: field(page) }).last();
+    const height = async () => (await body.boundingBox())!.height;
+    const small = await height();
+    const expand = sheetOf(page).getByRole("button", { name: "Expand sheet", exact: true });
+    const fills = async (on: boolean) => {
+      await expand.press("Enter");
+      await waitFor(on ? "the sheet to fill the screen" : "the sheet back at its height", async () => ((await height()) > small + 100 === on ? true : null));
+    };
+    await fills(true);
+    await newest(page, "Line 44 ");
+    await fills(false);
+    await newest(page, "Line 44 ");
+    await fills(true);
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
+    await chatButton(page).tap();
+    await newest(page, "Line 44 ");
+    await page.setViewportSize(SIDEWAYS);
+    await newest(page, "Line 44 ");
+    await page.setViewportSize(UPRIGHT);
+    await newest(page, "Line 44 ");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    await sheetOf(page).waitFor({ state: "detached" });
   });
 
   test("chat-3. an edit from the row changes the message in place on every page, opens its earlier words, and one of a whisper reaches its reader alone", async () => {
