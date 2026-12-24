@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pickTool, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { foldLine } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 
 /**
  * Escape leaves things (docs/design focus contract 1.4 to 1.6), pressed with
@@ -119,12 +119,6 @@ async function thornsTab(page: Page): Promise<Locator> {
   return page.getByRole("tabpanel", { name: sideTabName("Token") });
 }
 
-/** Opens the panel's Notes group, which starts folded. */
-async function openNotes(panel: Locator): Promise<void> {
-  const fold = panel.getByRole("button", { name: "Notes", exact: true });
-  if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-}
-
 describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, () => {
   before(async () => {
     server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
@@ -213,7 +207,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
 
   test("fe2e-4. fe-33 note: a note typed in the token's panel is thrown away by Escape, with no op sent", async () => {
     const panel = await thornsTab(dm);
-    await openNotes(panel);
+    await openGroup(panel, "Notes");
     const note = panel.getByRole("textbox", { name: "Note for everyone" });
     await note.click();
     await note.fill("typed then dropped");
@@ -226,7 +220,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     assert.equal(dmSocket.sent.slice(sent).filter((m) => m.includes("note")).length, 0, "no note op was sent");
     await reload(dm);
     const again = await thornsTab(dm);
-    await openNotes(again);
+    await openGroup(again, "Notes");
     assert.equal(await again.getByRole("textbox", { name: "Note for everyone" }).inputValue(), "", "the note is empty after a reload");
   });
 
@@ -300,6 +294,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
 
   test("fe2e-7. fe-33 inline step: a resource's open amount closes on Escape, and the panel and the token window stay", async () => {
     const panel = await thornsTab(dm);
+    await openGroup(panel, "Uses and rest");
     const use = panel.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
     await use.scrollIntoViewIfNeeded();
     await use.click();
@@ -344,7 +339,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
-    await openNotes(sheet);
+    await openGroup(sheet, "Notes");
     const note = sheet.getByRole("textbox", { name: "Note for everyone" });
     await note.click();
     await note.fill("typed on a phone");
@@ -357,16 +352,16 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     await sheet.waitFor({ state: "hidden" });
   });
 
-  test("fe2e-10. fe-33 checkbox: a checkbox is no text field, so Escape on one in a phone's sheet closes the sheet", async () => {
+  test("fe2e-10. fe-33 switch: a switch is no text field, so Escape on one in a phone's sheet closes the sheet", async () => {
     await tapCell(dm, run.bounds, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
-    // Every group open, so the sheet's own checkbox is there to stand on.
+    // Every group open, so one of the sheet's own switches is there to stand on.
     for (const fold of await sheet.getByRole("button", { expanded: false }).all()) await fold.click({ timeout: 1_000 }).catch(() => {});
-    const box = sheet.locator('input[type="checkbox"]').first();
-    await box.focus();
-    assert.equal(await focused(dm).then((f) => f.startsWith("input:")), true, "the checkbox has focus");
+    const own = sheet.getByRole("switch").filter({ visible: true }).first();
+    await own.focus();
+    assert.equal(await own.evaluate((el) => el === (el.ownerDocument as unknown as { activeElement: unknown }).activeElement), true, "the switch has focus");
     await dm.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
   });
@@ -378,7 +373,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
     await sheet.getByRole("button", { name: "Expand sheet" }).click();
     await waitFor("the sheet over the whole screen", async () => ((await sheet.evaluate((el) => (el as unknown as { matches(s: string): boolean }).matches(":modal"))) ? true : null), 5_000);
-    await openNotes(sheet);
+    await openGroup(sheet, "Notes");
     const note = sheet.getByRole("textbox", { name: "Note for everyone" });
     await note.click();
     await note.fill("typed in a full sheet");
@@ -396,6 +391,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
     await sheet.getByRole("button", { name: "Expand sheet" }).click();
     await waitFor("the sheet over the whole screen", async () => ((await sheet.evaluate((el) => (el as unknown as { matches(s: string): boolean }).matches(":modal"))) ? true : null), 5_000);
+    await openGroup(sheet, "Uses and rest");
     const use = sheet.getByRole("button", { name: "Use Lay on Hands, 25 of 25 left" });
     await use.scrollIntoViewIfNeeded();
     await use.click();
