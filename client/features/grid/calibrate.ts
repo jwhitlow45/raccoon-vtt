@@ -120,6 +120,8 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
   // A box dragged by hand can stand a few pixels off the lines it shows (ORIGIN_SNAP), so the step is taken from them.
   const on = onLines(cal, box, g);
   const next = nudgeBox(on, dx, dy, dsize, g);
+  // A size step at the smallest or largest cell is no step, so the opposite one has nothing of it to undo.
+  if (dx === 0 && dy === 0 && next.size === on.size) return box;
   let { cellPx, originPx } = cal;
   let numbers = renumbered.has(box);
   if (dsize !== 0) {
@@ -263,7 +265,7 @@ export function resizeBox(cal: Calibration, box: CalBox, corner: Corner, to: Poi
 
 /** Moves the box by canonical pixels and grows it about its center, keeping its shape. */
 export function nudgeBox(box: CalBox, dx: number, dy: number, dsize = 0, g: Grid = SQUARES): CalBox {
-  const size = Math.max(BOX_CELLS * MIN_CELL_PX, box.size + dsize);
+  const size = Math.min(BOX_CELLS * MAX_CELL_PX, Math.max(BOX_CELLS * MIN_CELL_PX, box.size + dsize));
   const before = boxSides(box, g);
   const after = boxSides({ ...box, size }, g);
   return { x: box.x + dx - (after.w - before.w) / 2, y: box.y + dy - (after.h - before.h) / 2, size };

@@ -13,6 +13,8 @@ import {
   canonicalToWorld,
   fitBounds,
   imageSquares,
+  MIN_CELL_PX,
+  MAX_CELL_PX,
   nudgeBox,
   standingBox,
   steppedBox,
@@ -435,6 +437,21 @@ describe("a run of nudges from a saved grid", () => {
       let box = steppedBox(saved, start, 0, 0, 1, g, "stop");
       box = steppedBox(calibrationFromBox(box, g), box, 1, 0, 0, g, "stop");
       assert.notEqual(steppedBox(calibrationFromBox(box, g), box, 0, 0, -1, g, "stop"), start);
+    }
+  });
+
+  test("a size step at the smallest or largest cell is not one to go back over", () => {
+    for (const [cellPx, way] of [[MIN_CELL_PX, -1], [MAX_CELL_PX, 1]] as const) {
+      const saved = { cellPx, originPx: { x: 0, y: 0 } };
+      const start = standingBox(saved, boxAt(saved, SQUARES, { x: 2, y: 2 }));
+      let box = start;
+      const step = (d: number) => (box = steppedBox(calibrationFromBox(box), box, 0, 0, d, SQUARES, "stop"));
+      step(way);
+      step(way);
+      assert.equal(box, start);
+      step(-way);
+      step(-way);
+      assert.notEqual(calibrationFromBox(box).cellPx, cellPx);
     }
   });
 
