@@ -45,7 +45,7 @@ function classesLineShown(h: FieldHolder): boolean {
 }
 
 // Each field is offered where its surface draws its control (panelDraws.ts drawn).
-const hpShown = drawn((d) => panelHolds(d.parts, "hp"), (d) => d.parts.includes("fight"));
+const hpShown = drawn((d) => panelHolds(d.parts, "hp"), (d) => d.parts.includes("hp"));
 const usesShown = drawn((d) => panelGroupDrawn(d.parts, "uses"), (d) => d.parts.includes("uses"));
 // A player lent only a character's token holds none of its card, so its panel has no Armor Class, Passive Perception, Senses or Walk Speed to land on.
 const statRow = (row: keyof StatRows) => drawn((d) => panelHolds(d.parts, "stats") && d.stats !== null && d.stats[row], (d) => d.parts.includes("stats") && d.stats[row]);

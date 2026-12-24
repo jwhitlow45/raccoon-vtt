@@ -277,8 +277,13 @@ describe("who gets a quick band", () => {
         assert.equal(p.all("[data-quick-band]").length, 1, `${you.role} ${JSON.stringify(on)}`);
         const parts = p.band()!.parentElement!.childNodes.filter((n) => n instanceof PageElement && n.getAttribute("aria-hidden") !== "true") as PageElement[];
         assert.ok(parts[0]!.matches("[data-creature-header]"), "the name first");
-        assert.equal(parts[1]!.querySelector("h3")?.textContent, "Hit Points", "then its heading");
-        assert.ok(parts[2]!.matches("[data-quick-band]"), "then the band");
+        assert.ok(parts[1]!.matches("[data-quick-band]"), "then the band");
+        const line = p.all("[data-hp-vitals]")[0]!.closest("section")!;
+        assert.equal(line.querySelector("h3")?.textContent, "Hit Points", "whose first line says what the numbers are");
+        assert.equal(line.querySelectorAll("[data-dead-or-back]").length, you.role === "dm" ? 1 : 0, "and holds Mark dead for the DM");
+        assert.match(parts[0]!.textContent, /Healthy/, "the header says the state");
+        const block = parts.findIndex((part) => /^Stat block/.test(part.textContent));
+        assert.ok(block > 1 && block < parts.findIndex((part) => part.matches("[data-fight-parts]")), "the stat block stands over the conditions");
         assert.equal(p.all("[data-hp-vitals]").length, 1, "one HP line");
         assert.equal(p.all('[aria-label="HP change"]').length, 1, "one entry");
         assert.ok(p.band()!.contains(p.field("HP change")!), "in the band");

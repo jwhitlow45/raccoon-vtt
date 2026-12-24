@@ -67,9 +67,8 @@ export type CreaturePicture = {
  * The pictures are decoration: the name and the kind line say who it is,
  * and changing the picture is the Image group's.
  *
- * The name's first line stands at the picture's middle, as a row set at
- * its start meets its parts' first lines, so the name reads beside the
- * picture rather than along its top edge, and the lines under it follow.
+ * The lines beside the picture center on it, so the header is no taller
+ * than they are and what follows stands higher.
  */
 export function CreatureHeader(props: {
   picture: CreaturePicture;
@@ -79,12 +78,13 @@ export function CreatureHeader(props: {
   spokenName?: string;
   /**
    * The title over the header says the name already, so it stands here for
-   * a screen reader and for focus alone, and the lines under it center on
-   * the picture.
+   * a screen reader and for focus alone.
    */
   nameAbove?: boolean;
   /** Where given, the name is a button that turns into a field (RenamableName). */
   rename?: HeaderRename | null;
+  /** The creature's state in a word, "Bloodied", at the end of the first line shown (HpSection.tsx LifeTag). Null while Hit Points show it themselves. */
+  state?: ReactNode;
   /** A help line under the name, such as what a DM's bracketed number means. */
   nameHelp?: string | null;
   line: KindLine;
@@ -108,7 +108,7 @@ export function CreatureHeader(props: {
   const note = (renaming && props.rename?.note) || null;
   return (
     // The picture beside the name, then one column no wider than the panel, so a tag too long for it is cut rather than widening the column.
-    <div data-creature-header="" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(3), rowGap: theme.space(3), alignItems: props.nameAbove ? "center" : "start", paddingTop: theme.space(2), paddingBottom: theme.space(4) }}>
+    <div data-creature-header="" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(3), rowGap: theme.space(3), alignItems: "center", paddingTop: theme.space(2), paddingBottom: theme.space(4) }}>
       <span aria-hidden style={{ position: "relative", display: "flex" }}>
         <ImagePreview image={picture.image} shape={picture.shape} aspect={picture.aspect} width={PICTURE_PX} ring={picture.ring} initials={picture.initials} />
         {badge ? (
@@ -118,22 +118,24 @@ export function CreatureHeader(props: {
           </span>
         ) : null}
       </span>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), paddingTop: props.nameAbove ? 0 : Math.max(0, (PICTURE_PX / picture.aspect - theme.font.heading * theme.leading.tight) / 2) }}>
-        <h3
-          {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
-          style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
-        >
-          {props.rename ? (
-            <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} noteId={note !== null ? noteId : undefined} editing={renaming} setEditing={setRenaming} anchor={renameTip.anchor()} />
-          ) : props.spokenName !== undefined && props.spokenName !== props.name ? (
-            <>
-              <span aria-hidden>{props.name}</span>
-              <span style={VISUALLY_HIDDEN}>{props.spokenName}</span>
-            </>
-          ) : (
-            props.name
-          )}
-        </h3>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+        <FirstLine state={props.nameAbove ? null : props.state}>
+          <h3
+            {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
+            style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
+          >
+            {props.rename ? (
+              <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} noteId={note !== null ? noteId : undefined} editing={renaming} setEditing={setRenaming} anchor={renameTip.anchor()} />
+            ) : props.spokenName !== undefined && props.spokenName !== props.name ? (
+              <>
+                <span aria-hidden>{props.name}</span>
+                <span style={VISUALLY_HIDDEN}>{props.spokenName}</span>
+              </>
+            ) : (
+              props.name
+            )}
+          </h3>
+        </FirstLine>
         {/* Outside the heading, whose words are the name alone. */}
         {props.rename ? renameTip.tip : null}
         {note !== null ? (
@@ -147,12 +149,14 @@ export function CreatureHeader(props: {
           </p>
         ) : null}
         {/* A companion's character's name may be one unbroken word as long as a name may be, so the line breaks anywhere. */}
-        <p data-kind-line="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
-          {/* "Companion of Thorn" is always its own element with exactly those words, which the tracker's row repeats. */}
-          {line.companionOf === undefined ? line.kind : props.onCompanionOf ? <CompanionOfLink onClick={props.onCompanionOf}>{line.kind}</CompanionOfLink> : <span>{line.kind}</span>}
-          {" · "}
-          <Unbroken>{line.size}</Unbroken>
-        </p>
+        <FirstLine state={props.nameAbove ? props.state : null}>
+          <p data-kind-line="" style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
+            {/* "Companion of Thorn" is always its own element with exactly those words, which the tracker's row repeats. */}
+            {line.companionOf === undefined ? line.kind : props.onCompanionOf ? <CompanionOfLink onClick={props.onCompanionOf}>{line.kind}</CompanionOfLink> : <span>{line.kind}</span>}
+            {" · "}
+            <Unbroken>{line.size}</Unbroken>
+          </p>
+        </FirstLine>
         {props.tags.length > 0 ? (
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) }}>
             {props.tags.map((tag) =>
@@ -185,6 +189,16 @@ export function CreatureHeader(props: {
           {actions}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** The header's first line shown, with the creature's state at its end. The words wrap in what is left, and the state stays on their first line. */
+function FirstLine(props: { state: ReactNode; children: ReactNode }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
+      {props.children}
+      {props.state ? <span style={{ display: "flex" }}>{props.state}</span> : null}
     </div>
   );
 }

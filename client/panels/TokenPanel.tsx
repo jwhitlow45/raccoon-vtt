@@ -35,11 +35,11 @@ import { tokenNameNote, tokenRename } from "../features/tokens/characterRename.t
 import { kindLine, sizeText, tokenKind } from "../features/tokens/creatureKind.ts";
 import { EffectsSection } from "../features/tokens/EffectsSection.tsx";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
-import { HpSection } from "../features/tokens/HpSection.tsx";
-import { FightParts, PanelFold } from "../features/tokens/PanelFold.tsx";
+import { HpSection, LifeTag } from "../features/tokens/HpSection.tsx";
+import { FightParts, HpPart, PanelFold } from "../features/tokens/PanelFold.tsx";
 import { relationKey, type FoldKey } from "../features/tokens/panelFolds.ts";
 import { headerActions, offersMakeCompanion, panelRelation, type PanelGroupId, type PanelSectionId } from "../features/tokens/panelOrder.ts";
-import { tokenPanelDraws } from "../features/tokens/panelDraws.ts";
+import { panelHolds, tokenPanelDraws } from "../features/tokens/panelDraws.ts";
 import { backTo, baseSize, customWords, SIZE_WORDS } from "../features/tokens/resize.ts";
 import { RestSection } from "../features/tokens/RestSection.tsx";
 import { StatBlockSection } from "../features/tokens/StatBlockSection.tsx";
@@ -94,8 +94,8 @@ const HP_VISIBILITY_OPTIONS: { value: HpVisibility; label: string }[] = [
 /**
  * The selected token's panel (features sections 5, 7, 8 and 15), grouped
  * by use (docs/design/design-v1-token-panel-groups.md, panelOrder.ts): the name
- * with its picture and quick numbers, the quick band, what a fight changes,
- * the stat block, then the Uses and rest, Notes, Position and Image groups,
+ * with its picture and quick numbers, the quick band, the stat block, what
+ * else a fight changes, then the Uses and rest, Notes, Position and Image groups,
  * and the setup groups folded at the foot, each as this device last left it (panelFolds.ts). The DM and the token's owners, directly or through its
  * character, get its full stat card and the controls their role allows.
  * Everyone else sees the public view: the name the projection gave them,
@@ -213,6 +213,7 @@ function TokenDetails(props: PanelProps) {
             actor={actor}
             character={character}
             feetPerCell={feetPerCell}
+            state={band && actor?.hp ? <LifeTag hp={actor.hp} life={actor.life ?? "alive"} /> : null}
             // Token settings' own rule for its Name row.
             rename={access.canEditToken("name") ? { value: token.name, label: "Token name", note: nameNote, onRename: (next) => tokenRename(store, actions, token.id, next) } : null}
           >
@@ -305,7 +306,7 @@ function TokenDetails(props: PanelProps) {
   const rings = token.rangeRings ?? [];
   const height = elevationBadge(token.elevation);
   const noteCount = [token.notes, actor?.notes, access.dm ? actor?.dmNotes : undefined].filter((n) => typeof n === "string" && n.trim() !== "").length;
-  const groups: Record<Exclude<PanelGroupId, "fight">, { title: string; icon: OwnIcon; key: FoldKey; value?: string; search: string }> = {
+  const groups: Record<Exclude<PanelGroupId, "hp" | "fight">, { title: string; icon: OwnIcon; key: FoldKey; value?: string; search: string }> = {
     uses: { title: "Uses and rest", icon: "uses", key: "uses", value: classResources && resourcesShown ? usesWords(character?.resources) : undefined, search: "token.uses" },
     notes: { title: "Notes", icon: "notes", key: relationKey("notes", relation), value: noteCount === 0 ? "None yet" : `${noteCount} ${noteCount === 1 ? "note" : "notes"}`, search: "token.notes" },
     position: { title: "Position", icon: "position", key: "position", value: [height ? `Elevation ${height} ft` : "On the ground", token.rotation ? `facing ${token.rotation}°` : "", rings.length > 0 ? `rings ${rings.join(", ")} ft` : ""].filter(Boolean).join(", "), search: "token.position" },
@@ -317,7 +318,13 @@ function TokenDetails(props: PanelProps) {
       <div style={{ fontSize: theme.font.body14 }}>
         {parts.map((part) => {
           if (part.group === null) return section(part.id);
-          if (part.group === "fight") return <FightParts key={part.group}>{part.sections.map(section)}</FightParts>;
+          if (part.group === "hp") return <HpPart key={part.group}>{part.sections.map(section)}</HpPart>;
+          if (part.group === "fight")
+            return (
+              <FightParts key={part.group} line={panelHolds(parts, "statBlock")}>
+                {part.sections.map(section)}
+              </FightParts>
+            );
           const { key, ...line } = groups[part.group];
           return (
             <PanelFold key={part.group} {...line} fold={fold(key)}>
@@ -338,7 +345,7 @@ function TokenDetails(props: PanelProps) {
  * as takes the header's actions row, one tap from the header, folded
  * groups or not (D-261027-09).
  */
-function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | undefined; character: Character | undefined; feetPerCell: number; rename: HeaderRename | null; children?: ReactNode }) {
+function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | undefined; character: Character | undefined; feetPerCell: number; state: ReactNode; rename: HeaderRename | null; children?: ReactNode }) {
   const { token } = props;
   const keeper = useRoomView((s) => (token.companion ? s.view?.characters[token.companion.of] : undefined));
   const you = useRoomView((s) => s.you);
@@ -373,6 +380,7 @@ function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | 
       picture={{ image: token.image, shape: token.kind === "object" ? "square" : "circle", aspect: fp.w / fp.h, ring: DISPOSITION_RING[token.disposition] ?? theme.color.neutral, initials: initialsOf(label) }}
       badge={keeper ? { image: keeper.defaultImage, initials: initials(keeper.name) } : null}
       name={props.name}
+      state={props.state}
       spokenName={labelSpoken(label)}
       rename={props.rename}
       nameHelp={numberHelp(label, you?.role === "dm", capped)}

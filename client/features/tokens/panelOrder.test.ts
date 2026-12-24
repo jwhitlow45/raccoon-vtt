@@ -83,7 +83,7 @@ function sectionsFor(state: RoomState, viewer: typeof DM, tokenId: string, opts:
   return panelSections(inputFor(state, viewer, tokenId, opts));
 }
 
-/** The panel's parts as the panel draws them, in one line each: "name", "fight: hp conditions". */
+/** The panel's parts as the panel draws them, in one line each: "name", "fight: conditions reaction". */
 function groupsFor(state: RoomState, viewer: typeof DM, tokenId: string, opts: Opts = {}): string[] {
   return panelGroups(inputFor(state, viewer, tokenId, opts)).map((p: PanelPart) => (p.group === null ? p.id : `${p.group}: ${p.sections.join(" ")}`));
 }
@@ -94,7 +94,7 @@ function groupOf(state: RoomState, viewer: typeof DM, tokenId: string, group: st
   return line === undefined ? null : line.slice(group.length + 2);
 }
 
-const FIGHT: PanelSectionId[] = ["hp", "conditions"];
+const HP_FIRST: PanelSectionId[] = ["hp", "conditions"];
 const PLACE: PanelSectionId[] = ["position", "attach", "rangeRings", "sight", "image"];
 
 /**
@@ -126,29 +126,29 @@ function fight(): RoomState {
 }
 
 describe("the token panel's order", () => {
-  test("the DM on an SRD monster: name, what a fight changes, the block, what a turn needs less, then setup at the foot", () => {
+  test("the DM on an SRD monster: name, Hit Points, the block, what else a fight changes, what a turn needs less, then setup at the foot", () => {
     const state = room();
     state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
-    assert.deepEqual(sectionsFor(state, DM, "g"), ["name", ...FIGHT, "statBlock", "rest", "notes", ...PLACE, "stats", "settings", "owners", "remove"]);
+    assert.deepEqual(sectionsFor(state, DM, "g"), ["name", "hp", "statBlock", "conditions", "rest", "notes", ...PLACE, "stats", "settings", "owners", "remove"]);
   });
 
   test("the DM on an unlinked NPC still gets the stat block row, for Attach", () => {
     const state = room();
     state.tokens.n = token("n", { kind: "npc", actor: { inline: actor() } });
-    assert.deepEqual(sectionsFor(state, DM, "n").slice(0, 4), ["name", ...FIGHT, "statBlock"]);
+    assert.deepEqual(sectionsFor(state, DM, "n").slice(0, 4), ["name", "hp", "statBlock", "conditions"]);
   });
 
   test("the DM on a character with no stat block: Uses for its class resources", () => {
     const state = room();
     state.characters.c = character("c");
     state.tokens.t = token("t", { kind: "pc", actor: { ref: "c" } });
-    assert.deepEqual(sectionsFor(state, DM, "t"), ["name", ...FIGHT, "uses", "rest", "notes", ...PLACE, "stats", "settings", "owners", "remove"]);
+    assert.deepEqual(sectionsFor(state, DM, "t"), ["name", ...HP_FIRST, "uses", "rest", "notes", ...PLACE, "stats", "settings", "owners", "remove"]);
   });
 
   test("the DM on an object: no rest", () => {
     const state = room();
     state.tokens.o = token("o", { kind: "object", actor: { inline: actor() } });
-    assert.deepEqual(sectionsFor(state, DM, "o"), ["name", ...FIGHT, "notes", ...PLACE, "stats", "settings", "owners", "remove"]);
+    assert.deepEqual(sectionsFor(state, DM, "o"), ["name", ...HP_FIRST, "notes", ...PLACE, "stats", "settings", "owners", "remove"]);
   });
 
   test("the DM on a companion: its section after Token settings and before Owners", () => {
@@ -162,7 +162,7 @@ describe("the token panel's order", () => {
     const state = room();
     state.characters.c = character("c", { ownerIds: ["p1"] });
     state.tokens.t = token("t", { kind: "pc", actor: { ref: "c" } });
-    assert.deepEqual(sectionsFor(state, P1, "t"), ["name", ...FIGHT, "uses", "rest", "notes", ...PLACE, "stats", "settings"]);
+    assert.deepEqual(sectionsFor(state, P1, "t"), ["name", ...HP_FIRST, "uses", "rest", "notes", ...PLACE, "stats", "settings"]);
   });
 
   test("an owner of a character's token without the character: no stat block, no class resources, and Stats for its Size alone", () => {
@@ -189,15 +189,15 @@ describe("the token panel's order", () => {
   test("an owner of an SRD Wild Shape reads its block", () => {
     const state = room();
     state.tokens.w = token("w", { kind: "npc", ownerIds: ["p1"], actor: { inline: actor({ srdId: "brown-bear" }) } });
-    assert.deepEqual(sectionsFor(state, P1, "w").slice(0, 4), ["name", ...FIGHT, "statBlock"]);
+    assert.deepEqual(sectionsFor(state, P1, "w").slice(0, 4), ["name", "hp", "statBlock", "conditions"]);
   });
 
   test("another player on a monster: name, then play, no Position, Sight or setup, and range rings only where it has some", () => {
     const state = room();
     state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
-    assert.deepEqual(sectionsFor(state, P1, "g"), ["name", ...FIGHT, "notes", "image"]);
+    assert.deepEqual(sectionsFor(state, P1, "g"), ["name", ...HP_FIRST, "notes", "image"]);
     state.tokens.g.rangeRings = [30];
-    assert.deepEqual(sectionsFor(state, P1, "g"), ["name", ...FIGHT, "notes", "rangeRings", "image"]);
+    assert.deepEqual(sectionsFor(state, P1, "g"), ["name", ...HP_FIRST, "notes", "rangeRings", "image"]);
     assert.equal(groupOf(state, P1, "g", "position"), "rangeRings", "under Position, alone");
   });
 
@@ -205,7 +205,7 @@ describe("the token panel's order", () => {
     const state = room({ characters: { bree: character("bree", { ownerIds: ["p1"] }) } });
     state.tokens.owl = token("owl", { kind: "npc", ownerIds: ["p1"], companion: { of: "bree", turn: "shared" }, actor: { inline: actor() } });
     state.tokens.blade = token("blade", { kind: "object", ownerIds: ["p1"], companion: { of: "bree", turn: "none" }, actor: { inline: actor({ hp: { cur: 0, max: 0, temp: 0 }, ac: 0, srdId: "owl" }) } });
-    assert.deepEqual(sectionsFor(state, P1, "owl").slice(0, 4), ["name", ...FIGHT, "statBlock"]);
+    assert.deepEqual(sectionsFor(state, P1, "owl").slice(0, 4), ["name", "hp", "statBlock", "conditions"]);
     assert.equal(sectionsFor(state, P1, "blade").includes("statBlock"), false);
     assert.equal(sectionsFor(state, DM, "blade").includes("statBlock"), false);
   });
@@ -228,25 +228,25 @@ describe("the token panel's order", () => {
 });
 
 describe("the token panel grouped by use (docs/design/design-v1-token-panel-groups.md 2)", () => {
-  test("the DM on a monster: the name, what a fight changes, the block, Uses and rest, Notes, Position, Image, then setup", () => {
+  test("the DM on a monster: the name, Hit Points, the block, what else a fight changes, Uses and rest, Notes, Position, Image, then setup", () => {
     const state = room();
     state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
-    assert.deepEqual(groupsFor(state, DM, "g"), ["name", "fight: hp conditions", "statBlock", "uses: rest", "notes: notes", "position: position attach rangeRings sight", "image: image", "stats", "settings", "owners", "remove"]);
+    assert.deepEqual(groupsFor(state, DM, "g"), ["name", "hp: hp", "statBlock", "fight: conditions", "uses: rest", "notes: notes", "position: position attach rangeRings sight", "image: image", "stats", "settings", "owners", "remove"]);
   });
 
   test("an owner of a character: the same groups, its uses with the rest, and setup without Owners or Remove", () => {
     const state = room();
     state.characters.c = character("c", { ownerIds: ["p1"] });
     state.tokens.t = token("t", { kind: "pc", actor: { ref: "c" } });
-    assert.deepEqual(groupsFor(state, P1, "t"), ["name", "fight: hp conditions", "uses: uses rest", "notes: notes", "position: position attach rangeRings sight", "image: image", "stats", "settings"]);
+    assert.deepEqual(groupsFor(state, P1, "t"), ["name", "hp: hp", "fight: conditions", "uses: uses rest", "notes: notes", "position: position attach rangeRings sight", "image: image", "stats", "settings"]);
   });
 
   test("another player on a monster: Hit Points and Conditions, and Notes only with the DM's note for everyone. No Position, Image or setup", () => {
     const state = room();
     state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
-    assert.deepEqual(groupsFor(state, P1, "g"), ["name", "fight: hp conditions"]);
+    assert.deepEqual(groupsFor(state, P1, "g"), ["name", "hp: hp", "fight: conditions"]);
     state.tokens.g.notes = "Wears the blue sash.";
-    assert.deepEqual(groupsFor(state, P1, "g"), ["name", "fight: hp conditions", "notes: notes"]);
+    assert.deepEqual(groupsFor(state, P1, "g"), ["name", "hp: hp", "fight: conditions", "notes: notes"]);
   });
 
   test("a companion: its section in the setup beside Owners, for the DM and for its player", () => {
@@ -281,34 +281,34 @@ describe("the token panel grouped by use (docs/design/design-v1-token-panel-grou
   });
 });
 
-describe("what a fight changes, open over the stat block, and Uses and rest under it", () => {
+describe("what else a fight changes, open under the stat block, and Uses and rest under it", () => {
   const state = fight();
 
   test("in a fight: Hit Points, Conditions and Reaction, then the uses with the rest, for the DM and an owner", () => {
     for (const [viewer, id] of [[DM, "dragon"], [P1, "thornT"]] as const) {
-      assert.equal(groupOf(state, viewer, id, "fight"), "hp conditions reaction", id);
+      assert.equal(groupOf(state, viewer, id, "fight"), "conditions reaction", id);
       assert.equal(groupOf(state, viewer, id, "uses"), "uses rest", id);
     }
   });
 
   test("another player reads Hit Points and Conditions alone, in or out of a fight", () => {
     for (const id of ["dragon", "goblin"]) {
-      assert.equal(groupOf(state, P2, id, "fight"), "hp conditions", id);
+      assert.equal(groupOf(state, P2, id, "fight"), "conditions", id);
       assert.equal(groupOf(state, P2, id, "uses"), null, id);
     }
   });
 
   test("a player lent a character's token, its row keyed by the character: no Uses and no Reaction", () => {
-    assert.equal(groupOf(state, P2, "breeT", "fight"), "hp conditions");
+    assert.equal(groupOf(state, P2, "breeT", "fight"), "conditions");
     assert.equal(groupOf(state, P2, "breeT", "uses"), "rest");
   });
 
   test("a companion sharing its character's turn holds a Reaction of its own, for the DM and its player", () => {
-    for (const viewer of [P1, DM]) assert.equal(groupOf(state, viewer, "skitter", "fight"), "hp conditions reaction", viewer.memberId);
+    for (const viewer of [P1, DM]) assert.equal(groupOf(state, viewer, "skitter", "fight"), "conditions reaction", viewer.memberId);
   });
 
   test("an object: no Rest, and Reaction only with a row of its own", () => {
-    assert.equal(groupOf(state, DM, "crate", "fight"), "hp conditions");
+    assert.equal(groupOf(state, DM, "crate", "fight"), "conditions");
     assert.equal(groupOf(state, DM, "crate", "uses"), null);
   });
 
@@ -418,16 +418,16 @@ function pageFor(state: ReturnType<typeof room>, viewer: typeof DM, characterId:
 describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", () => {
   const SETUP: CardPartId[] = ["image", "stats"];
 
-  test("the DM: the header, what a fight changes, the block, Uses and rest, Companions, Notes, setup, Played by and Remove, with Place a token in the header's actions", () => {
+  test("the DM: the header, Hit Points, the block, what else a fight changes, Uses and rest, Companions, Notes, setup, Played by and Remove, with Place a token in the header's actions", () => {
     const state = room();
     state.characters.c = character("c");
-    assert.deepEqual(pageFor(state, DM, "c"), ["header", "fight", "statBlock", "uses", "companions", "notes", ...SETUP, "owners", "remove"]);
+    assert.deepEqual(pageFor(state, DM, "c"), ["header", "hp", "statBlock", "fight", "uses", "companions", "notes", ...SETUP, "owners", "remove"]);
   });
 
   test("a player who plays it alone: the same, with no Played by", () => {
     const state = room();
     state.characters.c = character("c", { ownerIds: ["p1"] });
-    assert.deepEqual(pageFor(state, P1, "c"), ["header", "fight", "statBlock", "uses", "companions", "notes", ...SETUP, "remove"]);
+    assert.deepEqual(pageFor(state, P1, "c"), ["header", "hp", "statBlock", "fight", "uses", "companions", "notes", ...SETUP, "remove"]);
   });
 
   test("a player who shares it: the same parts, Remove holding the line that says why there is no Delete", () => {
@@ -437,21 +437,21 @@ describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", 
     assert.equal(pageFor(state, P1, "c").at(-1), "remove");
   });
 
-  test("with a block or with none, the stat block follows what a fight changes, for Add a stat block or the block itself", () => {
+  test("with a block or with none, the stat block follows Hit Points, for Add a stat block or the block itself", () => {
     const state = room();
     state.characters.c = character("c");
     const none = pageFor(state, DM, "c");
     state.characters.c = character("c", { stats: {} as Character["stats"] });
     assert.deepEqual(pageFor(state, DM, "c"), none);
-    assert.equal(none.indexOf("statBlock"), none.indexOf("fight") + 1);
+    assert.equal(none.indexOf("statBlock"), none.indexOf("hp") + 1);
   });
 
-  test("First steps stands between what a fight changes and the stat block while any is open, for whoever fills them in", () => {
+  test("First steps stands between Hit Points and the stat block while any is open, for whoever fills them in", () => {
     const state = room();
     state.characters.c = character("c", { ownerIds: ["p1"] });
     for (const viewer of [DM, P1]) {
       const parts = pageFor(state, viewer, "c", { setup: true });
-      assert.deepEqual(parts.slice(0, 4), ["header", "fight", "setup", "statBlock"], viewer.memberId);
+      assert.deepEqual(parts.slice(0, 4), ["header", "hp", "setup", "statBlock"], viewer.memberId);
       assert.deepEqual(parts.filter((p) => p !== "setup"), pageFor(state, viewer, "c"), "nothing else moves");
     }
     assert.deepEqual(pageFor(state, P2, "c", { setup: true }), ["header"], "never for anyone else");
@@ -488,17 +488,17 @@ describe("a character's page's parts (docs/design/design-v1-look-pass.md 3.1)", 
 });
 
 describe("the quick band's place", () => {
-  test("right after the name on both surfaces, before what a fight changes, once", () => {
+  test("right after the name on both surfaces, before Hit Points, once", () => {
     const state = room();
     state.tokens.g = token("g", { actor: { inline: actor({ srdId: "goblin-warrior" }) } });
     const page = { dm: true, plays: false, setup: false, statBlock: true, companions: true, notes: true, image: true };
-    assert.deepEqual(cardGroups({ ...page, band: true }).slice(0, 4), ["header", "band", "fight", "statBlock"]);
-    assert.deepEqual(cardGroups({ ...page, band: true, setup: true }).slice(0, 5), ["header", "band", "fight", "setup", "statBlock"], "a new character's First steps come after its HP");
+    assert.deepEqual(cardGroups({ ...page, band: true }).slice(0, 4), ["header", "band", "hp", "statBlock"]);
+    assert.deepEqual(cardGroups({ ...page, band: true, setup: true }).slice(0, 5), ["header", "band", "hp", "setup", "statBlock"], "a new character's First steps come after its HP");
     assert.ok(!cardGroups(page).includes("band"));
     const input = inputFor(state, DM, "g");
     const parts = panelGroups({ ...input, band: true });
     const alone = (id: PanelSectionId): PanelPart => ({ group: null, id });
-    assert.deepEqual(parts.slice(0, 3), [alone("name"), alone("band"), { group: "fight", sections: FIGHT }]);
+    assert.deepEqual(parts.slice(0, 3), [alone("name"), alone("band"), { group: "hp", sections: ["hp"] }]);
     assert.deepEqual(parts.toSpliced(1, 1), panelGroups(input), "nothing else moves");
   });
 

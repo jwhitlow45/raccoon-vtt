@@ -1,10 +1,8 @@
 import type { RoomState, TokenKind } from "#shared/model.ts";
-import { reactionTarget } from "../encounter/ready.ts";
-import type { SelfRef } from "./durations.ts";
 
 /*
  * The token panel's order (docs/design/design-v1-token-panel.md 3.5), ranked by
- * use: the name, HP, conditions, the Reaction, the stat block, then what a
+ * use: the name, HP, the stat block, conditions, the Reaction, then what a
  * turn needs less, and setup folded at the foot. A plain function
  * for node --test. Each section still keeps its own rule for what it
  * shows, so a section listed here may draw nothing, such as Notes with no
@@ -68,18 +66,20 @@ export type PanelOrderInput = {
 };
 
 /**
- * What a fight changes turn by turn, which stands open over the stat block.
- * A character's page keeps the same order (cardGroups).
+ * What else a fight changes turn by turn, which stands open under the stat
+ * block, so the block's line is as high as it can be: right under Hit
+ * Points. A character's page keeps the same order (cardGroups).
  */
-const FIGHT: readonly PanelSectionId[] = ["hp", "conditions", "reaction"];
+const FIGHT: readonly PanelSectionId[] = ["conditions", "reaction"];
 const USES: readonly PanelSectionId[] = ["uses", "rest"];
 
 export function panelSections(input: PanelOrderInput): PanelSectionId[] {
   const { dm, owner } = input;
   const full = dm || owner;
-  const out: PanelSectionId[] = ["name", ...(input.band === true ? (["band"] as const) : []), "hp", "conditions"];
-  if (input.reaction) out.push("reaction");
+  const out: PanelSectionId[] = ["name", ...(input.band === true ? (["band"] as const) : []), "hp"];
   if (input.statBlockShown) out.push("statBlock");
+  out.push("conditions");
+  if (input.reaction) out.push("reaction");
   // Uses never reach anyone else, whose copy holds none of a creature's uses. A character's always stand for the DM and its players, so Add is reached with none yet.
   if (full && (input.classResources === true || (input.uses ?? "no") !== "no")) out.push("uses");
   if (full && input.kind !== "object") out.push("rest");
@@ -120,8 +120,8 @@ export function holdsClassResources(input: { dm: boolean; character: boolean; pl
   return input.character && (input.dm || input.playsCharacter);
 }
 
-/** The panel's groups by use (docs/design/design-v1-token-panel-groups.md 2). Each folds as one but `fight`, which always stands open. */
-export type PanelGroupId = "fight" | "uses" | "notes" | "position" | "image";
+/** The panel's groups by use (docs/design/design-v1-token-panel-groups.md 2). Each folds as one but `hp` and `fight`, which always stand open. */
+export type PanelGroupId = "hp" | "fight" | "uses" | "notes" | "position" | "image";
 
 /** One part of the panel, top to bottom: a section on its own, or a group of sections under one fold. */
 export type PanelPart = { group: null; id: PanelSectionId } | { group: PanelGroupId; sections: PanelSectionId[] };
@@ -140,8 +140,8 @@ const SETUP: readonly PanelSectionId[] = ["stats", "settings", "companion", "own
 /**
  * The panel grouped by use, as the project owner asked (2026-10-17): the
  * name with its picture and quick numbers, the quick band, which keeps HP
- * and spell slots in reach, what a fight changes, open, so the stat block's
- * line is in view under it, then Uses and rest, Notes, Position and Image,
+ * and spell slots in reach, the rest of Hit Points, the stat block, what
+ * else a fight changes, open, then Uses and rest, Notes, Position and Image,
  * then setup. Each group holds panelSections' sections in its order, so
  * nothing moves against its neighbors, and a group with nothing in it is
  * not drawn.
@@ -165,8 +165,9 @@ export function panelGroups(input: PanelGroupsInput): PanelPart[] {
     if (held.length > 0) out.push({ group: id, sections: held });
   };
   alone(["name", "band"]);
-  group("fight", FIGHT);
+  group("hp", ["hp"]);
   alone(["statBlock"]);
+  group("fight", FIGHT);
   group("uses", USES);
   if (input.notes) group("notes", ["notes"]);
   group("position", PLACE);
@@ -181,7 +182,7 @@ export function panelRelation(input: Pick<PanelOrderInput, "dm" | "owner">): "ow
 }
 
 /** A character's page, top to bottom (docs/design/design-v1-look-pass.md 3.1): the header with its actions row, then parts that are groups but Remove. */
-export type CardPartId = "header" | "band" | "fight" | "setup" | "statBlock" | "uses" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
+export type CardPartId = "header" | "band" | "hp" | "setup" | "statBlock" | "fight" | "uses" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
 
 export type CardGroupsInput = {
   dm: boolean;
@@ -204,8 +205,8 @@ export type CardGroupsInput = {
 /**
  * Which parts a character's page shows, in the token panel's order by use:
  * the header with the quick numbers and its actions (headerActions), the
- * quick band with HP and spell slots, what a fight changes, a new
- * character's First steps while any is open, the stat block, Uses and rest,
+ * quick band with HP and spell slots, a new character's First steps while
+ * any is open, the stat block, what else a fight changes, Uses and rest,
  * Companions, Notes, then setup folded at the foot, and Remove last. A
  * player opens the page for companions more often than to edit its
  * numbers (docs/design/design-v1-combat-flow.md 3.7.5), so Companions follows
@@ -218,9 +219,10 @@ export function cardGroups(input: CardGroupsInput): CardPartId[] {
   const out: CardPartId[] = ["header"];
   if (!input.dm && !input.plays) return out;
   if (input.band === true) out.push("band");
-  out.push("fight");
+  out.push("hp");
   if (input.setup) out.push("setup");
   if (input.statBlock) out.push("statBlock");
+  out.push("fight");
   // Uses always stands, since only the DM and the character's players open the page, and both edit its class resources.
   out.push("uses");
   if (input.companions) out.push("companions");

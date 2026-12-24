@@ -3,6 +3,7 @@ import { GROUP_FOLD, InGroup } from "../../components/Panel.tsx";
 import { Fold } from "../../components/kinds/index.ts";
 import type { OwnIcon } from "../../components/kinds/signs.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
+import { theme } from "../../lib/theme.ts";
 
 /** A fold's own line, in the box of its group (components/Panel.tsx GROUP_BOX): where focus goes once a press in the fold took its button away. */
 export const FOLD_LINE = `${GROUP_FOLD}, [data-kind="openLine"]`;
@@ -21,14 +22,32 @@ export function PanelFold(props: { title: string; value?: string; icon?: OwnIcon
   );
 }
 
+/** Hit Points, open under the name with no line of its own. It takes no room while the section draws nothing (HpSection.tsx). */
+export function HpPart(props: { children: ReactNode }) {
+  return <InGroup.Provider value={true}>{props.children}</InGroup.Provider>;
+}
+
 /**
- * What a fight changes turn by turn, open under the name with no line of its
- * own: Hit Points, Conditions and the Reaction, one under the other.
+ * What else a fight changes turn by turn, open: Conditions and the
+ * Reaction, one under the other. Under the stat block's fold (`line`) a line
+ * parts them from it, as every fold's own line does. Under Hit Points,
+ * which is open too, space alone does.
  */
-export function FightParts(props: { children: ReactNode }) {
+export function FightParts(props: { line: boolean; children: ReactNode }) {
   return (
     <InGroup.Provider value={true}>
-      <div data-fight-parts="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.groups, paddingBottom: GAPS.groups, minWidth: 0 }}>
+      <div
+        data-fight-parts=""
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr)",
+          gap: GAPS.groups,
+          paddingTop: props.line ? GAPS.groups : GAPS.sections - GAPS.groups,
+          paddingBottom: GAPS.groups,
+          borderTop: props.line ? `${theme.line.border}px solid ${theme.color.border}` : undefined,
+          minWidth: 0,
+        }}
+      >
         {props.children}
       </div>
     </InGroup.Provider>

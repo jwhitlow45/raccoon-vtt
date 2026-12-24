@@ -11,7 +11,7 @@ import { useRollHeaderHeight } from "../dice/BlockHeader.tsx";
 import { useModule } from "../modules/Gate.tsx";
 import { SlotsMenu } from "../slots/SlotsMenu.tsx";
 import { bandCovers, bandMost, holdBand, panelShape, restToScroll, type BandHold } from "./bandSticks.ts";
-import { HpBand, HpHead, type HpSectionProps } from "./HpSection.tsx";
+import { HpBand, type HpSectionProps } from "./HpSection.tsx";
 
 /** Over what scrolls under it, and under the roll header (theme.z.stickyHeader), whose thrown dice show over the band. */
 const BAND_Z = theme.z.stickyHeader - 1;
@@ -67,7 +67,6 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
   const { sticks, top, most } = place;
   return (
     <>
-      <HpHead {...hp} />
       {sticks ? <div aria-hidden style={{ ...SURFACE, position: "sticky", top: `calc(-1 * ${PAD_TOP})`, height: PAD_TOP, marginBottom: `calc(-1 * ${PAD_TOP})`, zIndex: BAND_Z }} /> : null}
       <div ref={rest} aria-hidden />
       <div
@@ -84,7 +83,7 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
           zIndex: sticks ? BAND_Z : undefined,
           // Open parts stand apart by space alone, so the line shows only while the sheet runs under the band (useBandPlace).
           borderBottom: `${theme.line.border}px solid var(${LINE}, transparent)`,
-          marginBottom: GAPS.sections - FOOT - theme.line.border,
+          marginBottom: GAPS.groups - FOOT - theme.line.border,
         }}
       >
         <div

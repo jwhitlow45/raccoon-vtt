@@ -253,24 +253,34 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     assert.deepEqual(lines, []);
   });
 
-  test("fe10token-2. with two conditions the stat block's line is in view at 1440 x 900, open on the attacks or the abilities", async () => {
-    await twoConditions();
-    const line = async (panel: Locator) => {
-      const block = panel.locator('button[data-kind="openLine"]').filter({ hasText: /^Stat block/ }).first();
-      const box = (await block.boundingBox())!;
-      assert.equal(await block.getAttribute("aria-expanded"), "true");
-      return box.y + box.height;
-    };
-    await reopenAt(WIDE);
-    const boss = await openPanel(BOSS);
-    assert.ok((await line(boss)) <= WIDE.height, "the monster's");
-    await boss.getByText("Multiattack.", { exact: true }).waitFor();
-    assert.equal(await button(boss, /^Abilities and skills/).getAttribute("aria-expanded"), "false");
-    await reopenAt(WIDE);
-    const thorn = await openPanel(THORN);
-    assert.ok((await line(thorn)) <= WIDE.height, "the character's");
-    assert.equal(await button(thorn, /^Abilities and skills/).getAttribute("aria-expanded"), "true");
-    assert.ok((await line(await openCharacter())) <= WIDE.height, "the character's page");
+  test("fe10token-2. with none and with two conditions the stat block's line stands right under Hit Points, no lower than it did before the new controls, open on the attacks or the abilities", async () => {
+    // Where its top stood then, in the panel and on the page, at the two sizes it was measured at.
+    const most = [
+      { size: WIDE, panel: 317, page: 818 },
+      { size: PHONE, panel: 633, page: 1089 },
+    ];
+    const block = (at: Locator) => at.locator('button[data-kind="openLine"]').filter({ hasText: /^Stat block/ }).first();
+    const top = async (at: Locator) => (await block(at).boundingBox())!.y;
+    for (const conditions of [0, 2]) {
+      await (conditions === 0 ? clearConditions() : twoConditions());
+      for (const { size, panel, page } of most) {
+        const where = `${conditions} conditions at ${size.width}`;
+        for (const who of [BOSS, THORN]) {
+          await reopenAt(size);
+          const at = await openPanel(who);
+          const y = await top(at);
+          assert.ok(y <= panel, `${who.name}'s panel, ${where}: ${y}`);
+          assert.ok(y < (await at.getByRole("heading", { name: "Conditions" }).boundingBox())!.y, `${who.name}'s conditions under it, ${where}`);
+          if (size !== WIDE) continue;
+          assert.equal(await block(at).getAttribute("aria-expanded"), "true");
+          assert.equal(await button(at, /^Abilities and skills/).getAttribute("aria-expanded"), String(who === THORN));
+          if (who === BOSS) await at.getByText("Multiattack.", { exact: true }).waitFor();
+        }
+        await reopenAt(size);
+        const y = await top(await openCharacter());
+        assert.ok(y <= page, `Thorn's page, ${where}: ${y}`);
+      }
+    }
   });
 
   test("fe10token-3. nothing typed or turned on moves the HP rows, and the line under them shows only over what runs under it", async () => {

@@ -504,8 +504,11 @@ function entryTarget(props: HpSectionProps): { target: HpTarget; access: Exclude
 
 /** What a creature's HP and state read as in one line, "21 of 27, Healthy". */
 function vitalsWords(hp: { cur: number; max: number; temp: number }, life: LifeState): string {
-  return `${hp.cur} of ${hp.max}, ${LIFE_TEXT[life] || hpLabel({ hp, life })}`;
+  return `${hp.cur} of ${hp.max}, ${stateWords(hp, life)}`;
 }
+
+/** "Healthy", "Bloodied", "Dying", "Stable" or "Dead". */
+const stateWords = (hp: { cur: number; max: number; temp: number }, life: LifeState) => LIFE_TEXT[life] || hpLabel({ hp, life });
 
 /**
  * Whose Max HP and Temp HP fields the pencil has open, by creature
@@ -535,42 +538,76 @@ function EditHp(props: { target: ActorTarget }) {
   );
 }
 
-/** The HP line: "21 / 27", the Temporary HP, the pencil and the state. Focusable from script alone: where focus goes once a life button takes itself away (hpFocusSpot.ts). */
-function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; style?: CSSProperties; end?: boolean; edit?: ReactNode }) {
+/**
+ * The HP line: "21 / 27", the Temporary HP, the pencil and the state.
+ * Focusable from script alone: where focus goes once a life button takes
+ * itself away (hpFocusSpot.ts). `brief` is the quick band's, whose one line
+ * holds the heading and Mark dead too: the header shows the state there
+ * (LifeTag), so this only says it.
+ */
+function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: LifeState; size: number; brief?: boolean; edit?: ReactNode }) {
   const { hp, life } = props;
   return (
-    <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums", ...props.style }}>
+    <div data-hp-vitals="" tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", fontVariantNumeric: "tabular-nums" }}>
       <span style={{ display: "flex", alignItems: "center", gap: theme.space(2), minWidth: 0 }}>
         {/* The numbers share a baseline, and the pencil centers on them and stays beside them. */}
         <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2), flexWrap: "wrap", minWidth: 0 }}>
           <span style={{ fontSize: props.size, fontWeight: theme.weight.bold }}>{hp.cur}</span>
           <span style={{ color: theme.color.textMuted }}>/ {hp.max}</span>
-          {hp.temp > 0 ? <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>+{hp.temp} temp</span> : null}
+          {hp.temp > 0 ? (
+            <span style={{ color: theme.color.ally, fontWeight: theme.weight.strong }}>
+              +{hp.temp}
+              <span style={props.brief ? VISUALLY_HIDDEN : undefined}> temp</span>
+            </span>
+          ) : null}
         </span>
         {props.edit}
       </span>
-      {props.end ? <span style={{ flex: 1 }} /> : null}
-      <LifeBadge life={life} label={hpLabel({ hp, life })} />
+      {props.brief ? (
+        <span style={VISUALLY_HIDDEN}>{stateWords(hp, life)}</span>
+      ) : (
+        <>
+          <span style={{ flex: 1 }} />
+          <LifeTag hp={hp} life={life} />
+        </>
+      )}
     </div>
   );
 }
 
 /**
- * Hit Points' part in the quick band (QuickBand.tsx): the HP line, with
- * `slots` at its right end, and the entry. It shows and changes the same HP
- * as the section under it, which leaves both out (`rest`). A
- * creature draws it only where HpSection would draw both.
+ * Hit Points' part in the quick band (QuickBand.tsx): one line with the
+ * heading, the HP, `slots` and Mark dead, and the entry. It shows and
+ * changes the same HP as the section under it, which leaves both out
+ * (`rest`). A creature draws it only where HpSection would draw both.
+ *
+ * One line and not two, so the stat block's line under the entry stands
+ * high enough to see it open. Mark dead has a column of its own: where a
+ * narrow panel or a wide font has no room for all of it, the numbers and the
+ * slots wrap beside it, and it stays where it is.
  */
 export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void; onUsed(): void }) {
   const hp = props.actor?.hp;
   const entry = entryTarget(props);
+  const spokenId = useId();
   if (!hp || !entry) return null;
+  const life = props.actor?.life ?? "alive";
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(2)}px`, minHeight: theme.touch }}>
-        <Vitals hp={hp} life={props.actor?.life ?? "alive"} size={theme.font.heading} style={{ flex: "1 1 auto", minWidth: 0 }} edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
-        {props.slots}
-      </div>
+      <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2) }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
+          {/* The numbers beside it say the HP to the eye, so the heading says them only to a screen reader. */}
+          <span style={{ display: "flex" }}>
+            <SectionLabel describedBy={spokenId}>Hit Points</SectionLabel>
+          </span>
+          <span id={spokenId} data-hp-said="" hidden>
+            {vitalsWords(hp, life)}
+          </span>
+          <Vitals hp={hp} life={life} size={theme.font.heading} brief edit={props.access.hp === "all" ? <EditHp target={props.target} /> : null} />
+          {props.slots ? <span style={{ display: "flex", maxWidth: "100%" }}>{props.slots}</span> : null}
+        </div>
+        {changesLife(props) ? <DeadOrBack {...props} /> : null}
+      </section>
       <div data-search={props.search}>
         <HpEntry targets={[entry.target]} access={entry.access} place="panel" brief={{ oneLine: props.sticks, onDrawn: props.onDrawn, onUsed: props.onUsed }} />
       </div>
@@ -633,21 +670,23 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   if (less.current) {
     const effect = props.token?.companion !== undefined && props.token.kind === "object";
     return (
-      <Section title="Hit Points" search={props.search}>
-        <Note>{effect ? "No HP: it is an effect." : hp && !noHp ? `HP is ${hp.cur} of ${hp.max}.` : "No HP yet."}</Note>
-        {!effect && access.hp === "all" ? (
-          <FieldRow label="Max HP">
-            <NumberField
-              label="Max HP"
-              value={hp?.max ?? 0}
-              min={0}
-              max={MAX_HP_AMOUNT}
-              {...maxHp.field}
-            />
-          </FieldRow>
-        ) : null}
-        {maxHp.row}
-      </Section>
+      <div style={UNDER_HP}>
+        <Section title="Hit Points" search={props.search}>
+          <Note>{effect ? "No HP: it is an effect." : hp && !noHp ? `HP is ${hp.cur} of ${hp.max}.` : "No HP yet."}</Note>
+          {!effect && access.hp === "all" ? (
+            <FieldRow label="Max HP">
+              <NumberField
+                label="Max HP"
+                value={hp?.max ?? 0}
+                min={0}
+                max={MAX_HP_AMOUNT}
+                {...maxHp.field}
+              />
+            </FieldRow>
+          ) : null}
+          {maxHp.row}
+        </Section>
+      </div>
     );
   }
 
@@ -655,7 +694,7 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   const body = (
     <>
       {rest ? null : access.full && hp ? (
-        <Vitals hp={hp} life={life} size={theme.font.display} end edit={access.hp === "all" ? <EditHp target={target} /> : null} />
+        <Vitals hp={hp} life={life} size={theme.font.display} edit={access.hp === "all" ? <EditHp target={target} /> : null} />
       ) : (
         <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
           <span style={{ fontSize: theme.font.heading, fontWeight: theme.weight.strong, fontVariantNumeric: "tabular-nums" }}>{hpText(display) ?? "Hidden"}</span>
@@ -715,30 +754,21 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   );
   if (!rest)
     return (
-      <Section title="Hit Points" search={props.search} aside={changesLife(props) ? <DeadOrBack {...props} /> : undefined}>
-        {body}
-      </Section>
+      <div style={UNDER_HP}>
+        <Section title="Hit Points" search={props.search} aside={changesLife(props) ? <DeadOrBack {...props} /> : undefined}>
+          {body}
+        </Section>
+      </div>
     );
   // It stays with nothing to show, since focus is handed on from it as its last control goes (hpFocusSpot.ts).
-  return <PanelSection style={fieldsOpen || down ? undefined : { display: "none" }}>{body}</PanelSection>;
+  return <PanelSection style={fieldsOpen || down ? UNDER_HP : { display: "none" }}>{body}</PanelSection>;
 }
+
+/** The room Hit Points keep from what follows. Their own and not the panel's, since under the quick band they often draw nothing. */
+const UNDER_HP: CSSProperties = { paddingBottom: GAPS.groups };
 
 /** Whether the viewer may mark the creature dead or bring it back by hand. Not an object: no HP rule kills one (docs/design/design-v1-combat-flow.md 3.6.6). */
 const changesLife = (props: Pick<HpSectionProps, "access" | "token">) => props.access.life && props.token?.kind !== "object";
-
-/** The line over the quick band: "Hit Points", with Mark dead at its end. The band's own line reads the HP, so the heading says them only to a screen reader. */
-export function HpHead(props: HpSectionProps) {
-  const spokenId = useId();
-  const hp = props.actor?.hp;
-  if (!hp || !entryTarget(props)) return null;
-  return (
-    <PanelSection label="Hit Points" action={changesLife(props) ? <DeadOrBack {...props} /> : undefined} describedBy={spokenId} divider={false} style={{ paddingTop: GAPS.sections - theme.space(4), paddingBottom: 0 }}>
-      <span id={spokenId} data-hp-said="" hidden>
-        {vitalsWords(hp, props.actor?.life ?? "alive")}
-      </span>
-    </PanelSection>
-  );
-}
 
 /**
  * The line over the HP rows of a token's card, for whoever may mark the
@@ -767,10 +797,11 @@ function LabeledNumber(props: { label: string; children: ReactNode }) {
   );
 }
 
-function LifeBadge(props: { life: LifeState; label: string }) {
-  const text = LIFE_TEXT[props.life] || props.label;
-  const tone = props.life === "dead" || props.life === "dying" ? "danger" : props.label === "Bloodied" ? "warning" : "success";
-  return <Tag tone={tone}>{text}</Tag>;
+/** A creature's state in a word: in its header while the quick band stands under it, else at the end of the HP line. */
+export function LifeTag(props: { hp: { cur: number; max: number; temp: number }; life: LifeState }) {
+  const { hp, life } = props;
+  const tone = life === "dead" || life === "dying" ? "danger" : hpLabel({ hp, life }) === "Bloodied" ? "warning" : "success";
+  return <Tag tone={tone}>{stateWords(hp, life)}</Tag>;
 }
 
 function Bar(props: { fraction: number }) {

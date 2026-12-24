@@ -3,7 +3,7 @@ type Spot = { closest(selector: string): Spot | null; querySelector(selector: st
 
 /** Marks a creature's HP line, which takes focus from script (HpSection.tsx). */
 const VITALS = "[data-hp-vitals]";
-/** The words that describe the heading "Hit Points" over a quick band, in that heading's own section (HpSection.tsx HpHead). */
+/** The words that describe the heading "Hit Points" in a quick band, in that heading's own section (HpSection.tsx HpBand). */
 const SAID = "[data-hp-said]";
 
 /**
@@ -13,7 +13,7 @@ const SAID = "[data-hp-said]";
  * HP line in the same section. The quick band (QuickBand.tsx) takes that
  * line out of the section, so then it is the band's line where the band
  * sticks and so shows. A band that scrolls away would pull the panel up from
- * the press, so there it is the heading "Hit Points" over the band, which
+ * the press, so there it is the band's heading "Hit Points", which
  * the same words describe. The token card has no sections: there it is the
  * card itself, since its field would take the undo key from the room and open
  * a phone's keyboard.

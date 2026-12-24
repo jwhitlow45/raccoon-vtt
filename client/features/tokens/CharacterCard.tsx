@@ -30,9 +30,9 @@ import { CharacterCompanions } from "./CompanionsSection.tsx";
 import { CreatureHeader } from "./CreatureHeader.tsx";
 import { characterKind, kindLine, sizeText } from "./creatureKind.ts";
 import { EffectsSection } from "./EffectsSection.tsx";
-import { HpSection } from "./HpSection.tsx";
+import { HpSection, LifeTag } from "./HpSection.tsx";
 import { characterPageDraws, dmOwners, offersParty } from "./panelDraws.ts";
-import { FightParts, PanelFold } from "./PanelFold.tsx";
+import { FightParts, HpPart, PanelFold } from "./PanelFold.tsx";
 import { headerActions, playersPlace, type CardPartId } from "./panelOrder.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
@@ -71,8 +71,8 @@ export function characterPicture(character: Pick<Character, "name" | "defaultIma
  * docs/design/design-v1-look-pass.md 3.1), for the DM and the character's players.
  * The character lives at room level and every token of it points here, so
  * HP and conditions follow the PC from scene to scene. It opens as the token
- * panel does, with the creature's header, the quick band, what a fight
- * changes, a new character's First steps and the stat block, then
+ * panel does, with the creature's header, the quick band, a new
+ * character's First steps, the stat block and what else a fight changes, then
  * the token panel's groups by use (panelOrder.ts cardGroups), each as this
  * device last left it (panelFolds.ts). Only the stat block's fold is shared
  * with the token panel. It holds nothing of a token on a map: no position,
@@ -149,7 +149,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
             key={id}
             picture={characterPicture(character)}
             name={character.name}
-            rename={access.canEdit("name") ? { value: character.name, label: "Character name", onRename: rename } : null}
+            state={band && actor.hp ? <LifeTag hp={actor.hp} life={actor.life ?? "alive"} /> : null}
             line={kindLine(characterKind(character), sizeText(character.size, { w: cells, h: cells }, feetPerCell))}
             focusable
             // The panel's title says it, on a wide window and in a phone's sheet.
@@ -167,10 +167,15 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
       case "statBlock":
         // The one fold the page shares with the token panel: the `own` relation's, as every viewer of the page plays or runs the character.
         return <PcStatBlock key={id} search="character.stat-block" character={character} roll={blockRoll} fold={fold("statBlock")} />;
+      case "hp":
+        return (
+          <HpPart key={id}>
+            <HpSection {...hitPoints} rest={band} onLone={onLone} />
+          </HpPart>
+        );
       case "fight":
         return (
-          <FightParts key={id}>
-            <HpSection {...hitPoints} rest={band} onLone={onLone} />
+          <FightParts key={id} line={parts.includes("statBlock")}>
             <EffectsSection effects={actor.effects ?? []} target={{ characterId: character.id }} self={{ characterId: character.id }} selfLabel={character.name} canEdit={access.full} search="character.conditions" />
             {reaction ? <ReactionSection self={{ characterId: character.id }} name={character.name} /> : null}
           </FightParts>
