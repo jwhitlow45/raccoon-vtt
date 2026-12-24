@@ -122,7 +122,7 @@ class Room {
     const low = toastStartTop({ spanning: true, column: this.column, cards: this.cards.length > 0 && !this.row, optionsTop: screen.height - screen.bottom, sheetFloor: null });
     this.placed = placeRoomToasts({
       was: this.placed, ids, recent: new Set(this.toasts.filter((t) => now - t.at < NEW_MS).map((t) => t.id)), spanning: true, restFloor: null, floorWas: null, layerFoot: null, pushed: now - this.noticeSeen.at < NEW_MS ? this.lasting : null, measured: this.measured, zoom: 1,
-      pane: null, paneStands: false, low, columnTop: this.column?.top ?? null, layer: true, slot: false, turned: false, mapFoot: this.mapFoot, overBar: undefined,
+      pane: null, paneStands: false, low, columnTop: this.column?.top ?? null, layer: true, slot: false, turned: false, mapFoot: this.mapFoot, overBar: undefined, opening: null,
       buttons: new Set(this.toasts.filter((t) => t.button).map((t) => t.id)), cardsFoot: this.cardsFoot, cardsWait: this.waits, shown: new Set(ids),
     });
     const overMap = this.toasts.filter((t) => this.placed.places.get(t.id) === "map");

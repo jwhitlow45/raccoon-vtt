@@ -125,15 +125,16 @@ export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushe
  * Whether the column's drawn cards would stand over the stack under them,
  * or one that a pane left behind, which then takes its place anew: below
  * them, or over the map where they leave no room, and the column clears it
- * there. A token bar's header moves its own stack. Whatever brought them
- * down, such as the next turn's taller card, a card that has loaded or a
- * notice above them. A stack with a button goes too, since its button would
- * lie under a card, and takes no press for a moment (Room.tsx Toasts). One
- * the cards still leave clear stays, for all it may gain a gap. `cardsFoot`
- * is null while the column draws no cards.
+ * there. Whatever brought them down, such as the next turn's taller card, a
+ * card that has loaded or a notice above them. A stack with a button goes
+ * too, since its button would lie under a card, and takes no press for a
+ * moment (Room.tsx Toasts). One the cards still leave clear stays, for all
+ * it may gain a gap. The header of the token bar open now (`opening`) moves
+ * its own stack, and one that a closed bar left is like any other.
+ * `cardsFoot` is null while the column draws no cards.
  */
-export function cardsOver(places: ReadonlyMap<number, ToastPlace>, cardsFoot: number | null): boolean {
-  const at = [...places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object" && p.bar === undefined);
+export function cardsOver(places: ReadonlyMap<number, ToastPlace>, cardsFoot: number | null, opening: number | null): boolean {
+  const at = [...places.values()].find((p): p is Exclude<ToastPlace, string> => typeof p === "object" && (p.bar === undefined || p.bar !== opening));
   return at !== undefined && cardsFoot !== null && cardsFoot + EDGE > at.low + 0.5;
 }
 
@@ -164,6 +165,8 @@ export function placeRoomToasts(a: {
   turned: boolean;
   mapFoot: number | null;
   overBar: { ids: ReadonlySet<number>; at: number | null; opening: number | null } | undefined;
+  /** The opening of the token bar whose header shows now (barDock.ts spanToastSlot), or null. */
+  opening: number | null;
   /** The toasts with a button. */
   buttons: ReadonlySet<number>;
   /** Where the cards the column draws now end, or null while it draws none. */
@@ -179,7 +182,7 @@ export function placeRoomToasts(a: {
   const resting = rose && a.layerFoot !== null && a.layerFoot > a.restFloor! ? new Set(a.ids) : undefined;
   const mapBefore = a.spanning && a.measured ? mapToastBox(a.measured.boxes.filter((b) => a.ids.includes(b.id)), new Set([...was.awaitCard].filter((id) => a.recent.has(id) || !a.buttons.has(id))), a.zoom, a.measured.clip) : null;
   const cardSettled = mapBefore?.keptBottom == null || (a.columnTop !== null && a.columnTop + 0.5 >= mapBefore.keptBottom + EDGE);
-  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null }) || cardsOver(was.places, a.cardsFoot) ? new Set(a.ids) : undefined);
+  const anew = resting ?? (noticePushed({ places: was.places, pushed: a.pushed ?? null }) || cardsOver(was.places, a.cardsFoot, a.opening) ? new Set(a.ids) : undefined);
   return nextToastPlaces(was, {
     ids: a.ids,
     pane: a.pane,

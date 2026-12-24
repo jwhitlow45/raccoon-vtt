@@ -2254,7 +2254,7 @@ function Toasts(props: {
   const buttons: ReadonlySet<number> = new Set(showing.filter(hasButtons).map((t) => t.id));
   placed.current = placeRoomToasts({
     was: placed.current, ids, recent, spanning: props.spanning, restFloor: floor, floorWas: floorWas.current, layerFoot: layerFoot.current, pushed, measured: mapMeasured.current, zoom,
-    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, overBar, buttons, cardsFoot: props.cardsFoot, cardsWait, shown: shownIds,
+    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, overBar, opening: spanToast.opening, buttons, cardsFoot: props.cardsFoot, cardsWait, shown: shownIds,
   });
   floorWas.current = floor;
   const { places } = placed.current;
