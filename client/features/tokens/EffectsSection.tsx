@@ -166,11 +166,13 @@ export function EffectsSection(props: {
             {props.effects.map((effect) => {
               const counted = props.canEdit && effectCount(effect) !== null;
               const lasts = effect.duration ? describeDuration(view, effect.duration, labels) : effect.ends ? describeEnds(view, effect.ends) : null;
-              const words = [counted ? nameOf(effect) : effectChip(effect).label, lasts, effect.hiddenFromPlayers ? "Hidden from players" : null];
+              // Its counter has a step beside the box, which says the number.
+              const words = counted ? nameOf(effect) : effectChip(effect).label;
+              const more = [lasts, effect.hiddenFromPlayers ? "Hidden from players" : null].filter((part) => part !== null).join(" · ");
               return (
                 <li key={effect.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.dense, minWidth: 0, maxWidth: "100%" }}>
-                  <Open open={false} data-effect-row={effect.id} players={effect.hiddenFromPlayers ? "none" : undefined} onClick={() => setDetail({ mode: "edit", effectId: effect.id })}>
-                    {words.filter(Boolean).join(", ")}
+                  <Open open={false} data-effect-row={effect.id} leading={<EffectIcon effect={counted ? { ...effect, level: undefined } : effect} size={24} />} detail={more || undefined} onClick={() => setDetail({ mode: "edit", effectId: effect.id })}>
+                    {words}
                   </Open>
                   {counted ? <Count effect={effect} target={props.target} /> : null}
                 </li>
