@@ -7,9 +7,8 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Effect } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, openHpFields } from "./helpers/groups.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { openHpFields } from "./helpers/groups.ts";
 
 /**
  * Time spans on effects (docs/design/design-v1-calendar-c2c3.md 3), on the
@@ -620,16 +619,12 @@ describe("time spans on effects", () => {
     await section.getByRole("button", { name: "Back", exact: true }).click();
 
     const card = (change: { name?: string; actor?: { dmNotes: string } }) => () => ops.send({ t: "character.update", characterId: run.bree, patch: change });
-    const fold = async (name: string) => {
-      const heading = panel.getByRole("button", { name, exact: true });
-      if ((await heading.getAttribute("aria-expanded")) === "false") await heading.click();
-    };
     const was = dmSocket.state!.characters[run.bree]!.name;
-    await fold("Stats");
+    await openGroup(panel, "Stats");
     const name = panel.getByLabel("Character name", { exact: true });
     assert.equal(await typeOver(name, card({ name: "Bree the Bold" }), "Bree the Bold", was), was, "a one-line text field");
     await name.blur();
-    await fold("Notes");
+    await openGroup(panel, "Notes");
     const notes = panel.getByLabel("Note for DMs only", { exact: true });
     await card({ actor: { dmNotes: "old" } })();
     await waitFor("the note", async () => ((await notes.inputValue()) === "old" ? true : null));
@@ -738,8 +733,7 @@ describe("time spans on effects", () => {
     await maxHp(30)();
     const max = panel.getByLabel("Max HP", { exact: true });
     await waitFor("Max HP", async () => ((await max.inputValue()) === "30" ? true : null));
-    const heading = panel.getByRole("button", { name: "Notes", exact: true });
-    if ((await heading.getAttribute("aria-expanded")) === "false") await heading.click();
+    await openGroup(panel, "Notes");
     const notes = panel.getByLabel("Note for DMs only", { exact: true });
     await notes.fill("");
     await notes.focus();

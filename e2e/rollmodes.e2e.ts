@@ -664,7 +664,7 @@ async function roomToScroll(button: Locator, at: "top" | "middle"): Promise<void
   const step = (pad: boolean) => button.evaluate((el, { at, pad }) => {
     type R = { top: number; bottom: number; height: number };
     type E = { querySelectorAll(s: string): ArrayLike<E>; getBoundingClientRect(): R; parentElement: E | null; scrollTop: number; scrollHeight: number; clientHeight: number; offsetHeight: number; style: Record<string, string> };
-    const view = (el as unknown as { ownerDocument: { defaultView: { getComputedStyle(e: E): { overflowY: string; paddingTop: string; paddingBottom: string } } } }).ownerDocument.defaultView;
+    const view = (el as unknown as { ownerDocument: { defaultView: { getComputedStyle(e: E): { top: string; overflowY: string; paddingTop: string; paddingBottom: string } } } }).ownerDocument.defaultView;
     let panel = (el as unknown as E).parentElement;
     while (panel && !/(auto|scroll)/.test(view.getComputedStyle(panel).overflowY)) panel = panel.parentElement;
     if (!panel) throw new Error("the button has no panel that scrolls");
@@ -677,7 +677,7 @@ async function roomToScroll(button: Locator, at: "top" | "middle"): Promise<void
     const settled = at === "top" ? top - 4 : center - panel.clientHeight / 2;
     // A card's top that stays covers the button there, so settleIn brings it down to stand under it.
     const stays = Array.from(panel.querySelectorAll('[data-card-top="stays"]'))[0];
-    const want = stays ? Math.min(settled, center - (stays.getBoundingClientRect().bottom - p.top) / zoom - 8) : settled;
+    const want = stays ? Math.min(settled, center - parseFloat(view.getComputedStyle(stays).top) - stays.offsetHeight - 8) : settled;
     const above = Math.max(0, Math.ceil(96 - want));
     const below = Math.max(0, Math.ceil(want + above + 96 - (panel.scrollHeight + above - panel.clientHeight)));
     if (pad && (above > 0 || below > 0)) {
