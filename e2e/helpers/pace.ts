@@ -91,7 +91,14 @@ function paceLocators(page: Page): void {
 /** Has a page note its presses. In words, since the page has none of this file's names. */
 const NOTES_PRESSES = `(() => {
   const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown" }; };
+  // The page counts from when a press is let go, which on a busy computer comes a good while after it, and one held for the whole wait is no first half.
+  const letGo = () => {
+    const last = window.e2eLastPress;
+    if (last) window.e2eLastPress = performance.now() - last.at < ${PRESS_AGAIN_MS} ? { ...last, at: performance.now() } : null;
+  };
   window.addEventListener("pointerdown", note, true);
+  window.addEventListener("pointerup", letGo, true);
+  window.addEventListener("keyup", (e) => (e.key === "Enter" || e.key === " ") && letGo(), true);
   window.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") note(e);
     else if (!e.repeat && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) window.e2eLastPress = null;
