@@ -1096,7 +1096,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     const step = ana.getByRole("dialog", { name: "Attach Wolf" });
     await anaContext.setOffline(true);
     await step.getByRole("button", { name: "Attach", exact: true }).click();
-    await step.getByRole("button", { name: "Attaching…", exact: true }).waitFor();
+    await busyButton(step, "Attach").waitFor();
     assert.ok(await step.getByRole("radio", { name: "Keep Pip's numbers" }).isDisabled(), "Use and Keep hold while the link waits");
     assert.ok(await step.getByRole("radio", { name: /^Average/ }).isDisabled());
     await shots.take(ana, "companions-attach-waiting");

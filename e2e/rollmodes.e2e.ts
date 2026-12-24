@@ -663,7 +663,7 @@ function freeSpot(button: Locator): Promise<{ at: TouchAt; high: TouchAt; inView
 async function roomToScroll(button: Locator, at: "top" | "middle"): Promise<void> {
   const step = (pad: boolean) => button.evaluate((el, { at, pad }) => {
     type R = { top: number; bottom: number; height: number };
-    type E = { getBoundingClientRect(): R; parentElement: E | null; scrollTop: number; scrollHeight: number; clientHeight: number; offsetHeight: number; style: Record<string, string> };
+    type E = { querySelectorAll(s: string): ArrayLike<E>; getBoundingClientRect(): R; parentElement: E | null; scrollTop: number; scrollHeight: number; clientHeight: number; offsetHeight: number; style: Record<string, string> };
     const view = (el as unknown as { ownerDocument: { defaultView: { getComputedStyle(e: E): { overflowY: string; paddingTop: string; paddingBottom: string } } } }).ownerDocument.defaultView;
     let panel = (el as unknown as E).parentElement;
     while (panel && !/(auto|scroll)/.test(view.getComputedStyle(panel).overflowY)) panel = panel.parentElement;
@@ -674,7 +674,10 @@ async function roomToScroll(button: Locator, at: "top" | "middle"): Promise<void
     const top = (b.top - p.top) / zoom + panel.scrollTop;
     const center = ((b.top + b.bottom) / 2 - p.top) / zoom + panel.scrollTop;
     // The scroll that settles the button where settleIn puts it.
-    const want = at === "top" ? top - 4 : center - panel.clientHeight / 2;
+    const settled = at === "top" ? top - 4 : center - panel.clientHeight / 2;
+    // A card's top that stays covers the button there, so settleIn brings it down to stand under it.
+    const stays = Array.from(panel.querySelectorAll('[data-card-top="stays"]'))[0];
+    const want = stays ? Math.min(settled, center - (stays.getBoundingClientRect().bottom - p.top) / zoom - 8) : settled;
     const above = Math.max(0, Math.ceil(96 - want));
     const below = Math.max(0, Math.ceil(want + above + 96 - (panel.scrollHeight + above - panel.clientHeight)));
     if (pad && (above > 0 || below > 0)) {

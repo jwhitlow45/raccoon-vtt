@@ -122,7 +122,7 @@ async function openCharacters(page: Page): Promise<Locator> {
   return sheet;
 }
 
-/** Bree's page: Kim plays her alone, so the panel lands there. */
+/** Bree's page, her uses open: Kim plays her alone, so the panel lands there. */
 async function breesPage(page: Page): Promise<Locator> {
   const panel = await openCharacters(page);
   const heading = panel.locator("[data-creature-heading]").filter({ hasText: "Bree" });
@@ -130,6 +130,7 @@ async function breesPage(page: Page): Promise<Locator> {
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
+  await openGroup(panel, "Uses and rest");
   return panel;
 }
 
