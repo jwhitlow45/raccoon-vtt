@@ -433,8 +433,9 @@ describe("the Add buttons", { concurrency: false }, () => {
     await effects.getByText("Mix.wav has 8 channels. Use a mono or stereo file.").waitFor({ timeout: 30_000 });
     if (OWNER_SHOTS) await shotFor(dm, "after-add-effects-refused");
     await shots.take(dm, "su-7-refused");
-    assert.deepEqual(alignmentLines(await measureAlignment(effects), "the effects' rows"), []);
+    // A row still on its way has a Cancel, and is measured with none of that kind beside it.
     await effects.getByText("Added sound-tagged.").waitFor({ timeout: 30_000 });
+    assert.deepEqual(alignmentLines(await measureAlignment(effects), "the effects' rows"), []);
 
     const sounds = await waitFor("both sounds in the room", () => {
       const all = Object.values((dmSocket.state as unknown as { sounds?: Record<string, { name?: string; use: string; level?: number; assetId: string; ms: number }> }).sounds ?? {});
