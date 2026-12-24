@@ -245,6 +245,11 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
           await see(`card of ${who.name}, More open`, card);
           const panel = await openPanel(who);
           await see(`panel of ${who.name}`, panel);
+          // The finder does not read a row whose box draws nothing of its own, as this one's on a narrow panel.
+          const words = (await panel.getByRole("heading", { name: "Hit Points", exact: true }).boundingBox())!;
+          const dead = (await button(panel, "Mark dead").boundingBox())!;
+          const off = Math.abs(words.y + words.height / 2 - dead.y - dead.height / 2);
+          if (off > 1) lines.push(`${at} panel of ${who.name}: "Hit Points" stands ${off} px off Mark dead's middle`);
         }
         await reopenAt(size, scale);
         await see("page of Thorn", await openCharacter());

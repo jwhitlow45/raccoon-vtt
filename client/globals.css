@@ -603,6 +603,7 @@ select:disabled {
   [data-hp-line] {
     display: flex !important;
     flex-wrap: wrap;
+    align-items: center !important;
   }
   [data-hp-line]::after {
     content: "";
