@@ -14,6 +14,7 @@ import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import { theme } from "../client/lib/theme.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
+import { pacePresses } from "./helpers/pace.ts";
 
 /**
  * Plumbing for the end-to-end smoke run (design section 18, Stage 3): the
@@ -442,6 +443,7 @@ export class ConsoleWatch {
   }
 
   attach(page: Page): void {
+    void pacePresses(page);
     // The store's new-id check (client/state/store.ts NEW_ID_CHECK_FLAG) on in every page a run reads, from its next
     // load: an op that first brings an id the page made outside a field of a new thing's id logs an error here.
     void page.addInitScript(() => {
