@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { TestContext } from "node:test";
 import { idKeyFromText, sealedId, uuidv7, type IdKey } from "#shared/ids.ts";
 import { createInitialState } from "#shared/initial.ts";
-import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
+import { OP_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import type { Member, RoomState } from "#shared/model.ts";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
 import { actor as creature, character, member, token } from "#shared/testutil.ts";
@@ -391,7 +391,7 @@ export class ScopeClient {
 
   static async open(actor: RoomActor, who: Member, role: "dm" | "player", now?: () => number, ackDetails?: true, sealIds?: true): Promise<ScopeClient> {
     const client = new ScopeClient(actor, who, role, now);
-    await actor.hello(client.conn, { clientId: client.clientId, resumeFrom: 1, ackDetails, sealIds });
+    await actor.hello(client.conn, { clientId: client.clientId, resumeFrom: 1, ackDetails, sealIds, opVersion: OP_VERSION });
     await until(() => client.sent.find((m) => m.t === "snapshot"), "snapshot");
     return client;
   }

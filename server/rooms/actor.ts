@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
-import { idTime, isSealedShape, sealedId, type IdKey } from "#shared/ids.ts";
+import { ID_TIME_REFUSED, idTime, isSealedShape, sealedId, type IdKey } from "#shared/ids.ts";
 import { MAX_LOG_LINES } from "#shared/logRings.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { admitLimits, exploredReserve, BLOCK_SAVES_TOO_FAST, blocksAtQuota, blocksRoomTooFull, HARD, LIMITS, ROLLING_TOO_FAST, roomAtQuota, sizeRemedy, SOUND_LIMITS, type LimitCheck, type LimitKind, type LimitSender } from "#shared/limits.ts";
@@ -41,6 +41,7 @@ import { heldIds, idRow, IdGate, idsSince, loadIdRows, pruneIds, recordedRow, re
 import { RoomIdKeys } from "./idKeys.ts";
 import { reidDue, reidRoom, renamedOp } from "./reid.ts";
 import { newV7Ids } from "./newIdPaths.ts";
+import { olderPageCopies } from "./olderPage.ts";
 import { isDiceOp, resolveDice } from "./dice.ts";
 import { rideEndOps } from "./rideEnd.ts";
 import { cancelLost, cancelPreviews, holdsPreview, Outbox, rejudgePreviews, routeEphemeral, sweepPreviews } from "./ephemeral.ts";
@@ -2904,7 +2905,7 @@ export class RoomActor {
     op = withAssetSizes(op, facts);
     // A player's copy may lack the ground their creatures land on (docs/design/design-v1-map-discovery.md 6), so the real build sets their heights.
     if (viewer.role === "player") op = landedOp(op, this.#staged.state);
-    else if (conn.opVersion === undefined || conn.opVersion < DM_CHARACTERS_OP_VERSION) op = wordsPlaced(op, this.#staged.state);
+    else if (olderPage(conn)) op = wordsPlaced(op, this.#staged.state);
     // The steps before a walk (#walkNeedsSteps) run here, once every check that reads only the op and its sender has
     // passed and just before its permission check, which reads where they leave the batch's start. The walk's number and
     // time are its arrival's (#moment), read before their work.
@@ -2963,6 +2964,11 @@ export class RoomActor {
     // holds (RULES-PRIV-04).
     if (!restoredFrom && addsReservedEntryId(clientOp, this.#staged.state)) {
       this.#refuse(key, wm, n, "invalid", RESERVED_ID, admitted);
+      return;
+    }
+    // Only once the op is permitted too, for the same reason: this reads the character's tokens. A redo or an undo puts back what the room took already.
+    if (!restoredFrom && olderPage(conn) && olderPageCopies(op, this.#staged.state, (asked) => canApply(asked, viewer, this.#staged.state, deps).ok)) {
+      this.#refuse(key, wm, n, "invalid", ID_TIME_REFUSED, admitted);
       return;
     }
     // The server rolls, only now that the op is permitted, so no refusal depends on the dice (docs/design/design-v1-dice.md 4.2).
@@ -5362,6 +5368,11 @@ function push<T>(map: Map<ClientKey, T[]>, key: ClientKey, value: T): void {
   const list = map.get(key);
   if (list) list.push(value);
   else map.set(key, [value]);
+}
+
+/** Whether the socket's page is of a build from before op version 74, which does not say what its copies between a character and its tokens are. */
+function olderPage(conn: Connection): boolean {
+  return conn.opVersion === undefined || conn.opVersion < DM_CHARACTERS_OP_VERSION;
 }
 
 /**

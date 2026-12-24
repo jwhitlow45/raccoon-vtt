@@ -4,10 +4,10 @@ import { uuidv7 } from "#shared/ids.ts";
 import { createInitialState } from "#shared/initial.ts";
 import { keys } from "#shared/keys.ts";
 import { OP_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
-import type { Character, Member, RoomState, Token } from "#shared/model.ts";
+import type { Character, ImageRef, Member, RoomState, Token } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
-import type { ServerMessage } from "#shared/protocol.ts";
-import { actor as sheet, character } from "#shared/testutil.ts";
+import type { ClientOp, ServerMessage } from "#shared/protocol.ts";
+import { actor as sheet, character, token } from "#shared/testutil.ts";
 import { RoomActor, type ActorDeps } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
@@ -40,14 +40,17 @@ function memoryPool(state: RoomState, dmId: string): Pool {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 type Ev = Extract<ServerMessage, { t: "ev" }>;
+/** Pip in a test's own characters, whose id the table makes. */
+const PIP = "pip";
 type Snapshot = Extract<ServerMessage, { t: "snapshot" }>;
 
-async function table(characters: Character[] = []) {
+async function table(characters: Character[] = [], tokens: Token[] = []) {
   const dm = member("DM", "dm");
   const pip = member("Pip", "player");
   const state = createInitialState({ roomName: "Harbor", dm });
   state.members[pip.id] = pip;
-  for (const c of characters) state.characters[c.id] = c;
+  for (const c of characters) state.characters[c.id] = c.ownerIds.includes(PIP) ? { ...c, ownerIds: [pip.id] } : c;
+  for (const t of tokens) state.tokens[t.id] = { ...t, sceneId: state.meta.playerSceneId! };
   const deps: ActorDeps = {
     pool: memoryPool(state, dm.id),
     info: { roomId: "OLDPAGE1", pinned: false, createdIp: null, readOnly: false },
@@ -59,13 +62,13 @@ async function table(characters: Character[] = []) {
   const actor = await RoomActor.load(deps);
   assert.ok(actor);
   /** Opens a socket and gives what came before each snapshot of as many hellos as asked for. */
-  const open = async (grant: { memberId: string; role: "dm" | "player"; previewOf?: string; display?: true }, opVersion: number | undefined, hellos = 1) => {
+  const open = async (grant: { memberId: string; role: "dm" | "player"; previewOf?: string; display?: true }, opVersion: number | undefined, hellos = 1, clientId = "dev") => {
     const sent: ServerMessage[] = [];
     const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
     const conn = new Connection(raw as never, { roomId: "OLDPAGE1", sessionId: uuidv7(), ...grant }, "203.0.113.5");
     actor.attach(conn);
     for (let i = 0; i < hellos; i++) {
-      await actor.hello(conn, { clientId: "dev", resumeFrom: 1, ...(opVersion !== undefined ? { opVersion } : {}) });
+      await actor.hello(conn, { clientId, resumeFrom: 1, ...(opVersion !== undefined ? { opVersion } : {}) });
       await settle();
     }
     const snapshots = sent.flatMap((m, i) => (m.t === "snapshot" ? [i] : []));
@@ -137,5 +140,94 @@ describe("a creature an older DM's page places", () => {
     }
     assert.equal(await placed(OP_VERSION, { hpVisibility: "exact" }), "exact");
     await actor.shutdown({ code: 1012, snapshot: false });
+  });
+});
+
+describe("a name or a picture an older page copies between a character and its tokens", () => {
+  const OUT = "This page is out of date. Reload it and try again.";
+  const PICTURE: ImageRef = { icon: "lorc/wolf-head", color: "#336699" };
+
+  /** Korvath the DM keeps out of the party with a token of his name and one of another, and Bree, whom Pip plays, with an open token and one that may hide its name. */
+  async function room(hood: boolean) {
+    const id = { korvath: uuidv7(), face: uuidv7(), sailor: uuidv7(), bree: uuidv7(), pc: uuidv7(), hood: uuidv7() };
+    const plays = (tokenId: string, ref: string, over: Partial<Token> = {}) => token(tokenId, { kind: "pc", name: ref === id.bree ? "Bree" : "Korvath", actor: { ref }, ...over });
+    const at = await table(
+      [character(id.korvath, { name: "Korvath", ownerIds: [] }), character(id.bree, { name: "Bree", ownerIds: [PIP] })],
+      [plays(id.face, id.korvath), plays(id.sailor, id.korvath, { name: "Old sailor" }), plays(id.pc, id.bree), plays(id.hood, id.bree, hood ? { nameHidden: true, publicName: "Masked guard" } : {})],
+    );
+    let device = 0;
+    /** What each op of one gesture got, as a page of `opVersion` sends them. */
+    const send = async (who: "dm" | "player", opVersion: number | undefined, ops: ClientOp[]) => {
+      const { conn, sent } = await at.open({ memberId: who === "dm" ? at.dm.id : at.pip.id, role: who }, opVersion, 1, `dev-${++device}`);
+      const group = uuidv7();
+      for (const [i, op] of ops.entries()) await at.actor.op(conn, i + 1, op, group);
+      await settle();
+      const refused = new Map(sent.flatMap((m) => (m.t === "ev" ? (m.rejects ?? []).map((r) => [r.n, r.message] as const) : [])));
+      return ops.map((_, i) => refused.get(i + 1) ?? "taken");
+    };
+    const state = () => at.actor.committed.state;
+    const names = () => [state().characters[id.korvath], state().tokens[id.face], state().tokens[id.sailor], state().characters[id.bree], state().tokens[id.pc], state().tokens[id.hood]].map((x) => x!.name);
+    /** What a page of op version 73 sends for a new name: the character's, then each token's of the old one. */
+    const rename = (characterId: string, name: string, tokenIds: string[]): ClientOp[] => [{ t: "character.update", characterId, patch: { name } }, ...tokenIds.map((tokenId): ClientOp => ({ t: "token.update", tokenId, patch: { name } }))];
+    const picture = (characterId: string, image: ImageRef | null, tokenIds: string[]): ClientOp[] => [{ t: "character.update", characterId, patch: { defaultImage: image } }, ...tokenIds.map((tokenId): ClientOp => ({ t: "token.update", tokenId, patch: { image } }))];
+    return { ...at, id, send, state, names, rename, picture };
+  }
+  const NAMES = ["Korvath", "Korvath", "Old sailor", "Bree", "Bree", "Bree"];
+
+  test("a rename is refused in every part where a token of that name keeps its own, and goes through where none does", async () => {
+    for (const opVersion of [undefined, 73]) {
+      const r = await room(true);
+      assert.deepEqual(await r.send("dm", opVersion, r.rename(r.id.korvath, "Vess", [r.id.face])), [OUT, OUT]);
+      assert.deepEqual(await r.send("dm", opVersion, r.rename(r.id.bree, "Vess", [r.id.pc, r.id.hood])), [OUT, OUT, OUT]);
+      assert.deepEqual(await r.send("player", opVersion, r.rename(r.id.bree, "Vess", [r.id.pc, r.id.hood])), [OUT, OUT, OUT]);
+      assert.deepEqual(r.names(), NAMES);
+      // A name of the token's own goes alone, and so does one with other changes, as a re-sync sends it.
+      assert.deepEqual(await r.send("dm", opVersion, [{ t: "token.update", tokenId: r.id.sailor, patch: { name: "Harbor master" } }, { t: "character.update", characterId: r.id.korvath, patch: { name: "Vess", level: 3 } }]), ["taken", "taken"]);
+      assert.deepEqual(r.names(), ["Vess", "Korvath", "Harbor master", "Bree", "Bree", "Bree"]);
+      await r.actor.shutdown({ code: 1012, snapshot: false });
+
+      const open = await room(false);
+      assert.deepEqual(await open.send("player", opVersion, open.rename(open.id.bree, "Bryn", [open.id.pc, open.id.hood])), ["taken", "taken", "taken"]);
+      assert.deepEqual(open.names(), ["Korvath", "Korvath", "Old sailor", "Bryn", "Bryn", "Bryn"]);
+      await open.actor.shutdown({ code: 1012, snapshot: false });
+    }
+  });
+
+  test("a rename whose character another DM takes out of the party between its parts stays on the page", async () => {
+    const r = await room(false);
+    const [first, ...rest] = r.rename(r.id.bree, "Vess", [r.id.pc, r.id.hood]);
+    assert.deepEqual(await r.send("dm", 73, [first!]), ["taken"]);
+    assert.deepEqual(await r.send("dm", OP_VERSION, [{ t: "character.update", characterId: r.id.bree, patch: { ownerIds: [], party: false } }]), ["taken"]);
+    assert.deepEqual(await r.send("dm", 73, rest), [OUT, OUT]);
+    assert.deepEqual(r.names(), ["Korvath", "Korvath", "Old sailor", "Vess", "Bree", "Bree"]);
+    await r.actor.shutdown({ code: 1012, snapshot: false });
+  });
+
+  test("a page's picture is refused for a token that keeps its own alone, and a token's own picture is taken", async () => {
+    for (const who of ["dm", "player"] as const) {
+      const r = await room(true);
+      const pictures = () => [r.state().characters[r.id.bree]!.defaultImage, r.state().tokens[r.id.pc]!.image, r.state().tokens[r.id.hood]!.image];
+      assert.deepEqual(await r.send(who, 73, r.picture(r.id.bree, PICTURE, [r.id.hood, r.id.pc])), ["taken", OUT, "taken"]);
+      assert.deepEqual(pictures(), [PICTURE, PICTURE, undefined]);
+      const own: ImageRef = { ...PICTURE, color: "#000000" };
+      assert.deepEqual(await r.send(who, 73, [{ t: "token.update", tokenId: r.id.hood, patch: { image: own } }]), ["taken"]);
+      assert.deepEqual(pictures(), [PICTURE, PICTURE, own]);
+      await r.actor.shutdown({ code: 1012, snapshot: false });
+    }
+    const r = await room(true);
+    assert.deepEqual(await r.send("dm", 73, r.picture(r.id.korvath, PICTURE, [r.id.face, r.id.sailor])), ["taken", OUT, OUT]);
+    await r.actor.shutdown({ code: 1012, snapshot: false });
+  });
+
+  test("a player hears nothing of a token of their character that they do not see", async () => {
+    const r = await room(true);
+    const cellar = uuidv7();
+    const away: ClientOp[] = [{ t: "scene.create", scene: { id: cellar, name: "Cellar", bounds: { w: 20, h: 20 } } }, { t: "token.update", tokenId: r.id.hood, patch: { sceneId: cellar } }];
+    for (const op of away) assert.deepEqual(await r.send("dm", OP_VERSION, [op]), ["taken"]);
+    assert.deepEqual(await r.send("player", 73, r.rename(r.id.bree, "Bryn", [r.id.pc])), ["taken", "taken"]);
+    assert.deepEqual(r.names(), ["Korvath", "Korvath", "Old sailor", "Bryn", "Bryn", "Bree"]);
+    const [[unseen], [gone]] = [await r.send("player", 73, [{ t: "token.update", tokenId: r.id.hood, patch: { name: "Bree" } }]), await r.send("player", 73, [{ t: "token.update", tokenId: uuidv7(), patch: { name: "Bree" } }])];
+    assert.equal(unseen, gone);
+    await r.actor.shutdown({ code: 1012, snapshot: false });
   });
 });
