@@ -289,9 +289,7 @@ dialog[data-rvtt-sheet]:not([open]) {
   margin-inline-start: var(--rvtt-bin-clear);
 }
 /* The main action is never a sliver, and takes what the others leave in a
-   row as narrow as a phone's or the side panel's, and in a page's own column
-   up to 480 px (ActionRow's data-column). Alone it fills one of that width
-   everywhere. */
+   row up to 480 px wide, over the page and in it (fitRows.ts COLUMN). */
 [data-main] > [data-kind] {
   min-width: 96px;
 }
@@ -325,7 +323,7 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-own-line] > [data-hang]:nth-last-child(1 of :not([popover], [role="status"])) {
   margin-inline-end: calc(-1 * var(--rvtt-hang-end)) !important;
 }
-@container rvtt-actions (width <= 420px) {
+@container rvtt-actions (width <= 480px) {
   [data-actions] > [data-pair]:has([data-main]),
   [data-pair] > [data-acts],
   [data-pair] [data-main] {
@@ -336,22 +334,6 @@ dialog[data-rvtt-sheet]:not([open]) {
   }
   [data-pair] > [data-stacked] {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-[data-column] > [data-pair]:has([data-main]),
-[data-column] > [data-pair] > [data-acts],
-[data-column] [data-main],
-[data-column] [data-main] > [data-kind] {
-  flex: 1 1 auto;
-}
-[data-column] > [data-pair] > [data-stacked] {
-  grid-template-columns: minmax(0, 1fr);
-}
-@container rvtt-actions (width <= 480px) {
-  [data-actions="alone"] > [data-pair],
-  [data-actions="alone"] > [data-pair] > [data-main],
-  [data-actions="alone"] > [data-pair] > [data-main] > [data-kind] {
-    flex: 1 1 auto;
   }
 }
 /* A phone at 200%: every control has a line of its own, so each one's

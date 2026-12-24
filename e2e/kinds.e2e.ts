@@ -342,11 +342,12 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       if (Math.abs(is - want) > 1) wrong.push(`${what}: ${is.toFixed(1)}, not ${want.toFixed(1)}`);
     };
     for (const stand of ["over", "in"] as const) {
-      for (const width of [340, 560]) {
+      for (const width of [340, 450, 560]) {
+        const column = width <= 480;
         const row = (name: string) => page.locator(`[data-rows="${stand}"][data-width="${width}"] [data-row="${name}"]`);
         const where = `${stand}, ${width}`;
         // A page's own row leans right too in a column up to 480 px.
-        const right = stand === "over" || width === 340;
+        const right = stand === "over" || column;
         const edges = await box(row("Two"));
         const end = edges.x + edges.width;
         const main = await box(row("Two").getByRole("button", { name: "Send" }));
@@ -354,14 +355,14 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         if (right) {
           near(`${where}: the main ends the row`, main.x + main.width, end);
           near(`${where}: letters to the main`, main.x - cancel.right, 16);
-          if (width === 340) near(`${where}: letters start the row`, cancel.left, edges.x);
+          if (column) near(`${where}: letters start the row`, cancel.left, edges.x);
         } else {
           near(`${where}: the main starts the row`, main.x, edges.x);
           near(`${where}: the main to letters`, cancel.left - main.x - main.width, 16);
         }
-        if (width === 560) near(`${where}: the main is as wide as its words, and no sliver`, main.width, 96);
+        if (!column) near(`${where}: the main is as wide as its words, and no sliver`, main.width, 96);
         const alone = await box(row("Alone").getByRole("button"));
-        near(`${where}: alone`, alone.width, width === 340 ? 340 : 96);
+        near(`${where}: alone`, alone.width, column ? width : 96);
         const done = await letters(row("Only a way out").getByRole("button"));
         near(`${where}: a way out alone`, right ? done.right : done.left, right ? end : edges.x);
         const quiet = await letters(row("A value and what helps it").getByRole("button", { name: "Mark dead" }));

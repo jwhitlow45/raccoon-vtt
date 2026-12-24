@@ -1177,8 +1177,10 @@ export function Kinds() {
         ))}
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "start", gap: theme.space(4), minWidth: 0 }}>
           <Rows stand="over" width={340} />
+          <Rows stand="over" width={450} />
           <Rows stand="over" width={560} />
           <Rows stand="in" width={340} />
+          <Rows stand="in" width={450} />
           <Rows stand="in" width={560} />
           <Layout height={420} />
           <Layout height={240} />

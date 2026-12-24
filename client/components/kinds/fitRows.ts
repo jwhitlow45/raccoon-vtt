@@ -60,7 +60,7 @@ export function fitRow(container: HTMLElement): void {
   });
 }
 
-/** The widest column in which a page's row ends in its main too, as it does over the page (globals.css has the same width for a main alone). */
+/** The widest column in which a page's row ends in its main too, as it does over the page. In any row that narrow the main takes the free room (globals.css has the same width). */
 const COLUMN = 480;
 
 /** Whether a row stands in a column that narrow, or null while it is not drawn. */

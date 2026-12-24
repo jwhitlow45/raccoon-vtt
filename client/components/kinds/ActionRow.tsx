@@ -75,12 +75,11 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  * - `away` stands alone at the far end: a Remove that starts something, a
  *   Reset, a Preview.
  *
- * In a narrow row, as on a phone and in the side panel, the main takes what
- * the others leave, and in a page it does so in every column up to 480 px. In
- * a wide one it is as wide as its words. Alone it fills
- * a column up to 480 px. Where not even two fit, as on a phone at 200%, all
- * stand one under the other, and every box but a Remove is as wide as the
- * main (globals.css [data-actions]).
+ * In a row up to 480 px wide, as on a phone and in the side panel, the main
+ * takes what the others leave. In a wider one it is as wide as its words.
+ * Where not even two fit, as on a phone at 200%, all stand one under the
+ * other, and every box but a Remove is as wide as the main (globals.css
+ * [data-actions]).
  *
  * In a box that sizes to its content, such as a popover, it counts for the
  * width of all of it on one line (fitRows.ts).
@@ -102,7 +101,6 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
     return refitOn(el, fit);
   });
   const mains = main === undefined ? [] : "type" in main ? [main] : main;
-  const alone = mains.length === 1 && !leave && !act && !away;
   const drawn = mains.map((m, i) => (
     <div key={i} data-main="" style={{ display: "flex", minWidth: 0 }}>
       <TurnContext.Provider value={turn === undefined ? null : (turn === "first") === (i === 0)}>{m}</TurnContext.Provider>
@@ -126,7 +124,7 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
   const far = away ? <div key="away" data-away="" style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
   return (
     <div ref={container} data-actions-room="" style={{ containerType: "inline-size", containerName: "rvtt-actions", width: "100%", minWidth: 0 }}>
-      <div data-actions={alone ? "alone" : ""} data-stand={over ? "over" : "in"} data-column={inPage && column ? "" : undefined} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
+      <div data-actions="" data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
         {over ? [far, beside, pair] : [pair, beside, far]}
       </div>
     </div>
