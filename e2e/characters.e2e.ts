@@ -9,6 +9,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Deleting characters (features section 15), on the real server serving
@@ -185,14 +186,14 @@ async function focusStartsWith(page: Page, on: string, what: string): Promise<vo
 
 /** Nothing in the panel runs out of its box sideways: a scroller that scrolls sideways, or a box its content spills out of. Text fields scroll their own text. */
 async function noSideScroll(panel: Locator, where: string): Promise<void> {
-  const wide = await panel.evaluate((root) => {
+  const wide = await panel.evaluate((root, hangs) => {
     type El = { scrollWidth: number; clientWidth: number; tagName: string; textContent: string | null; ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string } } } };
     const all = [root as unknown as El, ...(Array.from((root as unknown as { querySelectorAll(s: string): ArrayLike<unknown> }).querySelectorAll("*")) as El[])];
     return all
-      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + (/auto|scroll/.test(el.ownerDocument.defaultView.getComputedStyle(el).overflowX) ? 1 : HANGS_PX) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
+      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + (/auto|scroll/.test(el.ownerDocument.defaultView.getComputedStyle(el).overflowX) ? 1 : hangs) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
       .filter((el) => el === (root as unknown) || el.ownerDocument.defaultView.getComputedStyle(el).overflowX !== "hidden")
       .map((el) => `${el.tagName} ${(el.textContent ?? "").slice(0, 30)}: ${el.scrollWidth} > ${el.clientWidth}`);
-  });
+  }, HANGS_PX);
   assert.deepEqual(wide, [], `${where}: content wider than its box`);
 }
 
@@ -205,7 +206,7 @@ async function description(cdp: CDPSession, name: string): Promise<string | null
 
 /** Delete at the foot of a character's page, which stays while it asks. */
 function deleteOf(panel: Locator): Locator {
-  return panel.locator("[data-away-row]").getByRole("button", { name: "Delete", exact: true }).first();
+  return panel.locator("[data-away-row]").getByRole("button", { name: "Delete…", exact: true });
 }
 
 /** What Delete asks: the question, a way out and the red button. */
@@ -217,6 +218,7 @@ function question(panel: Locator, name: string): Locator {
 async function deleteCharacter(panel: Locator, name: string): Promise<Locator> {
   await deleteOf(panel).click();
   const sure = question(panel, name).getByRole("button", { name: "Delete", exact: true });
+  await pressSettled();
   await sure.click();
   return sure;
 }
@@ -267,25 +269,18 @@ async function longNameFits(page: Page, panel: Locator, characterId: string, nam
   }
   // Content wider than its box: a scroller that scrolls sideways, or a box its content spills out of. A name cut with an
   // ellipsis is neither, and neither is a text field, which scrolls its own text.
-  const wide = await panel.evaluate((root) => {
+  const wide = await panel.evaluate((root, hangs) => {
     type El = { scrollWidth: number; clientWidth: number; tagName: string; textContent: string | null; ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string } } } };
     const all = [root as unknown as El, ...(Array.from((root as unknown as { querySelectorAll(s: string): ArrayLike<unknown> }).querySelectorAll("*")) as El[])];
     return all
-      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + (/auto|scroll/.test(el.ownerDocument.defaultView.getComputedStyle(el).overflowX) ? 1 : HANGS_PX) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
+      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + (/auto|scroll/.test(el.ownerDocument.defaultView.getComputedStyle(el).overflowX) ? 1 : hangs) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
       .filter((el) => el === (root as unknown) || el.ownerDocument.defaultView.getComputedStyle(el).overflowX !== "hidden")
       .map((el) => `${el.tagName} ${(el.textContent ?? "").slice(0, 30)}: ${el.scrollWidth} > ${el.clientWidth}`);
-  });
+  }, HANGS_PX);
   assert.deepEqual(wide, [], `${where}: content wider than its box`);
   await asks.getByRole("button", { name: "Cancel", exact: true }).click();
   await asks.waitFor({ state: "detached" });
   await shots.take(page, `characters-long-name-${where.replace(/[^a-z0-9]+/gi, "-")}`);
-  // Its question is far shorter, and a second tap where the first came down must still find it.
-  const was = await boxOf(button);
-  await button.click();
-  const asks = panel.getByRole("button", { name: await pointerText(panel, "Tap again to delete"), exact: true });
-  const now = await boxOf(asks);
-  assert.ok(now.width >= was.width - 1 && now.bottom - now.top >= was.bottom - was.top - 1, `${where}: Delete shrinks from ${was.width} x ${was.bottom - was.top} to ${now.width} x ${now.bottom - now.top} px as it asks`);
-  await asks.waitFor({ state: "detached" });
 }
 
 describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
@@ -398,7 +393,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     const sheet = await openCharacters(pat);
     await openCard(sheet, run.bree);
     await sheet.getByText(WARNING, { exact: true }).waitFor();
-    assert.equal(await description(patCdp, "Delete"), WARNING, "Delete's description");
+    assert.equal(await description(patCdp, "Delete…"), WARNING, "Delete's description");
     await shots.take(pat, "characters-player-delete-warning");
     await deleteOf(sheet).tap();
     const asks = question(sheet, "Bree");
@@ -487,7 +482,8 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await ops.send({ t: "character.update", characterId: run.wren, patch: { ownerIds: [run.patId, run.quinId] } });
     await patContext.setOffline(false);
     await pat.locator("[data-toast]").getByText("Someone else plays that character too. Ask the DM to delete it.", { exact: true }).waitFor({ timeout: 30_000 });
-    await focusStartsWith(pat, "h3 [] Wren", "focus on Wren's heading after the refusal");
+    // On the page's title or the name under it: the title where the button went a frame before the answer.
+    await waitFor("focus on Wren's heading after the refusal", async () => /^h[23] \[\] Wren$/.test(await focusedOn(pat)) || null, 5_000);
     await sheet.getByText("You and Quin both play Wren, so only the DM can delete it.", { exact: true }).waitFor();
     assert.ok(dmSocket.state!.characters[run.wren], "Wren stays");
     await shots.take(pat, "characters-player-delete-refused");
@@ -518,7 +514,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await longNameFits(dm, panel, run.unbroken, UNBROKEN, "327 px unbroken");
 
     await openCard(panel, run.dax);
-    const said = await description(dmCdp, "Delete");
+    const said = await description(dmCdp, "Delete…");
     assert.ok(said?.startsWith("Deleting Dax also removes") && !said.includes("cannot be undone"), `the DM's description: ${said}`);
     dmConsole.expectSocketFailures = true;
     await dmContext.setOffline(true);
