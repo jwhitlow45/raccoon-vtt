@@ -110,6 +110,14 @@ function TypedOver(): null {
   return null;
 }
 
+/** The same form with its button pressed and its file on the way. */
+function Sending(): null {
+  const [text, setText] = useState("Cave");
+  useUnsavedSince({ text }, true, "upload");
+  if (text === "Cave") setText("Cave of the Owl");
+  return null;
+}
+
 /** A Max HP field where 30 has just been typed over 20 and Enter pressed, its question on screen, `then` once it is there. */
 function RaisedMaxHp(props: { then?(field: ReturnType<typeof useMaxHpChoice>): void }): ReactNode {
   const [step, setStep] = useState(0);
@@ -169,6 +177,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     { kind: "an editor or a dialog (useReloadHold)", what: "typed", Form: () => (useReloadHold(true), null) },
     { kind: "a form that says it holds something (useUnsavedInput)", what: "typed", Form: () => (useUnsavedInput(true), null) },
     { kind: "a form changed since it opened (useUnsavedSince)", what: "typed", Form: TypedOver },
+    { kind: "a form sent, whose file still uploads (useUnsavedSince)", what: "upload", Form: Sending },
     { kind: "a dialog's report as an element (UnsavedInput)", what: "typed", Form: () => createElement(UnsavedInput, { unsaved: true }) },
     { kind: "an upload in a panel (useReloadHold)", what: "upload", Form: () => (useReloadHold(true, "upload"), null) },
     { kind: "a total typed that only a button sends, wherever the focus is (Input)", what: "typed", Form: () => createElement(Input, { value: "17", typedOver: "", readOnly: true }) },

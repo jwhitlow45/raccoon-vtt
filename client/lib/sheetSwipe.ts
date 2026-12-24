@@ -818,10 +818,12 @@ export function useDraftRegistry(): DraftRegistry {
  * throw the draft away on every screen (state/reloadHold.ts). A draft kept
  * with its panel shut gives `until`, the words that finish "This page
  * reloads once you …", such as "save or discard your encounter", or the
- * notice would not tell where it is.
+ * notice would not tell where it is. `what` is "upload" for a draft whose
+ * button was pressed and whose file is on the way: a swipe would lose it
+ * all the same, and what the reload waits for is the upload.
  */
-export function useUnsavedInput(unsaved: boolean, until?: string): void {
-  useReloadHold(unsaved, "typed", until);
+export function useUnsavedInput(unsaved: boolean, until?: string, what: "typed" | "upload" = "typed"): void {
+  useReloadHold(unsaved, what, until);
   const registry = useContext(DraftContext);
   const [key] = useState(() => Symbol("draft"));
   useEffect(() => {
@@ -910,16 +912,16 @@ export function UnsavedInput(props: { unsaved: boolean }): null {
  * typing a change and then taking it back counts for nothing. `value` is
  * what the form holds, compared as JSON with its value at the first render.
  * `active` false reports nothing, as while a Done already sent holds the
- * draft that the server will take.
+ * draft that the server will take. `what` is useUnsavedInput's.
  *
  * Returns the form's new start, for a form that stays on screen after its
  * button sent it, or that fills itself anew (a suggested password): with
  * no value, what it holds now, else the value given, such as what was sent.
  */
-export function useUnsavedSince(value: unknown, active = true): (to?: unknown) => void {
+export function useUnsavedSince(value: unknown, active = true, what: "typed" | "upload" = "typed"): (to?: unknown) => void {
   const now = JSON.stringify(value);
   const [start, setStart] = useState(now);
-  useUnsavedInput(active && now !== start);
+  useUnsavedInput(active && now !== start, undefined, what);
   const latest = useRef(now);
   latest.current = now;
   return useCallback((to?: unknown) => setStart(to === undefined ? latest.current : JSON.stringify(to)), []);

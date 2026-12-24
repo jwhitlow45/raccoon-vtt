@@ -1793,6 +1793,64 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     }
   });
 
+  test("va-12. a new scene's upload holds the update's reload by name, and then the scene it makes holds it through its notice and Line up grid, and Done reloads once", async () => {
+    const page = await dmContext.newPage();
+    const own = await routeUpdate(page, (url) => !url.searchParams.has("as"));
+    let loads = 0;
+    page.on("load", () => loads++);
+    let send = () => {};
+    const held = new Promise<void>((resolve) => (send = resolve));
+    await page.route(/\/api\/rooms\/[^/]+\/assets\b/, async (route) => {
+      if (route.request().method() === "PUT") await held;
+      await route.continue();
+    });
+    let madeId: string | null = null;
+    try {
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openSideTab(page, "Scenes");
+      const scenes = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
+      const form = await openSceneGroup(scenes, "New scene");
+      await form.getByRole("radio", { name: "Map image", exact: true }).click();
+      await form.getByLabel("Scene name").fill("Flooded cave");
+      const map = await sharp({ create: { width: 700, height: 500, channels: 3, background: "#2f4a52" } }).png().toBuffer();
+      await form.locator('input[type="file"]').first().setInputFiles({ name: "cave.png", mimeType: "image/png", buffer: map });
+      const known = new Set(Object.keys(sockets.dm.state?.scenes ?? {}));
+      await form.getByRole("button", { name: "Upload and create", exact: true }).click();
+      await form.getByRole("button", { name: "Uploading…", exact: true }).waitFor();
+      own.updated = true;
+      own.close();
+      await waitFor("the page told of the update", () => own.told > 0 || null);
+      const waits = (until: string) => page.getByText(`RaccoonVTT was updated. This page reloads once ${until}.`, { exact: true }).first();
+      await waits("your upload is done").waitFor();
+      send();
+      const made = await waitFor("the scene made", () => Object.values(sockets.dm.state?.scenes ?? {}).find((s) => s && !known.has(s.id)) ?? null, 30_000);
+      madeId = made.id;
+      await waits("you move the players to your new scene or press Not now").waitFor();
+      const options = page.getByRole("toolbar", { name: "Line up grid options" });
+      const done = options.getByRole("button", { name: "Done", exact: true });
+      await done.waitFor();
+      const notNow = page.getByRole("button", { name: "Not now", exact: true });
+      await page.getByText("Only you see Flooded cave", { exact: false }).first().waitFor();
+      // Longer than the reload's own note shows (client/state/socket.ts BUILD_RELOAD_NOTE_MS).
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 1, "the page reloaded as the scene opened");
+      assert.equal(await page.locator("[data-toast]").filter({ hasText: "RaccoonVTT was updated. Reloading…" }).count(), 0, "a note promised a reload that waits");
+      await shots.take(page, "va-12-update-waits-new-scene");
+      await notNow.click();
+      await waits("you finish lining up the grid").waitFor();
+      await page.waitForTimeout(2_500);
+      assert.equal(loads, 1, "the page reloaded over Line up grid");
+      await done.click();
+      await waitFor("the page to reload", () => loads === 2 || null);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    } finally {
+      send();
+      await page.close();
+      if (madeId !== null) await ops.send({ t: "scene.delete", sceneId: madeId });
+    }
+  });
+
   test("pv-8. no frame Ben's page or the display received held or named the goblin, its row or a list or layer while per player, or the label before the pool, and no page logged an error", () => {
     for (const [who, watch, pooledAt] of [["Ben", sockets.ben, run.pooledAt.ben], ["the display", sockets.tv, run.pooledAt.tv]] as const) {
       assert.ok(pooledAt > 0, "pv-7 never ran");

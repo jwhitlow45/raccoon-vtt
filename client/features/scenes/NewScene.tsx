@@ -208,7 +208,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose }) {
     [],
   );
   // Only Create sends it, so a sheet's swipe springs back once a name or a size is typed or a map picked (docs/design/design-v1-sheet-swipe.md 4.5). With no kind picked no field shows, and what an earlier scene left behind holds nothing.
-  const restart = useUnsavedSince({ name, w, h, background, file: file?.name ?? null, seen, shapePick }, kind !== null);
+  const restart = useUnsavedSince({ name, w, h, background, file: file?.name ?? null, seen, shapePick }, kind !== null, status.busy ? "upload" : "typed");
 
   const full = props.sceneCount >= LIMITS.scenesPerRoom;
   // A paste lands here while the Map image form is open, as a chosen file does: picked, and searched for its grid (docs/design/design-v1-paste.md 1.2).
