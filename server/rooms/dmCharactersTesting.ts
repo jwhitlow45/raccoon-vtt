@@ -3,7 +3,7 @@ import { characterToken, duplicateToken } from "../../client/features/tokens/fac
 import { wall } from "#shared/discoveryTestutil.ts";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
 import { copyEffectId } from "#shared/copyIds.ts";
-import { keys, readEntity, type EntityKey } from "#shared/keys.ts";
+import { keys, readEntity, writeEntity, type EntityKey } from "#shared/keys.ts";
 import { describeEvent } from "#shared/logText.ts";
 import { ORDER_REVEALS, type Actor, type Character, type Effect, type LogEntry, type RoomState, type Token, type Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
@@ -1222,14 +1222,17 @@ export class Reading {
         const held = new Map<string, string>();
         const whole = f.state! as unknown as RoomState;
         const shown: unknown[] = [];
+        // What is left of the snapshot once every entity is out of it: its own fields, and any part of the copy no key names.
+        let rest = whole;
         for (const key of copyKeys(f.state!).keys()) {
+          rest = key === keys.meta ? ({ ...rest, meta: null } as unknown as RoomState) : writeEntity(rest, key, null);
           const kept = this.#kept(device, key, readEntity(whole, key));
           if (kept === null) continue;
           held.set(this.#key(device, key), stableStringify(kept));
           shown.push([this.#key(device, key), kept]);
         }
         this.#held.set(device, held);
-        return [JSON.stringify(shown)];
+        return [JSON.stringify({ ...f, state: rest, shown })];
       }
       if (f.t === "history") {
         // A player's own undo steps go after every frame, so they go once more after one that only what may differ made.

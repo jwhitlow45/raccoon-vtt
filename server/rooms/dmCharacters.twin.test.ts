@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, test, type TestContext } from "node:test";
 import type { Actor, RoomState } from "#shared/model.ts";
-import type { ServerOnlyOp } from "#shared/protocol.ts";
+import type { Op, ServerOnlyOp } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { FrameReader, T0 } from "#shared/seqTestutil.ts";
-import { chance, env, pick } from "#shared/testutil.ts";
+import { chance, DM, env, pick } from "#shared/testutil.ts";
 import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
 import { RoomActor } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
@@ -249,6 +249,28 @@ describe("the DM's own characters and hidden names on the real room", () => {
           for (const table of pair) await table.actor.shutdown({ code: 1012, snapshot: false });
         }
       });
+    }
+  });
+
+  test("a disguise's change comes in the same frame as another creature's from both rooms", async (t) => {
+    const { rooms } = roomsOf("which", 1);
+    const pair = rooms.map((state, i) => new Table(t, "which", state, i === 1));
+    for (const table of pair) await table.load();
+    for (const table of pair) await table.settle();
+    const mask = Object.keys(rooms[0]!.tokens).find((id) => id.startsWith("mask"))!;
+    // Both heroes are hit, so whichever of them the disguise plays, what it shows changes with the goblin's own.
+    const hit: Op = { t: "actor.damageMany", hits: [{ characterId: "thorn" }, { characterId: "pike" }, { tokenId: "gob" }].map((target) => ({ target, amount: 14 })) };
+    const [x, y] = await Promise.all(pair.map(async (table) => {
+      table.frames([]);
+      await table.take([{ who: DM, op: hit }]);
+      await table.settle();
+      return table.frames([]);
+    }));
+    assert.equal(parted("which", pair[0]!.state, pair[1]!.state), null);
+    for (const [name, frames] of x!) {
+      assert.deepEqual(frames, y!.get(name), name);
+      const changed = frames.map((text) => ((JSON.parse(text) as { changes?: { key: string }[] }).changes ?? []).map((c) => c.key));
+      assert.ok(changed.some((keys) => keys.includes(`token:${mask}`) && keys.includes("token:gob")), `${name} is told of both at once: ${JSON.stringify(changed)}`);
     }
   });
 
