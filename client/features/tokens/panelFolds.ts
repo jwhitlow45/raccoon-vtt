@@ -14,7 +14,7 @@ import { uiScale } from "../device/settings.ts";
  * `own` relation's `statBlock` and its parts, so a character's block opens
  * or folds alike in both places.
  */
-export const PAGE_FOLD_KEYS = ["page.setup", "page.setupRest", "page.uses", "page.companions", "page.notes", "page.image", "page.stats", "page.owners"] as const;
+export const PAGE_FOLD_KEYS = ["page.setup", "page.setupRest", "page.uses", "page.companions", "page.companionsNone", "page.notes", "page.image", "page.stats", "page.owners"] as const;
 
 /*
  * The token panel's folds (docs/design/design-v1-token-panel.md 3.5 and
@@ -103,6 +103,8 @@ export function foldDefaults(layout: Size): Folds {
     "page.uses": false,
     // A character's companions are a reason to open its page.
     "page.companions": true,
+    // For a character with none the part holds only its Add. A fold of its own, so it stays as it was left while the form is open in the page's place.
+    "page.companionsNone": false,
     "page.notes": false,
     "page.image": false,
     "page.stats": false,

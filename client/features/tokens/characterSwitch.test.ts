@@ -245,3 +245,16 @@ test("a delete under way stays Ana's, and Bo's page stays once it is answered", 
   assert.equal(p.shows(), "Bo");
   assert.equal(p.sent.length, 1);
 });
+
+test("Companions of a character with none stays open while Add a companion is, and its Cancel comes back to it", async () => {
+  const p = await anaPage();
+  const line = () => page.querySelectorAll('button[data-kind="openLine"]').find((el) => el.textContent.startsWith("Companions"))!;
+  assert.equal(line().getAttribute("aria-expanded"), "false", "one line at first");
+  await pointer(line());
+  await p.press("Add a companion");
+  assert.equal(p.shows(), "Add a companion for Ana");
+  await p.press("Cancel");
+  assert.equal(p.shows(), "Ana");
+  assert.equal(line().getAttribute("aria-expanded"), "true");
+  assert.ok(p.button("Add a companion"), "the button is there to take the focus back");
+});

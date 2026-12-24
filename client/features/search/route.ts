@@ -227,6 +227,8 @@ function revealOnRoute(scope: RoomScope, panel: string, page: string | undefined
       const folds = scope.get(panelFoldsSlot);
       folds.reveal(section as FoldKey);
       if (panel === "token" && RELATION_FOLDS.includes(section)) folds.reveal(`other.${section}` as FoldKey);
+      // The part of a character with no companions folds on its own, and either may be the one drawn.
+      if (section === "page.companions") folds.reveal("page.companionsNone");
     }
   }
 }

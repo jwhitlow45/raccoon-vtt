@@ -50,6 +50,7 @@ const FOLDED: Folds = {
   "page.setupRest": false,
   "page.uses": false,
   "page.companions": true,
+  "page.companionsNone": false,
   "page.notes": false,
   "page.image": false,
   "page.stats": false,
@@ -221,7 +222,7 @@ describe("a character's page's folds (docs/design/design-v1-look-pass.md 3.1)", 
       const d = foldDefaults(layout);
       assert.deepEqual(
         Object.fromEntries(PAGE_FOLD_KEYS.map((k) => [k, d[k]])),
-        { "page.setup": true, "page.setupRest": false, "page.uses": false, "page.companions": true, "page.notes": false, "page.image": false, "page.stats": false, "page.owners": false },
+        { "page.setup": true, "page.setupRest": false, "page.uses": false, "page.companions": true, "page.companionsNone": false, "page.notes": false, "page.image": false, "page.stats": false, "page.owners": false },
       );
     }
     for (const key of PAGE_FOLD_KEYS) assert.ok((FOLD_KEYS as readonly string[]).includes(key), `${key} is stored as the token panel's are`);

@@ -97,6 +97,15 @@ describe("openAt opens a panel at its page (design-v1-qol.md 5, The route)", () 
     assert.deepEqual([pages.getState().characterId, pages.getState().opened], [null, 2], "the panel alone keeps its page");
   });
 
+  test("a character's Companions opens whether the character has any or none, and nothing is written", () => {
+    const r = room();
+    const folds = r.scope.get(panelFoldsSlot);
+    assert.equal(folds.get(PHONE)["page.companionsNone"], false);
+    r.go({ panel: "characters", page: recordPage("character", "bree"), section: "page.companions", anchor: "character.companions" });
+    assert.deepEqual([folds.get(PHONE)["page.companions"], folds.get(PHONE)["page.companionsNone"]], [true, true]);
+    assert.deepEqual(writes, []);
+  });
+
   test("a journal page opens by id, and the list for a control on it", () => {
     const r = room();
     const journal = r.scope.get(journalSlot);

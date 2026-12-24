@@ -102,15 +102,14 @@ function CompanionPortrait(props: { token: Token; size: number }) {
  * (docs/design/design-v1-combat-flow.md 3.7.5). It lists the companions on the
  * scene this device holds, each a button that shows it on the map with
  * its bar, as a party bar tap does. Folded, it names them. With none it
- * starts as one line, whatever this device keeps for a character with some,
- * since an open part would hold only its Add. While Companions
+ * starts as one line and has a fold of its own (`fold(false)`), since an
+ * open part would hold only its Add. While Companions
  * hides on this device its place holds the way back instead
  * (docs/design/design-v1-features.md 6, the companions home).
  */
-export function CharacterCompanions(props: { search?: string; character: Character; canAdd: boolean; onAdd(): void; onBlocks?(): void; close(): void; group: { open: boolean; onToggle(): void } }) {
+export function CharacterCompanions(props: { search?: string; character: Character; canAdd: boolean; onAdd(): void; onBlocks?(): void; close(): void; fold(has: boolean): { open: boolean; onToggle(): void } }) {
   const shown = useModule("companions");
   const labels = useLabels();
-  const [peek, setPeek] = useState(false);
   const tokens = useRoomView((s) => s.view?.tokens);
   const blocks = useRoomView((s) => s.view?.companionBlocks);
   const monsters = useRoomView((s) => s.view?.monsters);
@@ -135,7 +134,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
   };
   return (
     <Module id="companions">
-      <PanelFold title="Companions" icon="companion" search={props.search} fold={list.length > 0 ? props.group : { open: peek, onToggle: () => setPeek(!peek) }} value={list.length > 0 ? list.map((t) => displayName(t, labels)).join(", ") : "None yet"}>
+      <PanelFold title="Companions" icon="companion" search={props.search} fold={props.fold(list.length > 0)} value={list.length > 0 ? list.map((t) => displayName(t, labels)).join(", ") : "None yet"}>
         {list.length > 0 ? (
           // The role, since Safari drops a list with no markers from what VoiceOver reads.
           <ul role="list" aria-label={`${props.character.name}'s companions`} style={{ listStyle: "none", margin: 0, padding: 0 }}>

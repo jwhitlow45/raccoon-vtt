@@ -4,8 +4,8 @@ import { playsAlone } from "#shared/permissions.ts";
 import type { ActorPatch, CharacterPatch } from "#shared/protocol.ts";
 import { FieldRow, Select } from "../../components/Field.tsx";
 import { Act, TickBox, TurnOn } from "../../components/kinds/index.ts";
-import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
+import { usePressInPlace } from "../../components/pressInPlace.ts";
 import { DotLabel } from "../../components/Row.tsx";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
@@ -188,7 +188,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
           </PanelFold>
         );
       case "companions":
-        return <CharacterCompanions key={id} search="character.companions" character={character} canAdd onAdd={props.onAddCompanion} onBlocks={props.onBlocks} close={props.close} group={fold("page.companions")} />;
+        return <CharacterCompanions key={id} search="character.companions" character={character} canAdd onAdd={props.onAddCompanion} onBlocks={props.onBlocks} close={props.close} fold={(has) => fold(has ? "page.companions" : "page.companionsNone")} />;
       case "notes":
         return (
           <PanelFold key={id} title="Notes" icon="notes" search="character.notes" fold={fold("page.notes")} value={noteCount === 0 ? "None yet" : `${noteCount} ${noteCount === 1 ? "note" : "notes"}`}>
@@ -222,7 +222,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         return (
           <PanelFold key={id} title="Stats" icon="stats" search="character.stats" fold={fold("page.stats")}>
             {access.canEdit("name") ? (
-              <FieldRow label="Name" fill>
+              <FieldRow label="Name" fill hint={nameNote ?? undefined}>
                 <TextField label="Character name" value={character.name} maxLength={80} onCommit={rename} />
               </FieldRow>
             ) : null}
@@ -327,7 +327,13 @@ function CharacterOwners(props: { character: Character; members: RoomState["memb
   // The first owner brings the character into the party's strip over the panel and the last one's going takes it out, so the names move under the pointer.
   const guard = usePressInPlace();
   return (
-    <PanelFold title="Players" icon="group" search="character.owners" fold={props.group} value={played ? names.join(", ") : inParty ? "No player yet · In the party" : "No player yet"}>
+    <PanelFold
+      title="Players"
+      icon="group"
+      search="character.owners"
+      fold={props.group}
+      value={[names.length > 0 ? names.join(", ") : "No player yet", !played && inParty ? "In the party" : null].filter(Boolean).join(" · ")}
+    >
       {players.length === 0 ? <Help>No players have joined yet.</Help> : null}
       {warnings.length > 0 ? (
         <div id={warningsId} style={{ overflowWrap: "anywhere" }}>
