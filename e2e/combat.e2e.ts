@@ -2610,6 +2610,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await chips.getByRole("button", { name: `Apply ${second} Slashing damage to Bree`, exact: true }).click();
     await down(second);
     await win.getByRole("textbox", { name: "HP change" }).first().focus();
+    // A key held down is not paced (helpers/pace.ts), and the chip was pressed just before.
+    await pressSettled();
     await page.keyboard.down("Enter");
     await win.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
     for (let i = 0; i < 3; i++) {
