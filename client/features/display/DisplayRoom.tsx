@@ -13,6 +13,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { choiceLook } from "../../components/looks.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { useTooltip } from "../../components/Tooltip.tsx";
+import { useAnswers } from "../../components/useAnswers.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { api, ApiError, displayAssetUrl, type AssetVariant } from "../../lib/api.ts";
 import { fitRect, NO_INSETS, type Camera, type Rect, type Size } from "../../lib/camera.ts";
@@ -1277,6 +1278,7 @@ function MenuButton(props: {
   const on = props.checked === true;
   const words = typeof props.children === "string" ? props.children : "";
   const tooltip = useTooltip(words);
+  const answers = useAnswers(props.armed === true);
   const button = (
     <button
       type="button"
@@ -1286,7 +1288,9 @@ function MenuButton(props: {
       aria-describedby={props.describedBy}
       {...(props.icon ? tooltip.anchor() : null)}
       disabled={props.disabled}
-      onClick={props.onClick}
+      onClick={(e) => {
+        if (answers(e.timeStamp)) props.onClick();
+      }}
       style={{
         flex: props.grow ? "1 1 auto" : undefined,
         minHeight: TV_BUTTON_HEIGHT,

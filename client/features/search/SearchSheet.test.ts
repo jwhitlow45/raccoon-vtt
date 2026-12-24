@@ -186,7 +186,7 @@ describe("a row (design-v1-qol.md 5, The results)", () => {
     const warned = renderToStaticMarkup(createElement(ResultRow, { id: "r1", at: 1, entry, title: "Move anyway", under: { text: "Fog is off on Crypt.", tone: "warning" }, active: true, words: ["goblin"], onHover() {}, onPick() {} }));
     assert.match(warned, /aria-selected="true"/);
     assert.match(warned, /<span>Move anyway<\/span>/, "an asked item's confirm in its title's place");
-    assert.match(warned, />Fog is off on Crypt\.</);
+    assert.match(warned, / data-asks=""[^>]*>Fog is off on Crypt\.</, "marked as a question, which a double tap on the row does not answer");
   });
 });
 

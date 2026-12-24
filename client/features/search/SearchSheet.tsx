@@ -11,6 +11,7 @@ import { addsWords, useTooltip } from "../../components/Tooltip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { isAppleDevice } from "../../lib/device.ts";
+import { ASKS } from "../../lib/doubleTap.ts";
 import { useKeyboardView } from "../../lib/keyboardInset.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
 import { footprint } from "../../lib/scene.ts";
@@ -1120,7 +1121,8 @@ export function ResultRow(props: { id: string; at: number; entry: SearchEntry; t
 function Under(props: { under: ChipUnder }) {
   const { under } = props;
   if (under.tone === "busy") return <Loading small delay={0} live={false} text={under.text} />;
-  return <span style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, whiteSpace: "normal", overflowWrap: "break-word", color: under.tone === "warning" ? theme.color.warning : theme.color.dangerText }}>{under.text}</span>;
+  // The row itself answers its warning, so that is marked as a question for the second half of a double tap.
+  return <span {...(under.tone === "warning" ? ASKS : null)} style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, whiteSpace: "normal", overflowWrap: "break-word", color: under.tone === "warning" ? theme.color.warning : theme.color.dangerText }}>{under.text}</span>;
 }
 
 // ---------------------------------------------------------------- the ways in

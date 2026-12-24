@@ -5,6 +5,7 @@ import type { Character, Scene } from "#shared/model.ts";
 import { Button } from "../../components/Button.tsx";
 import { useDelayed } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
+import { useAnswers } from "../../components/useAnswers.ts";
 import { canFocus, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { CHIP_WORDS } from "../../pages/chipWords.ts";
@@ -248,6 +249,8 @@ export function ArrivalBox(props: {
   }, [question, refused, shown.t]);
 
   const busy = shown.t === "made" && shown.busy;
+  // Focus stays on the move as it turns into Move anyway, so Enter pressed twice would answer unread.
+  const answers = useAnswers(question !== null);
   const press = (act: (e: MouseEvent) => void) => (e: MouseEvent) => {
     // The second click of a double click is no answer to what the first one brought up.
     if (e.detail < 2) act(e);
@@ -267,7 +270,7 @@ export function ArrivalBox(props: {
       onClick={press((e) => {
         if (shown.t === "arrived") props.onPlace(shown.missing, e);
         // Refused from the press on, before the button shows that it waits.
-        else if (!busy) props.onMove(shown.floor);
+        else if (!busy && answers(e.timeStamp)) props.onMove(shown.floor);
       })}
       style={{ maxWidth: compact ? COMPACT_LABEL : "100%", overflowWrap: compact ? "break-word" : "anywhere", ...(compact ? { padding: COMPACT_PADDING } : null) }}
     >

@@ -31,6 +31,7 @@ import { characterPageSlot, openCharacterPage, openNewCharacter } from "../featu
 import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
 import { XCardCard } from "../features/xcard/XCardButton.tsx";
 import type { AssetRow } from "../lib/api.ts";
+import { ASKS } from "../lib/doubleTap.ts";
 import { theme } from "../lib/theme.ts";
 import { barDockSlot } from "../canvas/barDock.ts";
 import { useUiScale } from "../features/device/settings.ts";
@@ -528,7 +529,8 @@ function underLine(item: ChipItem): ReactNode {
   if (!under) return null;
   if (under.tone === "busy") return <Loading small delay={0} live={false} text={under.text} />;
   const color = under.tone === "warning" ? theme.color.warning : under.tone === "danger" ? theme.color.dangerText : item.disabled ? theme.color.textDisabled : theme.color.textMuted;
-  return <span style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color }}>{under.text}</span>;
+  // Focus goes to the item that answers a warning, so that is marked as a question for Enter pressed twice.
+  return <span {...(under.tone === "warning" ? ASKS : null)} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color }}>{under.text}</span>;
 }
 
 /** The shared Menu's items for chipMenus.ts's: a line under the words goes in the item's content, named by its title, its words heard as its description. */

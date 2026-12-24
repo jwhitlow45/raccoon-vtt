@@ -873,6 +873,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       }, [spot.x, spot.y] as const);
       assert.equal(under, "Tap again to delete", `${label}: a second tap on the trash can's spot lands elsewhere`);
       await shots.take(dm, `dmphone-delete-armed-${view.width}x${view.height}`);
+      await pressSettled();
       await dm.touchscreen.tap(spot.x, spot.y);
       await waitFor(`${label}: the zombie deleted by the second tap`, () => (dmSocket.state && !dmSocket.state.tokens[id] ? true : null));
     }

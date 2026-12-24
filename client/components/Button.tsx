@@ -6,6 +6,7 @@ import { addsWords, useTooltip } from "./Tooltip.tsx";
 import { isCoarsePointer } from "../lib/device.ts";
 import { buttonLook, dangerLook, type ButtonVariant } from "./looks.ts";
 import { useHeld } from "./Held.tsx";
+import { useAnswers } from "./useAnswers.ts";
 
 export type { ButtonVariant } from "./looks.ts";
 
@@ -47,7 +48,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "md" | "sm";
   /** Full width, as a card's or a form's one action. */
   block?: boolean;
-  /** A `danger` button waiting for its second tap (looks.ts dangerLook). */
+  /** A `danger` button waiting for its second tap (looks.ts dangerLook), which counts half a second after the one that armed it (useAnswers.ts). */
   armed?: boolean;
   /**
    * An option that is on or off and takes effect at once, named by what
@@ -112,6 +113,8 @@ export function Button(props: ButtonProps) {
   const { search, tooltipHold, variant = "secondary", size = "md", block, armed, pressed, expanded, busy, icon, iconOnly, title, style, disabled: ownDisabled, onClick, children, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ...rest } = props;
   const disabled = useHeld(ownDisabled);
   const ignore = busy === true && !disabled;
+  // One with `pressed` is armed for as long as a mode is on, and asks nothing.
+  const answers = useAnswers(armed === true && pressed === undefined);
   const bare = icon !== undefined && (iconOnly === "always" || (iconOnly === "fine" && !isCoarsePointer()));
   const name = rest["aria-label"] ?? wordsOf(children);
   // An icon alone shows its name on hover, keyboard focus and a long press (Tooltip.tsx), never the native title, which a keyboard never shows.
@@ -134,7 +137,7 @@ export function Button(props: ButtonProps) {
       {...(tooltipHold === false ? { onPointerDown, onPointerUp, onPointerCancel, onClickCapture } : {})}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
         // Not `disabled`: a busy button keeps its focus and its color. A submit button's default would send the form again.
-        if (ignore) {
+        if (ignore || !answers(e.timeStamp)) {
           e.preventDefault();
           return;
         }

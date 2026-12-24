@@ -49,6 +49,10 @@ import { pressFast } from "./helpers/pace.ts";
  * - DO20: quick presses all count on a stepper and on the dice.
  * - DO21: with the eraser on, a double tap on a sheet's cross erases nothing
  *   behind it, and a drag that starts there does.
+ * - DO22 to DO25: a question asked in place, such as "Tap again to delete",
+ *   takes no answer from the second half of a double tap: on a token's bar, a
+ *   character's page and a scene's menu, on Reveal all and End the fight, on a
+ *   move that warns, and by Enter in the search.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -723,6 +727,101 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
     await waitFor("the drag to erase it", () => (state().drawings[drawing] ? null : true), 3_000);
     await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
+  });
+
+  /** Two taps on a control that asks in place: it still asks, in the same spot. */
+  async function asksTwice(page: Page, control: Locator, question: RegExp): Promise<void> {
+    const spot = await middleOf(control);
+    await tapSpotTwice(page, spot, question);
+    assert.match(await standsAt(page, spot), question, "it still waits for its answer");
+  }
+
+  test("do-22. two taps on Delete, on a token's bar, a character's page or a scene's menu, delete nothing", async () => {
+    await at(dm, TALL, 1);
+    const outliner = await openSheet(dm, "Outliner");
+    await tap(outliner.getByRole("treeitem", { name: /^Goblin/ }).first());
+    const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
+    await expandBar(bar);
+    await asksTwice(dm, bar.getByRole("button", { name: "Delete", exact: true }), /^Tap again to delete/);
+    assert.ok(state().tokens[run.goblin], "the goblin stays");
+
+    const tempo = uuidv7();
+    await ops.send({ t: "character.create", character: { id: tempo, name: "Tempo", size: "medium", ownerIds: [run.ana], actor: { ...actor(20), effects: [] } } });
+    await at(ana, TALL, 1);
+    const characters = await openSheet(ana, "Characters");
+    const remove = characters.getByRole("button", { name: "Delete Tempo", exact: true });
+    await tap(characters.getByRole("button", { name: /^Tempo/ }).first());
+    await remove.waitFor();
+    await asksTwice(ana, remove, /^Tap again to delete/);
+    assert.ok(state().characters[tempo], "Tempo, who could not come back, stays");
+    await tap(characters.getByRole("button", { name: "Tap again to delete", exact: true }));
+    await waitFor("one more tap, a second later, to delete it", () => (state().characters[tempo] ? null : true));
+
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 } } });
+    await at(dm, TALL, 1);
+    const scenes = await openSheet(dm, "Scenes");
+    await tap(scenes.getByRole("button", { name: "More for Vault", exact: true }));
+    await asksTwice(dm, dm.getByRole("dialog", { name: "Vault", exact: true }).getByRole("button", { name: /^Delete/ }), /^Tap again to delete/);
+    assert.ok(state().scenes[vault], "the scene stays");
+    await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-23. two taps on Reveal all show the players nothing, and two on End the fight go on fighting", async () => {
+    await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: true } });
+    await at(dm, TALL, 1);
+    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Fog/ }));
+    await tap(dm.getByRole("toolbar", { name: "Fog options" }).getByRole("button", { name: "More options" }));
+    const covered = JSON.stringify(state().fogTiles);
+    await asksTwice(dm, dm.getByRole("dialog", { name: "More Fog options" }).getByRole("button", { name: "Reveal all", exact: true }), /Tap again: reveal all.* @ More Fog options/);
+    assert.equal(JSON.stringify(state().fogTiles), covered, "the fog lies as it did");
+    await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: false } });
+
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }, { id: uuidv7(), tokenId: run.goblin, value: 5 }] });
+    await at(dm, TALL, 1);
+    const sheet = await openSheet(dm, "Initiative");
+    await asksTwice(dm, sheet.getByRole("button", { name: "End the fight", exact: true }), /^Tap again to end the fight/);
+    assert.ok(state().encounter, "the fight goes on");
+    await ops.send({ t: "encounter.end" });
+  });
+
+  test("do-24. two taps on Move players, onto a scene whose fog is off, ask and move nobody", async () => {
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 }, fogEnabled: false } });
+    await at(dm, TALL, 1);
+    const scenes = await openSheet(dm, "Scenes");
+    await asksTwice(dm, scenes.getByRole("button", { name: "Move players to Vault", exact: true }), /^Move players to Vault/);
+    await scenes.getByRole("button", { name: "Move anyway", exact: true }).waitFor();
+    assert.equal(state().meta.playerSceneId, run.scene);
+    await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-25. at a computer, Enter twice on Move players here in the search asks and moves nobody", async () => {
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 }, fogEnabled: false } });
+    const desk = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() })).newPage();
+    deskWatch.attach(desk);
+    await openPage(desk, `${server.origin}/r/${run.roomId}`);
+    await at(desk, { width: 1440, height: 900 }, 1);
+    await openSideTab(desk, "Scenes");
+    await desk.getByRole("button", { name: /^Vault/ }).first().click();
+    await desk.getByRole("button", { name: "Move players to Vault", exact: true }).waitFor();
+    await desk.keyboard.press("Control+k");
+    const search = desk.locator("dialog[data-search-sheet]");
+    await search.locator("[data-search-field]").fill("move players here");
+    const row = search.locator('[data-search-row="item:movePlayers"]');
+    await row.waitFor();
+    for (let i = 0; i < 20 && (await row.getAttribute("aria-selected")) !== "true"; i++) await desk.keyboard.press("ArrowDown");
+    await desk.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await enter(desk, first);
+    await row.getByText("Move players anyway").waitFor();
+    await enter(desk, first + TAPS_APART_S);
+    await desk.waitForTimeout(800);
+    assert.ok(await row.getByText("Move players anyway").isVisible(), "it still asks");
+    assert.equal(state().meta.playerSceneId, run.scene);
+    await desk.context().close();
+    await ops.send({ t: "scene.delete", sceneId: vault });
   });
 
   test("do-99. nothing was logged to the console", () => {

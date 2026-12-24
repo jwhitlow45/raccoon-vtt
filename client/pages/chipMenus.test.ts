@@ -571,10 +571,11 @@ describe("a chip menu's item in the shared Menu", () => {
     const warned = menuItemOf({ ...base, title: "Show players anyway", description: "Fog is off here.", under: { text: "Fog is off here.", tone: "warning" } });
     assert.deepEqual([warned.label, warned.description], ["Show players anyway", "Fog is off here."]);
     const html = renderToStaticMarkup(warned.content as ReactElement);
-    assert.match(html, /<span>Show players anyway<\/span><span style="[^"]*">Fog is off here\.<\/span>/);
+    assert.match(html, /<span>Show players anyway<\/span><span data-asks="" style="[^"]*">Fog is off here\.<\/span>/, "marked as a question, which Enter pressed twice does not answer");
     assert.ok(html.includes(`color:${theme.color.warning}`));
     const refused = menuItemOf({ ...base, under: { text: "Players not moved. That scene was deleted.", tone: "danger" } });
-    assert.ok(renderToStaticMarkup(refused.content as ReactElement).includes(`color:${theme.color.dangerText}`));
+    const why = renderToStaticMarkup(refused.content as ReactElement);
+    assert.ok(why.includes(`color:${theme.color.dangerText}`) && !why.includes("data-asks"));
   });
 
   test("a busy item picks nothing and says it waits in its own words", () => {

@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import { Checkbox } from "../../components/Checkbox.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
 import { dangerLook } from "../../components/looks.ts";
+import { useAnswers } from "../../components/useAnswers.ts";
 import { theme } from "../../lib/theme.ts";
 
 /**
@@ -45,16 +46,20 @@ export function SceneSheet(props: {
  * `unavailable` draws it disabled with `aria-disabled` and a tap that does
  * nothing, for a choice that can turn off while it has focus: native
  * `disabled` would drop that focus to the page.
+ *
+ * `danger` "armed" is a row that waits for its second tap, as a Button's
+ * `armed` is.
  */
 export function SheetRow(props: { label: ReactNode; hint?: ReactNode; disabled?: boolean; unavailable?: boolean; danger?: "rest" | "armed"; onClick(): void }) {
   const disabled = props.disabled === true || props.unavailable === true;
+  const answers = useAnswers(props.danger === "armed");
   return (
     <button
       type="button"
       disabled={props.disabled}
       aria-disabled={props.unavailable && !props.disabled ? true : undefined}
-      onClick={() => {
-        if (!disabled) props.onClick();
+      onClick={(e) => {
+        if (!disabled && answers(e.timeStamp)) props.onClick();
       }}
       // Armed keeps the row's size, so the second tap lands where the first did.
       style={{

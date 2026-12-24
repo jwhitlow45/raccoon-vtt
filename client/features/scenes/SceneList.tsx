@@ -10,6 +10,7 @@ import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { Section } from "../../components/Panel.tsx";
 import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { ASKS } from "../../lib/doubleTap.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomView } from "../../state/view.ts";
@@ -187,7 +188,8 @@ export function SceneList(props: {
             </div>
           )}
           {confirmMove === scene.id ? (
-            <div role="alert" style={{ display: "flex", alignItems: "center", gap: theme.space(2), padding: `0 ${theme.space(1)}px`, flexWrap: "wrap" }}>
+            // Move players answers it too, so it is marked for the second half of a double tap on that.
+            <div role="alert" {...ASKS} style={{ display: "flex", alignItems: "center", gap: theme.space(2), padding: `0 ${theme.space(1)}px`, flexWrap: "wrap" }}>
               <span style={{ flex: "1 1 100%", minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.warning }}>{warningFor(props.moveTarget?.(scene) ?? scene)}</span>
               <Button size="sm" onClick={() => setConfirmMove(null)}>
                 Cancel
