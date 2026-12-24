@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { page, place, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
+import { page, place, pointer, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import type { LifeState } from "#shared/model.ts";
 import type { ClientOp, HpChange, Op } from "#shared/protocol.ts";
 import { DM, actor, room, token } from "#shared/testutil.ts";
@@ -185,4 +185,12 @@ export async function ask(m: Ogre, max: number, by: "Enter" | "Tab" = "Enter"): 
   await settled();
   for (const digit of String(max)) await press(digit);
   await press(by);
+}
+
+/** A press on `on`, and the task after its click, in which the question it leaves the field with is drawn. */
+export async function tap(on: PageElement, options?: Parameters<typeof pointer>[1]): Promise<void> {
+  await pointer(on, options);
+  // No longer than the page's own wait, which was set first, so the voice has not spoken yet (announce/service.ts TOGETHER_MS).
+  await new Promise((done) => setTimeout(done, 0));
+  await settled();
 }

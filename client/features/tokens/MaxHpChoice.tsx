@@ -4,6 +4,7 @@ import { Button } from "../../components/Button.tsx";
 import { escapeStepsSlot } from "../../lib/escape.ts";
 import { handFocusNow } from "../../lib/handFocus.ts";
 import { holdKey } from "../../lib/heldKey.ts";
+import { useAfterPress } from "../../lib/keyboardInset.ts";
 import { wentToMap } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import type { HpView } from "../../lib/tokenView.ts";
@@ -32,7 +33,7 @@ const idOf = (target: ActorTarget): string => ("tokenId" in target ? target.toke
 type MaxHpField = {
   field: Pick<ComponentProps<typeof NumberField>, "ref" | "onCommit" | "onPending" | "onTyping" | "onDiscard">;
   row: ReactNode;
-  /** Someone is typing in the field, so it must stay where it is. */
+  /** Someone is typing in the field, or the press that left it goes on with the row still to come, so it must stay where it is. */
   typing: boolean;
 };
 
@@ -63,6 +64,8 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
   const [pending, setPending] = useState<number | null | undefined>(undefined);
   const [typing, setTyping] = useState(false);
   const raise = asked && idOf(asked.target) === idOf(target) && pending === asked.to ? stillAsks(asked, actor) : null;
+  // A press that leaves the field may be on a button under it, which the row would move away before its click.
+  const drawn = useAfterPress(asked && raise ? asked.n : null) !== null;
   // The number is in the question alone until it is answered, wherever the focus is.
   useReloadHold(raise !== null, "typed", "answer the Max HP question");
   const shown = useRef<{ n: number; words: string } | null>(null);
@@ -138,8 +141,8 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
 
   return {
     field: { ref: field, onCommit, onPending: setPending, onTyping, onDiscard },
-    row: asked && raise ? <MaxHpChoice key={asked.n} raise={raise} focus={asked.by === "key"} onAnswer={answer} onCancel={close} /> : null,
-    typing,
+    row: asked && raise && drawn ? <MaxHpChoice key={asked.n} raise={raise} focus={asked.by === "key"} onAnswer={answer} onCancel={close} /> : null,
+    typing: typing || (raise !== null && !drawn),
   };
 }
 
@@ -187,11 +190,11 @@ function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fi
   }, []);
   const pressed = useRef(false);
   /**
-   * The press that left the field may end on a button the row has just drawn
-   * under it, by its own click or by the second of a double click, and
-   * answers nothing. A phone sends a tap's click to whatever is there by
-   * then. A key's click (no `detail`) and a screen reader's (no pointer
-   * named) come with no press, and count.
+   * The row is drawn once the press that left the field has clicked
+   * (useAfterPress), so the second click of a double click may land on it,
+   * and answers nothing. Nor does any other click whose press was not on
+   * the row, as where that wait ran out first. A key's click (no `detail`)
+   * and a screen reader's (no pointer named) come with no press, and count.
    */
   const press = (run: () => void) => (e: MouseEvent) => {
     const onRow = pressed.current || e.detail === 0 || (e.nativeEvent as PointerEvent).pointerType === "";

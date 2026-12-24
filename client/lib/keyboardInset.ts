@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { effectiveZoom, pageHeldShort } from "../features/device/layout.ts";
 import { isCoarsePointer } from "./device.ts";
 import { opensKeyboard, type FocusTarget } from "./keyboardField.ts";
@@ -309,26 +309,15 @@ export function followField(scroller: HTMLElement, margin: number): { keep(): vo
 /** How long after a press ends its click may still come. One that never comes, as after a long press, must not hold the typing for good. */
 const CLICK_WAIT_MS = 400;
 
-/**
- * Tells `changed` whether someone types in a surface, where `within` says
- * whether focus is in a field of it now. A tap on the surface's own Send
- * or Apply takes focus from the field between its press and its click. A
- * surface that folded or moved there would leave from under the finger,
- * and the click would miss. So typing that a press ends lasts until that
- * press's click has been handled.
- */
-export function followTyping(within: () => boolean, changed: (typing: boolean) => void): () => void {
+/** Follows the page's presses: `pressing` lasts from a press until its click has been handled, and `ended` is told then. */
+function followPress(ended: () => void): { pressing(): boolean; stop(): void } {
   let pressing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const read = () => {
-    if (within()) changed(true);
-    else if (!pressing) changed(false);
-  };
   const endIn = (ms: number) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       pressing = false;
-      read();
+      ended();
     }, ms);
   };
   const onDown = () => {
@@ -339,19 +328,70 @@ export function followTyping(within: () => boolean, changed: (typing: boolean) =
   // In a task of its own: a change told here would be drawn before the button's own click handler runs.
   const onPressed = () => endIn(0);
   const listeners: [string, () => void][] = [
-    ["focusin", read],
-    ["focusout", read],
     ["pointerdown", onDown],
     ["pointerup", onUp],
     ["click", onPressed],
     ["pointercancel", onPressed],
   ];
-  read();
   for (const [type, fn] of listeners) document.addEventListener(type, fn, true);
-  return () => {
-    clearTimeout(timer);
-    for (const [type, fn] of listeners) document.removeEventListener(type, fn, true);
+  return {
+    pressing: () => pressing,
+    stop: () => {
+      clearTimeout(timer);
+      for (const [type, fn] of listeners) document.removeEventListener(type, fn, true);
+    },
   };
+}
+
+/**
+ * Tells `changed` whether someone types in a surface, where `within` says
+ * whether focus is in a field of it now. A tap on the surface's own Send
+ * or Apply takes focus from the field between its press and its click. A
+ * surface that folded or moved there would leave from under the finger,
+ * and the click would miss. So typing that a press ends lasts until that
+ * press's click has been handled.
+ */
+export function followTyping(within: () => boolean, changed: (typing: boolean) => void): () => void {
+  const read = () => {
+    if (within()) changed(true);
+    else if (!press.pressing()) changed(false);
+  };
+  const press = followPress(read);
+  read();
+  document.addEventListener("focusin", read, true);
+  document.addEventListener("focusout", read, true);
+  return () => {
+    press.stop();
+    document.removeEventListener("focusin", read, true);
+    document.removeEventListener("focusout", read, true);
+  };
+}
+
+/**
+ * `key`, which names a row that leaving a field brings in, or null until
+ * the press that left the field has made its click: a row drawn between the
+ * two moves what is under the finger, and the click misses it. With no
+ * press under way, as after Enter or Tab, it is `key` at once. A row once
+ * let in stays through later presses.
+ */
+export function useAfterPress<K extends string | number>(key: K | null): K | null {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const press = useRef<ReturnType<typeof followPress> | null>(null);
+  const waits = useRef(false);
+  const shown = useRef<K | null>(null);
+  useEffect(() => {
+    const follow = followPress(() => {
+      if (waits.current) redraw();
+    });
+    press.current = follow;
+    return () => {
+      follow.stop();
+      press.current = null;
+    };
+  }, []);
+  if (shown.current !== key) shown.current = press.current?.pressing() ? null : key;
+  waits.current = shown.current !== key;
+  return shown.current;
 }
 
 /**

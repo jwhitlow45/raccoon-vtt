@@ -2,7 +2,7 @@ import { assertFocus, page, PageEvent, pointer, press, letGo, settled, type, typ
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { LifeState } from "#shared/model.ts";
-import { ask, ogre, type Ogre } from "./maxHpTestutil.ts";
+import { ask, ogre, tap, type Ogre } from "./maxHpTestutil.ts";
 
 let m: Ogre;
 const open = async (cur: number, max: number, life?: LifeState, where?: "panel" | "sheet") => (m = await ogre({ cur, max }, life, where));
@@ -257,7 +257,7 @@ describe("how the row is reached", () => {
     m.field().focus();
     await settled();
     await type("24");
-    await pointer(m.elsewhere);
+    await tap(m.elsewhere);
     assertFocus(m.elsewhere);
     assert.ok(m.row());
     await new Promise((done) => setTimeout(done, 80));
@@ -266,7 +266,7 @@ describe("how the row is reached", () => {
     m.field().focus();
     await settled();
     await type("24");
-    await pointer(m.elsewhere);
+    await tap(m.elsewhere);
     await new Promise((done) => setTimeout(done, 80));
     assert.equal(m.said.length, 2, "asked again, said again");
   });
@@ -283,7 +283,7 @@ describe("how the row is reached", () => {
     m.field().focus();
     await settled();
     await type("24");
-    await pointer(m.elsewhere);
+    await tap(m.elsewhere);
     await pointer(m.button("Cancel")!);
     await new Promise((done) => setTimeout(done, 80));
     assert.deepEqual(m.said, []);
@@ -317,19 +317,42 @@ describe("how the row is reached", () => {
     assert.equal(m.sent.length, 1);
   });
 
-  test("a press that opened the row and ends on it answers nothing, and the next one does", async () => {
-    for (const name of ["Fill", "Keep", "Cancel"] as const) {
-      await open(7, 10);
-      m.field().focus();
-      await settled();
-      await type("24");
-      await pointer(m.elsewhere, { lands: () => m.button(name) });
-      assert.deepEqual([m.sent, m.row() === null], [[], false], name);
-      await pointer(m.button(name)!);
-      assert.deepEqual([m.sent.length, m.row() === null], [name === "Cancel" ? 0 : 1, true], name);
-      await m.leave();
-    }
-    await open(1, 1);
+  for (const focuses of [true, false]) test(`a press on a button under the field that takes ${focuses ? "" : "no "}focus clicks before the row is drawn, which it never answers`, async () => {
+    await open(7, 10);
+    m.field().focus();
+    await settled();
+    await type("24");
+    const there: boolean[] = [];
+    m.elsewhere.addEventListener("click", () => there.push(m.row() !== null));
+    await tap(m.elsewhere, { focuses });
+    assert.deepEqual(there, [false], "the row would have moved the button from under the finger");
+    assert.deepEqual([m.sent, m.row() === null], [[], false]);
+    await tap(m.button("Fill")!, { detail: 2 });
+    assert.deepEqual([m.sent, m.row() === null], [[], false], "the second half of a double tap");
+    await pointer(m.elsewhere);
+    assert.ok(m.row(), "a press later on leaves it there");
+    await pointer(m.button("Keep")!);
+    assert.deepEqual([m.sent, m.row() === null], [[{ kind: "set", max: 24 }], true]);
+  });
+
+  test("a click whose press was not on the row answers nothing, and a whole press does", async () => {
+    await open(7, 10);
+    await ask(m, 24);
+    m.button("Fill")!.dispatchEvent(new PageEvent("click", { detail: 1, pointerType: "touch" }));
+    await settled();
+    assert.deepEqual([m.sent, m.row() === null], [[], false]);
+    await pointer(m.button("Fill")!);
+    assert.deepEqual([m.sent.length, m.row() === null], [1, true]);
+  });
+
+  test("with no press, as the phone keyboard's Done leaves it, the row is there at once", async () => {
+    await open(7, 10);
+    m.field().focus();
+    await settled();
+    await type("24");
+    m.field().blur();
+    await settled();
+    assert.ok(m.row());
   });
 
   test("a screen reader's click, which comes with no press, answers", async () => {
@@ -360,7 +383,7 @@ describe("a number typed is dropped by Cancel and Escape alone", () => {
         m.field().focus();
         await settled();
         await type("24");
-        await pointer(m.elsewhere);
+        await tap(m.elsewhere);
       } else await ask(m, 24, by);
       assert.deepEqual([m.sent, m.row() === null], [[], false], by);
       await m.takeAway();
@@ -456,7 +479,7 @@ describe("a creature with no HP given some while a maximum is typed for it", () 
     await m.remoteHp({ kind: "set", cur: 12, max: 12 });
     assert.ok(m.field() === typedIn, "the field stays under the typist");
     assert.deepEqual([m.field().value, m.note()], ["30", "HP is 12 of 12."], "and the line over it is true");
-    if (by === "tap") await pointer(m.elsewhere);
+    if (by === "tap") await tap(m.elsewhere);
     else await press(by);
     assert.equal(m.words()?.textContent, "Max HP goes from 12 to 30. HP was full.", by);
     assert.deepEqual([m.field().value, m.sent, m.note()], ["30", [], "HP is 12 of 12."], by);

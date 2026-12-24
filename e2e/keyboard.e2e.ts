@@ -1183,6 +1183,87 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     }
   });
 
+  for (const up of [false, true]) test(`kb-26. at 390 x 844${up ? " with the keyboard up" : ""}, a tap on a button under a higher Max HP just typed presses it, and the question comes after`, async () => {
+    const view = VIEWS[0]!;
+    const hpNow = () => {
+      const { cur, max } = dmSocket.state!.characters[run.thorn]!.actor.hp;
+      return `${cur} of ${max}`;
+    };
+    const before = hpNow();
+    for (const name of ["Add beside Conditions", "Add a class resource"] as const) {
+      await setUp(pat, view);
+      const sheet = await thornsSheet(pat);
+      const conditions = sheet.locator("section").filter({ has: pat.getByRole("heading", { name: "Conditions", exact: true }) }).last();
+      const [button, opened] =
+        name === "Add a class resource"
+          ? [sheet.getByRole("button", { name, exact: true }), pat.getByRole("dialog", { name, exact: true })]
+          : [conditions.getByRole("button", { name: "Add", exact: true }), conditions.getByRole("button", { name: "Close", exact: true })];
+      const max = sheet.getByRole("textbox", { name: "Max HP", exact: true });
+      const question = sheet.getByRole("group", { name: "Max HP 60", includeHidden: true });
+      await max.tap();
+      try {
+        if (up) await openKeys(pat, view);
+        await max.fill("60");
+        await max.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+        const at = await settledBox(button, `${name} while Max HP is typed`);
+        assert.equal(await shownWhole(button), null, `${name} shows under the field`);
+        // By its place, as a finger does: the tap of a locator would find the button again after it moved.
+        await pat.touchscreen.tap((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+        await question.waitFor({ state: "attached" });
+        await opened.waitFor({ timeout: 5_000 }).catch(() => assert.fail(`the tap missed ${name}, which stood at ${Math.round(at.top)}`));
+        assert.equal(hpNow(), before, "the tap that opened the question never answers it");
+        if (name === "Add a class resource") await opened.getByRole("button", { name: /^Close/ }).first().tap();
+      } finally {
+        await closeKeys(pat, view);
+      }
+      await question.getByRole("button", { name: "Cancel", exact: true }).tap();
+      await question.waitFor({ state: "detached" });
+      assert.equal(await max.inputValue(), before.split(" ").at(-1), "Cancel puts the number back");
+      assert.equal(hpNow(), before);
+    }
+  });
+
+  test("kb-27. at a desk, a mouse press on a button under a higher Max HP just typed, held a while, presses it, and the question comes after", async () => {
+    await dm.keyboard.press("Escape");
+    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
+    const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
+    const conditions = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "Conditions", exact: true }) }).last();
+    const thorn = () => dmSocket.state!.characters[run.thorn]!.actor;
+    const { cur, max: most } = thorn().hp;
+    const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
+    const question = panel.getByRole("group", { name: "Max HP 60" });
+    /** Types a higher Max HP, then holds the mouse down on `button` for a while. */
+    const pressUnder = async (button: Locator) => {
+      await max.click();
+      await max.fill("60");
+      await button.scrollIntoViewIfNeeded();
+      const at = await settledBox(button, "the button while Max HP is typed");
+      await dm.mouse.move((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+      await dm.mouse.down();
+      // Longer than a press of a finger waits for its click.
+      await dm.waitForTimeout(600);
+      assert.equal(await question.count(), 0, "nothing comes in while the button is held");
+      assert.ok(Math.abs((await box(button)).top - at.top) < 0.5, "the button stays under the mouse");
+      await dm.mouse.up();
+    };
+    try {
+      await pressUnder(conditions.getByRole("button", { name: "Add", exact: true }));
+      await conditions.getByRole("button", { name: "Close", exact: true }).waitFor({ timeout: 5_000 });
+      await question.waitFor();
+      assert.deepEqual([thorn().hp.cur, thorn().hp.max], [cur, most], "the press that opened the question never answers it");
+      await question.getByRole("button", { name: "Cancel", exact: true }).click();
+      await conditions.getByRole("button", { name: "Close", exact: true }).click();
+      await pressUnder(panel.getByRole("button", { name: "Mark dead", exact: true }));
+      await waitFor("Thorn dead", () => (thorn().life === "dead" ? true : null), 5_000);
+    } finally {
+      await dm.mouse.up();
+      await ops.send({ t: "actor.life", target: { characterId: run.thorn }, life: "alive" });
+      await ops.send({ t: "actor.hp", target: { characterId: run.thorn }, change: { kind: "set", cur, max: most } });
+      await dm.keyboard.press("Escape");
+    }
+  });
+
   /*
    * Sideways over the visual viewport, as iOS Safari's keyboard is, before any fight: the ask opens the alerts over the
    * whole screen, which must stop at the keyboard's top for Total to scroll into view (LP23-A-KBD-1). In the fight the

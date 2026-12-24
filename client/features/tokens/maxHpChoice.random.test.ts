@@ -4,7 +4,7 @@ import { test } from "node:test";
 import fc from "fast-check";
 import type { LifeState } from "#shared/model.ts";
 import { runSettings } from "#shared/propertyTestutil.ts";
-import { ogre } from "./maxHpTestutil.ts";
+import { ogre, tap } from "./maxHpTestutil.ts";
 
 /*
  * The Max HP field and its choice under any order of what a person and
@@ -83,7 +83,7 @@ test("no order of typing, answering, leaving and changes from elsewhere changes 
             // A number entered is sent, or asked about, and never both.
             may = typed === null ? 0 : 1;
             if (s.by === "Enter" || s.by === "Tab") await press(s.by);
-            else await pointer(m.elsewhere, { lands: () => (s.by === "tap" ? null : m.button("Fill")) });
+            else await tap(m.elsewhere, { lands: () => (s.by === "tap" ? null : m.button("Fill")) });
             if (typed !== null && m.row() !== null && m.sent.length > before.sent) assert.fail(`sent and asked: ${why()}`);
             if (typed !== null && m.row() === null && Number(typed) !== before.now.max) {
               assert.deepEqual(m.sent.at(-1), { kind: "set", max: Number(typed) }, `the number typed was lost: ${why()}`);
