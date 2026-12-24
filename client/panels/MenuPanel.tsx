@@ -9,7 +9,6 @@ import ThisDevice from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
-import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { ENCOUNTER_UNTIL, useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
 import { joinLinkToShare } from "../features/dm/shareLink.ts";
@@ -27,7 +26,6 @@ import { useShownFloor } from "../features/floors/useFloors.ts";
 import { FLOOR_ROW, floorKeys, floorRowDetail } from "../features/floors/words.ts";
 import { useRoomViewChoice, ViewName, ViewSheetDialog } from "../features/view/ViewMenu.tsx";
 import { api } from "../lib/api.ts";
-import { nearInScrollBox } from "../lib/reveal.ts";
 import { navigate } from "../lib/navigation.ts";
 import { nearInScrollBox } from "../lib/reveal.ts";
 import { formatRoomId } from "../lib/roomId.ts";
@@ -72,10 +70,15 @@ export default function MenuPanel(props: PanelProps) {
   const page = useMenuPageShown(pages);
   const setPage = pages.setPage;
   const [copied, setCopied] = useState(false);
-  const uploading = useJobActive();
+  const pdf = useJobActive();
   const unsavedEncounter = useUnsavedEncounter();
-  // Leave room asks once while a PDF upload is under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), or an encounter is left open with unsaved changes.
-  const wouldAsk = () => leaveQuestion({ uploading, unsavedEncounter });
+  const store = useRoomStore();
+  // Leave room asks once for what it would lose: a PDF upload under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), and whatever the page's own reload waits for. Read at the press, since a field pressed out of has just let go of its text.
+  const wouldAsk = () => {
+    // The encounter has words of its own above.
+    const holds = ui.reloadHolds().filter((h) => typeof h !== "object" || h.until !== ENCOUNTER_UNTIL);
+    return leaveQuestion({ pdf, unsavedEncounter, room: store.getState(), holds });
+  };
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
   const [asking, setAsking] = useState<string | null>(null);
   const nav = useRef<HTMLElement>(null);
