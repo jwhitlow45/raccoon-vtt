@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, expandBar, namedId, openPage, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
@@ -55,7 +55,7 @@ const SMALL_PHONE: View = { width: 320, height: 568, scale: 1 };
 const viewName = (v: View) => `${v.width}x${v.height}-${Math.round(v.scale * 100)}`;
 
 const BOUNDS = { w: 16, h: 10 };
-/** The band at rest: the HP line, the modes and the field, and the same with the slots button on a line of its own. */
+/** The band at rest: the HP line, the field and the verbs under it, and the same with the slots button on a line of its own. */
 const ONE_LINE_PX = 151;
 const WRAPPED_PX = 177;
 /** With the line of rolled amounts under the field. */
@@ -63,8 +63,6 @@ const FIGHT_PX = 199;
 const FIGHT_WRAPPED_PX = 227;
 /** After this long without a press or key in the band, a change of its height is someone else's again (QuickBand.tsx OWN_MS). */
 const OWN_PRESS_MS = 1_100;
-/** What the modes' second row adds, where they go two by two: a 44 px option and the 4 px gap. */
-const PAIRS_PX = 48;
 
 let server: Server;
 let browser: Browser;
@@ -124,7 +122,7 @@ const windowOf = (page: Page, name: string) => page.getByRole("dialog", { name: 
 const tokenPanel = (page: Page) => page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
 const hpField = (scope: Locator) => scope.getByRole("textbox", { name: "HP change", exact: true });
 
-type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; pairs: boolean; amounts: number; top: number; paneTop: number; scrolled: number };
+type Band = { sticks: boolean; height: number; room: number; wrapped: boolean; gap: number; amounts: number; top: number; paneTop: number; scrolled: number };
 
 /** The band as drawn: heights in layout px, places in the page's. `amounts` counts the lines its rolled amounts take. */
 function measured(panel: Locator): Promise<Band> {
@@ -134,14 +132,12 @@ function measured(panel: Locator): Promise<Band> {
     const vitals = el.querySelector("[data-hp-vitals]")!;
     const slots = vitals.closest("[data-quick-band]")!.querySelector('button[aria-haspopup="menu"]');
     const buttons = [...el.querySelectorAll("[data-hp-amounts] button")];
-    const modes = [...el.querySelectorAll('[aria-label="What the number does"] > .rvtt-choice')].map((mode) => Math.round(mode.getBoundingClientRect().top));
     return {
       sticks: el.getAttribute("data-quick-band") === "sticks",
       height: el.offsetHeight,
       room: pane.clientHeight,
       wrapped: slots !== null && slots.getBoundingClientRect().top >= vitals.getBoundingClientRect().bottom - 1,
       gap: slots === null ? 0 : ((slots.getBoundingClientRect().top - vitals.getBoundingClientRect().bottom) * el.offsetHeight) / el.getBoundingClientRect().height,
-      pairs: new Set(modes).size > 1,
       amounts: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size,
       top: el.getBoundingClientRect().top,
       paneTop: pane.getBoundingClientRect().top,
@@ -150,22 +146,21 @@ function measured(panel: Locator): Promise<Band> {
   });
 }
 
-/** The band's modes as drawn: each one's words, its place, and the layout px between its words and the nearer side border. */
-function modeWords(panel: Locator): Promise<{ words: string; top: number; side: number }[]> {
+/** The band's four verbs as drawn: each one's words, and the layout px between them and the nearer side border. */
+function verbWords(panel: Locator): Promise<{ words: string; side: number }[]> {
   return bandOf(panel).evaluate((node) => {
-    type Text = { nodeType: number; textContent: string };
-    type Doc = { createRange(): { selectNodeContents(n: Text): void; getBoundingClientRect(): Rect } };
+    type Doc = { createRange(): { selectNodeContents(n: El): void; getBoundingClientRect(): Rect } };
     const el = node as unknown as El & { offsetWidth: number };
     const zoom = el.getBoundingClientRect().width / el.offsetWidth;
-    return [...el.querySelectorAll('[aria-label="What the number does"] > .rvtt-choice')].map((mode) => {
-      const option = mode as unknown as El & { childNodes: Iterable<Text>; clientLeft: number };
-      const text = [...option.childNodes].find((n) => n.nodeType === 3)!;
-      const range = (option.ownerDocument as unknown as Doc).createRange();
-      range.selectNodeContents(text);
+    return [...el.querySelectorAll("[data-hp-rows] button")].flatMap((button) => {
+      const verb = button as unknown as El & { clientLeft: number; textContent: string };
+      if (!["Damage", "Heal", "Temp HP", "Set HP"].includes(verb.textContent)) return [];
+      const range = (verb.ownerDocument as unknown as Doc).createRange();
+      range.selectNodeContents(verb);
       const words = range.getBoundingClientRect();
-      const box = option.getBoundingClientRect();
-      const side = Math.min(words.left - box.left, box.right - words.right) / zoom - option.clientLeft;
-      return { words: text.textContent, top: Math.round(box.top), side: Math.round(side * 10) / 10 };
+      const box = verb.getBoundingClientRect();
+      const side = Math.min(words.left - box.left, box.right - words.right) / zoom - verb.clientLeft;
+      return [{ words: verb.textContent, side: Math.round(side * 10) / 10 }];
     });
   });
 }
@@ -457,7 +452,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     const bar = await openWindow(dm, run.lirael, "Lirael");
     assert.match((await bar.innerText()).replace(/\s+/g, " "), /21/, "the window's own HP");
     assert.equal(await hpField(bar).count(), 1, "the window's own entry");
-    await openGroup(panel, "Combat");
+    await openGroup(panel, "Uses and rest");
     assert.equal(await hpField(panel).count(), 1, "one entry in the panel");
     assert.equal(await panel.locator("[data-hp-vitals]").count(), 1, "one HP line in the panel");
     await shots.take(dm, "qb-1-token-panel");
@@ -477,7 +472,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
   test("qb-2. at 1180 x 820 the band keeps its box as the panel scrolls to Uses, with nothing of the sheet over it, and rests right under the roll header after a roll", async () => {
     await at(dm, TABLET);
     const panel = await panelOf(dm, run.lirael, "Lirael");
-    await openGroup(panel, "Combat");
+    await openGroup(panel, "Uses and rest");
     const start = await measured(panel);
     assert.equal(start.sticks, true, "the band does not stick at 1180 x 820");
     const uses = panel.getByRole("heading", { name: "Uses", exact: true }).first();
@@ -494,7 +489,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
 
     // The DM's roll for a character with a player asks the player, so the roll is the goblin's own.
     const goblin = await panelOf(dm, run.goblin, "Goblin");
-    await openGroup(goblin, "Combat");
+    await openGroup(goblin, "Uses and rest");
     const header = await rollStrength(goblin);
     await scrollTo(goblin, 400);
     const box = (await header.boundingBox())!;
@@ -529,8 +524,8 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
         const where = `${who.name} at ${viewName(view)}`;
         const panel = await panelOf(dm, who, who.name);
         const band = await measured(panel);
-        seen.push(`${where}: ${band.height} px of ${band.room}${band.wrapped ? ", slots wrapped" : ""}${band.pairs ? ", modes two by two" : ""}${band.sticks ? ", sticks" : ""}`);
-        if (band.height > (band.wrapped ? WRAPPED_PX : ONE_LINE_PX) + (band.pairs ? PAIRS_PX : 0)) off.push(`${where}: the band is ${band.height} px`);
+        seen.push(`${where}: ${band.height} px of ${band.room}${band.wrapped ? ", slots wrapped" : ""}${band.sticks ? ", sticks" : ""}`);
+        if (band.height > (band.wrapped ? WRAPPED_PX : ONE_LINE_PX)) off.push(`${where}: the band is ${band.height} px`);
         if (band.wrapped && band.gap < 3.5) off.push(`${where}: the slots button stands ${band.gap} px under the HP line`);
         if (band.sticks !== wants) off.push(`${where}: the band ${band.sticks ? "sticks" : "does not stick"} in ${band.room} px`);
         off.push(...alignmentLines(await measureAlignment(bandOf(panel)), where));
@@ -600,13 +595,13 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
 
     await at(dm, TABLET);
     const panel = await panelOf(dm, run.lirael, "Lirael");
-    await openGroup(panel, "Combat");
+    await openGroup(panel, "Uses and rest");
     /** Applies the amount from the token's window, so it goes from the band with no press in the panel. */
     const goes = async (still: Locator, total: number, where: string) => {
       const from = await place(still);
       const bar = windowOf(dm, "Lirael");
       await bar.getByRole("button", { name: new RegExp(`^Use ${total} `) }).click();
-      await bar.getByRole("button", { name: "Apply", exact: true }).click();
+      await bar.getByRole("button", { name: "Damage", exact: true }).click();
       await panel.locator("[data-hp-amounts]").waitFor({ state: "detached" });
       await dm.waitForTimeout(150);
       const to = await place(still);
@@ -619,23 +614,16 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     let rolled = await rolls(panel, dexterity, "at the top");
     stays(rolled, "at the top");
     await shots.take(dm, "qb-3b-top");
-    await presses(panel, [/^Heal$/, /^Damage$/], "at the top");
     await goes(dexterity, rolled.total, "at the top");
 
     const uses = panel.getByRole("heading", { name: "Uses", exact: true }).first();
     await scrollTo(panel, 300);
     rolled = await rolls(panel, uses, "scrolled");
     stays(rolled, "scrolled");
-    await presses(panel, [/^Heal$/, /^Damage$/], "scrolled");
-    // 10 px past where it starts to stick, closer than the line is tall.
-    await scrollTo(panel, 0);
-    const rest = await measured(panel);
-    await scrollTo(panel, rest.top - rest.paneTop + 10);
-    await presses(panel, [/^Heal$/, /^Damage$/], "just stuck");
-    await scrollTo(panel, 300);
     await goes(uses, rolled.total, "scrolled");
 
     // Where the search lands a field: 12 px under the band's foot.
+    await bandOf(panel).getByRole("button", { name: "Edit Max HP and Temp HP", exact: true }).click();
     const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
     await max.evaluate((node) => {
       const el = node as unknown as El & { focus(o: unknown): void };
@@ -657,22 +645,22 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await at(dm, PHONE);
     const sheet = await panelOf(dm, run.lirael, "Lirael");
     await bandOf(sheet).getByRole("button", { name: new RegExp(`^Use .*${rolled.total}`) }).click();
-    await bandOf(sheet).getByRole("button", { name: "Apply", exact: true }).click();
+    await bandOf(sheet).getByRole("button", { name: "Damage", exact: true }).click();
     await sheet.locator("[data-hp-amounts]").waitFor({ state: "detached" });
     // Whole again, so no roll brings Lirael to 0 HP and Crit onto the line.
     await healed();
     await scrollTo(sheet, 0);
     await dm.waitForTimeout(OWN_PRESS_MS);
-    rolled = await rolls(sheet, sheet.getByRole("button", { name: "Combat", exact: true }), "on a phone");
+    rolled = await rolls(sheet, foldLine(sheet, "Uses and rest"), "on a phone");
     stays(rolled, "on a phone");
     await shots.take(dm, "qb-3b-phone");
-    await presses(sheet, [/^Heal$/, /^Damage$/, new RegExp(`^Use .*${rolled.total}`), /^Apply$/], "on a phone");
+    await presses(sheet, [new RegExp(`^Use .*${rolled.total}`), /^Damage$/], "on a phone");
     assert.equal(await sheet.locator("[data-hp-amounts]").count(), 0, "the used amount stays in the band");
     await healed();
     t.diagnostic(`still: ${notes.join("; ")}`);
   });
 
-  test("qb-4. two rolled amounts and Crit stay on one line of the stuck band, and a mixed roll used from it keeps its types through Apply", async () => {
+  test("qb-4. two rolled amounts and Crit stay on one line of the stuck band, and a mixed roll used from it keeps its types through Damage", async () => {
     const rolled = await twoRolls();
     const off: string[] = [];
     for (const { view, who } of [
@@ -706,10 +694,10 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await shots.take(dm, "qb-4-preview");
     const from = dmSocket.sent.length;
     const before = hpOf(run.lirael).cur;
-    await bandOf(panel).getByRole("button", { name: "Apply", exact: true }).click();
+    await bandOf(panel).getByRole("button", { name: "Damage", exact: true }).click();
     await waitFor("Lirael hurt", () => (hpOf(run.lirael).cur === before - rolled.dana ? true : null));
     const sent = opsSent(dmSocket, from, "actor.hp");
-    assert.equal(sent.length, 1, "Apply sent other than once");
+    assert.equal(sent.length, 1, "Damage sent other than once");
     assert.match(sent[0]!, /"type":"fire".*"type":"cold"/, "the op lost the roll's types");
     await ops.send({ t: "actor.hp", target: { characterId: run.lirael.character }, change: { kind: "set", cur: 21 } });
     await waitFor("Lirael back at 21", () => (hpOf(run.lirael).cur === 21 ? true : null));
@@ -757,7 +745,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
   test("qb-6. what the search, Tab and Stat block bring into view stands clear of the stuck band, and Tab back into the band scrolls nothing", async () => {
     await at(dm, TABLET);
     let panel = await panelOf(dm, run.lirael, "Lirael");
-    await openGroup(panel, "Combat");
+    await openGroup(panel, "Uses and rest");
     const id = (key: string) => `field:token:${run.lirael.token}:${key}`;
     await search(dm, "conditions lirael", id("conditions"));
     await clearOfBand(panel, panel.locator('[data-search="token.conditions"]').first(), "Conditions");
@@ -771,16 +759,17 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     // Hit Points itself lands in the band, and opens nothing.
     await openSideTab(dm, "Token");
     panel = tokenPanel(dm);
-    const combat = panel.getByRole("button", { name: "Combat", exact: true });
-    if ((await combat.getAttribute("aria-expanded")) === "true") await combat.click();
+    const uses = foldLine(panel, "Uses and rest");
+    if ((await uses.getAttribute("aria-expanded")) === "true") await uses.click();
     await search(dm, "hit points lirael", id("hp"));
     await waitFor("focus on the band's modes", async () => ((await dm.locator('[data-quick-band] [role="radio"]:focus, [data-quick-band] input[type="radio"]:focus').count()) === 1 ? true : null), 4_000).catch(async (err: unknown) => {
       throw new Error(`${String(err)}: focus is on ${await focusWords(dm)}`);
     });
-    assert.equal(await combat.getAttribute("aria-expanded"), "false", "the search opened Combat");
+    assert.equal(await uses.getAttribute("aria-expanded"), "false", "the search opened Uses and rest");
 
-    await openGroup(panel, "Combat");
+    await openGroup(panel, "Uses and rest");
     const tabs = async (panel: Locator, when: string) => {
+      await bandOf(panel).getByRole("button", { name: "Edit Max HP and Temp HP", exact: true }).click();
       const max = panel.getByRole("textbox", { name: "Max HP", exact: true });
       // Under the band to begin with, so the browser has to bring it out.
       await max.evaluate((node) => {
@@ -800,14 +789,14 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     };
     await tabs(panel, "before a roll");
     const goblin = await panelOf(dm, run.goblin, "Goblin");
-    await openGroup(goblin, "Combat");
+    await openGroup(goblin, "Uses and rest");
     await rollStrength(goblin);
     await tabs(goblin, "after a roll");
 
     // Stat block, from the window and from the goblin's row in Initiative.
     const bar = await openWindow(dm, run.goblin, "Goblin");
     await (await barControl(bar, "Stat block")).click();
-    const heading = goblin.getByRole("button", { name: "Stat block", exact: true });
+    const heading = foldLine(goblin, "Stat block");
     await focusOn(heading, "focus on the goblin's Stat block");
     await clearOfBand(goblin, heading, "Stat block from the window");
     await ops.send({ t: "encounter.start", entries: [{ id: namedId("e-goblin"), tokenId: run.goblin.id, value: 12 }, { id: namedId("e-lirael"), tokenId: run.lirael.token, value: 9 }] } as never);
@@ -831,7 +820,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       await waitFor("Kess dead", () => (dmSocket.state!.characters[run.kess.character]!.actor.life === "dead" ? true : null));
       await at(dm, view);
       const panel = await panelOf(dm, run.kess, "Kess");
-      await openGroup(panel, "Combat");
+      await openGroup(panel, "Uses and rest");
       const { sticks } = await measured(panel);
       assert.equal(sticks, view === TABLET, `the band at ${where}`);
       const spot = sticks ? bandOf(panel).locator("[data-hp-vitals]") : panel.getByRole("heading", { name: "Hit Points", exact: true });
@@ -932,7 +921,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await pat.keyboard.press("Enter");
     await waitFor("the sheet full", async () => ((await dialog.getAttribute("aria-modal")) === "true" ? true : null), 4_000);
     await waitFor("the band stuck in the full sheet", async () => ((await measured(panel)).sticks ? true : null), 4_000);
-    await openGroup(panel, "Combat");
+    await openGroup(panel, "Uses and rest");
     await scrollTo(panel, 200);
     const before = await measured(panel);
     await hpField(bandOf(panel)).tap();
@@ -946,7 +935,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await hpField(bandOf(panel)).pressSequentially("1");
     await shots.take(pat, "qb-10-keyboard");
     const hp = hpOf(run.lirael).cur;
-    await bandOf(panel).getByRole("button", { name: "Apply", exact: true }).tap();
+    await bandOf(panel).getByRole("button", { name: "Damage", exact: true }).tap();
     await waitFor("Lirael at one HP fewer", () => (hpOf(run.lirael).cur === hp - 1 ? true : null));
     assert.equal((await measured(panel)).sticks, true, "Apply let the band go");
     await pat.setViewportSize({ width: PHONE.width, height: PHONE.height });
@@ -963,7 +952,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       const spare = (await measured(panel)).room - 555;
       await at(pat, { width: TABLET.width, height: 720 - spare, scale: 1 });
       panel = await panelOf(pat, run.lirael, "Lirael");
-      await openGroup(panel, "Combat");
+      await openGroup(panel, "Uses and rest");
       const start = await measured(panel);
       assert.equal(start.sticks, true, `the band does not stick in ${start.room} px`);
       assert.equal(start.wrapped, false, "the slots are on a second line already");
@@ -974,7 +963,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
       await waitFor("the slots on a second line", async () => ((await measured(panel)).wrapped ? true : null), 4_000);
       assert.equal((await measured(panel)).sticks, true, "Temporary HP let the band go under the field");
       const from = patSocket.sent.length;
-      await bandOf(panel).getByRole("button", { name: "Apply", exact: true }).tap();
+      await bandOf(panel).getByRole("button", { name: "Damage", exact: true }).tap();
       await waitFor("the damage applied", () => (hpOf(run.lirael).temp === 143 ? true : null), 4_000);
       assert.equal(opsSent(patSocket, from, "actor.hp").length, 1);
       await waitFor("the band let go after the tap", async () => ((await measured(panel)).sticks ? null : true), 4_000);
@@ -984,38 +973,18 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     }
   });
 
-  test("qb-10c. on Pat's phone the token bar's field asks for New HP in whole words once its strip expands", async (t) => {
-    await at(pat, PHONE);
-    const bar = await openWindow(pat, run.lirael, "Lirael");
-    assert.equal(await bar.getAttribute("data-bar-state"), "rest", "the bar does not open as a strip");
-    const widths = () => hpField(bar).evaluate((node) => {
-      const field = node as unknown as El & { clientWidth: number };
-      return { field: field.clientWidth, entry: (field.closest("form") as unknown as { clientWidth: number }).clientWidth };
-    });
-    const strip = await widths();
-    await expandBar(bar);
-    await bar.getByRole("radio", { name: "Set HP", exact: true }).check({ force: true });
-    const open = await widths();
-    t.diagnostic(`the strip: ${JSON.stringify(strip)}, expanded: ${JSON.stringify(open)}`);
-    assert.equal(await hpField(bar).getAttribute("placeholder"), "New HP, such as 20");
-  });
-
-  test("qb-11. every mode's word stays inside its option, whole with its padding or short, on the Token panel and the character page at every width and interface size", async (t) => {
+  test("qb-11. every verb's words stay inside its button, with its padding, on the Token panel and the character page at every width and interface size", async (t) => {
     const seen: string[] = [];
     const off: string[] = [];
     const measure = async (panel: Locator, where: string) => {
-      // Two frames: the entry measures its new width in the first and draws its words in the second.
+      // Two frames: the entry measures its new width in the first and draws its hint in the second.
       await dm.evaluate(() => new Promise((done) => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => done(null)))));
       const { scrolled } = await measured(panel);
       if (scrolled !== 0) off.push(`${where}: the panel opened ${scrolled} px down`);
-      const modes = await modeWords(panel);
-      assert.equal(modes.length, 4, `${where}: four modes`);
-      const whole = modes.some((mode) => mode.words === "Temp HP");
-      const rows = new Set(modes.map((mode) => mode.top)).size;
-      const least = Math.min(...modes.map((mode) => mode.side));
-      seen.push(`${where}: ${whole ? "whole" : "short"} in ${rows === 1 ? "one row" : "two"}, ${least} px at the closest side`);
-      // Whole words keep the 4 px padding. Short ones may take half of it.
-      for (const mode of modes) if (mode.side < (whole ? 4 : 2) - 0.5) off.push(`${where}: "${mode.words}" is ${mode.side} px from its option's border`);
+      const verbs = await verbWords(panel);
+      assert.deepEqual(verbs.map((verb) => verb.words), ["Damage", "Heal", "Temp HP", "Set HP"], where);
+      seen.push(`${where}: ${Math.min(...verbs.map((verb) => verb.side))} px at the closest side`);
+      for (const verb of verbs) if (verb.side < 4 - 0.5) off.push(`${where}: "${verb.words}" is ${verb.side} px from its button's border`);
     };
     for (const scale of [1, 1.15, 1.3, 1.5, 2]) {
       const size = `${Math.round(scale * 100)}%`;
@@ -1032,14 +1001,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
         }
       }
     }
-    // One token after another in the open panel, with the modes two by two.
-    await at(dm, { ...PHONE, scale: 1.5 });
-    for (const who of [run.lirael, run.sage, run.lirael]) {
-      const { pairs, scrolled } = await measured(await panelOf(dm, who, who.name));
-      assert.ok(pairs, "the modes are in one row");
-      if (scrolled !== 0) off.push(`${who.name} picked at 390 px, 150%: the panel opened ${scrolled} px down`);
-    }
-    t.diagnostic(`modes: ${seen.join("; ")}`);
+    t.diagnostic(`verbs: ${seen.join("; ")}`);
     assert.deepEqual(off, [], `${off.join("\n")}\nMeasured:\n${seen.join("\n")}`);
   });
 

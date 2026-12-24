@@ -1,3 +1,4 @@
+import { foldLine, foldPart, openGroup } from "./helpers/groups.ts";
 import { APART_MS } from "./helpers/pace.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
@@ -535,7 +536,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await focusStartsWith(dm, "h2 [] Cyra", "focus on the page's title");
     // The page names what it is, and holds nothing of a token on a map.
     await panel.getByText("Character · Medium (5 ft)", { exact: true }).waitFor();
-    for (const name of ["Stat block", "Combat", "Companions", "Notes", "Image", "Stats", "Players"]) await panel.getByRole("button", { name, exact: true }).waitFor();
+    for (const name of ["Stat block", "Uses and rest", "Companions", "Notes", "Image", "Stats", "Players"]) await foldLine(panel, name).waitFor();
     for (const name of ["Position", "Token settings"]) assert.equal(await panel.getByRole("button", { name, exact: true }).count(), 0, `${name} is a token's`);
     await shots.take(dm, "characters-lp1-dm-page");
     await dm.getByRole("button", { name: "Back to Characters" }).click();
@@ -654,18 +655,14 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await blocks.waitFor({ state: "detached" });
   });
 
-  test("s2-ch-a. Cyra's page in the fight: Combat runs Hit Points, Conditions, Uses with what it is for and Add, Reaction and Rest, for the DM and for Pat, whose Reaction used reaches the row and the folded summary; it lines up at 320 x 568 and 390 x 844 at 130% and 1280 x 800 (docs/design/design-v1-token-sections.md 3)", async () => {
+  test("s2-ch-a. Cyra's page in the fight: Hit Points, the stat block, Conditions and Reaction, then Uses and rest with what Uses is for and Add, for the DM and for Pat, whose Reaction used reaches the row; it lines up at 320 x 568 and 390 x 844 at 130% and 1280 x 800 (docs/design/design-v1-token-sections.md 3)", async () => {
     if (!dmSocket.state?.encounter?.entries.some((e) => e.tokenId === run.cyraToken)) {
       await ops.send({ t: "encounter.start", entries: [{ id: namedId("e-cyra-s2"), tokenId: run.cyraToken, value: 12 }] });
     }
     const entry = await waitFor("Cyra's row", () => dmSocket.state?.encounter?.entries.find((e) => e.tokenId === run.cyraToken));
     const sectionIn = (scope: Locator, heading: string) => scope.locator(`xpath=.//section[*[self::h3 or self::h4][normalize-space()="${heading}"] or *[not(self::section)]/*[self::h3 or self::h4][normalize-space()="${heading}"]]`);
-    const combat = (scope: Locator) => scope.locator("[data-panel-group]").filter({ has: scope.page().getByRole("button", { name: "Combat", exact: true }) });
-    const sections = (scope: Locator) => combat(scope).evaluate((el) => Array.from((el as unknown as { querySelectorAll(s: string): ArrayLike<{ textContent: string | null }> }).querySelectorAll("h4")).map((h) => (h.textContent ?? "").trim()));
-    const open = async (scope: Locator) => {
-      const fold = scope.getByRole("button", { name: "Combat", exact: true });
-      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-    };
+    const sections = async (scope: Locator) => (await scope.locator("h3, h4").allInnerTexts()).map((words) => words.trim().split("\n")[0]!.trim().toLowerCase()).filter((name) => ["hit points", "stat block", "conditions", "uses and rest", "uses", "rest"].includes(name));
+    const reaction = (scope: Locator) => scope.getByRole("switch", { name: "Reaction used", exact: true });
     const { alignmentLines, measureAlignment } = await import("./helpers/alignment.ts");
     const off: string[] = [];
     const heights: string[] = [];
@@ -673,8 +670,9 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
       for (const page of [dm, pat]) {
         const panel = await openCharacters(page);
         await openCard(panel, run.cyra);
-        await open(panel);
-        assert.deepEqual(await sections(panel), ["Hit Points", "Conditions", "Uses", "Reaction", "Rest"], page === dm ? "the DM" : "Pat");
+        await openGroup(panel, "Uses and rest");
+        assert.deepEqual(await sections(panel), ["hit points", "stat block", "conditions", "uses and rest", "uses", "rest"], page === dm ? "the DM" : "Pat");
+        assert.equal(await reaction(panel).count(), 1);
         const uses = sectionIn(panel, "Uses");
         await uses.getByText("Count Rage, Channel Divinity, Lay on Hands and the like here, picked by class and level, typed, or brought in with Re-sync from D&D Beyond.", { exact: true }).waitFor();
         await uses.getByRole("button", { name: "Add a class resource" }).waitFor();
@@ -682,25 +680,21 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
         await shots.take(page, `s2-ch-cyra-combat-${page === dm ? "dm" : "pat"}`);
       }
       const panel = await openCharacters(pat);
-      const reaction = sectionIn(panel, "Reaction");
-      await reaction.getByText("Clears at the start of your turn", { exact: true }).waitFor();
-      await reaction.getByRole("switch", { name: /^Reaction used/ }).click();
+      await reaction(panel).click();
       await waitFor("Cyra's row's Reaction used", () => (dmSocket.state?.encounter?.entries.find((e) => e.id === entry.id)?.reactionUsed ? true : null));
-      await panel.getByRole("button", { name: "Combat", exact: true }).click();
-      const summary = await panel.getByRole("button", { name: "Combat", exact: true }).innerText();
-      assert.match(summary.replace(/\s+/g, " "), /^Combat HP \d+\/\d+ · Reaction used$/);
-      await panel.getByRole("button", { name: "Combat", exact: true }).click();
+      assert.equal(await reaction(panel).getAttribute("aria-checked"), "true");
       for (const view of [{ width: 320, height: 568, scale: 1.3 }, { width: 390, height: 844, scale: 1.3 }, DESK]) {
         const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
         await setUp(pat, patCdp, view);
         const page = await openCharacters(pat);
         await openCard(page, run.cyra);
-        await open(page);
-        await sectionIn(page, "Reaction").waitFor();
-        const box = combat(page);
-        await box.scrollIntoViewIfNeeded();
-        heights.push(`${at}: Cyra's Combat ${Math.round((await box.boundingBox())!.height)} px`);
-        off.push(...alignmentLines(await measureAlignment(box), `Cyra's page Combat at ${at}`));
+        await openGroup(page, "Uses and rest");
+        await reaction(page).waitFor();
+        for (const [name, box] of [["Conditions and Reaction", page.locator("[data-fight-parts]")], ["Uses and rest", foldPart(page, "Uses and rest")]] as const) {
+          await box.scrollIntoViewIfNeeded();
+          heights.push(`${at}: Cyra's ${name} ${Math.round((await box.boundingBox())!.height)} px`);
+          off.push(...alignmentLines(await measureAlignment(box), `Cyra's page ${name} at ${at}`));
+        }
         await shots.take(pat, `s2-ch-cyra-page-${view.width}-${Math.round(view.scale * 100)}`);
       }
     } finally {
