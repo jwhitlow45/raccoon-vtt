@@ -46,8 +46,8 @@ export class PressGuard<Key = string> {
   }
 }
 
-/** Keys that press, or that only go with another key. Any other may move the focus. */
-const STAYING_KEYS: ReadonlySet<string> = new Set(["Enter", " ", "Shift", "Control", "Alt", "Meta"]);
+/** Keys that press, or that only go with another key. Any other may move the focus, and ends a double tap. */
+export const STAYING_KEYS: ReadonlySet<string> = new Set(["Enter", " ", "Shift", "Control", "Alt", "Meta"]);
 
 /**
  * Which presses by keys were steered. A finger or a mouse presses a place,

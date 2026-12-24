@@ -9,8 +9,8 @@ import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * its Enter or Space soon after another, waits out the rest of the half
  * second. So do `page.keyboard.press` and the first `page.keyboard.down`
  * of a key that is held. Any other key between counts as it does on the
- * page: the Enter after a digit or Tab is meant, and goes at once. A field
- * that a script fills had no key.
+ * page: the press after a digit, Tab or Escape is meant, and goes at once.
+ * A field that a script fills had no key.
  *
  * That would hide a quick press the page should have taken, so a step on
  * what people press quickly, a stepper or a die, uses `pressFast` or
@@ -52,8 +52,8 @@ export async function pressKeyFast(page: Page, key: string): Promise<void> {
 }
 
 type Spot = { x: number; y: number };
-/** `steered` once a key that neither presses nor only goes with another came after it. */
-type LastPress = (Spot & { ago: number; byKey: boolean; steered: boolean }) | null;
+/** None once a key came after it that neither presses nor only goes with another. */
+type LastPress = (Spot & { ago: number; byKey: boolean }) | null;
 type Pressed = Locator | ElementHandle;
 
 const paced = new WeakSet<object>();
@@ -90,11 +90,11 @@ function paceLocators(page: Page): void {
 
 /** Has a page note its presses. In words, since the page has none of this file's names. */
 const NOTES_PRESSES = `(() => {
-  const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown", steered: false }; };
+  const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown" }; };
   window.addEventListener("pointerdown", note, true);
   window.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") note(e);
-    else if (window.e2eLastPress && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) window.e2eLastPress.steered = true;
+    else if (!e.repeat && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) window.e2eLastPress = null;
   }, true);
 })()`;
 
@@ -159,7 +159,7 @@ async function pressJustNow(page: Page): Promise<LastPress> {
 async function keyWaitsItsTurn(page: Page, key: string): Promise<void> {
   if (!/(^|\+)(Enter|Space| )$/.test(key)) return;
   const last = await pressJustNow(page);
-  if (last !== null && !last.steered) await page.waitForTimeout(APART_MS - last.ago);
+  if (last !== null) await page.waitForTimeout(APART_MS - last.ago);
 }
 
 /** Waits before a press by a finger or mouse at `position` in the control, else at its middle. */

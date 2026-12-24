@@ -1,4 +1,4 @@
-import { PRESS_AGAIN_MS, SteeredPresses } from "./pressAgain.ts";
+import { PRESS_AGAIN_MS, STAYING_KEYS } from "./pressAgain.ts";
 
 /**
  * The second half of a double tap, all over the page. The first tap opens a
@@ -160,7 +160,6 @@ type KeyLike = Event & { key: string; repeat: boolean; isComposing: boolean };
 
 /** Starts the guard for the page. `elementAt` is what stands at a spot now. */
 export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: number, y: number) => PressEl | null = (x, y) => document.elementFromPoint(x, y) as PressEl | null): void {
-  const presses = new SteeredPresses();
   let last: Press | null = null;
   /** Set while a refused finger's or mouse's press is still sending its events. */
   let refusing = false;
@@ -188,7 +187,6 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     if (!e.isPrimary || e.button !== 0) return;
     const target = e.target as PressEl | null;
     const { clientX: x, clientY: y } = e;
-    presses.press(1);
     const control = controlOf(target);
     const near = e.pointerType === "mouse" ? NEAR_MOUSE_PX : NEAR_PX;
     const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && Math.hypot(x - last!.spot.x, y - last!.spot.y) <= near && !meant(last!, elementAt(last!.spot.x, last!.spot.y), target, { x, y });
@@ -240,17 +238,17 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
 
   on("keydown", (event) => {
     const e = event as KeyLike;
-    presses.key(e.key);
+    // Nobody reaches for another key in a double tap, so what comes after Tab, a digit or Escape is meant. One held since before, as an arrow that pans the map, was not reached for.
+    if (!STAYING_KEYS.has(e.key) && !e.repeat) last = null;
     // A held Enter's repeats are kept from pressing in lib/heldKey.ts.
     if ((e.key !== "Enter" && e.key !== " ") || e.repeat || e.isComposing) return;
     const target = e.target as PressEl | null;
     // The page itself as the target, or a field a word is typed in.
     if (typeof target?.closest !== "function" || (e.key === " " && target.matches(TEXT)) || target.matches("textarea")) return;
     const here = underKeys(under(target));
-    const steered = presses.press(0);
     const control = controlOf(target);
     const stays = (was: Press) => (control === was.control ? placeStays : samePlace)(underKeys(was), here);
-    if (!steered && control !== null && !isAlwaysPressed(target) && soon(e.timeStamp) && !stays(last!)) {
+    if (control !== null && !isAlwaysPressed(target) && soon(e.timeStamp) && !stays(last!)) {
       refusedKey = e.key;
       return refuse(e);
     }

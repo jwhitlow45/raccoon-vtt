@@ -527,6 +527,19 @@ describe("a second press by keys", () => {
     }
   });
 
+  test("a tap where a menu closed counts at once after Escape, and with nothing, only Shift or a held arrow between it does not", () => {
+    for (const [between, counts] of [["Escape", true], ["Shift", false], ["ArrowLeft", false], [null, false]] as const) {
+      const p = page();
+      const item = new Box(new Box(p.body, "[popover]"), "button");
+      p.now.under = item;
+      assert.equal(p.tap(1000), true);
+      if (between !== null) p.key(1100, between, { repeat: between === "ArrowLeft" });
+      item.gone = true;
+      p.now.under = new Box(p.body, "button");
+      assert.equal(p.tap(1200), counts, `with ${between ?? "nothing"} between`);
+    }
+  });
+
   test("counts half a second later, and in the same place at once", () => {
     const p = page();
     p.now.focus = new Box(p.body, "button");
