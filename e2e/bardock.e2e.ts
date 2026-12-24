@@ -217,6 +217,15 @@ async function probeWidth(page: Page, scale: number): Promise<number> {
   return Math.max(304, Math.ceil(26 + widths.reduce((sum, w) => sum + w / scale, 0) + 2 * 4) + 1);
 }
 
+/** The spot at the bottom right, for a step whose window is to stand there. */
+const BR = '{"corner":"br","x":0,"y":0}';
+
+/** Where a window at home has its top: 8 layout px under the free area's, and one row lower where that area is tall enough to leave a row of tokens free over it. */
+function homeTop(c: { top: number; toolbar: number }, scale: number): number {
+  const row = (c.toolbar - c.top) / scale >= 616 ? 52 : 0;
+  return c.top + (8 + row) * scale;
+}
+
 /** The tops of a window's buttons, by their words, so a test can tell which share a line. */
 async function buttonTops(bar: Locator, names: readonly (string | RegExp)[]): Promise<number[]> {
   const tops: number[] = [];
@@ -254,18 +263,18 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       assert.ok(one.bottom <= c.toolbar + 0.5, `${label}: the bar (bottom ${one.bottom}) runs under the toolbar (${c.toolbar})`);
       assert.ok(one.right <= (c.panel ?? c.width) + 0.5, `${label}: the bar (right ${one.right}) runs under the side panel or off the window`);
       assert.ok(one.left >= -0.5, `${label}: the bar leaves the window`);
-      // Its default spot is the free area's bottom right, 8 layout px from the bars and the side panel.
+      // Its default spot is the free area's top right, 8 layout px from the side panel.
       assert.ok(Math.abs((c.panel ?? c.width) - one.right - 8 * view.scale) <= 1.5, `${label}: the bar is not at the right: ${JSON.stringify({ one, c })}`);
-      assert.ok(c.toolbar - one.bottom <= 8 * view.scale + 1.5, `${label}: the bar is not at the bottom: ${JSON.stringify({ one, c })}`);
+      assert.ok(Math.abs(one.top - homeTop(c, view.scale)) <= 1.5, `${label}: the bar is not at the top, at ${homeTop(c, view.scale)}: ${JSON.stringify({ one, c })}`);
 
       await clickCell(dm, run.goblins[0]!);
       await dm.getByRole("dialog", { name: "Goblin 1 actions" }).waitFor();
       const other = await barRect(dm);
-      assert.ok(Math.abs(other.right - one.right) <= 1 && Math.abs(other.bottom - one.bottom) <= 1, `${label}: another token's bar moved: ${JSON.stringify({ one, other })}`);
+      assert.ok(Math.abs(other.right - one.right) <= 1 && Math.abs(other.top - one.top) <= 1, `${label}: another token's bar moved: ${JSON.stringify({ one, other })}`);
       await clickCell(dm, run.thorn, ["Shift"]);
       await dm.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
       const group = await barRect(dm);
-      assert.ok(Math.abs(group.right - one.right) <= 1 && Math.abs(group.bottom - one.bottom) <= 1, `${label}: the group's bar sits elsewhere: ${JSON.stringify({ one, group })}`);
+      assert.ok(Math.abs(group.right - one.right) <= 1 && Math.abs(group.top - one.top) <= 1, `${label}: the group's bar sits elsewhere: ${JSON.stringify({ one, group })}`);
       if (view.width === DESK.width && view.scale === 1) await shots.take(dm, "bardock-docked-group-1280");
       if (view.width === 820 && view.scale === 1) await shots.take(dm, "bardock-docked-group-820");
       await clickCell(dm, EMPTY);
@@ -300,13 +309,13 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dm.mouse.move(grip.left + 22, grip.top + 22);
     await dm.mouse.down();
     await dm.mouse.move(grip.left + 34, grip.top + 26, { steps: 2 });
-    await dm.mouse.move(grip.left - 300, grip.top - 200, { steps: 10 });
+    await dm.mouse.move(grip.left - 300, grip.top + 200, { steps: 10 });
     await dm.mouse.up();
     const byGrip = await barRect(dm);
-    assert.ok(byGrip.left < start.left - 200 && byGrip.top < start.top - 100, `a drag by the grip did not move the window: ${JSON.stringify({ start, byGrip })}`);
+    assert.ok(byGrip.left < start.left - 200 && byGrip.top > start.top + 100, `a drag by the grip did not move the window: ${JSON.stringify({ start, byGrip })}`);
     assert.match((await storedSpot(dm)) ?? "", /^\{"corner":"[tb][lr]","x":\d+,"y":\d+\}$/);
-    await dragHeader(dm, { x: 2000, y: 2000 });
-    assert.equal(await storedSpot(dm), null, "a drop near the bottom right is the default spot");
+    await dragHeader(dm, { x: 2000, y: start.top + 26 + 10 });
+    assert.equal(await storedSpot(dm), null, "a drop near its home at the top right is the default spot");
 
     await dragHeader(dm, { x: 300, y: 300 });
     const moved = await barRect(dm);
@@ -323,7 +332,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dragHeader(dm, { x: c.width - 2, y: c.height - 2 });
     const bottomRight = await barRect(dm);
     assert.ok(bottomRight.right <= (c.panel ?? c.width) - 7.5 && bottomRight.bottom <= c.toolbar - 7.5, `dragged past the bottom right: ${JSON.stringify({ bottomRight, c })}`);
-    assert.equal(await storedSpot(dm), null, "a drop near the bottom right is the default spot, stored as no key");
+    assert.equal(await storedSpot(dm), BR);
 
     // A touch drag, on Pat's tablet.
     await setUp(player, { width: 820, height: 1180, scale: 1 });
@@ -331,7 +340,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     const touchStart = await barRect(player);
     await touchDrag(playerCdp, { x: touchStart.left + 40, y: touchStart.top + 26 }, { x: 200, y: 300 });
     const touched = await barRect(player);
-    assert.ok(touched.left < touchStart.left - 100 && touched.top < touchStart.top, `the touch drag did not move the bar: ${JSON.stringify({ touchStart, touched })}`);
+    assert.ok(touched.left < touchStart.left - 100 && touched.top > touchStart.top + 100, `the touch drag did not move the bar: ${JSON.stringify({ touchStart, touched })}`);
     assert.ok(await player.getByRole("dialog", { name: "Thorn actions" }).isVisible(), "the touch drag closed the bar");
     await shots.take(player, "bardock-dragged-touch");
     await player.evaluate((key) => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem(key), SPOT_KEY);
@@ -353,7 +362,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
   });
 
   test("4. the grip's arrow keys move the window and no token, the status says where once the keys rest, Reset in the header brings it home with focus on Close, this device remembers the spot through a reload, a resize and a new interface size, and Escape puts a dragged bar back", async () => {
-    // Tall enough that 64 px up still leaves the window nearer the bottom, whose gap is the one stored.
+    // Tall enough that 64 px down still leaves the window nearer the top, whose gap is the one stored.
     await setUp(dm, { ...DESK, height: 900, scale: 1 });
     await selectThorn();
     const home = await barRect(dm);
@@ -387,21 +396,21 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     const thornAt = () => ({ x: dmSocket.state?.tokens[run.thorn.id]?.x, y: dmSocket.state?.tokens[run.thorn.id]?.y });
     const thornBefore = thornAt();
 
-    // Three steps left: 24 px, stored as a gap from the bottom right, and said once the keys rest.
+    // Three steps left: 24 px, stored as a gap from the top right, and said once the keys rest.
     for (let i = 0; i < 3; i++) await dm.keyboard.press("ArrowLeft");
     await dm.waitForTimeout(900);
     const left = await barRect(dm);
     assert.ok(Math.abs(home.left - left.left - 24) < 1 && Math.abs(home.top - left.top) < 1, `three steps left: ${JSON.stringify({ home, left })}`);
-    assert.equal(await storedSpot(dm), '{"corner":"br","x":24,"y":0}');
-    assert.deepEqual(await said(), ["Window at the bottom edge, 24 pixels from the right"]);
+    assert.equal(await storedSpot(dm), '{"corner":"tr","x":24,"y":52}');
+    assert.deepEqual(await said(), ["Window 24 pixels from the right and 52 pixels from the top"]);
     assert.deepEqual(thornAt(), thornBefore, "the arrow keys moved the selected token");
     assert.equal(await focusedName(dm), "Move window", "the keys took focus off the grip");
 
-    // Shift and ArrowUp: 64 px.
-    await dm.keyboard.press("Shift+ArrowUp");
-    const up = await barRect(dm);
-    assert.ok(Math.abs(left.top - up.top - 64) < 1, `Shift+ArrowUp: ${JSON.stringify({ left, up })}`);
-    assert.equal(await storedSpot(dm), '{"corner":"br","x":24,"y":64}');
+    // Shift and ArrowDown: 64 px.
+    await dm.keyboard.press("Shift+ArrowDown");
+    const down = await barRect(dm);
+    assert.ok(Math.abs(down.top - left.top - 64) < 1, `Shift+ArrowDown: ${JSON.stringify({ left, down })}`);
+    assert.equal(await storedSpot(dm), '{"corner":"tr","x":24,"y":116}');
 
     // Reset is left of Close on one top, named by its tooltip.
     await resetButton.waitFor();
@@ -411,9 +420,9 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await resetButton.hover();
     await dm.getByRole("tooltip").filter({ hasText: "Reset window position and size" }).waitFor();
     await dm.mouse.move(0, 0);
-    // The tooltip's wait lets the keys rest, so the status says the Shift+ArrowUp spot before the held key below.
+    // The tooltip's wait lets the keys rest, so the status says the Shift+ArrowDown spot before the held key below.
     await dm.waitForTimeout(900);
-    assert.deepEqual(await said(), ["Window 24 pixels from the right and 64 pixels from the bottom"]);
+    assert.deepEqual(await said(), ["Window 24 pixels from the right and 116 pixels from the top"]);
 
     // A held key moves the window to its room's edge and no further.
     await grip.focus();
@@ -424,10 +433,10 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(Math.abs(edge.left - 8) < 1, `a held key did not stop at the free area's left edge: ${JSON.stringify(edge)}`);
     await dm.keyboard.press("ArrowLeft");
     assert.ok(Math.abs((await barRect(dm)).left - edge.left) < 0.5, "a step past the edge moved the window");
-    assert.match((await storedSpot(dm)) ?? "", /^\{"corner":"bl","x":0,"y":64\}$/);
+    assert.match((await storedSpot(dm)) ?? "", /^\{"corner":"tl","x":0,"y":116\}$/);
     assert.ok(edge.bottom <= c.toolbar, "the window left the free area");
     await dm.waitForTimeout(900);
-    assert.deepEqual(await said(), ["Window at the left edge, 64 pixels from the bottom"], "a held key was heard more than once");
+    assert.deepEqual(await said(), ["Window at the left edge, 116 pixels from the top"], "a held key was heard more than once");
     assert.deepEqual(thornAt(), thornBefore, "the held key moved the selected token");
 
     // Enter and Space on the grip change nothing.
@@ -445,9 +454,9 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.equal(await storedSpot(dm), null);
     assert.equal(await focusedName(dm), "Close");
     const back = await barRect(dm);
-    assert.ok(Math.abs(back.right - home.right) < 1 && Math.abs(back.bottom - home.bottom) < 1, "Reset did not bring the window home");
+    assert.ok(Math.abs(back.right - home.right) < 1 && Math.abs(back.top - home.top) < 1, "Reset did not bring the window home");
     await dm.waitForTimeout(300);
-    assert.deepEqual(await said(), ["Window back at bottom right"]);
+    assert.deepEqual(await said(), ["Window back at top right"]);
     await shots.take(dm, "token-window-grip-keys-reset");
 
     // A reload keeps the spot, and a resize and a new interface size keep the bar in its corner.
@@ -864,7 +873,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
   });
 
   test("15. the rows: the window is the measured default width, Conditions, Roll and Hide share one line, which the passing line under it never moves, and Multi-select stands in More", async () => {
-    const STEADY = ["Conditions", "Roll", "Hide"];
+    const STEADY = ["Conditions", "Roll", "Hide from players"];
     for (const view of [
       { ...DESK, scale: 1 },
       { ...DESK, scale: 1.3 },
@@ -1021,7 +1030,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       ["tl", "br"],
       ["tr", "bl"],
     ] as const) {
-      await setUp(dm, { ...DESK, scale: 1 }, corner === "br" ? null : `{"corner":"${corner}","x":0,"y":0}`);
+      await setUp(dm, { ...DESK, scale: 1 }, `{"corner":"${corner}","x":0,"y":0}`);
       await selectThorn();
       const r = await barRect(dm);
       const h = middle(await rectOf(resizeHandle(dm)));
@@ -1031,8 +1040,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       assert.equal(await bands(dm).count(), 2);
     }
 
-    // The top-left handle dragged to 400 x 300.
-    await setUp(dm, { ...DESK, scale: 1 });
+    // The top-left handle dragged to 400 x 300, of a window at the bottom right.
+    await setUp(dm, { ...DESK, scale: 1 }, BR);
     await selectThorn();
     const home = await barRect(dm);
     const thornBefore = { x: dmSocket.state?.tokens[run.thorn.id]?.x, y: dmSocket.state?.tokens[run.thorn.id]?.y };
@@ -1041,7 +1050,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(Math.abs(r.right - r.left - 400) <= 1 && Math.abs(r.bottom - r.top - 300) <= 1, `the drag did not draw 400 x 300: ${JSON.stringify(r)}`);
     assert.ok(Math.abs(r.right - home.right) < 1 && Math.abs(r.bottom - home.bottom) < 1, "the anchored edges moved");
     assert.equal(await storedSize(dm), '{"w":400,"h":300}');
-    assert.equal(await storedSpot(dm), null, "the spot stayed the default");
+    assert.equal(await storedSpot(dm), BR, "the spot stayed");
     // It scrolls inside, its header stays at its top, and "Scroll for more" shows.
     const grip = barFrame(dm).getByRole("button", { name: "Move window", exact: true });
     const gripTop = (await rectOf(grip)).top;
@@ -1065,7 +1074,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(damage.bottom <= view.bottom && field.top >= view.top, `Damage or the field is out of view: ${JSON.stringify({ view, field, damage })}`);
     assert.ok(field.bottom <= (await rectOf(barFrame(dm).getByRole("button", { name: "Heal", exact: true }))).top, "the short layout does not put the field first");
     await shots.take(dm, "token-window-resized-400x250-short");
-    // The Conditions drawer opens above the rows, and scrolls itself into the shrunk window's view (docs/design/design-v1-token-window.md 5.7).
+    // The Conditions drawer opens under its row, and scrolls itself into the shrunk window's view (docs/design/design-v1-token-window.md 5.7).
     await barFrame(dm).getByRole("button", { name: "Conditions", exact: true }).click();
     const drawer = barFrame(dm).getByRole("group", { name: "Conditions", exact: true });
     await drawer.waitFor();
@@ -1154,7 +1163,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.equal(await storedSize(dm), null);
     assert.equal(await storedSpot(dm), null);
     r = await barRect(dm);
-    assert.ok(Math.abs(r.right - home.right) < 1 && Math.abs(r.bottom - home.bottom) < 1 && Math.abs(r.top - home.top) < 1 && Math.abs(r.left - home.left) < 1, "Reset did not bring the window home at its size");
+    assert.ok(Math.abs(r.right - home.right) < 1 && Math.abs(r.left - home.left) < 1 && Math.abs(r.top - homeTop(await chrome(dm), 1)) < 1.5 && Math.abs(r.bottom - r.top - (home.bottom - home.top)) < 1, `Reset did not bring the window home at its size: ${JSON.stringify({ home, r })}`);
 
     // A touch tablet: no handle, no band, and a stored size neither applied nor shown as Reset.
     await setUp(player, { width: 820, height: 1180, scale: 1 }, null, '{"w":600,"h":200}');
@@ -1174,7 +1183,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     for (const panel of ["shown", "hidden"] as const) {
       await sidePanelChoice(dm, panel);
       for (const corner of ["br", "bl", "tl", "tr"] as const) {
-        await setUp(dm, { ...DESK, scale: 1 }, corner === "br" ? null : `{"corner":"${corner}","x":0,"y":0}`, huge);
+        await setUp(dm, { ...DESK, scale: 1 }, `{"corner":"${corner}","x":0,"y":0}`, huge);
         await selectThorn();
         await expectHandleOnTop(`side panel ${panel}, ${corner}`);
       }
@@ -1182,7 +1191,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await sidePanelChoice(dm, null);
     // Stacked under a concentration check's card.
     await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblins[0]!.id }, effect: { id: uuidv7(), key: "concentrating", spell: "Hex" } }).catch(() => undefined);
-    await setUp(dm, { ...DESK, scale: 1 }, null, huge);
+    await setUp(dm, { ...DESK, scale: 1 }, BR, huge);
     await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[0]!.id }, change: { kind: "damage", amount: 1 } });
     const card = dm.locator('[data-alert="concentration"]').first();
     await card.waitFor();
@@ -1210,7 +1219,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
   test("18. a smaller room clamps the stored size for the opening and keeps it stored, and the window and the alert cards never meet", async () => {
     const stored = '{"w":1100,"h":700}';
     await sidePanelChoice(dm, "hidden");
-    await setUp(dm, { ...DESK, scale: 1 }, null, stored);
+    await setUp(dm, { ...DESK, scale: 1 }, BR, stored);
     await selectThorn();
     let r = await barRect(dm);
     assert.ok(Math.abs(r.right - r.left - 1100) <= 1, `with the side panel hidden it is not 1100 wide: ${r.right - r.left}`);
@@ -1226,7 +1235,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(Math.abs(r.right - r.left - 1100) <= 1, `S again did not bring back 1100: ${r.right - r.left}`);
     // At 130%, 605 x 482, with Reset shown.
     await sidePanelChoice(dm, null);
-    await setUp(dm, { ...DESK, scale: 1.3 }, null, stored);
+    await setUp(dm, { ...DESK, scale: 1.3 }, BR, stored);
     await selectThorn();
     r = await barRect(dm);
     // 605 x 482 is its room: as wide as that, and as tall as its content up to that.
@@ -1236,10 +1245,10 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.equal(await barFrame(dm).getByRole("button", { name: "Reset window position and size" }).count(), 1);
     await shots.take(dm, "token-window-stored-1100x700-at-130");
 
-    // In a fight with three checks: the default spot with the stored size, after a resize dropped on the column, and at the smallest.
+    // In a fight with three checks: the bottom right with the stored size, after a resize dropped on the column, and at the smallest.
     await ops.send({ t: "encounter.start", entries: run.goblins.map((g, i) => ({ id: uuidv7(), tokenId: g.id, value: 15 - i })) });
     for (const g of run.goblins) await ops.send({ t: "actor.effect.add", target: { tokenId: g.id }, effect: { id: uuidv7(), key: "concentrating", spell: "Hex" } }).catch(() => undefined);
-    await setUp(dm, { ...DESK, scale: 1 }, null, '{"w":600,"h":500}');
+    await setUp(dm, { ...DESK, scale: 1 }, BR, '{"w":600,"h":500}');
     await damageGoblins();
     await dm.locator('[data-alert="concentration"]').nth(2).waitFor();
     await selectThorn();
@@ -1276,7 +1285,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
      * would then close every socket of that session, this file's op socket
      * with them.
      */
-    await setUp(dm, view);
+    await setUp(dm, view, BR);
     await clickCell(dm, goblin);
     await dm.getByRole("dialog", { name: "Goblin 3 actions" }).waitFor();
     for (const corner of ["br", "tl", "tr", "bl"] as const) {

@@ -59,7 +59,7 @@ const BOUNDS = { w: 16, h: 10 };
 const BAND_PX = 149;
 /** Its other lines: the slots button, long numbers under the heading, and the rolled amounts. */
 const SLOTS_PX = 48;
-const NUMBERS_PX = 16;
+const NUMBERS_PX = 28;
 const AMOUNTS_PX = 48;
 /** After this long without a press or key in the band, a change of its height is someone else's again (QuickBand.tsx OWN_MS). */
 const OWN_PRESS_MS = 1_100;
