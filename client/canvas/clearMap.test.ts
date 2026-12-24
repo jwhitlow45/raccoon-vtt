@@ -99,6 +99,27 @@ describe("the clear map", () => {
     assert.deepEqual(clearMap(PHONE, PHONE_BARS, [side(131)], 1), PHONE_BARS);
   });
 
+  test("a move for one thing takes a part that holds it, however little stands round it", () => {
+    const shows = { width: 33, height: 33 };
+    const tall = (top: number): Cover => ({ box: { left: 0, top, width: 390, height: 784 - top }, edge: "bottom" });
+    assert.deepEqual(clearMap(PHONE, PHONE_BARS, [tall(120)], 1, shows), { ...PHONE_BARS, bottom: 724 }, "68 px over the sheet");
+    assert.deepEqual(clearMap(PHONE, PHONE_BARS, [tall(85)], 1, shows), { ...PHONE_BARS, bottom: 759 }, "33 px is enough");
+    assert.deepEqual(clearMap(PHONE, PHONE_BARS, [tall(84)], 1, shows), PHONE_BARS, "32 px is not");
+    assert.deepEqual(clearMap(PHONE, PHONE_BARS, [tall(120)], 1, { width: 69, height: 69 }), PHONE_BARS, "nor is 68 px for a larger one");
+    // A notice under the top bar leaves 40 px over the sheet: under it the thing would not show.
+    const notice: Cover = { box: { left: 8, top: 60, width: 374, height: 52 }, edge: null };
+    assert.deepEqual(clearMap(PHONE, PHONE_BARS, [tall(152), notice], 1, shows), { ...PHONE_BARS, top: 112, bottom: 692 });
+    assert.equal(clearMap(PHONE, PHONE_BARS, [{ ...SHEET, fills: true }], 1, shows), "wait");
+  });
+
+  test("a card gives up the side that holds what the move shows, before a larger one that does not", () => {
+    // 300 px by 30 px under the card, or 60 px by 90 px beside it.
+    const card: Cover = { box: { left: 60, top: 0, width: 240, height: 60 }, edge: null };
+    const small = { width: 300, height: 90 };
+    assert.deepEqual(clearMap(small, NO_INSETS, [card], 1, { width: 33, height: 33 }), { ...NO_INSETS, right: 240 });
+    assert.deepEqual(clearMap(small, NO_INSETS, [card], 1), NO_INSETS);
+  });
+
   test("the least worth framing in grows with the interface size", () => {
     assert.equal(readableCellPx(1.5), 49.5);
     const clear = { ...PHONE_BARS, bottom: 844 - 52 - 120 };
@@ -123,6 +144,13 @@ describe("rule Z", () => {
 
   test("a target too large to fit at the readable zoom fits instead", () => {
     assert.equal(ruleZ(PHONE, clear, at({ x: 4, y: 4, width: 20, height: 4 }), 11.5, 1), 390 / 22);
+  });
+
+  test("in a part under the least worth framing in, the room round the target gives way before the target gets hard to see", () => {
+    const strip = { ...PHONE_BARS, bottom: 844 - 52 - 60 };
+    assert.equal(ruleZ(PHONE, strip, at(MEDIUM), 11.5, 1), 33, "not the 20 px that fit it with a cell round it");
+    assert.equal(ruleZ(PHONE, strip, at(MEDIUM), 300, 1), 33, "nor the 60 px at which it fills the strip");
+    assert.equal(ruleZ(PHONE, strip, at({ x: 4, y: 4, width: 4, height: 4 }), 11.5, 1), 60 / 4);
   });
 
   test("where a cell draws wider than its scale, the readable zoom is that much less", () => {

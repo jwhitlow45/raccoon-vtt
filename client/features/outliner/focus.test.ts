@@ -30,7 +30,7 @@ function framed(row: OutlineRow, tokens: Record<string, ReturnType<typeof token>
   const ui = { setTool: () => {}, select: () => {}, showActions: () => {} };
   focusOutlineRow(row, { scope, ui: ui as never, actions: {} as never, sceneId: "s1", tokens, selected: null });
   assert.ok(asked);
-  return (asked as (now: MapNow) => Camera | null)({ viewport, bars, clear, ui: 1, pick, token: (id) => there[id] });
+  return (asked as (now: MapNow) => Camera | null)({ viewport, bars, clear, clearFor: () => clear, ui: 1, pick, token: (id) => there[id] });
 }
 
 const row = (kind: OutlineRow["kind"], id: string, rect: OutlineRow["rect"]) => ({ key: `${kind}:${id}`, group: "creatures", kind, id, name: id, detail: "", mark: null, rect }) as unknown as OutlineRow;

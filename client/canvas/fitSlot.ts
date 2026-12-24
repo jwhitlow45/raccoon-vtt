@@ -11,9 +11,11 @@ export type FrameRequest = { sceneId: string; rect: Rect };
  * What a move of the map reads as it runs: the canvas, the bars over it and
  * the clear map they and every cover leave (canvas/clearMap.ts), all as
  * insets from its edges, the interface size, the board at the camera it has,
- * and this viewer's tokens on the floor shown.
+ * and this viewer's tokens on the floor shown. `clearFor` is the clear map
+ * of a move that shows one thing of a size in canvas px, which may be
+ * smaller than `clear` allows for.
  */
-export type MapNow = { viewport: Size; bars: Insets; clear: Insets; ui: number; pick: BoardPick; token(id: string): ViewToken | undefined };
+export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(shows: Size): Insets; ui: number; pick: BoardPick; token(id: string): ViewToken | undefined };
 
 /**
  * The Room page's "Fit map" and "Find my token" buttons and its map canvas

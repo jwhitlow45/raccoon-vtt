@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chance, int, pick, rng } from "#shared/testutil.ts";
 import { MAX_SCALE, MIN_SCALE, type Insets } from "../lib/camera.ts";
 import { TOP_DOWN, toView, viewBox } from "../lib/view.ts";
-import { clearBeforeFloor, clearMap, frameCamera, readableCellPx, ruleZ, underFloor, type Cover, type Target } from "./clearMap.ts";
+import { clearBeforeFloor, clearMap, fitScale, frameCamera, readableCellPx, ruleZ, underFloor, type Cover, type Target } from "./clearMap.ts";
 
 const RUNS = 4000;
 
@@ -15,24 +15,31 @@ function layout(r: () => number) {
     const height = int(r, 20, viewport.height);
     return { box: { left: int(r, -20, viewport.width), top: int(r, -20, viewport.height), width, height }, edge: pick(r, [null, null, "top", "right", "bottom", "left"] as const) };
   });
-  return { viewport, bars, covers, ui: pick(r, [0.85, 1, 1.3, 2]) };
+  const side = int(r, 5, 120);
+  return { viewport, bars, covers, ui: pick(r, [0.85, 1, 1.3, 2]), shows: chance(r, 0.5) ? { width: side, height: side } : undefined };
 }
 
-test("the clear map meets no cover it kept, holds the least worth framing in or only the bars, and never shrinks them", () => {
+/** What a part is worth to a move: enough to frame in, enough for what it shows, or neither. */
+function worth(viewport: { width: number; height: number }, clear: Insets, ui: number, shows: { width: number; height: number } | undefined): number {
+  if (!underFloor(viewport, clear, ui)) return 2;
+  return shows && viewport.width - clear.left - clear.right >= shows.width && viewport.height - clear.top - clear.bottom >= shows.height ? 1 : 0;
+}
+
+test("the clear map meets no cover it kept, holds the least worth framing in, what the move shows, or only the bars, and never shrinks them", () => {
   for (let seed = 1; seed <= RUNS; seed++) {
     const r = rng(seed);
-    const { viewport, bars, covers, ui } = layout(r);
+    const { viewport, bars, covers, ui, shows } = layout(r);
     const label = `seed ${seed}`;
-    const clear = clearMap(viewport, bars, covers, ui);
+    const clear = clearMap(viewport, bars, covers, ui, shows);
     assert.ok(clear !== "wait", label);
     for (const side of ["top", "right", "bottom", "left"] as const) assert.ok(clear[side] >= bars[side], `${label}: ${side}`);
     // The covers it kept are the longest run from the first that gives this answer.
     const kept = [...Array(covers.length + 1).keys()].reverse().find((n) => {
-      const c = clearBeforeFloor(viewport, bars, covers.slice(0, n), ui);
-      return n === 0 || !underFloor(viewport, c, ui);
+      const c = clearBeforeFloor(viewport, bars, covers.slice(0, n), ui, shows);
+      return n === 0 || worth(viewport, c, ui, shows) > 0;
     })!;
-    assert.deepEqual(clear, clearBeforeFloor(viewport, bars, covers.slice(0, kept), ui), label);
-    if (kept > 0) assert.equal(underFloor(viewport, clear, ui), false, label);
+    assert.deepEqual(clear, clearBeforeFloor(viewport, bars, covers.slice(0, kept), ui, shows), label);
+    if (kept > 0) assert.ok(worth(viewport, clear, ui, shows) > 0, label);
     const right = viewport.width - clear.right;
     const bottom = viewport.height - clear.bottom;
     for (const { box } of covers.slice(0, kept)) {
@@ -46,9 +53,9 @@ test("no choice of sides leaves more of the map worth framing in, whatever order
   const sides = ["top", "right", "bottom", "left"] as const;
   for (let seed = 1; seed <= RUNS; seed++) {
     const r = rng(seed);
-    const { viewport, bars, covers, ui } = layout(r);
+    const { viewport, bars, covers, ui, shows } = layout(r);
     const area = (clear: Insets) => Math.max(0, viewport.width - clear.left - clear.right) * Math.max(0, viewport.height - clear.top - clear.bottom);
-    const rank = (clear: Insets) => (underFloor(viewport, clear, ui) ? 0 : 1e9) + area(clear);
+    const rank = (clear: Insets) => worth(viewport, clear, ui, shows) * 1e9 + area(clear);
     const every = covers.reduce<Insets[]>(
       (all, { box, edge }) =>
         all.flatMap((c) => {
@@ -58,8 +65,8 @@ test("no choice of sides leaves more of the map worth framing in, whatever order
       [bars],
     );
     const most = Math.max(...every.map(rank));
-    assert.equal(rank(clearBeforeFloor(viewport, bars, covers, ui)), most, `seed ${seed}`);
-    assert.equal(rank(clearBeforeFloor(viewport, bars, [...covers].reverse(), ui)), most, `seed ${seed}, the other way round`);
+    assert.equal(rank(clearBeforeFloor(viewport, bars, covers, ui, shows)), most, `seed ${seed}`);
+    assert.equal(rank(clearBeforeFloor(viewport, bars, [...covers].reverse(), ui, shows)), most, `seed ${seed}, the other way round`);
   }
 });
 
@@ -73,17 +80,19 @@ function target(r: () => number): Target {
   };
 }
 
-test("rule Z stays between the readable zoom and the fit, keeps a zoom already there, and never falls as the zoom it starts from grows", () => {
+test("rule Z stays between the readable zoom and the fit, with less room round the target in a small part, keeps a zoom already there, and never falls as the zoom it starts from grows", () => {
   for (let seed = 1; seed <= RUNS; seed++) {
     const r = rng(seed);
-    const { viewport, bars, covers, ui } = layout(r);
-    const clear = clearMap(viewport, bars, covers, ui);
+    const { viewport, bars, covers, ui, shows } = layout(r);
+    const clear = clearMap(viewport, bars, covers, ui, shows);
     assert.ok(clear !== "wait");
     const t = target(r);
     const zoom = (from: number) => ruleZ(viewport, clear, t, from, ui);
     const fit = zoom(MAX_SCALE);
     const least = zoom(MIN_SCALE);
-    assert.ok(Math.abs(least - Math.max(MIN_SCALE, Math.min(readableCellPx(ui) / t.cell, fit))) < 1e-9, `seed ${seed}`);
+    const holds = fitScale(viewport, clear, underFloor(viewport, clear, ui) ? { grown: t.body, middle: t.middle } : t);
+    assert.ok(Math.abs(least - Math.max(MIN_SCALE, Math.min(readableCellPx(ui) / t.cell, holds))) < 1e-9, `seed ${seed}`);
+    assert.ok(fit <= holds, `seed ${seed}: the whole of it shows`);
     let before = 0;
     for (const from of [4, 11, 20, 33, 47, 80, 160, 400]) {
       const to = zoom(from);
@@ -98,8 +107,8 @@ test("rule Z stays between the readable zoom and the fit, keeps a zoom already t
 test("a shift leaves the token as clear as the map allows and does nothing twice, and show if hidden then has nothing to do", () => {
   for (let seed = 1; seed <= RUNS; seed++) {
     const r = rng(seed);
-    const { viewport, bars, covers, ui } = layout(r);
-    const clear = clearMap(viewport, bars, covers, ui);
+    const { viewport, bars, covers, ui, shows } = layout(r);
+    const clear = clearMap(viewport, bars, covers, ui, shows);
     assert.ok(clear !== "wait");
     const t = target(r);
     const from = { x: int(r, -2000, 2000), y: int(r, -2000, 2000), scale: pick(r, [8, 20, 33, 60, 150, 400]) };

@@ -44,26 +44,33 @@ export function underFloor(viewport: Size, clear: Insets, ui: number): boolean {
  * window beside the alerts column would take the left, as the larger part
  * is at its right, and leave the map under those very cards.
  */
-export function clearBeforeFloor(viewport: Size, bars: Insets, covers: readonly Cover[], ui: number): Insets {
+export function clearBeforeFloor(viewport: Size, bars: Insets, covers: readonly Cover[], ui: number, shows?: Size): Insets {
   const sided = covers.reduce((clear, { box, edge }) => (edge === null ? clear : without(viewport, clear, box, edge)), bars);
-  return mostOf(viewport, sided, covers.flatMap(({ box, edge }) => (edge === null ? [box] : [])), ui);
+  return mostOf(viewport, sided, covers.flatMap(({ box, edge }) => (edge === null ? [box] : [])), (clear) => worth(viewport, clear, ui, shows));
+}
+
+/** What a part of the map is good for: 2 to frame in, 1 to show what the move is for and little round it, 0 for neither. */
+function worth(viewport: Size, clear: Insets, ui: number, shows: Size | undefined): 0 | 1 | 2 {
+  if (!underFloor(viewport, clear, ui)) return 2;
+  const { w, h } = roomOf(viewport, clear);
+  return shows && w >= shows.width && h >= shows.height ? 1 : 0;
 }
 
 /** In the order a tie goes to. */
 const SIDES = ["right", "bottom", "left", "top"] as const;
 
-/** The most map that is clear of every box: one worth framing in before any that is not, then the larger. */
-function mostOf(viewport: Size, clear: Insets, boxes: readonly Box[], ui: number): Insets {
+/** The most map that is clear of every box: the one worth more, then the larger. */
+function mostOf(viewport: Size, clear: Insets, boxes: readonly Box[], worthOf: (clear: Insets) => number): Insets {
   const [box, ...rest] = boxes.filter((b) => meets(viewport, clear, b));
   if (!box) return clear;
-  const found = SIDES.map((side) => mostOf(viewport, without(viewport, clear, box, side), rest, ui));
+  const found = SIDES.map((side) => mostOf(viewport, without(viewport, clear, box, side), rest, worthOf));
   const area = (after: Insets) => {
     const { w, h } = roomOf(viewport, after);
     return Math.max(0, w) * Math.max(0, h);
   };
   return found.reduce((best, after) => {
-    const [had, has] = [underFloor(viewport, best, ui), underFloor(viewport, after, ui)];
-    return had === has ? (area(after) > area(best) ? after : best) : has ? best : after;
+    const more = worthOf(after) - worthOf(best) || area(after) - area(best);
+    return more > 0 ? after : best;
   });
 }
 
@@ -81,13 +88,16 @@ function without(viewport: Size, clear: Insets, box: Box, side: (typeof SIDES)[n
  * The clear map, as insets from the canvas's edges, or "wait" while a cover
  * fills the screen. The bars always count whole. Where the covers leave
  * under CLEAR_MIN_CELLS, they drop from the last back until enough is left,
- * so a move frames under a card rather than in a sliver beside it.
+ * so a move frames under a card rather than in a sliver beside it. A move
+ * for one thing gives its size as `shows`, in canvas px, and there a part
+ * that holds it is enough: a token in the middle of the strip a small
+ * phone's sheet leaves shows, and one framed under that sheet does not.
  */
-export function clearMap(viewport: Size, bars: Insets, covers: readonly Cover[], ui: number): Insets | "wait" {
+export function clearMap(viewport: Size, bars: Insets, covers: readonly Cover[], ui: number, shows?: Size): Insets | "wait" {
   if (covers.some((c) => c.fills)) return "wait";
   for (let kept = covers.length; kept > 0; kept--) {
-    const clear = clearBeforeFloor(viewport, bars, covers.slice(0, kept), ui);
-    if (!underFloor(viewport, clear, ui)) return clear;
+    const clear = clearBeforeFloor(viewport, bars, covers.slice(0, kept), ui, shows);
+    if (worth(viewport, clear, ui, shows) > 0) return clear;
   }
   return bars;
 }
@@ -138,11 +148,25 @@ export function fitScale(viewport: Size, clear: Insets, { grown, middle }: Pick<
 /**
  * Rule Z: the zoom a found target gets. It goes in only until a cell is
  * easy to see, keeps a zoom already closer than that, and never passes the
- * one at which the target and its room still fit the clear map.
+ * one at which the target and its room still fit the clear map. In a part
+ * under the least worth framing in, that room gives way before the target
+ * gets hard to see.
  */
-export function ruleZ(viewport: Size, clear: Insets, target: Pick<Target, "grown" | "middle" | "cell">, current: number, ui: number): number {
+export function ruleZ(viewport: Size, clear: Insets, target: Target, current: number, ui: number): number {
   const fit = fitScale(viewport, clear, target);
-  return Math.min(fit, Math.max(Math.min(readableCellPx(ui) / target.cell, fit), current));
+  const whole = underFloor(viewport, clear, ui) ? fitScale(viewport, clear, { grown: target.body, middle: target.middle }) : fit;
+  return Math.max(Math.min(readableCellPx(ui) / target.cell, whole), Math.min(fit, current));
+}
+
+/** One cell that is easy to see, in canvas px: what a found token or a spot on the map needs of the clear map. */
+export function readableCell(ui: number): Size {
+  const px = readableCellPx(ui);
+  return { width: px, height: px };
+}
+
+/** How large a target draws at a zoom, in canvas px, for a move that keeps that zoom. */
+export function drawnSize({ body }: Pick<Target, "body">, scale: number): Size {
+  return { width: body.width * scale, height: body.height * scale };
 }
 
 /** Half a pixel of rounding still shows. */

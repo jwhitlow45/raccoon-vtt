@@ -12,6 +12,10 @@ import { frameRect } from "../outliner/rows.ts";
 import { boardPickFor, drawnAt, DrawnHeightsMemo, type BoardPick, flatPick, groundIn, ringCenter, tokenBase } from "../../canvas/boardPick.ts";
 import { raised, world } from "../movement/testing.ts";
 
+const LEFT_CLEAR = { top: 56, right: 0, bottom: 64, left: 0 };
+/** A map with room enough for anything a find frames. */
+const ROOMY = { viewport: { width: 800, height: 600 }, clear: LEFT_CLEAR, clearFor: () => LEFT_CLEAR, ui: 1 };
+
 function view(tokens: Token[], characters: Character[] = [], scenes = [scene("s1"), scene("s2")]) {
   return {
     tokens: Object.fromEntries(tokens.map((t) => [t.id, t])),
@@ -90,7 +94,7 @@ describe("find my token", () => {
   });
 
   /** The map a find frames in, with a cover over it, at an interface size of 1. */
-  const mapUnder = (viewport: Size, bars: Insets, ...covers: Parameters<typeof clearMap>[2]) => ({ viewport, clear: clearMap(viewport, bars, covers, 1) as Insets, ui: 1 });
+  const mapUnder = (viewport: Size, bars: Insets, ...covers: Parameters<typeof clearMap>[2]) => ({ viewport, clearFor: (shows: Size) => clearMap(viewport, bars, covers, 1, shows) as Insets, ui: 1 });
   const PHONE = { width: 390, height: 844 };
   const BARS = { top: 52, right: 0, bottom: 60, left: 0 };
 
@@ -115,7 +119,7 @@ describe("find my token", () => {
   });
 
   test("centers above a phone's open sheet, at the same zoom", () => {
-    const sheet = sheetCover(390, { left: 0, top: 380, width: 390, height: 404 }, null);
+    const sheet = sheetCover(390, { left: 0, top: 380, width: 390, height: 404 });
     const cam = findTokenCamera(mapUnder(PHONE, BARS, sheet), flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 }));
     assert.equal(cam.scale, 33);
     assert.equal(6.5 * cam.scale + cam.y, 52 + (380 - 52) / 2);
@@ -128,10 +132,28 @@ describe("find my token", () => {
     assert.equal(30.5 * cam.scale + cam.x, 300);
   });
 
-  test("a sheet that leaves almost no map is framed under, between the bars", () => {
+  test("a small phone's sheet that leaves less than the least worth framing in still shows it in the middle of that", () => {
+    // 320 px by 568 px in a fight: 92 px between the turn band and the sheet.
+    const viewport = { width: 320, height: 568 };
+    const bars = { ...BARS, top: 96 };
+    const map = mapUnder(viewport, bars, sheetCover(320, { left: 0, top: 188, width: 320, height: 320 }));
+    const found = (scale: number, t: Token) => findTokenCamera(map, flatPick({ x: 0, y: 0, scale }), t);
+    const cam = found(12, token("t1", { x: 10, y: 6 }));
+    assert.equal(cam.scale, 33, "the room round it gives way, not the size it is easy to see at");
+    assert.equal(10.5 * cam.scale + cam.x, 160);
+    assert.equal(6.5 * cam.scale + cam.y, 96 + 92 / 2);
+    assert.equal(found(200, token("t1", { x: 10, y: 6 })).scale, 33, "and it never fills the strip");
+    const huge = found(33, token("t2", { x: 10, y: 6, size: "gargantuan" }));
+    assert.equal(huge.scale, 92 / 4, "a larger one shows whole");
+    assert.equal(8 * huge.scale + huge.y, 96 + 92 / 2);
+  });
+
+  test("a sheet that leaves less than one cell easy to see is framed under, between the bars", () => {
     const viewport = { width: 390, height: 300 };
-    const cam = findTokenCamera(mapUnder(viewport, BARS, sheetCover(390, { left: 0, top: 120, width: 390, height: 120 }, null)), flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 }));
-    assert.equal(6.5 * cam.scale + cam.y, 52 + (300 - 52 - 60) / 2);
+    const under = (top: number) => findTokenCamera(mapUnder(viewport, BARS, sheetCover(390, { left: 0, top, width: 390, height: 240 - top })), flatPick({ x: 0, y: 0, scale: 12 }), token("t1", { x: 10, y: 6 }));
+    const middle = (cam: Camera) => 6.5 * cam.scale + cam.y;
+    assert.equal(middle(under(84)), 52 + (300 - 52 - 60) / 2, "32 px");
+    assert.equal(middle(under(85)), 52 + 33 / 2, "33 px");
   });
 });
 
@@ -173,7 +195,7 @@ describe("a token as a move that keeps the zoom frames it", () => {
 });
 
 describe("Find my token on raised ground, in a pit and in the air (ISO34-ASTRA-2)", () => {
-  const map = { viewport: { width: 800, height: 600 }, clear: { top: 56, right: 0, bottom: 64, left: 0 }, ui: 1 };
+  const map = ROOMY;
   // A 20 ft platform over cells 8 to 13 each way, and a 10 ft pit over cells 2 to 5.
   const heights: Record<string, number> = {};
   for (let y = 8; y < 14; y++) for (let x = 8; x < 14; x++) heights[`${x},${y}`] = 20;
@@ -280,7 +302,7 @@ describe("Find my token in Isometric (docs/design/design-v1-isometric-view.md 4.
     const target = findRect(token("t1", { x: 12, y: 7 }));
     for (const turn of [0, 1, 2, 3] as const) {
       const pick = { ...flatPick({ x: 0, y: 0, scale: 12 }), view: isometric(turn) };
-      const cam = findTokenCamera({ viewport, clear: bars, ui: 1 }, { ...pick, at: (camera) => ({ ...pick, camera }) }, token("t1", { x: 12, y: 7 }));
+      const cam = findTokenCamera({ viewport, clearFor: () => bars, ui: 1 }, { ...pick, at: (camera) => ({ ...pick, camera }) }, token("t1", { x: 12, y: 7 }));
       const shown = viewToScreen(cam, toView(isometric(turn), { x: target.x + target.width / 2, y: target.y + target.height / 2 }));
       assert.ok(Math.abs(shown.x - 195) < 1e-9 && Math.abs(shown.y - (56 + (844 - 120) / 2)) < 1e-9, `turn ${turn}`);
       // The room around it fits as the board draws it, a diamond wider than the square it stands for.
@@ -298,7 +320,7 @@ describe("Find my token in Isometric (docs/design/design-v1-isometric-view.md 4.
 });
 
 describe("a fit never settles on a zoom its board does not fit at (ISO34-ASTRA-16)", () => {
-  const map = { viewport: { width: 800, height: 600 }, clear: { top: 56, right: 0, bottom: 64, left: 0 }, ui: 1 };
+  const map = ROOMY;
 
   /** Every corner of the room round the target, each cell's at its drawn ground on the board as it draws at the camera found, between the bars. */
   function roomFits(board: ReturnType<typeof boardPickFor>, cam: Camera, target: { x: number; y: number; width: number; height: number }, turn: 0 | 1 | 2 | 3, label: string) {
@@ -343,7 +365,7 @@ describe("a fit never settles on a zoom its board does not fit at (ISO34-ASTRA-1
 });
 
 describe("a player's Find reads only the ground that player has seen (ISO34-FV-5)", () => {
-  const map = { viewport: { width: 800, height: 600 }, clear: { top: 56, right: 0, bottom: 64, left: 0 }, ui: 1 };
+  const map = ROOMY;
 
   /** A room whose only difference from another is the ground under the player's fog: east of x = 12, which the find room round (10, 10) reaches. */
   function hidden(feet: number): RoomState {

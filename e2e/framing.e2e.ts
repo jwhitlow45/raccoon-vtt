@@ -869,7 +869,40 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     assert.deepEqual(await readCamera(dm), panned, "where the finger put it");
   });
 
-  test("21. nothing went wrong in the browsers", async () => {
+  test("21. on a small phone, whose open sheet leaves about 100 px of map, Find my token still shows the token there and not under the sheet", async () => {
+    for (const { fights, ...view } of [
+      { width: 320, height: 568, scale: 1, fights: true },
+      { width: 320, height: 568, scale: 1.3, fights: false },
+      { width: 375, height: 667, scale: 1.3, fights: true },
+      { width: 375, height: 667, scale: 1.3, fights: false },
+      { width: 390, height: 664, scale: 1.3, fights: true },
+    ]) {
+      const at = `${view.width} x ${view.height} at ${view.scale * 100}%${fights ? " in a fight" : ""}`;
+      await setUp(player, view);
+      if (fights) await fight([goblins[0]!.id, run.thorn.id]);
+      await openPanel(player, "Log");
+      const { sheet, map } = await over(player);
+      assert.ok(sheet && sheet.right - sheet.left > map.right - map.left - 1, `${at}: a sheet at the foot`);
+      const edge = sheet.top;
+      await player.getByRole("button", { name: "Find my token" }).click();
+      await player.waitForTimeout(400);
+      const cell = (await readCamera(player))!.scale;
+      near(cell, 33 * view.scale, 0.01, `${at}: a cell easy to see`);
+      const p = await spot(player, run.thorn);
+      const half = cell / 2 - 2;
+      const seen = await player.evaluate(
+        (points) => points.map(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x!, y!)?.tagName),
+        [[p.x, p.y], [p.x - half, p.y - half], [p.x + half, p.y - half], [p.x - half, p.y + half], [p.x + half, p.y + half]],
+      );
+      assert.deepEqual(seen, Array(5).fill("CANVAS"), `${at}: nothing stands over the token: ${JSON.stringify({ p, cell, edge })}`);
+      assert.ok(p.y + cell / 2 < edge, `${at}: over the sheet`);
+      await shots.take(player, `framing-find-${view.width}x${view.height}-${view.scale * 100}${fights ? "-fight" : ""}`);
+      await closeSheet(player, "Log");
+      await ops.send({ t: "encounter.end" }).catch(() => undefined);
+    }
+  });
+
+  test("22. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });

@@ -2,7 +2,7 @@ import type { MemberId, RoomState, SceneId, Token } from "#shared/model.ts";
 import { cameraAt, type Camera, type Insets, type Rect, type Size } from "../../lib/camera.ts";
 import { toView, viewBox, type View, type ViewBox } from "../../lib/view.ts";
 import { drawnAt, footprint } from "../../lib/scene.ts";
-import { clearMiddle, ruleZ, type Target } from "../../canvas/clearMap.ts";
+import { clearMiddle, readableCell, ruleZ, type Target } from "../../canvas/clearMap.ts";
 import { liftIn, tokenBase, type BoardPick } from "../../canvas/boardPick.ts";
 import type { FootprintToken } from "#shared/rules/footprint.ts";
 import { sameScene } from "#shared/rules/floors.ts";
@@ -92,23 +92,27 @@ export function tokenTarget(pick: BoardPick, token: FootprintToken & Pick<Token,
   const { view } = pick;
   const rect = tokenRect(token);
   const z = tokenBase(pick, token);
-  const rise = toView(view, { x: 0, y: 0 }, z).y;
-  const up = (box: ViewBox): ViewBox => ({ ...box, y: box.y + rise });
   const { x, y, width, height } = grownBy(rect, FIND_ROOM_CELLS);
   const x0 = Math.min(rect.x, Math.max(0, x));
   const y0 = Math.min(rect.y, Math.max(0, y));
   const x1 = Math.max(rect.x + rect.width, Math.min(bounds.w, x + width));
   const y1 = Math.max(rect.y + rect.height, Math.min(bounds.h, y + height));
   return {
-    body: up(viewBox(view, rect)),
-    grown: up(viewBox(view, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 })),
+    body: boxAt(view, rect, z),
+    grown: boxAt(view, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, z),
     middle: toView(view, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, z),
     cell: cellWidth(view),
   };
 }
 
-/** The map a find frames in: the canvas, the part of it nothing covers (canvas/clearMap.ts clearMap), and the interface size. */
-export type FindMap = { viewport: Size; clear: Insets; ui: number };
+/** The box a rectangle draws in at `z` cells of height. */
+function boxAt(view: View, rect: Rect, z: number): ViewBox {
+  const box = viewBox(view, rect);
+  return { ...box, y: box.y + toView(view, { x: 0, y: 0 }, z).y };
+}
+
+/** The map a find frames in: the canvas, the part of it nothing covers that holds a size (canvas/clearMap.ts clearMap), and the interface size. */
+export type FindMap = { viewport: Size; clearFor(shows: Size): Insets; ui: number };
 
 /** Where a found target's middle draws on a board, in cells of height: what the fit makes room for, and what it then centers. */
 export type FindMiddle = { fit(pick: BoardPick): number; at(pick: BoardPick): number };
@@ -132,7 +136,7 @@ export type FindMiddle = { fit(pick: BoardPick): number; at(pick: BoardPick): nu
  * The middle then centers on the board at that zoom, as a scene's fit
  * reads its lift again at the zoom it found (Stage.tsx fitScene).
  */
-export function findOnBoard(map: Pick<FindMap, "viewport" | "clear">, rect: Rect, pick: BoardPick, middle: FindMiddle, zoom: (found: Found, board: BoardPick) => number): Camera {
+export function findOnBoard(map: { viewport: Size; clear: Insets }, rect: Rect, pick: BoardPick, middle: FindMiddle, zoom: (found: Found, board: BoardPick) => number): Camera {
   const fit = (board: BoardPick) => zoom(targetOn(board, rect, middle.fit(board)), board);
   const center = (scale: number) => {
     const shown = pick.at({ ...pick.camera, scale });
@@ -160,5 +164,10 @@ const FLAT_MARGIN = 1e-6;
  */
 export function findTokenCamera(map: FindMap, pick: BoardPick, token: FootprintToken & Pick<Token, "nudge">): Camera {
   const middle = { fit: (board: BoardPick) => tokenBase({ ...board, canvasHeight: Infinity }, token), at: (board: BoardPick) => tokenBase(board, token) };
-  return findOnBoard(map, findRect(token), pick, middle, (found) => ruleZ(map.viewport, map.clear, found, pick.camera.scale, map.ui));
+  // Whatever its size: rule Z goes out as far as a larger one needs.
+  const { viewport, ui } = map;
+  const clear = map.clearFor(readableCell(ui));
+  return findOnBoard({ viewport, clear }, findRect(token), pick, middle, (found, board) =>
+    ruleZ(viewport, clear, { ...found, body: boxAt(board.view, tokenRect(token), middle.fit(board)) }, pick.camera.scale, ui),
+  );
 }

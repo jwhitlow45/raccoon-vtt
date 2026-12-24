@@ -100,7 +100,7 @@ import { dragCapRefusal, draggedIds, groupMove, type FrameFields } from "./dragF
 import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
-import { clearBeforeFloor, clearMap, frameCamera, gather, type Cover } from "./clearMap.ts";
+import { clearBeforeFloor, clearMap, drawnSize, frameCamera, gather, readableCell, type Cover } from "./clearMap.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
 import { fitUnder, holdViewStill, refitAcrossView, type Lent } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
@@ -689,9 +689,15 @@ export function MapStage(props: {
     const c = camRef.current;
     // A pan or zoom of the viewer's own draws first, and then settles what is owed (scheduleCam).
     if (!viewport || !c || pendingCamRef.current) return null;
-    const clear = clearMap(viewport, insetsRef.current, coversRef.current(viewport, "opening"), uiScale());
+    const bars = insetsRef.current;
+    const covers = coversRef.current(viewport, "opening");
+    const clear = clearMap(viewport, bars, covers, uiScale());
     if (clear === "wait") return null;
-    return { viewport, bars: insetsRef.current, clear, ui: uiScale(), pick: pickOfRef.current(c), token: (id) => tokensByIdRef.current.get(id) };
+    const clearFor = (shows: Size) => {
+      const part = clearMap(viewport, bars, covers, uiScale(), shows);
+      return part === "wait" ? clear : part;
+    };
+    return { viewport, bars, clear, clearFor, ui: uiScale(), pick: pickOfRef.current(c), token: (id) => tokensByIdRef.current.get(id) };
   };
   const runOwed = useCallback(() => owed.run(sceneRef.current.id, () => mapNowRef.current()), [owed]);
   const owedFrame = useRef(0);
@@ -795,7 +801,7 @@ export function MapStage(props: {
     if (ignoreFocus) return;
     owed.ask({
       sceneId: scene.id,
-      run: ({ viewport, clear }) => moveTo(cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clear)),
+      run: ({ viewport, clearFor, ui: z }) => moveTo(cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clearFor(readableCell(z)))),
     });
     runOwed();
   }, [focus, size, ignoreFocus, scene.id, store, ui, owed, runOwed, moveTo]);
@@ -847,13 +853,15 @@ export function MapStage(props: {
   const clearWindow = useCallback(
     (tokenId: string) => {
       if (owed.owed) return;
-      owe(sceneRef.current.id, ({ viewport, clear, pick, token }) => {
+      owe(sceneRef.current.id, ({ viewport, clearFor, pick, token }) => {
         const t = token(tokenId);
         if (!t) return;
         const { bounds } = sceneRef.current;
         const fit = fitNowUnder(pick.camera);
         const from = fit ? fit.cam : pick.camera;
-        const shifted = fit && multiRef.current ? from : frameCamera(viewport, clear, tokenTarget(pickOfRef.current(from), t, bounds), from, "shift");
+        const target = tokenTarget(pickOfRef.current(from), t, bounds);
+        const clear = clearFor(drawnSize(target, from.scale));
+        const shifted = fit && multiRef.current ? from : frameCamera(viewport, clear, target, from, "shift");
         const next = shifted === from ? from : keepInView(shifted, viewport, bounds, clear, 64, from, groundMapOf(shownRef.current));
         if (fit) lend(fit, next);
         else if (next !== from) moveClear(next);
@@ -866,7 +874,7 @@ export function MapStage(props: {
   useEffect(
     () =>
       watchPans(scope, (p) =>
-        owe(p.sceneId, ({ viewport, bars, clear, pick, token }) => {
+        owe(p.sceneId, ({ viewport, bars, clearFor, pick, token }) => {
           const c = pick.camera;
           if (p.how === "anchor") {
             const at = clearAnchor({ x: viewport.width * p.anchor.x, y: viewport.height * p.anchor.y }, viewport, bars, besideWindowRef.current(viewport, "opening"));
@@ -875,7 +883,8 @@ export function MapStage(props: {
           }
           const t = token(p.tokenId);
           if (!t) return;
-          const next = frameCamera(viewport, clear, tokenTarget(pick, t, sceneRef.current.bounds), c, "showIfHidden");
+          const target = tokenTarget(pick, t, sceneRef.current.bounds);
+          const next = frameCamera(viewport, clearFor(drawnSize(target, c.scale)), target, c, "showIfHidden");
           if (next !== c) moveTo(next);
         }),
       ),

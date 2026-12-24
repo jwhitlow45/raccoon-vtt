@@ -45,19 +45,19 @@ export function shownPart(box: Drawn, clip: Drawn): Drawn | null {
   return width > 0 && height > 0 ? { left, top, width, height } : null;
 }
 
-/** This Room's open sheet as it is drawn: the one whose parent, the Room page's own box, holds this map too. */
-function openSheet(map: HTMLElement): { sheet: Drawn; dock: Drawn | null } | null {
+/** This Room's open sheet as it is drawn, the one whose parent, the Room page's own box, holds this map too, and the buttons in the dock's row that rides on it. The row's own box is as wide as the sheet, and the map shows between them. */
+function openSheet(map: HTMLElement): { sheet: Drawn; row: Drawn[] } | null {
   const el = [...document.querySelectorAll<HTMLElement>("dialog[data-rvtt-sheet][open]")].find((s) => s.parentElement?.contains(map));
   if (!el) return null;
   const dock = [...(el.parentElement?.children ?? [])].find((c) => c.hasAttribute("data-rvtt-dock"));
-  return { sheet: el.getBoundingClientRect(), dock: dock?.getBoundingClientRect() ?? null };
+  return { sheet: el.getBoundingClientRect(), row: [...(dock?.children ?? [])].map((c) => c.getBoundingClientRect()) };
 }
 
 /**
  * The covers over a map, in the canvas's px and in the order clearMap
- * counts them: a panel's open sheet, a player's roll card at the foot, the
- * token window or strip, then the alerts column's cards. A sheet at the
- * foot covers the map from the top of the dock's row that rides on it.
+ * counts them: a panel's open sheet, the token's name and the alerts'
+ * button in the row that rides on it, a player's roll card at the foot, the
+ * token window or strip, then the alerts column's cards.
  */
 export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof coversSlot.create>, bar: Cover | null): Cover[] {
   if (!map) return bar ? [bar] : [];
@@ -66,7 +66,7 @@ export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof c
   const open = openSheet(map);
   const card = readers.footCard?.() ?? null;
   return [
-    ...(open ? [sheetCover(canvas.width, at(open.sheet), open.dock ? at(open.dock) : null)] : []),
+    ...(open ? [sheetCover(canvas.width, at(open.sheet)), ...open.row.filter((r) => r.width > 0 && r.height > 0).map((r) => ({ box: at(r), edge: null }))] : []),
     ...(card && card.height > 0 ? [{ box: at(card), edge: "bottom" as const }] : []),
     ...(bar ? [bar] : []),
     ...(readers.cards?.() ?? []).map((c) => ({ box: at(c), edge: null })),
@@ -74,10 +74,8 @@ export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof c
 }
 
 /** A sheet as a cover: a sideways phone's stands against the right edge alone, and any other at the foot. */
-export function sheetCover(canvasWidth: number, sheet: Box, dock: Box | null): Cover {
-  if (sheet.left > 0.5 && sheet.left + sheet.width >= canvasWidth - 0.5) return { box: sheet, edge: "right" };
-  const top = dock && dock.height > 0 ? Math.min(sheet.top, dock.top) : sheet.top;
-  return { box: { ...sheet, top, height: sheet.top + sheet.height - top }, edge: "bottom" };
+export function sheetCover(canvasWidth: number, sheet: Box): Cover {
+  return { box: sheet, edge: sheet.left > 0.5 && sheet.left + sheet.width >= canvasWidth - 0.5 ? "right" : "bottom" };
 }
 
 /**
