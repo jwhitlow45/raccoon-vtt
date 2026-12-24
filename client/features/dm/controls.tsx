@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useHeld } from "../../components/Held.tsx";
 import { Act, Acts, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { EndRow } from "./EndRow.tsx";
+import { useQuestionUnder } from "./questionUnder.ts";
 
 /**
  * Small form pieces the DM tools, settings and members panels share. Every
@@ -15,9 +16,8 @@ import { EndRow } from "./EndRow.tsx";
 
 /**
  * A Remove that asks in a step: at the right end of its line, with what it is
- * about at the left (`children`), and the question under that. The button
- * that asks stays where it is, and the answer stands lower, so the second tap
- * of a double tap answers nothing.
+ * about at the left (`children`), and the question under that, whose red
+ * button never comes up where the finger was (questionUnder.ts).
  */
 export function ConfirmAction(props: {
   label: string;
@@ -38,43 +38,39 @@ export function ConfirmAction(props: {
   onConfirm(): void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const { ref, focus } = useStepFocusAgain();
+  const question = useQuestionUnder(open ? "asks" : null);
   return (
-    <Together>
-      <EndRow
-        end={
-          <Remove asks="step" sign={props.sign} aria-label={props.name} aria-expanded={open} search={props.search} data-search-off={props.searchOff} disabled={props.disabled || (props.busy === true && !open)} onRemove={() => (open ? focus() : setOpen(true))}>
-            {props.label}
-          </Remove>
-        }
-      >
-        {props.children}
-      </EndRow>
-      {open ? (
-        <div ref={ref}>
-          <RemoveStep
-            sign={props.sign}
-            lost={props.warning}
-            busy={props.busy ?? false}
-            busyWords={props.busyWords ?? "Working"}
-            onLeave={() => setOpen(false)}
-            onRemove={async () => {
-              await props.onConfirm();
-              setOpen(false);
-            }}
-          >
-            {props.confirmLabel ?? props.label}
-          </RemoveStep>
-        </div>
-      ) : null}
-    </Together>
+    <div {...question.around}>
+      <Together>
+        <EndRow
+          end={
+            <Remove asks="step" sign={props.sign} aria-label={props.name} aria-expanded={open} search={props.search} data-search-off={props.searchOff} disabled={props.disabled || (props.busy === true && !open)} onRemove={() => (open ? question.again() : setOpen(true))}>
+              {props.label}
+            </Remove>
+          }
+        >
+          {props.children}
+        </EndRow>
+        {open ? (
+          <div ref={question.step}>
+            <RemoveStep
+              sign={props.sign}
+              lost={props.warning}
+              busy={props.busy ?? false}
+              busyWords={props.busyWords ?? "Working"}
+              onLeave={() => setOpen(false)}
+              onRemove={async () => {
+                await props.onConfirm();
+                setOpen(false);
+              }}
+            >
+              {props.confirmLabel ?? props.label}
+            </RemoveStep>
+          </div>
+        ) : null}
+      </Together>
+    </div>
   );
-}
-
-/** Pressed again while its question stands, a Remove leads back to the question. */
-export function useStepFocusAgain(): { ref: RefObject<HTMLDivElement | null>; focus(): void } {
-  const ref = useRef<HTMLDivElement>(null);
-  return { ref, focus: () => ref.current?.querySelector<HTMLElement>('[role="group"]')?.focus() };
 }
 
 /**

@@ -16,12 +16,12 @@ import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { ConfirmAction, SecretLink, useStepFocusAgain } from "./controls.tsx";
-import { EndRow } from "./EndRow.tsx";
+import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { createPlayerLinkLoader, type LinkState } from "./playerLinkLoader.ts";
+import { useQuestionUnder } from "./questionUnder.ts";
 
 /**
  * The DM's access tools (design 10.2 and 10.8). Each runs over HTTP, not as
@@ -67,7 +67,7 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
     return () => clearTimeout(timer);
   }, [done]);
   const [asking, setAsking] = useState<MemberDeed | null>(null);
-  const { ref: stepRef, focus: toStep } = useStepFocusAgain();
+  const question = useQuestionUnder(asking);
   useEffect(() => {
     if (!props.open) setAsking(null);
   }, [props.open]);
@@ -118,7 +118,7 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
     },
   };
   const opener = (id: MemberDeed) => (
-    <Remove key={id} asks="step" sign={deeds[id].sign} aria-expanded={asking === id} disabled={busy && asking !== id} onRemove={() => (asking === id ? toStep() : setAsking(id))}>
+    <Remove key={id} asks="step" sign={deeds[id].sign} aria-expanded={asking === id} disabled={busy && asking !== id} onRemove={() => (asking === id ? question.again() : setAsking(id))}>
       {deeds[id].words}
     </Remove>
   );
@@ -126,17 +126,20 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
   return (
     <div ref={box} style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(3)}px ${theme.space(2)}px` }}>
       {props.open ? (
-        <div id={props.id} role="group" aria-label={`Manage ${name}`}>
+        <div id={props.id} role="group" aria-label={`Manage ${name}`} {...question.around}>
           <Together>
             {/* The one that takes the member away stands at the right end, as every such one does. */}
-            <EndRow controls end={opener("remove")}>
-              <Line>
-                {opener("kick")}
-                {props.kind === "dm" ? opener("dm") : null}
-              </Line>
-            </EndRow>
+            <ActionRow
+              act={
+                <>
+                  {opener("kick")}
+                  {props.kind === "dm" ? opener("dm") : null}
+                </>
+              }
+              away={opener("remove")}
+            />
             {asked ? (
-              <div ref={stepRef} key={asking}>
+              <div ref={question.step} key={asking}>
                 <RemoveStep
                   sign={asked.sign}
                   lost={asked.lost}
