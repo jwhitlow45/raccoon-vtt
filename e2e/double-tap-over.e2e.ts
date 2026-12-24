@@ -87,25 +87,21 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await ops.send({ t: "encounter.end" });
   });
 
-  test("do-3. two taps on the first monster's Remove take one out of the encounter and save nothing", async () => {
+  test("do-3. two taps on the first monster's Remove only ask, and two that answer take that one out and leave the next, which comes up under them", async () => {
     const encounter = uuidv7();
     await ops.send({ t: "savedEncounter.create", encounter: { id: encounter, name: "Crypt", monsters: [{ srdId: "goblin-boss", count: 1 }, { srdId: "goblin-warrior", count: 1 }] } });
     await at(dm, TALL, 1);
     const sheet = await openSheet(dm, "Encounters");
     await tap(sheet.getByText("Crypt", { exact: true }).first());
     const remove = sheet.getByRole("button", { name: /^Remove / });
-    // An unsaved change draws Save changes, and with the sheet scrolled a little the browser holds the rows under the removed one still by scrolling back. Save changes comes down under the top of Remove.
-    await tap(sheet.getByRole("button", { name: "How many Goblin Warrior plus 1", exact: true }));
-    await remove.first().evaluate((el) => {
-      const scroller = (el as unknown as { closest(s: string): { scrollTop: number } | null }).closest("[data-pane-body]");
-      if (scroller) scroller.scrollTop = 100;
-    });
-    const box = await remove.first().boundingBox();
-    assert.ok(box, "Remove is on screen");
-    assert.deepEqual(await tapSpotTwice(dm, { x: box.x + box.width / 2, y: box.y + 6 }, /^Save changes/), ["Remove Goblin Boss"]);
+    const spot = await middleOf(remove.first());
+    await tapSpotTwice(dm, spot, /^Remove Goblin Boss\?$/);
+    assert.equal(await remove.count(), 2, "both lines are left");
+    await tapSpotTwice(dm, spot, /^Remove Goblin Warrior$/);
     assert.equal(await remove.count(), 1, "one line is left");
-    assert.equal(state().savedEncounters?.[encounter]?.monsters.length, 2, "and the saved encounter is as it was");
-    assert.ok(await sheet.getByRole("button", { name: "Save changes", exact: true }).isEnabled(), "Save changes still waits for a press of its own");
+    assert.equal(await remove.first().getAttribute("aria-label"), "Remove Goblin Warrior", "and it asks nothing");
+    assert.equal(state().savedEncounters?.[encounter]?.monsters.length, 2, "the saved encounter is as it was");
+    assert.ok(await sheet.getByRole("button", { name: "Save", exact: true }).isEnabled(), "Save still waits for a press of its own");
   });
 
   test("do-4. two taps on Finish the Long Rest take one rest and open nothing", async () => {
@@ -400,7 +396,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     const encounters = await openSheet(dm, "Encounters");
     await tap(encounters.getByText("Crypt", { exact: true }).first());
     await dm.waitForTimeout(SETTLED_MS);
-    const many = encounters.getByRole("spinbutton", { name: /^How many Goblin Warrior/ }).or(encounters.getByLabel("How many Goblin Warrior", { exact: true })).first();
+    const many = encounters.getByRole("group", { name: "How many Goblin Warrior", exact: true }).locator("input");
     const from = Number(await many.inputValue());
     await pressFast(encounters.getByRole("button", { name: "How many Goblin Warrior plus 1", exact: true }), 3);
     await waitFor("three more", async () => (Number(await many.inputValue()) === from + 3 ? true : null), 3_000);
