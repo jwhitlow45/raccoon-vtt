@@ -1579,7 +1579,7 @@ Every roll happens on the server, with a secure random source, so everyone sees 
 
 - The Dice panel is for everyone, after Initiative among the tabs.
   - Type any formula and tap Roll, or press Enter: "10d4+1d8", "4d6kh3" (keep the three highest), "4d6dl1" (drop the lowest), "d%", "2d6+3 fire" (the words after the formula are its label) or "1d20+5 Stealth adv".
-  - A damage type at the end of the words you type, or just before "damage", such as "4d6 slashing damage", goes with the roll, so Apply to and an HP entry's Use count the creature's defenses as "10 slashing" typed there does. Two types, or a type that is only part of a name ("Cold Iron Dagger damage"), give none. An attack or a roll from a sheet has only the type saved with it, never one from its name.
+  - A damage type at the end of the words you type, or just before "damage", such as "4d6 slashing damage", goes with the roll, so Apply to and an HP entry's Use count the creature's defenses as "10 slashing" typed there does. The type is enough: "2d6+3 fire" is damage without the word. Two types, or a type that is only part of a name ("Cold Iron Dagger damage"), give none. An attack or a roll from a sheet has only the type saved with it, never one from its name.
   - A roll holds up to 100 dice and 20 parts.
   - The line under the field reads the roll and its range before you roll it, such as "2d6+3, fire: 5 to 15". The empty field's hint shows that words name a roll: "1d20+5 Stealth or 2d6+3 fire", or in a narrower field "1d20+5 Stealth" or "1d20+5".
   - Quick dice, the d20 first, then d4 to d100, add a die to the field, and line up with its edge.

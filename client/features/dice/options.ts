@@ -602,6 +602,13 @@ export type HpChip = {
 const DAMAGE_LABEL = /\bdamage\b/i;
 const HEAL_LABEL = /\bhealing\b/i;
 
+/** Whether a roll is damage or healing. Its damage type says so where the label does not, as in a typed "2d6+3 fire", but a d20's roll is a test whatever stands after it. */
+function isOf(kind: "damage" | "heal", roll: DiceRoll): boolean {
+  const label = roll.label ?? "";
+  if (kind === "heal") return HEAL_LABEL.test(label);
+  return DAMAGE_LABEL.test(label) || (roll.type !== undefined && !HEAL_LABEL.test(label) && keptD20(roll) === null);
+}
+
 /** The words of a line's first label without its damage type: "Rapier damage and Sneak Attack". */
 function chipWhat(roll: DiceRoll): string {
   return (roll.label ?? "").replace(/, [a-z]+$/i, "");
@@ -612,17 +619,16 @@ function chipWhat(roll: DiceRoll): string {
  * viewer's own and the newest of anyone else's, as chips for an HP entry
  * in that mode. A chip sums every roll of its lines: a roll the splitter
  * sent as several lines (one `batch`), such as 21 hits' damage, is one
- * chip. A plain roll is never one, since only damage and healing labels
- * count. A roll this device has applied goes, and no older one of its side
- * takes its place.
+ * chip. A plain roll is never one, since only a damage or healing label or
+ * a damage type counts. A roll this device has applied goes, and no older
+ * one of its side takes its place.
  */
 export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "heal", opts: { applied: ReadonlySet<string>; nameOf(memberId: string): string }): HpChip[] {
-  const test = kind === "damage" ? DAMAGE_LABEL : HEAL_LABEL;
   type Line = { entry: LogEntry; data: Extract<LogEvent, { type: "dice" }> };
   const counts = (entry: LogEntry): Line | null => {
     const data = entry.data;
     if (entry.kind !== "event" || data?.type !== "dice" || data.rolls.length === 0) return null;
-    return data.rolls.every((r) => r.label !== undefined && test.test(r.label)) ? { entry, data } : null;
+    return data.rolls.every((r) => isOf(kind, r)) ? { entry, data } : null;
   };
   // Null once the newest roll of its side is applied: that side then shows nothing, never an older roll.
   let mine: HpChip | null | undefined;

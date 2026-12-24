@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
 import { hpChips } from "./options.ts";
+import { rollChip } from "./targets.ts";
 
 /** The rolled amounts an HP entry offers (docs/design/design-v1-roll-options.md 4.3). */
 
@@ -112,6 +113,25 @@ describe("HP chips", () => {
     assert.equal(chip!.text, "Use 84 (Scimitar damage for 21 hits)");
     assert.deepEqual([...chip!.lineIds].sort(), ["10:0", "9:0"]);
     assert.deepEqual(hpChips(log, "me", "damage", opts(["9:0"])), [], "an applied batch goes whole, and no older roll takes its place");
+  });
+});
+
+describe("a typed roll with a damage type and not the word damage", () => {
+  const fire = (label: string, more: Partial<DiceRoll> = {}): DiceRoll => ({ ...roll(label, 9), type: "fire", ...more });
+
+  test("is a damage chip with its type, and no healing one", () => {
+    const log = [line("me", [fire("fire")])];
+    const [chip] = hpChips(log, "me", "damage", opts());
+    assert.deepEqual([chip?.amount, chip?.text, chip?.parts], [9, "Use 9 (fire)", [{ amount: 9, type: "fire" }]]);
+    assert.deepEqual(hpChips(log, "me", "heal", opts()), []);
+    assert.deepEqual(rollChip(log)?.parts, [{ amount: 9, type: "fire" }], "and chips under Apply to");
+  });
+
+  test("is none where it is a d20's, a healing roll or one with no type", () => {
+    for (const other of [fire("cold", { formula: "1d20+3", faces: [6] }), fire("healing from fire"), roll("campfire", 9)]) {
+      assert.deepEqual(hpChips([line("me", [other])], "me", "damage", opts()), [], other.label);
+      assert.equal(rollChip([line("me", [other])]), null, other.label);
+    }
   });
 });
 
