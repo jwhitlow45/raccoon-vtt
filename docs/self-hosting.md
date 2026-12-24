@@ -354,7 +354,7 @@ joins without typing anything. Replace `ABCD-EFGH` with the printed room ID.
 titled "Your turn", with the room's name as its text, when the turn passes to
 a creature that player answers for. It reaches a locked phone, which the
 app's own pill, vibration and chime cannot. A player turns it on for their
-own device in the menu, under This device, and the group shows only while
+own device in the menu, under This device, and the switch shows only while
 the server has it on. The DM gets no alerts. A page of the player that is on
 screen in time, even on another device, stops the alert, which otherwise
 goes out 5 seconds after the turn comes.
