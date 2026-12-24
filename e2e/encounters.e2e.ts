@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { blockOf, customMonster } from "#shared/testutil.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressKeyFast } from "./helpers/pace.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
@@ -447,7 +448,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       await dm.keyboard.press("Enter");
       await added(n);
     }
-    for (let n = 7; n <= 55; n++) await dm.keyboard.press("Enter");
+    for (let n = 7; n <= 55; n++) await pressKeyFast(dm, "Enter");
     await hears(panel, "Goblin Warrior added. 50 in this encounter. The encounter is full.");
     await row.filter({ hasText: "×50 · CR 1/4 · 50 XP" }).waitFor();
     const at = await focusNow(dm);

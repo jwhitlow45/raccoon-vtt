@@ -488,6 +488,19 @@ describe("a second press by keys", () => {
     });
   }
 
+  test("Enter right after a click that opened a field counts once a digit is typed in it, and with only Shift between it does not", () => {
+    for (const [between, counts] of [["7", true], ["Backspace", true], ["Tab", true], ["ArrowDown", true], ["Shift", false], [null, false]] as const) {
+      const p = page();
+      const card = new Box(p.body, "[data-shows]", "Goblin");
+      p.now.under = new Box(card, "button");
+      assert.equal(p.tap(1000, {}, p.now.under, "mouse"), true);
+      card.shows = "Goblin\nHP";
+      p.now.focus = new Box(card, "input");
+      if (between !== null) p.key(1150, between);
+      assert.equal(p.key(1290, "Enter"), counts, `with ${between ?? "nothing"} between`);
+    }
+  });
+
   test("counts half a second later, and in the same place at once", () => {
     const p = page();
     p.now.focus = new Box(p.body, "button");

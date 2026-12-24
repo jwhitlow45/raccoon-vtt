@@ -7,11 +7,15 @@ import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * takes for the second half of a double tap and refuses
  * (client/lib/doubleTap.ts). So a locator's press near the one before, or
  * its Enter or Space soon after another, waits out the rest of the half
- * second. That would hide a quick press the page should have taken, so a
- * step on what people press quickly, a stepper or a die, uses `pressFast`.
- * One that means a double tap presses the page itself
- * (`page.touchscreen`, `page.mouse`, `page.keyboard`), which this leaves
- * alone too.
+ * second. So does `page.keyboard.press`. Any other key between counts as
+ * it does on the page: the Enter after a digit or Tab is meant, and goes at
+ * once. A field that a script fills had no key.
+ *
+ * That would hide a quick press the page should have taken, so a step on
+ * what people press quickly, a stepper or a die, uses `pressFast` or
+ * `pressKeyFast`. One that means a double tap uses `pressKeyFast` or
+ * presses the page itself (`page.touchscreen`, `page.mouse`), which this
+ * leaves alone too.
  */
 
 /** Within a finger's reach of the last press, for a mouse too. */
@@ -37,13 +41,20 @@ export async function pressFast(control: Locator, times: number): Promise<void> 
   }
 }
 
+/** Presses a key at once, however soon after the last press. */
+export async function pressKeyFast(page: Page, key: string): Promise<void> {
+  await page.keyboard.down(key);
+  await page.keyboard.up(key);
+}
+
 type Spot = { x: number; y: number };
-type LastPress = (Spot & { ago: number; byKey: boolean }) | null;
+/** `steered` once a key that neither presses nor only goes with another came after it. */
+type LastPress = (Spot & { ago: number; byKey: boolean; steered: boolean }) | null;
 type Paced = { tap: unknown; click: unknown; dblclick: unknown; check: unknown; uncheck: unknown; setChecked: unknown; press: unknown };
 
 const paced = new WeakSet<object>();
 
-/** Paces every page's locators from here on, and has this page note its presses from its next load. */
+/** Paces every page's locators and this page's keyboard from here on, and has this page note its presses from its next load. */
 export async function pacePresses(page: Page): Promise<void> {
   const locators = Object.getPrototypeOf(page.locator("body")) as Paced;
   if (!paced.has(locators)) {
@@ -51,33 +62,54 @@ export async function pacePresses(page: Page): Promise<void> {
     for (const name of ["tap", "click", "dblclick", "check", "uncheck", "setChecked", "press"] as const) {
       const original = locators[name] as (this: Locator, ...args: unknown[]) => Promise<void>;
       locators[name] = async function (this: Locator, ...args: unknown[]): Promise<void> {
-        if (name === "press") await waitItsTurn(this, args[0] as string);
-        else await waitItsTurn(this, null, (args[0] as { position?: Spot } | undefined)?.position);
+        if (name === "press") await keyWaitsItsTurn(this.page(), args[0] as string);
+        else await waitItsTurn(this, (args[0] as { position?: Spot } | undefined)?.position);
         await original.apply(this, args);
       };
     }
   }
+  const keyboard = page.keyboard;
+  if (!paced.has(keyboard)) {
+    paced.add(keyboard);
+    const press = keyboard.press.bind(keyboard);
+    keyboard.press = async (key, options) => {
+      await keyWaitsItsTurn(page, key);
+      await press(key, options);
+    };
+  }
   // In words, since the page has none of this file's names.
   await page.addInitScript(`(() => {
-    const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown" }; };
+    const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown", steered: false }; };
     window.addEventListener("pointerdown", note, true);
-    window.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") note(e); }, true);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") note(e);
+      else if (window.e2eLastPress && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) window.e2eLastPress.steered = true;
+    }, true);
   })()`);
 }
 
-/** Waits before a press by `key`, or by a finger or mouse at `position` in the control, else at its middle. */
-async function waitItsTurn(locator: Locator, key: string | null, position?: Spot): Promise<void> {
-  if (key !== null && key !== "Enter" && key !== "Space" && key !== " ") return;
-  const page = locator.page();
-  // A page that is going somewhere else has no last press to keep apart from.
+/** The page's last press, where the next one may come too soon after it. A page that is going somewhere else has none to keep apart from. */
+async function pressJustNow(page: Page): Promise<LastPress> {
   const last = await page.evaluate<LastPress>("window.e2eLastPress ? { ...window.e2eLastPress, ago: performance.now() - window.e2eLastPress.at } : null").catch(() => null);
-  if (last === null || last.ago >= APART_MS || (key === null && last.byKey)) return;
-  if (key === null) {
-    // Where the press will land, once it has scrolled there as a press does. One that never comes up fails in the press itself, which says so.
-    await locator.scrollIntoViewIfNeeded({ timeout: APART_MS }).catch(() => undefined);
-    const box = await locator.boundingBox({ timeout: APART_MS }).catch(() => null);
-    const at = position ?? (box && { x: box.width / 2, y: box.height / 2 });
-    if (box && at && Math.hypot(box.x + at.x - last.x, box.y + at.y - last.y) > NEAR_PX) return;
-  }
+  return last !== null && last.ago < APART_MS ? last : null;
+}
+
+/** Waits before Enter or Space, held with other keys or not. */
+async function keyWaitsItsTurn(page: Page, key: string): Promise<void> {
+  if (!/(^|\+)(Enter|Space| )$/.test(key)) return;
+  const last = await pressJustNow(page);
+  if (last !== null && !last.steered) await page.waitForTimeout(APART_MS - last.ago);
+}
+
+/** Waits before a press by a finger or mouse at `position` in the control, else at its middle. */
+async function waitItsTurn(locator: Locator, position?: Spot): Promise<void> {
+  const page = locator.page();
+  const last = await pressJustNow(page);
+  if (last === null || last.byKey) return;
+  // Where the press will land, once it has scrolled there as a press does. One that never comes up fails in the press itself, which says so.
+  await locator.scrollIntoViewIfNeeded({ timeout: APART_MS }).catch(() => undefined);
+  const box = await locator.boundingBox({ timeout: APART_MS }).catch(() => null);
+  const at = position ?? (box && { x: box.width / 2, y: box.height / 2 });
+  if (box && at && Math.hypot(box.x + at.x - last.x, box.y + at.y - last.y) > NEAR_PX) return;
   await page.waitForTimeout(APART_MS - last.ago);
 }

@@ -9,6 +9,7 @@ import type { RoomState } from "#shared/model.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
+import { pressKeyFast } from "./helpers/pace.ts";
 
 /**
  * A double tap presses one thing (D-261223-137 to D-261223-139). Each step
@@ -486,7 +487,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
       const was = showing().length;
       await rows.first().getByRole("button", { name: "Hide" }).focus();
       for (const key of keys) {
-        await dm.keyboard.press(key);
+        await pressKeyFast(dm, key);
         await dm.waitForTimeout(apart);
       }
       await dm.waitForTimeout(800);
