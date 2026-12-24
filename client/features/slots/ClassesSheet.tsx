@@ -74,12 +74,14 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
     (next ?? addButton.current)?.focus();
   }, [rows]);
   // A change disarms the second tap, which then asks again.
-  useEffect(() => setLowerArmed(false), [rows]);
+  useEffect(() => setLowerArmed(false), [typed]);
 
-  const shown = preview(rows, character.level);
-  const lower = lowering(character.name, character.level, rows);
-  const patch = props.gone ? null : savePatch(rows, character.level);
-  const pick = pickLine(rows);
+  // The rows as Save would send them now, so the lines and the button go with a level still being typed.
+  const now = rows.map((r) => ({ ...r, level: levels.typed[r.key] ?? r.level }));
+  const shown = preview(now, character.level);
+  const lower = lowering(character.name, character.level, now);
+  const patch = props.gone ? null : savePatch(now, character.level);
+  const pick = pickLine(now);
 
   const set = (key: string, change: Partial<ClassRow>) => {
     setError(null);
@@ -177,8 +179,8 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
               </Notice>
             ) : null}
             {rows.length === 0 ? <Help>No classes. Saving with none removes them and every spent slot and die, and keeps the level.</Help> : null}
-            {rows.map((row) => (
-              <ClassRowFields key={row.key} row={row} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onPendingLevel={levels.pending(row.key)} onRemove={() => remove(row.key)} />
+            {rows.map((row, i) => (
+              <ClassRowFields key={row.key} row={row} level={now[i]!.level} rows={rows} autoFocus={row.key === startKey} onChange={(change) => set(row.key, change)} onPendingLevel={levels.pending(row.key)} onRemove={() => remove(row.key)} />
             ))}
             <div>
               <SmallButton ref={addButton} icon="plus" disabled={newRow(rows, "") === null} onClick={add}>
@@ -199,12 +201,12 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   );
 }
 
-/** One class row: its class, level and Remove, with an Other class's die or a Fighter's or Rogue's tick. */
-function ClassRowFields(props: { row: ClassRow; rows: readonly ClassRow[]; autoFocus: boolean; onChange(change: Partial<ClassRow>): void; onPendingLevel(level: number | null | undefined): void; onRemove(): void }) {
+/** One class row: its class, level and Remove, with an Other class's die or a Fighter's or Rogue's tick, which waits for `level`, the level as it is typed. */
+function ClassRowFields(props: { row: ClassRow; level: number; rows: readonly ClassRow[]; autoFocus: boolean; onChange(change: Partial<ClassRow>): void; onPendingLevel(level: number | null | undefined): void; onRemove(): void }) {
   const { row } = props;
   const name = row.id === null ? "New class" : row.id === "other" ? "Other class" : CLASS_NAMES[row.id];
   const third = row.id !== null && row.id !== "other" && THIRD_CLASSES.has(row.id);
-  const below = row.level < THIRD_FROM;
+  const below = props.level < THIRD_FROM;
   return (
     <div data-class-row={row.key} role="group" aria-label={name} style={{ display: "grid", gap: theme.space(2) }}>
       {/* The class on a line of its own, its level and Remove under it, so a phone never leaves Remove alone on a line. */}

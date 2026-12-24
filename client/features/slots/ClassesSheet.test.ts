@@ -1,0 +1,116 @@
+import { fakeWindow, page, PageEvent, place, pointer, press, settled, type, type PageElement, type PageInput } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import type { Character } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
+import { P1, character, room } from "#shared/testutil.ts";
+import { trackNumberEntry } from "../../lib/numberEntry.ts";
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { ClassesSheet } = await import("./ClassesSheet.tsx");
+
+// Entering a number field selects its number, as on the real page.
+trackNumberEntry(page as never, fakeWindow as never);
+
+let leave = async () => {};
+afterEach(() => leave());
+
+/** Bree's Classes sheet open on the test page. */
+async function sheet(over: Partial<Character>) {
+  const mine = character("bree", { name: "Bree", ...over });
+  const store = createStore(() => ({ view: room({ characters: { bree: mine } }), roomId: "r1", connection: "open", you: P1, sceneId: "s1", local: { selectedIds: [], multi: false } }));
+  const sent: ClientOp[] = [];
+  const scope = new RoomScope();
+  const at = place();
+  const root = createRoot(at.root as never);
+  root.render(
+    createElement(RoomProvider, {
+      store: store as never,
+      actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "id" } as never,
+      ui: { notify() {}, holdReload: () => () => {} } as never,
+      assets: { url: () => "" } as never,
+      children: createElement(RoomScopeProvider, { scope, children: createElement(ClassesSheet, { character: mine, opener: { current: null }, onClose() {} }) }),
+    }),
+  );
+  await settled();
+  leave = async () => {
+    root.unmount();
+    await settled();
+    scope.dispose();
+    at.remove();
+    leave = async () => {};
+  };
+  return {
+    sent,
+    level: (of: string) => page.querySelector(`input[aria-label="${of} level"]`) as PageInput,
+    lines: () => page.querySelector("[data-class-row]")!.parentElement!.querySelector('[role="status"]')!.querySelectorAll("p").map((p) => p.textContent),
+    tick: () => page.querySelector('input[type="checkbox"]'),
+    save: () => page.querySelector('button[type="submit"]') as PageElement,
+    /** A press on Save, which sends its form as a browser does. */
+    async pressSave(options: Parameters<typeof pointer>[1] = {}) {
+      await pointer(this.save(), options);
+      if (this.save().disabled) return;
+      page.querySelector("form")!.dispatchEvent(new PageEvent("submit"));
+      await settled();
+    },
+  };
+}
+
+describe("the Classes sheet while a level is typed", () => {
+  test("the lines under the rows follow the number before the field is left", async () => {
+    const s = await sheet({ level: 3, classes: [{ id: "wizard", level: 3 }] });
+    assert.deepEqual(s.lines(), ["Spell slots: 4, 2. Hit Point Dice: 3 d6.", "Level 3 in all."]);
+    s.level("Wizard").focus();
+    await type("5");
+    assert.deepEqual(s.lines(), ["Spell slots: 4, 3, 2. Hit Point Dice: 5 d6.", "Level 5 in all. Saving sets the character's level to 5."]);
+    await press("Backspace");
+    assert.deepEqual(s.lines(), ["Spell slots: 4, 2. Hit Point Dice: 3 d6.", "Level 3 in all."], "an empty field keeps the level it had");
+    await type("x");
+    assert.equal(s.lines()[1], "Level 3 in all.", "nor is a letter a level");
+    await press("Backspace");
+    await type("25");
+    assert.equal(s.lines()[1], "Level 20 in all. Saving sets the character's level to 20.", "past 20 it says the 20 that leaving the field makes of it");
+    await press("Backspace");
+    assert.match(s.lines()[2]!, /^Saving lowers Bree's level from 3 to 2,/);
+    assert.deepEqual(s.sent, []);
+  });
+
+  test("a level typed over 20 in all says so and turns Save off, until it fits again", async () => {
+    const s = await sheet({ level: 18, classes: [{ id: "wizard", level: 15 }, { id: "cleric", level: 3 }] });
+    s.level("Cleric").focus();
+    await type("8");
+    assert.match(s.lines()[0]!, /^The classes add up to 23\./);
+    assert.equal(s.save().disabled, true);
+    await press("Backspace");
+    await type("5");
+    assert.equal(s.save().disabled, false);
+    await s.pressSave();
+    assert.deepEqual(s.sent, [{ t: "character.update", characterId: "bree", patch: { classes: [{ id: "wizard", level: 15 }, { id: "cleric", level: 5 }], level: 20 } }]);
+  });
+
+  test("a Save that lowers the level asks again after another level is typed", async () => {
+    const s = await sheet({ level: 8, classes: [{ id: "wizard", level: 8 }] });
+    s.level("Wizard").focus();
+    await type("5");
+    await s.pressSave();
+    assert.equal(s.save().textContent, "Lower to level 5 and save");
+    s.level("Wizard").focus();
+    await type("4");
+    assert.equal(s.save().textContent, "Save");
+    await s.pressSave();
+    assert.equal(s.save().textContent, "Lower to level 4 and save");
+    assert.deepEqual(s.sent, []);
+  });
+
+  test("a Fighter's subclass tick waits for the level as it is typed", async () => {
+    const s = await sheet({ level: 2, classes: [{ id: "fighter", level: 2 }] });
+    assert.equal(s.tick()!.getAttribute("aria-disabled"), "true");
+    s.level("Fighter").focus();
+    await type("3");
+    assert.notEqual(s.tick()!.getAttribute("aria-disabled"), "true");
+  });
+});
