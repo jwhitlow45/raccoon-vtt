@@ -104,6 +104,15 @@ export function patchRoll(applies: StoreApi<Applies>, key: string, next: Partial
 /** The row's own words go: the applied creature pressed, and a refusal. */
 export const NO_WORDS = { again: undefined, said: null };
 
+/**
+ * What a hit that lands does to the row's words. They go, but for those of
+ * a press it turned away meanwhile, which stand until the next press: that
+ * press hit nobody, and the check on another chip does not say so.
+ */
+export function wordsOnLanding(roll: RollApplied): Partial<RollApplied> {
+  return roll.said === APPLY_BUSY ? {} : NO_WORDS;
+}
+
 /** Whether More creatures was pressed just before `at`, so a press now is the rest of that one, whichever chip it meets. */
 function justTurned(roll: RollApplied, at: number): boolean {
   return roll.turnedAt !== undefined && at - roll.turnedAt < PRESS_AGAIN_MS;
@@ -202,7 +211,8 @@ export function claim(applies: StoreApi<Applies>, key: string, holders: readonly
   const roll = rollApplied(applies, key);
   const out = standing(roll, holders, cover);
   if (out.free.length === 0 || (as === "save" && out.landed.length + out.going.length + out.lost.length > 0)) return out;
-  patchRoll(applies, key, as === "chip" ? { ...NO_WORDS, busy: out.free[0]! } : { waits: [...(roll.waits ?? []), ...out.free] });
+  // An entry's or a save's Apply is the next press after a chip that was turned away, so those words go. A refusal's stand until it lands.
+  patchRoll(applies, key, as === "chip" ? { ...NO_WORDS, busy: out.free[0]! } : { ...(roll.said === APPLY_BUSY ? NO_WORDS : {}), waits: [...(roll.waits ?? []), ...out.free] });
   return out;
 }
 
@@ -287,7 +297,7 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
     const roll = rollApplied(env.applies, key);
     if (taken.length > 0) env.markApplied(chip.lineIds);
     patchRoll(env.applies, key, {
-      ...(taken.length > 0 ? NO_WORDS : {}),
+      ...(taken.length > 0 ? wordsOnLanding(roll) : {}),
       ...(unknown.length > 0 ? { again: undefined, said: APPLY_UNKNOWN } : {}),
       waits: without(roll.waits, free),
       lost: lostNow(roll, unknown, taken.map((t) => t.holder)),
@@ -386,9 +396,8 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget, at: numbe
       settled = true;
       const roll = rollApplied(env.applies, key);
       patchRoll(env.applies, key, {
-        ...NO_WORDS,
+        ...(words === null ? wordsOnLanding(roll) : { again: undefined, said: words }),
         busy: null,
-        said: words,
         lost: lostNow(roll, words === APPLY_UNKNOWN ? [to.holder] : [], words === null ? [to.holder] : []),
         applied: words === null ? landings(roll.applied, [{ holder: to.holder, name: to.name, tokenId: to.tokenId }]) : roll.applied,
       });
@@ -444,8 +453,9 @@ export function fillEntry(ui: RoomUi, local: LocalUi, askFill: (fill: HpFill) =>
  * says so, for the DM and a player alike, and one on its way does nothing,
  * since it already shows it is busy. Any other applies at once for the DM
  * (applyNow), and for a player fills the HP entry (`fill`). While another
- * chip of the roll waits, the row says so, and the words go with that
- * chip's answer. One whose last answer was lost says that first. A press
+ * chip of the roll waits, the row says so until the next press, or until a
+ * refusal of that chip has words of its own. One whose last answer was lost
+ * says that first. A press
  * just after More creatures does nothing, since the names changed under it.
  * A toast's button needs no such guard: a toast has no More creatures, so
  * its names never change.

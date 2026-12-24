@@ -11,7 +11,7 @@ import type { OnAnswer } from "../../../state/types.ts";
 import { hpTargets } from "../../tokens/groupHp.ts";
 import { PRESS_AGAIN_MS } from "../../../lib/pressAgain.ts";
 import { applyEntry, fillByUse, startEntry } from "../../tokens/hpDraft.ts";
-import { applyNow, hasLanded, offeredChips, rollApplied, rowLine, type Applies, type ApplyEnv } from "../apply.ts";
+import { applyNow, hasLanded, offeredChips, pressChip, rollApplied, rowLine, type Applies, type ApplyEnv } from "../apply.ts";
 import { castStart } from "../cast/castStart.ts";
 import { keyedChips } from "../hpChips.ts";
 import { rollChip, rollKey } from "../targets.ts";
@@ -93,6 +93,8 @@ function table() {
     env, key, sent, save, entry, stop, receipts,
     /** A toast's button or the DM's chip. */
     press: (name: string) => applyNow(env, chip, { tokenId: name, holder: `token:${name}`, name }, (now += 1_000)),
+    /** The row's chip, pressed while another chip waits. */
+    turnAway: (name: string) => pressChip(env, chip, { tokenId: name, holder: `token:${name}`, name }, () => {}, (now += 1_000)),
     answer: (i: number, ...a: Parameters<OnAnswer>) => sent[i]!.answer(...a),
     roll: () => rollApplied(env.applies, key),
     line: () => rowLine(rollApplied(env.applies, key), view, new Map()).text,
@@ -135,6 +137,19 @@ describe("a save's Apply asks about its damage roll first", () => {
     assert.equal(u.entry("Goblin 1").apply(), "Already applied to Goblin 1. Press Apply again to send it anyway.");
     assert.equal(u.sent.length, 0);
     assert.ok(u.landed("Goblin 1") && u.landed("Goblin 2"), "both chips are checked");
+  });
+
+  test("the words of a chip turned away outlast the save that lands, and the save's Apply after them takes them", () => {
+    const t = table();
+    const save = t.save("s");
+    save.apply(["Goblin 1"]);
+    void t.press("Goblin 2");
+    t.turnAway("Bree");
+    save.taken();
+    t.answer(0, "taken");
+    assert.equal(t.line(), "Already applying this roll.");
+    t.save("other").apply(["Bree"]);
+    assert.equal(t.line(), "Applied to Goblin 1 and Goblin 2.");
   });
 
   test("several hit already: one sentence for each kind, two named at most, and the words for all of them", async () => {

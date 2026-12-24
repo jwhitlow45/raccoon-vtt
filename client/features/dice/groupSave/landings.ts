@@ -4,7 +4,7 @@ import type { SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import { PRESS_AGAIN_MS } from "../../../lib/pressAgain.ts";
 import type { RoomViewStore } from "../../../state/view.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
-import { APPLY_UNKNOWN, claim, claimWords, NO_WORDS, patchRoll, rollApplied, standing, without, type Applies, type Landed, type RollApplied, type SaveLanding } from "../apply.ts";
+import { APPLY_UNKNOWN, claim, claimWords, patchRoll, rollApplied, standing, without, wordsOnLanding, type Applies, type Landed, type RollApplied, type SaveLanding } from "../apply.ts";
 import { holderOf, tagKey } from "../targets.ts";
 import type { Page } from "./chain.ts";
 import type { RowOutcome } from "./plan.ts";
@@ -105,7 +105,7 @@ export function moveOutcome(applies: StoreApi<Applies>, plan: string, phase: Sav
     waits: outcome.phase === "waits" ? without(roll.waits, holders) : roll.waits,
     lost: lost.length > 0 ? lost : undefined,
   };
-  if (phase === "landed") Object.assign(next, NO_WORDS, { applied: [...next.applied!, ...outcome.to] });
+  if (phase === "landed") Object.assign(next, wordsOnLanding(roll), { applied: [...next.applied!, ...outcome.to] });
   if (phase === "waits") next.waits = [...(next.waits ?? []), ...holders];
   if (phase === "lost") Object.assign(next, { again: undefined, said: APPLY_UNKNOWN, lost: [...lost, ...holders.map((holder) => ({ holder, by: plan }))] });
   patchRoll(applies, outcome.key, next);

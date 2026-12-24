@@ -142,7 +142,7 @@ describe("the chips keep their places (C1 to C4)", () => {
     assert.match(t.row().line, /^Already applied to Thistle\./);
   });
 
-  test("a press on another chip while one waits sends nothing and says so in the row and to a screen reader, and the answer's own words take its place", () => {
+  test("a press on another chip while one waits sends nothing and says so in the row and to a screen reader, until the next press or the answer's own refusal", () => {
     for (const refused of [false, true]) {
       const t = mount(table(CREW.slice(0, 3)), DM, { surfaces: 2 });
       t.press(t.row().chip("Thistle"));
@@ -155,7 +155,7 @@ describe("the chips keep their places (C1 to C4)", () => {
       assert.deepEqual([t.sent.length, applied(t.row().chip("Morgan")), t.row().chip("Morgan").props["aria-busy"] ?? false], [1, false, false]);
       if (refused) t.answer(0, "refused", { code: "invalid", message: "that creature is gone", text: "Not saved. That creature is gone." });
       else t.answer(0, "taken");
-      assert.equal(t.row().line, refused ? "That creature is gone." : "Applied to Thistle.");
+      assert.equal(t.row().line, refused ? "That creature is gone." : "Already applying this roll.", "Morgan was not hit, and the hit on Thistle does not take back the words that say so");
       t.press(t.row().chip("Morgan"));
       assert.deepEqual([t.sent.length, t.row().line], [2, refused ? "" : "Applied to Thistle."]);
       if (refused) continue;

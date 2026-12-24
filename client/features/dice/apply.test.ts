@@ -22,6 +22,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips, turnChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
+const { labelsOf } = await import("../../state/labels.ts");
 const { rollChip, rollKey, tagKey } = await import("./targets.ts");
 const { applyEntry, editEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
 
@@ -233,7 +234,7 @@ describe("once per creature", () => {
       };
     };
     const roll = () => rollApplied(h.env.applies, chip.roll!);
-    const line_ = () => rowLine(roll(), view, new Map([["g1", 1], ["g2", 2]]) as never).text;
+    const line_ = () => rowLine(roll(), view, labelsOf({ view, you } as never)).text;
     return { ...h, chip, fills, press, entry, roll, line: line_, landed: () => roll().applied.map((a) => a.holder), view };
   }
 
@@ -390,6 +391,27 @@ describe("once per creature", () => {
     t.entry("g4").apply(4_000);
     t.sent[2]!.onAnswer!("taken");
     assert.equal(t.line(), "Applied to Bree and Wren.");
+  });
+
+  test("the words of a chip turned away outlast every landing, and go at the next press, from a chip or an entry", () => {
+    const t = play();
+    const g3 = { tokenId: "g3", holder: "token:g3", name: "Bree" };
+    t.entry("g4").apply(1_000);
+    t.press(G1, 2_000);
+    t.press(G2, 2_100);
+    assert.equal(t.line(), APPLY_BUSY);
+    t.sent[1]!.onAnswer!("taken");
+    t.sent[0]!.onAnswer!("taken");
+    assert.deepEqual([t.line(), t.landed(), t.sent.length], [APPLY_BUSY, ["token:g1", "token:g4"], 2]);
+    t.press(G2, 3_000);
+    assert.equal(t.line(), "Applied to Goblin Warrior 1 and Wren.");
+    t.press(g3, 3_100);
+    assert.equal(t.line(), APPLY_BUSY);
+    t.sent[2]!.onAnswer!("taken");
+    t.entry("g3").apply(4_000);
+    assert.equal(t.line(), "Applied to Goblin Warrior 1, Wren and Goblin Warrior 2.");
+    t.sent[3]!.onAnswer!("taken");
+    assert.deepEqual([t.line(), t.sent.length], ["Applied to Goblin Warrior 1, Wren, Goblin Warrior 2 and Bree.", 4]);
   });
 
   test("a second line of the roll: an entry filled before it, and the chip applied with it, are one roll", () => {
