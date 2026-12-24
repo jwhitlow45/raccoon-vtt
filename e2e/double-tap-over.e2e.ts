@@ -4,7 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { actor, ana, anaContext, at, browser, deskWatch, dm, dmContext, dmSocket, doubleTapFile, enter, goblinUnder, hearClicks, HELD_S, middleOf, openSetTime, openSheet, openThorn, ops, reached, RIG, run, server, sessionOf, SETTLED_MS, SMALL, standsAt, state, TALL, tap, TAPS_APART_S, tapSpotTwice, tapTwice, thorn, touch, type Spot } from "./doubleTapRoom.ts";
 import { barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, pressFit, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 
 /**
  * The second half of a double tap presses nothing in what its first half
@@ -17,7 +17,7 @@ import { openGroup } from "./helpers/groups.ts";
  *   though the turn band lies where the button was.
  * - DO2: Duplicate in a token's opened bar makes one copy and changes no size.
  * - DO3: Remove in a saved encounter removes one monster and saves nothing.
- * - DO4: Finish the Long Rest takes one rest and opens no companion form.
+ * - DO4: Finish the Long Rest takes one rest and opens no part below it.
  * - DO5: a death save pip stays set, and two pips one after another both count.
  * - DO7: Done in the Monster filters presses nothing in the encounter behind.
  * - DO8: the cross of a sheet over the map picks no creature behind it, and
@@ -69,7 +69,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await tap(sheet.getByRole("treeitem", { name: /^Goblin/ }).first());
     const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
     await expandBar(bar);
-    const duplicate = bar.getByRole("button", { name: "Duplicate", exact: true });
+    const duplicate = await barControl(bar, "Duplicate");
     const scrolled = await bar.locator("[data-bar-scroll]").evaluate((el) => {
       const box = el as unknown as { scrollTop: number; scrollHeight: number };
       box.scrollTop = box.scrollHeight;
@@ -77,7 +77,10 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     });
     assert.ok(scrolled > 30, `the bar scrolls by a row: ${scrolled} px`);
     const goblins = () => Object.values(state().tokens).filter((t) => t.name.startsWith("Goblin"));
-    await tapTwice(dm, duplicate, /^(?!Duplicate)\S/);
+    // The copy's Size comes up under the button's lower right corner.
+    await duplicate.scrollIntoViewIfNeeded();
+    const box = (await duplicate.boundingBox())!;
+    await tapSpotTwice(dm, { x: box.x + box.width - 12, y: box.y + box.height - 6 }, /^Size minus/);
     assert.equal(goblins().length, 2, "one copy");
     assert.deepEqual(goblins().map((t) => t.size), ["medium", "medium"], "and none changed its size");
     for (const t of goblins()) if (t.id !== run.goblin) await ops.send({ t: "token.delete", tokenId: t.id });
@@ -109,9 +112,9 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await at(ana, TALL, 1);
     const sheet = await openThorn();
     await openGroup(sheet, "Uses and rest");
-    await tap(sheet.getByText("Long Rest", { exact: true }).first());
-    await tapTwice(ana, sheet.getByRole("button", { name: "Finish the Long Rest", exact: true }), /^Add a companion/);
-    assert.equal(await sheet.getByText("Add a companion for Thorn", { exact: true }).count(), 0, "no form opened");
+    await tap(sheet.getByRole("radio", { name: "Long Rest", exact: true }));
+    await tapTwice(ana, sheet.getByRole("button", { name: "Finish the Long Rest", exact: true }), /^Notes/);
+    assert.equal(await foldLine(sheet, "Notes").getAttribute("aria-expanded"), "false", "the part that came up under the finger stays shut");
   });
 
   test("do-5. two taps on a death save pip leave it set, and two pips one after another both count", async () => {
@@ -254,8 +257,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await at(dm, TALL, 1);
     const sheet = await openSheet(dm, "Characters");
     await tap(sheet.getByRole("button", { name: /^Thorn/ }).first());
-    const controls = sheet.locator("[data-life-controls]");
-    const spot = await middleOf(controls.getByRole("button", { name: "Revive", exact: true }));
+    const spot = await middleOf(sheet.getByRole("button", { name: "Revive", exact: true }));
     await dm.waitForTimeout(SETTLED_MS);
     // Keeps the page busy for 150 ms as the first press reaches it, so its change is drawn that much after it.
     await dm.evaluate(`document.addEventListener("click", () => { const until = performance.now() + 150; while (performance.now() < until); }, { capture: true, once: true })`);
@@ -340,7 +342,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await tapTwice(ana, bar.getByRole("button", { name: "Damage", exact: true }), /^Multi-select/);
     const hurt = state().tokens[ogre]!.actor;
     assert.ok("inline" in hurt && hurt.inline.hp.cur >= 32 && hurt.inline.hp.cur <= 35, "one hit");
-    assert.equal(await bar.getByRole("button", { name: "Multi-select", exact: true }).getAttribute("aria-pressed"), "false");
+    assert.equal(await bar.getByRole("switch", { name: "Multi-select", exact: true }).getAttribute("aria-checked"), "false");
     await ops.send({ t: "room.update", settings: { playersApplyDamage: false } });
     await ops.send({ t: "token.delete", tokenId: ogre });
   });
