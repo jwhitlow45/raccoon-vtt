@@ -650,6 +650,39 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
+  test("4f. a foot in a part that is shut counts for nothing, and takes its place once the part opens", async () => {
+    const [mine, twin] = [page.locator('[data-folded="foot"]'), page.locator('[data-folded="none"]')];
+    const laid = async (pane: Locator) => {
+      const edge = await box(pane);
+      const lines: string[] = [];
+      for (const thing of [...["Goblin", "End fight", "Results", "Copy", "Share"].map((name) => pane.getByRole("button", { name, exact: true })), pane.getByRole("link", { name: /^Guide/ })]) {
+        const b = await box(thing);
+        lines.push(`${await thing.textContent()}: ${[b.x - edge.x, b.y - edge.y, b.width, b.height].map((n) => n.toFixed(1)).join(" ")}`);
+      }
+      return lines;
+    };
+    const cleared = () => mine.evaluate((el) => (el as unknown as { style: { scrollPaddingBottom: string } }).style.scrollPaddingBottom);
+    const fold = mine.getByRole("button", { name: "Results", exact: true });
+    for (const { width, scale } of SCREENS) {
+      await open(width, scale);
+      const where = `${width} px at ${scale * 100}%`;
+      const shut = await laid(twin);
+      assert.deepEqual(await laid(mine), shut, `${where}: shut, all stands as it does with no foot`);
+      assert.equal(await cleared(), "", `${where}: nothing has to stay clear of it`);
+      await fold.click();
+      await mine.getByRole("button", { name: "Send" }).waitFor();
+      const [words, foot, edge] = [await box(mine.locator("[data-in-fold]")), await box(mine.locator("[data-foot]")), await box(mine)];
+      const last = await box(mine.getByRole("button", { name: "Share", exact: true }));
+      assert.ok(foot.y - words.y - words.height > 23, `${where}: open, the free room is over the foot`);
+      assert.ok(Math.abs(edge.y + edge.height - last.y - last.height - 16 * scale) < 1, `${where}: and what is under it ends the panel: ${last.y + last.height} of ${edge.y + edge.height}`);
+      assert.notEqual(await cleared(), "", `${where}: what takes the focus stays clear of it`);
+      await fold.click();
+      assert.deepEqual(await laid(mine), shut, `${where}: shut again, as before`);
+      assert.equal(await cleared(), "", `${where}: and clear of nothing`);
+    }
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("4e. words only a screen reader gets make no sheet scroll from far down its page, and send no page to its head when they take the focus", async () => {
     const [frame, pane] = [page.locator("[data-frame]"), page.locator("[data-short]")];
     const scrolled = (l: Locator) => l.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);

@@ -330,7 +330,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/Join.tsx", sites: 15, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
-  { file: "client/dev/Kinds.tsx", sites: 232, ...DEV },
+  { file: "client/dev/Kinds.tsx", sites: 240, ...DEV },
   { file: "client/dev/Kit.tsx", sites: 135, ...DEV },
   // Map and scenes
   { file: "client/canvas/BarWidthProbe.tsx", sites: 1, ...MAP },
@@ -623,6 +623,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/components/kinds/Type.tsx#TypeLong",
   "client/dev/DevRoom.tsx#DevRoom",
   "client/dev/DevRoom.tsx#FixtureMenu",
+  "client/dev/Kinds.tsx#FoldedFoot",
   "client/dev/Kinds.tsx#KINDS",
   "client/dev/Kinds.tsx#Kinds",
   "client/dev/Kinds.tsx#Layout",

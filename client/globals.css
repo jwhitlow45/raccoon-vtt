@@ -286,30 +286,32 @@ dialog[data-rvtt-sheet]:not([open]) {
    two, with the free room over the Foot, so its buttons keep their place as
    the page over them grows and shrinks. A grid can't leave the free room to
    its last row without knowing how many it has, so these are flex columns.
-   What is hidden stays so, and a box that draws none (display: contents). */
-[data-pane-body]:has([data-foot]),
-[data-pane-body] :has([data-foot]):not([hidden], [popover], [style*="display: none"], [style*="display: contents"]) {
+   A Foot inside something hidden or a popover counts for nothing, as in
+   components/kinds/ActionRow.tsx. What is hidden by its style stays so, and
+   so does a box that draws none (display: contents). */
+[data-pane-body]:has([data-foot]:not([hidden] *, [popover] *)),
+[data-pane-body] :has([data-foot]:not([hidden] *, [popover] *)):not([style*="display: none"], [style*="display: contents"]) {
   display: flex !important;
   flex-direction: column;
 }
-[data-pane-body]:has([data-foot]) > *,
-[data-pane-body]:has([data-foot]) > [style*="display: contents"] > * {
+[data-pane-body]:has([data-foot]:not([hidden] *, [popover] *)) > *,
+[data-pane-body]:has([data-foot]:not([hidden] *, [popover] *)) > [style*="display: contents"] > * {
   flex-shrink: 0;
 }
-[data-pane-body] :has([data-foot]) {
+[data-pane-body] :has([data-foot]:not([hidden] *, [popover] *)) {
   flex: 1 0 auto;
 }
 [data-pane-body] [data-foot] {
   margin-top: auto;
 }
 /* In such a column a thing keeps the side its grid gave it. */
-[data-pane-body] :has([data-foot]) > :is([data-kind="remove"], [style*="justify-self: end"]) {
+[data-pane-body] :has([data-foot]:not([hidden] *, [popover] *)) > :is([data-kind="remove"], [style*="justify-self: end"]) {
   align-self: flex-end;
 }
-[data-pane-body] :has([data-foot]) > [style*="justify-self: start"] {
+[data-pane-body] :has([data-foot]:not([hidden] *, [popover] *)) > [style*="justify-self: start"] {
   align-self: flex-start;
 }
-[data-pane-body] :has([data-foot]) > [style*="justify-self: center"] {
+[data-pane-body] :has([data-foot]:not([hidden] *, [popover] *)) > [style*="justify-self: center"] {
   align-self: center;
 }
 /* A Foot's own controls are always in view, and not behind it: the page's

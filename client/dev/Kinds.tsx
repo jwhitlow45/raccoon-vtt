@@ -1272,6 +1272,36 @@ function ShortPage() {
   );
 }
 
+/** A panel whose only foot is in a part that folds, or the same panel without one. While the part is shut, the two are alike. */
+function FoldedFoot(props: { foot: boolean }) {
+  const pad = theme.space(4);
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label={props.foot ? "A foot in a part that folds" : "The same with no foot"} data-folded={props.foot ? "foot" : "none"} data-pane-body="" style={{ ...paneBodyPadding(pad, pad, pad), height: 520, overflowY: "auto", padding: pad, borderRadius: theme.radius.lg, background: theme.color.surface, minWidth: 0, width: "100%", maxWidth: 372 }}>
+      <EndsWith end={<PanelGuideLink section="scenes" panel="Scenes" />}>
+        <Parts>
+          <Together>
+            <GoRow onClick={nothing}>Goblin</GoRow>
+            <Remove onRemove={nothing}>End fight</Remove>
+          </Together>
+          <div>
+            <Fold title="Results" keep open={open} onToggle={() => setOpen(!open)}>
+              <div data-in-fold="">Mara and Bo roll Stealth.</div>
+              {props.foot ? (
+                <Foot>
+                  <ActionRow main={send} />
+                </Foot>
+              ) : null}
+            </Fold>
+            <Act>Copy</Act>
+            <Act>Share</Act>
+          </div>
+        </Parts>
+      </EndsWith>
+    </section>
+  );
+}
+
 /** The gaps: a panel's page of two sections, with a list and its Add, fields, and a foot that stays in view while enough of the page is left above it. */
 function Layout(props: { height: number }) {
   const pad = theme.space(4);
@@ -1344,6 +1374,8 @@ export function Kinds() {
           <Layout height={420} />
           <Layout height={240} />
           <ShortPage />
+          <FoldedFoot foot />
+          <FoldedFoot foot={false} />
         </div>
       </div>
     </RoomScopeProvider>

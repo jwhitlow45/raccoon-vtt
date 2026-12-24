@@ -138,6 +138,12 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
 const LEFT_ABOVE = 200;
 const FOOT_PAD = theme.space(3);
 
+/** What a Foot inside counts for nothing in, such as a part that folds while it is shut: the same as in globals.css. */
+const COUNTS_FOR_NOTHING = "[hidden], [popover]";
+
+/** The Foot each page keeps clear of. One that goes as another comes must not take the other's room away. */
+const clearOf = new WeakMap<HTMLElement, HTMLElement>();
+
 const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 /**
@@ -149,6 +155,9 @@ const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).padd
  *
  * While it stays, what takes the focus under it is scrolled clear of it, by
  * the page's own scroll padding.
+ *
+ * Inside something hidden it counts for nothing, and the page stands as it
+ * would without it.
  */
 export function Foot(props: { line?: ReactNode; children: ReactElement }) {
   const foot = useRef<HTMLDivElement>(null);
@@ -156,31 +165,38 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
   const setBefore = useContext(BeforeFootContext);
   const [stays, setStays] = useState(true);
   useLayoutEffect(() => {
-    const here = before.current;
-    setBefore?.(here);
-    return () => setBefore?.((was) => (was === here ? null : was));
-  }, [setBefore]);
-  useLayoutEffect(() => {
     const el = foot.current;
-    const page = el?.closest<HTMLElement>("[data-pane-body]");
-    if (!el || !page) return;
+    const here = before.current;
+    if (!el) return;
+    const page = el.closest<HTMLElement>("[data-pane-body]");
+    const leave = () => {
+      setBefore?.((was) => (was === here ? null : was));
+      if (!page || clearOf.get(page) !== el) return;
+      clearOf.delete(page);
+      page.style.scrollPaddingBottom = "";
+    };
     // Always as high as while it stays, when it holds the page's own padding under itself (Sheet.tsx stickyPaneFoot). By the height it has now, each answer would call for the other one near the limit.
     const measure = () => {
+      if (el.closest(COUNTS_FOR_NOTHING)) return leave();
+      setBefore?.(here);
+      if (!page) return;
       const height = el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page);
       const room = page.clientHeight - height >= LEFT_ABOVE;
       setStays(room);
+      clearOf.set(page, el);
       page.style.scrollPaddingBottom = room ? `${height}px` : "";
       el.style.setProperty("--rvtt-foot", room ? `${height}px` : "0px");
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(page);
+    if (page) observer.observe(page);
+    // Its own size changes too as what holds it hides and shows.
     observer.observe(el);
     return () => {
       observer.disconnect();
-      page.style.scrollPaddingBottom = "";
+      leave();
     };
-  }, []);
+  }, [setBefore]);
   const line = `${theme.line.border}px solid ${theme.color.border}`;
   return (
     <>
