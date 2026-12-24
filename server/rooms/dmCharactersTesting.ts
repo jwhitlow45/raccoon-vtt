@@ -560,6 +560,11 @@ function shuffled<T>(r: () => number, list: readonly T[]): T[] {
 }
 const masks = (c: Ctx) => Object.values(c.s.tokens).filter((t) => t.id.startsWith("mask"));
 const mask = (c: Ctx): Token | undefined => pick(c.r, masks(c));
+/** A token of the character on the players' map where one stands there, since a live frame goes only to whoever holds its map. */
+const nearby = (c: Ctx): Token | undefined => {
+  const here = masks(c).filter((t) => t.sceneId === c.s.meta.playerSceneId);
+  return here.length > 0 ? pick(c.r, here) : mask(c);
+};
 const twinsOnly = (c: Ctx) => c.kind !== "one";
 const onMask = (make: (t: Token, c: Ctx) => Op | null): Act => (c) => {
   const t = mask(c);
@@ -792,9 +797,9 @@ export const ACTIONS: Record<string, Act> = {
     return ask ? [chance(c.r, 0.5) ? dm({ t: "cast.close", castId: ask.id, end: pick(c.r, ["done", "dismissed"] as const) }) : { who: P1, op: { t: "cast.close", castId: ask.id, end: "withdrawn" } }] : null;
   },
   "it is dragged": (c) => {
-    const t = mask(c);
+    const t = nearby(c);
     if (!t) return null;
-    const who = pick(c.r, [DM, P1]);
+    const who = pick(c.r, [DM, DM, P1]);
     const to = near(c.r);
     const { id: tokenId, x, y } = t;
     const drag = [live(who, t, { k: "dragStart", tokenId, x, y }), live(who, t, { k: "dragMove", tokenId, ...to, path: [x, y, to.x, to.y], ft: 30 })];
@@ -803,7 +808,7 @@ export const ACTIONS: Record<string, Act> = {
     return chance(c.r, 0.5) ? [...drag, live(who, t, { k: "dragCancel", tokenId })] : [...drag, live(who, t, { k: "dragEnd", tokenId, ...to }), { who, op: { t: "token.move", tokenId, ...to } }];
   },
   "a ruler from it": (c) => {
-    const t = mask(c);
+    const t = nearby(c);
     if (!t) return null;
     return [live(pick(c.r, [DM, P1]), t, chance(c.r, 0.7) ? { k: "ruler", id: "ruler", points: [{ x: t.x, y: t.y, tokenId: t.id }, near(c.r)], shared: true } : { k: "rulerEnd", id: "ruler" })];
   },

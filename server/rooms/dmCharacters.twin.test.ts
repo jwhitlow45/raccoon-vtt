@@ -24,7 +24,7 @@ import { scopeObserver, ScopeClient, StoredRoomDb } from "./undoScopeTesting.ts"
  *
  * DM_CHARACTERS_ROOMS sets how many runs each kind takes.
  */
-const RUNS = Number(process.env.DM_CHARACTERS_ROOMS ?? 3);
+const RUNS = Number(process.env.DM_CHARACTERS_ROOMS ?? 5);
 const STEPS = 36;
 const BATCH_MS = 2;
 const KINDS: readonly TwinKind[] = ["page", "absent", "inline", "which", "plain"];
@@ -38,6 +38,8 @@ const SHOWS_FIRST = "place a token";
 /** The room actor keeps which hits are one gesture, the DM's and a player's, so these come more often here, and each run begins with a second token of the character. */
 const GESTURES = ["HP on two of its tokens at once", "a player hits it"];
 const SECOND = "duplicate the token";
+/** Live frames, which the actor routes by its own queue. */
+const LIVE = ["it is dragged", "a ruler from it"];
 
 /** The same with each picture under an id of the form the actor looks up. */
 function pictured<T>(value: T): T {
@@ -155,14 +157,18 @@ class Table {
   }
 }
 
-/** What one gesture on several tokens of a character leaves of its HP: what the first of its ops does. */
-function gestureHp(state: RoomState, moves: readonly (Move | null)[]): { id: string; hp: Actor["hp"] } | null {
-  const first = moves[0];
+/** What one gesture on several tokens of a character leaves of its HP: what the first of its ops does. `again` where the next one would leave less or more. */
+function gestureHp(state: RoomState, moves: readonly (Move | null)[]): { id: string; hp: Actor["hp"]; again: boolean } | null {
+  const [first, next] = moves;
   if (!first || !("op" in first) || first.group === undefined || first.op.t !== "actor.hp" || !("tokenId" in first.op.target)) return null;
   const token = state.tokens[first.op.target.tokenId];
-  if (answerOf(state, first, 1).op === null) return null;
+  if (!token || !("ref" in token.actor) || answerOf(state, first, 1).op === null) return null;
+  const id = token.actor.ref;
   const hit = applyOp(state, first.op, first.who, env(1));
-  return hit.ok && token && "ref" in token.actor ? { id: token.actor.ref, hp: hit.state.characters[token.actor.ref]!.actor.hp } : null;
+  if (!hit.ok) return null;
+  const { hp } = hit.state.characters[id]!.actor;
+  const twice = next && "op" in next && answerOf(hit.state, next, 2).op !== null ? applyOp(hit.state, next.op, next.who, env(2)) : null;
+  return { id, hp, again: twice?.ok === true && JSON.stringify(twice.state.characters[id]!.actor.hp) !== JSON.stringify(hp) };
 }
 
 /** The first place where two frames part, with what stands around it. */
@@ -214,7 +220,7 @@ describe("the DM's own characters and hidden names on the real room", () => {
               continue;
             }
             const c = { r, kind, s: pair[0]!.state, hero, apart, n: step };
-            const few = [chance(r, 0.2) ? pick(r, GESTURES) : pick(r, DRAWN), pick(r, DRAWN), pick(r, DRAWN)];
+            const few = [chance(r, 0.35) ? pick(r, [...GESTURES, ...LIVE]) : pick(r, DRAWN), pick(r, DRAWN), pick(r, DRAWN)];
             const action = step === 1 ? SECOND : (few.find((name) => hasWork(name, c)) ?? few[0]!);
             if (action === SHOWS_FIRST && (kind === "which" || kind === "plain")) continue;
             const lists = movesOf(c, action, pair.map((table) => table.state), step * 100);
@@ -224,8 +230,8 @@ describe("the DM's own characters and hidden names on the real room", () => {
             const once = pair.map((table, i) => gestureHp(table.state, lists[i]!));
             for (const [i, table] of pair.entries()) await table.take(lists[i]!);
             await settled();
-            const [first, second] = lists[0]!;
-            if (once[0] && second && first && "who" in first) hitTwo.add(first.who.memberId);
+            const [first] = lists[0]!;
+            if (once[0]?.again && first && "who" in first) hitTwo.add(first.who.memberId);
             for (const [i, table] of pair.entries()) if (once[i]) assert.deepEqual(table.state.characters[once[i]!.id]!.actor.hp, once[i]!.hp, `${kind} seed ${seed}, step ${step}: one gesture reaches a character once`);
             if (parted(kind, pair[0]!.state, pair[1]!.state)) break;
             for (const { sent, read } of pair[0]!.watched.values()) live += sent.slice(read).filter((f) => (f as { t: string }).t === "eph").length;
