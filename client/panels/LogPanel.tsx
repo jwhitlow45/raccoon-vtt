@@ -35,6 +35,7 @@ import { TakeBack } from "../features/encounter/HpLog.tsx";
 import type { PanelProps } from "../features/panels.ts";
 import { historyKey, HistoryWindow, type HistoryState } from "./historyWindow.ts";
 import { logPage, pageErrorText } from "./olderLog.ts";
+import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { memberInk } from "../lib/accent.ts";
 import { atTime } from "../lib/atTime.ts";
 import { effectiveZoom } from "../features/device/layout.ts";
@@ -76,8 +77,6 @@ const NEAR_END = 48;
 const WORDS_LINE = theme.font.body14 * theme.leading.body;
 /** That way's height, a button's, with the gap under it. */
 const WAITING_LINE = theme.touch + theme.space(2);
-
-const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 /** The nearest ancestor that scrolls: the sheet's body on phones, the side panel on wide screens. */
 function scrollParent(el: HTMLElement | null): HTMLElement | null {
@@ -619,10 +618,10 @@ export default function LogPanel(props: PanelProps) {
         />
       ) : null}
       {/* What a page did, said once it lands, never how many lines it held. */}
-      <span role="status" aria-live="polite" style={visuallyHidden}>
+      <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
         {history.said}
       </span>
-      <span role="status" aria-live="polite" style={visuallyHidden}>
+      <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
         {away.length > 0 ? out.said : ""}
       </span>
       {exporting ? <ExportLog onClose={() => setExporting(false)} /> : null}
@@ -1123,7 +1122,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
           </div>
         ) : null}
         {/* An edit's own words, since its end moves focus to a row that reads as any other. */}
-        <span role="status" aria-live="polite" style={visuallyHidden}>
+        <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
           {edit?.state === "saving" ? "Saving" : props.saved ? "Message edited." : ""}
         </span>
       </div>

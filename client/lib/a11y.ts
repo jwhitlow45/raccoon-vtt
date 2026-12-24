@@ -58,6 +58,13 @@ export function nameShowing(shown: string, name: string): string {
  * Hides text from sight but not from screen readers: the start of a name
  * the screen shows only in part, a count a badge shows as a number, a
  * status line the page speaks.
+ *
+ * It lies where it is written, and has no `top` or `left`: at the head of
+ * a long page, one that takes the focus would send the page there. Every box
+ * that scrolls also places what it holds (globals.css), or such words far
+ * down a page would reach under the sheet around it. Straight in a grid or a
+ * flex box it lies at the head of that box, so one that takes the focus goes
+ * in a plain box of its own.
  */
 export const VISUALLY_HIDDEN: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 

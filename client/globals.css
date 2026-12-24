@@ -86,6 +86,17 @@ textarea {
   display: none !important;
 }
 
+/* A box that scrolls also places what it holds. Words only a screen reader
+   gets (lib/a11y.ts VISUALLY_HIDDEN) are cut out of the flow, and would else
+   hang from the sheet around the page: far down a long page they made the
+   sheet itself scroll, and a scroll to what stood beside them took its header
+   away. A place of the box's own, in its style, wins over this. */
+[style*="overflow-y: auto"],
+[style*="overflow-x: auto"],
+[style*="overflow: auto"] {
+  position: relative;
+}
+
 /* Popover's sticky foot cues scrolling. Keep the same content width at the bottom, when the foot disappears. */
 [data-rvtt-popover]::-webkit-scrollbar {
   display: none;

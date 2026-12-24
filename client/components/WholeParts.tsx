@@ -1,14 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 
-/** How a part past the cut is kept from sight but not from a screen reader (lib/a11y.ts VISUALLY_HIDDEN). */
-const HIDE: readonly [string, string][] = [
-  ["position", "absolute"],
-  ["width", "1px"],
-  ["height", "1px"],
-  ["overflow", "hidden"],
-  ["clip", "rect(0 0 0 0)"],
-  ["white-space", "nowrap"],
-];
+/** How a part past the cut is kept from sight but not from a screen reader, as an element's own style takes it. */
+const HIDE = Object.entries(VISUALLY_HIDDEN).map(([name, value]) => [name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), typeof value === "number" ? `${value}px` : String(value)] as const);
 
 /** The part of document.fonts a fit listens to, so a test can stand in for it. */
 type FontLoads = { ready: Promise<unknown>; addEventListener(type: "loadingdone", listener: () => void): void; removeEventListener(type: "loadingdone", listener: () => void): void };

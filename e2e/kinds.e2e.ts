@@ -184,6 +184,8 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     await page.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready.then(() => undefined));
   };
   const figure = (sample: string, state: string): Locator => page.locator(`[data-sample="${sample}"] figure[data-state="${state}"]`);
+  /** How far what a box holds reaches past its own height. */
+  const past = (l: Locator) => l.evaluate((el) => (el as unknown as { scrollHeight: number }).scrollHeight - (el as unknown as { clientHeight: number }).clientHeight);
   /** Where a control stands on the page, wherever the page is scrolled to. */
   const box = async (l: Locator) => {
     const b = await l.boundingBox();
@@ -623,11 +625,9 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
-  test("4d. on a page shorter than its panel a foot stands at the panel's end, and stays there as the page grows, with nothing under it that scrolls the sheet", async () => {
+  test("4d. on a page shorter than its panel a foot stands at the panel's end, and stays there as the page grows", async () => {
     const pane = page.locator("[data-short]");
     const send = pane.getByRole("button", { name: "Send" });
-    /** How far what a box holds reaches past it. */
-    const past = (l: Locator) => l.evaluate((el) => (el as unknown as { scrollHeight: number }).scrollHeight - (el as unknown as { clientHeight: number }).clientHeight);
     for (const { width, scale } of SCREENS) {
       await open(width, scale);
       const where = `${width} px at ${scale * 100}%`;
@@ -642,8 +642,23 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         assert.ok(Math.abs((await at()) - first) < 0.5, `${where}: with ${i + 2} lines: ${await at()} for ${first}`);
       }
       assert.ok((await past(pane)) > 0, `${where}: longer than its panel by now`);
-      assert.equal(await past(page.locator("[data-frame]")), 0, `${where}: nor do the unseen words in it make the sheet around it scroll`);
     }
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
+  test("4e. words only a screen reader gets make no sheet scroll from far down its page, and send no page to its head when they take the focus", async () => {
+    const [frame, pane] = [page.locator("[data-frame]"), page.locator("[data-short]")];
+    const scrolled = (l: Locator) => l.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
+    await open(390, 1);
+    for (let i = 0; i < 14; i++) await pane.getByRole("button", { name: "Goblin 1", exact: true }).click();
+    assert.equal(await past(frame), 0, "nothing of the page reaches under the sheet");
+    await pane.getByRole("button", { name: "Goblin 15" }).evaluate((el) => (el as unknown as { scrollIntoView(to: object): void }).scrollIntoView({ block: "center" }));
+    assert.equal(await scrolled(frame), 0, "the sheet's header stays");
+    const before = await scrolled(pane);
+    assert.ok(before > 200, `the page went to the row: ${before}`);
+    await pane.locator("[data-late]").evaluate((el) => (el as unknown as { focus(): void }).focus());
+    assert.ok((await scrolled(pane)) >= before, `the page stays with the words: ${await scrolled(pane)} after ${before}`);
+    assert.equal(await scrolled(frame), 0);
     assert.deepEqual(consoleWatch.errors, []);
   });
 

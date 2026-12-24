@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
 import { gridOfScene } from "#shared/project.ts";
@@ -7,6 +7,7 @@ import { Empty } from "../../components/Empty.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Tag } from "../../components/Tag.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { frameWords } from "../../lib/cellWords.ts";
 import { holdKey } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
@@ -412,7 +413,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow,
   return (
     <>
       {props.description ? (
-        <span id={descriptionId} style={HIDDEN}>
+        <span id={descriptionId} style={VISUALLY_HIDDEN}>
           {props.description}
         </span>
       ) : null}
@@ -471,8 +472,6 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow,
     </>
   );
 }
-
-const HIDDEN: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 /** Where a line sits in the windowed list. */
 function slot(top: number) {

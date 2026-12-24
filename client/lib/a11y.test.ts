@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { accessibleName, nameShowing, tabKeyIndex } from "./a11y.ts";
+import { clientFiles } from "../../scripts/style-drift.ts";
+import { accessibleName, nameShowing, tabKeyIndex, VISUALLY_HIDDEN } from "./a11y.ts";
 
 describe("button names", () => {
   test("a button with words on it is named by them, not by its title", () => {
@@ -75,5 +77,32 @@ describe("a name that holds the words shown", () => {
   test("words with no letters or digits leave the name alone", () => {
     assert.equal(nameShowing("⌘", "Search"), "Search");
     assert.equal(nameShowing("", "Search"), "Search");
+  });
+});
+
+describe("words only a screen reader gets", () => {
+  const code = clientFiles();
+  const sheet = readFileSync(new URL("../globals.css", import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
+  /** What cuts a box to nothing. */
+  const CUT = /["'`]rect\(0(?:px)?,? 0(?:px)?,? 0(?:px)?,? 0(?:px)?\)|inset\((?:50|100)%\)/;
+
+  test("no file has a copy of the style", () => {
+    assert.deepEqual(code.filter((f) => CUT.test(f.text)).map((f) => f.path), ["client/lib/a11y.ts"]);
+    for (const copy of ['clip: "rect(0 0 0 0)"', 'clip: "rect(0, 0, 0, 0)"', 'clipPath: "inset(50%)"']) assert.match(copy, CUT);
+  });
+
+  test("they have no place of their own, so one that takes the focus sends no page to its head", () => {
+    assert.ok(!["top", "left", "right", "bottom", "inset"].some((side) => side in VISUALLY_HIDDEN));
+  });
+
+  test("every box that scrolls places what it holds, by the one rule in globals.css", () => {
+    const rule = /((?:\[style\*="overflow[^\]]*\],?\s*)+)\{\s*position: relative;\s*\}/.exec(sheet)?.[1] ?? "";
+    const known = [...rule.matchAll(/\*="([^"]+)"/g)].map((m) => m[1]!);
+    assert.ok(known.length > 0, "the rule is there");
+    const ways = new Set<string>();
+    for (const f of code) for (const [, side, value] of f.text.matchAll(/\boverflow([XY]?): [^,}\n]*?"(auto|scroll|(?:auto|scroll|hidden|clip) (?:auto|scroll|hidden|clip))"/g)) ways.add(`overflow${side ? `-${side.toLowerCase()}` : ""}: ${value}`);
+    assert.ok(ways.size > 1, "the check sees them");
+    assert.deepEqual([...ways].filter((way) => !known.some((k) => way.startsWith(k))), []);
+    assert.doesNotMatch(sheet, /[{;]\s*overflow(?:-[xy])?: *(?:auto|scroll)/, "a rule here that makes a box scroll gives it a place too");
   });
 });

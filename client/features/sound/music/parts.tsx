@@ -3,6 +3,7 @@ import { Button } from "../../../components/Button.tsx";
 import { IconButton } from "../../../components/IconButton.tsx";
 import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Popover, usePopover, type Rect } from "../../../components/Popover.tsx";
+import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
 import { theme } from "../../../lib/theme.ts";
 import { uiScale } from "../../device/settings.ts";
 import { FADES, type Fade, type SoundId } from "#shared/sound.ts";
@@ -286,7 +287,7 @@ export function HandleHelp(props: { id: string }) {
 /** The polite status a key's move speaks through, "Tavern theme is now 1 of 11.", out of sight. */
 export function MoveStatus(props: { text: string }) {
   return (
-    <div role="status" aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>
+    <div role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
       {props.text}
     </div>
   );

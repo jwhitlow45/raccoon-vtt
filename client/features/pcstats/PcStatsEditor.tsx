@@ -18,6 +18,7 @@ import { Field, Input, Select, TextArea } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { Loading } from "../../components/Loading.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useHandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
@@ -719,8 +720,6 @@ function ReviewStep(props: { review: Review; onToggle(key: AlsoKey): void }) {
   );
 }
 
-const HIDDEN: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
-
 type StatsProps = { stats: PcStats; level: number | undefined; setStats(update: (stats: PcStats) => PcStats): void };
 
 /** The editor's parts are sections with no line between, spaced by the form's own gap, so none adds the space a panel's section leaves under it. */
@@ -838,7 +837,7 @@ function Abilities(props: StatsProps) {
                   // Six of these sit in a column, so each says which save it is to a screen reader.
                   label={
                     <>
-                      Proficient<span style={HIDDEN}>{` in ${ABILITY_NAMES[a]} saves`}</span>
+                      Proficient<span style={VISUALLY_HIDDEN}>{` in ${ABILITY_NAMES[a]} saves`}</span>
                     </>
                   }
                   checked={proficient}

@@ -9,6 +9,7 @@ import { Empty } from "../../components/Empty.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Group } from "../../components/Panel.tsx";
 import { MarkedText, ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { memberInk } from "../../lib/accent.ts";
 import { useScheme } from "../../lib/scheme.ts";
 import { theme } from "../../lib/theme.ts";
@@ -93,7 +94,7 @@ export function DiceFaces(props: { result: FacesOf }) {
       <span aria-hidden="true" style={{ display: "inline-flex", flexWrap: "wrap", gap: theme.space(1), alignItems: "center", minWidth: 0 }}>
         {chips}
       </span>
-      <span style={visuallyHidden}>{diceText(props.result)}</span>
+      <span style={VISUALLY_HIDDEN}>{diceText(props.result)}</span>
     </span>
   );
 }
@@ -141,8 +142,6 @@ export const FACE_CHIP: CSSProperties = {
   background: theme.color.surfaceRaised,
   fontVariantNumeric: "tabular-nums",
 };
-
-const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 /** A row with no Again keeps a touch target's height, its words in its middle while they take one line. */
 const FLOOR: CSSProperties = { display: "grid", alignContent: "center", minHeight: theme.touch };
@@ -209,7 +208,7 @@ function RollLine(props: { roll: DiceRoll; row: { dc?: number; ac?: number }; na
             <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{formula}</span>
             <DiceFaces result={roll} />
             {/* Cancellation stays readable without widening the dice line. */}
-            {roll.cancelled ? <span style={visuallyHidden}>{effectiveRollMode(roll)}</span> : null}
+            {roll.cancelled ? <span style={VISUALLY_HIDDEN}>{effectiveRollMode(roll)}</span> : null}
           </span>
           {/* Only the DM's copy keeps the mark of a roll kept from players: an initiative roll (docs/design/design-v1-combat-flow.md 11.3) or an open roll no player could read (11.4). */}
           {roll.hidden || roll.unseen ? (

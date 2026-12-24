@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
@@ -6,14 +7,14 @@ import { Icon } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { BIN_CLEAR, wear } from "./look.ts";
 import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
-import { Said, UNSEEN } from "./Said.tsx";
+import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
 
 /** What `out` adds to a name: its arrow says it only to who sees it. */
 const NEW_TAB = " (opens in a new tab)";
 
 function SaysNewTab() {
-  return <span style={UNSEEN}>{NEW_TAB}</span>;
+  return <span style={VISUALLY_HIDDEN}>{NEW_TAB}</span>;
 }
 
 const named = (label: string | undefined, out: boolean | undefined) => (label !== undefined && out ? label + NEW_TAB : label);

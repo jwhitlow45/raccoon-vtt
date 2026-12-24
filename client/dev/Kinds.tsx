@@ -10,6 +10,7 @@ import { Popover, usePopover } from "../components/Popover.tsx";
 import { paneBodyPadding } from "../components/Sheet.tsx";
 import { chromeZoom } from "../features/device/layout.ts";
 import { PanelGuideLink } from "../features/guide/GuideLink.tsx";
+import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
 import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
 
@@ -1240,6 +1241,12 @@ function ShortPage() {
                 </Together>
               ))}
             </Part>
+            <div>
+              Round 3
+              <span data-late="" tabIndex={-1} style={VISUALLY_HIDDEN}>
+                , two creatures wait
+              </span>
+            </div>
             <Foot>
               <ActionRow main={send} />
             </Foot>

@@ -284,7 +284,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
         </p>
       ) : null}
       {repeat.menu}
-      <span role="status" aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+      <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
         {said}
       </span>
       <Tray />
