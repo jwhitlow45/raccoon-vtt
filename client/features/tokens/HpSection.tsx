@@ -793,35 +793,9 @@ function Bar(props: { fraction: number }) {
  */
 export function DeathSaves(props: { saves: { ok: number; fail: number }; canEdit: boolean; target?: ActorTarget; onChange(ok: number, fail: number): void }) {
   const { ok, fail } = props.saves;
-  const pip = (kind: "ok" | "fail", i: number) => {
-    const count = kind === "ok" ? ok : fail;
-    const filled = i < count;
-    const next = filled && i === count - 1 ? i : i + 1;
-    const color = kind === "ok" ? theme.color.success : theme.color.danger;
-    return (
-      <button
-        key={`${kind}${i}`}
-        type="button"
-        disabled={!props.canEdit}
-        // A pip shows a state the reader may not change, so it keeps its colors (D-261101-302). The mark tells the disabled-look sweep.
-        data-disabled-look={props.canEdit ? undefined : "readonly"}
-        aria-label={`${kind === "ok" ? "Successes" : "Failures"}: set to ${next}`}
-        onClick={() => (kind === "ok" ? props.onChange(next, fail) : props.onChange(ok, next))}
-        style={{
-          width: theme.touch,
-          height: theme.touch,
-          display: "grid",
-          placeItems: "center",
-          background: "transparent",
-          border: "none",
-          padding: 0,
-          cursor: props.canEdit ? "pointer" : "default",
-        }}
-      >
-        <span style={{ width: 24, height: 24, borderRadius: theme.radius.round, border: `${theme.line.strong}px solid ${color}`, background: filled ? color : "transparent" }} />
-      </button>
-    );
-  };
+  const pip = (kind: "ok" | "fail", i: number) => (
+    <DeathSavePip key={`${kind}${i}`} kind={kind} count={kind === "ok" ? ok : fail} i={i} canEdit={props.canEdit} onSet={(next) => (kind === "ok" ? props.onChange(next, fail) : props.onChange(ok, next))} />
+  );
   const note = <Note tapWords>Death Saves{props.canEdit ? ": tap to fill" : ""}</Note>;
   return (
     <div style={{ display: "grid", gap: theme.space(0.5) }}>
@@ -835,6 +809,38 @@ export function DeathSaves(props: { saves: { ok: number; fail: number }; canEdit
         {[0, 1, 2].map((i) => pip("fail", i))}
       </div>
     </div>
+  );
+}
+
+/** One pip. A filled last pip empties on the next press, so its own change holds the second tap of a double tap off, while the pips beside it take a press at once. */
+function DeathSavePip(props: { kind: "ok" | "fail"; count: number; i: number; canEdit: boolean; onSet(next: number): void }) {
+  const { kind, count, i } = props;
+  const filled = i < count;
+  const next = filled && i === count - 1 ? i : i + 1;
+  const guard = usePressGuard([`${next}`]);
+  const color = kind === "ok" ? theme.color.success : theme.color.danger;
+  return (
+    <button
+      type="button"
+      {...guard}
+      disabled={!props.canEdit}
+      // A pip shows a state the reader may not change, so it keeps its colors (D-261101-302). The mark tells the disabled-look sweep.
+      data-disabled-look={props.canEdit ? undefined : "readonly"}
+      aria-label={`${kind === "ok" ? "Successes" : "Failures"}: set to ${next}`}
+      onClick={() => props.onSet(next)}
+      style={{
+        width: theme.touch,
+        height: theme.touch,
+        display: "grid",
+        placeItems: "center",
+        background: "transparent",
+        border: "none",
+        padding: 0,
+        cursor: props.canEdit ? "pointer" : "default",
+      }}
+    >
+      <span style={{ width: 24, height: 24, borderRadius: theme.radius.round, border: `${theme.line.strong}px solid ${color}`, background: filled ? color : "transparent" }} />
+    </button>
   );
 }
 
