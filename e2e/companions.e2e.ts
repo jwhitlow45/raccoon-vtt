@@ -10,7 +10,8 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { busyButton, namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Companion stat blocks end to end (docs/design/design-v1-companion-stat-blocks.md
@@ -484,7 +485,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
 
   test("4. Change swaps the block in one step, Keep sends the link alone, and Detach keeps the numbers", async () => {
     const panel = tokenPanel(ana);
-    await panel.getByRole("button", { name: "Change", exact: true }).click();
+    await panel.getByRole("button", { name: "Change…", exact: true }).click();
     const dialog = ana.getByRole("dialog", { name: "Attach a stat block" });
     await dialog.getByRole("button", { name: /^Moth Spirit/ }).first().click();
     const step = ana.getByRole("dialog", { name: "Attach Moth Spirit" });
@@ -559,7 +560,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await dmPanel.getByText("Bree's players do not see this block: it is one of this room's own monsters.", { exact: false }).waitFor();
     assert.equal(await dmPanel.getByRole("button", { name: /^Copy to/ }).count(), 0, "no way to copy it");
     await shots.take(dm, "companions-dm-room-monster");
-    await dmPanel.getByRole("button", { name: "Change", exact: true }).click();
+    await dmPanel.getByRole("button", { name: "Change…", exact: true }).click();
     const dmPicker = dm.getByRole("dialog", { name: "Attach a stat block" });
     await dmPicker.getByText("SRD 5.2.1 (330)").waitFor();
     assert.equal(await dmPicker.getByText("This room").count(), 0, "no room monster in the companion picker");
@@ -588,8 +589,11 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       const row = page.getByRole("button", { name: /^Hoot\. Show it on the map/ });
       if (!(await row.isVisible())) await page.getByRole("tabpanel", { name: "Characters" }).getByRole("button", { name: /^Bree/ }).first().click();
       await row.click();
-      await bar(page, "Hoot").getByRole("button", { name: /^(Details|Stat block)$/ }).first().click();
-      await tokenPanel(page).getByRole("button", { name: /^(Change|Attach a stat block)$/ }).first().click();
+      await (await barControl(bar(page, "Hoot"), "Details")).click();
+      const link = tokenPanel(page).getByRole("button", { name: /^(Change|Attach a stat block)…$/ }).first();
+      await link.or(foldLine(tokenPanel(page), "Stat block")).first().waitFor();
+      if (!(await link.isVisible())) await openGroup(tokenPanel(page), "Stat block");
+      await link.click();
       const dialog = page.getByRole("dialog", { name: "Attach a stat block" });
       await dialog.getByRole("searchbox", { name: "Search monsters" }).fill("dire wolf");
       await dialog.getByRole("button", { name: /^Dire Wolf\b/ }).first().click();
@@ -727,8 +731,10 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await ana.getByText("Moth Spirit · On Bree's turn, listed").waitFor();
     await ana.getByRole("button", { name: /^Stat blocks \(2\)$/ }).click();
     await ana.getByRole("button", { name: /^Moth Spirit/ }).click();
-    await ana.getByRole("button", { name: "Delete", exact: true }).click();
-    await ana.getByRole("button", { name: await pointerText(ana, "Tap again to delete") }).click();
+    await ana.getByRole("button", { name: "Delete…", exact: true }).click();
+    const sure = ana.getByRole("group", { name: "Delete Moth Spirit?", exact: true }).getByRole("button", { name: "Delete", exact: true });
+    await pressSettled();
+    await sure.click();
     await waitFor("the block gone", () => (Object.values(dmSocket.state?.companionBlocks ?? {}).some((b) => b?.name === "Moth Spirit") ? null : true));
     await ana.getByRole("button", { name: "Back to Bree" }).click();
     await ana.getByText("Stat block deleted · On Bree's turn, listed").waitFor();
@@ -1050,7 +1056,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await choose.waitFor({ state: "detached" });
     await valueIs(ana.getByRole("textbox", { name: "Name", exact: true }), "Cinder Imp");
     await ana.getByText("Cinder Imp", { exact: true }).first().waitFor();
-    await ana.getByRole("button", { name: "Change", exact: true }).click();
+    await ana.getByRole("button", { name: "Change…", exact: true }).click();
     choose = ana.getByRole("dialog", { name: "Choose a stat block" });
     await choose.getByRole("button", { name: "Paste a stat block" }).click();
     editor = ana.getByRole("dialog", { name: "New stat block for Bree" });
@@ -1074,7 +1080,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     consoles.ana.expectSocketFailures = true;
     await anaContext.setOffline(true);
     await editor.getByRole("button", { name: "Save", exact: true }).click();
-    await busyButton(editor, "Save").waitFor();
+    await editor.getByRole("button", { name: "Saving…" }).waitFor();
     assert.ok(await editor.getByRole("textbox", { name: "Name", exact: true }).isDisabled(), "the fields hold while the save waits");
     assert.ok(await editor.getByLabel("AC", { exact: true }).isDisabled());
     await shots.take(ana, "companions-editor-saving");
@@ -1083,7 +1089,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await waitFor("AC 15 stored", () => (dmSocket.state?.companionBlocks[cass.blockIds[0]!]?.ac === 15 ? true : null));
 
     // The attach: Use and Keep and Max HP hold while the link waits, and the Size line after.
-    await section.getByRole("button", { name: "Change", exact: true }).click();
+    await section.getByRole("button", { name: "Change…", exact: true }).click();
     const dialog = ana.getByRole("dialog", { name: "Attach a stat block" });
     await dialog.getByRole("searchbox", { name: "Search monsters" }).fill("wolf");
     await dialog.getByRole("button", { name: /^Wolf\b/ }).first().click();
@@ -1437,7 +1443,8 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await ops.send({ t: "token.create", token: { id: decoy, sceneId: run.sceneId, kind: "monster", name: "Decoy", size: "medium", x: 11, y: 9, visibility: "all", disposition: "hostile", actor: { inline: actor() } } });
     await waitFor("Wisp in Ana's copy", () => anaSocket.state?.tokens[wisp]);
     const cdp = await anaContext.newCDPSession(ana);
-    const remove = (panel: Locator) => panel.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Remove"]]');
+    const remove = (panel: Locator) => panel.locator("[data-away-row]").filter({ hasText: "Dismiss" });
+    const sure = (panel: Locator) => panel.getByRole("group", { name: /^Dismiss Wisp\?/ }).getByRole("button", { name: "Dismiss", exact: true });
     const route = { swap: false, refused: 0 };
     await ana.routeWebSocket(/\/ws\?room=/, (ws) => {
       const upstream = ws.connectToServer();
@@ -1465,27 +1472,28 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
         await (await barControl(bar(ana, "Wisp"), "Details")).click();
         const panel = tokenPanel(ana);
         await panel.getByRole("heading", { name: "Wisp" }).first().waitFor();
-        await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).waitFor();
+        await remove(panel).getByRole("button", { name: "Dismiss…", exact: true }).waitFor();
         await remove(panel).scrollIntoViewIfNeeded();
         off.push(...alignmentLines(await measureAlignment(remove(panel)), `Wisp's Remove at ${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`));
       }
       const panel = tokenPanel(ana);
-      await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).click();
-      await remove(panel).getByRole("button", { name: "Dismiss Wisp?", exact: true }).waitFor();
+      await remove(panel).getByRole("button", { name: "Dismiss…", exact: true }).click();
+      await sure(panel).waitFor();
       assert.ok(dmSocket.state?.tokens[wisp], "one tap only asks");
       await shots.take(ana, "s2-co-dismiss-armed");
 
       // Refused: Wisp and its Dismiss stay, busy until the server's answer, and focus stays on Dismiss.
       route.swap = true;
-      await remove(panel).getByRole("button", { name: "Dismiss Wisp?", exact: true }).press("Enter");
+      await pressSettled();
+      await sure(panel).press("Enter");
       await waitFor("the server's refusal", () => (route.refused > 0 ? true : null));
-      await waitFor("Dismiss ready again", async () => ((await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).getAttribute("aria-busy")) !== "true" ? true : null));
+      await waitFor("Dismiss ready again", async () => ((await sure(panel).getAttribute("aria-busy")) !== "true" ? true : null));
       await lands("button Dismiss", "a refused dismissal");
       assert.ok(dmSocket.state?.tokens[wisp] && dmSocket.state.tokens[decoy], "nothing went on the server");
 
-      // Taken, by keyboard: Dismiss goes with Wisp, and focus goes to the panel's empty line rather than the page.
-      await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).press("Enter");
-      await remove(panel).getByRole("button", { name: "Dismiss Wisp?", exact: true }).press("Enter");
+      // Taken, by keyboard, from the question the refusal left standing: Dismiss goes with Wisp, and focus goes to the panel's empty line rather than the page.
+      await pressSettled();
+      await sure(panel).press("Enter");
       await waitFor("Wisp dismissed", () => (dmSocket.state?.tokens[wisp] ? null : true));
       await lands(`span ${await pointerText(ana, "Tap a token to see it here.")}`, "a taken dismissal");
       await shots.take(ana, "s2-co-dismissed-focus");
@@ -1499,8 +1507,9 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await tapCell(ana, bounds, { x: 15, y: 3 });
       await ana.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
       await panel.getByRole("heading", { name: "Wisp" }).first().waitFor();
-      await remove(panel).getByRole("button", { name: "Dismiss", exact: true }).press("Enter");
-      await remove(panel).getByRole("button", { name: "Dismiss Wisp?", exact: true }).press("Enter");
+      await remove(panel).getByRole("button", { name: "Dismiss…", exact: true }).press("Enter");
+      await pressSettled();
+      await sure(panel).press("Enter");
       await waitFor("the second Wisp dismissed", () => (dmSocket.state?.tokens[wisp2] ? null : true));
       await panel.getByRole("heading", { name: "Decoy" }).first().waitFor();
       await lands("h3 Decoy", "a taken dismissal with the Decoy still selected");
