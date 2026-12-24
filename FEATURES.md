@@ -248,7 +248,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - A sheet holding something you typed and have not sent or saved, such as a chat message or an encounter being edited, springs back and stays open.
   - A sheet on the right of a phone held sideways keeps Hide and Close.
 - On a phone, or a tablet held upright, every panel opens at one height, about half the screen, whatever it holds, so its Close stays in one place.
-  - The message box in Log and Apply in a group save stand at the foot of the panel, however little is above them. They do in the side panel too.
+  - The message box in Log and Apply in a group save stand at the foot of the panel, however little is above them. They do in the side panel too. Where the panel is too short to show a line of the log over the message box, as on a phone held sideways at 130%, the box scrolls with the lines, just under the newest.
   - While you type, the sheet stands on the keyboard and gets shorter only where the screen has no room for it.
 - Expand sheet, the chevron before Close (the up arrow, with a mouse), fills the screen with a panel, and so does a swipe up from its header, as in a video app's comments. From there the chevron or a short swipe down brings it back to its normal height, a long swipe past halfway to the bottom or a quick flick down closes it, and a slow swipe between the two settles back at the normal height. Each panel opens at its normal height.
 - With a mouse or trackpad on a window under 900 px, a sheet that swipes shows a small up arrow and down arrow beside its grabber.

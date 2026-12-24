@@ -221,6 +221,9 @@ export class PageElement extends PageNode {
   get children(): PageElement[] {
     return this.childNodes.filter((c) => c instanceof PageElement);
   }
+  get lastElementChild(): PageElement | null {
+    return this.children.at(-1) ?? null;
+  }
   querySelectorAll(selector: string): PageElement[] {
     return this.childNodes.flatMap((c) => (c instanceof PageElement ? [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)] : []));
   }

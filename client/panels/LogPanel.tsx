@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type Ref } from "react";
+import { flushSync } from "react-dom";
 import type { LogEntry } from "#shared/model.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
 import { MAX_CHAT } from "#shared/protocol.ts";
@@ -30,12 +31,19 @@ import type { PanelProps } from "../features/panels.ts";
 import { historyKey, HistoryWindow, type HistoryState } from "./historyWindow.ts";
 import { logPage, pageErrorText } from "./olderLog.ts";
 import { memberInk } from "../lib/accent.ts";
+import { effectiveZoom } from "../features/device/layout.ts";
+import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
 import { useUnsavedInput } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
+
+/** The least height the composer leaves the lines while it sticks to the pane's foot: a chat line under its name, and the gap to the composer. */
+const LINE_ROOM = 52;
+/** How far under the pane's top the newest line stands at the log's end, in a pane too short for that. */
+const LINE_TOP = theme.space(1);
 
 const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
@@ -46,6 +54,12 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
     if (overflow === "auto" || overflow === "scroll") return node;
   }
   return null;
+}
+
+/** How far a pane is scrolled past where its newest line stands at the log's end in a short pane, in the pane's own px. Below 0 it is not there yet. */
+function pastNewest(pane: HTMLElement, line: Element): number {
+  const box = pane.getBoundingClientRect();
+  return LINE_TOP - (line.getBoundingClientRect().top - box.top) / effectiveZoom(pane, box.width);
 }
 
 /**
@@ -137,18 +151,73 @@ export default function LogPanel(_props: PanelProps) {
     return secretRuns(chatOnly ? allEntries.filter((e) => e.kind !== "event") : displayLog(allEntries), seams);
   }, [allEntries, chatOnly, seams]);
 
+  /*
+   * A pane can be so short that the composer, stuck to its foot, covers
+   * every line: a phone held sideways at a large interface size, or a small
+   * one with a notice over the log. There the composer scrolls with the
+   * lines, and the log's end has the newest line at the pane's top with the
+   * composer under it. A reader who went on to the composer, to write, stays
+   * at it.
+   */
+  const [short, setShort] = useState(false);
+  const shortRef = useRef(short);
+  const atComposer = useRef(false);
+  const toEnd = (el: HTMLElement) => {
+    const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+    if (shortRef.current && newest && !atComposer.current) startInScrollBox(newest, LINE_TOP);
+    else el.scrollTop = el.scrollHeight;
+  };
+
   // Stay at the bottom while the reader is there, and always after sending.
   // The scroll container is the sheet or side panel around this panel, and
   // the composer is sticky at its bottom, so "the end" means scrolled all
   // the way down, never an element scrolled into view under the composer.
   useEffect(() => {
     const el = scrollParent(listRef.current);
-    if (!el) return;
-    const onScroll = () => {
-      atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    const foot = composerRef.current?.closest("form");
+    if (!el || !foot) return;
+    /** Where the reader is: at the log's end or not, and past its newest line, at a composer that scrolls. */
+    const read = () => {
+      const newest = listRef.current?.lastElementChild;
+      const past = shortRef.current && newest ? pastNewest(el, newest) : null;
+      const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+      atEnd.current = past === null ? left < 48 : past > -48;
+      // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
+      atComposer.current = past !== null && past > Math.max(2, left);
     };
+    let was = { pane: 0, foot: 0 };
+    const resized = () => {
+      const now = { pane: el.clientHeight, foot: foot.offsetHeight };
+      // Hidden with its sheet, the pane has no height to go by.
+      if (now.pane === 0 || (now.pane === was.pane && now.foot === was.foot)) return;
+      const opened = was.pane === 0;
+      was = now;
+      const next = now.pane - now.foot < LINE_ROOM;
+      const turned = next !== shortRef.current;
+      // Under the keyboard, which comes up for the field, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
+      const writing = !opened && (foot.contains(document.activeElement) || (!turned && atComposer.current));
+      shortRef.current = next;
+      setShort(next);
+      // It opens where the sheet or side panel put it (features/panels.ts usePanelScroll).
+      if (opened) read();
+      atComposer.current = writing;
+      if (atEnd.current && (turned || !opened)) toEnd(el);
+    };
+    const onScroll = () => {
+      // Told after the pane changed its height, of a scroll from before: no reader left the end by it.
+      if (was.pane !== 0 && el.clientHeight !== was.pane) return resized();
+      read();
+    };
+    resized();
+    // Drawn within the same frame, so the composer never shows over the lines first.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(resized));
+    observer?.observe(el);
+    observer?.observe(foot);
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    };
   }, []);
   useLayoutEffect(() => {
     const kept = anchor.current;
@@ -166,7 +235,9 @@ export default function LogPanel(_props: PanelProps) {
         return;
       }
     }
-    if (el && (atEnd.current || sentRef.current)) el.scrollTop = el.scrollHeight;
+    // Sent, and the field left, as a tap on Send leaves it on an iPhone: the reader sees the message go in.
+    if (sentRef.current && !composerRef.current?.closest("form")?.contains(document.activeElement)) atComposer.current = false;
+    if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
   }, [entries, history.rows]);
 
@@ -186,6 +257,7 @@ export default function LogPanel(_props: PanelProps) {
     win.latest();
     sentRef.current = true;
     composerRef.current?.focus({ preventScroll: true });
+    atComposer.current = false;
   };
 
   return (
@@ -248,6 +320,7 @@ export default function LogPanel(_props: PanelProps) {
         names={names}
         me={me}
         inputRef={composerRef}
+        scrolls={short}
         onSend={(op) => {
           sentRef.current = true;
           // A message goes to the live log, so the reader goes there with it.
@@ -378,7 +451,7 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
   );
 }
 
-function Composer(props: { names: LogNames; me: string; inputRef: Ref<HTMLInputElement>; onSend(op: NonNullable<ReturnType<typeof messageOp>>): boolean }) {
+function Composer(props: { names: LogNames; me: string; inputRef: Ref<HTMLInputElement>; /** Whether it scrolls with the lines, in a pane too short to stick to. */ scrolls: boolean; onSend(op: NonNullable<ReturnType<typeof messageOp>>): boolean }) {
   const [text, setText] = useState("");
   // A half-typed message keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(text.trim() !== "", undefined, "chat");
@@ -406,6 +479,7 @@ function Composer(props: { names: LogNames; me: string; inputRef: Ref<HTMLInputE
       style={{
         // Flush on the pane's foot, so no entry shows under it.
         ...stickyPaneFoot(theme.space(2), theme.color.surface),
+        ...(props.scrolls ? { position: "static" } : null),
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",
         gap: theme.space(2),

@@ -135,6 +135,28 @@ async function setUp(page: Page, view: { width: number; height: number; scale: n
   await page.locator(".konvajs-content").first().waitFor();
 }
 
+/** Each of `controls` whole inside the box of `pane`. */
+async function wholeIn(pane: Locator, controls: Record<string, Locator>, where: string): Promise<void> {
+  let why: string[] = [];
+  await waitFor(`${where}: in view`, async () => {
+    const box = (await pane.boundingBox())!;
+    why = [];
+    for (const [name, control] of Object.entries(controls)) {
+      const b = (await control.boundingBox())!;
+      if (b.y < box.y - 0.5 || b.y + b.height > box.y + box.height + 0.5) why.push(`${name} ${Math.round(b.y)} to ${Math.round(b.y + b.height)}, the pane ${Math.round(box.y)} to ${Math.round(box.y + box.height)}`);
+    }
+    return why.length === 0 ? true : null;
+  }, 5_000).catch(() => assert.fail(`${where}: ${why.join(", ")}`));
+}
+
+/** `row` of the Log whole in its pane and over the composer. */
+async function overField(sheet: Locator, row: Locator, where: string): Promise<void> {
+  await wholeIn(sheet.locator("[data-pane-body]"), { "the newest line": row.last() }, where);
+  const line = (await row.last().boundingBox())!;
+  const form = (await sheet.locator("form").last().boundingBox())!;
+  assert.ok(line.y + line.height <= form.y + 0.5, `${where}: the newest line ends at ${Math.round(line.y + line.height)}, under the composer from ${Math.round(form.y)}`);
+}
+
 /** A phone's Log sheet, from the list of panels. */
 async function logSheet(page: Page): Promise<Locator> {
   await page.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
@@ -366,6 +388,48 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     assert.equal(await sheet.getAttribute("aria-modal"), "true", "the very short mode covers the screen");
     await flush(sheet.locator("form").last(), "the Log in the very short sheet");
     await shots.take(pat, "stickyfoot-very-short");
+  });
+
+  test("5b. a pane too short for a line over the composer, a phone on its side at 115% and 130% and a small one with a notice over the Log: it opens with its newest line whole over the field, and the field and Send are a scroll away", async () => {
+    const NEWEST = "The last torch goes out.";
+    await ops.send({ t: "log.chat", text: NEWEST });
+    for (const view of [
+      { width: 844, height: 390, scale: 1.15 },
+      { width: 844, height: 390, scale: 1.3 },
+      { width: 667, height: 375, scale: 1.3 },
+      { width: 320, height: 568, scale: 1.3 },
+    ]) {
+      const where = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
+      await setUp(pat, view);
+      if (view.width < view.height) await pat.locator("[data-rvtt-next-step]").waitFor();
+      const sheet = await logSheet(pat);
+      const row = (text: string) => sheet.getByRole("listitem").filter({ hasText: text });
+      await sheet.getByText(NEWEST).last().waitFor({ state: "attached" });
+      await overField(sheet, row(NEWEST), `${where}, as it opens`);
+      await shots.take(pat, `stickyfoot-short-${view.width}-${Math.round(view.scale * 100)}`);
+      const message = sheet.getByLabel("Message");
+      const send = sheet.getByRole("button", { name: "Send", exact: true });
+      const body = sheet.locator("[data-pane-body]");
+      const toFoot = () => body.evaluate((node) => ((node as unknown as El).scrollTop = (node as unknown as El).scrollHeight));
+      await toFoot();
+      await wholeIn(body, { Message: message, Send: send }, `${where}, scrolled down`);
+      await shots.take(pat, `stickyfoot-short-${view.width}-${Math.round(view.scale * 100)}-field`);
+      // A line that comes while the reader is at the field moves it nowhere.
+      const before = (await message.boundingBox())!.y;
+      const meanwhile = `The lamp dims at ${where}.`;
+      await ops.send({ t: "log.chat", text: meanwhile });
+      await sheet.getByText(meanwhile).waitFor({ state: "attached" });
+      await waitFor("the field in its place", async () => (Math.abs((await message.boundingBox())!.y - before) <= 1 ? true : null)).catch(() => assert.fail(`${where}: the line moved the field`));
+      // Back up at the lines, the newest comes into view whole.
+      await body.evaluate((node) => ((node as unknown as El).scrollTop -= 40));
+      const next = `The lamp is out at ${where}.`;
+      await ops.send({ t: "log.chat", text: next });
+      await sheet.getByText(next).waitFor({ state: "attached" });
+      await overField(sheet, row(next), `${where}, after a line came`);
+      // Taken out again, so every size opens on the same line.
+      await ops.send({ t: "log.chat", text: NEWEST });
+      await sheet.getByRole("button", { name: "Close Log" }).tap();
+    }
   });
 
   test("6. nothing went wrong in the browsers", () => {

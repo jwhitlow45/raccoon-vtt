@@ -1112,6 +1112,43 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await close.click();
   });
 
+  test("fe18-kb-log. with the keyboard up at 130%, the Log's message field and Send show whole, sideways where the composer scrolls with the lines and upright", async () => {
+    for (let n = 1; n <= 12; n++) await ops.send({ t: "log.chat", text: `The torches gutter, ${n}.` });
+    for (const view of [
+      { width: 844, height: 390, scale: 1.3, keyboard: 200 },
+      { width: 667, height: 375, scale: 1.3, keyboard: 180 },
+      { width: 320, height: 568, scale: 1.3, keyboard: 216 },
+    ] satisfies View[]) {
+      const where = viewName(view);
+      await setUp(pat, view);
+      await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+      await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Log/ }).click();
+      const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Log"]');
+      const message = sheet.getByLabel("Message");
+      const send = sheet.getByRole("button", { name: "Send", exact: true });
+      await sheet.getByText("The torches gutter, 12.").waitFor();
+      await message.tap();
+      try {
+        await openKeys(pat, view);
+        await message.fill(`Hold the door, ${view.width}.`);
+        await wholeInView(sheet, { Message: message, Send: send }, where);
+        await shotWithKeyboard(pat, `fe18-kb-log-${view.width}`, view.keyboard);
+        // A line that comes meanwhile moves neither.
+        const before = await box(message);
+        await ops.send({ t: "log.chat", text: `The door groans, ${view.width}.` });
+        await sheet.getByText(`The door groans, ${view.width}.`).waitFor({ state: "attached" });
+        await wholeInView(sheet, { Message: message, Send: send }, `${where}, after a line came`);
+        assert.ok(Math.abs((await box(message)).top - before.top) <= 1, `${where}: a line that came moved the field`);
+        await send.tap();
+        await sheet.getByText(`Hold the door, ${view.width}.`).waitFor({ state: "attached" });
+        assert.equal(await message.inputValue(), "", `${where}: the message stayed in the field`);
+      } finally {
+        await closeKeys(pat, view);
+      }
+      await sheet.getByRole("button", { name: "Close Log" }).click();
+    }
+  });
+
   test("kb-6. Safari pans the page down to show a low field: the sheet stands at the visible area's foot with the field and Spend whole, and the token bar's HP entry and Apply too", async () => {
     const view = VIEWS[0]!;
     const pan = 120;

@@ -1,0 +1,214 @@
+import { page, PageElement, PageEvent, place, settled, type } from "../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import type { LogEntry } from "#shared/model.ts";
+import { room } from "#shared/testutil.ts";
+
+/** The Log in a pane so short that its composer, stuck to the foot, would cover every line: there the composer scrolls with the lines. */
+
+Object.assign(globalThis, { getComputedStyle: (el: unknown) => ({ overflowY: el === page.body.querySelector("[data-pane-body]") ? "auto" : "visible" }) });
+
+/** What the panel watches for a change of height, told by the test. */
+const watched = new Set<() => void>();
+Object.assign(globalThis, {
+  ResizeObserver: class {
+    #tell: () => void;
+    constructor(tell: () => void) {
+      this.#tell = tell;
+      watched.add(tell);
+    }
+    observe(): void {}
+    disconnect(): void {
+      watched.delete(this.#tell);
+    }
+  },
+});
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider } = await import("../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
+const { default: LogPanel } = await import("./LogPanel.tsx");
+
+const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "dm1", text: `Line ${n}` });
+
+/** A line's height with the gap under it, the row of buttons over the first, and the composer's height, in the panel's own px. */
+const LINE = 49;
+const HEAD = 52;
+const FORM = 129;
+
+type Pane = PageElement & { scrollTop: number; scrollHeight: number; clientHeight: number; offsetWidth: number };
+
+/** The panel over `count` lines in a pane `height` px tall that draws at `zoom`, laid out as the browser does. */
+async function log(count: number, height: number, zoom = 1) {
+  const scope = new RoomScope();
+  const base = room();
+  const lines = Array.from({ length: count }, (_, i) => line(i + 1));
+  const view = () => ({ ...base, log: [...lines] });
+  const first = view();
+  const store = createStore(() => ({ view: first, confirmed: first, you: { memberId: "p1", role: "player" }, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
+  const at = place();
+  const pane = page.createElement("div") as unknown as Pane;
+  pane.setAttribute("data-pane-body", "");
+  at.root.appendChild(pane);
+  let top = 0;
+  let tall = height;
+  const scrollHeight = () => HEAD + lines.length * LINE + FORM;
+  const most = () => Math.max(0, scrollHeight() - tall);
+  Object.defineProperties(pane, {
+    clientHeight: { get: () => tall },
+    scrollHeight: { get: scrollHeight },
+    offsetWidth: { get: () => 300 },
+    scrollTop: { get: () => top, set: (to: number) => (top = Math.min(Math.max(0, to), most())) },
+    getBoundingClientRect: { value: () => ({ top: 100, bottom: 100 + tall * zoom, left: 0, right: 300 * zoom, width: 300 * zoom }) },
+  });
+  const rects = PageElement.prototype.getBoundingClientRect;
+  // Only the list's rows have a place of their own: the newest is the last.
+  PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
+    if (this.nodeName !== "LI") return rects.call(this);
+    const from = 100 + (HEAD + [...this.parentElement!.children].indexOf(this) * LINE - top) * zoom;
+    return { top: from, bottom: from + (LINE - 8) * zoom, left: 0, right: 300 * zoom, width: 300 * zoom, height: (LINE - 8) * zoom };
+  };
+  Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? FORM : 0; } });
+  const reactRoot = createRoot(pane as never);
+  reactRoot.render(
+    createElement(RoomProvider, {
+      store: store as never,
+      actions: { dispatch: () => 1 } as never,
+      ui: { holdReload() {} } as never,
+      assets: { url: () => "" } as never,
+      children: createElement(RoomScopeProvider, { scope, children: createElement(LogPanel, {} as never) }),
+    }),
+  );
+  await settled();
+  const told = () => pane.dispatchEvent(new PageEvent("scroll", { bubbles: false }));
+  return {
+    pane,
+    composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
+    field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
+    /** Where the newest line starts under the pane's top. */
+    newest: () => HEAD + (lines.length - 1) * LINE - top,
+    /** How much is left to scroll. */
+    left: () => most() - top,
+    scroll: async (to: number) => {
+      pane.scrollTop = to;
+      told();
+      await settled();
+    },
+    /** The pane's new height, and the scroll that comes with it, which a browser tells of first. */
+    resize: async (to: number) => {
+      tall = to;
+      const was = top;
+      pane.scrollTop = top;
+      if (top !== was) told();
+      for (const tell of watched) tell();
+      await settled();
+    },
+    say: async () => {
+      lines.push(line(lines.length + 1));
+      store.setState({ view: view() } as never);
+      await settled();
+      told();
+    },
+    end: async () => {
+      reactRoot.unmount();
+      await settled();
+      scope.dispose();
+      at.remove();
+      PageElement.prototype.getBoundingClientRect = rects;
+      delete (PageElement.prototype as { offsetHeight?: number }).offsetHeight;
+    },
+  };
+}
+
+const stuck = (l: { composer(): { style: Record<string, string> } }) => l.composer().style.position;
+
+test("a pane with room for a line keeps the composer at its foot, and one without lets it scroll, with the newest line at the pane's top", async () => {
+  for (const [height, zoom, position] of [
+    [181, 1, "sticky"],
+    [180, 1, "static"],
+    [119, 1.3, "static"],
+  ] as const) {
+    const l = await log(20, height, zoom);
+    assert.equal(stuck(l), position, `${height} px`);
+    assert.equal(Math.round(l.newest()), position === "static" ? 4 : height - FORM - LINE, `${height} px at ${zoom}`);
+    await l.end();
+  }
+});
+
+test("in a short pane the newest line stays in view as lines come, and a reader who went on to the composer stays at it", async () => {
+  const l = await log(20, 119);
+  await l.say();
+  assert.equal(l.newest(), 4, "a line came under the composer");
+  await l.scroll(100_000);
+  await l.say();
+  assert.equal(l.left(), 0, "a line moved the composer from under the finger");
+  // Up among the old lines, nothing moves.
+  await l.scroll(300);
+  await l.say();
+  assert.equal(l.pane.scrollTop, 300);
+  await l.end();
+});
+
+test("where the composer all but fits under the newest line, a reader at it stays at it too", async () => {
+  // The log ends 5 px past the line's place.
+  const l = await log(20, 169);
+  assert.equal(l.newest(), 4);
+  await l.say();
+  assert.equal(l.newest(), 4);
+  await l.scroll(100_000);
+  assert.equal(l.newest(), -9);
+  await l.say();
+  assert.equal(l.left(), 0);
+  await l.end();
+});
+
+test("in a short pane a message sent from the field leaves the reader at the field, and one sent with the field left shows it go in", async () => {
+  const l = await log(20, 119);
+  const send = async () => {
+    l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
+    await settled();
+    await l.say();
+  };
+  await l.scroll(100_000);
+  l.field().focus();
+  await type("Hold the door.");
+  await send();
+  assert.equal(l.left(), 0);
+  await type("Now!");
+  // As a tap on Send does on an iPhone.
+  l.field().blur();
+  await send();
+  assert.equal(l.newest(), 4);
+  await l.end();
+});
+
+test("a pane made short under the field in use shows the composer, and under a reader its newest line", async () => {
+  const l = await log(20, 400);
+  assert.equal(l.left(), 0);
+  await l.resize(119);
+  assert.deepEqual([stuck(l), l.newest()], ["static", 4]);
+  await l.resize(400);
+  assert.deepEqual([stuck(l), l.left()], ["sticky", 0]);
+  l.field().focus();
+  await l.resize(119);
+  assert.deepEqual([stuck(l), l.left()], ["static", 0], "the keyboard put the field out of view");
+  // The keyboard goes with the focus, and the phone is turned: nobody is at the field any more.
+  await l.resize(400);
+  l.field().blur();
+  await l.resize(119);
+  assert.deepEqual([stuck(l), l.newest()], ["static", 4]);
+  await l.end();
+});
+
+test("a Log that opens at a place among old lines keeps it, short or not", async () => {
+  for (const height of [400, 119]) {
+    const l = await log(20, height);
+    await l.scroll(200);
+    for (const tell of watched) tell();
+    await settled();
+    assert.equal(l.pane.scrollTop, 200, `${height} px`);
+    await l.end();
+  }
+});
