@@ -6,7 +6,7 @@ import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { wear } from "./look.ts";
-import { Press, Sign, Words, type Busy, type OwnProps } from "./Press.tsx";
+import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
 
@@ -98,8 +98,7 @@ export function GoRow(props: Busy & {
   out?: boolean;
   why?: string;
   label?: string;
-  /** `title` is the hover title with the key, "View (I)", and `aria` the row's `aria-keyshortcuts`. */
-  keys?: { title: string; aria: string };
+  keys?: Keys;
   opener?: string;
   search?: string;
   onClick(): void;

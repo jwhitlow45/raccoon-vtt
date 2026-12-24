@@ -5,7 +5,7 @@ import type { IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { SwitchTrack } from "../Switch.tsx";
 import { PARTS, wear } from "./look.ts";
-import { Press, Sign, Words, type Busy, type OwnProps } from "./Press.tsx";
+import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import type { IconPair, OwnIcon } from "./signs.ts";
 
@@ -20,7 +20,7 @@ import type { IconPair, OwnIcon } from "./signs.ts";
  * spinner's room before the switch is kept. While it waits it keeps the
  * state it had, so `busyWords` are all that a screen reader hears of the tap.
  */
-export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: string; help?: ReactNode; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; search?: string }) {
+export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: string; help?: ReactNode; on: boolean; onChange(on: boolean): void; disabled?: boolean; why?: string; keys?: Keys; search?: string }) {
   const { on, busy, why } = props;
   const nameId = useId();
   const helpId = useId();
@@ -43,6 +43,8 @@ export function TurnOn(props: Busy & { ref?: Ref<HTMLButtonElement>; children: s
         aria-describedby={help ? helpId : undefined}
         aria-busy={busy ? true : undefined}
         aria-disabled={inert ? true : undefined}
+        aria-keyshortcuts={props.keys?.aria}
+        title={props.keys?.title}
         onClick={(e: MouseEvent<HTMLButtonElement>) => {
           if (busy || inert) {
             e.preventDefault();

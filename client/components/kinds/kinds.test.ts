@@ -234,6 +234,12 @@ describe("what a control says of its state", () => {
     assert.ok(tagOf(html(h(Pill, { out: true, children: "Goblin" }))).includes('aria-label="Take out Goblin"'));
   });
 
+  test("a TurnOn and a Step's buttons say the key that does the same, in the title and to a screen reader", () => {
+    const [locked, down, up] = [{ title: "Locked (L)", aria: "L" }, { title: "Lower (Page Down)", aria: "PageDown" }, { title: "Raise (Page Up)", aria: "PageUp" }];
+    const buttons = [...(html(h(TurnOn, { on: true, keys: locked, onChange: go, children: "Locked" })) + html(h(Step, { label: "Elevation", value: 0, min: -5, max: 5, keys: { down, up }, onChange: go }))).matchAll(/<button[^>]*>/g)].map((m) => m[0]);
+    assert.deepEqual(buttons.map((b) => [/title="([^"]*)"/.exec(b)?.[1], /aria-keyshortcuts="([^"]*)"/.exec(b)?.[1]]), [locked, down, up].map((k) => [k.title, k.aria]));
+  });
+
   test("a Step names both buttons and the value by its label, and a button at its limit keeps the focus", () => {
     const markup = html(h(Step, { label: "Elevation", value: 500, by: 5, unit: "ft", min: -500, max: 500, onChange: go }));
     assert.ok(markup.includes('aria-label="Elevation minus 5"') && markup.includes('aria-label="Elevation plus 5"'));

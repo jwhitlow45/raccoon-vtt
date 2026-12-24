@@ -5,7 +5,7 @@ import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { framed, PARTS, wear } from "./look.ts";
-import { Faces } from "./Press.tsx";
+import { Faces, type Keys } from "./Press.tsx";
 
 /**
  * Moves one number up or down: a minus, the value and a plus in one frame.
@@ -20,14 +20,16 @@ import { Faces } from "./Press.tsx";
  * `by` is the step where it is not one, and the buttons then say it, as in
  * -5 and +5. `unit` stands after the frame. At its limit a button is off and
  * keeps the focus, or a held key would lose its place on the last step.
+ * `keys` are the shortcuts that do the same as the two buttons.
  */
-export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; by?: number; words?(value: number): string; unit?: string; disabled?: boolean; describedBy?: string; search?: string }) {
+export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; by?: number; words?(value: number): string; unit?: string; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string }) {
   const { label, value, min, max, by = 1, words } = props;
   const unitId = useId();
   const off = useHeld(props.disabled);
   const button = (sign: 1 | -1) => {
     const next = Math.min(max, Math.max(min, value + sign * by));
     const atLimit = !off && next === value;
+    const keys = sign < 0 ? props.keys?.down : props.keys?.up;
     const { style, ...marks } = wear("step", off || atLimit ? "off" : "rest");
     return (
       <button
@@ -36,6 +38,8 @@ export function Step(props: { label: string; value: number; onChange(value: numb
         aria-label={`${label} ${sign < 0 ? "minus" : "plus"}${words ? "" : ` ${by}`}`}
         disabled={off}
         aria-disabled={atLimit ? true : undefined}
+        aria-keyshortcuts={keys?.aria}
+        title={keys?.title}
         onClick={() => {
           if (!atLimit) props.onChange(next);
         }}

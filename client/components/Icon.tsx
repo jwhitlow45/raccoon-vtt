@@ -153,7 +153,8 @@ export type IconName =
   | "wing"
   | "person"
   | "flag"
-  | "dead";
+  | "dead"
+  | "revive";
 
 /**
  * The meanings drawn with Lucide's path data, by the Lucide icon each
@@ -248,6 +249,7 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
   person: "user-round",
   flag: "flag",
   dead: "circle-x",
+  revive: "heart-pulse",
 };
 
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -812,6 +814,13 @@ const SHAPES: Record<IconName, ReactNode> = {
     <g {...STROKE}>
       <circle cx="12" cy="12" r="10" />
       <path d="m15 9-6 6M9 9l6 6" />
+    </g>
+  ),
+  // Lucide heart-pulse: bring a dead creature back, where Mark dead stood.
+  revive: (
+    <g {...STROKE}>
+      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+      <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
     </g>
   ),
 };

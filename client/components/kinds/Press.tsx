@@ -28,6 +28,9 @@ export type OwnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style" | "
  */
 export type Busy = { busy?: undefined; busyWords?: undefined } | { busy: boolean; busyWords: string };
 
+/** The key that does the same: `title` is the hover title with the key in it ("Locked (L)"), and `aria` the control's `aria-keyshortcuts`. */
+export type Keys = { title: string; aria: string };
+
 /**
  * Why a control is off for now. Unlike `disabled` it keeps the focus and its
  * place in the Tab order, as Save does that turns to Saved under a finger,
