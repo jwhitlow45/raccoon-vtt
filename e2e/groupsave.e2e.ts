@@ -1029,7 +1029,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       await openSideTab(dm, "Dice");
       await dm.getByRole("tabpanel", { name: /^Dice/ }).locator("[data-open-group-save]").getByText(/^Dexterity save for 2: /).waitFor();
     } finally {
-      await asking.send({ t: "cast.close", castId, end: "dismissed" }).catch(() => undefined);
+      await asking.send({ t: "cast.close", castId, end: "withdrawn" }); // Its caster may end it no other way, and its card would stand over the map.
       asking.close();
       await dm.setViewportSize(PHONE);
     }
