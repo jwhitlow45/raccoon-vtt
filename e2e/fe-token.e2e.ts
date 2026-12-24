@@ -259,13 +259,25 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
   });
 
   test("fe10token-2. with none and with two conditions the stat block's line stands right under Hit Points, no lower than it did before the new controls, open on the attacks or the abilities", async () => {
-    // Where its top stood then, in the panel and on the page, at the two sizes it was measured at.
+    // Where its top stood then, in the panel and on the page, at the two sizes it was measured at: on the screen, and on a phone from the sheet's top, which the room sets.
     const most = [
       { size: WIDE, panel: 317, page: 818 },
-      { size: PHONE, panel: 633, page: 1089 },
+      { size: PHONE, panel: 355, page: 811 },
     ];
     const block = (at: Locator) => at.locator('button[data-kind="openLine"]').filter({ hasText: /^Stat block/ }).first();
-    const top = async (at: Locator) => (await block(at).boundingBox())!.y;
+    // Once it holds still: a phone's sheet slides in.
+    const top = async (at: Locator) => {
+      let was = Number.NaN;
+      return waitFor("the panel to hold still", async () => {
+        const sheet = dm.locator("dialog[data-rvtt-sheet]");
+        const from = (await sheet.count()) > 0 ? (await sheet.boundingBox())!.y : 0;
+        const y = (await block(at).boundingBox())!.y - from;
+        const still = y === was;
+        was = y;
+        await dm.waitForTimeout(100);
+        return still ? y : null;
+      });
+    };
     for (const conditions of [0, 2]) {
       await (conditions === 0 ? clearConditions() : twoConditions());
       for (const { size, panel, page } of most) {
