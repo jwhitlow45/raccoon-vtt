@@ -185,6 +185,14 @@ async function tokenPanel(at: { x: number; y: number }, name: string): Promise<L
   return panel;
 }
 
+/** The name's field in a creature's header, opened from the name. */
+async function nameField(panel: Locator, name: string, label: "Character name" | "Token name"): Promise<Locator> {
+  await panel.getByRole("button", { name: `${name}, rename`, exact: true }).click();
+  const field = panel.getByRole("textbox", { name: label, exact: true });
+  await field.waitFor();
+  return field;
+}
+
 /** The lines of a wide page's Log, as text. */
 async function logOf(seat: Seat): Promise<string> {
   await openSideTab(seat.page, "Log");
@@ -380,12 +388,20 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       const at = `${size.width}-${Math.round(scale * 100)}`;
       await reopenAt(seats.dm, size, scale);
       const token = await tokenPanel(THERE, FACE);
+      const tokenName = await nameField(token, FACE, "Token name");
+      await measure(dm, token.locator("[data-creature-header]").first(), "token-name", at);
+      await tokenName.press("Escape");
       await measure(dm, await group(token, "Owners"), "owners", at);
       const position = await group(token, "Position");
       await position.getByRole("switch", { name: /^In the party/ }).scrollIntoViewIfNeeded();
       await measure(dm, position.locator("section").filter({ has: dm.getByRole("heading", { name: "Sight", exact: true }) }).last(), "sight", at);
       for (const [name, place] of [[SPY, "page-dms-own"], ["Ilse", "page-dm-owner"]] as const) {
         const page = await characterPage(dm, name);
+        if (name === SPY) {
+          const pageName = await nameField(page, SPY, "Character name");
+          await measure(dm, page.locator("[data-creature-header]").first(), "page-name", at);
+          await pageName.press("Escape");
+        }
         const players = await group(page, "Players");
         const control = players.getByRole("switch", { name: /^In the party/ });
         await control.scrollIntoViewIfNeeded();
@@ -414,6 +430,30 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await reopenAt(seats.dm, WIDE);
     await reopenAt(seats.pat, WIDE);
     assert.deepEqual(lines, []);
+  });
+
+  test("dm-characters-2b. a new name in the token's header or on the page stays there, and the field says which name does", async () => {
+    const { page: dm } = seats.dm;
+    const names = () => [state().tokens[run.spyToken]?.name, state().characters[run.spy]?.name];
+    const type = async (panel: Locator, from: string, label: "Character name" | "Token name", to: string, says: string) => {
+      const field = await nameField(panel, from, label);
+      assert.equal(await descriptionOf(field), says);
+      await field.fill(to);
+      await field.press("Enter");
+      await panel.getByRole("button", { name: `${to}, rename`, exact: true }).waitFor();
+      await waitFor(to, () => names().includes(to) || null);
+    };
+    const token = await tokenPanel(THERE, FACE);
+    await type(token, FACE, "Token name", "Old sailor", `Its character stays ${SPY}.`);
+    assert.deepEqual(names(), ["Old sailor", SPY]);
+    await type(token, "Old sailor", "Token name", SPY, `Its character stays ${SPY}.`);
+    // The two go by one name now, and still part.
+    await type(token, SPY, "Token name", FACE, `Its character stays ${SPY}.`);
+    assert.deepEqual(names(), [FACE, SPY]);
+    const page = await characterPage(dm, SPY);
+    await type(page, SPY, "Character name", FACE, "Its tokens keep their own names.");
+    await type(page, FACE, "Character name", SPY, "Its tokens keep their own names.");
+    assert.deepEqual(names(), [FACE, SPY]);
   });
 
   test("dm-characters-3. the switches say what players read, and a condition says no more than how long is left", async () => {
