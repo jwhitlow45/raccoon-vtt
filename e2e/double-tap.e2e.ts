@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, TURN_BOX, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { pressKeyFast } from "./helpers/pace.ts";
@@ -685,7 +685,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     /** Whose turn it is: 0 for the first creature's, -1 before Start. */
     const turn = () => order.indexOf(state().encounter?.activeEntryId ?? "");
     const sheet = await openSheet("Initiative");
-    const header = sheet.locator("[data-round-header]");
+    const header = sheet.locator(TURN_BOX);
     assert.equal(turn(), -1, "nobody acts before Start");
     await tapTwice(header.getByRole("button", { name: "Start", exact: true }));
     assert.equal(turn(), 0, "two taps on Start leave the first creature its turn");

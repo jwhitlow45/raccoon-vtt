@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import { uuidv7 } from "#shared/ids.ts";
 import { fitScale, parseUiScale } from "../client/features/device/fit.ts";
 import { theme } from "../client/lib/theme.ts";
-import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server, TURN_BOX } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
@@ -189,7 +189,7 @@ async function openPanel(title: string): Promise<void> {
 /** Pat's Initiative on a phone, from the turn strip. */
 async function openInitiative(): Promise<void> {
   await pat.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  await pat.locator("[data-round-header]").first().waitFor();
+  await pat.locator(TURN_BOX).first().waitFor();
 }
 
 /** Pat's page at a window and interface size, loaded afresh by its address, since a reload with a sheet open steps back off the sheet's history entry. */

@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character } from "#shared/model.ts";
 import { modulesFor, type ModuleId } from "../client/features/modules/registry.ts";
-import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, TURN_BOX, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart } from "./helpers/groups.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
@@ -970,7 +970,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
         await ops!.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 15 }, { id: uuidv7(), tokenId: run.priest, value: 10 }] });
         await waitFor("the fight", () => dmSocket.state?.encounter ?? null);
         await dmPanel("Initiative");
-        await dm.locator("[data-round-header]").getByRole("button", { name: /^(Start|Next turn)$/ }).click();
+        await dm.locator(TURN_BOX).first().getByRole("button", { name: /^(Start|Next turn)$/ }).click();
         const prompts = [await toastWords(dm, words), await toastWords(player, words)];
         await ops!.send({ t: "encounter.end" });
         await waitFor("no fight", () => (dmSocket.state?.encounter ? null : true));

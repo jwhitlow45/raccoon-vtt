@@ -779,6 +779,19 @@ export async function resultLine(scope: Locator, words: RegExp): Promise<ResultL
   }
 }
 
+/** What holds the round and the turn buttons in Initiative: the panel's foot in a phone's sheet tall enough for it, else the round header (client/panels/TrackerPanel.tsx). */
+export const TURN_BOX = "[data-turn-foot], [data-round-header]";
+
+/** Opens or shuts one of Initiative's folded parts, by its title, and gives what it holds. */
+export async function trackerFold(page: Page | Locator, title: "Add creatures" | "Initiative values" | "HP changes" | "Fight settings", open = true): Promise<Locator> {
+  const fold = page.getByRole("button", { name: new RegExp(`^${title}`) }).filter({ visible: true }).first();
+  await fold.waitFor();
+  if ((await fold.getAttribute("aria-expanded")) !== String(open)) await fold.click();
+  // It names what it holds only while that is there.
+  const holds = open ? await waitFor(`${title} open`, () => fold.getAttribute("aria-controls")) : "";
+  return page.locator(`[id="${holds}"]`);
+}
+
 type StageCamera = { x: number; y: number; scale: number };
 
 /** A side panel tab's name: its title, and what its count says when it carries one, "N unread" or the DM panel's "1 upload waiting". */

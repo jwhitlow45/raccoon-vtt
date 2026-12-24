@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { LIMITS } from "../shared/limits.ts";
 import { GRABBER_DESIGNS, grabberRoom, heldShare, STRETCH_X, STRETCH_Y, type GrabberId } from "../client/components/grabberDesigns.ts";
-import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -2687,6 +2687,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       const rowOptions = await measure("initiative.full.rowOptions", () => options.click());
       assert.equal(rowOptions.clones, 0, "a full Initiative list past the budget was copied");
       await options.click();
+      await trackerFold(sheet, "Initiative values");
       await measure("initiative.full.typeValues.keyboard", () => sheet.getByRole("button", { name: "Type several values", exact: true }).press("Enter"));
       console.log(`fu43c-clone ${JSON.stringify({ cpu: "Chromium CDP 6x CPU slowdown", viewport: "390x844", scale: 1, journalBlocks: 40, initiativeRows: LIMITS.encounterRows, records })}`);
       await sheet.getByRole("button", { name: "Close Initiative" }).click();

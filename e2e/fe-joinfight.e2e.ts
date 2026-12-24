@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import type { OrderReveal } from "#shared/model.ts";
-import { ConsoleWatch, LoadWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, LoadWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server, TURN_BOX } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
@@ -16,7 +17,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * the real server serving the production build. Dana the DM at a 1280 px
  * desk, Pat on a phone playing Thistle, with a mule Dana lent them. Wren
  * and a goblin fight, and neither of Pat's creatures does.
- * - fe-joinfight-1: the line under Pat's order is the one for the room's "Initiative order players see", and Dana's tracker has none and keeps More creatures.
+ * - fe-joinfight-1: the line under Pat's order is the one for the room's "Initiative order players see", and Dana's tracker has none and keeps Add creatures.
  * - fe-joinfight-2: Pat's whole tracker reads the same with a goblin in the fight that Pat cannot see as with none, and the line holds no number.
  * - fe-joinfight-3: Dana's "View as a player" shows the line as Pat gets it.
  * - fe-joinfight-4: a creature Dana hid is not offered, and is again once shown.
@@ -77,9 +78,6 @@ function actor(max: number) {
 const row = (tokenId: string) => dmSocket.state?.encounter?.entries.find((e) => e.tokenId === tokenId);
 const addButton = (name: string) => pat.getByRole("button", { name: `Add ${name}`, exact: true });
 
-/** A section of a tracker by a line in it, the innermost one. The line is looked for from the page, since a filter looks inside each section, where the tracker is not. */
-const sectionWith = (tracker: Locator, line: string) => tracker.locator("section").filter({ has: tracker.page().getByText(line, { exact: true }) }).last();
-
 async function reveal(setting: OrderReveal): Promise<void> {
   await ops.send({ t: "room.update", settings: { playersSeeOrder: setting } } as never);
 }
@@ -90,14 +88,14 @@ async function hide(tokenId: string, hidden: boolean): Promise<void> {
 
 /** Pat's tracker: the side panel's tab where there is one, else the sheet the turn strip's button opens. Its pane's body. */
 async function patsTracker(): Promise<Locator> {
-  const header = pat.locator("[data-round-header]").first();
+  const header = pat.locator(TURN_BOX).first();
   if (!(await header.isVisible())) {
     const tab = pat.getByRole("tab", { name: sideTabName("Initiative") });
     if ((await tab.count()) > 0 && (await tab.first().isVisible())) await tab.first().click();
     else await pat.getByRole("button", { name: /^Initiative, round/ }).first().click();
     await header.waitFor();
   }
-  return pat.locator("[data-pane-body]").filter({ has: pat.locator("[data-round-header]") }).last();
+  return pat.locator("[data-pane-body]").filter({ has: pat.locator(TURN_BOX) }).last();
 }
 
 /** Pat's page at a window and interface size, loaded afresh by its address, since a reload with a sheet open steps back off the sheet's history entry. */
@@ -184,7 +182,7 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
     rmSync(work, { recursive: true, force: true });
   });
 
-  test("fe-joinfight-1. the line under Pat's order is the one for the room's setting, and Dana's tracker has none and keeps More creatures", async () => {
+  test("fe-joinfight-1. the line under Pat's order is the one for the room's setting, and Dana's tracker has none and keeps Add creatures", async () => {
     await join();
     const tracker = await patsTracker();
     await openSideTab(dm, "Initiative");
@@ -201,7 +199,7 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
       await waitFor(`${setting} for Dana`, () => (dmSocket.state?.meta.settings.playersSeeOrder === setting ? true : null));
       for (const any of [...REVEALS.map((r) => LINES[r]), JOIN_HELP]) assert.equal(await dana.getByText(any, { exact: true }).count(), 0, `Dana's tracker says "${any}"`);
     }
-    await dana.getByRole("heading", { name: "More creatures", exact: true }).waitFor();
+    await dana.getByRole("button", { name: /^Add creatures/ }).waitFor();
     await reveal("party");
     await tracker.getByText(LINES.party, { exact: true }).waitFor();
     await tracker.getByText(JOIN_HELP, { exact: true }).waitFor();
@@ -273,6 +271,8 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
     await patLoads.preloaded();
     const add = addButton("Thistle");
     await add.waitFor();
+    // A list whose buttons have just moved takes no press for a moment (client/components/rowsInPlace.ts).
+    await pressSettled();
     patConsole.expectSocketFailures = true;
     await patContext.setOffline(true);
     try {
@@ -283,7 +283,7 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
       await shots.take(pat, "fe-joinfight-5-busy");
       // Closed and opened again, the button still knows of the add on its way.
       await pat.locator("dialog[data-rvtt-sheet][open]").getByRole("button", { name: /^Close / }).first().tap();
-      await pat.locator("[data-round-header]").first().waitFor({ state: "detached" });
+      await pat.locator(TURN_BOX).first().waitFor({ state: "detached" });
       await patsTracker();
       assert.equal(await busy.getAttribute("aria-busy"), "true", "a panel opened again forgot the add");
       await busy.tap();
@@ -327,8 +327,11 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
         for (const line of [LINES.party, JOIN_HELP]) {
           const words = tracker.getByText(line, { exact: true });
           await words.waitFor();
-          const section = sectionWith(tracker, line);
+          // The line under the order stands by itself among the panel's parts, so it is held against the order's edge. The other one stands in its own part.
+          const section = line === JOIN_HELP ? words.locator("xpath=ancestor::section[1]") : words;
           await section.scrollIntoViewIfNeeded();
+          const [starts, order] = [(await words.boundingBox())!.x, (await tracker.locator("[data-entry-row]").first().boundingBox())!.x];
+          if (Math.abs(starts - order) > 0.5) off.push(`${at}: "${line}" starts at ${starts} and the order at ${order}`);
           const cut = await words.evaluate((el) => {
             const e = el as unknown as { scrollWidth: number; clientWidth: number };
             return e.scrollWidth - e.clientWidth;

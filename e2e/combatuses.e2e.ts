@@ -15,7 +15,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment, toastsUnderCards } from "./helpers/alignment.ts";
-import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, type Server } from "./harness.ts";
+import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
 
 /**
  * Combat uses (docs/design/design-v1-combat-controls.md 4 to 6 and 11), on the
@@ -179,7 +179,7 @@ async function openTracker(page: Page): Promise<Locator> {
   const tab = page.getByRole("tab", { name: "Initiative" });
   if ((await tab.count()) > 0 && (await tab.first().isVisible())) await tab.first().click();
   else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  await page.locator("[data-round-header]").first().waitFor();
+  await page.locator(TURN_BOX).first().waitFor();
   return page.locator("[data-round-section]").first();
 }
 
@@ -268,10 +268,11 @@ async function groupOf(page: Page, which: readonly number[]): Promise<Locator> {
   return group;
 }
 
-/** A tracker section on a desk by its heading, such as "More creatures", with a fight or before one. */
-async function trackerSection(page: Page, heading: string): Promise<Locator> {
+/** Where the tracker takes creatures on a desk: "New fight" before a fight, "Add creatures", which folds, in one. */
+async function trackerSection(page: Page, heading: "New fight" | "Add creatures"): Promise<Locator> {
   const tab = page.getByRole("tab", { name: "Initiative" }).first();
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+  if (heading === "Add creatures") return trackerFold(page, heading);
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) }).last();
   await section.waitFor();
   return section;
@@ -966,7 +967,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await deselect(desk);
     await tapCell(desk, run.bounds, lairCell(2));
     await desk.getByRole("dialog", { name: `${lairName(2)} actions` }).waitFor();
-    await (await trackerSection(desk, "More creatures")).getByRole("button", { name: `Selected: ${lairName(2)}`, exact: true }).click();
+    await (await trackerSection(desk, "Add creatures")).getByRole("button", { name: `Selected: ${lairName(2)}`, exact: true }).click();
     await waitFor("the tracker's add", () => (lairRows().join() === "true,true,true" ? true : null));
     await shots.take(desk, "cu-b-lair-joins");
 
@@ -1030,7 +1031,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       const lair = tracker.getByRole("switch", { name: /^In lair/ });
       await page.getByText("Its stat block did not load. Reload to try again.", { exact: true }).first().waitFor();
       assert.ok(await lair.isDisabled(), "In lair is off while the block is unread");
-      const add = await trackerSection(page, "More creatures");
+      const add = await trackerSection(page, "Add creatures");
       await add.getByText("The stat blocks did not load. Reload to try again.", { exact: true }).waitFor();
       assert.ok(await add.getByRole("button", { name: /^Everyone here/ }).isDisabled(), "the tracker's join is off");
       // What this changed in the row's options and the tracker's adds: the switch off, and the failure's line with its reload.
@@ -1081,7 +1082,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await waitFor("the lair's counts", () => (dragon()?.legendary?.actionsMax === 4 ? true : null));
     const m = srd.find((x) => x.srdId === "adult-red-dragon")!;
 
-    await desk.locator("[data-round-header]").first().getByRole("button", { name: "Previous turn" }).click();
+    await desk.locator(TURN_BOX).first().getByRole("button", { name: "Previous turn" }).click();
     await waitFor("the dragon's turn again", () => (deskSocket.state?.encounter?.activeEntryId === namedId("fu26-dragon") ? true : null));
     const rows = (state: RoomState | null) => state?.encounter?.entries.map((e) => `${e.id}:${e.value}${e.inLair ? ":lair" : ""}`);
     const want = [`${namedId("fu26-dragon")}:19:lair`, `${namedId("fu26-thorn")}:15`, `${namedId("fu26-goblin")}:12`, `${namedId("fu26-troll")}:8`];

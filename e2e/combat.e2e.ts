@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { busyButton, assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { busyButton, assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, trackerFold, TURN_BOX, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -109,9 +109,13 @@ async function openTracker(page: Page): Promise<Locator> {
   const tab = page.getByRole("tab", { name: "Initiative" });
   if ((await tab.count()) > 0 && (await tab.first().isVisible())) await tab.first().click();
   else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  const header = page.locator("[data-round-header]");
-  await header.first().waitFor();
+  await turnBox(page).waitFor();
   return page.locator("[data-round-section]").first();
+}
+
+/** What holds the round and the turn buttons: the panel's foot in a phone's sheet tall enough for it, else the round header. */
+function turnBox(page: Page): Locator {
+  return page.locator(TURN_BOX).first();
 }
 
 type Measured = { scroller: Rect; header: Rect; sticky: boolean; row: Rect | null; compactRow: number };
@@ -177,10 +181,16 @@ function headerRoom(page: Page): Promise<HeaderRoom> {
  * so rows that grow as the window narrows still leave it that.
  */
 async function toCompactBand(page: Page, view: { width: number; height: number; scale: number }, top = false): Promise<{ room: HeaderRoom; height: number; low: number }> {
+  // A tall phone's sheet holds the round in the panel's foot, and a lower one in the header.
+  let shut = view.height;
+  for (; (await page.locator("[data-round-header]").count()) === 0 && shut > 200; shut -= 24) {
+    await page.setViewportSize({ width: view.width, height: shut - 24 });
+    await page.waitForTimeout(60);
+  }
   let room = await headerRoom(page);
   const low = room.compactHeader + 2 * room.row;
   const goal = top ? room.header + 2 * room.row - 6 : low;
-  let height = view.height;
+  let height = shut;
   // From the full form down, or up from a sheet already too short, as a mouse's taller sheet header leaves it at a phone's height (docs/design/design-v1-panel-size.md 9).
   for (let i = 0; i < 12 && (room.form === "full" || room.scroller < goal + 1) && !(room.scroller >= goal + 1 && room.scroller <= goal + 6); i++) {
     height = Math.round(height - (room.scroller - (goal + 3)) * view.scale);
@@ -336,7 +346,7 @@ async function openPanelOn(page: Page, title: string): Promise<void> {
 function scrollPane(page: Page, to: number): Promise<void> {
   return page.evaluate((top) => {
     const g = globalThis as unknown as { document: { querySelector(s: string): { closest(s: string): { scrollTop: number } } } };
-    g.document.querySelector("[data-round-header]").closest("[data-pane-body]").scrollTop = top;
+    g.document.querySelector("[data-round-section]").closest("[data-pane-body]").scrollTop = top;
   }, to);
 }
 
@@ -662,7 +672,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("Cy's whole order", () => (cySocket.state?.encounter?.entries.length === 14 ? true : null));
   });
 
-  test("2. the round header sticks while the order scrolls under it, one whole row always shows under it, and it leaves with the order's end", async () => {
+  test("2. the round header sticks while the order scrolls under it, and one whole row always shows under it, and on a phone held upright the round stands with its buttons in a foot no scroll moves", async () => {
     const sizes = [
       { width: 390, height: 844, scale: 1 },
       { width: 390, height: 844, scale: 1.3 },
@@ -676,6 +686,22 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const label = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
       await setUp(dm, dmCdp, view);
       await openTracker(dm);
+      // At 130% this sheet has no room for a foot with 200 px of the order over it, so the round stays over the order there.
+      if (view.width === 390 && view.scale === 1) {
+        const foot = dm.locator("[data-turn-foot]");
+        await foot.waitFor();
+        assert.equal(await dm.locator("[data-round-header]").count(), 0, `${label}: the round stands over the list too`);
+        const next = foot.getByRole("button", { name: "Next turn", exact: true });
+        const at = await next.boundingBox();
+        for (const to of [0, 220, 5000]) {
+          await scrollPane(dm, to);
+          assert.deepEqual(await next.boundingBox(), at, `${label}: Next moved as the panel scrolled to ${to}`);
+          assert.ok(await wholeInReach(next), `${label}: Next does not take a tap, scrolled to ${to}`);
+        }
+        await scrollPane(dm, 220);
+        await shots.take(dm, "combat-foot-390-scrolled");
+        continue;
+      }
       await scrollPane(dm, 0);
       // The form follows the measured room: the header and two standard rows (client/features/encounter/logic.ts roundHeaderForm).
       const room = await headerRoom(dm);
@@ -691,10 +717,6 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       if (mid.sticky) {
         await sweepRowInterval(dm, 220, label);
         assert.ok(await wholeInReach(dm.locator("[data-round-header]").getByRole("button", { name: "Next" })), `${label}: Next does not take a tap at this scroll`);
-      }
-      if (view.width === 390 && view.scale === 1) {
-        assert.ok(mid.sticky && mid.header.height >= 50, `${label}: a tall phone's header should be full and sticky`);
-        await shots.take(dm, "combat-header-390-scrolled");
       }
       if (view.width === 1280 && view.scale === 1) {
         assert.ok(mid.sticky, `${label}: the side panel's header should stick`);
@@ -762,15 +784,15 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await dm.keyboard.press("Escape");
   });
 
-  test("2c. in the very short sheet the DM's untied rows give the drag handle's slot to their names, which show whole, and the side panel keeps the slot (SFB-P-13)", async () => {
+  test("2c. a DM's row with no tie to settle keeps no room for a drag handle, so its name starts at its picture, and the names show whole in the very short sheet (SFB-P-13)", async () => {
     const rowsOf = () =>
       dm.evaluate(() => {
-        type El = { querySelector(s: string): El | null; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; scrollWidth: number; clientWidth: number; textContent: string | null };
+        type El = { querySelector(s: string): El | null; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; getBoundingClientRect(): Rect; scrollWidth: number; clientWidth: number; textContent: string | null };
         const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<El> } };
         return Array.from(g.document.querySelectorAll("[data-round-section] [data-entry-row]")).map((li) => {
-          const slot = li.querySelector(":scope > div > [data-drag-slot]");
           const name = li.querySelector("[data-row-name]");
-          return { tied: slot?.getAttribute("role") === "button", slot: slot !== null, name: name?.textContent ?? "", room: name ? name.clientWidth - name.scrollWidth : -1 };
+          const line = li.querySelector("[data-row-button]")!.getBoundingClientRect().left - li.getBoundingClientRect().left;
+          return { tied: li.querySelector('[data-drag-slot][role="button"]') !== null, line, name: name?.textContent ?? "", room: name ? name.clientWidth - name.scrollWidth : -1 };
         });
       });
     await setUp(dm, dmCdp, { width: 480, height: 320, scale: 1.3, side: 47, bottom: 21 });
@@ -778,14 +800,14 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const narrow = await rowsOf();
     assert.ok(narrow.some((r) => !r.tied), "no untied row to look at");
     for (const r of narrow.filter((row) => !row.tied)) {
-      assert.equal(r.slot, false, `${r.name} keeps the empty slot in the very short sheet`);
+      assert.ok(r.line <= 1, `${r.name}'s row starts ${r.line} px in, in the very short sheet`);
       assert.ok(r.room >= 0, `${r.name} is cut off by ${-r.room} px`);
     }
     await shots.take(dm, "combat-very-short-rows");
     await dm.keyboard.press("Escape");
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openTracker(dm);
-    for (const r of await rowsOf()) assert.equal(r.slot, true, `${r.name} lost the slot in the side panel`);
+    for (const r of await rowsOf()) assert.equal(r.line > 1, r.tied, `${r.name}'s row starts ${r.line} px in, in the side panel`);
   });
 
   test("2d. at 480 x 320 at 130% a notice that comes and goes keeps the round header stuck and in its form: Ana's End turn stays in reach as Your turn arrives, and the DM's Next as a toast does (SFB-P-15, SFB-P-18)", async () => {
@@ -1093,7 +1115,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.deepEqual(off, [], "the round or its clock not drawn whole");
   });
 
-  test("fu31-k. in a fight, the side panel's More creatures leaves no button alone under the others, at 1440 x 900 and 1280 x 800, at 85%, 100%, 115% and 130% (LP22-ALIGN-6)", async () => {
+  test("fu31-k. in a fight, the side panel's Add creatures leaves no button alone under the others, at 1440 x 900 and 1280 x 800, at 85%, 100%, 115% and 130% (LP22-ALIGN-6)", async () => {
     const off: string[] = [];
     try {
       for (const scale of [0.85, 1, 1.15, 1.3]) {
@@ -1105,60 +1127,73 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
             await dm.waitForTimeout(400);
           }
           await openTracker(dm);
-          const add = dm.locator("section").filter({ has: dm.getByRole("heading", { name: "More creatures", exact: true }) }).last();
+          const add = await trackerFold(dm, "Add creatures");
           await add.getByRole("button", { name: /^Everyone here/ }).waitFor();
           await add.scrollIntoViewIfNeeded();
-          off.push(...alignmentLines(await measureAlignment(add), `More creatures at ${at}`));
+          off.push(...alignmentLines(await measureAlignment(add), `Add creatures at ${at}`));
           await shots.take(dm, `fu31-add-to-fight-${size.width}-${Math.round(scale * 100)}`);
         }
       }
     } finally {
+      await trackerFold(dm, "Add creatures", false);
       await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     }
     assert.deepEqual(off, [], "out of line by more than 1 px");
   });
 
-  test("4. scrolling to Auto initiative takes the header away, and focus moving through the rows never lands under it", async () => {
-    await setUp(dm, dmCdp, { width: 390, height: 844, scale: 1 });
-    const section = await openTracker(dm);
-    // Auto initiative's heading at the scroller's top: the round section has scrolled past, so its header went with it.
-    await dm.getByRole("heading", { name: "Auto Initiative", exact: true }).evaluate((h) => (h as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
-    const gone = await measure(dm);
-    const auto = await dm.getByRole("heading", { name: "Auto Initiative" }).boundingBox();
-    assert.ok(auto && gone.header.bottom <= auto.y + 1, `the header still covers Auto Initiative: ${JSON.stringify({ header: gone.header, auto })}`);
-    await shots.take(dm, "combat-header-gone");
-    // Shift+Tab from Auto initiative's first control back into the last rows.
-    await dm.getByRole("radio", { name: "One per kind" }).focus();
-    for (let i = 0; i < 6; i++) {
-      await dm.keyboard.press("Shift+Tab");
-      await dm.waitForTimeout(60);
-      const where = await dm.evaluate(() => {
-        const g = globalThis as unknown as { document: { activeElement: { getBoundingClientRect(): Rect; closest(s: string): unknown } | null; querySelector(s: string): { getBoundingClientRect(): Rect } } };
-        const a = g.document.activeElement;
-        if (!a || !a.closest("[data-round-section]") || a.closest("[data-round-header]")) return null;
-        return { focus: a.getBoundingClientRect().top, header: g.document.querySelector("[data-round-header]").getBoundingClientRect().bottom };
-      });
-      if (where) assert.ok(where.focus >= where.header - 1, `Shift+Tab ${i + 1} left focus under the header: ${JSON.stringify(where)}`);
-    }
-    // Tab down the list from the header's Next.
-    await section.getByRole("button", { name: "Next" }).focus();
-    for (let i = 0; i < 12; i++) {
-      await dm.keyboard.press("Tab");
-      await dm.waitForTimeout(60);
-      const where = await dm.evaluate(() => {
-        const g = globalThis as unknown as { document: { activeElement: { getBoundingClientRect(): Rect; closest(s: string): unknown } | null; querySelector(s: string): { getBoundingClientRect(): Rect } } };
-        const a = g.document.activeElement;
-        if (!a || !a.closest("[data-round-section]") || a.closest("[data-round-header]")) return null;
-        return { focus: a.getBoundingClientRect().top, header: g.document.querySelector("[data-round-header]").getBoundingClientRect().bottom };
-      });
-      if (where) assert.ok(where.focus >= where.header - 1, `Tab ${i + 1} left focus under the header: ${JSON.stringify(where)}`);
+  test("4. scrolling to Initiative values takes the header away, and focus moving through the rows never lands under it, nor under the foot of a phone's sheet", async () => {
+    for (const view of [{ ...DESK, height: 560, scale: 1 }, { width: 390, height: 844, scale: 1 }]) {
+      await setUp(dm, dmCdp, view);
+      const section = await openTracker(dm);
+      const foot = view.width === 390;
+      await trackerFold(dm, "Initiative values");
+      if (!foot) {
+        // The fold's title at the scroller's top: the round section has scrolled past, so its header went with it.
+        const title = dm.getByRole("button", { name: /^Initiative values/ });
+        await title.evaluate((h) => (h as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
+        const gone = await measure(dm);
+        const at = await title.boundingBox();
+        assert.ok(at && gone.header.bottom <= at.y + 1, `the header still covers Initiative values: ${JSON.stringify({ header: gone.header, at })}`);
+        await shots.take(dm, "combat-header-gone");
+      }
+      /** What the focused row's control shows between: the header's bottom edge or the scroller's top, and the foot's top edge. */
+      const clear = async (label: string) => {
+        await dm.waitForTimeout(60);
+        const where = await dm.evaluate(() => {
+          type El = { getBoundingClientRect(): Rect; closest(s: string): El | null };
+          const doc = (globalThis as unknown as { document: { activeElement: El | null; querySelector(s: string): El | null } }).document;
+          const a = doc.activeElement;
+          if (!a || !a.closest("[data-round-section] ol")) return null;
+          const { top, bottom } = a.getBoundingClientRect();
+          return { top, bottom, over: (doc.querySelector("[data-round-header]") ?? a.closest("[data-pane-body]"))!.getBoundingClientRect()[doc.querySelector("[data-round-header]") ? "bottom" : "top"], under: doc.querySelector("[data-turn-foot]")?.getBoundingClientRect().top ?? null };
+        });
+        if (!where) return;
+        assert.ok(where.top >= where.over - 1, `${label} left focus under the header: ${JSON.stringify(where)}`);
+        if (where.under !== null) assert.ok(where.bottom <= where.under + 1, `${label} left focus under the foot: ${JSON.stringify(where)}`);
+      };
+      // Shift+Tab from the first control of the values back into the last rows.
+      await dm.getByRole("radio", { name: "One per kind" }).focus();
+      for (let i = 0; i < 12; i++) {
+        await dm.keyboard.press("Shift+Tab");
+        await clear(`Shift+Tab ${i + 1} at ${view.width} px`);
+      }
+      // Tab down the list from its first row.
+      await section.locator("[data-row-button]").first().focus();
+      for (let i = 0; i < 24; i++) {
+        await dm.keyboard.press("Tab");
+        await clear(`Tab ${i + 1} at ${view.width} px`);
+      }
+      await trackerFold(dm, "Initiative values", false);
+      if (foot) await dm.keyboard.press("Escape");
     }
   });
 
-  test("5. the tracker's sections run by use, the roll card under Auto initiative with its badge for a mode and no added words, and a player's run Your creatures first", async () => {
+  test("5. the tracker's parts run by use, the ones beside the order folded with their state, the roll card under Auto initiative with its badge for a mode and no added words, and a player's run Your creatures first", async () => {
     await setUp(dm, dmCdp, { ...DESK, scale: 1 });
     await openTracker(dm);
-    assert.deepEqual(await headings(dm), ["Auto Initiative", "Initiative", "More creatures", "Group HP", "HP changes", "Turn timer", "This device"]);
+    const FOLDED = ["Add creatures", "Initiative values", "HP changes", "Fight settings"];
+    assert.deepEqual((await headings(dm)).filter((h) => FOLDED.some((f) => h.startsWith(f))).map((h) => FOLDED.find((f) => h.startsWith(f))), FOLDED);
+    await trackerFold(dm, "Initiative values");
     // Twelve goblins with values: re-roll them, and the card of what it rolled sits under the button.
     await dm.getByRole("checkbox", { name: "Re-roll monsters that have a value" }).check();
     await dm.getByRole("button", { name: /^Auto Initiative \(\d+\)/ }).click();
@@ -1182,7 +1217,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.ok(!/\b(Normal|Secret)\b/.test(advantage), `an Advantage result adds no words: ${advantage}`);
     await shots.take(dm, "combat-auto-advantage");
     await openTracker(ana);
-    assert.deepEqual(await headings(ana), ["Group HP", "HP changes", "This device"], "Bree is in the fight already, so Your creatures is gone");
+    assert.ok(!(await headings(ana)).includes("Your creatures"), "Bree is in the fight already, so Your creatures is gone");
   });
 
   test("5b. auto initiative's dice are the server's, secret to the DM, and a row's Roll sets the goblin's row and Ana's sets Bree's to the total that landed (docs/design/design-v1-roll-options.md 4.5, 7)", async () => {
@@ -1376,8 +1411,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.equal(await ana.getByRole("heading", { name: "Your creatures" }).count(), 0, "nothing of Ana's left to join");
     await openTracker(dm);
     // Every creature but the companions is in the fight already, and the chest is an object: nothing is left to add.
-    const everyone = await dm.getByRole("button", { name: /^Everyone here \(\d+\)/ }).textContent();
+    const everyone = await (await trackerFold(dm, "Add creatures")).getByRole("button", { name: /^Everyone here \(\d+\)/ }).textContent();
     assert.match(everyone ?? "", /\(0\)/, "the companions are left out");
+    await trackerFold(dm, "Add creatures", false);
   });
 
   test("10. Wildfire Spirit shows under Bree for the DM, Ana and Cy, Spiritual Weapon nowhere in the tracker and with no HP in its panel", async () => {
@@ -1449,7 +1485,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("named back", () => (spirit().name === "Wildfire Spirit" ? true : null));
     // On Bree's turn, End turn moves past Bree and the spirit both.
     await openTracker(ana);
-    await ana.locator("[data-round-header]").getByRole("button", { name: "End turn" }).click();
+    await turnBox(ana).getByRole("button", { name: "End turn" }).click();
     await waitFor("Cyra's turn", () => (dmSocket.state?.encounter?.activeEntryId === namedId("e-cy") ? true : null));
     await ops.send({ t: "encounter.prev" });
   });
@@ -1470,7 +1506,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await waitFor("its own turn", () => (dmSocket.state?.tokens[spirit.id]?.companion?.turn === "own" ? true : null));
     await openTracker(ana);
     // A player's tracker: Your creatures right after the order, while it has something to join.
-    assert.deepEqual(await headings(ana), ["Your creatures", "Group HP", "HP changes", "This device"]);
+    assert.ok((await headings(ana)).includes("Your creatures"), "the spirit may join by Your creatures");
     await ana.getByRole("button", { name: "Add Wildfire Spirit" }).click();
     await waitFor("its row", () => dmSocket.state?.encounter?.entries.some((e) => e.tokenId === spirit.id) || null);
     // Its player types its value, and the row reads whose companion it is.
@@ -2771,10 +2807,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
-  test("pd-1. the DM's Next held on the wire leaves the warrior's turn on screen with Previous and Next busy, a second tap sends nothing, and the answer moves the turn once", async () => {
+  test("pd-1. the DM's Next held on the wire leaves the warrior's turn on screen with Previous and Next waiting, Next with the spinner, a second tap sends nothing, and the answer moves the turn once", async () => {
     const { page, wire } = qeDesk();
     await openTracker(page);
-    const header = page.locator("[data-round-header]").first();
+    const header = turnBox(page);
     const next = header.getByRole("button", { name: "Next turn", exact: true });
     const previous = header.getByRole("button", { name: "Previous turn" });
     const acting = () => page.locator('[data-round-section] [aria-current="step"]').first().innerText();
@@ -2788,6 +2824,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the Next on the wire", () => (wire.held.length === 1 ? true : null));
       await waitFor("Next busy", async () => ((await next.getAttribute("aria-busy")) === "true" ? true : null), 3_000);
       assert.equal(await previous.getAttribute("aria-busy"), "true", "Previous is not busy with the waiting Next");
+      assert.equal(await header.locator(".rvtt-spin").count(), 1, "one spinner, Next's");
       // Nothing moves before the answer: the device shows no turn the server has not numbered.
       assert.match(await acting(), /Goblin Warrior/, "the turn moved before the answer");
       await next.dispatchEvent("click");
@@ -2819,7 +2856,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     /** The round header at this width, its tracker opened where a phone width closed it, with its layout settled. */
     const headerAt = async (width: number, height: number): Promise<Locator> => {
       await page.setViewportSize({ width, height });
-      const row = page.locator("[data-round-header]").first();
+      const row = turnBox(page);
       // A phone width shows the tracker as a sheet, which stays open from one width to the next.
       if (!(await row.isVisible())) await openTracker(page);
       // The new width's layout settles before the idle header is read.
@@ -2902,7 +2939,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
-  test("qe-5. Roll monsters' Initiative, on at first: a start of more than one batch waits for the server with the pressed button reading Rolling…, then every monster rolls and the party's rows wait for their players, and Undo takes back the totals, then the whole start, leaving the roll's line (QOL audit Q12)", async () => {
+  test("qe-5. Roll monsters' Initiative, on at first: a start of more than one batch waits for the server with the pressed button's spinner, then every monster rolls and the party's rows wait for their players, and Undo takes back the totals, then the whole start, leaving the roll's line (QOL audit Q12)", async () => {
     const { page, wire } = qeDesk();
     await ops.send({ t: "encounter.end" }).catch(() => {});
     // 90 kobolds, so every creature here makes more than the 100 rows one op may carry.
@@ -2927,10 +2964,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the start's two batches on the wire", () => (wire.held.length === 2 ? true : null));
       // A start can change the turn, so it shows once the server takes it, and the button that waits is the pressed one in New fight.
       const fresh = page.locator("section").filter({ has: page.locator('[data-search="tracker.new-fight"]') }).last();
-      const rolling = fresh.getByRole("button", { name: "Rolling…", exact: true });
-      await rolling.waitFor();
-      assert.equal(await page.getByRole("button", { name: "Rolling…", exact: true }).count(), 1, "a button other than the pressed one reads Rolling…");
-      assert.equal(await rolling.getAttribute("aria-busy"), "true");
+      const waiting = fresh.locator('button[aria-busy="true"]');
+      await waiting.locator(".rvtt-spin").waitFor();
+      assert.equal(await waiting.count(), 1, "a button other than the pressed one waits");
+      assert.match(await waiting.innerText(), /^Everyone here \(\d+\)$/, "the pressed button keeps its words");
       await shots.take(page, "qe-5-rolling");
       // Nothing rolls before the server takes the start: the rows are not in the view yet.
       await page.waitForTimeout(500);
@@ -2952,7 +2989,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }, 20_000);
     assert.deepEqual(fightRows()!.party, [null, null], "the party's rows did not wait for their players");
     await auto.getByRole("button", { name: /^Auto Initiative/ }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Rolling…", exact: true }).count(), 0, "a button still reads Rolling…");
+    assert.equal(await page.locator('[data-fight-starts] button[aria-busy="true"]').count(), 0, "a start still waits");
     assert.ok(sentOps(wire, "dice.roll") > rolls, "no roll went");
     const line = newestRoll(/Initiative/);
     assert.ok(line, "no Initiative roll in the log");
@@ -3104,6 +3141,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await openSideTab(dm, "Initiative");
       const tracker = dm.getByRole("tabpanel", { name: sideTabName("Initiative") });
       const press = tracker.getByRole("button", { name: "Type several values", exact: true });
+      await trackerFold(dm, "Initiative values");
       // Focus on the first value field, which shows whole between the round header and the scroller's foot.
       const landed = (how: string) =>
         waitFor(`focus in the first value field after ${how}`, () =>
@@ -3129,6 +3167,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await shots.take(dm, "lp32-3-click");
       await tracker.getByRole("button", { name: "Cancel", exact: true }).click();
       await press.waitFor();
+      // Shut again, so the search has to open the fold on its way.
+      await trackerFold(dm, "Initiative values", false);
       // The search's press: its landing scrolls the button near the panel's top, so the fields open above it, out of sight.
       await dm.locator('[data-search-open="bar"]').click();
       await dm.locator("[data-search-field]").fill("type several values");

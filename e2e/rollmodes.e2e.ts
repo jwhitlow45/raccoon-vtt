@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pickTool, reopenRoom, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type ResultLine, type Server, type TouchAt } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pickTool, reopenRoom, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
 
 /**
  * The one-roll mode menu (docs/design/design-v1-roll-mode-menu.md), its steps
@@ -1406,6 +1406,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await results.getByText("Dis", { exact: true }).first().waitFor();
 
       // Auto Initiative with every monster's value set: Re-roll gives it dice to roll again, always secret.
+      await trackerFold(tracker, "Initiative values");
       const reroll = tracker.getByRole("checkbox", { name: "Re-roll monsters that have a value" });
       if (!(await reroll.isChecked())) await reroll.check();
       const auto = tracker.getByRole("button", { name: /^Auto Initiative \(\d+\)/ });
@@ -1435,7 +1436,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
         const dice = diceSheet(pat);
         if (await dice.isVisible()) await dice.getByRole("button", { name: "Close Dice" }).tap();
         await pat.getByRole("button", { name: /^Initiative, round/ }).first().tap();
-        await pat.locator("[data-round-header]").first().waitFor();
+        await pat.locator(TURN_BOX).first().waitFor();
         return pat.locator("[data-round-section]").first();
       })();
       const mine = pTracker.getByRole("button", { name: /^Roll [+−-]\d+ Initiative for Thorn$/ }).first();
@@ -2352,7 +2353,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
           await waitFor("the fight", () => (dmSocket.state?.encounter?.entries.length === 3 ? true : null));
           await load();
           await page.getByRole("button", { name: /^Initiative, round/ }).first().tap();
-          await page.locator("[data-round-header]").first().waitFor();
+          await page.locator(TURN_BOX).first().waitFor();
           const rows = page.locator("[data-round-section]").first();
           const mine = rows.getByRole("button", { name: /^Roll [+−-]\d+ Initiative for Thorn$/ }).first();
           if (!(await mine.isVisible())) await rows.getByRole("button", { name: "Thorn options" }).tap();

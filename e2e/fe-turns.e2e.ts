@@ -5,7 +5,8 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
+import { ConsoleWatch, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 
 /**
@@ -15,7 +16,7 @@ import { previewAs } from "./helpers/groups.ts";
  * on a phone playing Morgan. The scene is under fog but for its left half,
  * where Morgan, Thalia and a goblin stand. Zorvath stands in the fog.
  * - fe-turns-1: with no fight, New fight names the selected creature as selected, says who Visible to players leaves out, and starts with that one.
- * - fe-turns-2: End the fight stands under the last row, a Tab after it, for Dana alone.
+ * - fe-turns-2: End the fight stands under the order at its right side, the order's last control, for Dana alone.
  * - fe-turns-3: it stays under the form that types several values, and the search reaches it there.
  * - fe-turns-4: the tag "Turn not shown" is whole in the side panel at 1280 px and on a phone at 390 px.
  * - fe-turns-5: Pat is told once that Morgan's turn is over, after Dana's Next and after their own End turn, and the notice leaves when Previous gives the turn back.
@@ -74,7 +75,9 @@ function actor(max: number) {
 }
 
 const tracker = () => dm.getByRole("tabpanel", { name: sideTabName("Initiative") });
-const endButton = (words: string | RegExp = "End the fight") => tracker().getByRole("button", { name: words, exact: typeof words === "string" });
+const endButton = (words = "End the fight") => tracker().getByRole("button", { name: words, exact: true });
+/** End the fight once it asks. */
+const ENDS = "End the fight?";
 const toasts = (page: Page | Locator, words: string) => page.locator("[data-toast]").filter({ hasText: words });
 
 async function acts(who: Who): Promise<void> {
@@ -96,7 +99,7 @@ async function clearNotice(): Promise<void> {
 
 /** What has focus on Dana's page: a control's words. */
 function focused(): Promise<string> {
-  return dm.evaluate<string>("(document.activeElement?.textContent ?? '').trim()");
+  return dm.evaluate<string>("(document.activeElement?.innerText ?? '').trim()");
 }
 
 /** Each "Turn not shown" on the page, with whether its words are cut. */
@@ -193,7 +196,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
   test("fe-turns-1. New fight names the selected creature as selected, says who Visible to players leaves out, and starts with that one", async () => {
     await join();
     await openSideTab(dm, "Initiative");
-    await tracker().getByText("Visible to players leaves out hidden creatures and any the players cannot see now.", { exact: true }).waitFor();
+    await tracker().getByText(/^Selected token needs one picked on the map\. Visible to players leaves out hidden creatures and any the players cannot see now\.$/).waitFor();
     await tracker().getByRole("button", { name: "Visible to players (3)", exact: true }).waitFor();
     await tapCell(dm, BOUNDS, { x: 8, y: 9 });
     const selected = tracker().getByRole("button", { name: "Selected: Thalia", exact: true });
@@ -201,36 +204,40 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await shots.take(dm, "fe-turns-1-new-fight");
     await selected.click();
     await waitFor("a fight with Thalia alone", () => (dmSocket.state?.encounter?.entries.map((e) => e.tokenId).join() === run.tokens.thalia ? true : null));
-    assert.equal(await tracker().getByText(/^Visible to players leaves out/).count(), 0, "the line stays with a fight on");
+    assert.equal(await tracker().getByText(/Visible to players leaves out/).count(), 0, "the line stays with a fight on");
   });
 
-  test("fe-turns-2. End the fight stands under the last row, a Tab after it, for Dana alone", async () => {
+  test("fe-turns-2. End the fight stands under the order at its right side, the order's last control, for Dana alone", async () => {
     await fight();
     await openSideTab(dm, "Initiative");
     const rows = tracker().locator("li[data-entry-row]");
     await waitFor("four rows", async () => ((await rows.count()) === 4 ? true : null));
     const last = (await rows.last().boundingBox())!;
     const end = (await endButton().boundingBox())!;
-    const next = (await tracker().getByRole("heading", { name: "Auto Initiative", exact: true }).boundingBox())!;
-    assert.ok(end.y >= last.y + last.height && end.y - (last.y + last.height) <= 24, `End the fight is ${end.y - last.y - last.height} px under the last row`);
-    assert.ok(end.y + end.height <= next.y, "End the fight runs into the next section");
-    assert.ok(Math.abs(end.x - last.x) <= 1, `End the fight starts ${end.x - last.x} px from the rows' side`);
+    const next = (await tracker().getByRole("button", { name: /^Add creatures/ }).boundingBox())!;
+    assert.ok(end.y >= last.y + last.height, `End the fight is ${end.y - last.y - last.height} px under the last row`);
+    assert.ok(end.y + end.height <= next.y, "End the fight runs into the next part");
+    assert.ok(Math.abs(end.x + end.width - last.x - last.width) <= 1, `End the fight ends ${last.x + last.width - end.x - end.width} px from the rows' side`);
     assert.ok(end.height >= 44, `End the fight is ${end.height} px tall`);
     assert.equal(await tracker().getByRole("heading", { name: "End", exact: true }).count(), 0);
     await shots.take(dm, "fe-turns-2-end-under-the-order");
 
     await rows.last().getByRole("button", { name: "Thalia options", exact: true }).focus();
     await dm.keyboard.press("Tab");
+    assert.equal(await dm.evaluate<string>("document.activeElement.getAttribute('role')"), "switch", "Multi-select, for the order's rows");
+    await dm.keyboard.press("Tab");
     assert.equal(await focused(), "End the fight");
+    await dm.keyboard.press("Tab");
+    assert.match(await focused(), /^Add creatures/);
 
     await pat.getByRole("button", { name: /^Initiative, round/ }).first().tap();
-    await pat.locator("[data-round-header]").first().waitFor();
+    await pat.locator(TURN_BOX).first().waitFor();
     assert.equal(await pat.getByRole("button", { name: /the fight/ }).count(), 0, "Pat's tracker can end the fight");
     await pat.locator("dialog[data-rvtt-sheet][open]").getByRole("button", { name: /^Close / }).first().tap();
   });
 
   test("fe-turns-3. End the fight stays under the form that types several values, and the search reaches it there", async () => {
-    await tracker().getByRole("button", { name: "Type several values", exact: true }).click();
+    await (await trackerFold(tracker(), "Initiative values")).getByRole("button", { name: "Type several values", exact: true }).click();
     const form = tracker().locator("form").filter({ hasText: "Type each roll as rolled" });
     await form.waitFor();
     const formBox = (await form.boundingBox())!;
@@ -261,10 +268,10 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
       await shots.take(dm, "fe-turns-4-tag-1280");
 
       await dm.setViewportSize(PHONE);
-      await dm.reload();
+      await reopenRoom(dm);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.getByRole("button", { name: /^Initiative, round/ }).first().click();
-      await dm.locator("[data-round-header]").first().waitFor();
+      await dm.locator(TURN_BOX).first().waitFor();
       await waitFor("three tags at 390 px", async () => ((await tags()).length === 3 ? true : null));
       const phone = await tags();
       console.log(`fe-turns-4 at 390 px: ${JSON.stringify(phone)}`);
@@ -273,7 +280,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     } finally {
       await ops.send({ t: "room.update", settings: { playersSeeOrder: "all" } } as never);
       await dm.setViewportSize(DESK);
-      await dm.reload();
+      await reopenRoom(dm);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(dm, "Initiative");
     }
@@ -357,7 +364,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
 
     await endButton().focus();
     await hold(20);
-    await endButton("Press again to end the fight").waitFor();
+    await endButton(ENDS).waitFor();
     await shots.take(dm, "fe-turns-7b-held-enter-arms");
     assert.ok(dmSocket.state?.encounter, "a held Enter ended the fight");
     await endButton().waitFor({ timeout: 8_000 });
@@ -373,22 +380,23 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await ops.send({ t: "token.update", tokenId: run.tokens.thalia, patch: { elevation: 0 } } as never);
   });
 
-  test("fe-turns-8. a pointer is told to click again and the keyboard to press again, a second Enter ends the fight, and focus goes on in the tracker there and as the next one starts", async () => {
+  test("fe-turns-8. End the fight asks after one click or one Enter, stands down by itself, ends the fight at a second Enter, and focus goes on in the tracker there and as the next one starts", async () => {
     await openSideTab(dm, "Initiative");
     await endButton().click();
-    await endButton("Click again to end the fight").waitFor();
+    await endButton(ENDS).waitFor();
     // It stands down by itself.
     await endButton().waitFor({ timeout: 8_000 });
     await endButton().focus();
     await dm.keyboard.press("Enter");
-    await endButton("Press again to end the fight").waitFor();
+    await endButton(ENDS).waitFor();
     assert.ok(dmSocket.state?.encounter, "one Enter ended the fight");
+    await pressSettled();
     await dm.keyboard.press("Enter");
     await waitFor("the fight over", () => (dmSocket.state && !dmSocket.state.encounter ? true : null));
-    await waitFor("focus on the first way to start a fight", async () => ((await focused()) === "Selected: Thalia" ? true : null));
+    await waitFor("focus on the first way to start a fight", async () => (/^Everyone here \(\d+\)$/.test(await focused()) ? true : null));
     await shots.take(dm, "fe-turns-8-focus-after-the-end");
     await dm.keyboard.press("Enter");
-    await waitFor("a fight with Thalia", () => dmSocket.state?.encounter);
+    await waitFor("a fight", () => dmSocket.state?.encounter);
     await waitFor("focus on Start", async () => ((await focused()) === "Start" ? true : null));
     // Another device's end takes the button from under the focus too, and hands on to nothing an Enter would press.
     await ops.send({ t: "encounter.end" });
@@ -417,7 +425,9 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
 
       await openSideTab(dm, "Initiative");
       await endButton().click();
-      await endButton("Click again to end the fight").click();
+      await endButton(ENDS).waitFor();
+      await pressSettled();
+      await endButton(ENDS).click();
       await panel.getByText("No fight is running.", { exact: true }).waitFor();
       await tracker().getByText("No fight is running.", { exact: true }).waitFor();
       await shots.take(desk, "fe-turns-8b-pat-on-the-map");
@@ -459,7 +469,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
       const what = `${by}, ${typed ?? "nothing"} typed`;
       await fight();
       if (typed === "between boxes") {
-        await press(tracker().getByRole("button", { name: "Type several values", exact: true }), by);
+        await press((await trackerFold(tracker(), "Initiative values")).getByRole("button", { name: "Type several values", exact: true }), by);
         await waitFor("the first box", async () => ((await label()) === "Morgan Initiative" ? true : null));
         for (const key of ["2", "1", "Enter"]) await dm.keyboard.press(key);
         assert.equal(await label(), "Goblin Initiative", "Enter goes to the next box");

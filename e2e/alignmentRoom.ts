@@ -20,7 +20,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import { SKILLS } from "../shared/rules/skills.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monsters.ts";
 import { trapPreset } from "../shared/srd/traps.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, TURN_BOX, trackerFold, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
@@ -1400,11 +1400,11 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
       // The group's bar expanded from its strip on an upright phone.
       if ((await group.first().getAttribute("data-bar-state")) === "expanded") await sweep.measure(page, "group-expanded", group.first());
       await openTracker(page);
-      const several = page.getByText("Group HP", { exact: true }).locator("xpath=ancestor::section[1]");
+      const several = page.locator("[data-together]").filter({ hasText: /\d selected:/ }).last();
       await several.getByLabel("HP change", { exact: true }).fill("11 cold + 3 fire");
       await several.getByLabel("HP change", { exact: true }).blur();
       await sweep.measure(page, "tracker-group-hp", several);
-      const trackerSheet = page.locator("dialog[data-rvtt-sheet]").filter({ has: page.locator("[data-round-header]") });
+      const trackerSheet = page.locator("dialog[data-rvtt-sheet]").filter({ has: page.locator(TURN_BOX) });
       if (await visible(trackerSheet)) await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Deselect all" }).first().click();
     } else await sweep.missing(page, "window-group", "Multi-select and two taps opened no group window");
@@ -2698,7 +2698,7 @@ async function openTracker(page: Page): Promise<Locator> {
   const tab = page.getByRole("tab", { name: "Initiative" });
   if (await visible(tab)) await tab.first().click();
   else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
-  await page.locator("[data-round-header]").first().waitFor();
+  await page.locator(TURN_BOX).first().waitFor();
   return page.locator("[data-round-section]").first();
 }
 
@@ -2956,12 +2956,13 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
   const rowRoll = tracker.getByRole("button", { name: new RegExp(`^Roll [+−-]\\d+ Initiative for ${redDragon()}, replacing \\d+$`) }).first();
   await rollMenuScreen(sweep, page, "dpf1-menu-tracker", rowRoll, new RegExp(`^Roll options for Roll [+−-]\\d+ Initiative for ${redDragon()}$`), rowRoll.locator("xpath=ancestor::li[1]"));
   // Auto Initiative, its re-roll on so it has dice to roll, then off as it was.
-  // Auto Initiative is the tracker's own section, outside the round's.
+  // Auto Initiative is the tracker's own part, outside the round's, folded at first.
+  const values = await trackerFold(page, "Initiative values");
   const reroll = page.getByRole("checkbox", { name: "Re-roll monsters that have a value" }).filter({ visible: true }).first();
   if (await shows(reroll)) {
     await reroll.check();
     const auto = page.getByRole("button", { name: /^Auto Initiative \(\d+\)/ }).filter({ visible: true }).first();
-    await rollMenuScreen(sweep, page, "dpf1-menu-auto", auto, /^Roll options for Initiative$/, auto.locator("xpath=ancestor::section[1]"));
+    await rollMenuScreen(sweep, page, "dpf1-menu-auto", auto, /^Roll options for Initiative$/, values);
     await reroll.uncheck();
   } else await sweep.missing(page, "dpf1-menu-auto", "the tracker showed no Re-roll monsters that have a value");
   // In lair waits for the server while the page is offline, busy, and takes the lair's counts once it is back.
@@ -4130,7 +4131,7 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
   // The tracker: the round header's clock with its timer as tall as without, and the chips' boxes.
   // The header's own box stands its padding unevenly on purpose, its fill meeting the pane's top as it sticks, so its row and the clock are measured inside it.
   const tracker = await openTracker(page);
-  const header = page.locator("[data-round-header]").first();
+  const header = page.locator(TURN_BOX).first();
   const clock = header.getByRole("timer");
   if (await visible(clock)) {
     const both = await sameWithoutLead(header, '[role="timer"] svg', '[role="timer"]');
@@ -6825,12 +6826,12 @@ async function trackerRowScreen(sweep: Sweep, page: Page): Promise<void> {
     });
     if (lines === 0) return sweep.missing(page, "f4-tracker-rows", "no row's button names its state line");
     await sweep.add(page, "f4-tracker-rows", await containmentLines(tracker.locator("[data-e2e-state-line], [data-e2e-state-line] > *").filter({ visible: true }), `${sweep.at} f4-tracker-rows`));
-    const end = tracker.locator('[data-round-header] ~ div > button:has-text("the fight")').first();
+    const end = tracker.getByRole("button", { name: /^End the fight\??$/ });
     if (!(await shows(end))) return sweep.missing(page, "fe-tracker-end", "End the fight is not under the order");
     await end.scrollIntoViewIfNeeded();
     await sweep.measure(page, "fe-tracker-end", end.locator(".."));
     await end.click();
-    await tracker.getByRole("button", { name: /^(Tap|Click) again to end the fight$/ }).waitFor();
+    await tracker.getByRole("button", { name: "End the fight?", exact: true }).waitFor();
     await sweep.measure(page, "fe-tracker-end", end.locator(".."));
   } finally {
     await ops.send({ t: "room.update", settings: { playersSeeOrder: order } });
@@ -7388,7 +7389,7 @@ export function fu30Tests(): void {
       await openAt(page, at.size, at.scale);
       await waitFor("the DM's snapshot", () => dmSocket.state);
       await openTracker(page);
-      const header = page.locator("[data-round-header]").first();
+      const header = page.locator(TURN_BOX).first();
       await sweep.add(page, "fu30-round", await roundLines(header, sweep.at));
       await sweep.measure(page, "fu30-round", header.locator(":scope > div").first());
       await shots.take(page, `alignment-fu30-round-${sweep.at}`);
@@ -7409,7 +7410,7 @@ export function fu30Tests(): void {
       await openAt(page, over.size, over.scale);
       await waitFor("the DM's snapshot", () => dmSocket.state);
       await openTracker(page);
-      const header = page.locator("[data-round-header]").first();
+      const header = page.locator(TURN_BOX).first();
       if (!(await shows(header.getByRole("timer", { name: /^Turn time is up, \+\d:\d\d over$/ })))) await sweep.missing(page, "fu30-round-overtime", "the turn's clock never ran over");
       await sweep.add(page, "fu30-round-overtime", await roundLines(header, sweep.at));
       await sweep.measure(page, "fu30-round-overtime", header.locator(":scope > div").first());
@@ -13141,7 +13142,7 @@ export function fu52Tests(): void {
         await closeSheets(page);
         await escapeAll(page);
         const tracker = await openPanel(page, "Initiative");
-        await tracker.getByRole("button", { name: "Type several values" }).click();
+        await (await trackerFold(tracker, "Initiative values")).getByRole("button", { name: "Type several values" }).click();
         const form = tracker.locator("form").filter({ hasText: "Type each roll as rolled" });
         await form.waitFor();
         await form.scrollIntoViewIfNeeded();
