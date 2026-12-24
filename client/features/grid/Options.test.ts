@@ -306,6 +306,7 @@ describe("Line up grid's nudges at the image's edge", () => {
     view.scenes.s1 = { ...view.scenes.s1!, map: { ...map, originPx: scene.at ?? map.originPx }, ...(gridShape ? { gridShape } : {}), ...(scene.gridFromFile ? { gridFromFile: true } : {}) };
     view.tokens = scene.token ? ({ t1: { id: "t1", sceneId: "s1" } } as never) : {};
     const room_ = roomStore(view);
+    room_.getInitialState = room_.getState;
     const grid = gridShape ? gridOfShape(gridShape) : SQUARES;
     for (const label of labels) {
       const tree = rendered(GridOptions, {}, (child: ReactElement) =>
@@ -363,8 +364,10 @@ describe("Line up grid's nudges at the image's edge", () => {
 
   test("a size step on an empty scene takes the same lines from inside the first square, and with a token stops at the edge and says so", () => {
     const larger = ["Make the squares larger"];
-    const empty = nudged(larger);
-    assert.ok(empty.originPx.x > 80 && empty.originPx.y > 80, JSON.stringify(empty));
+    // Near the corner the origin is held there. Far from it, the first line in.
+    assert.deepEqual(nudged(larger).originPx, { x: 0, y: 0 });
+    const empty = nudged(larger, { x: 1305, y: 696, size: 261 });
+    assert.ok(empty.originPx.x > 80 && empty.originPx.y === 0, JSON.stringify(empty));
     assert.notEqual(said(), STOPPED);
     assert.deepEqual(nudged(larger, undefined, undefined, { token: true }).originPx, { x: 0, y: 0 });
     assert.equal(said(), STOPPED);
@@ -372,12 +375,25 @@ describe("Line up grid's nudges at the image's edge", () => {
     assert.notEqual(said(), STOPPED, "Apply ends the words");
   });
 
+  test("Apply on a scene something now stands on takes the origin with the same lines nearest the saved one", () => {
+    const saved = { ...map, originPx: { x: 100, y: 0 } };
+    const start = standingBox(saved, boxAt(saved, SQUARES, { x: 15, y: 15 }));
+    assert.equal(nudged(["Make the squares larger", "Make the squares smaller"], start, undefined, { at: saved.originPx }).originPx.x, 13);
+    const at = last.room_.getState();
+    last.room_.setState({ view: { ...at.view, tokens: { t1: { id: "t1", sceneId: "s1" } } } as never });
+    const sent: { t: string }[] = [];
+    press(sent);
+    assert.deepEqual(sent.filter((op) => op.t === "scene.setGrid"), []);
+    assert.deepEqual(boxCalibration(last.store.getState().box!, null, "s1", SQUARES).originPx, { x: 100, y: 0 });
+  });
+
   test("a box dragged a little off the edge steps from the lines drawn, not from where the finger left it", () => {
     assert.deepEqual(nudged(["Nudge the box right"], { x: 264, y: 258, size: 261 }), { cellPx: 87, originPx: { x: 1, y: 0 } });
   });
 
   test("a size step keeps the move before it", () => {
-    const moved = nudged(["Nudge the box right", "Nudge the box right", "Make the squares larger", "Make the squares smaller"]);
+    // Far enough from the corner that the origin is not held there.
+    const moved = nudged(["Nudge the box right", "Nudge the box right", "Make the squares larger", "Make the squares smaller"], { x: 2175, y: 2175, size: 261 });
     assert.deepEqual(moved, { cellPx: 87, originPx: { x: 2, y: 0 } });
   });
 

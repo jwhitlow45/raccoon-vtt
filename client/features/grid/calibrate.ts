@@ -114,7 +114,14 @@ export function steppedBox(cal: Calibration, box: CalBox, dx: number, dy: number
     const { w, h } = boxSides(on, g);
     const mid = { x: on.x + w / 2, y: on.y + h / 2 };
     originPx = { x: mid.x - (mid.x - originPx.x) * k, y: mid.y - (mid.y - originPx.y) * k };
-    if (edge === "reduce") originPx = reducedOrigin(originPx, cellPx, g);
+    if (edge === "reduce") {
+      // A hair before the corner is held there, since the next line in would cut the art's first cells out.
+      const hair = (v: number) => v > -ORIGIN_SNAP * cellPx && v < ORIGIN_SNAP * cellPx;
+      const both = hair(originPx.x) && hair(originPx.y);
+      const held = (v: number) => v < 0 && (isHex(g) ? both : v > -ORIGIN_SNAP * cellPx);
+      const to = reducedOrigin(originPx, cellPx, g);
+      originPx = isHex(g) ? (both ? { x: Math.max(0, originPx.x), y: Math.max(0, originPx.y) } : to) : { x: held(originPx.x) ? 0 : to.x, y: held(originPx.y) ? 0 : to.y };
+    }
   }
   // A move leaves the other axis as it was, to the last digit. Adding 0 makes the -0 a hair under zero rounds to 0.
   const tidy = (v: number, step: number) => (step !== 0 || dsize !== 0 ? round(v + step, 6) + 0 : v);
@@ -134,6 +141,31 @@ function onLines(cal: Calibration, box: CalBox, g: Grid): CalBox {
   const at = isHex(g) ? boxAt(cal, g, cell) : boxAtCell(cal, Math.floor(cell.x) - 1, Math.floor(cell.y) - 1);
   const its = boxSides(at, g);
   return { x: at.x + (its.w - w) / 2, y: at.y + (its.h - h) / 2, size: box.size };
+}
+
+/**
+ * Of the origins that draw `cal`'s lines, the one nearest `saved` that is not
+ * before the image, so that what stands on the scene keeps its place on the
+ * art. On hexes one before the image leaves `cal` as it is.
+ */
+export function nearestLines(cal: Calibration, saved: Point, g: Grid = SQUARES): Calibration {
+  const { cellPx, originPx: o } = cal;
+  const whole = (v: number, to: number, step: number) => round(v + Math.round((to - v) / step) * step, 6) + 0;
+  if (!isHex(g)) {
+    const axis = (v: number, to: number) => {
+      const at = whole(v, to, cellPx);
+      return at < -0.01 ? round(at + cellPx, 6) : Math.max(0, at);
+    };
+    return { cellPx, originPx: { x: axis(o.x, saved.x), y: axis(o.y, saved.y) } };
+  }
+  const rows = g.orient === "rows";
+  const [along, across] = rows ? [o.x, o.y] : [o.y, o.x];
+  const [toAlong, toAcross] = rows ? [saved.x, saved.y] : [saved.y, saved.x];
+  const rowPx = HEX_S * cellPx;
+  const down = Math.round((toAcross - across) / rowPx);
+  const a = whole(along + (down * cellPx) / 2, toAlong, cellPx);
+  const b = round(across + down * rowPx, 6) + 0;
+  return a < -0.01 || b < -0.01 ? cal : { cellPx, originPx: rows ? { x: a, y: b } : { x: b, y: a } };
 }
 
 /** The first origin at or after the image's corner that draws the same lines: whole cells away, or on hexes whole rows, each half a hex along, and then whole hexes. */

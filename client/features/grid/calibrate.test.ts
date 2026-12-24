@@ -17,6 +17,7 @@ import {
   standingBox,
   steppedBox,
   stoppedAtEdge,
+  nearestLines,
   boxSides,
   boxAt,
   resizeBox,
@@ -373,7 +374,9 @@ describe("a run of nudges from a saved grid", () => {
         if (edge === "stop") assert.ok(near(d.x, 0, 0.02) && near(d.y, 0, 0.02), at);
         else {
           // The same spot among the lines: whole cells away, or on hexes whole rows, each half a hex along, then whole hexes.
-          const whole = (v: number) => near(v, Math.round(v), 0.02);
+          // An axis held at the corner may be up to ORIGIN_SNAP off.
+          const slack = cal.originPx.x === 0 || cal.originPx.y === 0 ? 0.11 : 0.02;
+          const whole = (v: number) => near(v, Math.round(v), slack);
           if (!isHex(t.g)) assert.ok(whole(d.x) && whole(d.y), at);
           else {
             const [along, across] = t.g.orient === "rows" ? [d.x, d.y] : [d.y, d.x];
@@ -385,6 +388,30 @@ describe("a run of nudges from a saved grid", () => {
       }
     }
     assert.ok(stopped > 0, "no run reached the edge");
+  });
+
+  test("on an empty scene a size step near the corner holds the origin there, each axis on squares and both on hexes", () => {
+    for (const g of SHAPES) {
+      const saved = { cellPx: 70, originPx: { x: 0, y: 0 } };
+      const box = standingBox(saved, boxAt(saved, g, { x: 2, y: 2 }));
+      assert.deepEqual(calibrationFromBox(steppedBox(saved, box, 0, 0, 1, g, "reduce"), g).originPx, { x: 0, y: 0 });
+    }
+    const saved = { cellPx: 70, originPx: { x: 0, y: 0 } };
+    const far = standingBox(saved, boxAt(saved, SQUARES, { x: 15, y: 2 }));
+    const { x, y } = calibrationFromBox(steppedBox(saved, far, 0, 0, 1, SQUARES, "reduce")).originPx;
+    assert.ok(x > 60 && y === 0, `${x},${y}`);
+  });
+
+  test("the nearest origin with the same lines, never before the image", () => {
+    const at = (x: number, to: number) => nearestLines({ cellPx: 100, originPx: { x, y: 0 } }, { x: to, y: 0 }).originPx.x;
+    assert.deepEqual([at(20, 120), at(80, 0), at(180, 0), at(20, 0)], [120, 80, 80, 20]);
+    for (const g of SHAPES.slice(1)) {
+      const saved = { cellPx: 100, originPx: { x: 30, y: 20 } };
+      const rows = (g as { orient: string }).orient === "rows";
+      const over = { cellPx: 100, originPx: { x: rows ? 80 : 30 + 100 * HEX_S, y: rows ? 20 + 100 * HEX_S : 70 } };
+      const got = nearestLines(over, saved.originPx, g).originPx;
+      assert.ok(Math.abs(got.x - 30) < 1e-4 && Math.abs(got.y - 20) < 1e-4, JSON.stringify(got));
+    }
   });
 
   test("on a map that came with its grid a size step keeps the cells, before the image too", () => {

@@ -11,7 +11,7 @@ import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
-import { calibrationFromBox, fitBounds, sameCalibration, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
+import { calibrationFromBox, fitBounds, nearestLines, sameCalibration, standingBox, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
 import { boxCalibration, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
@@ -207,8 +207,17 @@ export default function GridOptions() {
 
   const apply = () => {
     gridState.setState({ stopped: null });
-    applyGrid({ actions, store: gridState, sceneId, cal: changed ? cal : null, bounds: resize ? bounds : null });
-    setApplied({ box, found });
+    // Another device can have put something on the scene since a size step chose its origin among equal lines.
+    const to = occupied && !cameWithGrid(scene) ? nearestLines(cal, map.originPx, grid) : cal;
+    let on = box;
+    if (!sameCalibration(to, cal)) {
+      on = standingBox(to, { ...box });
+      gridState.setState({ box: on });
+    }
+    const size = fitBounds({ ...map, ...to }, grid);
+    const grows = fitScene && (size.w !== scene.bounds.w || size.h !== scene.bounds.h);
+    applyGrid({ actions, store: gridState, sceneId, cal: sameCalibration(to, map) ? null : to, bounds: grows ? size : null });
+    setApplied({ box: on, found });
   };
 
   // A search that goes on after a phone's upload ends with the tool (tool.tsx `deactivate`), so Done waits for it.
