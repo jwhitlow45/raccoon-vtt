@@ -166,6 +166,7 @@ function useTurnFoot(box: RefObject<HTMLElement | null>): boolean {
     const scroller = box.current?.closest<HTMLElement>("[data-rvtt-sheet] [data-pane-body]");
     if (!scroller) return;
     const measure = () => {
+      if (hiddenNow(scroller)) return;
       const pad = getComputedStyle(scroller);
       const side = (parseFloat(pad.paddingLeft) || 0) + (parseFloat(pad.paddingRight) || 0);
       setFoot(turnFootFits({ height: scroller.clientHeight + passingNoticesPx(scroller), width: scroller.clientWidth - side, under: parseFloat(pad.paddingBottom) || 0 }));
@@ -177,6 +178,16 @@ function useTurnFoot(box: RefObject<HTMLElement | null>): boolean {
     return () => observer.disconnect();
   }, [box]);
   return foot;
+}
+
+/**
+ * Whether the sheet is hidden with the panel kept in it. It has no size
+ * then, so nothing is measured: the sheet comes back with the form it had,
+ * and the order scrolled to where it was. A form picked for no room would
+ * be put right as the sheet shows, moving the order under the scroll.
+ */
+function hiddenNow(scroller: HTMLElement): boolean {
+  return scroller.clientHeight === 0;
 }
 
 /** What a fight's start and its end leave focus on: the turn button, and the first way to start another. */
@@ -285,6 +296,7 @@ function RoundSection(props: { foot: boolean; editing: boolean; end: ReactNode; 
       return;
     }
     const measure = () => {
+      if (hiddenNow(scroller)) return;
       if (formRef.current !== "compact" && header.offsetHeight > 0) fullPx.current = header.offsetHeight;
       const row = header.firstElementChild instanceof HTMLElement ? header.firstElementChild : null;
       if (formRef.current === "compact" && row) compactNeed.current = compactNeedPx(row);
