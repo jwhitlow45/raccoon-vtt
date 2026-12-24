@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { EndsWith } from "../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice, type FallbackProps } from "../components/LoadBoundary.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { PanelGuideLink } from "../features/guide/GuideLink.tsx";
@@ -17,7 +18,8 @@ import { useRoomView } from "../state/view.ts";
  * Members inside Menu, so the sheet or side panel around it can title its
  * header with it and put "Back to Menu" there.
  *
- * A panel the DM guide covers ends, for the DM, in a link to its section.
+ * A panel the DM guide covers ends, for the DM, in a link to its section,
+ * over the panel's Foot where it has one.
  */
 export function PanelBody(props: { id: string; shown: boolean; selectedTokenId: string | null; close: PanelClose; onHeader?(header: PanelHeader | null): void }) {
   const dm = useRoomView((s) => s.you?.role === "dm");
@@ -29,8 +31,9 @@ export function PanelBody(props: { id: string; shown: boolean; selectedTokenId: 
     <LoadBoundary key={props.id} fallback={(f) => <RoomLoadNotice {...f} subject="This panel" reopen={{ panel: props.id }} />}>
       <Suspense fallback={<Loading text="Loading…" />}>
         <PanelHere id={props.id} shown={props.shown}>
-          <Component selectedTokenId={props.selectedTokenId} close={props.close} shown={props.shown} />
-          {dm && def.guide ? <PanelGuideLink section={def.guide} panel={def.title} /> : null}
+          <EndsWith end={dm && def.guide ? <PanelGuideLink section={def.guide} panel={def.title} /> : null}>
+            <Component selectedTokenId={props.selectedTokenId} close={props.close} shown={props.shown} />
+          </EndsWith>
         </PanelHere>
       </Suspense>
     </LoadBoundary>

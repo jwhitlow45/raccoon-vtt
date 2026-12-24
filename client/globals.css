@@ -271,6 +271,12 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-beside] > [data-kind="removeIcon"] ~ [data-kind] {
   margin-inline-start: var(--rvtt-bin-clear);
 }
+/* A Foot's own controls are always in view, and not behind it: the page's
+   scroll padding, which keeps the rest clear of it, is not for them, or Tab
+   on to its buttons would scroll the page. */
+[data-foot] * {
+  scroll-margin-bottom: calc(-1 * var(--rvtt-foot, 0px));
+}
 /* An Add closes the list over it: its tap area comes 4 px closer than the
    rows are to each other, and its letters still stand 16 px under them. */
 [data-together] > [data-line]:has(> [data-kind="add"]:only-child) {

@@ -563,6 +563,47 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.equal(answers.up.indexOf(true), answers.up.lastIndexOf(false) + 1, "with one change");
   });
 
+  test("4c. a foot that stays covers neither the page's own link at its end nor what takes the focus, and its buttons scroll nothing", async () => {
+    await open(390);
+    const page1 = page.locator('[data-layout="420"]');
+    const link = page1.getByRole("link", { name: /^Guide/ });
+    const scrolled = () => page1.evaluate((el) => (el as unknown as El).scrollTop);
+    await page1.evaluate((el) => {
+      const { scrollHeight } = el as unknown as { scrollHeight: number };
+      (el as unknown as El).scrollTop = scrollHeight;
+    });
+    const over = await page1.locator("[data-foot]").boundingBox();
+    const seen = await link.boundingBox();
+    assert.ok(over && seen && seen.y + seen.height <= over.y, `at the end the link stands over the foot: ${JSON.stringify(seen)} and ${JSON.stringify(over)}`);
+    assert.equal(over.y - seen.y - seen.height, 24, "with the gap of a section");
+
+    await page1.evaluate((el) => {
+      (el as unknown as El).scrollTop = 0;
+    });
+    await page1.getByRole("textbox", { name: "Name" }).focus();
+    const hidden: string[] = [];
+    let at = "";
+    for (let i = 0; i < 12 && at !== "Send"; i++) {
+      await page.keyboard.press("Tab");
+      const now = await page.evaluate(() => {
+        const el = (globalThis as unknown as Dom).document.activeElement!;
+        const { top, bottom } = (el.closest("label") ?? el).getBoundingClientRect();
+        return { name: el.textContent ?? "", inFoot: el.closest("[data-foot]") !== null, top, bottom };
+      });
+      const foot = await page1.locator("[data-foot]").boundingBox();
+      if (!now.inFoot && now.bottom > foot!.y + 1) hidden.push(`${now.name} ends at ${now.bottom}, the foot starts at ${foot!.y}`);
+      if (now.name === "Cancel") {
+        const before = await scrolled();
+        await page.keyboard.press("Tab");
+        assert.equal(await scrolled(), before, "from one of its buttons to the next");
+        at = "Send";
+      }
+    }
+    assert.equal(at, "Send", "the foot is the last thing");
+    assert.deepEqual(hidden, []);
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("5. a Remove asks on its own spot, takes no double tap for an answer, and lets go", async () => {
     await open(320);
     const live = figure("Remove", "Live");

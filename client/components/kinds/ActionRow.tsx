@@ -1,11 +1,12 @@
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
 import { fitGroup, fitRow, inColumn } from "./fitRows.ts";
 import { BIN_CLEAR } from "./look.ts";
-import { StandContext, TurnContext } from "./stand.ts";
+import { BeforeFootContext, StandContext, TurnContext } from "./stand.ts";
 
 /** Between two controls on a line, and how much closer the tap area of words without a box comes, so that its letters stand 16 px from the box beside it. */
 function lineStyle(gap: number): CSSProperties {
@@ -141,27 +142,65 @@ const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).padd
  * with an optional line over it that says what will happen ("Mara and Bo
  * roll Stealth"). It stays only while 200 px of the page are left above it.
  * On a phone held sideways it stands at the end of the form.
+ *
+ * While it stays, what takes the focus under it is scrolled clear of it, by
+ * the page's own scroll padding.
  */
 export function Foot(props: { line?: ReactNode; children: ReactElement }) {
   const foot = useRef<HTMLDivElement>(null);
+  const before = useRef<HTMLDivElement>(null);
+  const setBefore = useContext(BeforeFootContext);
   const [stays, setStays] = useState(true);
+  useLayoutEffect(() => {
+    const here = before.current;
+    setBefore?.(here);
+    return () => setBefore?.((was) => (was === here ? null : was));
+  }, [setBefore]);
   useLayoutEffect(() => {
     const el = foot.current;
     const page = el?.closest<HTMLElement>("[data-pane-body]");
     if (!el || !page) return;
     // Always as high as while it stays, when it holds the page's own padding under itself (Sheet.tsx stickyPaneFoot). By the height it has now, each answer would call for the other one near the limit.
-    const measure = () => setStays(page.clientHeight - (el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page)) >= LEFT_ABOVE);
+    const measure = () => {
+      const height = el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page);
+      const room = page.clientHeight - height >= LEFT_ABOVE;
+      setStays(room);
+      page.style.scrollPaddingBottom = room ? `${height}px` : "";
+      el.style.setProperty("--rvtt-foot", room ? `${height}px` : "0px");
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(page);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      page.style.scrollPaddingBottom = "";
+    };
   }, []);
   const line = `${theme.line.border}px solid ${theme.color.border}`;
   return (
-    <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: FOOT_PAD, borderTop: line, ...(stays ? { ...stickyPaneFoot(FOOT_PAD, theme.color.surface), zIndex: 1 } : null) }}>
-      {props.line ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.line}</div> : null}
+    <>
+      <div ref={before} style={{ display: "contents", ["--rvtt-end-gap" as string]: "0px" }} />
+      <div ref={foot} data-foot="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group, paddingTop: FOOT_PAD, borderTop: line, ...(stays ? { ...stickyPaneFoot(FOOT_PAD, theme.color.surface), zIndex: 1 } : null) }}>
+        {props.line ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.line}</div> : null}
+        {props.children}
+      </div>
+    </>
+  );
+}
+
+/**
+ * A page that ends in something of its own under whatever it holds, such as a
+ * panel's link to the guide. A Foot in it is still the last thing: it would
+ * cover what came after it. So `end` moves in front of the Foot, and not the
+ * Foot behind `end`, which would take a form's button out of its form.
+ */
+export function EndsWith(props: { end: ReactNode; children: ReactNode }) {
+  const [before, setBefore] = useState<HTMLElement | null>(null);
+  return (
+    <BeforeFootContext.Provider value={setBefore}>
       {props.children}
-    </div>
+      {before ? createPortal(props.end, before) : props.end}
+    </BeforeFootContext.Provider>
   );
 }

@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, type Dispatch, type SetStateAction } from "react";
 
 /**
  * Where a row of actions stands. Over the page (a dialog, a menu, a sheet,
@@ -13,6 +13,9 @@ import { createContext } from "react";
  */
 export type Stand = "over" | "in";
 export const StandContext = createContext<Stand>("over");
+
+/** Where a page's Foot says that it is there, with the place in front of itself (ActionRow.tsx EndsWith). */
+export const BeforeFootContext = createContext<Dispatch<SetStateAction<HTMLElement | null>> | null>(null);
 
 /** Whether a Main of a row of two is the one whose turn it is (ActionRow's `turn`), or null outside such a row. */
 export const TurnContext = createContext<boolean | null>(null);

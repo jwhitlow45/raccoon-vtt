@@ -26,7 +26,7 @@
  * None takes a style. ActionRow, Acts, Line, Foot, Parts, Part, Fold and
  * Together place them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
  */
-export { ActionRow, Acts, Foot, Line } from "./ActionRow.tsx";
+export { ActionRow, Acts, EndsWith, Foot, Line } from "./ActionRow.tsx";
 export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
 export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
 export { Go, GoLink, GoRow } from "./Go.tsx";

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, EndsWith, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
 import { menuLine, type MenuDeed } from "../components/kinds/menuLine.tsx";
 import { Press, Sign } from "../components/kinds/Press.tsx";
@@ -9,6 +9,7 @@ import { Menu } from "../components/Menu.tsx";
 import { Popover, usePopover } from "../components/Popover.tsx";
 import { paneBodyPadding } from "../components/Sheet.tsx";
 import { chromeZoom } from "../features/device/layout.ts";
+import { PanelGuideLink } from "../features/guide/GuideLink.tsx";
 import { theme } from "../lib/theme.ts";
 import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
 
@@ -1120,38 +1121,40 @@ function Layout(props: { height: number }) {
       data-pane-body=""
       style={{ ...paneBodyPadding(pad, pad, pad), height: props.height, overflowY: "auto", padding: pad, borderRadius: theme.radius.lg, background: theme.color.surface, minWidth: 0, width: "100%", maxWidth: 372 }}
     >
-      <Parts>
-        <Part title="New scene" about="Players see nothing until you move them there.">
-          <Type label="Name" />
-          <ChooseOne
-            label="Grid"
-            fill
-            value="square"
-            onChange={nothing}
-            choices={[
-              { value: "square", label: "Square" },
-              { value: "hex", label: "Hex" },
-              { value: "none", label: "None" },
-            ]}
-          />
-        </Part>
-        <Part title="Notes">
-          <Together label="Notes of this scene">
-            <GoRow onClick={nothing}>The altar</GoRow>
-            <GoRow onClick={nothing}>The bell</GoRow>
-            <Line>
-              <Add onClick={nothing}>Add a note</Add>
+      <EndsWith end={<PanelGuideLink section="scenes" panel="Scenes" />}>
+        <Parts>
+          <Part title="New scene" about="Players see nothing until you move them there.">
+            <Type label="Name" />
+            <ChooseOne
+              label="Grid"
+              fill
+              value="square"
+              onChange={nothing}
+              choices={[
+                { value: "square", label: "Square" },
+                { value: "hex", label: "Hex" },
+                { value: "none", label: "None" },
+              ]}
+            />
+          </Part>
+          <Part title="Notes">
+            <Together label="Notes of this scene">
+              <GoRow onClick={nothing}>The altar</GoRow>
+              <GoRow onClick={nothing}>The bell</GoRow>
+              <Line>
+                <Add onClick={nothing}>Add a note</Add>
+              </Line>
+            </Together>
+            <Line label="Tools">
+              <Act onClick={nothing}>Reorder</Act>
+              <Go onClick={nothing}>Journal</Go>
             </Line>
-          </Together>
-          <Line label="Tools">
-            <Act onClick={nothing}>Reorder</Act>
-            <Go onClick={nothing}>Journal</Go>
-          </Line>
-        </Part>
-        <Foot line="Mara and Bo roll Stealth.">
-          <ActionRow main={send} leave={cancel} />
-        </Foot>
-      </Parts>
+          </Part>
+          <Foot line="Mara and Bo roll Stealth.">
+            <ActionRow main={send} leave={cancel} />
+          </Foot>
+        </Parts>
+      </EndsWith>
     </section>
   );
 }
