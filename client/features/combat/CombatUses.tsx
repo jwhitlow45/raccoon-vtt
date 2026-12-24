@@ -258,10 +258,11 @@ function reachable(el: HTMLElement | null | undefined): HTMLElement | null {
  */
 function usesFocusTarget(near: Record<"list" | "card" | "drawer" | "frame" | "group" | "trackerRow", HTMLElement | null>, key: string, reopened: string | null): HTMLElement | null {
   const list = reachable(near.list);
+  const card = reopened ? document.querySelector<HTMLElement>(reopened) : null;
   return (
     reachable(list?.querySelector<HTMLElement>(`[data-use-key="${CSS.escape(key)}"] button`)) ??
     reachable(list?.querySelector<HTMLElement>("button")) ??
-    (reopened ? reachable(document.querySelector<HTMLElement>(reopened)?.querySelector<HTMLElement>("[data-main] button")) : null) ??
+    (card ? reachable(card.querySelector<HTMLElement>("[data-main] button") ?? card.querySelector<HTMLElement>("button")) : null) ??
     reachable(near.card) ??
     reachable(reachable(near.drawer)?.querySelector<HTMLElement>("button")) ??
     reachable(near.drawer) ??

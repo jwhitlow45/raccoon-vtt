@@ -20,6 +20,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { DeathSaveCard } = await import("./DeathSaveCard.tsx");
 const { RegenerationCard } = await import("./RegenerationCard.tsx");
+const { CardButtons } = await import("../encounter/CardRoll.tsx");
 
 function render(state: RoomState, child: ReturnType<typeof createElement>, pending: readonly { n: number; op: ClientOp; at: number }[] = []): string {
   const view = projectState(state, DM, { sceneId: "s1" });
@@ -53,6 +54,20 @@ function deathCard(after: Partial<Actor>, settled: Settled | undefined, pending:
 function buttons(markup: string): [string, boolean][] {
   return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [inner!.replace(/<[^>]+>/g, "").replace(/^(.+)\1$/, "$1"), /aria-busy="true"/.test(attrs!)]);
 }
+
+/** The words of what a card draws as its main button. */
+function mainOf(buttons: readonly { action: string; text: string }[], rollOpens = false): string[] {
+  const markup = render(room({}), createElement(CardButtons, { buttons, busy: null, rollBusy: false, blocked: null, rollOpens, onTap() {} }));
+  return [...markup.matchAll(/<button[^>]*data-kind="main"[^>]*>(.*?)<\/button>/g)].map(([, inner]) => inner!.replace(/<[^>]+>/g, "").replace(/^(.+)\1$/, "$1"));
+}
+
+test("a card has one main button, what it asks, rolls or applies, also where a typed bonus's Roll comes after Passed and Failed", () => {
+  const [pass, fail, roll] = [{ action: "pass", text: "Passed" }, { action: "fail", text: "Failed" }, { action: "roll", text: "Roll d20" }];
+  assert.deepEqual(mainOf([pass, fail, roll], true), ["Roll d20"]);
+  assert.deepEqual(mainOf([roll, pass, fail]), ["Roll d20"]);
+  assert.deepEqual(mainOf([{ action: "ask", text: "Ask Bree" }, roll, pass, fail]), ["Ask Bree"], "never two");
+  assert.deepEqual(mainOf([pass, fail]), []);
+});
 
 const NEXT_WAITS = [{ n: 1, op: { t: "encounter.next" } as ClientOp, at: 0 }];
 

@@ -163,14 +163,14 @@ export function useCardSend<A extends string>() {
   return { busy, send };
 }
 
-/** What a card is for, where it stands first: its one solid button. */
+/** What a card is for. The first of these is its one solid button. */
 const MAIN = new Set(["ask", "roll", "resist", "apply"]);
 /** What only takes the card away. */
 const LEAVE = new Set(["dismiss", "done"]);
 
 /**
- * A card's buttons in the row that ends it. The first is the card's one Main
- * when it asks, rolls, resists or applies, Dismiss and Done are its way out,
+ * A card's buttons in the row that ends it. The card's one Main is what
+ * asks, rolls, resists or applies, Dismiss and Done are its way out,
  * and the rest stand beside them. Roll is busy while its line is on the way
  * and off while no roll can go, with the reason. `turnWait` makes every
  * button but Dismiss and Done busy and deaf while a turn change waits for
@@ -200,7 +200,7 @@ export function CardButtons<A extends string>(props: {
   let main: ReactElement | undefined;
   let leave: ReactElement | undefined;
   const acts: ReactElement[] = [];
-  for (const [i, b] of props.buttons.entries()) {
+  for (const b of props.buttons) {
     if (LEAVE.has(b.action)) {
       leave = <Leave onClick={() => props.onTap(b.action)}>{b.text}</Leave>;
       continue;
@@ -217,7 +217,7 @@ export function CardButtons<A extends string>(props: {
       ...(roll && props.blocked !== null ? { why: props.blocked, title: props.blocked } : null),
       ...(roll && opens ? { "aria-expanded": false } : null),
     };
-    if (i === 0 && MAIN.has(b.action)) main = <Main {...shared}>{b.text}</Main>;
+    if (main === undefined && MAIN.has(b.action)) main = <Main {...shared}>{b.text}</Main>;
     else acts.push(<Act key={b.action} {...shared}>{b.text}</Act>);
   }
   return (
