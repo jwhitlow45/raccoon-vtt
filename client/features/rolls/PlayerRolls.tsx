@@ -33,7 +33,7 @@ import { useScoped } from "../../state/scope.ts";
 import { sheetOpen, type OpAnswer, type OpRefusal } from "../../state/types.ts";
 import { playersTypeTotals } from "#shared/permissions.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { creatureProficiency, creatureRolls } from "../dice/creature.ts";
+import { creatureProficiency, creatureRolls, type CreatureRolls } from "../dice/creature.ts";
 import { presetFor } from "../dice/presets.ts";
 import { findMarks, marksTest } from "../dice/proficiencyPresentation.ts";
 import { NEEDS_CONNECTION, sendRoll, useRollSender } from "../dice/send.ts";
@@ -53,8 +53,10 @@ import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
 import { askedText, askItems, askKept, bestChoice, cardRoll, choiceLabel, KEPT, naturalText, normalResult, requestRollSource, rolledText, RollResultLine, parseBonus, rolledDice, verdictText, type AskItem, type RollInputs } from "./card.ts";
 import {
+  answerFields,
   answersTyped,
   answered,
+  draftFilled,
   answerFlow,
   answerKey,
   answerLabel,
@@ -129,6 +131,29 @@ export function playerDrawnIds(a: { shown: { id: string } | null | undefined; ca
   return [...(a.shown && a.cardDrawn ? [`roll:${a.shown.id}`] : []), ...a.chips.map((r) => `chip:${r.id}`), ...(a.button ? ["rolls:summary"] : [])];
 }
 
+/** The bonus a creature rolls this choice with, null while its numbers give none, as with no stat block. */
+function rollsBonus(rolls: CreatureRolls | null, request: RollRequest, choice: number): number | null {
+  return rolls?.numbers ? bonusFor(rolls.numbers, testOf(request, choice)) : null;
+}
+
+/**
+ * Holds the page's own reload for an answer typed and not sent. Beside the
+ * cards, since a chip stands for one after Later, and on the page only
+ * while a draft holds text, since the view it reads changes at every drag
+ * on the board. It reads the creatures' numbers as a card does: a stat
+ * block that comes takes the bonus field away, and what was typed there
+ * holds nothing more. `change` is new at each change of the drafts.
+ */
+export function AnswersHold(props: { drafts: ReadonlyMap<string, AnswerDraft>; requests: readonly RollRequest[]; change: number }): null {
+  const { drafts, requests } = props;
+  const creatures = useMemo(() => requests.flatMap((r) => r.targets.map(targetRef)), [requests]);
+  const { dice } = useDiceView(creatures);
+  const typeTotals = useRoomView((s) => playersTypeTotals(s.view?.meta.settings ?? {}));
+  const typed = answersTyped(drafts, requests, typeTotals, (request, target, choice) => rollsBonus(dice && creatureRolls(dice, targetRef(target)), request, choice));
+  useReloadHold(typed, "typed", "send or clear your roll");
+  return null;
+}
+
 /**
  * A player's side of request a roll (docs/design/design-v1-dm-tools.md 3.3). A
  * request for one of their creatures comes up as a card, a bottom sheet on
@@ -168,17 +193,13 @@ export function PlayerRolls() {
   const firstChip = useRef<HTMLButtonElement | null>(null);
   // What was typed and not sent, which outlives the card: turning the phone moves the card between the screen's foot and the column.
   const drafts = useRef(new Map<string, AnswerDraft>());
-  // The page's own reload waits for them here rather than in the card, which a chip stands for after Later. Read as they change, since the map draws nothing.
-  const typeTotals = useRoomView((s) => playersTypeTotals(s.view?.meta.settings ?? {}));
-  const asks = useRef({ requests, typeTotals });
-  asks.current = { requests, typeTotals };
-  const [typed, setTyped] = useState(false);
-  const readTyped = useCallback(() => setTyped(answersTyped(drafts.current, asks.current.requests, asks.current.typeTotals)), []);
-  useReloadHold(typed, "typed", "send or clear your roll");
+  // Counts the drafts' changes while one holds text, for AnswersHold, since the map draws nothing. 0 is none.
+  const [typed, setTyped] = useState(0);
+  const readTyped = useCallback(() => setTyped((n) => ([...drafts.current.values()].some(draftFilled) ? n + 1 : 0)), []);
   useEffect(() => {
     forgetStaleDrafts(drafts.current, requests);
     readTyped();
-  }, [requests, typeTotals, readTyped]);
+  }, [requests, readTyped]);
 
   // A request that arrives, or one the DM reopened, comes up again (cameUp), counted from the first look with the state loaded.
   // One that arrives under a sheet comes up folded with the card, and still chimes.
@@ -448,6 +469,7 @@ export function PlayerRolls() {
   ) : null;
   return (
     <>
+      {typed > 0 ? <AnswersHold drafts={drafts.current} requests={requests} change={typed} /> : null}
       {card && width >= CARD_MIN_WIDTH ? card : null}
       {stack.shown === 0 ? (
         summaryButton
@@ -883,7 +905,7 @@ function CreatureAnswer(props: {
   const rolls = dice ? creatureRolls(dice, ref) : null;
   const levelOf: LevelOf = (creature, test) => (dice ? creatureProficiency(dice, creature, test) : "none");
   const two = request.test.choices.length > 1;
-  const bonuses = request.test.choices.map((_, i) => (rolls?.numbers ? bonusFor(rolls.numbers, testOf(request, i)) : null));
+  const bonuses = request.test.choices.map((_, i) => rollsBonus(rolls, request, i));
   const key = draftKey(request.id, target);
   const [start] = useState(() => startingAnswer(target, drafts.get(key), bestChoice(bonuses)));
   const [choice, setChoice] = useState<0 | 1>(start.choice);
@@ -923,7 +945,8 @@ function CreatureAnswer(props: {
   const roll = cardRoll({ bonus, preset, inputs, text, typeTotals });
   const typedBonus = parseBonus(inputs.bonus);
   const offers = answerOffers({ holds: true, request, target, text, connected, bonusReady: bonus !== null || typedBonus?.ok === true, typeTotals });
-  const waiting = !answered(target) && (target.retype !== true || !typeTotals);
+  const fields = answerFields(request, target, { typeTotals, bonus });
+  const waiting = fields.roll;
   const failsFirst = waiting && preset?.fails !== undefined && request.test.kind === "save" && !final;
   const busy = flow.busy?.op ?? null;
   const readingId = useId();
@@ -1180,7 +1203,7 @@ function CreatureAnswer(props: {
                     </Chip>
                   </span>
                   <span style={{ flex: "1 1 auto", display: "flex", gap: theme.space(2) }}>
-                    {bonus === null ? (
+                    {fields.bonus ? (
                       <Input
                         aria-label={`Your bonus for ${name}`}
                         data-number=""
@@ -1224,7 +1247,7 @@ function CreatureAnswer(props: {
               </form>
             ) : null}
             {/* Off, a player's answer is rolled on the server, and the server refuses a typed one (shared/permissions.ts playersTypeTotals). */}
-            {typeTotals ? (
+            {fields.total ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

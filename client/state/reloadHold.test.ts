@@ -5,6 +5,7 @@ import { registerHooks } from "node:module";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
+import type { RollRequest, RollTarget } from "#shared/model.ts";
 import type { ReloadHeld } from "./types.ts";
 
 /*
@@ -49,6 +50,10 @@ const { makerSlot, newDraft } = await import("../features/sound/music/open.ts");
 const { HpEntry } = await import("../features/tokens/HpSection.tsx");
 const { hpDraftKey, hpDraftSlot } = await import("../features/tokens/hpDraft.ts");
 const { useMaxHpChoice } = await import("../features/tokens/MaxHpChoice.tsx");
+const { AnswersHold } = await import("../features/rolls/PlayerRolls.tsx");
+const { answerKey, draftKey } = await import("../features/rolls/logic.ts");
+const { EMPTY_PC_STATS } = await import("#shared/rules/pcStats.ts");
+const { character } = await import("#shared/testutil.ts");
 const { setModuleShown } = await import("../features/modules/store.ts");
 const { followReloadHold, useReloadHold } = await import("./reloadHold.ts");
 const { createRoomStore } = await import("./store.ts");
@@ -273,6 +278,16 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held({ value: "20", typedOver: "20" }), null, "sent, or put back");
     assert.equal(held({ value: "20" }), null);
     assert.equal(mount(() => createElement(HpEntry, { targets: [thorn], access: "all", place: "panel" }), hpTyped("")).held() ?? null, null);
+  });
+
+  test("a bonus typed for a roll holds until a stat block takes its field away, with its card folded too", () => {
+    const target: RollTarget = { characterId: "wren" };
+    const request: RollRequest = { id: "r1", rev: 0, at: "", dcShown: false, resultShown: false, test: { kind: "save", choices: [{ ability: "wis" }] }, targets: [target] };
+    const drafts = new Map([[draftKey("r1", target), { text: "", choice: 0 as const, base: answerKey(target), inputs: { pressed: null, extra: "", bonus: "+2" } }]]);
+    // No card is drawn here, as after Later.
+    const held = (more: object) => mount(() => createElement(AnswersHold, { drafts, requests: [request], change: 1 }), undefined, { role: "player", characters: { wren: character("wren", { ownerIds: ["m1"], ...more }) } }).held() ?? null;
+    assert.deepEqual(held({}), { until: "send or clear your roll" });
+    assert.equal(held({ stats: structuredClone(EMPTY_PC_STATS) }), null);
   });
 
   test("the Max HP question lets go once the field holds another number", () => {

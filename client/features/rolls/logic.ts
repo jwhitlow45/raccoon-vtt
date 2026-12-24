@@ -962,18 +962,48 @@ export function startingAnswer(
 }
 
 /**
- * Whether a player has typed an answer and not sent it: a total other than
- * the one sent, extra dice, or a bonus. Over every request, since a card
- * put off with Later or put aside by another keeps its draft.
- * `typeTotals` false hides the Total fields.
+ * The fields a creature's answer shows on a player's card. `roll` is the
+ * Roll row with its extra dice, while the answer is still to come and not
+ * asked for again as a typed total, and `bonus` its bonus field, only where
+ * the creature has no bonus to roll with. `typeTotals` false hides the
+ * Total. The card draws by this and answersTyped counts by it, so nothing
+ * holds the page that no field could clear.
  */
-export function answersTyped(drafts: ReadonlyMap<string, AnswerDraft>, requests: readonly RollRequest[], typeTotals: boolean): boolean {
+export function answerFields(
+  request: Pick<RollRequest, "dcHidden" | "resultShown">,
+  target: RollAnswer & Pick<RollTarget, "dice" | "retype">,
+  on: { typeTotals: boolean; bonus: number | null },
+): { total: boolean; roll: boolean; bonus: boolean } {
+  const open = !finalForPlayer(request, target);
+  const roll = open && !answered(target) && (target.retype !== true || !on.typeTotals);
+  return { total: open && on.typeTotals, roll, bonus: roll && on.bonus === null };
+}
+
+/** Whether a draft holds text at all, in a field that shows or not. */
+export function draftFilled(draft: AnswerDraft): boolean {
+  return [draft.text, draft.inputs?.extra, draft.inputs?.bonus].some((text) => !!text?.trim());
+}
+
+/**
+ * Whether a player has typed an answer and not sent it: a total other than
+ * the one sent, extra dice, or a bonus, each in a field its card shows
+ * (answerFields). Over every request, since a card put off with Later or
+ * put aside by another keeps its draft. `bonusOf` is the bonus the creature
+ * rolls that choice with, null for none.
+ */
+export function answersTyped(
+  drafts: ReadonlyMap<string, AnswerDraft>,
+  requests: readonly RollRequest[],
+  typeTotals: boolean,
+  bonusOf: (request: RollRequest, target: RollTarget, choice: 0 | 1) => number | null,
+): boolean {
   return requests.some((r) =>
     r.targets.some((t) => {
       const draft = drafts.get(draftKey(r.id, t));
       if (!draft || draft.base !== answerKey(t)) return false;
+      const shows = answerFields(r, t, { typeTotals, bonus: bonusOf(r, t, draft.choice) });
       const total = draft.text.trim();
-      return (typeTotals && total !== "" && total !== startingAnswer(t, undefined).text) || !!draft.inputs?.extra.trim() || !!draft.inputs?.bonus.trim();
+      return (shows.total && total !== "" && total !== startingAnswer(t, undefined).text) || (shows.roll && !!draft.inputs?.extra.trim()) || (shows.bonus && !!draft.inputs?.bonus.trim());
     }),
   );
 }

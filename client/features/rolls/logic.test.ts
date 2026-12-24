@@ -1024,12 +1024,17 @@ describe("a total typed into a card and not sent (LPD-PLAYER-1)", () => {
     let state = ask(setup());
     const view = () => projectState(state, P1, { sceneId: null }).rolls.r1!;
     const key = draftKey("r1", view().targets[0]!);
-    const typed = (draft: Partial<AnswerDraft>, requests = [view()], typeTotals = true) => answersTyped(new Map([[key, { text: "", choice: 0, base: answerKey(requests[0]?.targets[0] ?? {}), ...draft }]]), requests, typeTotals);
+    const typed = (draft: Partial<AnswerDraft>, requests = [view()], typeTotals = true, bonus: number | null = null) => answersTyped(new Map([[key, { text: "", choice: 0, base: answerKey(requests[0]?.targets[0] ?? {}), ...draft }]]), requests, typeTotals, () => bonus);
     assert.equal(typed({ text: "17" }), true);
     assert.equal(typed({ text: " " }), false);
     assert.equal(typed({ text: "17" }, [view()], false), false, "no Total field to clear it in");
     assert.equal(typed({ inputs: { ...NO_INPUTS, extra: "1d4" } }), true);
     assert.equal(typed({ inputs: { ...NO_INPUTS, bonus: "+2" } }), true);
+    assert.equal(typed({ inputs: { ...NO_INPUTS, bonus: "+2" } }, [view()], true, 5), false, "a stat block came, and the bonus field went");
+    assert.equal(typed({ inputs: { ...NO_INPUTS, bonus: "+2", extra: "1d4" } }, [view()], true, 5), true, "the extra dice still show");
+    const retyped = { ...view(), targets: [{ ...view().targets[0]!, retype: true as const }] };
+    assert.equal(typed({ inputs: { ...NO_INPUTS, bonus: "+2", extra: "1d4" } }, [retyped]), false, "asked for a typed total, with no Roll row");
+    assert.equal(typed({ text: "17" }, [retyped]), true);
     assert.equal(typed({ inputs: NO_INPUTS }), false);
     assert.equal(typed({ text: "17" }, []), false, "the DM closed the request");
     const before = answerKey(view().targets[0]!);
