@@ -870,6 +870,13 @@ export async function openSceneMenu(page: Page, name: string): Promise<Locator> 
   return menu;
 }
 
+/** Deletes the journal page that is open, past the question at its end, which takes no answer for its first half second. */
+export async function deletePage(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Delete page…", exact: true }).click();
+  await sleep(PRESS_AGAIN_MS + 50);
+  await page.getByRole("button", { name: "Delete page", exact: true }).click();
+}
+
 /** The file input of New scene's VTT file, the page opened first. */
 export async function newSceneFromVtt(panel: Page | Locator): Promise<Locator> {
   const form = await openNewScene(panel);

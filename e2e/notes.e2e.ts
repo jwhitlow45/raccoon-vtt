@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, LoadWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Notes and map pins on a wave 5 build that the live play review after
@@ -319,8 +319,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await dm.getByRole("button", { name: /^Lost letter/ }).focus();
     await dm.keyboard.press("Enter");
     await dm.getByRole("heading", { name: "Lost letter", exact: true }).waitFor();
-    await dm.getByRole("button", { name: "Delete page" }).click();
-    await dm.getByRole("button", { name: "Delete the page?" }).click();
+    await deletePage(dm);
     await dm.getByRole("button", { name: "Back to Journal" }).waitFor({ state: "detached" });
     await waitFor("the page gone from the DM's state", () => (dmSocket.state?.journal[pageId] ? null : true));
     const f = await focusedOn(dm);

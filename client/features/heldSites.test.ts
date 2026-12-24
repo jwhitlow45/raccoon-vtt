@@ -69,10 +69,11 @@ function groupOf(tree: ReactNode): { free: string; held: string } {
   };
 }
 
-/** The opening tag of the control named `label`. */
+/** The opening tag of the control named `label`, by its own aria-label or by the label over it. */
 function tagOf(markup: string, label: string): string {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const found = new RegExp(`<(?:button|input|select|textarea|div)\\b[^>]*aria-label="${escaped}"[^>]*>`).exec(markup)?.[0];
+  const over = new RegExp(`<label for="([^"]+)"[^>]*>${escaped}</label>`).exec(markup)?.[1];
+  const found = new RegExp(`<(?:button|input|select|textarea|div)\\b[^>]*(?:aria-label="${escaped}"${over === undefined ? "" : `|id="${over}"`})[^>]*>`).exec(markup)?.[0];
   assert.ok(found, `a control named ${label}`);
   return found;
 }
@@ -117,7 +118,7 @@ describe("the sites that hold a group of controls draw it off through Held (LOCK
   );
 
   checkSite("the journal editor", () => drawn(JournalEditor as never, { page: null, folders: [], onClose() {}, onSaved() {} } as never, inRoom), {
-    off: ["Block 1 text", "Delete block 1"],
+    off: ["Text 1", "Delete block 1"],
   });
 
   checkSite(

@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Download, type Page } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState } from "#shared/model.ts";
-import { mapCanvasBox, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, deletePage, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * The v1 wave 5 run (docs/design/design-v1-dm-tools.md section 4, 5I): the real
@@ -440,8 +440,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await closePhoneSheet(player);
 
     const deletedAt = { player: playerSocket.received.length, tv: tvSocket.received.length };
-    await dm.getByRole("button", { name: "Delete page" }).click();
-    await dm.getByRole("button", { name: "Delete the page?" }).click();
+    await deletePage(dm);
     await waitFor("the pin DM only", () => {
       const p = dmSocket.state?.pins[run.pinId];
       return p && p.visibility === "dm" && p.pageId === undefined ? p : null;

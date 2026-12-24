@@ -177,7 +177,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dice/cast/CastBlock.tsx", sites: 16, ...DICE },
   { file: "client/features/dice/groupSave/GroupSave.tsx", sites: 64, ...DICE },
   // Journal
-  { file: "client/features/journal/JournalEditor.tsx", sites: 20, ...JOURNAL },
+  { file: "client/features/journal/JournalEditor.tsx", sites: 19, ...JOURNAL },
   { file: "client/features/journal/JournalPanel.tsx", sites: 14, ...JOURNAL },
   // Chip menus
   { file: "client/pages/ChipMenus.tsx", sites: 29, ...CHIP_MENUS },
@@ -363,8 +363,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/scenes/SceneList.tsx", sites: 16, ...MAP },
   { file: "client/features/scenes/SceneMenu.tsx", sites: 17, ...MAP },
   { file: "client/features/scenes/SceneSheet.tsx", sites: 1, ...MAP },
-  { file: "client/features/uvtt/FloorsImportDialog.tsx", sites: 8, ...MAP },
-  { file: "client/features/uvtt/ImportDialog.tsx", sites: 15, ...MAP },
+  { file: "client/features/uvtt/FloorsImportDialog.tsx", sites: 7, ...MAP },
+  { file: "client/features/uvtt/ImportDialog.tsx", sites: 14, ...MAP },
   { file: "client/features/uvtt/UvttImport.tsx", sites: 5, ...MAP },
   { file: "client/features/vision/CopySettings.tsx", sites: 8, ...MAP },
   { file: "client/features/vision/LightChip.tsx", sites: 10, ...MAP },

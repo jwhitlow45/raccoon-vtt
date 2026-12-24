@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "r
 import { useStore } from "zustand";
 import type { JournalBlock, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
-import { Button } from "../../components/Button.tsx";
+import { DeletePart } from "../../components/DeletePart.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Acts, Fold, GoRow, Main, Parts, Together } from "../../components/kinds/index.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { Help } from "../../components/Panel.tsx";
-import { Row } from "../../components/Row.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
@@ -19,7 +19,6 @@ import { pinSlot } from "../pins/store.ts";
 import { howStarted } from "../placing/start.ts";
 import { recordPage } from "../search/route.ts";
 import { beginPlacing } from "../tokens/placement.ts";
-import { ConfirmButton } from "../tokens/ui.tsx";
 import { accessText, groupPages } from "./draft.ts";
 import { JournalEditor } from "./JournalEditor.tsx";
 import { journalSlot, readCollapsedFolders, useJournalSeen, writeCollapsedFolders } from "./store.ts";
@@ -50,6 +49,8 @@ export default function JournalPanel(props: PanelProps) {
   const folders = useMemo(() => [...new Set(Object.values(pages).flatMap((p) => (p.folder === undefined ? [] : [p.folder])))].sort(), [pages]);
   const dm = role === "dm";
   const back = () => open.setState({ pageId: null });
+  // A page opens where its row stood, with Edit under the finger that tapped the row.
+  const guard = useSwapGuard(page?.id ?? "list");
   usePanelHeader(
     page
       ? {
@@ -74,17 +75,15 @@ export default function JournalPanel(props: PanelProps) {
     />
   ) : null;
 
-  if (page) {
-    return (
-      <>
-        <PageView page={page} dm={dm} shown={props.shown} onBack={back} onEdit={() => setEditing({ page })} close={props.close} />
-        {editor}
-      </>
-    );
-  }
   return (
     <>
-      <PageList pages={pages} dm={dm} onOpen={(id) => open.setState({ pageId: id })} onNew={() => setEditing({ page: null })} />
+      <div {...guard}>
+        {page ? (
+          <PageView page={page} dm={dm} shown={props.shown} onBack={back} onEdit={() => setEditing({ page })} close={props.close} />
+        ) : (
+          <PageList pages={pages} dm={dm} onOpen={(id) => open.setState({ pageId: id })} onNew={() => setEditing({ page: null })} />
+        )}
+      </div>
       {editor}
     </>
   );
@@ -108,73 +107,58 @@ function PageList(props: { pages: Record<string, JournalPage>; dm: boolean; onOp
   };
 
   return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
+    <Together>
       {dm ? (
-        <div style={{ display: "grid", gap: theme.space(1) }}>
+        <Together dense>
           {/* Saving a new page opens it, so Back from there finds this button by its id (features/panels.ts useSubpageFocus). */}
-          <Button variant="primary" size="sm" block icon="plus" disabled={full} onClick={props.onNew} data-opener="journal-new">
-            New page
-          </Button>
+          <ActionRow
+            main={
+              <Main disabled={full} onClick={props.onNew} data-opener="journal-new">
+                New page
+              </Main>
+            }
+          />
           {list.length >= LIMITS.journalPagesPerRoom * 0.9 ? (
             <Help>
               {list.length} of {LIMITS.journalPagesPerRoom} pages
             </Help>
           ) : null}
-        </div>
+        </Together>
       ) : null}
       {list.length === 0 ? (
         <Empty>{dm ? "No pages yet. A page can be notes for you alone, something for every player to read, or a note for one player." : "No pages yet. Pages the DM shares with you show here."}</Empty>
       ) : null}
       {groups.map((group) => {
-        const rows = group.pages.map((page) => (
-          <PageRow
-            key={page.id}
-            id={page.id}
-            title={page.title}
-            detail={dm ? accessText(page.access, members) : null}
-            mark={unread.has(page.id) ? (seen[page.id] ? "Updated" : "New") : null}
-            onOpen={() => props.onOpen(page.id)}
-          />
-        ));
-        if (group.folder === null) return <div key="" style={{ display: "grid", gap: theme.space(1) }}>{rows}</div>;
-        const shut = collapsed.has(group.folder);
+        const rows = (
+          <Together dense>
+            {group.pages.map((page) => (
+              <PageRow
+                key={page.id}
+                id={page.id}
+                title={page.title}
+                detail={dm ? accessText(page.access, members) : null}
+                mark={unread.has(page.id) ? (seen[page.id] ? "Updated" : "New") : null}
+                onOpen={() => props.onOpen(page.id)}
+              />
+            ))}
+          </Together>
+        );
+        const { folder } = group;
+        if (folder === null) return <div key="">{rows}</div>;
         const fresh = group.pages.filter((p) => unread.has(p.id)).length;
         return (
-          <div key={`folder:${group.folder}`} style={{ display: "grid", gap: theme.space(1) }}>
-            <button
-              type="button"
-              aria-expanded={!shut}
-              onClick={() => toggle(group.folder!)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: theme.space(2),
-                minHeight: theme.touch,
-                marginTop: theme.space(2),
-                padding: `0 ${theme.space(1)}px`,
-                border: "none",
-                borderBottom: `${theme.line.border}px solid ${theme.color.border}`,
-                background: "transparent",
-                color: theme.color.text,
-                fontFamily: theme.font.body,
-                fontSize: theme.font.body14,
-                textAlign: "left",
-                cursor: "pointer",
-              }}
-            >
-              <Icon name={shut ? "chevronRight" : "chevronDown"} size="sm" style={{ color: theme.color.textMuted }} />
-              <span style={{ flex: 1, minWidth: 0, fontWeight: theme.weight.bold, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.folder}</span>
-              <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
-                {group.pages.length} {group.pages.length === 1 ? "page" : "pages"}
-                {fresh > 0 ? ` · ${fresh} new` : ""}
-              </span>
-            </button>
-            {shut ? null : rows}
-          </div>
+          <Fold key={`folder:${folder}`} title={folder} value={folderHolds(group.pages.length, fresh)} open={!collapsed.has(folder)} onToggle={() => toggle(folder)}>
+            {rows}
+          </Fold>
         );
       })}
-    </div>
+    </Together>
   );
+}
+
+/** What a folder holds, as its header says it: "3 pages · 1 new". */
+export function folderHolds(pages: number, fresh: number): string {
+  return `${pages} ${pages === 1 ? "page" : "pages"}${fresh > 0 ? ` · ${fresh} new` : ""}`;
 }
 
 /**
@@ -185,13 +169,9 @@ function PageList(props: { pages: Record<string, JournalPage>; dm: boolean; onOp
  */
 export function PageRow(props: { id: string; title: string; detail: string | null; mark: "New" | "Updated" | null; onOpen(): void }) {
   return (
-    <Row
-      title={props.title}
-      detail={props.detail ?? undefined}
-      trailing={props.mark ? <Tag tone="turn">{props.mark}</Tag> : undefined}
-      opener={`journal-${props.id}`}
-      onClick={props.onOpen}
-    />
+    <GoRow index detail={props.detail ?? undefined} value={props.mark ? <Tag tone="turn">{props.mark}</Tag> : undefined} opener={`journal-${props.id}`} onClick={props.onOpen}>
+      {props.title}
+    </GoRow>
   );
 }
 
@@ -226,39 +206,52 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
   return (
     // The page's title is the sheet's or side panel's header, so the body opens with who reads it and its folder.
     // One column that never grows past the panel, so a wide table scrolls in its own box (components/Markdown.tsx) rather than the whole page sideways.
-    <article style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      {dm || page.folder !== undefined ? (
-        <Help>{[dm ? accessText(page.access, members) : null, page.folder !== undefined ? `In ${page.folder}` : null].filter(Boolean).join(" · ")}</Help>
-      ) : null}
-      {dm ? (
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button size="sm" icon="edit" iconOnly="fine" title="Edit this page" onClick={props.onEdit}>
-            Edit
-          </Button>
-          {pinsShown ? (
-            <Button size="sm" disabled={!sceneShown} {...partMark("pins")} onClick={pinToMap}>
-              Pin to the map
-            </Button>
+    <article>
+      <Parts>
+        <Together>
+          {dm || page.folder !== undefined ? (
+            <Help>{[dm ? accessText(page.access, members) : null, page.folder !== undefined ? `In ${page.folder}` : null].filter(Boolean).join(" · ")}</Help>
           ) : null}
-          <ConfirmButton icon="delete" iconOnly label="Delete page" confirm="Delete the page?" onConfirm={remove}>
-            Delete
-          </ConfirmButton>
-        </div>
-      ) : null}
-      {page.blocks.length === 0 ? <Empty>{dm ? "This page is empty. Edit adds text." : "This page is empty."}</Empty> : null}
-      {page.blocks.map((block) =>
-        dm && block.secret ? (
-          <SecretBlock key={block.id} revealed={block.secret.revealed} onReveal={(on) => reveal(block, on)}>
-            <Markdown journal text={block.text} style={READING} />
-          </SecretBlock>
-        ) : (
-          <Markdown key={block.id} journal text={block.text} style={READING} />
-        ),
-      )}
-      {dm ? <Help>Deleting a page makes every pin linked to it DM only. Undo setup in Setup history brings both back.</Help> : null}
+          {dm ? (
+            <Acts>
+              <Act icon="edit" onClick={props.onEdit}>
+                Edit
+              </Act>
+              {pinsShown ? (
+                <Act disabled={!sceneShown} {...partMark("pins")} onClick={pinToMap}>
+                  Pin to the map
+                </Act>
+              ) : null}
+            </Acts>
+          ) : null}
+          {page.blocks.length === 0 ? <Empty>{dm ? "This page is empty. Edit adds text." : "This page is empty."}</Empty> : null}
+          {page.blocks.map((block) =>
+            dm && block.secret ? (
+              <SecretBlock key={block.id} revealed={block.secret.revealed} onReveal={(on) => reveal(block, on)}>
+                <Markdown journal text={block.text} style={READING} />
+              </SecretBlock>
+            ) : (
+              <Markdown key={block.id} journal text={block.text} style={READING} />
+            ),
+          )}
+        </Together>
+        {dm ? (
+          <DeletePart lost="Every pin linked to it becomes DM only. Undo setup in Setup history brings both back." ask={`Delete ${page.title}?`} deed="Delete page" onRemove={remove}>
+            Delete page
+          </DeletePart>
+        ) : null}
+      </Parts>
     </article>
   );
 }
+
+const REVEAL = { players: "show" } as const;
+const HIDE = { players: "hide" } as const;
+/** Reveal turns into Hide where it stands, so it is as wide for both. */
+const SECRET_FACES = [
+  { ...REVEAL, words: "Reveal" },
+  { ...HIDE, words: "Hide" },
+];
 
 const READING = { fontSize: theme.font.body14, lineHeight: 1.5 } as const;
 
@@ -268,8 +261,11 @@ const READING = { fontSize: theme.font.body14, lineHeight: 1.5 } as const;
  * op, so an edit saved from an older draft never undoes one.
  */
 function SecretBlock(props: { revealed: boolean; onReveal(revealed: boolean): void; children: ReactNode }) {
+  // The second tap of a double tap on Hide would show the secret again.
+  const guard = useSwapGuard(props.revealed ? "revealed" : "secret");
   return (
     <section
+      {...guard}
       aria-label={props.revealed ? "Revealed secret" : "Secret"}
       style={{
         display: "grid",
@@ -283,9 +279,9 @@ function SecretBlock(props: { revealed: boolean; onReveal(revealed: boolean): vo
         <span style={{ flex: 1, fontSize: theme.font.small, fontWeight: theme.weight.bold, color: props.revealed ? theme.color.textMuted : theme.color.warning }}>
           {props.revealed ? "Revealed" : "Players don't see this"}
         </span>
-        <Button size="sm" icon={props.revealed ? "hidden" : "shown"} iconOnly="fine" title={props.revealed ? "Hide it from players" : "Show it to players"} onClick={() => props.onReveal(!props.revealed)}>
+        <Act {...(props.revealed ? HIDE : REVEAL)} faces={SECRET_FACES} onClick={() => props.onReveal(!props.revealed)}>
           {props.revealed ? "Hide" : "Reveal"}
-        </Button>
+        </Act>
       </div>
       {props.children}
     </section>

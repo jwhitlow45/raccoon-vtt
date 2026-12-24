@@ -12,7 +12,7 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { PageRow } = await import("./JournalPanel.tsx");
+const { folderHolds, PageRow } = await import("./JournalPanel.tsx");
 
 function opener(props: { id: string; title: string; mark: "New" | "Updated" | null }): string | undefined {
   const markup = renderToStaticMarkup(createElement(PageRow, { ...props, detail: null, onOpen: () => {} }));
@@ -31,4 +31,8 @@ describe("journal page rows as subpage openers", () => {
   test("two pages with one title have two opener ids", () => {
     assert.notEqual(opener({ id: "page01", title: "Rumors", mark: null }), opener({ id: "page02", title: "Rumors", mark: null }));
   });
+});
+
+test("a folder's header counts its pages, and the ones not read since they changed", () => {
+  assert.deepEqual([folderHolds(1, 0), folderHolds(3, 0), folderHolds(3, 1)], ["1 page", "3 pages", "3 pages · 1 new"]);
 });

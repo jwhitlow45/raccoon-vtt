@@ -1879,12 +1879,12 @@
     "button \"Add a secret\"": "core",
     "button \"Add the date\"": "time",
     "button \"Cancel\"": "core",
-    "button \"Save\"": "core"
+    "button \"Save Save\"": "core"
   },
   "Journal / a page open in the panel / dm": {
     "button \"Edit\"": "core",
     "button \"Pin to the map\"": "pins",
-    "button \"Delete page\"": "core"
+    "button \"Delete page…\"": "core"
   },
   "Journal / a page open in the panel / player": {},
   "Chip menus / the DM menu / dm": {

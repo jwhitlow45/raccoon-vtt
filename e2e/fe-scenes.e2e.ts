@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, openSideTab, OpSocket, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
@@ -41,12 +41,6 @@ const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots
 
 const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-fe-scenes-"));
 const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
-
-const WIDE = { width: 1440, height: 900 };
-const PHONE = { width: 390, height: 844 };
-const SIZES = [WIDE, PHONE, { width: 320, height: 568 }];
-/** The longest a double tap's second tap is told apart (client/lib/pressAgain.ts), and a little more. */
-const PAST = 600;
 
 let server: Server;
 let browser: Browser;
@@ -84,31 +78,9 @@ async function reopenAt(size: { width: number; height: number }, scale: number):
 }
 
 /** The Scenes panel beside the map or in its sheet, whichever this layout has. */
-async function panelOf(): Promise<Locator> {
-  if (await dm.getByRole("tablist", { name: "Panels" }).isVisible()) {
-    await openSideTab(dm, "Scenes");
-    return dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  }
-  const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]');
-  if (!(await sheet.isVisible())) {
-    await dm.locator('button[title="Panels"]').click();
-    await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Scenes( ?\d+ unread)?$/ }).click();
-    await sheet.waitFor();
-  }
-  return sheet;
-}
+const panelOf = (): Promise<Locator> => panelIn(dm, "Scenes");
 
 const button = (at: Locator, name: string): Locator => at.getByRole("button", { name, exact: true });
-
-/** Two taps on one spot, the second late enough to find what the first one put there. */
-async function twice(at: Locator): Promise<void> {
-  await at.scrollIntoViewIfNeeded();
-  const box = (await at.boundingBox())!;
-  const point = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  await dm.mouse.click(...point);
-  await dm.waitForTimeout(120);
-  await dm.mouse.click(...point);
-}
 
 /** What the sweep of the list says of rows that are each as high as their own words, of the tag that stands in a line as high as the button it takes turns with, and of the line over Delete in a menu. */
 const ownHeights = (line: string): boolean => /: kind-height [\d.]+ px, ul "/.test(line) || /: center .* \+ span "Players here" \(/.test(line) || /: kind-gap [\d.]+ px, div\[menu\] /.test(line);
@@ -119,34 +91,13 @@ async function onTheRoad(panel: Locator): Promise<void> {
   await waitFor("the DM on the Road", () => dmSocket.you?.sceneId === run.road || null);
 }
 
-const focusedName = (): Promise<string> =>
-  dm.evaluate(() => {
-    const el = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null; textContent: string | null } } }).document.activeElement;
-    return el.getAttribute("aria-label") ?? el.textContent ?? "";
-  });
-
 /** Waits for the focus on the control with this name. */
 async function focusIs(want: string | RegExp, when: string): Promise<void> {
   let last = "";
   await waitFor(`focus ${when}`, async () => {
-    last = await focusedName();
+    last = await focusedName(dm);
     return (typeof want === "string" ? last === want : want.test(last)) || null;
   }).catch(() => assert.fail(`focus ${when} is on ${JSON.stringify(last)}, not ${want}`));
-}
-
-/** Every control under 44 px either way, in the panel's own px. */
-function small(at: Locator, scale: number): Promise<string[]> {
-  return at.evaluate(
-    (node, by) => {
-      type El = { getBoundingClientRect(): { width: number; height: number }; textContent: string | null; getAttribute(n: string): string | null; querySelectorAll(s: string): Iterable<El> };
-      return [...(node as unknown as El).querySelectorAll('button, input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), [role="menuitem"]')].flatMap((el) => {
-        const box = el.getBoundingClientRect();
-        if (box.height === 0 || (box.width >= 44 * by - 0.5 && box.height >= 44 * by - 0.5)) return [];
-        return [`${el.getAttribute("aria-label") ?? el.textContent} is ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`];
-      });
-    },
-    scale,
-  );
 }
 
 describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, () => {
@@ -207,47 +158,44 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
 
   test("fe10scenes-1. the list and what opens in it line up at every size, and a move changes no row's height", async () => {
     const lines: string[] = [];
-    for (const size of SIZES) {
-      for (const scale of [1, 1.3]) {
-        const at = `${size.width}x${size.height}@${scale * 100}`;
-        await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
-        const panel = await reopenAt(size, scale);
-        const list = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "All scenes", exact: true }) }).first();
-        await list.getByRole("listitem").first().waitFor();
-        const see = async (what: string, box: Locator = list) => {
-          lines.push(...alignmentLines(await measureAlignment(box), `${at} ${what}`).filter((line) => !ownHeights(line)), ...(await small(box, scale)).map((l) => `${at} ${what}: ${l}`));
-          await shots.take(dm, `fe10scenes-${what}-${at}`);
-        };
-        await see("list");
-        const row = (id: string) => panel.locator(`[data-search-page="scene:${id}"]`);
-        const heights = async () => [(await row(run.keep).boundingBox())!.height, (await row(run.road).boundingBox())!.height];
-        const was = await heights();
-        await button(panel, "Move players to Road").click();
-        await button(panel, "Move anyway").waitFor();
-        await see("question");
-        await dm.waitForTimeout(PAST);
-        await button(panel, "Move anyway").click();
-        await waitFor("the players on the Road", () => playersAt() === run.road || null);
-        await row(run.road).getByText("Players here", { exact: true }).waitFor();
-        assert.deepEqual(await heights(), was, `${at}: a row grew or shrank with the players`);
-        await dm.waitForTimeout(PAST);
+    for (const { scale, at, ...size } of SWEEP) {
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
+      const panel = await reopenAt(size, scale);
+      const list = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "All scenes", exact: true }) }).first();
+      await list.getByRole("listitem").first().waitFor();
+      const see = async (what: string, box: Locator = list) => {
+        lines.push(...(await sweep(box, scale, `${at} ${what}`)).filter((line) => !ownHeights(line)));
+        await shots.take(dm, `fe10scenes-${what}-${at}`);
+      };
+      await see("list");
+      const row = (id: string) => panel.locator(`[data-search-page="scene:${id}"]`);
+      const heights = async () => [(await row(run.keep).boundingBox())!.height, (await row(run.road).boundingBox())!.height];
+      const was = await heights();
+      await button(panel, "Move players to Road").click();
+      await button(panel, "Move anyway").waitFor();
+      await see("question");
+      await dm.waitForTimeout(PAST);
+      await button(panel, "Move anyway").click();
+      await waitFor("the players on the Road", () => playersAt() === run.road || null);
+      await row(run.road).getByText("Players here", { exact: true }).waitFor();
+      assert.deepEqual(await heights(), was, `${at}: a row grew or shrank with the players`);
+      await dm.waitForTimeout(PAST);
 
-        await button(panel, "Rename folder Act two").click();
-        await panel.getByRole("textbox", { name: "Folder name" }).waitFor();
-        await panel.getByRole("button", { name: "Save", exact: true }).scrollIntoViewIfNeeded();
-        await see("rename");
-        await dm.waitForTimeout(PAST);
-        await button(panel, "Cancel").click();
-        await dm.waitForTimeout(PAST);
-        await button(panel, "Reorder").click();
-        await button(panel, "Move Road up").waitFor();
-        await see("arrange");
-        await dm.waitForTimeout(PAST);
-        await button(panel, "Done").click();
-        await dm.waitForTimeout(PAST);
-        await see("menu", await openSceneMenu(dm, "Road"));
-        await dm.keyboard.press("Escape");
-      }
+      await button(panel, "Rename folder Act two").click();
+      await panel.getByRole("textbox", { name: "Folder name" }).waitFor();
+      await panel.getByRole("button", { name: "Save", exact: true }).scrollIntoViewIfNeeded();
+      await see("rename");
+      await dm.waitForTimeout(PAST);
+      await button(panel, "Cancel").click();
+      await dm.waitForTimeout(PAST);
+      await button(panel, "Reorder").click();
+      await button(panel, "Move Road up").waitFor();
+      await see("arrange");
+      await dm.waitForTimeout(PAST);
+      await button(panel, "Done").click();
+      await dm.waitForTimeout(PAST);
+      await see("menu", await openSceneMenu(dm, "Road"));
+      await dm.keyboard.press("Escape");
     }
     assert.deepEqual(lines, []);
   });
@@ -332,7 +280,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     };
     await arrow("Move Road up");
     await waitFor("the Road first", () => order()[0] === "Road" || null);
-    assert.equal(await focusedName(), "Move Road up", "the arrow at the end of its way lost the focus");
+    assert.equal(await focusedName(dm), "Move Road up", "the arrow at the end of its way lost the focus");
     await arrow("Move Road down");
     await waitFor("the Keep first again", () => order()[0] === "Keep" || null);
     await focusIs("Move Road down", "after the way down, in the row that moved");
@@ -360,7 +308,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await dm.waitForTimeout(300);
       assert.ok(sceneAt(run.mill), `${at}: two taps deleted the scene`);
       const last = step.locator("xpath=../..");
-      assert.deepEqual([...alignmentLines(await measureAlignment(last), at), ...(await small(last, 1))], []);
+      assert.deepEqual(await sweep(last, 1, at), []);
       await shots.take(dm, `fe10scenes-delete-${at}`);
       await button(step, "Cancel").click();
       await step.waitFor({ state: "detached" });
@@ -387,35 +335,32 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     for (const side of ["above", "below"] as const) await ops.send({ t: "scene.create", scene: { id: uuidv7(), name: "Road", bounds: { w: 20, h: 14 } }, floor: { beside: run.road, side } });
     await waitFor("three floors", () => floors().length === 3 || null);
     const lines: string[] = [];
-    for (const size of SIZES) {
-      for (const scale of [1, 1.3]) {
-        const at = `${size.width}x${size.height}@${scale * 100}`;
-        const panel = await reopenAt(size, scale);
-        await onTheRoad(panel);
-        const names = SCENE_GROUP_NAMES.filter((name) => name !== "Scene sound");
-        const see = async (what: string, box: Locator) => {
-          await box.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
-          // Nobody can scroll the page itself, only the panel in it.
-          await dm.evaluate(() => (globalThis as unknown as { scrollTo(x: number, y: number): void }).scrollTo(0, 0));
-          lines.push(...alignmentLines(await measureAlignment(box), `${at} ${what}`), ...(await small(box, scale)).map((l) => `${at} ${what}: ${l}`));
-          await shots.take(dm, `fe10scenes-${what}-${at}`);
-        };
-        for (const name of names) if ((await sceneGroupFold(panel, name).getAttribute("aria-expanded")) === "true") await sceneGroupFold(panel, name).click();
-        await see("settings-folded", sceneGroup(panel, "Floors").locator("xpath=../.."));
-        for (const name of names) {
-          const group = await openSceneGroup(panel, name);
-          await see(`settings-${name.toLowerCase().replaceAll(" ", "-")}`, group);
-        }
-        const group = sceneGroup(panel, "Floors");
-        await dm.waitForTimeout(PAST);
-        await group.getByRole("listitem").getByRole("button").first().click();
-        await button(group, "Back to Floors").waitFor();
-        await see("floor", group);
-        await dm.waitForTimeout(PAST);
-        await button(group, "Back to Floors").click();
-        await group.getByRole("listitem").first().waitFor();
-        await dm.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
+    for (const { scale, at, ...size } of SWEEP) {
+      const panel = await reopenAt(size, scale);
+      await onTheRoad(panel);
+      const names = SCENE_GROUP_NAMES.filter((name) => name !== "Scene sound");
+      const see = async (what: string, box: Locator) => {
+        await box.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
+        // Nobody can scroll the page itself, only the panel in it.
+        await dm.evaluate(() => (globalThis as unknown as { scrollTo(x: number, y: number): void }).scrollTo(0, 0));
+        lines.push(...(await sweep(box, scale, `${at} ${what}`)));
+        await shots.take(dm, `fe10scenes-${what}-${at}`);
+      };
+      for (const name of names) if ((await sceneGroupFold(panel, name).getAttribute("aria-expanded")) === "true") await sceneGroupFold(panel, name).click();
+      await see("settings-folded", sceneGroup(panel, "Floors").locator("xpath=../.."));
+      for (const name of names) {
+        const group = await openSceneGroup(panel, name);
+        await see(`settings-${name.toLowerCase().replaceAll(" ", "-")}`, group);
       }
+      const group = sceneGroup(panel, "Floors");
+      await dm.waitForTimeout(PAST);
+      await group.getByRole("listitem").getByRole("button").first().click();
+      await button(group, "Back to Floors").waitFor();
+      await see("floor", group);
+      await dm.waitForTimeout(PAST);
+      await button(group, "Back to Floors").click();
+      await group.getByRole("listitem").first().waitFor();
+      await dm.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
     }
     assert.deepEqual(lines, []);
   });

@@ -2,22 +2,21 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { JournalAccess, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { Dialog, DiscardQuestion } from "../../components/Dialog.tsx";
-import { Field, Select, TextArea } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
+import { Act, ActionRow, Add, AskRow, ChooseLong, ChooseOne, Leave, Line, Main, Part, Parts, Remove, TickBox, Together, Type, TypeLong } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
+import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { dateHeading } from "../clock/ties.ts";
-import { ConfirmButton } from "../tokens/ui.tsx";
 import { draftDirty, draftOf, emptyDraft, moveBlock, newBlockId, saveAnswer, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
 import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "./pendingSave.ts";
 
@@ -70,7 +69,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const live = useRoomView((s) => s.view?.journal[pageId]);
   const connected = useRoomView((s) => s.connection === "open");
   const folderList = useId();
-  const accessLabel = useId();
+  const accessHelp = useId();
   const problemsRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -91,6 +90,11 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const setBlock = (index: number, patch: Partial<PageDraft["blocks"][number]>) =>
     setDraft((d) => ({ ...d, blocks: d.blocks.map((b, i) => (i === index ? { ...b, ...patch } : b)) }));
   const full = draft.blocks.length >= LIMITS.journalBlocksPerPage;
+  const blockIds = draft.blocks.map((b) => b.id);
+  const moveFocus = useMovedFocus(blockIds);
+  const { list: blockList, going } = useGoneFocus<HTMLDivElement>(blockIds, '[data-kind="removeIcon"]', '[data-kind="add"]');
+  // A block that an arrow has moved leaves another one's arrow there, and one that goes brings up the next one's bin.
+  const moved = usePressGuard(blockIds);
 
   useEffect(() => {
     if (problems.length > 0 || failure !== null) problemsRef.current?.scrollIntoView({ block: "nearest" });
@@ -164,20 +168,25 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     set({ access });
   };
 
-  const footer = leaving ? (
-    <>
-      <Button onClick={() => setLeaving(false)}>Keep editing</Button>
-      <Button variant="danger" armed onClick={props.onClose}>
-        Discard
-      </Button>
-    </>
-  ) : (
-    <>
-      <Button onClick={close}>{saving ? "Close" : "Cancel"}</Button>
-      <Button variant="primary" busy={saving} onClick={save}>
-        {saving ? "Saving…" : "Save"}
-      </Button>
-    </>
+  // Close asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
+  const swap = useSwapGuard(leaving ? "leaving" : "editing");
+  const footer = (
+    <div {...swap} style={{ flex: "1 1 100%", minWidth: 0 }}>
+      {leaving ? (
+        <AskRow leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+          Discard
+        </AskRow>
+      ) : (
+        <ActionRow
+          leave={<Leave onClick={close}>{saving ? "Close" : "Cancel"}</Leave>}
+          main={
+            <Main busy={saving} busyWords="Saving" onClick={save}>
+              Save
+            </Main>
+          }
+        />
+      )}
+    </div>
   );
   const status = leaving ? (
     <DiscardQuestion />
@@ -189,134 +198,138 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     <Dialog title={props.page ? `Edit ${props.page.title}` : "New page"} width="md" phone="fill" onClose={close} backClose footer={footer} status={status}>
       {/* Disabled as a whole while a save is pending: every field, picker and block button at once, as editDraft refuses their edits. */}
       <Held held={saving} aria-busy={saving}>
-        <div style={{ display: "grid", gap: theme.space(4), fontSize: theme.font.body14 }}>
-          {failure !== null ? (
-            <div ref={problemsRef}>
-              <Notice tone="danger" role="alert">
-                {failure}
-              </Notice>
-            </div>
-          ) : null}
-          {problems.length > 0 ? (
-            <div ref={problemsRef}>
-              <Notice tone="danger" role="alert">
-                <strong>Fix these first:</strong>
-                {problems.map((p) => (
-                  <span key={p} style={{ display: "block" }}>
-                    {p}
-                  </span>
-                ))}
-              </Notice>
-            </div>
-          ) : null}
-          <Field
-            label="Title"
-            value={draft.title}
-            maxLength={MAX_NAME}
-            placeholder="Old map of the crypt"
-            autoFocus={props.page === null}
-            onChange={(e) => set({ title: e.target.value })}
-          />
-          <Field
-            label="Folder"
-            hint="Pages in one folder sit together in the Journal. Leave it empty for none."
-            value={draft.folder}
-            maxLength={LIMITS.folderNameChars}
-            placeholder="No folder"
-            list={folderList}
-            onChange={(e) => set({ folder: e.target.value })}
-          />
-          <datalist id={folderList}>
-            {props.folders.map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
-          <div style={{ display: "grid", gap: theme.space(2) }}>
-            <span id={accessLabel} style={{ fontWeight: theme.weight.strong }}>
-              Who can read it
-            </span>
-            <Segmented<AccessMode>
-              labelledBy={accessLabel}
-              value={mode}
-              options={[
-                { value: "dm", label: "DM only" },
-                { value: "all", label: "Everyone" },
-                { value: "member", label: "One player" },
-              ]}
-              onChange={pickMode}
-            />
-            {mode === "member" ? (
-              players.length > 0 ? (
-                <Select
-                  aria-label="The player who can read it"
-                  value={typeof draft.access === "object" ? draft.access.member : ""}
-                  onChange={(e) => set({ access: { member: e.target.value } })}
-                >
-                  {players.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
+        <Parts>
+          <Part>
+            {failure !== null ? (
+              <div ref={problemsRef}>
+                <Notice tone="danger" role="alert">
+                  {failure}
+                </Notice>
+              </div>
+            ) : null}
+            {problems.length > 0 ? (
+              <div ref={problemsRef}>
+                <Notice tone="danger" role="alert">
+                  <strong>Fix these first:</strong>
+                  {problems.map((p) => (
+                    <span key={p} style={{ display: "block" }}>
+                      {p}
+                    </span>
                   ))}
-                </Select>
-              ) : (
-                <Note>No players have joined yet. Pick DM only or Everyone until they do.</Note>
-              )
+                </Notice>
+              </div>
             ) : null}
-            <Help>{mode === "dm" ? "Players do not see this page or any pin linked to it." : mode === "all" ? "Every player can read this page, but not its secrets until you reveal them." : "Only that player and the DM can read it. Secrets stay hidden until you reveal them."}</Help>
-          </div>
-          <div style={{ display: "grid", gap: theme.space(3) }}>
-            <span style={{ fontWeight: theme.weight.strong }}>Text</span>
-            <Help>Markdown: **bold**, *italic*, # headings, - lists, 1. numbered lists, &gt; quotes and [links](https://example.com). A secret stays hidden from players until you reveal it on the page.</Help>
-            {draft.blocks.map((block, i) => (
-              <BlockEditor
-                key={block.id}
-                index={i}
-                count={draft.blocks.length}
-                text={block.text}
-                secret={block.secret}
-                onText={(text) => setBlock(i, { text })}
-                onSecret={(secret) => setBlock(i, { secret })}
-                onMove={(delta) => setDraft((d) => moveBlock(d, i, delta))}
-                onDelete={() => setDraft((d) => ({ ...d, blocks: d.blocks.filter((_, j) => j !== i) }))}
+            <Type label="Title" value={draft.title} maxLength={MAX_NAME} placeholder="Old map of the crypt" autoFocus={props.page === null} onChange={(e) => set({ title: e.target.value })} />
+            <div>
+              <Type
+                label="Folder"
+                hint="Pages in one folder sit together in the Journal. Leave it empty for none."
+                value={draft.folder}
+                maxLength={LIMITS.folderNameChars}
+                placeholder="No folder"
+                list={folderList}
+                onChange={(e) => set({ folder: e.target.value })}
               />
-            ))}
-            <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-              <Button size="sm" icon="plus" disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: false }] }))}>
-                Add text
-              </Button>
-              <Button size="sm" icon="plus" disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: true }] }))}>
-                Add a secret
-              </Button>
-              {clocked && dateShown ? (
-                // Read when pressed, so the editor does not redraw at every clock change. The date is the clock's at this moment, as the Log would write it.
-                <Button
-                  size="sm"
-                  icon="plus"
-                  disabled={full}
-                  {...partMark("time")}
-                  onClick={() => {
-                    const view = store.getState().view;
-                    if (!view?.clock) return;
-                    const text = dateHeading(view.clock, view.encounter);
-                    setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text, secret: false }] }));
-                  }}
-                >
-                  Add the date
-                </Button>
-              ) : null}
+              <datalist id={folderList}>
+                {props.folders.map((f) => (
+                  <option key={f} value={f} />
+                ))}
+              </datalist>
             </div>
-            {full ? <Help>A page holds at most {LIMITS.journalBlocksPerPage} blocks.</Help> : null}
-            {size ? (
-              size.over ? (
-                <p role="alert" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
-                  {size.text}
-                </p>
-              ) : (
-                <Help>{size.text}</Help>
-              )
+          </Part>
+          <Part title="Who can read it">
+            <Together>
+              <ChooseOne<AccessMode>
+                label="Who can read it"
+                describedBy={accessHelp}
+                fill
+                value={mode}
+                choices={[
+                  { value: "dm", label: "DM only" },
+                  { value: "all", label: "Everyone" },
+                  { value: "member", label: "One player" },
+                ]}
+                onChange={pickMode}
+              />
+              <Help id={accessHelp}>{mode === "dm" ? "Players do not see this page or any pin linked to it." : mode === "all" ? "Every player can read this page, but not its secrets until you reveal them." : "Only that player and the DM can read it. Secrets stay hidden until you reveal them."}</Help>
+              {mode === "member" ? (
+                players.length > 0 ? (
+                  <ChooseLong label="Player" value={typeof draft.access === "object" ? draft.access.member : ""} onChange={(e) => set({ access: { member: e.target.value } })}>
+                    {players.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </ChooseLong>
+                ) : (
+                  <Note>No players have joined yet. Pick DM only or Everyone until they do.</Note>
+                )
+              ) : null}
+            </Together>
+          </Part>
+          <Part title="Text" about="Markdown: **bold**, *italic*, # headings, - lists, 1. numbered lists, &gt; quotes and [links](https://example.com). A secret stays hidden from players until you reveal it on the page.">
+            {draft.blocks.length > 0 ? (
+              <div ref={blockList} {...moved}>
+                <Together>
+                  {draft.blocks.map((block, i) => (
+                    <BlockEditor
+                      key={block.id}
+                      index={i}
+                      count={draft.blocks.length}
+                      text={block.text}
+                      secret={block.secret}
+                      onText={(text) => setBlock(i, { text })}
+                      onSecret={(secret) => setBlock(i, { secret })}
+                      onMove={(delta) => {
+                        moveFocus();
+                        setDraft((d) => moveBlock(d, i, delta));
+                      }}
+                      onDelete={() => {
+                        going(i);
+                        setDraft((d) => ({ ...d, blocks: d.blocks.filter((_, j) => j !== i) }));
+                      }}
+                    />
+                  ))}
+                </Together>
+              </div>
             ) : null}
-          </div>
-        </div>
+            <Together>
+              <Line>
+                <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: false }] }))}>
+                  Add text
+                </Add>
+                <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: true }] }))}>
+                  Add a secret
+                </Add>
+                {clocked && dateShown ? (
+                  // Read when pressed, so the editor does not redraw at every clock change. The date is the clock's at this moment, as the Log would write it.
+                  <Add
+                    disabled={full}
+                    {...partMark("time")}
+                    onClick={() => {
+                      const view = store.getState().view;
+                      if (!view?.clock) return;
+                      const text = dateHeading(view.clock, view.encounter);
+                      setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text, secret: false }] }));
+                    }}
+                  >
+                    Add the date
+                  </Add>
+                ) : null}
+              </Line>
+              {full ? <Help>A page holds at most {LIMITS.journalBlocksPerPage} blocks.</Help> : null}
+              {size ? (
+                size.over ? (
+                  <p role="alert" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
+                    {size.text}
+                  </p>
+                ) : (
+                  <Help>{size.text}</Help>
+                )
+              ) : null}
+            </Together>
+          </Part>
+        </Parts>
       </Held>
     </Dialog>
   );
@@ -346,24 +359,29 @@ function BlockEditor(props: {
         background: theme.color.bg,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 120px" }}>
-          <Checkbox checked={props.secret} onChange={props.onSecret} label="Secret" />
+      <Line dense>
+        <div style={{ flex: "1 1 110px" }}>
+          <TickBox checked={props.secret} onChange={props.onSecret} label="Secret" />
         </div>
-        <Button size="sm" icon="arrowUp" iconOnly="always" aria-label={`Move block ${n} up`} disabled={props.index === 0} onClick={() => props.onMove(-1)} />
-        <Button size="sm" icon="arrowDown" iconOnly="always" aria-label={`Move block ${n} down`} disabled={props.index === props.count - 1} onClick={() => props.onMove(1)} />
-        <ConfirmButton icon="delete" iconOnly label={`Delete block ${n}`} confirm="Delete it?" onConfirm={props.onDelete}>
-          Delete
-        </ConfirmButton>
-      </div>
-      <TextArea
-        aria-label={props.secret ? `Secret block ${n} text` : `Block ${n} text`}
+        <Line dense>
+          <Act alone="boxed" icon="arrowUp" why={props.index === 0 ? "It is the first already." : undefined} onClick={() => props.onMove(-1)}>
+            {`Move block ${n} up`}
+          </Act>
+          <Act alone="boxed" icon="arrowDown" why={props.index === props.count - 1 ? "It is the last already." : undefined} onClick={() => props.onMove(1)}>
+            {`Move block ${n} down`}
+          </Act>
+          <Remove alone onRemove={props.onDelete}>
+            {`Delete block ${n}`}
+          </Remove>
+        </Line>
+      </Line>
+      <TypeLong
+        label={props.secret ? `Secret ${n}` : `Text ${n}`}
         value={props.text}
         maxLength={LIMITS.journalBlockChars}
         rows={5}
         placeholder={props.secret ? "What players learn when you reveal it" : "What the page says"}
         onChange={(e) => props.onText(e.target.value)}
-        style={{ width: "100%" }}
       />
       {long ? (
         <Help>
