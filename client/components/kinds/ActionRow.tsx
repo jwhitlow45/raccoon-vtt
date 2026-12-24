@@ -72,8 +72,10 @@ export function Acts(props: { children: ReactNode; label?: string }) {
  *   would, and is never wider than its words.
  * - `act` stands beside the way out, on the side away from the main. It may
  *   be several, which are one group (Acts).
- * - `away` stands alone at the far end: a Remove that starts something, a
- *   Reset, a Preview.
+ * - `away` stands alone at the far end: a Reset, a Preview. In a row with no
+ *   main and no way out that is the right end, over the page and in it, and
+ *   there a Remove that starts something may stand. Never beside a main: it
+ *   then goes into the three dots of the header, so it has one place.
  *
  * In a row up to 480 px wide, as on a phone and in the side panel, the main
  * takes what the others leave. In a wider one it is as wide as its words.
@@ -121,11 +123,12 @@ export function ActionRow(props: ({ main?: ReactElement; turn?: undefined } | { 
   ) : null;
   const beside = act ? <Acts key="act">{act}</Acts> : null;
   // An auto margin takes the free room, so what stands away reaches the far end and the rest its own.
-  const far = away ? <div key="away" data-away="" style={{ display: "flex", minWidth: 0, ...(over ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
+  const awayFirst = over && pair !== null;
+  const far = away ? <div key="away" data-away="" style={{ display: "flex", minWidth: 0, ...(awayFirst ? { marginInlineEnd: "auto" } : { marginInlineStart: "auto" }) }}>{away}</div> : null;
   return (
     <div ref={container} data-actions-room="" style={{ containerType: "inline-size", containerName: "rvtt-actions", width: "100%", minWidth: 0 }}>
       <div data-actions="" data-stand={over ? "over" : "in"} style={{ ...lineStyle(GAPS.group), justifyContent: over ? "flex-end" : "flex-start" }}>
-        {over ? [far, beside, pair] : [pair, beside, far]}
+        {awayFirst ? [far, beside, pair] : [pair, beside, far]}
       </div>
     </div>
   );

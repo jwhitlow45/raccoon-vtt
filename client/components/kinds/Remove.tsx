@@ -90,7 +90,8 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
 /**
  * The step a Remove asks in: what is lost, then the way out beside the deed.
  * It has a Cancel and no cross, and the deed is as wide as its words. Draw it
- * where the Remove that opened it stands. Over the page it is a RemoveDialog.
+ * under the Remove that opened it, which stays, or the deed would lie where
+ * that one was tapped. Over the page it is a RemoveDialog.
  *
  * It takes the focus as it opens, so a screen reader starts at what is lost,
  * and gives it back to what opened it. Escape is the way out.

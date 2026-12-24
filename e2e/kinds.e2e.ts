@@ -375,12 +375,17 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         const [add, after, before, go] = [await quietly("Note"), await quietly("Delete the list"), await quietly("Delete the entry"), await quietly("Journal")];
         near(`${where}: a bin stands clear of words before it`, after.x - add.x - add.width, 16);
         near(`${where}: and words after it of the bin`, go.x - before.x - before.width, 16);
-        const away = await box(row("With a remove").getByRole("button", { name: "Delete" }));
-        near(`${where}: a remove stands at the far end`, right ? away.x : away.x + away.width, right ? edges.x : end);
+        for (const name of ["A remove beside an act", "A remove alone in a line", "A remove alone in a part", "Asks in a step", "Asks over the page"]) {
+          const alone = await box(row(name).getByRole("button").last());
+          near(`${where}: ${name}: at the right end`, alone.x + alone.width, end);
+          assert.ok(alone.width < 200, `${where}: ${name}: as wide as its words`);
+        }
+        near(`${where}: one that shares its row stays where the row has it`, (await box(row("Two removes in one row").getByRole("button").first())).x, edges.x);
+        near(`${where}: what stays starts the row`, (await box(row("A remove beside an act").getByRole("button", { name: "Keep them" }))).x, edges.x);
         const deed = row("A question").getByRole("button", { name: "Delete the scene" });
         assert.ok((await box(deed)).width < 200, "a deed is as wide as its words");
         // Every control of a row is in the middle of it.
-        for (const name of ["Two", "With an act", "With a remove"]) {
+        for (const name of ["Two", "With an act", "A remove beside an act"]) {
           const middles = await row(name).getByRole("button").evaluateAll((els) => els.map((el) => { const r = (el as unknown as El).getBoundingClientRect(); return (r.top + r.bottom) / 2; }));
           assert.ok(Math.max(...middles) - Math.min(...middles) <= 1, `${where}: ${name} stands on one line`);
         }
@@ -415,19 +420,17 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
 
       const room = await buttons(stand, 560, "A group beside a main");
       const none = await buttons(stand, 340, "A group beside a main");
-      same(`${stand}: three in a row`, room.named("Delete").y, room.named("Preview").y);
+      same(`${stand}: three in a row`, room.named("Copy link").y, room.named("Preview").y);
       same(`${stand}: Duplicate is as wide as Preview for everyone`, none.named("Duplicate").width, room.named("Preview").width);
-      same(`${stand}: a Remove is as wide as its words`, none.named("Delete").width, room.named("Delete").width);
-      for (const n of ["Preview", "Duplicate", "Delete"]) {
-        const b = none.named(n);
-        same(`${stand}: ${n} ends the line`, b.x + b.width, none.row.x + none.row.width);
-      }
+      const red = await buttons(stand, 340, "A group with a remove");
+      same(`${stand}: a Remove is as wide as its words`, red.named("Delete").width, (await buttons(stand, 560, "A group with a remove")).named("Delete").width);
+      for (const b of [none.named("Preview"), none.named("Duplicate"), red.named("Delete")]) same(`${stand}: ${b.name} ends the line`, b.x + b.width, none.row.x + none.row.width);
     }
     // Room for the group's column and the main side by side is no reason to put them there. The way out then has the edge of its line.
     await open(390);
     for (const stand of ["over", "in"]) {
       const { row, named } = await buttons(stand, 560, "A group beside a main");
-      const [last, first] = [named("Delete"), named("Send")];
+      const [last, first] = [named("Copy link"), named("Send")];
       same(`${stand} at 390 px: the group and the main have their own lines`, first.y - last.y - last.height, 8);
       const cancel = await letters(page.locator(`[data-rows="${stand}"][data-width="560"] [data-row="A group beside a main"]`).getByRole("button", { name: "Cancel" }));
       if (Math.abs(cancel.left - row.x) > 1) wrong.push(`${stand} at 390 px: Cancel's letters stand off the edge`);
@@ -437,7 +440,7 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     const { all, named } = await buttons("over", 340, "A group beside a main");
     same("at 200%, Preview for everyone and the main", named("Preview").width, named("Send").width);
     same("at 200%, Duplicate and the main", named("Duplicate").width, named("Send").width);
-    assert.ok(named("Delete").width < named("Send").width - 1, "a Remove is never a broad one");
+    assert.ok((await buttons("over", 340, "A group with a remove")).named("Delete").width < named("Send").width - 1, "a Remove is never a broad one");
     for (const [i, b] of all.entries()) if (i > 0 && b.y < all[i - 1]!.y + all[i - 1]!.height) wrong.push(`${b.name} has no line of its own at 200%`);
     assert.deepEqual(wrong, []);
   });

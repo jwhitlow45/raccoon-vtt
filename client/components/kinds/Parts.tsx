@@ -19,7 +19,7 @@ function column(gap: number): CSSProperties {
 
 /** The sections of a page, a panel or a dialog. */
 export function Parts(props: { children: ReactNode }) {
-  return <div style={column(GAPS.sections)}>{props.children}</div>;
+  return <div data-column="" style={column(GAPS.sections)}>{props.children}</div>;
 }
 
 /**
@@ -30,7 +30,7 @@ export function Parts(props: { children: ReactNode }) {
 export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 | 4; children: ReactNode }) {
   const id = useId();
   const Heading = `h${props.level ?? 3}` as const;
-  const groups = <div style={column(GAPS.groups)}>{props.children}</div>;
+  const groups = <div data-column="" style={column(GAPS.groups)}>{props.children}</div>;
   if (props.title === undefined) return groups;
   return (
     <section aria-labelledby={id} style={column(GAPS.group)}>
@@ -65,7 +65,7 @@ export function Fold(props: { title: string; open: boolean; onToggle(): void; va
       </OpenLine>
       {open || keep ? (
         // The header taps, so its first control stands clear of it as any two do. A display of ours would win over the browser's rule for `hidden`.
-        <div id={body} hidden={!open} style={open ? { ...column(GAPS.groups), paddingTop: KIND_SIZES.between, paddingBottom: GAPS.groups } : undefined}>
+        <div id={body} data-column="" hidden={!open} style={open ? { ...column(GAPS.groups), paddingTop: KIND_SIZES.between, paddingBottom: GAPS.groups } : undefined}>
           {props.children}
         </div>
       ) : null}
@@ -80,7 +80,7 @@ export function Fold(props: { title: string; open: boolean; onToggle(): void; va
  */
 export function Together(props: { children: ReactNode; dense?: boolean; label?: string }) {
   return (
-    <div data-together="" role={props.label ? "group" : undefined} aria-label={props.label} style={column(props.dense ? GAPS.dense : GAPS.group)}>
+    <div data-column="" data-together="" role={props.label ? "group" : undefined} aria-label={props.label} style={column(props.dense ? GAPS.dense : GAPS.group)}>
       {props.children}
     </div>
   );

@@ -333,11 +333,17 @@ describe("a row of actions", () => {
   const main = h(Main, { children: "Save" });
   const leave = h(Leave, { children: "Cancel" });
   const act = h(Act, { children: "Preview" });
-  const away = h(Remove, { asks: "step", onRemove: go, children: "Delete" });
+  const away = h(Act, { children: "Reset" });
 
   test("ends in its main over the page, and starts with it in the page", () => {
-    assert.equal(row("over", { main, leave, act, away }), "Delete\u2026 Preview Cancel Save");
-    assert.equal(row("in", { main, leave, act, away }), "Save Cancel Preview Delete\u2026");
+    assert.equal(row("over", { main, leave, act, away }), "Reset Preview Cancel Save");
+    assert.equal(row("in", { main, leave, act, away }), "Save Cancel Preview Reset");
+  });
+
+  test("ends in what stands away where there is no main and no way out, on both sides of the page", () => {
+    const remove = h(Remove, { asks: "step", onRemove: go, children: "Delete" });
+    for (const stand of ["over", "in"] as const) assert.equal(row(stand, { act, away: remove }), "Preview Delete\u2026");
+    assert.equal(row("over", { leave, away }), "Reset Cancel");
   });
 
   test("of two mains makes the one solid whose turn it is, and keeps their order", () => {

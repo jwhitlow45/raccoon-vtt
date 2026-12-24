@@ -379,17 +379,17 @@ function LiveSteps() {
 
 function LiveStepAsk() {
   const [asks, setAsks] = useState(false);
-  if (!asks) {
-    return (
-      <Remove asks="step" onRemove={() => setAsks(true)}>
+  return (
+    <Part>
+      <Remove asks="step" aria-expanded={asks} onRemove={() => setAsks(true)}>
         Delete the scene
       </Remove>
-    );
-  }
-  return (
-    <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={() => setAsks(false)} onRemove={() => setAsks(false)}>
-      Delete the scene
-    </RemoveStep>
+      {asks ? (
+        <RemoveStep lost="The scene, its fog and its 3 notes are gone for good." onLeave={() => setAsks(false)} onRemove={() => setAsks(false)}>
+          Delete the scene
+        </RemoveStep>
+      ) : null}
+    </Part>
   );
 }
 
@@ -408,7 +408,7 @@ function LiveDialogAsk(props: { fails?: boolean }) {
     setLeft(by);
   };
   return (
-    <div data-left={left} style={{ display: "flex", maxWidth: "100%" }}>
+    <div data-left={left} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       <Remove asks="step" onRemove={() => setAsks(true)}>
         Forget room
       </Remove>
@@ -1044,16 +1044,49 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     />,
   ],
   [
-    "With a remove",
+    "A remove beside an act",
     <ActionRow
-      main={<Main onClick={nothing}>Save</Main>}
-      leave={cancel}
+      act={<Act onClick={nothing}>Keep them</Act>}
       away={
         <Remove asks="step" onRemove={nothing}>
           Delete
         </Remove>
       }
     />,
+  ],
+  [
+    "A remove alone in a line",
+    <Part>
+      <Line>
+        <Remove asks="step" onRemove={nothing}>
+          Delete
+        </Remove>
+      </Line>
+    </Part>,
+  ],
+  [
+    "Two removes in one row",
+    <div style={{ display: "flex", gap: theme.space(2) }}>
+      <div style={{ flex: "1 1 auto" }}>
+        <Line>
+          <Remove asks="step" sign="door" onRemove={nothing}>
+            Sign out
+          </Remove>
+        </Line>
+      </div>
+      <Remove asks="step" onRemove={nothing}>
+        Remove
+      </Remove>
+    </div>,
+  ],
+  [
+    "A remove alone in a part",
+    <Part>
+      <Act onClick={nothing}>Keep them</Act>
+      <Remove asks="step" onRemove={nothing}>
+        Delete
+      </Remove>
+    </Part>,
   ],
   ["Two steps", <LiveSteps />],
   [
@@ -1107,6 +1140,19 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     "A group beside a main",
     <ActionRow
       main={send}
+      leave={cancel}
+      act={
+        <>
+          <Act onClick={nothing}>Preview for everyone</Act>
+          <Act onClick={nothing}>Duplicate</Act>
+          <Act onClick={nothing}>Copy link</Act>
+        </>
+      }
+    />,
+  ],
+  [
+    "A group with a remove",
+    <ActionRow
       leave={cancel}
       act={
         <>

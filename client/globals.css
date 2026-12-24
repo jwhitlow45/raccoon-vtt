@@ -300,6 +300,16 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-line] > [data-kind="removeIcon"] + [popover] + [role="status"] + :not([popover], [role="status"]) {
   margin-inline-start: calc(var(--rvtt-bin-clear) - var(--rvtt-tuck));
 }
+/* A Remove by itself in its row stands at the right end, as wide as its
+   words, where the bins of a list are too. So nobody looks for it in two
+   places, and no screen has to place it. A Line is a row by itself only
+   straight in a column (Parts.tsx), and not as a part of another row. */
+[data-kind="remove"] {
+  justify-self: end;
+}
+[data-column] > [data-line] > [data-kind="remove"]:first-child:nth-last-child(1 of :not([popover], [role="status"])) {
+  margin-inline-start: auto;
+}
 /* The main action is never a sliver, and takes what the others leave in a
    row up to 480 px wide, over the page and in it (fitRows.ts COLUMN). */
 [data-main] > [data-kind] {
