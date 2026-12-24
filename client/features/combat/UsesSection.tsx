@@ -1,9 +1,9 @@
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import type { Character } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { CLASS_NAMES, levelUps } from "#shared/rules/classResources.ts";
-import type { IconName } from "../../components/Icon.tsx";
+import { Act, Add, Line } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { inRoomOf } from "../../lib/handBack.ts";
 import { theme } from "../../lib/theme.ts";
@@ -15,7 +15,7 @@ import { updateTitle } from "../resources/logic.ts";
 import type { SheetMode } from "../resources/ResourceSheet.tsx";
 import { openSetupSheet } from "../tokens/characterPage.ts";
 import { setupAction } from "../tokens/setupSteps.ts";
-import { Section, SmallButton } from "../tokens/ui.tsx";
+import { Section } from "../tokens/ui.tsx";
 import { classesLine, levelMismatch, NO_CLASSES } from "../slots/logic.ts";
 import { CreatureUses, useUsesPresence } from "./CombatUses.tsx";
 
@@ -50,7 +50,7 @@ export function usesHome(from: Pick<HTMLElement, "closest"> | null, characterId:
 }
 
 /**
- * Combat's Uses section on the token panel and a character's page
+ * The Uses section on the token panel and a character's page
  * (docs/design/design-v1-token-sections.md 3.1): the one list the token bar's
  * drawer and the tracker row's group show, for the DM and the creature's
  * owners while it has something in it. With `character`, the character whose class resources this
@@ -94,13 +94,13 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
     <Section title="Uses">
       {mismatch ? (
         <LineWith text={mismatch}>
-          <OpenerButton onOpen={(from) => openClasses(from)}>Edit classes</OpenerButton>
+          <Act onClick={(e) => openClasses(e.currentTarget)}>Edit classes</Act>
         </LineWith>
       ) : null}
       {character && resourcesShown
         ? levelUps(resources, character.level, classes).map((up) => (
             <LineWith key={up.classId} part="classResources" text={classes && classes.length > 0 ? `Your ${CLASS_NAMES[up.classId]} level is now ${up.guess}. ${updateTitle(up.classId)}?` : `Your level went up. ${updateTitle(up.classId)}?`}>
-              <OpenerButton onOpen={(from) => open({ kind: "update", up }, from)}>Update</OpenerButton>
+              <Act onClick={(e) => open({ kind: "update", up }, e.currentTarget)}>Update</Act>
             </LineWith>
           ))
         : null}
@@ -112,12 +112,18 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
         classes && classes.length > 0 ? (
           <div data-uses-classes={character.id} data-search={props.search?.classes} style={{ display: "flex", alignItems: "center", columnGap: theme.space(2), minHeight: theme.touch }}>
             <p style={{ flex: "1 1 auto", minWidth: 0, margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{classesLine(classes)}</p>
-            <PencilButton label="Edit classes" onOpen={(from) => openClasses(from)} />
+            <Act alone="bare" icon="edit" onClick={(e) => openClasses(e.currentTarget)}>
+              Edit classes
+            </Act>
           </div>
         ) : (
           <div data-uses-classes={character.id} data-search={props.search?.classes} style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
             <Help>{NO_CLASSES}</Help>
-            <OpenerButton action={setupAction("classes", character.id)} onOpen={(from) => openClasses(from)}>Add your classes</OpenerButton>
+            <Line>
+              <Add data-rvtt-action={setupAction("classes", character.id)} onClick={(e) => openClasses(e.currentTarget)}>
+                Add your classes
+              </Add>
+            </Line>
           </div>
         )
       ) : null}
@@ -127,9 +133,11 @@ export function UsesSection(props: { target: ActorTarget; name: string; characte
             <Help>{`A character holds at most ${LIMITS.resourcesPerCharacter} class resources. Remove one to add another.`}</Help>
           ) : (
             <div data-uses-add={character.id} {...partMark("classResources")}>
-              <OpenerButton icon="plus" action={setupAction("resources", character.id)} onOpen={(from) => open({ kind: "add" }, from)}>
-                Add a class resource
-              </OpenerButton>
+              <Line>
+                <Add data-rvtt-action={setupAction("resources", character.id)} onClick={(e) => open({ kind: "add" }, e.currentTarget)}>
+                  Add a class resource
+                </Add>
+              </Line>
             </div>
           )}
         </>
@@ -147,20 +155,4 @@ function LineWith(props: { text: string; part?: ModuleId; children: ReactNode })
       {props.children}
     </div>
   );
-}
-
-/** A small button that hands the sheet it opens the element to give focus back to. */
-function OpenerButton(props: { onOpen(from: HTMLElement | null): void; icon?: IconName; action?: string; children: ReactNode }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  return (
-    <SmallButton ref={ref} icon={props.icon} action={props.action} onClick={() => props.onOpen(ref.current)}>
-      {props.children}
-    </SmallButton>
-  );
-}
-
-/** The pencil alone, its name its tooltip, which hands the sheet it opens the element to give focus back to. */
-function PencilButton(props: { label: string; onOpen(from: HTMLElement | null): void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  return <SmallButton ref={ref} icon="edit" label={props.label} onClick={() => props.onOpen(ref.current)} />;
 }

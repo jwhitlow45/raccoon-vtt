@@ -4,10 +4,8 @@ import type { Actor, Character, ClassResource } from "#shared/model.ts";
 import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
 import { Held } from "../../components/Held.tsx";
-import { useDelayed } from "../../components/Loading.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { ActionRow, ChooseOne, Leave, Main } from "../../components/kinds/index.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -19,7 +17,7 @@ import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
 import { dieRows } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
 import { canRest as mayRest, fightStopsRest, NO_REST, RestController, type RestKind } from "./restCard.ts";
-import { FieldRow, Note, NumberField, Section, SmallButton } from "./ui.tsx";
+import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
 
 const KINDS: { value: RestKind; label: string }[] = [
   { value: "short", label: "Short Rest" },
@@ -155,7 +153,6 @@ export function RestSection(props: {
   const closed = !canRest || blocked;
   const kind = closed ? null : card.kind;
   const waiting = kind !== null && card.waiting !== null;
-  const spin = useDelayed(waiting);
   const lineId = useId();
   useLayoutEffect(() => {
     if (closed) control.block();
@@ -203,7 +200,7 @@ export function RestSection(props: {
       {!canRest ? <RestLine id={`${lineId}-hp`}>A rest needs at least 1 Hit Point.</RestLine> : null}
       {blocked ? <RestLine id={`${lineId}-fight`}>{REST_WAITS}</RestLine> : null}
       {/* A tap on the chosen rest keeps it, as with any radio. Cancel below puts the choice away. */}
-      <Segmented<RestKind> label="Rest" value={kind} options={props.search ? KINDS.map((k) => ({ ...k, search: props.search?.[k.value] })) : KINDS} disabled={closed || waiting} describedBy={blocked ? `${lineId}-fight` : undefined} onChange={choose} grow />
+      <ChooseOne<RestKind> label="Rest" value={kind} choices={props.search ? KINDS.map((k) => ({ ...k, search: props.search?.[k.value] })) : KINDS} disabled={closed || waiting} describedBy={blocked ? `${lineId}-fight` : undefined} onChange={choose} fill />
       {character && dice && diceShown ? <HitDiceCount character={character} search={props.search?.hitDice} /> : null}
       {kind ? (
         <RestCardBox kind={kind}>
@@ -239,14 +236,18 @@ export function RestSection(props: {
             </>
           )}
           <div>
-            <div style={{ display: "flex", gap: theme.space(2) }}>
-              <Button size="sm" variant="primary" busy={spin} aria-busy={waiting || undefined} onClick={(e) => finish(e.currentTarget)} style={{ flex: 1, whiteSpace: "nowrap" }}>
-                {kind === "short" ? "Finish the Short Rest" : "Finish the Long Rest"}
-              </Button>
-              <SmallButton disabled={waiting} onClick={() => control.cancel()}>
-                Cancel
-              </SmallButton>
-            </div>
+            <ActionRow
+              main={
+                <Main busy={waiting} busyWords="Resting" onClick={(e) => finish(e.currentTarget)}>
+                  {kind === "short" ? "Finish the Short Rest" : "Finish the Long Rest"}
+                </Main>
+              }
+              leave={
+                <Leave disabled={waiting} onClick={() => control.cancel()}>
+                  Cancel
+                </Leave>
+              }
+            />
             {/* Drawn with the card, before it has words, so a screen reader hears them come. */}
             <div role="status">
               {card.refused !== null && !waiting ? (

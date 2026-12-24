@@ -36,7 +36,8 @@ describe("the Rest section's drawing", () => {
     if (Array.isArray(node)) return node.reduce<Tree | null>((found, child) => found ?? find(child, test), null);
     if (!isValidElement(node)) return null;
     const props = node.props as Tree;
-    return test(props) ? props : find(props.children, test);
+    // A row of actions takes its buttons as props of their own.
+    return test(props) ? props : find([props.children, props.main, props.leave], test);
   };
   const chooses = (kind: "short" | "long") => (tree: unknown) => (find(tree, (p) => p.label === "Rest")!.onChange as (kind: string) => void)(kind);
   const typesHp = (how: "onPending" | "onCommit", hp: number) => (tree: unknown) => (find(tree, (p) => p.label === "HP regained from Hit Point Dice")![how] as (hp: number) => void)(hp);
@@ -67,7 +68,7 @@ describe("the Rest section's drawing", () => {
     };
     const html = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch } as never, ui: { notify() {} } as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Section) }) })).replaceAll("&#x27;", "'");
     /** The controls that take a press or a key, by name. */
-    const on = [...html.matchAll(/<(?:input|button)\b[^>]*>(?:[^<]*)/g)].filter((m) => !/\sdisabled=""|\saria-disabled="true"/.test(m[0])).map((m) => /aria-label="([^"]*)"/.exec(m[0])?.[1] ?? m[0].replace(/<[^>]*>/, ""));
+    const on = [...html.matchAll(/<(?:input|button)\b[^>]*>(?:<(?!input|button)[^>]*>)*([^<]*)/g)].filter((m) => !/\sdisabled=""|\saria-disabled="true"/.test(m[0])).map((m) => /aria-label="([^"]*)"/.exec(m[0])?.[1] ?? m[1]!);
     const radios = [...html.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]);
     return { html, on, off: radios.map((r) => /\sdisabled=""/.test(r)), described: /role="radiogroup"[^>]*aria-describedby="([^"]*)"/.exec(html)?.[1] };
   }
@@ -133,7 +134,7 @@ describe("the Rest section's drawing", () => {
     const ops: Op[] = [];
     const typed = [chooses("short"), typesHp("onCommit", 3)];
     const send = (op: Op) => ops.push(op);
-    assert.deepEqual(draw(table(), P1, typed, send).on, ["Short Rest", "Long Rest", HP, FINISH, "Cancel"]);
+    assert.deepEqual(draw(table(), P1, typed, send).on, ["Short Rest", "Long Rest", HP, "Cancel", FINISH]);
     const waits = draw(table(), P1, [...typed, finishes], send);
     assert.deepEqual(ops, [{ t: "actor.rest", target: { characterId: "c1" }, kind: "short", heal: 3 }]);
     assert.deepEqual(waits.on, [FINISH], "the button that waits keeps its focus, and nothing else takes one");
@@ -145,7 +146,7 @@ describe("the Rest section's drawing", () => {
 
   test("so are the dice: Constitution, Roll, Type a roll and Restore", () => {
     const before = draw(wizard(), P1, [chooses("short")], () => 1, true);
-    assert.deepEqual(before.on.slice(2), [...DICE, FINISH, "Cancel"]);
+    assert.deepEqual(before.on.slice(2), [...DICE, "Cancel", FINISH]);
     const waits = draw(wizard(), P1, [chooses("short"), finishes], () => 1, true);
     assert.deepEqual(waits.on, [FINISH]);
     for (const name of DICE) assert.ok(waits.html.includes(`aria-label="${name}"`), `${name} is still drawn`);
@@ -153,7 +154,7 @@ describe("the Rest section's drawing", () => {
 
   test("they come back with a press that sent nothing, and with a refusal, whose words stand under the buttons", () => {
     const typed = [chooses("short"), typesHp("onCommit", 3), finishes];
-    const all = ["Short Rest", "Long Rest", HP, FINISH, "Cancel"];
+    const all = ["Short Rest", "Long Rest", HP, "Cancel", FINISH];
     assert.deepEqual(draw(table(), P1, typed, () => null).on, all);
     const refused = draw(table(), P1, typed, (_op, opts) => {
       opts!.onAnswer!("refused", { code: "quota", message: "the room is full", text: "Not saved. The room is full." });
@@ -161,7 +162,7 @@ describe("the Rest section's drawing", () => {
     });
     assert.deepEqual(refused.on, all);
     assert.match(refused.html, /\svalue="3"/, "the typed HP is kept for another try");
-    assert.match(refused.html.slice(refused.html.indexOf(">Cancel<")), /<div role="status">.*The room is full\./);
+    assert.match(refused.html.slice(refused.html.indexOf(`>${FINISH}<`)), /<div role="status">.*The room is full\./);
   });
 
   test("Finish sends the HP in the field, also one typed and not yet committed", () => {

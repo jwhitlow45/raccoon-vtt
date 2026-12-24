@@ -464,8 +464,8 @@ describe("spell slots and Hit Point Dice", async () => {
   /** Bree's Uses with Edit classes pressed, and the Room's host that draws the sheet it opens. `then` runs once it is open. */
   const usesAndSheet = (then: () => void = () => {}) => {
     const uses = pressed(UsesSection, { target: { characterId: "bree" }, name: "Bree", character: breeAt10() }, (tree) => {
-      const edit = findIn(tree, (p) => p.children === "Edit classes" && typeof p.onOpen === "function");
-      (edit?.onOpen as ((from: null) => void) | undefined)?.(null);
+      const edit = findIn(tree, (p) => p.children === "Edit classes" && typeof p.onClick === "function");
+      (edit?.onClick as ((e: object) => void) | undefined)?.({ currentTarget: null });
       then();
     });
     return () => createElement(Fragment, null, uses(), createElement(SetupSheetsHost));

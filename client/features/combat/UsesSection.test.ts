@@ -95,7 +95,7 @@ describe("Combat's Uses for a character", () => {
     assert.match(markup, />Uses<\/h/);
     assert.doesNotMatch(markup, /Class resources/, "no Class resources heading");
     assert.ok(markup.includes(`>${NOTHING_TO_LIST.replace("&", "&amp;")}<`));
-    assert.match(markup, />Add a class resource<\/button>/);
+    assert.match(markup, />Add a class resource</);
     assert.doesNotMatch(markup, /data-combat-uses/, "no empty list box to take a gap");
   });
 
@@ -128,7 +128,7 @@ describe("Combat's Uses for a character", () => {
     const markup = section({ resources: [rage, persistent, hands], level: 6 });
     assert.equal([...markup.matchAll(/Your level went up\. Update Barbarian resources\?/g)].length, 1);
     assert.equal([...markup.matchAll(/Your level went up\. Update Paladin resources\?/g)].length, 1);
-    assert.equal([...markup.matchAll(/>Update<\/button>/g)].length, 2);
+    assert.equal([...markup.matchAll(/<button[^>]*>(?:<[^>]*>)*Update</g)].length, 2);
     assert.ok(markup.indexOf("Your level went up") < markup.indexOf("Edit Rage"), "the question comes first");
   });
 
