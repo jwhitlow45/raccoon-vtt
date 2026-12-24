@@ -171,7 +171,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - Go up or Go down (see Several floors), Undo move (for players), the door and "Last move uses no Speed" stand on lines of their own when they apply.
   - Uses shows for the DM and a creature's owners when it has something to spend: Legendary Actions, Legendary Resistance, a recharge or X/Day ability, Regeneration, class resources or spell slots. One tap on Conditions or Uses opens it and the next closes it.
   - A monster whose stat block is still loading holds the button's place, so nothing jumps as it comes.
-  - More holds Elevation and Size with their steps, the token's other images, then Multi-select, Place freely and Locked as switches that say whether they are on, then Light, Attach, Snap to grid, Move to floor and Duplicate.
+  - More holds Elevation and Size with their steps, the token's other images, then Multi-select, Place freely and Locked as switches that say whether they are on, then Light, Attach, Move to floor and Duplicate, and on lines of their own under them All 4 Goblin Warriors and Snap to grid while they apply.
   - Delete for the DM, or Dismiss for a companion's player, stands last, at the right. Its first tap asks and says what is lost, and the button that deletes never stands where that tap was.
 - A tap on empty map closes the action bar. Panning, pinching and holding a finger down to ping leave it open.
 - The fight's alerts and a docked action bar share the right of the map without covering each other.
@@ -892,7 +892,7 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
 - The DM also gets Roll, which opens the Dice panel's group rolls, Hide from players or Show to players, Save, Request a roll, Start a fight or Add to the fight (objects stay out of the fight), and under More Locked and Delete. The three dots in its header open the settings of all of them: ring color, size, layer, image, how players see HP, hiding names from players, "Always visible, even under fog", and owners.
 - Each action shows only when you may use it on every selected token, except Request a roll and Start a fight or Add to the fight, which show when any of them can take part. A player who selected their own creatures gets conditions and elevation.
 - **Save**, for the DM, on the group's bar opens the group save for the selected creatures at once, with its own ability picker. A page that already holds rolls asks to replace them first, in the bar.
-- **All 4 Goblin Warriors**, for the DM, in a monster's action bar (on a phone, the expanded bar), selects every living token of that monster on its scene as a group, hidden ones too, in number order, and counts only those, so the dead are never in the group. It shows when two or more are alive, and not for a lone or renamed token. The group's HP entry, Conditions, Roll and Save then follow.
+- **All 4 Goblin Warriors**, for the DM, under More in a monster's action bar, selects every living token of that monster on its scene as a group, hidden ones too, in number order, and counts only those, so the dead are never in the group. It shows when two or more are alive, and not for a lone or renamed token. The group's HP entry, Conditions, Roll and Save then follow.
 - A change to the whole group undoes as one step.
 
 ### Riding, carrying and dragging
@@ -1145,13 +1145,13 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
   - The server refuses a player's move, seat or Get off that ends past the edge ("a move ends inside the map"), as it refuses a teleport, so a changed page cannot place a token there either.
   - The DM's drops are not held to it, so the DM can still park a token off the map, and the server takes the DM's moves as they are sent.
   - A token that already stands past the edge, because the DM left it there or the scene was made smaller, can still change its height or facing and can be dragged back in, but a player can't move it to another spot past the edge.
-- Hold Alt (Option on a Mac) while you drag a token, or tap Place freely in its bar first, to drop it between squares.
+- Hold Alt (Option on a Mac) while you drag a token, or turn on Place freely under More in its bar first, to drop it between squares.
   - It is drawn within 3/8 of a square of its square (1/8 for a token that snaps to half squares, such as a Tiny one), and every rule still counts it in that square, which a dashed outline shows while it is selected, dragged, measured or in an area being aimed.
-  - Snap to grid in its bar, or an ordinary drag to another square, puts it back on the grid.
+  - Snap to grid under More, or an ordinary drag to another square, puts it back on the grid.
   - The DM can do this for any token, and a player for any token they may drag, on square scenes only: hex scenes keep creatures on a hex.
   - A placed token stays where it was let go through a reload, an arrow key step, a group drag and Undo, and a screen reader hears "Placed between squares." and a bar named "Bree actions, placed between squares".
   - Players see a token placed this way where it was let go. Nothing about a hidden token reaches their devices.
-  - Layout: Snap to grid and Place freely share one line when both show, each taking half, and each takes a line of its own where the bar is too narrow for both.
+  - Layout: Place freely is a switch on its own line, and Snap to grid stands on a line under the token's other buttons, so it moves none of them as it comes and goes.
 - Distance between two tokens counts from edge to edge, right for their sizes, and includes height. On a hex scene it is the fewest hex steps between any hex of one and any hex of the other.
 - Diagonals follow the room's rule: every square 5 ft (the 2024 rule, and the default), alternating 5 ft and 10 ft, or true distance. Feet per square can change too.
   - On a hex scene every hex is one step, so the rule counts only height there (5-10-5 alternates the vertical feet, true distance reads true height), and the ruler's line says "every hex 5 ft".
