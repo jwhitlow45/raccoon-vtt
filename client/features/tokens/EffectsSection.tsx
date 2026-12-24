@@ -1,22 +1,22 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from "react";
 import { fightStarted } from "#shared/calendar.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type ConditionKey, type Effect, type StatusKey } from "#shared/model.ts";
 import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } from "#shared/protocol.ts";
 import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { fieldStyle, Input } from "../../components/Field.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { Markdown } from "../../components/Markdown.tsx";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fireOps, MAX_TRIGGER, reactionTarget } from "../encounter/ready.ts";
 import { pressedControl } from "../../lib/handFocus.ts";
-import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import {
@@ -43,17 +43,19 @@ import {
 import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
-import { FieldRow, Note, NumberField, Section, Select, SmallButton, Stepper } from "./ui.tsx";
+import { FieldRow, Note, NumberField, Section, Select } from "./ui.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { noteConditionUsed, recentConditions } from "./recentConditions.ts";
 import { useLabels } from "../../state/labels.ts";
 
 /**
- * Conditions and statuses on a creature (features section 7): the list with
- * durations, a picker with the icons, the SRD 5.2.1 rules text on tap, and
- * the forms for exhaustion levels, the concentration spell, custom statuses
- * and durations (design 9.5).
+ * Conditions and statuses on a creature (features section 7): one line of
+ * boxes that wraps, each with how long it lasts, and Add at its end, so a
+ * creature with a few of them still shows its stat block's line without
+ * scrolling. A box opens its form, with the SRD 5.2.1 rules text on tap,
+ * exhaustion levels, the concentration spell, custom statuses and durations
+ * (design 9.5), and Add a picker with the icons.
  */
 
 type EffectKey = Effect["key"];
@@ -93,25 +95,30 @@ export function EffectsSection(props: {
   const view = useRoomView((s) => s.view);
   const editing = detail?.mode === "edit" ? props.effects.find((e) => e.id === detail.effectId) : undefined;
   const box = useRef<HTMLDivElement>(null);
-  const before = useRef(detail);
+  const before = useRef({ detail, picking });
+  // The form comes up where the boxes were, and Close where Add was, so the second tap of a double tap there does nothing.
+  const guard = useSwapGuard(detail?.mode === "add" ? `add ${detail.key}` : editing ? `edit ${editing.id}` : picking ? "picker" : "list");
   /*
-   * Opening an effect takes its row away, and Back, Add, Save, Remove and
-   * It fired take the form away, so a keyboard's focus would fall to the
-   * page. It moves to the form's first control, Back, as the form opens,
-   * and as it closes to the row it was opened from, else Add, the
-   * section's first control. Only when focus fell to the page, never on
-   * the first draw, and only after a press on a control that had focus,
-   * as lib/handFocus.ts's hand-offs do: a tap on a phone focuses nothing,
-   * and the hand-off moves nothing then.
+   * Opening an effect takes its box away, Back, Add, Save, Remove and It
+   * fired take the form away, and Add and Close each other, so a keyboard's
+   * focus would fall to the page. It moves to the form's first control,
+   * Back, as the form opens, and as it closes to the box it was opened
+   * from, else to the end of the line, Add or Close. Only when focus fell
+   * to the page, never on the first draw, and only after a press on a
+   * control that had focus, as lib/handFocus.ts's hand-offs do: a tap on a
+   * phone focuses nothing, and the hand-off moves nothing then.
    */
   const pressFocused = useRef(false);
-  const notePress = () => {
-    pressFocused.current = pressedControl() !== null;
+  const held = {
+    onClickCapture(e: MouseEvent) {
+      guard.onClickCapture(e);
+      if (!e.isPropagationStopped()) pressFocused.current = pressedControl() !== null;
+    },
   };
   useEffect(() => {
-    if (before.current === detail) return;
-    const was = before.current;
-    before.current = detail;
+    const { detail: was, picking: picked } = before.current;
+    if (was === detail && picked === picking) return;
+    before.current = { detail, picking };
     const pressed = pressFocused.current;
     pressFocused.current = false;
     const at = box.current;
@@ -121,13 +128,13 @@ export function EffectsSection(props: {
     const row = detail === null && was?.mode === "edit" ? at.querySelector<HTMLElement>(`[data-effect-row="${CSS.escape(was.effectId)}"]`) : null;
     // Back from a new condition's form leaves the picker open, so focus returns to the tile the form was opened from, not to Close.
     const tile = detail === null && was?.mode === "add" ? at.querySelector<HTMLElement>(`[data-effect-tile="${CSS.escape(was.tile)}"]`) : null;
-    (row ?? tile ?? at.querySelector<HTMLElement>("button"))?.focus();
-  }, [detail]);
+    (row ?? tile ?? at.querySelector("[data-effects-end]")?.querySelector<HTMLElement>("button") ?? at.querySelector<HTMLElement>("button"))?.focus();
+  }, [detail, picking]);
 
   if (detail && (detail.mode === "add" || editing)) {
     return (
       // No box of its own: a hold for the focus hand-off above and the presses it follows, around the section in both of its looks.
-      <div ref={box} onClickCapture={notePress} style={{ display: "contents" }}>
+      <div ref={box} {...held} style={{ display: "contents" }}>
         <Section title={props.title ?? "Conditions"} search={props.search}>
           <EffectDetail
             key={detail.mode === "add" ? `add:${detail.key}` : `edit:${detail.effectId}`}
@@ -150,48 +157,30 @@ export function EffectsSection(props: {
   }
 
   return (
-    <div ref={box} onClickCapture={notePress} style={{ display: "contents" }}>
-      <Section
-        title={props.title ?? "Conditions"}
-        search={props.search}
-        aside={
-          props.canEdit ? (
-            <SmallButton pressed={picking} onClick={() => setPicking((p) => !p)}>
-              {picking ? "Close" : "Add"}
-            </SmallButton>
-          ) : null
-        }
-      >
-        {props.effects.length === 0 && !picking ? <Note>None.</Note> : null}
-        {props.effects.length > 0 ? (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(1) }}>
-            {props.effects.map((effect) => (
-              <li key={effect.id} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-                <button
-                  type="button"
-                  data-effect-row={effect.id}
-                  onClick={() => setDetail({ mode: "edit", effectId: effect.id })}
-                  style={props.canEdit && effectCount(effect) !== null ? countedRow : rowButton}
-                >
-                  <EffectIcon effect={effect} />
-                  <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
-                    <span style={{ display: "block", fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, fontVariantNumeric: "tabular-nums" }}>{effectChip(effect).label}</span>
-                    {effect.duration || effect.ends ? (
-                      <span style={{ ...UNDER_NAME, fontSize: theme.font.small, color: theme.color.textMuted }}>
-                        {effect.duration ? describeDuration(view, effect.duration, labels) : describeEnds(view, effect.ends!)}
-                      </span>
-                    ) : null}
-                    {effect.hiddenFromPlayers ? (
-                      <span style={{ ...UNDER_NAME, fontSize: theme.font.small, color: theme.color.warning }}>Hidden from players</span>
-                    ) : null}
-                  </span>
-                  <span style={{ color: theme.color.textMuted }}>
-                    <Icon name="chevronRight" />
-                  </span>
-                </button>
-                {props.canEdit && effectCount(effect) !== null ? <CountSteps effect={effect} target={props.target} /> : null}
+    <div ref={box} {...held} style={{ display: "contents" }}>
+      <Section title={props.title ?? "Conditions"} search={props.search}>
+        {props.effects.length === 0 && !props.canEdit ? <Note>None.</Note> : null}
+        {props.effects.length > 0 || props.canEdit ? (
+          // The role, since Safari drops a list with no markers from what VoiceOver reads.
+          <ul role="list" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.group }}>
+            {props.effects.map((effect) => {
+              const counted = props.canEdit && effectCount(effect) !== null;
+              const lasts = effect.duration ? describeDuration(view, effect.duration, labels) : effect.ends ? describeEnds(view, effect.ends) : null;
+              const words = [counted ? nameOf(effect) : effectChip(effect).label, lasts, effect.hiddenFromPlayers ? "Hidden from players" : null];
+              return (
+                <li key={effect.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.dense, minWidth: 0, maxWidth: "100%" }}>
+                  <Open open={false} data-effect-row={effect.id} players={effect.hiddenFromPlayers ? "none" : undefined} onClick={() => setDetail({ mode: "edit", effectId: effect.id })}>
+                    {words.filter(Boolean).join(", ")}
+                  </Open>
+                  {counted ? <Count effect={effect} target={props.target} /> : null}
+                </li>
+              );
+            })}
+            {props.canEdit ? (
+              <li data-effects-end="">
+                <Line>{picking ? <Leave onClick={() => setPicking(false)}>Close</Leave> : <Add onClick={() => setPicking(true)}>Add a condition</Add>}</Line>
               </li>
-            ))}
+            ) : null}
           </ul>
         ) : null}
         {picking ? (
@@ -208,54 +197,27 @@ export function EffectsSection(props: {
   );
 }
 
+/** An effect's name without the number that counts on it, which its Step shows. */
+const nameOf = (effect: Effect) => effectChip({ ...effect, level: undefined }).label;
+
 /**
  * One tap to count a number on an effect up or down, such as rounds or
  * charges left, without opening it. An exhaustion level stays within 1 to 6.
  */
-function CountSteps(props: { effect: Effect; target: ActorTarget }) {
+function Count(props: { effect: Effect; target: ActorTarget }) {
+  const { effect, target } = props;
   const actions = useRoomActions();
-  const count = effectCount(props.effect) ?? 0;
-  const exhaustion = props.effect.key === "exhaustion";
-  const min = exhaustion ? 1 : 0;
-  const max = exhaustion ? EXHAUSTION_MAX_LEVEL : MAX_EFFECT_LEVEL;
-  const set = (level: number) => actions.dispatch({ t: "actor.effect.update", target: props.target, effectId: props.effect.id, patch: { level } });
-  const name = effectChip({ ...props.effect, level: undefined }).label;
+  const exhaustion = effect.key === "exhaustion";
   return (
-    <span {...KEY_REPEATS} style={{ flex: "none", marginInlineStart: "auto", display: "flex", gap: theme.space(1) }}>
-      <SmallButton icon="minus" label={`${name}: one less`} disabled={count <= min} onClick={() => set(count - 1)} />
-      <SmallButton icon="plus" label={`${name}: one more`} disabled={count >= max} onClick={() => set(count + 1)} />
-    </span>
+    <Step
+      label={nameOf(effect)}
+      value={effectCount(effect) ?? 0}
+      min={exhaustion ? 1 : 0}
+      max={exhaustion ? EXHAUSTION_MAX_LEVEL : MAX_EFFECT_LEVEL}
+      onChange={(level) => actions.dispatch({ t: "actor.effect.update", target, effectId: effect.id, patch: { level } })}
+    />
   );
 }
-
-/** An effect's row is itself a button, so it takes the card look (docs/design/design-v1-visual.md 2.3, Rows). */
-const rowButton = {
-  display: "flex",
-  alignItems: "center",
-  gap: theme.space(3),
-  flex: 1,
-  minWidth: 0,
-  width: "100%",
-  minHeight: theme.touch,
-  padding: `${theme.space(1)}px ${theme.space(2)}px`,
-  borderRadius: theme.radius.md,
-  border: `${theme.line.border}px solid ${theme.color.border}`,
-  background: theme.color.surfaceRaised,
-  color: theme.color.text,
-  fontSize: theme.font.body14,
-  fontFamily: theme.font.body,
-  cursor: "pointer",
-} as const;
-
-/**
- * A counted effect's row beside its − and +: as wide as its name's line
- * asks, so where the name does not fit beside them, they go under the row
- * at its end, and the row keeps the touch height of the others rather than
- * wrapping "Exhaustion" from its "2" (LP22-ALIGN-5). The lines under the
- * name ask for no width of their own, so they wrap inside the row.
- */
-const countedRow = { ...rowButton, flex: "1 1 auto", width: "auto" } as const;
-const UNDER_NAME = { display: "block", width: 0, minWidth: "100%" } as const;
 
 /** Every condition and status as an icon tile. A tap opens its rules text and the form to add it. */
 export function EffectPicker(props: { present: Effect[]; onPick(key: EffectKey, tile: string): void }) {
@@ -498,21 +460,27 @@ function EffectDetail(props: {
   };
 
   return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(3) }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+        <Leave sign="back" onClick={props.onBack}>
+          Back
+        </Leave>
         <EffectIcon effect={{ key, label: chip.label, glyph: chip.glyph, color: chip.color, level: shownLevel }} size={36} />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: "1 1 96px", minWidth: 0, overflowWrap: "anywhere" }}>
           <div style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>{key === "custom" ? chip.label : info.name}</div>
           {info.rules ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>SRD 5.2.1, {info.rules.source}</div> : null}
         </div>
-        <SmallButton onClick={props.onBack}>Back</SmallButton>
+        {canEdit && existing ? (
+          // Away from Save, which ends the form, and at the right, where what removes always stands.
+          <Remove asks="undo" onRemove={remove}>
+            Remove
+          </Remove>
+        ) : null}
       </div>
       <p style={{ margin: 0, fontSize: theme.font.body14 }}>{info.summary}</p>
       {info.rules ? (
         <div>
-          <SmallButton pressed={rulesOpen} onClick={() => setRulesOpen((o) => !o)}>
-            {rulesOpen ? "Hide rules text" : `Rules text: ${info.rules.title}`}
-          </SmallButton>
+          <Open open={rulesOpen} onClick={() => setRulesOpen((o) => !o)}>{`Rules text: ${info.rules.title}`}</Open>
           {rulesOpen ? (
             <div
               style={{
@@ -535,7 +503,7 @@ function EffectDetail(props: {
         <>
           {key === "exhaustion" ? (
             <FieldRow label="Exhaustion level" hint={level >= EXHAUSTION_MAX_LEVEL ? "Level 6 is death." : `−${2 * level} to D20 Tests, −${5 * level} ft Speed`}>
-              <Stepper label="Exhaustion level" value={level} step={1} min={1} max={EXHAUSTION_MAX_LEVEL} onChange={setLevel} />
+              <Step label="Exhaustion level" value={level} min={1} max={EXHAUSTION_MAX_LEVEL} onChange={setLevel} />
             </FieldRow>
           ) : null}
           {key !== "exhaustion" ? (
@@ -600,7 +568,7 @@ function EffectDetail(props: {
             </>
           ) : null}
           {dm && key === "readied" ? (
-            <Checkbox
+            <TickBox
               checked={triggerShown}
               onChange={setTriggerShown}
               label="Show the trigger to players"
@@ -609,7 +577,7 @@ function EffectDetail(props: {
           ) : null}
           {dm ? <SaveEndsFields form={saveForm} onChange={setSaveForm} /> : null}
           {dm ? (
-            <Checkbox
+            <TickBox
               checked={hidden}
               onChange={setHidden}
               label="Hidden from players"
@@ -630,17 +598,7 @@ function EffectDetail(props: {
             spanError={spanError}
           />
           {error ? <Note tone="error">{error}</Note> : null}
-          <div style={{ display: "flex", gap: theme.space(2) }}>
-            <SmallButton tone="primary" grow onClick={submit}>
-              {existing ? "Save" : "Add"}
-            </SmallButton>
-            {answer ? <SmallButton onClick={fire}>It fired: Reaction used</SmallButton> : null}
-            {existing ? (
-              <SmallButton tone="danger" onClick={remove}>
-                Remove
-              </SmallButton>
-            ) : null}
-          </div>
+          <ActionRow main={<Main onClick={submit}>{existing ? "Save" : "Add"}</Main>} act={answer ? <Act onClick={fire}>It fired: Reaction used</Act> : undefined} />
         </>
       ) : null}
     </div>

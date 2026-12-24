@@ -1,7 +1,7 @@
 import { ABILITY_KEYS, type AbilityKey, type Effect } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { TickBox } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { FieldRow, NumberField, Select } from "./ui.tsx";
 
@@ -47,7 +47,7 @@ export function SaveEndsFields(props: { form: SaveEndsForm; onChange(form: SaveE
   const { form, follows } = props;
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
-      <Checkbox
+      <TickBox
         checked={form.on}
         onChange={(on) => props.onChange({ ...form, on })}
         label={`A ${ABILITY_NAMES[form.ability]} save at the end of each of its turns ends it`}
@@ -73,7 +73,7 @@ export function SaveEndsFields(props: { form: SaveEndsForm; onChange(form: SaveE
           {follows ? (
             <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{form.dc === null ? "Left empty, it is the save's DC." : "Its own DC, not the save's."}</span>
           ) : (
-            <Checkbox checked={form.spell} onChange={(spell) => props.onChange({ ...form, spell })} label="Against a spell" help="A creature with Magic Resistance makes it with Advantage." />
+            <TickBox checked={form.spell} onChange={(spell) => props.onChange({ ...form, spell })} label="Against a spell" help="A creature with Magic Resistance makes it with Advantage." />
           )}
         </>
       ) : null}
