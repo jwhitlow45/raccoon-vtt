@@ -526,7 +526,7 @@ describe("applyNow, the DM's chip", () => {
   test("a typed roll labeled slashing damage lands as 16 slashing does from the HP entry, from the chip, a toast and Use", async () => {
     const { parseHpInput } = await import("../tokens/hpInput.ts");
     const { keyedChips } = await import("./hpChips.ts");
-    const typed = [diceLine("9:0", "tag", [{ formula: "4d6", faces: [4, 4, 4, 4], total: 16, label: "slashing damage" }], { by: "p1" })];
+    const typed = [diceLine("9:0", "tag", [{ formula: "4d6", faces: [4, 4, 4, 4], total: 16, label: "slashing damage", type: "slashing" }], { by: "p1" })];
     const entry = parseHpInput("16 slashing", "damage");
     assert.ok(entry.ok);
     const sentBy = (press: (env: ReturnType<typeof harness>["env"]) => unknown) => {
