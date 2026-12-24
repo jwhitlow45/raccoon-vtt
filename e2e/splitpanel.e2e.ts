@@ -188,6 +188,14 @@ async function moreOpen(page: Page): Promise<void> {
   await moreMenu(page).waitFor();
 }
 
+/** How much of a scroller is still below what it shows. */
+function leftBelow(pane: Locator): Promise<number> {
+  return pane.evaluate((el) => {
+    const { scrollHeight, scrollTop, clientHeight } = el as unknown as DomEl;
+    return scrollHeight - scrollTop - clientHeight;
+  });
+}
+
 /** "Two panels" in More's menu. */
 async function toggleSplit(page: Page): Promise<void> {
   await moreOpen(page);
@@ -527,11 +535,13 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     };
     const near = (a: number, b: number) => Math.abs(a - b) <= 1;
     await oneOnly(dm);
+    // All but Chat, which opens at its newest line each time (features/panels.ts opensAtEnd).
     await openSideTab(dm, "Chat");
     await scrollPane(topPane(dm, "Chat"), 300);
+    assert.ok((await leftBelow(topPane(dm, "Chat"))) > 50, "Chat was left above its newest line");
     await openSideTab(dm, "Initiative");
     await openSideTab(dm, "Chat");
-    assert.ok(near(await scrollOfPane(topPane(dm, "Chat")), 300), "back by its tab, the Log is where it was");
+    await waitFor("Chat back by its tab at its newest line", async () => ((await leftBelow(topPane(dm, "Chat"))) <= 1 ? true : null), 3_000);
 
     await openSideTab(dm, "Journal");
     // The Journal remembers the page it showed.
@@ -591,22 +601,27 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
 
     await toggleSplit(dm);
     await belowName(dm, "Token").click();
-    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
-    const logBelow = bottomPane(dm, "Chat").locator("[data-pane-body]");
-    await scrollPane(logBelow, 200);
-    await belowName(dm, "Chat").click();
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Journal") }).click();
-    await bottomPane(dm, "Journal").waitFor();
+    await bottomPane(dm, "Journal").getByRole("button", { name: /^Lore/ }).click();
+    await sidePanel(dm).getByRole("heading", { name: "Lore", exact: true }).waitFor();
+    const journalBelow = bottomPane(dm, "Journal").locator("[data-pane-body]");
+    await scrollPane(journalBelow, 200);
     await belowName(dm, "Journal").click();
     await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Chat") }).click();
-    assert.ok(near(await scrollOfPane(bottomPane(dm, "Chat").locator("[data-pane-body]")), 200), "below, the Log is where it was");
+    await bottomPane(dm, "Chat").waitFor();
+    await belowName(dm, "Chat").click();
+    await belowMenu(dm).getByRole("menuitemradio", { name: sideTabName("Journal") }).click();
+    await sidePanel(dm).getByRole("heading", { name: "Lore", exact: true }).waitFor();
+    assert.ok(near(await scrollOfPane(journalBelow), 200), "below, the journal page is where it was");
 
     await swapButton(dm).click();
-    await topPane(dm, "Chat").waitFor();
-    assert.ok(near(await scrollOfPane(topPane(dm, "Chat")), 200), "a swap keeps it");
-    await openSideTab(dm, "Journal");
+    await topPane(dm, "Journal").waitFor();
+    assert.ok(near(await scrollOfPane(topPane(dm, "Journal")), 200), "a swap keeps it");
     await openSideTab(dm, "Chat");
-    assert.ok(near(await scrollOfPane(topPane(dm, "Chat")), 200), "after a swap, back by its tab, the Log is where it was");
+    await openSideTab(dm, "Journal");
+    await sidePanel(dm).getByRole("heading", { name: "Lore", exact: true }).waitFor();
+    assert.ok(near(await scrollOfPane(topPane(dm, "Journal")), 200), "after a swap, back by its tab, the journal page is where it was");
+    await dm.getByRole("button", { name: "Back to Journal" }).click();
   });
 
   test("3. the bar's name lists every panel: the bottom one checked, the top one noted, a pick lands below with focus on its name", async () => {
@@ -953,14 +968,14 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await menu.getByRole("button", { name: /^Members/ }).waitFor();
     assert.equal(await menu.getByRole("button", { name: "Back to Menu" }).count(), 0, "Menu opens on its first page, under its own name, with no Members header left over");
 
-    // A phone's sheet keeps each panel's scroll the same way.
+    // In a phone's sheet Chat opens at its newest line each time too.
     await list("Chat");
     const logSheet = dm.getByRole("region", { name: "Chat" }).locator("[data-pane-body]");
     await logSheet.evaluate((el) => ((el as unknown as DomEl).scrollTop = 300));
     await dm.waitForTimeout(120);
     await list("Party");
     await list("Chat");
-    assert.ok(Math.abs((await logSheet.evaluate((el) => (el as unknown as DomEl).scrollTop)) - 300) <= 1, "the Log's sheet opens where it was");
+    await waitFor("Chat's sheet at its newest line", async () => ((await leftBelow(logSheet)) <= 1 ? true : null), 3_000);
     await list("Party");
 
     // A panel that replaces another in an open sheet has a body of its own (GR-P-2): after a reload, so nothing is remembered, the Log opens at its newest line, far down, then the turn strip's Initiative opens at its top.
