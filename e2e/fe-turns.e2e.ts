@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 
 /**
@@ -268,7 +268,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
       await shots.take(dm, "fe-turns-4-tag-1280");
 
       await dm.setViewportSize(PHONE);
-      await reopenRoom(dm);
+      await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.getByRole("button", { name: /^Initiative, round/ }).first().click();
       await dm.locator(TURN_BOX).first().waitFor();
@@ -280,7 +280,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     } finally {
       await ops.send({ t: "room.update", settings: { playersSeeOrder: "all" } } as never);
       await dm.setViewportSize(DESK);
-      await reopenRoom(dm);
+      await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(dm, "Initiative");
     }

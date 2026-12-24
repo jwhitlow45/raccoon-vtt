@@ -655,7 +655,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
 
   test("enck-1. Place on the map and Save keep their boxes while a new encounter is named, saved and changed, and one of them at most stands solid, at every size", async () => {
     for (const scale of SCALES) {
-      // At 100% on the page encfb-9 leaves: the server gives a session 20 snapshots a minute, and this file's loads come near it.
+      // At 100% on the page the last step leaves: the server gives a session 20 snapshots a minute, and this file's loads come near it.
       if (scale !== 1) await openRoom(dm, SIZES[0]!, scale);
       for (const size of SIZES) {
         const screen = `${size.width}x${size.height}-${Math.round(scale * 100)}`;
@@ -663,7 +663,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
         // The panel stays open as the window narrows, as a sheet, and widens again.
         const wide = size === SIZES[0];
         const panel = wide ? dm.getByRole("tabpanel", { name: sideTabName("Encounters") }) : dm.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
-        if (wide && scale !== 1) await openEncounters(dm);
+        if (wide) await openEncounters(dm);
         await panel.waitFor();
         await panel.getByRole("button", { name: "New encounter", exact: true }).click();
         const place = panel.getByRole("button", { name: "Place on the map", exact: true });
