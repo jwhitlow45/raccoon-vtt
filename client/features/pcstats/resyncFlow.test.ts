@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { PcFill } from "#shared/rules/pcFill.ts";
-import { openResync, stepResync, type ResyncEvent, type ResyncState, type SyncOp } from "./resyncFlow.ts";
+import { openResync, resyncHolds, stepResync, type ResyncEvent, type ResyncState, type SyncOp } from "./resyncFlow.ts";
 
 /**
  * The re-sync dialog's state machine (docs/design/design-v1-resync.md 5) under
@@ -28,6 +28,23 @@ function rng(seed: number): () => number {
 const pick = <T>(r: () => number, list: readonly T[]): T => list[Math.floor(r() * list.length)]!;
 
 describe("the re-sync dialog's steps", () => {
+  test("the page's own reload waits for JSON pasted, a link typed, a review with something to apply and an Undo, and for nothing else", () => {
+    const at = (state: Partial<ResyncState>, on: Partial<Parameters<typeof resyncHolds>[1]> = {}) => {
+      const { held, until } = resyncHolds({ ...openResync(), ...state }, { json: "", link: "a", opened: "a", applies: false, undo: false, ...on });
+      return held ? (until ?? "typed") : null;
+    };
+    assert.equal(at({}), null, "the first fetch");
+    assert.equal(at({ field: true }), null);
+    assert.equal(at({ field: true }, { json: "{}" }), "typed");
+    assert.equal(at({ field: true }, { link: "b" }), "typed");
+    assert.equal(at({ field: true }, { link: " " }), null, "cleared");
+    assert.equal(at({ step: "review" }, { applies: true }), "apply or cancel the re-sync");
+    assert.equal(at({ step: "review" }, { json: "{}" }), null, "read, with nothing new");
+    assert.equal(at({ step: "done" }, { undo: true, json: "{}" }), "close the re-sync");
+    assert.equal(at({ step: "done" }), null);
+    assert.equal(at({ step: "undone" }, { undo: true }), null);
+  });
+
   test("it fetches at once, reviews, applies once, and undoes once after a taken Apply", () => {
     let s = openResync();
     let r = stepResync(s, { t: "open" });

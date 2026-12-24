@@ -12,13 +12,14 @@ import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
+import { useReloadHold } from "../../state/reloadHold.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editsPcStats } from "../tokens/access.ts";
 import { DDB_WORDS, getDdbFill, importErrorText, readPastedJson, retryable } from "./ddb.ts";
 import { DdbStep } from "./PcStatsEditor.tsx";
 import { blockTooBigText, doneLine, lateApplyText, lateUndoText, recordTooBigText, refusalText, RESYNC_WORDS, resyncNumber } from "./resync.ts";
-import { openResync, stepResync, type ResyncEffect, type ResyncEvent, type ResyncState, type SyncAnswer, type SyncOp } from "./resyncFlow.ts";
+import { openResync, resyncHolds, stepResync, type ResyncEffect, type ResyncEvent, type ResyncState, type SyncAnswer, type SyncOp } from "./resyncFlow.ts";
 import { SyncReview, type ReviewSection } from "./SyncReview.tsx";
 
 /** Every line a plan lists, by id, as the flow keeps ticks for them: the class resources' spent lines too. */
@@ -63,7 +64,8 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
   const flowRef = useRef(flow);
   // The number and link as the dialog opened: the fetch and its field start from them.
   const [number] = useState(() => (live ? resyncNumber(live, ddbCharacterId) : null));
-  const [link, setLink] = useState(() => (live?.actor.sheetUrl && ddbCharacterId(live.actor.sheetUrl) ? live.actor.sheetUrl : number ? ddbSheetUrl(number) : ""));
+  const [opened] = useState(() => (live?.actor.sheetUrl && ddbCharacterId(live.actor.sheetUrl) ? live.actor.sheetUrl : number ? ddbSheetUrl(number) : ""));
+  const [link, setLink] = useState(opened);
   const [json, setJson] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [readingJson, setReadingJson] = useState(false);
@@ -233,6 +235,9 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
     const now = expectOf(live, Object.keys(back.expect) as ExpectPart[]);
     return Object.entries(back.expect).every(([part, hash]) => now[part as ExpectPart] === hash) ? back : null;
   }, [flow.step, flow.applied, flow.appliedAt, live]);
+
+  const holds = resyncHolds(flow, { json, link, opened, applies: yours && op !== null, undo: undo !== null && !flow.undoStale });
+  useReloadHold(holds.held, "typed", holds.until);
 
   const close = () => send({ t: "close" });
   const blockBytes = result ? serializedBytes(result.stats) : 0;
