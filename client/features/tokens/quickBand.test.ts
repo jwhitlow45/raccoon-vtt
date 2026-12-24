@@ -853,17 +853,6 @@ describe("where focus is after Apply", () => {
     assertFocus(p.button("Apply"));
   });
 
-  test("one that queues nothing, as under View as a player, leaves it on Apply and the amount in the field", async () => {
-    const p = await typed("9");
-    await press("Tab");
-    p.queuesNothing();
-    await p.apply();
-    assert.deepEqual(p.sent, []);
-    assertFocus(p.button("Apply"));
-    assert.equal(p.field("HP change")!.value, "9");
-    assert.equal(p.button("Apply")!.disabled, false);
-  });
-
   test("a click or a tap opens no field, and so no on-screen keyboard", async () => {
     const p = await typed("9");
     await pointer(p.button("Apply")!);

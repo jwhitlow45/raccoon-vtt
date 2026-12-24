@@ -17,8 +17,7 @@ import { measureLabel } from "../../canvas/measureText.ts";
 import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
-import { KIND_SIZES } from "../../lib/kindLooks.ts";
-import { nearInScrollBox } from "../../lib/reveal.ts";
+import { keyboardFocus } from "../../lib/inputModality.ts";
 import { hpDisplay, hpLabel, hpText, type HpView } from "../../lib/tokenView.ts";
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
@@ -207,14 +206,11 @@ export function HpEntry(props: {
       props.brief?.onUsed();
     };
     const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, as });
-    if (next.applied) {
-      // Apply turns off with the field empty again, and a focused button that turns off drops the focus to the page. The field is where the next amount goes, as after Enter in it. A press that sent nothing leaves it on Apply.
-      const form = formRef.current;
-      const on = form?.ownerDocument.activeElement;
-      if (on?.matches('[type="submit"]') && form?.contains(on) && keyboardFocus(on)) field.current?.focus();
-    }
     setEntry(next.state);
-    if (next.applied) props.onApplied?.();
+    if (!next.applied) return;
+    // The button pressed goes quiet with the field empty again. The field is where the next amount goes, as after Enter in it.
+    if (pressed && keyboardFocus(pressed)) field.current?.focus();
+    props.onApplied?.();
   };
   // Why nothing went, or whom the last press left out, where the entry's errors stand.
   const why = entry.error ?? refusal ?? entry.told?.words ?? null;
