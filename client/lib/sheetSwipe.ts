@@ -822,7 +822,7 @@ export function useDraftRegistry(): DraftRegistry {
  * button was pressed and whose file is on the way: a swipe would lose it
  * all the same, and what the reload waits for is the upload.
  */
-export function useUnsavedInput(unsaved: boolean, until?: string, what: "typed" | "upload" = "typed"): void {
+export function useUnsavedInput(unsaved: boolean, until?: string, what: "typed" | "chat" | "upload" = "typed"): void {
   useReloadHold(unsaved, what, until);
   const registry = useContext(DraftContext);
   const [key] = useState(() => Symbol("draft"));

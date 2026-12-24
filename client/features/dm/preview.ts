@@ -215,6 +215,7 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     setViewingAs: () => undefined,
     // Nothing in a preview is sent, and the open view holds the reload itself.
     holdReload: () => undefined,
+    reloadHolds: () => [],
     notify: (text, tone = "info") => {
       const toasts = store.getState().toasts;
       if (!toasts.some((t) => t.text === text)) store.setState({ toasts: [...toasts, { id: ++toastSeq, text, tone }].slice(-3) });

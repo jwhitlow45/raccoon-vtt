@@ -545,6 +545,14 @@ export function crossWide(local: LocalUi, wide: boolean): LocalUi {
  */
 export type ReloadHeld = "typed" | "upload" | { readonly until: string };
 
+/**
+ * One thing that holds it, as its form reports it, with what Leave room
+ * needs to know besides (panels/leaveQuestion.ts). `chat` is a chat message
+ * typed, told as the rest that is typed. `place` holds only where the DM
+ * is, such as a new scene just opened: leaving loses nothing they made.
+ */
+export type ReloadHold = "typed" | "chat" | "upload" | { readonly until: string; readonly place?: true };
+
 export type RoomView = {
   history?: HistoryView;
   historyReview?: { scope: "play" | "setup"; direction?: "undo" | "redo" } | null;

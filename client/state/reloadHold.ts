@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { RoomUi } from "./store.ts";
-import type { ReloadHeld } from "./types.ts";
+import type { ReloadHold } from "./types.ts";
 import { useRoomUiIfAny } from "./view.ts";
 
 /**
@@ -15,9 +15,11 @@ import { useRoomUiIfAny } from "./view.ts";
  * a component of its own (features/encounters/kept.ts EncounterHold).
  *
  * `until` is for work that may be out of sight: what the person does with
- * it, for the notice to say (types.ts ReloadHeld).
+ * it, for the notice to say (types.ts ReloadHeld). `what` may be
+ * such words itself, as one constant, since a new object at each draw
+ * would be reported anew.
  */
-export function useReloadHold(held: boolean, what: "typed" | "upload" = "typed", until?: string): void {
+export function useReloadHold(held: boolean, what: ReloadHold = "typed", until?: string): void {
   const ui = useRoomUiIfAny();
   const [key] = useState(() => Symbol("reload hold"));
   // Apart from the effect that lets go: with nothing held for a moment as an upload turns into something typed, the page would say it reloads, and then not do it.
@@ -43,7 +45,7 @@ export function useTypedText(text: string | null, over: string, until?: string):
 }
 
 /** Holds the reload as `what` while `held` says so of a store, for work that goes on with its panel closed, such as a queue of uploads. */
-export function followReloadHold<S>(ui: Pick<RoomUi, "holdReload">, store: { getState(): S; subscribe(listener: () => void): () => void }, held: (s: S) => boolean, what: ReloadHeld): () => void {
+export function followReloadHold<S>(ui: Pick<RoomUi, "holdReload">, store: { getState(): S; subscribe(listener: () => void): () => void }, held: (s: S) => boolean, what: ReloadHold): () => void {
   const key = Symbol("reload hold");
   let was = false;
   const read = () => {

@@ -1,5 +1,8 @@
 import { useReloadHold } from "../../state/reloadHold.ts";
+import type { ReloadHold } from "../../state/types.ts";
 import { useRoomView } from "../../state/view.ts";
+
+const LINING_UP: ReloadHold = { until: "finish lining up the grid", place: true };
 
 /**
  * Holds the page's own reload while Line up grid is open, beside the page.
@@ -9,6 +12,6 @@ import { useRoomView } from "../../state/view.ts";
  */
 export function GridHold(): null {
   const open = useRoomView((s) => s.you?.role === "dm" && s.local.tool === "grid");
-  useReloadHold(open, "typed", "finish lining up the grid");
+  useReloadHold(open, LINING_UP);
   return null;
 }

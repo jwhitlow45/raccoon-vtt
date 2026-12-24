@@ -48,6 +48,9 @@ export function leaveKept(kept: KeptEncounter): void {
   kept.store.setState({ open: null, unsaved: false });
 }
 
+/** What the page's own reload waits for while it does. Leave room has words of its own for it (panels/leaveQuestion.ts). */
+export const ENCOUNTER_UNTIL = "save or discard your encounter";
+
 /** Whether the encounter left open holds changes that a reload or Leave room would lose. Not while Encounters is hidden in Features, where nobody could save or discard it. It is there again once the part shows. */
 export function useUnsavedEncounter(): boolean {
   const unsaved = useStore(useScoped(keptEncounterSlot).store, (s) => s.unsaved);
@@ -62,6 +65,6 @@ export function EncounterHold(): null {
   useEffect(() => {
     if (player) leaveKept(kept);
   }, [player, kept]);
-  useUnsavedInput(useUnsavedEncounter(), "save or discard your encounter");
+  useUnsavedInput(useUnsavedEncounter(), ENCOUNTER_UNTIL);
   return null;
 }

@@ -13,7 +13,7 @@ import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useRoomScope, useScoped, type RoomScope } from "../../state/scope.ts";
 import { followReloadHold } from "../../state/reloadHold.ts";
 import type { RoomUi } from "../../state/store.ts";
-import type { RoomView } from "../../state/types.ts";
+import type { ReloadHold, RoomView } from "../../state/types.ts";
 import { useIsDisplay, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { announcerSlot } from "../announce/service.ts";
 import { useLayoutSize } from "../device/layout.ts";
@@ -43,7 +43,7 @@ function askedNow(scope: RoomScope, gen: number, floorId: string): string | null
 }
 
 /** What the page's own reload waits for while the notice of a scene made here stands, by its two buttons (pages/UpdateNotice.tsx). */
-const MADE_UNTIL = "move the players to your new scene or press Not now";
+const MADE: ReloadHold = { until: "move the players to your new scene or press Not now", place: true };
 
 /**
  * Keeps the record of scenes made and moves pressed (arrival.ts) in step
@@ -77,7 +77,7 @@ export function keepArrival(scope: RoomScope, store: Pick<StoreApi<RoomView>, "g
       return () => ends.forEach((end) => end());
     },
   };
-  const letGo = followReloadHold(ui, both, (s) => madeStands(s.record, s.room), { until: MADE_UNTIL });
+  const letGo = followReloadHold(ui, both, (s) => madeStands(s.record, s.room), MADE);
   return () => {
     letGo();
     stop();

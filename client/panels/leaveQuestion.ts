@@ -1,10 +1,43 @@
-/** What Leave room asks first, for what leaving would cut short or lose, or null to leave at once. */
-export function leaveQuestion(on: { uploading: boolean; unsavedEncounter: boolean }): string | null {
-  if (on.uploading && on.unsavedEncounter) {
-    return "A PDF is still uploading, and your encounter has changes you haven't saved. Leave anyway? You lose the changes, and this device offers to remove the PDF's pages next time.";
-  }
-  // The PDF's own words (docs/design/design-v1-pdf-handouts.md 4.1.6).
-  if (on.uploading) return "A PDF is still uploading. Leave anyway? This device offers to remove its pages next time.";
-  if (on.unsavedEncounter) return "Your encounter has changes you haven't saved. Leave anyway? You lose the changes.";
-  return null;
+import type { ReloadHold } from "../state/types.ts";
+
+/** What leaving the room now would cut short or lose. */
+export type Leaving = {
+  /** A PDF is on its way. */
+  pdf: boolean;
+  unsavedEncounter: boolean;
+  /** Changes made here that the server has not taken and, with the connection gone, never would. */
+  unsent: number;
+  /** The rest of what holds the page's own reload, which would lose the same (state/store.ts reloadHolds). */
+  holds: readonly ReloadHold[];
+};
+
+/** "a", "a and b", "a, b and c". */
+const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
+/**
+ * What Leave room asks first, for what leaving would cut short or lose, or
+ * null to leave at once. A chat message half typed asks nothing: it is
+ * soon typed again, and asking over every word in the box would teach the
+ * hand to press Leave anyway unread. Nor does a hold that is only about
+ * where the DM is, whose scene is saved.
+ */
+export function leaveQuestion(on: Leaving): string | null {
+  const toDo = on.holds.flatMap((h) => (typeof h === "object" && !h.place ? [h.until] : []));
+  const typed = on.holds.includes("typed");
+  // A PDF holds as an upload too, and has words of its own.
+  const upload = !on.pdf && on.holds.includes("upload");
+  const facts = [
+    // The PDF's own words (docs/design/design-v1-pdf-handouts.md 4.1.6).
+    on.pdf && "a PDF is still uploading",
+    upload && "a file is still uploading",
+    on.unsavedEncounter && "your encounter has changes you haven't saved",
+    on.unsent > 0 && (on.unsent === 1 ? "1 change you made isn't saved yet" : `${on.unsent} changes you made aren't saved yet`),
+    toDo.length > 0 && `you still have to ${listed(toDo)}`,
+    typed && "something you typed or picked isn't sent yet",
+  ].filter((fact) => fact !== false);
+  if (facts.length === 0) return null;
+  const lost = [upload && "the upload", (on.unsavedEncounter || on.unsent > 1 ? "the changes" : on.unsent === 1 && "the change"), (toDo.length > 0 || typed) && "what you typed or picked"].filter((part) => part !== false);
+  const said = facts.length > 1 ? `${facts.slice(0, -1).join(", ")}, and ${facts.at(-1)}` : facts[0]!;
+  const after = lost.length === 0 ? "This device offers to remove its pages next time." : `You lose ${listed(lost)}${on.pdf ? ", and this device offers to remove the PDF's pages next time" : ""}.`;
+  return `${said[0]!.toUpperCase()}${said.slice(1)}. Leave anyway? ${after}`;
 }

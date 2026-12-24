@@ -43,7 +43,7 @@ import { backoffDelay, realClock, Timer, type Clock } from "./timing.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "./selection.ts";
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -373,7 +373,9 @@ export type RoomUi = {
   /** View as a player opened over this room, or closed (RoomView.viewingAs). */
   setViewingAs(on: boolean): void;
   /** One form or upload holds this page's own reload, as `what`, or no longer does, as null (RoomView.reloadHeld). Each is its own `key` (state/reloadHold.ts). */
-  holdReload(key: symbol, what: ReloadHeld | null): void;
+  holdReload(key: symbol, what: ReloadHold | null): void;
+  /** Everything that holds it now, for Leave room, which loses the same (panels/leaveQuestion.ts). */
+  reloadHolds(): readonly ReloadHold[];
   /**
    * A short note from this page rather than the server, for this device
    * only: why a drag did nothing, or a whisper that arrived while the Log
@@ -859,7 +861,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   }));
 
   /** The forms and uploads that hold this page's own reload now (RoomUi.holdReload). */
-  const reloadHolds = new Map<symbol, ReloadHeld>();
+  const reloadHolds = new Map<symbol, ReloadHold>();
   const corrections = new CorrectionAnnouncements();
   let nextN = 1;
   let terminal = 0;
@@ -1603,8 +1605,11 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       else reloadHolds.set(key, what);
       const kinds = [...reloadHolds.values()];
       // One that names itself first, since the others can be seen on the page.
-      const reloadHeld = kinds.find((k) => typeof k === "object") ?? (kinds.includes("typed") ? "typed" : (kinds[0] ?? null));
+      const reloadHeld: ReloadHeld | null = kinds.find((k) => typeof k === "object") ?? (kinds.some((k) => k === "typed" || k === "chat") ? "typed" : kinds.length > 0 ? "upload" : null);
       if (get().reloadHeld !== reloadHeld) store.setState({ reloadHeld });
+    },
+    reloadHolds() {
+      return [...reloadHolds.values()];
     },
     notify(text, tone = "info", die, action, logged, quiet) {
       pushToast(text, tone, die, action, logged, quiet);

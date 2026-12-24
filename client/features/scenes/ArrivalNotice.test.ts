@@ -10,7 +10,7 @@ import { FakeClock } from "../../state/testing.ts";
 import { Announcer, announcerSlot, TOGETHER_MS } from "../announce/service.ts";
 import { RoomScope, RoomScopeProvider } from "../../state/scope.ts";
 import { SCENE_LOAD_IDLE, type SceneLoad } from "../../state/sceneLoad.ts";
-import type { OnAnswer, ReloadHeld } from "../../state/types.ts";
+import type { OnAnswer, ReloadHold } from "../../state/types.ts";
 import { RoomProvider } from "../../state/view.ts";
 import { words, type Drawn } from "../party/table.testutil.ts";
 import { placementSlot } from "../tokens/placement.ts";
@@ -352,8 +352,8 @@ describe("the record kept in step with the DM's room", () => {
         return () => (stop(), void (listening -= 1));
       },
     };
-    const holds = new Map<symbol, ReloadHeld>();
-    const holdReload = (key: symbol, what: ReloadHeld | null) => void (what === null ? holds.delete(key) : holds.set(key, what));
+    const holds = new Map<symbol, ReloadHold>();
+    const holdReload = (key: symbol, what: ReloadHold | null) => void (what === null ? holds.delete(key) : holds.set(key, what));
     const end = keepArrival(scope, heard as never, { notify: (text: string) => void toasts.push(text), holdReload });
     return {
       scope,
@@ -441,7 +441,7 @@ describe("the record kept in step with the DM's room", () => {
   });
 
   test("the page's own reload waits for the scene made here, on its way and then with its notice, until Not now, the move or another scene", () => {
-    const wait = [{ until: "move the players to your new scene or press Not now" }];
+    const wait = [{ until: "move the players to your new scene or press Not now", place: true }];
     /** Made from the players' scene, asked for and not here yet. */
     const made = () => {
       const d = kept(table(), "mat");

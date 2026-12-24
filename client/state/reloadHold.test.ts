@@ -218,7 +218,7 @@ describe("what holds the page's own reload goes with the form that reported it (
 
   test("Line up grid holds while it is open, and another tool or a player's page holds nothing", () => {
     const held = (tool: string, role: "dm" | "player" = "dm") => mount(() => createElement(GridHold), undefined, { tool, role }).held() ?? null;
-    assert.deepEqual(held("grid"), { until: "finish lining up the grid" });
+    assert.deepEqual(held("grid"), { until: "finish lining up the grid", place: true });
     assert.equal(held("select"), null);
     assert.equal(held("grid", "player"), null);
   });
@@ -261,6 +261,19 @@ describe("what holds the page's own reload goes with the form that reported it (
     assert.equal(held(), "upload");
     ui.holdReload(map, null);
     assert.equal(held(), null);
+  });
+
+  test("Leave room hears of each on its own, a chat message as one, which the notice tells as typed", () => {
+    const { ui, store } = newRoom();
+    const [chat, scene] = [Symbol("chat"), Symbol("scene")];
+    const made = { until: "finish lining up the grid", place: true } as const;
+    ui.holdReload(chat, "chat");
+    assert.equal(store.getState().reloadHeld, "typed");
+    ui.holdReload(scene, made);
+    assert.deepEqual(ui.reloadHolds(), ["chat", made]);
+    ui.holdReload(chat, null);
+    ui.holdReload(scene, null);
+    assert.deepEqual([store.getState().reloadHeld, ui.reloadHolds()], [null, []]);
   });
 
   test("a form whose upload turns into something typed never lets go between, so no note promises a reload that stays away", () => {

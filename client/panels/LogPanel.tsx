@@ -381,7 +381,7 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
 function Composer(props: { names: LogNames; me: string; inputRef: Ref<HTMLInputElement>; onSend(op: NonNullable<ReturnType<typeof messageOp>>): boolean }) {
   const [text, setText] = useState("");
   // A half-typed message keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(text.trim() !== "");
+  useUnsavedInput(text.trim() !== "", undefined, "chat");
   const [targetId, setTargetId] = useState("all");
   const [error, setError] = useState<string | null>(null);
   const targets = useMemo(() => chatTargets(props.names.members, props.me), [props.names.members, props.me]);

@@ -1,3 +1,4 @@
+import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { useShareOrigin } from "../lib/shareOrigin.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice, { deviceDetail } from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
-import { useUnsavedEncounter } from "../features/encounters/kept.ts";
+import { ENCOUNTER_UNTIL, useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
 import { joinLinkToShare } from "../features/dm/shareLink.ts";
 import FeaturesPage from "../features/modules/FeaturesPage.tsx";
@@ -34,7 +35,7 @@ import { useScoped } from "../state/scope.ts";
 import { leaveQuestion } from "./leaveQuestion.ts";
 import { menuPageSlot, useMenuPageShown } from "./menuPage.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
-import { useRoomUi, useRoomView } from "../state/view.ts";
+import { useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import AboutPanel from "./AboutPanel.tsx";
 import MembersPanel from "./MembersPanel.tsx";
 import SettingsPanel from "./SettingsPanel.tsx";
@@ -70,8 +71,17 @@ export default function MenuPanel(props: PanelProps) {
   const page = useMenuPageShown(pages);
   const setPage = pages.setPage;
   const [copied, setCopied] = useState(false);
-  // Leave room asks once while a PDF upload is under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), or an encounter is left open with unsaved changes.
-  const wouldAsk = leaveQuestion({ uploading: useJobActive(), unsavedEncounter: useUnsavedEncounter() });
+  const pdf = useJobActive();
+  const unsavedEncounter = useUnsavedEncounter();
+  const store = useRoomStore();
+  // Leave room asks once for what it would lose: a PDF upload under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), and whatever the page's own reload waits for. Read at the press, since a field pressed out of has just let go of its text.
+  const wouldAsk = () => {
+    const s = store.getState();
+    // The encounter has words of its own above.
+    const holds = ui.reloadHolds().filter((h) => typeof h !== "object" || h.until !== ENCOUNTER_UNTIL);
+    // With the connection open, each change is with the server or on its way there.
+    return leaveQuestion({ pdf, unsavedEncounter, unsent: s.connection === "open" ? 0 : unsavedChanges(s), holds });
+  };
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
   const [asking, setAsking] = useState<string | null>(null);
   const question = useRef<HTMLParagraphElement>(null);
@@ -158,7 +168,12 @@ export default function MenuPanel(props: PanelProps) {
           disabled={preview !== null}
           opener="menu-leave"
           // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
-          onClick={() => (asking ? question.current?.focus() : wouldAsk ? setAsking(wouldAsk) : leave())}
+          onClick={() => {
+            if (asking) return question.current?.focus();
+            const words = wouldAsk();
+            if (words) setAsking(words);
+            else leave();
+          }}
         />
         {asking ? (
           <div role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
