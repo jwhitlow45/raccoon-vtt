@@ -411,17 +411,25 @@ export function roundHeaderForm(room: RoundHeaderRoom): RoundHeaderForm {
   return "static";
 }
 
-/** An order narrower than this, such as the very short sheet's 243 px, has no room to spare beside a row's name. */
-export const NARROW_ORDER_PX = 320;
+/** What the round and what the turn buttons ask for at least in the foot under the order, and the gap between them. */
+export const TURN_FOOT = { words: 90, buttons: 190, gap: 8 } as const;
+
+/** What the foot under the order needs over itself to stay in view (components/kinds/ActionRow.tsx Foot), and its own padding and edge. */
+const OVER_FOOT_PX = 200;
+const FOOT_FRAME_PX = 25;
+/** The round with its clock under it and whose turn it is, the most its words take, and one line of buttons with the gap over it. */
+const FOOT_WORDS_PX = 72;
+const FOOT_LINE_PX = 52;
 
 /**
- * Whether a DM's row keeps the drag handle's 44 px slot (design 9.4): a
- * tied row draws its handle there, and in a wide order an untied row keeps
- * the empty slot so every name lines up. A narrow order gives an untied
- * row's slot to its name. A width of 0, not yet measured, keeps it.
+ * Whether the turn controls fit in a foot under the order on a phone. The
+ * foot is measured at its highest, with the clock on a line of its own, so
+ * a turn whose time is up never sends Next off the screen. Where the round
+ * and the buttons don't share a line, the round stands over them.
  */
-export function keepsDragSlot(orderPx: number, tied: boolean): boolean {
-  return tied || orderPx === 0 || orderPx >= NARROW_ORDER_PX;
+export function turnFootFits(pane: { height: number; width: number; under: number }): boolean {
+  const oneLine = pane.width >= TURN_FOOT.words + TURN_FOOT.gap + TURN_FOOT.buttons;
+  return pane.height >= OVER_FOOT_PX + FOOT_FRAME_PX + pane.under + FOOT_WORDS_PX + (oneLine ? 0 : FOOT_LINE_PX);
 }
 
 export type TurnPress = Extract<ClientOp, { t: "encounter.next" | "encounter.prev" }>;

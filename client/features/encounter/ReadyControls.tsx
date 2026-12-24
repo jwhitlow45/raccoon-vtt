@@ -1,14 +1,9 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
+import { Act, Line, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Switch } from "../../components/Switch.tsx";
-import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
-import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { useSend, useSendAll } from "./hooks.ts";
 import { fireOps, MAX_TRIGGER, readyOp, type ReactionTarget } from "./ready.ts";
@@ -32,57 +27,32 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
   // A trigger typed and not yet readied keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5).
   // One readied from another device takes the field off the screen, and its text then holds nothing.
   useUnsavedInput(!readied && trigger.trim() !== "");
-  // "Drop it" takes two taps, like ending the fight: a player cannot undo it, and the marker is gone for good.
-  const [confirmDrop, setConfirmDrop] = useState(false);
-  const dropPlace = useAskingPlace(confirmDrop);
-  useEffect(() => {
-    if (!confirmDrop) return;
-    const t = setTimeout(() => setConfirmDrop(false), 4000);
-    return () => clearTimeout(t);
-  }, [confirmDrop]);
 
   if (readied) {
     return (
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+      <Together>
         <Help style={{ overflowWrap: "anywhere" }}>
           Holding a Ready action{readied.label ? `: ${readied.label}` : ""}. It ends when its next turn starts.
         </Help>
         {props.dm && !props.playerOwned && readied.label ? (
-          <Switch
-            label="Show the trigger to players"
+          <TurnOn
             help="Otherwise they see only that it readied"
-            checked={readied.triggerShown === true}
+            on={readied.triggerShown === true}
             onChange={(triggerShown) => actions.dispatch({ t: "actor.effect.update", target, effectId: readied.id, patch: { triggerShown } })}
-          />
-        ) : null}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-          {/* Secondary: the tracker's one primary is Next (docs/design/design-v1-visual.md 3.3). */}
-          <Button size="sm" busy={fire.waiting} onClick={() => fire.send(fireOps({ target, effectId: readied.id, answer }))}>
-            It fired: Reaction used
-          </Button>
-          <Button
-            ref={dropPlace.button}
-            size="sm"
-            variant="danger"
-            armed={confirmDrop}
-            busy={drop.waiting}
-            aria-label={dropPlace.name(pointerWords("Tap again to drop it"), "Drop it")}
-            style={dropPlace.box}
-            onClick={() => {
-              if (!confirmDrop) {
-                dropPlace.note();
-                setConfirmDrop(true);
-                return;
-              }
-              setConfirmDrop(false);
-              drop.send({ t: "actor.effect.remove", target, effectId: readied.id });
-            }}
           >
-            {dropPlace.says(pointerWords("Tap again to drop it"), "Drop it")}
-          </Button>
-          {dropPlace.line ? <AskingLine side={dropPlace.line}>{pointerWords("Tap again to drop it")}</AskingLine> : null}
-        </div>
-      </div>
+            Show the trigger to players
+          </TurnOn>
+        ) : null}
+        <Line>
+          <Act busy={fire.waiting} busyWords="Marking its Reaction used" onClick={() => fire.send(fireOps({ target, effectId: readied.id, answer }))}>
+            It fired: Reaction used
+          </Act>
+          {/* It asks again: a player cannot undo it, and the marker is gone for good. */}
+          <Remove busy={drop.waiting} busyWords="Dropping it" onRemove={() => drop.send({ t: "actor.effect.remove", target, effectId: readied.id })}>
+            Drop it
+          </Remove>
+        </Line>
+      </Together>
     );
   }
 
@@ -97,20 +67,22 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
         e.preventDefault();
         submit();
       }}
-      style={{ display: "flex", gap: theme.space(1) }}
     >
-      <Input
-        aria-label="Trigger for the Ready action"
-        value={trigger}
-        maxLength={MAX_TRIGGER}
-        placeholder="Trigger, such as “if the door opens”"
-        enterKeyHint="done"
-        onChange={(e) => setTrigger(e.target.value)}
-        style={{ flex: 1 }}
-      />
-      <Button size="sm" busy={ready.waiting} onClick={submit} style={{ flex: "none" }}>
-        Ready
-      </Button>
+      <Line>
+        <span style={{ flex: "1 1 120px", minWidth: 0 }}>
+          <TypeAlone
+            aria-label="Trigger for the Ready action"
+            value={trigger}
+            maxLength={MAX_TRIGGER}
+            placeholder="If the door opens"
+            enterKeyHint="done"
+            onChange={(e) => setTrigger(e.target.value)}
+          />
+        </span>
+        <Act submit busy={ready.waiting} busyWords="Readying it">
+          Ready
+        </Act>
+      </Line>
     </form>
   );
 }

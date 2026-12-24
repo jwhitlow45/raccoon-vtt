@@ -9,11 +9,10 @@ import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
-import { Button } from "../../components/Button.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
-import { Switch } from "../../components/Switch.tsx";
+import { Act, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { otherFloorName } from "../floors/words.ts";
+import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -39,7 +38,7 @@ import { usePanelHere } from "../panels.ts";
 import { RowRollTools } from "./AutoInitiative.tsx";
 import { useSend, useSendAll } from "./hooks.ts";
 import { entryActor, entryName, hpView, nestedCompanions, parseInitiative, rollReminder, rowAc, SECRET_ROW, secretUntilItsTurn, valueText, type HpView } from "./logic.ts";
-import { Chips, DescribedHp, DescribedItems, linePart, Portrait, RollBadge, Spinner } from "./parts.tsx";
+import { Chips, DescribedHp, DescribedItems, linePart, OPTION_WORDS, OptionLine, Portrait, RollBadge, Spinner } from "./parts.tsx";
 import { readiedEffect, rowTarget, type ReactionTarget } from "./ready.ts";
 import { ReadyControls } from "./ReadyControls.tsx";
 import { ReactionSwitch } from "./ReactionSection.tsx";
@@ -56,8 +55,6 @@ export type RowDrag = {
     onPointerUp(e: ReactPointerEvent<HTMLElement>): void;
     onPointerCancel(e: ReactPointerEvent<HTMLElement>): void;
   };
-  /** Whether the row keeps the handle's slot with no handle in it, lining its name up with tied rows (logic.ts keepsDragSlot). */
-  slot: boolean;
   /** Pixels the row is shifted while a drag is in progress. */
   offset: number;
   dragging: boolean;
@@ -146,13 +143,14 @@ export function EntryRow(props: {
   // A player character's own stat block, or the shape it takes, opens from its row for the DM and its players, on its token (docs/design/design-v1-pc-stats.md 7.4).
   const pcBlock = (dm || mine) && token !== undefined && "ref" in token.actor && (character?.stats !== undefined || character?.actor.srdId !== undefined);
   const drag = props.drag;
-  const slotted = handleSlot(dm, drag);
+  const slotted = drag?.handle !== undefined;
   // Whoever rolls this creature's initiative rolls it from the row: a player their own, the DM a creature no player plays (docs/design/design-v1-roll-options.md 4.5).
   const creature = useMemo(() => rowCreature(entry.tokenId, entry.characterId), [entry.tokenId, entry.characterId]);
   const rolls = creature !== null && (mine || (dm && !playerOwned));
   const [rollAt, setRollAt] = useState<RollAt | null>(null);
   const lineRef = useRef<HTMLDivElement>(null);
   const linePx = useWidth(lineRef, rolls);
+  const rolling = useRowResult(rollRow(entry.id)).waiting;
   const rollButton = rolls && creature ? <InitiativeRoll entry={entry} creature={creature} name={name} onRolled={setRollAt} /> : null;
   // Beside the box only while the row has no value: a set row's Roll waits in its options as "Roll again", so a stray tap mid-fight never reorders it (W7B-P-6).
   const rollBeside = entry.value === null && rollFitsBeside(linePx, slotted);
@@ -161,8 +159,7 @@ export function EntryRow(props: {
     position: "relative",
     listStyle: "none",
     borderRadius: theme.radius.md,
-    background: active ? theme.color.turnTint : drag?.dragging ? theme.color.surfaceRaised : "transparent",
-    border: `${theme.line.border}px solid ${props.selected ? theme.color.accent : active ? theme.color.accentSoft : "transparent"}`,
+    background: drag?.dragging ? theme.color.surface : undefined,
     transform: drag && drag.offset !== 0 ? `translateY(${drag.offset}px)` : undefined,
     transition: drag?.dragging ? "none" : "transform 120ms",
     zIndex: drag?.dragging ? 2 : undefined,
@@ -178,8 +175,9 @@ export function EntryRow(props: {
       data-entry-row=""
       data-standard-row={companions.length === 0 && !props.expanded ? "" : undefined}
     >
-      <div ref={lineRef} style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: 56 }}>
-        {slotted ? <DragHandle drag={drag} name={name} /> : null}
+      <div ref={lineRef} style={{ paddingBlock: ROW_AIR_PX }}>
+        <Line>
+        {drag?.handle ? <DragHandle handle={drag.handle} dragging={drag.dragging} name={name} /> : null}
         <button
           type="button"
           data-row-button=""
@@ -188,19 +186,9 @@ export function EntryRow(props: {
           aria-describedby={lineId}
           aria-pressed={props.picking ? props.selected : undefined}
           style={{
-            flex: 1,
-            minWidth: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: theme.space(2),
-            minHeight: theme.touch,
-            padding: `${theme.space(1)}px ${slotted ? 0 : theme.space(2)}px`,
-            background: "transparent",
-            border: "none",
-            color: theme.color.text,
-            fontFamily: theme.font.body,
-            textAlign: "left",
-            cursor: "pointer",
+            ...ROW_BUTTON,
+            background: active ? theme.color.turnTint : theme.color.surfaceRaised,
+            borderColor: props.selected ? theme.color.accent : active ? theme.color.accentSoft : "transparent",
           }}
         >
           <Portrait entry={entry} size={36} ring={active ? theme.color.accentSoft : undefined} dim={dead || muted} />
@@ -208,18 +196,16 @@ export function EntryRow(props: {
             <span
               data-row-name=""
               style={{
+                ...WHOLE_NAME,
                 fontSize: theme.font.input,
                 fontWeight: active ? theme.weight.bold : theme.weight.strong,
                 color: dead || muted ? theme.color.textMuted : active ? theme.color.accentSoft : theme.color.text,
                 textDecoration: dead ? "line-through" : undefined,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
               }}
             >
               {name}
             </span>
-            <span id={lineId} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
+            <span id={lineId} style={ROW_FACTS}>
               <DescribedItems
                 items={[
                   linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
@@ -241,11 +227,7 @@ export function EntryRow(props: {
                         Readied
                       </Tag>
                     ) : null,
-                    entry.reactionUsed ? (
-                      <Tag tone="muted" dense>
-                        Reaction used
-                      </Tag>
-                    ) : null,
+                    entry.reactionUsed ? <span>Reaction used</span> : null,
                     entry.inLair ? (
                       <Tag tone="muted" dense>
                         Lair
@@ -295,16 +277,19 @@ export function EntryRow(props: {
             </span>
           </span>
         </button>
-        <ValueBox entry={entry} name={name} editable={dm || (mine && typeTotals)} roll={rollBeside ? rollButton : null} />
+        {rollBeside ? rollButton : null}
+        <ValueBox entry={entry} name={name} editable={dm || (mine && typeTotals)} rolling={rolls && rolling} />
         {dm || mine ? (
-          // A disclosure: open shows in aria-expanded and the pressed look, never aria-pressed.
-          <IconButton icon="more" label={`${name} options`} onClick={props.onExpand} pressed={props.expanded} aria-pressed={undefined} aria-expanded={props.expanded} />
+          <Open sign="dots" open={props.expanded} onClick={props.onExpand}>
+            {`${name} options`}
+          </Open>
         ) : (
           // Keeps the value column lined up with rows that have options.
-          <span style={{ width: theme.touch, flex: "none" }} />
+          <span style={{ width: DOTS_PX, flex: "none" }} />
         )}
+        </Line>
       </div>
-      {rollAt ? <RollLanding at={rollAt} indent={slotted ? theme.touch + theme.space(1) : theme.space(2)} /> : null}
+      {rollAt ? <RollLanding at={rollAt} indent={optionsIndent(slotted)} /> : null}
       {props.expanded ? (
         <RowMenu
           entry={entry}
@@ -321,7 +306,7 @@ export function EntryRow(props: {
         />
       ) : null}
       {companions.length > 0 ? (
-        // After the row's options, so those stay under the ⋯ that opened them. Inside the row, so its turn's tint covers them.
+        // After the row's options, so those stay under the dots that opened them.
         <ul aria-label={`Acting on ${rowOwner ?? name}'s turn`} style={{ margin: 0, padding: `0 0 ${theme.space(1)}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
           {companions.map((c) => (
             <CompanionRow key={c.id} token={c} characterName={rowOwner ?? name} entryId={entry.id} role={role} onShow={() => props.onShowToken(c.id)} />
@@ -332,7 +317,47 @@ export function EntryRow(props: {
   );
 }
 
-/** Where focus goes once Revive leaves a row's options: the row's own button, the options staying open under it. */
+/** A row's own padding over and under its line, so two rows' buttons stand 4 px apart. */
+export const ROW_AIR_PX = theme.space(0.5);
+
+/** The room the options' dots take from a row's line: their paint ends on its edge and their tap area reaches 12 px past it (globals.css [data-hang]). */
+const DOTS_PX = theme.touch - KIND_SIZES.hang;
+
+/** How far a companion stands in under its character's row. */
+const COMPANION_INDENT = theme.space(6);
+
+/** The button that is most of a row: a filled box, so it reads as one thing to tap beside the row's number. */
+const ROW_BUTTON: CSSProperties = {
+  flex: "1 1 0",
+  minWidth: 0,
+  boxSizing: "border-box",
+  display: "flex",
+  alignItems: "center",
+  gap: theme.space(2),
+  minHeight: KIND_SIZES.line,
+  padding: `${theme.space(1)}px ${theme.space(2)}px`,
+  background: theme.color.surfaceRaised,
+  borderRadius: theme.radius.md,
+  borderWidth: theme.line.strong,
+  borderStyle: "solid",
+  borderColor: "transparent",
+  color: theme.color.text,
+  fontFamily: theme.font.body,
+  textAlign: "start",
+  cursor: "pointer",
+};
+
+/** A creature's name in its row, never cut: a long one goes on in the next line, and a word longer than the line breaks in it. */
+const WHOLE_NAME: CSSProperties = { overflowWrap: "anywhere", hyphens: "auto", lineHeight: theme.leading.tight };
+
+/** A row's second line, the button's description. */
+const ROW_FACTS: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${theme.space(1)}px ${theme.space(2)}px`, fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" };
+
+/** Where a row's options start: under its button's own words, after the handle where it has one. */
+function optionsIndent(slotted: boolean): number {
+  return (slotted ? theme.touch + theme.space(2) : 0) + theme.space(2) + theme.line.strong;
+}
+
 /**
  * Whether a companion's player has a block to open from its rows: its bar's
  * rule (TokenActionBar.tsx), a creature companion with a block they read.
@@ -346,6 +371,7 @@ function useCompanionBlockOpens(token: Token | undefined): boolean {
   return opensStatBlock(statBlockShown({ dm: false, owner: true, kind: token.kind, actor, companion: true }), tokenStatBlock(actor, monsters, blocks));
 }
 
+/** Where focus goes once Revive leaves a row's options: the row's own button, the options staying open under it. */
 const REVIVE_FOCUS_IN_ROW = { scope: "[data-entry-row]", to: ["[data-row-button]"] } as const;
 /** The same for a listed companion's options, to its sub-row's button. */
 const REVIVE_FOCUS_IN_SUB_ROW = { scope: "[data-companion-row]", to: ["[data-row-button]"] } as const;
@@ -359,7 +385,7 @@ const NO_HP: HpView = { kind: "none" };
  * AC, HP, conditions and its own Reaction and Ready, struck through when
  * dead. A tap does what a row tap does. It has no value box and no drag
  * handle, since it takes its character's place in the order. For the DM
- * and its owners, a ⋯ opens, for the DM, Revive, then its uses, Reaction,
+ * and its owners, its dots open, for the DM, Revive, then its uses, Reaction,
  * Ready and its stat block.
  */
 function CompanionRow(props: { token: Token; characterName: string; entryId: string; role: "dm" | "player"; onShow(): void }) {
@@ -383,45 +409,30 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
   const playerBlock = useCompanionBlockOpens(!dm && owner ? token : undefined);
   return (
     <li style={{ listStyle: "none" }} data-companion-row="">
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch, paddingLeft: theme.touch }}>
+      <div style={{ paddingBlock: ROW_AIR_PX, paddingInlineStart: COMPANION_INDENT }}>
+        <Line>
         <button
           type="button"
           data-row-button=""
           onClick={props.onShow}
           aria-label={`${name}, acts on ${props.characterName}'s turn. Show it on the map with its actions.`}
           aria-describedby={lineId}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: theme.space(2),
-            minHeight: theme.touch,
-            padding: `${theme.space(0.5)}px 0`,
-            background: "transparent",
-            border: "none",
-            color: theme.color.text,
-            fontFamily: theme.font.body,
-            textAlign: "left",
-            cursor: "pointer",
-          }}
+          style={ROW_BUTTON}
         >
           <Portrait entry={{ tokenId: token.id }} size={28} dim={dead} />
           <span style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) }}>
             <span
               style={{
+                ...WHOLE_NAME,
                 fontSize: theme.font.body14,
                 fontWeight: theme.weight.strong,
                 color: dead ? theme.color.textMuted : theme.color.text,
                 textDecoration: dead ? "line-through" : undefined,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
               }}
             >
               {name}
             </span>
-            <span id={lineId} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1), fontSize: theme.font.small, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
+            <span id={lineId} style={ROW_FACTS}>
               <DescribedItems
                 items={[
                   linePart("numbers", [ac !== null ? <AcBadge ac={ac} size="sm" /> : null, hp.kind !== "none" ? <DescribedHp hp={hp} dead={dead} /> : null]),
@@ -436,11 +447,7 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
                         Readied
                       </Tag>
                     ) : null,
-                    spent ? (
-                      <Tag tone="muted" dense>
-                        Reaction used
-                      </Tag>
-                    ) : null,
+                    spent ? <span>Reaction used</span> : null,
                   ]),
                   ...(dm ? spentChips(actor?.uses) : []),
                   effects.length > 0 ? <Chips effects={effects} max={6} /> : null,
@@ -450,10 +457,13 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
           </span>
         </button>
         {dm || owner ? (
-          <IconButton icon="more" label={`${name} options`} onClick={() => setOpen((o) => !o)} pressed={open} aria-pressed={undefined} aria-expanded={open} />
+          <Open sign="dots" open={open} onClick={() => setOpen((o) => !o)}>
+            {`${name} options`}
+          </Open>
         ) : (
-          <span style={{ width: theme.touch, flex: "none" }} />
+          <span style={{ width: DOTS_PX, flex: "none" }} />
         )}
+        </Line>
       </div>
       {open && (dm || owner) ? (
         <CompanionMenu
@@ -484,7 +494,7 @@ function CompanionMenu(props: { token: Token; entryId: string; name: string; dm:
   const reviveNoteId = useId();
   const target = { tokenId: token.id };
   return (
-    <div data-row-options="" style={{ padding: `0 ${theme.space(2)}px ${theme.space(3)}px ${theme.touch * 2}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+    <div data-row-options="" style={{ ...OPTIONS, paddingInlineStart: COMPANION_INDENT + optionsIndent(false) }}>
       {dm && props.dead && offersRevive("dead", token.kind) ? (
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2) }}>
           <ReviveButton target={target} describedBy={reviveNoteId} focusTo={REVIVE_FOCUS_IN_SUB_ROW} />
@@ -499,11 +509,9 @@ function CompanionMenu(props: { token: Token; entryId: string; name: string; dm:
       <ReactionSwitch answer={{ kind: "companion", tokenId: token.id, entryId: props.entryId }} dm={dm} />
       <ReadyControls answer={{ kind: "companion", tokenId: token.id, entryId: props.entryId }} target={target} readied={props.readied} dm={dm} playerOwned={props.playerOwned} />
       {props.statBlock ? (
-        <div style={{ display: "flex" }}>
-          <Button size="sm" onClick={() => openStatBlock(scope, ui, token.id, { from: here })}>
-            Stat block
-          </Button>
-        </div>
+        <Line>
+          <Go onClick={() => openStatBlock(scope, ui, token.id, { from: here })}>Stat block</Go>
+        </Line>
       ) : null}
     </div>
   );
@@ -514,28 +522,21 @@ function rowAnswer(entry: InitEntry): ReactionTarget {
   return entry.tokenId !== undefined ? { kind: "row", entryId: entry.id, tokenId: entry.tokenId } : { kind: "row", entryId: entry.id };
 }
 
-/** Whether a row draws the drag handle's slot: the DM's, tied or in a wide order (RowDrag.slot). */
-function handleSlot(dm: boolean, drag: RowDrag | null): boolean {
-  return dm && (drag === null || drag.handle !== undefined || drag.slot);
-}
-
-function DragHandle(props: { drag: RowDrag | null; name: string }) {
-  const handle = props.drag?.handle;
+function DragHandle(props: { handle: NonNullable<RowDrag["handle"]>; dragging: boolean; name: string }) {
   return (
     <span
       data-drag-slot=""
-      role={handle ? "button" : undefined}
-      aria-label={handle ? `Drag to reorder ${props.name} within its tie` : undefined}
-      aria-hidden={handle ? undefined : true}
-      {...handle}
+      role="button"
+      aria-label={`Drag to reorder ${props.name} within its tie`}
+      {...props.handle}
       style={{
         flex: "none",
         width: theme.touch,
         minHeight: theme.touch,
         display: "grid",
         placeItems: "center",
-        color: handle ? theme.color.textMuted : "transparent",
-        cursor: handle ? (props.drag?.dragging ? "grabbing" : "grab") : "default",
+        color: theme.color.textMuted,
+        cursor: props.dragging ? "grabbing" : "grab",
         touchAction: "none",
         userSelect: "none",
       }}
@@ -556,9 +557,11 @@ function DragHandle(props: { drag: RowDrag | null; name: string }) {
  * The typed initiative result. Tapping it opens a box with a numeric
  * keypad. iOS's numeric keypad has no minus key, so a sign button sits
  * beside it for the rare negative roll. A player's value waits on the
- * server (design 7.4), with a spinner until it lands.
+ * server (design 7.4), with a spinner until it lands. So does a roll, here
+ * where its number will stand, so the row's Roll keeps its words and its
+ * width.
  */
-function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; roll?: ReactNode }) {
+function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; rolling: boolean }) {
   const { entry } = props;
   const { send, waiting } = useSend();
   const [text, setText] = useState<string | null>(null);
@@ -596,7 +599,7 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
 
   if (text === null) {
     const label = entry.value === null ? (props.editable ? "Set" : "?") : String(entry.value);
-    const box = (
+    return (
       <button
         ref={button}
         type="button"
@@ -618,30 +621,21 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
           cursor: props.editable ? "pointer" : "default",
         }}
       >
-        {waiting ? <Spinner label="Saving the value" /> : label}
+        {waiting ? <Spinner label="Saving the value" /> : props.rolling ? <Spinner label="Rolling" /> : label}
       </button>
-    );
-    if (!props.roll) return box;
-    return (
-      <span style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(1) }}>
-        {props.roll}
-        {box}
-      </span>
     );
   }
 
   return (
-    <span style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(0.5) }}>
-      <Button
-        size="sm"
+    <span style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(1) }}>
+      <FillIn
         aria-label="Flip the sign"
         // Keep the focus in the box, so the tap does not save the value early.
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => setText((t) => (t === null ? t : t.trim().startsWith("-") ? t.trim().slice(1) : `-${t.trim()}`))}
-        style={{ padding: 0, fontSize: theme.font.input }}
       >
         ±
-      </Button>
+      </FillIn>
       <input
         autoFocus
         aria-label={`${props.name} Initiative`}
@@ -717,40 +711,35 @@ function useWidth(ref: RefObject<HTMLElement | null>, on: boolean): number {
   return px;
 }
 
-/**
- * Roll's fixed width: "Roll +10", the widest a bonus makes it, at the small
- * button's size with its tighter padding. Fixed, so the spinner that stands
- * in for the words while it rolls never moves the value box.
- */
-const ROLL_PX = 72;
-/** The least a name keeps beside Roll, as the group save's rows keep for theirs (docs/design/design-v1-roll-options.md Appendix D). */
-const NAME_MIN_PX = 80;
+/** How wide "Roll +10" is, the widest a bonus makes it. */
+const ROLL_PX = 84;
+/** The least a name keeps beside Roll: room for a word such as "Goblin" in one piece. */
+const NAME_MIN_PX = 64;
 
 /**
- * Whether a row's line has room for Roll beside its value box with 80 px
- * left for the name. The line holds the drag handle's slot where the row
- * has one, the row button around the name (its side padding, the 36 px
- * portrait and the gap after it), Roll, the box and the options button,
- * 4 px apart. That is 352 px for the DM's rows with the slot and 320 px
- * for a player's, so a 390 px phone has room. On a narrower line, such as
- * a phone's sheet at 130% or the DM's side panel, Roll waits at the top of
- * the row's options instead, so the name is never squeezed out. An
- * unmeasured line (0) has no room.
+ * Whether a row's line has room for Roll before its value box with 64 px
+ * left for the name. The line holds the drag handle where the row has one,
+ * the row's button around the name (its edges, its side padding, the 36 px
+ * portrait and the gap after it), Roll, the box and the options' dots, 8 px
+ * apart. That is 320 px, as on a 360 px phone, and 372 px for a row with a
+ * handle. On a narrower line, such as the side panel's, Roll waits in the
+ * row's options instead, so the name is never squeezed out. An unmeasured
+ * line (0) has no room.
  */
 function rollFitsBeside(linePx: number, slotted: boolean): boolean {
-  const gap = theme.space(1);
+  const gap = theme.space(2);
   const slot = slotted ? theme.touch + gap : 0;
-  const button = 2 * (slotted ? 0 : theme.space(2)) + 36 + theme.space(2);
-  const rest = gap + ROLL_PX + gap + VALUE_BOX_PX + gap + theme.touch;
+  const button = 2 * (theme.line.strong + theme.space(2)) + 36 + theme.space(2);
+  const rest = gap + ROLL_PX + gap + VALUE_BOX_PX + gap + DOTS_PX;
   return linePx - slot - button - rest >= NAME_MIN_PX;
 }
 
 /**
  * The row's "Roll +2" (docs/design/design-v1-roll-options.md 4.5): initiative
  * rolled on the server with the creature's bonus, its preset and the Dice
- * panel's choices, as the panel's own Initiative option rolls it. Busy
- * until its line lands, and disabled with the reason while a roll cannot
- * go. A creature this view does not hold, such as a token on another
+ * panel's choices, as the panel's own Initiative option rolls it. It takes
+ * no press until its line lands, while the value box shows the spinner, and
+ * is off with the reason while a roll cannot go. A creature this view does not hold, such as a token on another
  * scene, has no Roll: its bonus is not known here. A character rolled for
  * through a token lent to this player, whose numbers are its own players'
  * and the DM's, reads "Roll d20" and opens the Dice panel on it, where its
@@ -814,24 +803,23 @@ function InitiativeRoll(props: { entry: InitEntry; creature: ActorTarget; name: 
     onTap: () => roll(), onRoll: roll,
   });
   if (!dice || (numbers === null && !loading && !failed)) return null;
+  const { tooltipHold: _hold, ...press } = menu.buttonProps;
   return (
     <>
-      <Button
-        {...menu.buttonProps}
+      <Act
+        {...press}
         ref={(node) => {
           if (node) fallback.current = node.closest("[data-entry-row]")?.querySelector<HTMLElement>("[data-row-button]") ?? null;
           menu.buttonProps.ref(node);
         }}
-        size="sm"
-        busy={waiting || loading}
-        disabled={reason !== null}
+        aria-busy={waiting || loading || undefined}
+        why={reason ?? undefined}
         title={reason ?? undefined}
         aria-label={`${text} Initiative for ${props.name}${entry.value === null ? "" : `, replacing ${entry.value}`}`}
         aria-describedby={menu.describe()}
-        style={{ flex: "none", width: ROLL_PX, padding: `0 ${theme.space(2)}px`, ...menu.pressStyle }}
       >
-        {waiting || loading ? null : text}
-      </Button>
+        {text}
+      </Act>
       {menu.menu}
     </>
   );
@@ -886,6 +874,7 @@ function RowMenu(props: {
 }) {
   const { entry, role, drag } = props;
   const reviveNoteId = useId();
+  const reminderId = useId();
   const actions = useRoomActions();
   const ui = useRoomUi();
   const scope = useRoomScope();
@@ -906,13 +895,7 @@ function RowMenu(props: {
   return (
     <div
       data-row-options=""
-      style={{
-        // Lined up with the row's name, after the handle's slot where the row has one.
-        padding: `0 ${theme.space(2)}px ${theme.space(3)}px ${handleSlot(dm, drag) ? theme.touch + theme.space(1) : theme.space(2)}px`,
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr)",
-        gap: theme.space(1),
-      }}
+      style={{ ...OPTIONS, paddingInlineStart: optionsIndent(drag?.handle !== undefined) }}
     >
       {/* The creature's things first, in its Combat section's order, then the row's own setup, then Remove (docs/design/design-v1-token-sections.md 4). */}
       {dm && props.revive && props.target ? (
@@ -927,81 +910,85 @@ function RowMenu(props: {
       <ReactionSwitch answer={rowAnswer(entry)} dm={dm} />
       {props.target ? <ReadyControls answer={rowAnswer(entry)} target={props.target} readied={props.readied} dm={dm} playerOwned={props.playerOwned} /> : null}
       {props.statBlockTokenId !== null ? (
-        <div style={{ display: "flex" }}>
-          <Button size="sm" onClick={() => openStatBlock(scope, ui, props.statBlockTokenId!, { from: here })}>
-            Stat block
-          </Button>
-        </div>
+        <Line>
+          <Go onClick={() => openStatBlock(scope, ui, props.statBlockTokenId!, { from: here })}>Stat block</Go>
+        </Line>
       ) : null}
       {props.roll ? (
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-          <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>{entry.value === null ? "Initiative, sets its row" : `Roll again, replaces ${entry.value}`}</span>
-          {props.roll}
-        </div>
+        <OptionLine says={entry.value === null ? "Initiative, sets its row" : `Roll again, replaces ${entry.value}`}>{props.roll}</OptionLine>
       ) : null}
       {dm ? (
         <>
-          <Switch label="Row hidden from players" help="Players do not see this row" checked={entry.hidden} onChange={(hidden) => update({ hidden })} />
+          <TurnOn help="Players do not see this row" on={entry.hidden} onChange={(hidden) => update({ hidden })}>
+            Row hidden from players
+          </TurnOn>
           {offersLair(lair, entry.inLair) ? (
             <>
-              <Switch
-                label="In lair"
+              <TurnOn
                 help={lair.counts(true) ? "Its lair's legendary counts and XP" : undefined}
-                checked={entry.inLair}
+                on={entry.inLair}
                 disabled={lair.state === "failed"}
                 busy={lair.state === "loading" || lairSend.waiting}
+                busyWords={lair.state === "loading" ? "Loading its stat block" : "Saving"}
                 onChange={setLair}
-              />
+              >
+                In lair
+              </TurnOn>
               {lair.state === "failed" ? <SrdLoadFailed what="Its stat block" inline /> : null}
             </>
           ) : null}
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-            <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Initiative roll reminder. Auto follows its conditions.</span>
-            {/* Each grows to fill its line, so where the three do not fit on one, as in the side panel, Disadvantage never stands alone under the other two. */}
-            <div role="group" aria-label="Initiative roll reminder" style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-              <Button size="sm" pressed={entry.advantage === undefined} onClick={() => update({ advantage: null })} aria-label="From its conditions" style={GROW}>
-                Auto
-              </Button>
-              <Button size="sm" pressed={entry.advantage === "adv"} onClick={() => update({ advantage: "adv" })} style={GROW}>
-                Advantage
-              </Button>
-              <Button size="sm" pressed={entry.advantage === "dis"} onClick={() => update({ advantage: "dis" })} style={GROW}>
-                Disadvantage
-              </Button>
-            </div>
-          </div>
+          <Together dense>
+            <span id={reminderId} style={OPTION_WORDS}>
+              Initiative roll reminder. Auto follows its conditions.
+            </span>
+            <ChooseOne
+              label="Initiative roll reminder"
+              describedBy={reminderId}
+              fill
+              value={entry.advantage ?? "auto"}
+              choices={REMINDERS}
+              onChange={(to) => update({ advantage: to === "auto" ? null : to })}
+            />
+          </Together>
           <RowRollTools entry={entry} />
           {props.moveAfter ? (
-            <div style={{ display: "flex", gap: theme.space(2), alignItems: "center", flexWrap: "wrap" }}>
-              <span style={{ flex: "1 1 160px", minWidth: 0, fontSize: theme.font.small, color: theme.color.textMuted }}>Ends its turn, then takes its rider's initiative and place right after its rider.</span>
-              <Button size="sm" busy={moving.waiting} onClick={() => props.moveAfter && !moving.waiting && moving.send(props.moveAfter.ops)}>
-                End turn and move after {props.moveAfter.riderName}
-              </Button>
-            </div>
+            <OptionLine says="Ends its turn, then takes its rider's initiative and place right after its rider.">
+              <Act busy={moving.waiting} busyWords="Moving it" onClick={() => props.moveAfter && !moving.waiting && moving.send(props.moveAfter.ops)}>
+                {`End turn and move after ${props.moveAfter.riderName}`}
+              </Act>
+            </OptionLine>
           ) : null}
           {drag && (drag.canMoveUp || drag.canMoveDown) ? (
-            <div style={{ display: "flex", gap: theme.space(1), alignItems: "center" }}>
-              <span style={{ flex: 1, fontSize: theme.font.small, color: theme.color.textMuted }}>Tied: you decide who goes first</span>
-              <Button size="sm" icon="arrowUp" iconOnly="fine" disabled={!drag.canMoveUp} onClick={() => drag.moveBy(-1)}>
+            <OptionLine says="Tied: you decide who goes first">
+              {/* At the tie's end each keeps the focus, so a press too many by keys leaves the person where they were. */}
+              <Act alone="boxed" icon="arrowUp" why={drag.canMoveUp ? undefined : "First in its tie"} onClick={() => drag.moveBy(-1)}>
                 Move up
-              </Button>
-              <Button size="sm" icon="arrowDown" iconOnly="fine" disabled={!drag.canMoveDown} onClick={() => drag.moveBy(1)}>
+              </Act>
+              <Act alone="boxed" icon="arrowDown" why={drag.canMoveDown ? undefined : "Last in its tie"} onClick={() => drag.moveBy(1)}>
                 Move down
-              </Button>
-            </div>
+              </Act>
+            </OptionLine>
           ) : null}
         </>
       ) : null}
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Button size="sm" variant="danger" icon="removeFromFight" aria-label="Remove from the fight" busy={remove.waiting} onClick={() => remove.send({ t: "encounter.remove", entryIds: [entry.id] })}>
-          Remove
-        </Button>
+        <Remove sign="door" busy={remove.waiting} busyWords="Removing it" onRemove={() => remove.send({ t: "encounter.remove", entryIds: [entry.id] })}>
+          Remove from the fight
+        </Remove>
       </div>
     </div>
   );
 }
 
-const GROW: CSSProperties = { flex: "1 1 auto" };
+/** A row's options, under its name. */
+const OPTIONS: CSSProperties = { paddingBlock: `${theme.space(1)}px ${theme.space(4)}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) };
+
+const REMINDERS = [
+  { value: "auto", label: "Auto", title: "From its conditions" },
+  { value: "adv", label: "Adv", title: "Advantage" },
+  { value: "dis", label: "Dis", title: "Disadvantage" },
+] as const;
+
 
 /**
  * The row's Uses group (docs/design/design-v1-combat-controls.md 5): the

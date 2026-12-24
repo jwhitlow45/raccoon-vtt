@@ -1,8 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { InitEntry } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
+import { Act, ActionRow, FillIn, Leave, Line, Main, Part, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { startInScrollBox } from "../../lib/reveal.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
@@ -12,6 +11,11 @@ import { takeOverPanelScroll } from "../panels.ts";
 import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
 import { useLabels } from "../../state/labels.ts";
+
+/** The least room a name keeps beside its boxes. With less, the boxes go under it. */
+const NAME_MIN_PX = 64;
+/** A number's box, wide enough for "-12". */
+const VALUE_PX = 64;
 
 /**
  * The DM types every roll in one pass and saves them with one
@@ -94,17 +98,19 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   };
 
   return (
-    <form ref={formRef} onSubmit={save} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+    <form ref={formRef} onSubmit={save}>
+     <Part>
       <Help>Type each roll as rolled. Leave a box empty to clear it.</Help>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
         {fields.map((field) => (
-          <li key={field.key} style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: 52 }}>
+          <li key={field.key}>
+           <Line>
             {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
             <span style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: theme.touch }}>
               <Portrait entry={field.first} size={32} />
             </span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontWeight: theme.weight.strong, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span style={{ flex: "1 1 0", minWidth: NAME_MIN_PX }}>
+              <span style={{ display: "block", fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere", hyphens: "auto" }}>
                 {field.label}
                 {field.count > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.count} share one roll)</span> : null}
               </span>
@@ -115,44 +121,46 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
               ) : null}
             </span>
             {field.count > 1 ? (
-              <Button size="sm" onClick={() => setSplit(new Set([...split, field.key]))} aria-label={`Give each ${field.label} its own roll`}>
+              <Act onClick={() => setSplit(new Set([...split, field.key]))} aria-label={`Give each ${field.label} its own roll`}>
                 Split
-              </Button>
+              </Act>
             ) : null}
-            <Button
-              size="sm"
+            <FillIn
               aria-label={`Flip the sign for ${field.label}`}
               onClick={() => {
                 const t = field.text.trim();
                 setTexts({ ...texts, [field.key]: t.startsWith("-") ? t.slice(1) : `-${t}` });
               }}
-              style={{ padding: 0, fontSize: theme.font.input }}
             >
               ±
-            </Button>
-            <Input
-              aria-label={`${field.label} Initiative`}
-              error={!!errors[field.key]}
-              inputMode="numeric"
-              enterKeyHint="next"
-              autoComplete="off"
-              value={field.text}
-              onChange={(e) => setTexts({ ...texts, [field.key]: e.target.value })}
-              onKeyDown={onKeyDown}
-              style={{ width: 60, padding: `0 ${theme.space(1)}px`, textAlign: "center", fontVariantNumeric: "tabular-nums" }}
-            />
+            </FillIn>
+            <span style={{ flex: "none", width: VALUE_PX }}>
+              <TypeAlone
+                aria-label={`${field.label} Initiative`}
+                data-number=""
+                error={!!errors[field.key]}
+                inputMode="numeric"
+                enterKeyHint="next"
+                autoComplete="off"
+                value={field.text}
+                onChange={(e) => setTexts({ ...texts, [field.key]: e.target.value })}
+                onKeyDown={onKeyDown}
+              />
+            </span>
+           </Line>
           </li>
         ))}
       </ul>
-      <div style={{ display: "flex", gap: theme.space(2), justifyContent: "flex-end" }}>
-        <Button size="sm" onClick={props.onDone}>
-          Cancel
-        </Button>
-        {/* Secondary: the tracker's one primary is Next, which stays in view above this form (docs/design/design-v1-visual.md 3.3). */}
-        <Button size="sm" type="submit">
-          Save values
-        </Button>
-      </div>
+      <ActionRow
+        leave={<Leave onClick={props.onDone}>Cancel</Leave>}
+        // Not solid: the panel's one solid button is Next, which stays in view over or under this form.
+        main={
+          <Main solid={false} submit>
+            Save values
+          </Main>
+        }
+      />
+     </Part>
     </form>
   );
 }

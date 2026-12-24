@@ -253,7 +253,8 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
     assert.ok(routeFolds("token").includes("statBlock"));
     assert.deepEqual(routeFolds("characters"), []);
     assert.ok(routeFolds("characters", recordPage("character", "c")).includes("page.uses"));
-    assert.deepEqual(routeFolds("tracker"), []);
+    assert.deepEqual(routeFolds("tracker"), ["add", "values", "hp", "settings"]);
+    assert.deepEqual(routeFolds("journal"), []);
     assert.deepEqual(routeFolds("dice"), ["saves", "skills", "recent"]);
   });
 });

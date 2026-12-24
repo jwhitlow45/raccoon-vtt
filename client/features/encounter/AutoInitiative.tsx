@@ -4,10 +4,8 @@ import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import type { InitEntry } from "#shared/model.ts";
 import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { groupKeyFor, orderRevealOf, rowGroup } from "#shared/rules/initiative.ts";
-import { Button, type ButtonProps } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
+import { Act, ChooseOne, Leave, Line, TickBox, Together } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { fightAhead } from "../../state/store.ts";
@@ -25,7 +23,7 @@ import type { OpAnswer } from "../../state/types.ts";
 import { modeIn, startStep, useAuto, useAutoStore, useRollBusy, useShownRoll, useStartRoll, type StartEvent, type StartFrom } from "./autoState.ts";
 import { useRowFacts, useSendAll, useSortedEntries } from "./hooks.ts";
 import { entryActor, entryName, sortedEntries } from "./logic.ts";
-import { RollBadge } from "./parts.tsx";
+import { OptionLine, RollBadge } from "./parts.tsx";
 import type { Labels } from "../../lib/labels.ts";
 import { labelsOf, useLabels } from "../../state/labels.ts";
 
@@ -164,13 +162,22 @@ export function useAutoInitiativeFor(tokenIds: readonly string[]): { count: numb
   return { source: JSON.stringify([tokenIds, rows, mode]), valid: () => !busy && room.getState().connection === "open" && JSON.stringify(room.getState().local.selectedIds) === JSON.stringify(tokenIds), count: rows.length, busy, press: (override) => !busy && rows.length > 0 && press(rows, mode, [], override) };
 }
 
-function InitiativeButton(props: Omit<ButtonProps, "onClick"> & { source: string; d20?: boolean; valid(): boolean; onRoll(override?: RollModeOverride): void }) {
-  const { source, d20 = true, valid, onRoll, ...button } = props;
+/** Auto Initiative's button, and a row's own, with the options of a roll on it. */
+function InitiativeButton(props: { children: string; source: string; d20?: boolean; busy: boolean; disabled: boolean; valid(): boolean; onRoll(override?: RollModeOverride): void }) {
+  const { source, d20 = true, valid, onRoll, busy, disabled, children } = props;
   const room = useRoomStore();
   const viewing = useRoomView((s) => s.sceneId);
   const liveView = useRoomView((s) => s.view);
-  const binding = useRollModeMenu({ source: `${viewing}|${source}`, name: "Initiative", capability: { d20, visibility: "creature" }, dm: true, disabled: props.disabled || props.busy, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
-  return <><Button {...button} {...binding.buttonProps} aria-describedby={binding.describe(button["aria-describedby"])} style={{ ...button.style, ...binding.pressStyle }} />{binding.menu}</>;
+  const binding = useRollModeMenu({ source: `${viewing}|${source}`, name: "Initiative", capability: { d20, visibility: "creature" }, dm: true, disabled: disabled || busy, valid: () => room.getState().connection === "open" && room.getState().sceneId === viewing && room.getState().view === liveView && valid(), onTap: () => onRoll(), onRoll });
+  const { tooltipHold: _hold, ...press } = binding.buttonProps;
+  return (
+    <>
+      <Act {...press} busy={busy} busyWords="Rolling" disabled={disabled} aria-describedby={binding.describe()}>
+        {children}
+      </Act>
+      {binding.menu}
+    </>
+  );
 }
 
 const MODES: { mode: RollMode; label: string; hint: string }[] = [
@@ -200,22 +207,17 @@ export function AutoInitiativeControls() {
 
   return (
     <>
-      <Segmented label="How monsters share rolls" value={mode} options={MODES.map((m) => ({ value: m.mode, label: m.label }))} onChange={setMode} />
-      <Help>{chosen.hint}</Help>
+      <Together>
+        <ChooseOne search="tracker.auto" label="How monsters share rolls" value={mode} choices={MODES.map((m) => ({ value: m.mode, label: m.label }))} onChange={setMode} />
+        <Help>{chosen.hint}</Help>
+      </Together>
       {/* A checkbox, not a switch: it changes nothing until Auto initiative reads it (docs/design/design-v1-visual.md 3.7). */}
-      <Checkbox
-        label="Re-roll monsters that have a value"
-        help="Off rolls only monsters still waiting for one, such as a monster added mid-fight."
-        checked={reroll}
-        onChange={setReroll}
-      />
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
-        {/* Secondary: the tracker's one primary is Next (docs/design/design-v1-visual.md 3.3). */}
+      <TickBox label="Re-roll monsters that have a value" help="Off rolls only monsters still waiting for one, such as a monster added mid-fight." checked={reroll} onChange={setReroll} />
+      <Line>
         <InitiativeButton
           source={JSON.stringify([rows, mode, reroll])}
           d20={planPress(toRoll, mode, reroll ? [] : rows.filter((r) => r.value !== null)).groups.length > 0}
           valid={() => !waiting && online && toRoll.length > 0}
-          size="sm"
           busy={waiting}
           disabled={!waiting && (toRoll.length === 0 || !online)}
           onRoll={(override) => {
@@ -225,9 +227,9 @@ export function AutoInitiativeControls() {
             restart();
           }}
         >
-          {waiting ? "Rolling…" : `Auto Initiative (${toRoll.length})`}
+          {`Auto Initiative (${toRoll.length})`}
         </InitiativeButton>
-      </div>
+      </Line>
       {!online && !waiting && toRoll.length > 0 ? <Help>{NEEDS_CONNECTION}</Help> : null}
       {toRoll.length === 0 && !waiting ? (
         <Help>
@@ -266,19 +268,17 @@ export function AutoInitiativeResult() {
   // While the dice are on their way, the button shows it.
   if (!last || !last.done) return null;
   const dismiss = (
-    <Button size="sm" onClick={() => store.setState({ last: null })}>
-      Dismiss
-    </Button>
+    <Leave onClick={() => store.setState({ last: null })}>Dismiss</Leave>
   );
   if (last.rolled === null) {
     return (
       <section aria-label="Auto Initiative results" style={CARD}>
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-          <div role="status" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", color: last.error === MAY_HAVE_HAPPENED ? theme.color.warning : theme.color.dangerText }}>
+        <Line>
+          <div role="status" style={{ flex: "1 1 160px", minWidth: 0, overflowWrap: "anywhere", color: last.error === MAY_HAVE_HAPPENED ? theme.color.warning : theme.color.dangerText }}>
             {last.error}
           </div>
           {dismiss}
-        </div>
+        </Line>
       </section>
     );
   }
@@ -293,15 +293,15 @@ export function AutoInitiativeResult() {
   const note = { color: theme.color.textMuted, fontSize: theme.font.small } as const;
   return (
     <section aria-label="Auto Initiative results" style={CARD}>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <Line>
+        <div style={{ flex: "1 1 160px", minWidth: 0 }}>
           <div style={{ fontWeight: theme.weight.bold, overflowWrap: "anywhere" }}>
             {count === 1 ? `Rolled ${lines[0]?.rows[0]?.name ?? "1 monster"}` : `Rolled ${count} monsters, ${MODE_LABEL[last.mode]}`}
           </div>
           <Help>{totalsHelp(reveal)}</Help>
         </div>
         {dismiss}
-      </div>
+      </Line>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
         {lines.map(({ rows, total, group }, i) => (
           <li key={i} style={{ display: "flex", alignItems: "flex-start", gap: theme.space(2) }}>
@@ -371,38 +371,32 @@ export function RowRollTools(props: { entry: InitEntry }) {
       ? entries.filter((e) => rowGroup(e) === ownKey || (e.groupKey === undefined && groupKeyFor(facts.view, e) === ownKey))
       : [];
 
-  const small = { flex: 1, minWidth: 0, fontSize: theme.font.small, color: theme.color.textMuted } as const;
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
-        <span style={small}>
-          Initiative modifier {row.modifier < 0 ? `−${-row.modifier}` : `+${row.modifier}`}
-          {noBonusSet(entryActor(facts.view, entry)) ? " (no Initiative bonus set)" : ""}
-        </span>
-        <InitiativeButton source={JSON.stringify([entry, row])} valid={() => !busy && online && entries.some((e) => e.id === entry.id)} size="sm" busy={busy} disabled={!busy && !online} onRoll={(override) => !busy && online && press([row], "each", [], override)}>
-          {busy ? "Rolling…" : "Roll Initiative"}
+      <OptionLine
+        says={
+          <>
+            Initiative modifier {row.modifier < 0 ? `−${-row.modifier}` : `+${row.modifier}`}
+            {noBonusSet(entryActor(facts.view, entry)) ? " (no Initiative bonus set)" : ""}
+          </>
+        }
+      >
+        <InitiativeButton source={JSON.stringify([entry, row])} valid={() => !busy && online && entries.some((e) => e.id === entry.id)} busy={busy} disabled={!busy && !online} onRoll={(override) => !busy && online && press([row], "each", [], override)}>
+          Roll Initiative
         </InitiativeButton>
-      </div>
+      </OptionLine>
       {!online && !busy ? <Help>{NEEDS_CONNECTION}</Help> : null}
       {grouped.length > 1 ? (
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
-          <span style={small}>
-            Shares Auto Initiative with {grouped.length - 1} identical {grouped.length - 1 === 1 ? "monster" : "monsters"}
-          </span>
-          <Button
-            size="sm"
-            busy={regroup.waiting}
-            onClick={() => !regroup.waiting && regroup.send(grouped.map((e) => ({ t: "encounter.update", entryId: e.id, patch: { groupKey: null } })))}
-          >
-            {regroup.waiting ? "Ungrouping…" : "Ungroup"}
-          </Button>
-        </div>
+        <OptionLine says={`Shares Auto Initiative with ${grouped.length - 1} identical ${grouped.length - 1 === 1 ? "monster" : "monsters"}`}>
+          <Act busy={regroup.waiting} busyWords="Ungrouping" onClick={() => !regroup.waiting && regroup.send(grouped.map((e) => ({ t: "encounter.update", entryId: e.id, patch: { groupKey: null } })))}>
+            Ungroup
+          </Act>
+        </OptionLine>
       ) : joinable.length > 1 && ownKey !== undefined ? (
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(1) }}>
-          <span style={small}>Rolls its own Auto Initiative</span>
-          <Button
-            size="sm"
+        <OptionLine says="Rolls its own Auto Initiative">
+          <Act
             busy={regroup.waiting}
+            busyWords="Grouping"
             onClick={() =>
               !regroup.waiting &&
               regroup.send(
@@ -410,9 +404,9 @@ export function RowRollTools(props: { entry: InitEntry }) {
               )
             }
           >
-            {regroup.waiting ? "Grouping…" : `Group ${joinable.length} identical`}
-          </Button>
-        </div>
+            {`Group ${joinable.length} identical`}
+          </Act>
+        </OptionLine>
       ) : null}
     </>
   );

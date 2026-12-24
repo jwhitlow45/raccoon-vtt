@@ -4,34 +4,33 @@ import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { creatureKey, orderRevealOf } from "#shared/rules/initiative.ts";
-import { Button } from "../components/Button.tsx";
 import { Empty } from "../components/Empty.tsx";
-import { Spinner } from "../components/Loading.tsx";
+import { Act, Acts, ActionRow, ChooseLong, ChooseOne, Fold, Foot, Line, Main, Part, Parts, Remove, Together, TurnOn } from "../components/kinds/index.ts";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
-import { Help, Section } from "../components/Panel.tsx";
+import { Help } from "../components/Panel.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
-import { Segmented } from "../components/Segmented.tsx";
-import { Switch } from "../components/Switch.tsx";
 import { useSoundOn, setSoundOn } from "../features/encounter/alerts.ts";
 import { AutoInitiativeControls, AutoInitiativeResult, useStartFight } from "../features/encounter/AutoInitiative.tsx";
-import { pressAfter, useStartRoll, useStartWaiting, type StartFrom, type StartPress } from "../features/encounter/autoState.ts";
-import { HpLog } from "../features/encounter/HpLog.tsx";
+import { pressAfter, useShownRoll, useStartRoll, useStartWaiting, type StartFrom, type StartPress } from "../features/encounter/autoState.ts";
+import { initiativeFoldsSlot } from "../features/encounter/folds.ts";
+import { HpLog, useHpChanges } from "../features/encounter/HpLog.tsx";
 import { setFollowTurn, useFollowTurn } from "../features/encounter/followTurn.ts";
 import { useAddsOut, useAnyPending, useFightAhead, useRowFacts, useSend, useSortedEntries, useTurnTimer, useYou } from "../features/encounter/hooks.ts";
 import {
   COMPACT_HEADER_PX,
+  TURN_FOOT,
   addCandidates,
   dropIndex,
   entryBatches,
   entryName,
   hasStarted,
-  keepsDragSlot,
   orderHelpText,
   ownCandidates,
   reorderTie,
   roundHeaderForm,
   scoreFills,
   tieRun,
+  turnFootFits,
   turnStatus,
   whoseTurn,
   type AddMode,
@@ -40,23 +39,25 @@ import {
 import { sendJoin } from "../features/encounter/joinAway.ts";
 import { requestPan } from "../features/encounter/pan.ts";
 import { useEndTurn } from "../features/encounter/InitiativeStrip.tsx";
-import { EndTurnPill, TimerClock } from "../features/encounter/parts.tsx";
-import { clockText, timerChoices } from "../features/encounter/timer.ts";
+import { END_TURN_HINT, TimerClock } from "../features/encounter/parts.tsx";
+import { clockText, timerChoices, timerLabel } from "../features/encounter/timer.ts";
 import { pressTurn } from "../features/encounter/turnPress.ts";
-import { EntryRow, type RowDrag } from "../features/encounter/Row.tsx";
+import { EntryRow, ROW_AIR_PX, type RowDrag } from "../features/encounter/Row.tsx";
 import { ValueEntry } from "../features/encounter/ValueEntry.tsx";
 import { GroupHpEntry } from "../features/tokens/GroupHpEntry.tsx";
 import { useFightJoin, type JoinState } from "../features/combat/state.ts";
 import { useTurnWait } from "../features/combat/turnWait.ts";
 import { SrdLoadFailed } from "../features/monsters/SrdLoadFailed.tsx";
 import type { PanelProps } from "../features/panels.ts";
+import { useFolds } from "../lib/folds.ts";
 import { handFocusNow, pressedControl } from "../lib/handFocus.ts";
 import { pointerWasLast } from "../lib/inputModality.ts";
+import { KIND_SIZES } from "../lib/kindLooks.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { passingNoticesPx } from "../pages/modalSlot.tsx";
-import { useRoomScope } from "../state/scope.ts";
+import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { layoutSize } from "../features/device/layout.ts";
@@ -93,58 +94,89 @@ export default function TrackerPanel(props: PanelProps) {
     if (ops !== null && ops.length > 0) setPress({ by: document.activeElement, ops });
   };
 
+  // A start and an end change all the panel holds, under the finger that pressed.
+  const guard = usePressGuard([running ? "fight" : "rest"]);
+  const foot = useTurnFoot(box);
+
   if (!running) {
     return (
-      <Stack box={box}>
-        <Empty action={dm ? <QuickStartLink /> : undefined}>No fight is running.</Empty>
-        {dm ? <StartFight selectedTokenId={props.selectedTokenId} onPress={pressed} /> : null}
-        <SoundSwitch />
-      </Stack>
+      <div ref={box} {...guard} style={TEXT}>
+        <Parts>
+          <Empty action={dm ? <QuickStartLink /> : undefined}>No fight is running.</Empty>
+          {dm ? <StartFight selectedTokenId={props.selectedTokenId} onPress={pressed} /> : null}
+          <ThisDevice />
+        </Parts>
+      </div>
     );
   }
 
-  // Ranked by use (docs/design/design-v1-combat-flow.md 3.2): the order under its sticky header, then what sets the order up, then the rest.
   return (
-    <Stack box={box}>
-      <RoundSection end={dm ? <EndFight onPress={pressed} /> : null}>{dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}</RoundSection>
-      {dm ? (
-        <DmSetup selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} />
-      ) : (
-        <>
-          <OrderHelp />
-          <JoinFight />
-        </>
-      )}
-      {editingValues ? null : <SelectedCreatures />}
-      {editingValues ? null : (
-        <Section label="HP changes" style={COLUMN}>
-          <HpLog />
-        </Section>
-      )}
-      {dm ? <DmSettings /> : null}
-      <SoundSwitch />
-    </Stack>
+    <div ref={box} {...guard} style={TEXT}>
+      <Parts>
+        <RoundSection
+          foot={foot}
+          editing={dm && editingValues}
+          end={
+            <>
+              {editingValues ? null : <SelectedCreatures />}
+              {dm ? <EndFight onPress={pressed} /> : null}
+            </>
+          }
+        >
+          {dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}
+        </RoundSection>
+        {dm ? (
+          <DmFolds selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} />
+        ) : (
+          <>
+            <OrderHelp />
+            <JoinFight />
+            <div>
+              <HpChangesFold />
+            </div>
+            <ThisDevice />
+          </>
+        )}
+        {foot ? (
+          <Foot>
+            <TurnControls place="foot" />
+          </Foot>
+        ) : null}
+      </Parts>
+    </div>
   );
 }
 
-// Columns of minmax(0, 1fr) let long names ellipsize instead of widening the sheet.
+const TEXT: CSSProperties = { fontSize: theme.font.body14 };
 const COLUMN: CSSProperties = { gridTemplateColumns: "minmax(0, 1fr)" };
 
-/** The panel's sections, one under another. Each Section spaces itself and draws the line between them. */
-function Stack(props: { children: ReactNode; box: RefObject<HTMLDivElement | null> }) {
-  return (
-    <div ref={props.box} style={{ display: "grid", ...COLUMN, fontSize: theme.font.body14 }}>
-      {props.children}
-    </div>
-  );
-}
-
-function Wrap(props: { children: ReactNode; starts?: true }) {
-  return (
-    <div data-fight-starts={props.starts ? "" : undefined} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-      {props.children}
-    </div>
-  );
+/**
+ * Whether the turn controls stand in a foot under the list, where a thumb
+ * reaches Next: in a phone's sheet, as long as it is tall enough for the
+ * foot to stay in view (logic.ts turnFootFits). In the side panel, and in a
+ * shorter sheet, as on a phone held sideways, they stay in the header, which
+ * has a form for a short panel. What "Your turn" and a toast take from the
+ * sheet for a few seconds counts as its own, so neither moves Next. It is
+ * measured with no fight too, so the first turn button that a start draws,
+ * and that takes the focus, is the one that stays.
+ */
+function useTurnFoot(box: RefObject<HTMLElement | null>): boolean {
+  const [foot, setFoot] = useState(false);
+  useLayoutEffect(() => {
+    const scroller = box.current?.closest<HTMLElement>("[data-rvtt-sheet] [data-pane-body]");
+    if (!scroller) return;
+    const measure = () => {
+      const pad = getComputedStyle(scroller);
+      const side = (parseFloat(pad.paddingLeft) || 0) + (parseFloat(pad.paddingRight) || 0);
+      setFoot(turnFootFits({ height: scroller.clientHeight + passingNoticesPx(scroller), width: scroller.clientWidth - side, under: parseFloat(pad.paddingBottom) || 0 }));
+    };
+    // Committed before the frame paints, as the header's form is (RoundSection).
+    const observer = new ResizeObserver(() => flushSync(measure));
+    observer.observe(scroller);
+    measure();
+    return () => observer.disconnect();
+  }, [box]);
+  return foot;
 }
 
 /** What a fight's start and its end leave focus on: the turn button, and the first way to start another. */
@@ -190,26 +222,20 @@ export function useFocusAcross(running: boolean, pressed: Element | null): RefOb
   return box;
 }
 
-/**
- * A wrapping row's buttons, such as the ways to start or add to a fight,
- * each grow to fill their line, so where they do not fit on one, as in the
- * side panel, the last never stands alone under the others (LP22-ALIGN-6),
- * as the row options' roll reminder does (encounter/Row.tsx).
- */
-const GROW: CSSProperties = { flex: "1 1 auto" };
-
 // ---------------------------------------------------------------- turns
 
 /** A full header's height before it is first measured: the sheet's 56 px. */
 const FULL_HEADER_GUESS = 56;
 
-/** A standard row's height while the order has none to measure: its 56 px line and two borders, with no gap. */
-const STANDARD_ROW_GUESS = 56 + 2 * theme.line.border;
+/** A standard row's height while the order has none to measure: its button and the air over and under it. */
+const STANDARD_ROW_GUESS = KIND_SIZES.line + 2 * ROW_AIR_PX;
 
 /**
  * The round section: the turn controls as its header, then the order
- * (docs/design/design-v1-combat-flow.md 3.1), then `end`, the DM's End the
- * fight, under the last row, where DMs look for it. The header sticks to
+ * (docs/design/design-v1-combat-flow.md 3.1), then `end`: Multi-select and
+ * the DM's End the fight, under the last row, where DMs look for it. With
+ * `foot` the turn controls stand in the panel's foot (useTurnFoot) and there
+ * is no header. Else the header sticks to
  * the top of the pane while the order scrolls under it. A sticky box never
  * leaves its parent, so once the section's end scrolls past, the header
  * leaves with it, with no script. The section is a plain block, since a
@@ -230,7 +256,7 @@ const STANDARD_ROW_GUESS = 56 + 2 * theme.line.border;
  * so it is dropped and the compact row tried again, which measures it
  * before the frame paints (FU31 review F2).
  */
-function RoundSection(props: { end: ReactNode; children: ReactNode }) {
+function RoundSection(props: { foot: boolean; editing: boolean; end: ReactNode; children: ReactNode }) {
   const sectionRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -240,6 +266,9 @@ function RoundSection(props: { end: ReactNode; children: ReactNode }) {
   formRef.current = form;
   const fullPx = useRef(0);
   const compactNeed = useRef(0);
+  const { foot } = props;
+  // The order and the form that types several values stand in one place, so a press of one never lands on the other.
+  const guard = usePressGuard([props.editing ? "values" : "order"]);
   const measureRef = useRef<() => void>(() => {});
   const remeasure = useCallback(() => measureRef.current(), []);
   const contentChanged = useCallback(() => {
@@ -284,16 +313,16 @@ function RoundSection(props: { end: ReactNode; children: ReactNode }) {
       observer.disconnect();
       measureRef.current = () => {};
     };
-  }, []);
+  }, [foot]);
 
-  const sticks = form !== "static";
+  const sticks = !foot && form !== "static";
   return (
     <section
       ref={sectionRef}
       data-round-section=""
-      style={{ display: "block", paddingBottom: theme.space(4), ["--round-header-h" as string]: `${sticks ? headerPx : 0}px` }}
+      style={{ display: "block", ["--round-header-h" as string]: `${sticks ? headerPx : 0}px` }}
     >
-      <div
+      {foot ? null : <div
         ref={headerRef}
         data-round-header=""
         data-form={form}
@@ -307,12 +336,12 @@ function RoundSection(props: { end: ReactNode; children: ReactNode }) {
           ...(sticks ? { position: "sticky", top: `calc(-1 * ${PAD_TOP})`, zIndex: theme.z.stickyHeader } : null),
         }}
       >
-        <TurnControls compact={form === "compact"} onCompactShown={remeasure} onContentChange={contentChanged} />
-      </div>
-      <div ref={listRef} style={{ display: "grid", ...COLUMN, gap: theme.space(2) }}>
+        <TurnControls place={form === "compact" ? "compact" : "head"} onCompactShown={remeasure} onContentChange={contentChanged} />
+      </div>}
+      <div ref={listRef} {...guard}>
         {props.children}
       </div>
-      {props.end ? <div style={{ marginTop: theme.space(2) }}>{props.end}</div> : null}
+      <div style={{ marginTop: theme.space(4), display: "grid", ...COLUMN, gap: theme.space(4) }}>{props.end}</div>
     </section>
   );
 }
@@ -346,26 +375,20 @@ function standardRowPx(list: HTMLElement): number {
 const PAD_TOP = "var(--pane-pad-top, 0px)";
 const PAD_X = "var(--pane-pad-x, 0px)";
 
-/**
- * A turn control's words while a turn change waits: the spinner stands in
- * their place once the shared delay passes, and the words stay, unseen, so
- * the button keeps its width and its name, and the compact header keeps
- * its form (as EndTurnPill does).
- */
-function TurnWords(props: { shown: boolean; children: ReactNode }) {
-  return (
-    <span style={{ position: "relative", display: "inline-grid", placeItems: "center" }}>
-      {props.shown ? (
-        <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
-          <Spinner size={theme.icon.sm} />
-        </span>
-      ) : null}
-      <span style={{ opacity: props.shown ? 0 : 1 }}>{props.children}</span>
-    </span>
-  );
-}
+/** Both words of the DM's turn button, so it is as wide before the first turn as after it. */
+const TURN_FACES = [{ words: "Start" }, { words: "Next" }] as const;
 
-function TurnControls(props: { compact: boolean; onCompactShown(): void; onContentChange(): void }) {
+const NOTHING = () => {};
+
+/**
+ * The round, whose turn it is and what moves it: Previous and Next for the
+ * DM, End turn for the player whose turn it is. `head` and `compact` are the
+ * forms of the header over the order (RoundSection), and `foot` stands under
+ * the panel's page, where the round and the buttons share the width by fixed
+ * parts: none of it comes from the name, so Next stands in one place on
+ * every turn. The name ends in dots there and "'s turn" stays whole.
+ */
+function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShown?(): void; onContentChange?(): void }) {
   const labels = useLabels();
   const you = useYou();
   const actions = useRoomActions();
@@ -384,23 +407,23 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
   const facts = useRowFacts();
   const endTurn = useEndTurn();
   const timer = useTurnTimer();
-  // N's key in the hover title only: a wider Next would change the widths the compact row's form is chosen by.
-  const turnKey = useKeyHint("turn");
   const active = entries.find((e) => e.id === activeEntryId);
   const status = turnStatus({ entries, activeEntryId, mine: facts.mine });
 
-  const line = whoseTurn({ dm: you.role === "dm", started, activeName: active ? entryName(facts.view, active, labels) : null, yours: status === "yours" }).line;
+  const whose = whoseTurn({ dm: you.role === "dm", started, activeName: active ? entryName(facts.view, active, labels) : null, yours: status === "yours" });
+  const { line } = whose;
   const ends = you.role === "dm" ? (activeEntryId === null ? "start" : "next") : status === "yours" || endTurn.waiting ? `end ${endTurn.waiting}` : "none";
   // Its figures are all one width, so only its length and whether time is up change the clock's.
   const clock = timer && active ? `${timer.over} ${clockText(timer).length}` : "none";
-  const { compact, onCompactShown, onContentChange } = props;
+  const { place, onCompactShown = NOTHING, onContentChange = NOTHING } = props;
+  const compact = place === "compact";
   useLayoutEffect(() => {
     if (compact) onCompactShown();
   }, [compact, onCompactShown]);
   // What the compact row needs beside its buttons changes with the round, the clock's words and the buttons, none of which resizes the header (FU30-ROUND-COMPACT).
   // Not keyed on the form, which a change of form it makes would then change again.
   useLayoutEffect(() => onContentChange(), [onContentChange, round, clock, ends]);
-  const heading = props.compact ? (
+  const heading = compact ? (
     /*
      * One line. Only the whose-turn words after the round and its clock end
      * in an ellipsis: one over the whole line landed on the end of the round
@@ -423,55 +446,114 @@ function TurnControls(props: { compact: boolean; onCompactShown(): void; onConte
   ) : (
     // Never narrower than "Round N" or its clock, the wider of the two (its least width, as a flex item's is by default), so
     // where the buttons leave it less, they go under the heading rather than over either (ICONS2B-OPUS-06, FU30-OPUS-1).
-    <div style={{ flex: 1 }}>
+    <div style={place === "foot" ? { flex: `1 1 ${TURN_FOOT.words}px`, minWidth: 0 } : { flex: 1 }}>
       {/* Beside the DM's Previous and Next, "Time's up +1:05" leaves no room, so the clock goes under the round rather than splitting "Round" from its number. */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: theme.space(2) }}>
         <span style={{ fontSize: theme.font.title, fontWeight: theme.weight.bold, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>Round {round}</span>
         {timer && active ? <TimerClock state={timer} size={theme.font.body14} icon /> : null}
       </div>
-      {/* No width of its own in the heading's least width, which the round and its clock alone set: it fills the heading and ends in an ellipsis. */}
-      <div style={{ width: 0, minWidth: "100%", color: theme.color.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line}</div>
+      {place === "foot" ? (
+        <WhoseTurn line={started ? line : whose.name} />
+      ) : (
+        // No width of its own in the heading's least width, which the round and its clock alone set: it fills the heading and ends in an ellipsis.
+        <div style={{ width: 0, minWidth: "100%", ...CUT, color: theme.color.textMuted }}>{line}</div>
+      )}
     </div>
   );
-  // The compact form stays one line, as the round section's form rule counts it (roundHeaderForm). The full one wraps its buttons under the heading, together and at the end.
-  const row: CSSProperties = props.compact
-    ? { display: "flex", alignItems: "center", gap: theme.space(2), minHeight: COMPACT_HEADER_PX }
-    : { display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) };
-  const buttons = (children: ReactNode) => <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), marginInlineStart: "auto" }}>{children}</div>;
 
-  if (you.role === "dm") {
+  const dm = you.role === "dm";
+  const ending = status === "yours" || endTurn.waiting;
+  const next = (
+    <NextButton start={activeEntryId === null} disabled={entries.length === 0} wait={turnWait} onClick={(e) => turnPress("encounter.next", e)} />
+  );
+  // The wait's spinner is Next's alone: its room in both would leave the round none on a phone.
+  const previous = (
+    <Act why={canGoBack ? undefined : "No turn before this one"} aria-busy={turnWait.waits || undefined} onClick={(e) => turnPress("encounter.prev", e)} aria-label="Previous turn">
+      Previous
+    </Act>
+  );
+  const end = <EndTurnButton waiting={endTurn.waiting} onClick={endTurn.end} />;
+
+  if (place === "foot") {
     return (
-      <div style={row}>
+      // The buttons stand on the foot's last line, so what the clock adds over them moves neither.
+      <div data-turn-foot="" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: TURN_FOOT.gap }}>
         {heading}
-        {buttons(
-          <>
-            <Button size="sm" disabled={!canGoBack} aria-busy={turnWait.waits || undefined} onClick={(e) => turnPress("encounter.prev", e)} aria-label="Previous turn">
-              <TurnWords shown={turnWait.shown}>Previous</TurnWords>
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={entries.length === 0}
-              aria-busy={turnWait.waits || undefined}
-              title={turnKey ? withKey(activeEntryId === null ? "Start" : "Next turn", turnKey) : undefined}
-              // One action with the strip's pill (parts.tsx NextPill), under one name.
-              aria-label={activeEntryId === null ? undefined : "Next turn"}
-              data-rvtt-action="turn"
-              aria-keyshortcuts={turnKey?.aria}
-              onClick={(e) => turnPress("encounter.next", e)}
-            >
-              <TurnWords shown={turnWait.shown}>{activeEntryId === null ? "Start" : "Next"}</TurnWords>
-            </Button>
-          </>,
-        )}
+        {dm || ending ? <div style={{ flex: `1 1 ${TURN_FOOT.buttons}px`, minWidth: 0 }}>{dm ? <ActionRow act={previous} main={next} /> : <ActionRow main={end} />}</div> : null}
       </div>
     );
   }
-
   return (
-    <div style={row}>
+    // The compact form stays one line, as the round section's form rule counts it (roundHeaderForm). The full one wraps its buttons under the heading, together and at the end.
+    <div style={{ display: "flex", flexWrap: compact ? undefined : "wrap", alignItems: "center", gap: theme.space(2), minHeight: compact ? COMPACT_HEADER_PX : undefined }}>
       {heading}
-      {status === "yours" || endTurn.waiting ? buttons(<EndTurnPill waiting={endTurn.waiting} onClick={endTurn.end} />) : null}
+      {dm || ending ? (
+        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), marginInlineStart: "auto" }}>
+          {dm ? (
+            <>
+              {previous}
+              {next}
+            </>
+          ) : (
+            end
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The DM's Next, or Start before the first turn. One action with the strip's pill (encounter/parts.tsx NextPill), under one name. */
+function NextButton(props: { start: boolean; disabled: boolean; wait: { waits: boolean; shown: boolean }; onClick(press: MouseEvent): void }) {
+  const { start, wait } = props;
+  // N's key in the hover title only: a wider Next would change the widths the compact row's form is chosen by.
+  const keys = useKeyHint("turn");
+  return (
+    <Main
+      faces={TURN_FACES}
+      disabled={props.disabled}
+      busy={wait.shown}
+      busyWords="Moving to the next turn"
+      aria-busy={wait.waits || undefined}
+      title={keys ? withKey(start ? "Start" : "Next turn", keys) : undefined}
+      aria-label={start ? undefined : "Next turn"}
+      data-rvtt-action="turn"
+      aria-keyshortcuts={keys?.aria}
+      onClick={props.onClick}
+    >
+      {start ? "Start" : "Next"}
+    </Main>
+  );
+}
+
+/** A player's End turn, on their own turn, with the strip's pill's words and hint (encounter/parts.tsx EndTurnPill). */
+function EndTurnButton(props: { waiting: boolean; onClick(press: MouseEvent): void }) {
+  const keys = useKeyHint("turn");
+  return (
+    <Main
+      busy={props.waiting}
+      busyWords="Ending your turn"
+      title={keys ? `${withKey("End turn", keys)}. ${END_TURN_HINT}` : END_TURN_HINT}
+      data-rvtt-action="end-turn"
+      aria-keyshortcuts={keys?.aria}
+      onClick={props.onClick}
+    >
+      End turn
+    </Main>
+  );
+}
+
+const CUT: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+
+/** Whose turn it is in the foot's line: a long name ends in dots, and what says that it is a turn stays whole. */
+function WhoseTurn(props: { line: string }) {
+  const { line } = props;
+  const tail = "'s turn";
+  const names = line.endsWith(tail);
+  return (
+    <div style={{ display: "flex", minWidth: 0, color: theme.color.textMuted, whiteSpace: "nowrap" }}>
+      <span style={{ minWidth: 0, ...CUT }}>{names ? line.slice(0, -tail.length) : line}</span>
+      {names ? <span style={{ flex: "none" }}>{tail}</span> : null}
     </div>
   );
 }
@@ -516,19 +598,6 @@ function EntryList(props: { close(): void }) {
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
   const rows = useRef(new Map<string, HTMLLIElement>());
-  // The order's width, which decides whether untied rows keep the handle's slot (logic.ts keepsDragSlot).
-  const orderRef = useRef<HTMLOListElement>(null);
-  const [orderPx, setOrderPx] = useState(0);
-  const listed = entries.length > 0;
-  useLayoutEffect(() => {
-    const order = orderRef.current;
-    if (!order) return;
-    const measure = () => setOrderPx(order.clientWidth);
-    const observer = new ResizeObserver(measure);
-    observer.observe(order);
-    measure();
-    return () => observer.disconnect();
-  }, [listed]);
 
   // A change from the server mid-drag can move rows under the finger, so the drag gives up.
   useEffect(() => setDrag(null), [entries]);
@@ -570,7 +639,7 @@ function EntryList(props: { close(): void }) {
         const r = rows.current.get(row.id)?.getBoundingClientRect();
         return r ? r.top + r.height / 2 : 0;
       });
-      const height = rows.current.get(entry.id)?.getBoundingClientRect().height ?? 56;
+      const height = rows.current.get(entry.id)?.getBoundingClientRect().height ?? STANDARD_ROW_GUESS;
       setDrag({ id: entry.id, from: index, pointerId: e.pointerId, startY: e.clientY, dy: 0, mids, height, run: tieRun(entries, index), target: index });
     },
     onPointerMove(e: ReactPointerEvent<HTMLElement>) {
@@ -600,26 +669,27 @@ function EntryList(props: { close(): void }) {
     return 0;
   };
 
-  // Remove brings another creature's row under the finger. A new order of the same creatures starts nothing, since Move up and Move down pressed several times in a row by keys follow their creature.
-  const creatures = entries
-    .map((e) => e.id)
-    .sort()
-    .join(" ");
-  const guard = usePressGuard(useMemo(() => entries.map((e) => e.id), [creatures]));
+  // Opening a row's options shuts another row's, and where those stood over it the pressed row moves up under the finger.
+  const [pulledUp, setPulledUp] = useState(0);
+  const expand = (id: string) => {
+    if (expanded !== null && expanded !== id && entries.findIndex((e) => e.id === expanded) < entries.findIndex((e) => e.id === id)) setPulledUp((n) => n + 1);
+    setExpanded(expanded === id ? null : id);
+  };
+  // Remove brings another creature's row under the finger. Sorted, since Move up and Move down pressed several times in a row by keys follow their creature.
+  const guard = usePressGuard([...entries.map((e) => e.id).sort(), `pulled up ${pulledUp}`]);
 
   if (entries.length === 0) {
     return <Empty>{dm ? "Nobody is in the fight yet. Add tokens below." : "Nobody you can see is in the fight yet."}</Empty>;
   }
 
   return (
-    <ol {...guard} ref={orderRef} style={{ margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
+    <ol {...guard} style={{ margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
       {entries.map((entry, index) => {
         const run = tieRun(entries, index);
         const tied = run.end - run.start > 1;
         const rowDrag: RowDrag | null = dm
           ? {
               ...(tied ? { handle: handleFor(index) } : {}),
-              slot: keepsDragSlot(orderPx, tied),
               offset: offsetOf(index),
               dragging: drag?.id === entry.id,
               canMoveUp: tied && index > run.start,
@@ -637,7 +707,7 @@ function EntryList(props: { close(): void }) {
             expanded={expanded === entry.id}
             picking={multi}
             selected={multi && entry.tokenId !== undefined && selectedIds.includes(entry.tokenId)}
-            onExpand={() => setExpanded(expanded === entry.id ? null : entry.id)}
+            onExpand={() => expand(entry.id)}
             onShow={() => show(entry.tokenId)}
             onShowToken={show}
             drag={rowDrag}
@@ -670,29 +740,24 @@ function SelectedCreatures() {
   const tokens = useRoomView((s) => s.view?.tokens);
   const picked = useMemo(() => selectedIds.flatMap((id) => tokens?.[id] ?? []), [selectedIds, tokens]);
   return (
-    <Section label="Group HP" style={COLUMN}>
-      <Switch
-        label="Multi-select"
-        help={pointerWords("Tap rows or tokens to pick creatures, then enter damage or healing once for all of them.")}
-        checked={multi}
-        onChange={(on) => ui.setMultiSelect(on)}
-      />
+    <Together>
+      <TurnOn hint={pointerWords("Tap rows or tokens to pick creatures, then enter damage or healing once for all of them.")} on={multi} onChange={(on) => ui.setMultiSelect(on)}>
+        Multi-select
+      </TurnOn>
       {picked.length >= 2 ? (
         <>
           <span style={{ overflowWrap: "anywhere" }}>
             <strong>{picked.length} selected:</strong> {picked.map((t) => displayName(t, labels)).join(", ")}
           </span>
           <GroupHpEntry tokens={picked} place="panel" />
-          <Wrap>
-            <Button size="sm" icon="close" iconOnly="always" title="Clear the selection" onClick={() => ui.select(null)}>
-              Clear
-            </Button>
-          </Wrap>
+          <Line>
+            <Act onClick={() => ui.select(null)}>Clear the selection</Act>
+          </Line>
         </>
       ) : multi ? (
         <Help>{picked.length === 1 ? pointerWords("{name} is picked. Tap more rows.", { name: displayName(picked[0]!, labels) }) : pointerWords("Tap rows to pick creatures.")}</Help>
       ) : null}
-    </Section>
+    </Together>
   );
 }
 
@@ -783,28 +848,42 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
     props.onPress(ops);
   };
   return (
-    <Section label="New fight" search="tracker.new-fight" style={COLUMN}>
+    <Part title="New fight">
       {floors ? (
-        <Segmented<FightFloors>
+        <ChooseOne<FightFloors>
           label="Floors"
+          fill
           value={where}
-          options={[
+          choices={[
             { value: "this", label: "This floor" },
             { value: "every", label: "Every floor" },
           ]}
           onChange={setWhere}
         />
       ) : null}
-      <Wrap starts>
-        <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} rolling={rolling} pressed={pressed} every={every} />
-        <Button size="sm" busy={pressed === "nobody"} onClick={() => press("nobody", startFight([], null))} style={GROW}>
-          Nobody yet
-        </Button>
-      </Wrap>
-      <Help>Visible to players leaves out hidden creatures and any the players cannot see now.</Help>
+      <Together>
+        <EvenBoxes starts>
+          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} pressed={rolling ?? pressed} every={every} />
+          <Act busy={pressed === "nobody"} busyWords="Starting the fight" onClick={() => press("nobody", startFight([], null))}>
+            Nobody yet
+          </Act>
+        </EvenBoxes>
+        <Help>{candidates.selected.length === 0 ? "Selected token needs one picked on the map. " : ""}Visible to players leaves out hidden creatures and any the players cannot see now.</Help>
+      </Together>
       <JoinFailed candidates={candidates} stateOf={join.stateOf} />
-      <Switch label="Roll monsters' Initiative" search="tracker.new-fight.roll" help="Auto Initiative rolls for every monster as the fight starts." checked={roll.on} onChange={roll.setOn} />
-    </Section>
+      <TurnOn search="tracker.new-fight.roll" help="Auto Initiative rolls for every monster as the fight starts." on={roll.on} onChange={roll.setOn}>
+        Roll monsters' Initiative
+      </TurnOn>
+    </Part>
+  );
+}
+
+/** Boxes of one width, two in a row where a word such as "Everyone" fits in half the column: a picked token's name on one of them moves none of the others sideways. */
+function EvenBoxes(props: { starts?: true; children: ReactNode }) {
+  return (
+    <div data-fight-starts={props.starts ? "" : undefined} data-search={props.starts ? "tracker.new-fight" : undefined} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: theme.space(2) }}>
+      {props.children}
+    </div>
   );
 }
 
@@ -814,26 +893,25 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
  * not load (JoinFailed says so), so none adds a row marked off for a lair
  * it could not read.
  */
-function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; rolling?: StartFrom | null; pressed?: StartFrom | "nobody" | null; every?: boolean }) {
+function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; pressed?: StartFrom | "nobody" | null; every?: boolean }) {
   const labels = useLabels();
   const { candidates } = props;
   const selected = candidates.selected[0];
-  const button = (tokens: Token[], from: StartFrom, words: ReactNode) => {
+  const button = (tokens: Token[], from: StartFrom, words: string, name?: string) => {
     const state = props.stateOf(tokens);
-    const rolling = props.rolling === from;
     // Its own start's creatures are no longer offered once it is pressed, so it stays enabled while it waits and keeps its focus.
-    const waiting = rolling || props.pressed === from;
+    const waiting = props.pressed === from;
     return (
-      <Button size="sm" disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} onClick={() => props.onAdd(tokens, from)} style={GROW}>
-        {rolling ? "Rolling…" : words}
-      </Button>
+      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyWords={waiting ? "Starting the fight" : "Loading stat blocks"} onClick={() => props.onAdd(tokens, from)}>
+        {words}
+      </Act>
     );
   };
   return (
     <>
-      {button(candidates.selected, "selected", selected ? `Selected: ${displayName(selected, labels)}` : "Selected token")}
       {button(candidates.scene, "scene", props.every ? `Everyone on every floor (${candidates.scene.length})` : `Everyone here (${candidates.scene.length})`)}
       {button(candidates.visible, "visible", `Visible to players (${candidates.visible.length})`)}
+      {selected ? button(candidates.selected, "selected", displayName(selected, labels), `Selected: ${displayName(selected, labels)}`) : button(candidates.selected, "selected", "Selected token")}
     </>
   );
 }
@@ -845,132 +923,166 @@ function JoinFailed(props: { candidates: Record<AddMode, Token[]>; stateOf(token
 }
 
 /**
- * What the DM uses to set the order up, right after it: Auto initiative
- * with the card of what it rolled under its button, where the DM just
- * pressed, then the other ways to set values, then More creatures
- * (docs/design/design-v1-combat-flow.md 3.2).
+ * What the DM uses beside the order, each part folded with its state in its
+ * line: who may still join, the values, the HP changes and the settings.
  */
-function DmSetup(props: { selectedTokenId: string | null; editingValues: boolean; onEditValues(): void }) {
+function DmFolds(props: { selectedTokenId: string | null; editingValues: boolean; onEditValues(): void }) {
   const actions = useRoomActions();
   const candidates = useCandidates(props.selectedTokenId);
+  const entries = useSortedEntries();
+  const fold = useFolds(initiativeFoldsSlot);
+  const unset = entries.filter((e) => e.value === null).length;
+  useValuesOpen(unset > 0);
+  const join = useJoinBatches(candidates);
+  const add = (tokens: Token[]) => {
+    for (const batch of join.batches(tokens)) actions.dispatch({ t: "encounter.add", entries: batch });
+  };
+  const left = candidates.scene.length;
+  return (
+    <div>
+      <Fold title="Add creatures" search="tracker.more" value={left === 0 ? "All in the fight" : `${left} not in the fight`} {...fold("add")}>
+        <EvenBoxes>
+          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={add} />
+        </EvenBoxes>
+        <JoinFailed candidates={candidates} stateOf={join.stateOf} />
+      </Fold>
+      <Fold title="Initiative values" value={unset === 0 ? "All set" : `${unset} not set`} {...fold("values")}>
+        <Values editing={props.editingValues} onEdit={props.onEditValues} />
+      </Fold>
+      <HpChangesFold />
+      <Fold title="Fight settings" value={useSettingsWords()} {...fold("settings")}>
+        <TurnTimer />
+        <ThisDevice level={4} />
+      </Fold>
+    </div>
+  );
+}
+
+/**
+ * Opens the values as the panel comes to a fight with a row that still waits
+ * for one, which is what the DM is there for then. Only for now, and once: a
+ * DM who folds them finds them folded while the rest of the values come in.
+ */
+function useValuesOpen(unset: boolean): void {
+  const folds = useScoped(initiativeFoldsSlot);
+  const first = useRef(unset);
+  useLayoutEffect(() => {
+    if (first.current) folds.reveal("values");
+  }, [folds]);
+}
+
+/**
+ * The ways to set values: Auto Initiative with the card of what it rolled
+ * under its button, where the DM just pressed, then the rest.
+ */
+function Values(props: { editing: boolean; onEdit(): void }) {
+  const actions = useRoomActions();
   const entries = useSortedEntries();
   const facts = useRowFacts();
   const scores = useRoomView((s) => s.view?.meta.settings.monsterInitScore ?? false);
   const members = useRoomView((s) => s.view?.members);
   const fills = useMemo(() => (scores ? scoreFills({ ...facts.view, members: members ?? {} }, entries) : []), [scores, facts.view, members, entries]);
-
-  const join = useJoinBatches(candidates);
-  const add = (tokens: Token[]) => {
-    for (const batch of join.batches(tokens)) actions.dispatch({ t: "encounter.add", entries: batch });
-  };
-
+  const card = useShownRoll().roll?.done === true;
+  // Dismiss and Fill monster scores go as they are pressed, and what stood under them comes up.
+  const guard = usePressGuard([card ? "card" : "no card", fills.length > 0 ? "fill" : "no fill"]);
   return (
-    <>
-      <Section label="Auto Initiative" search="tracker.auto" style={COLUMN}>
+    <div {...guard}>
+      <Part>
         <AutoInitiativeControls />
         <AutoInitiativeResult />
-      </Section>
-      <Section label="Initiative" style={COLUMN}>
-        <Wrap>
-          <Button size="sm" search="tracker.initiative.values" disabled={props.editingValues || entries.length === 0} onClick={props.onEditValues}>
+        <Acts>
+          <Act search="tracker.initiative.values" disabled={props.editing || entries.length === 0} onClick={props.onEdit}>
             Type several values
-          </Button>
+          </Act>
           {fills.length > 0 ? (
-            <Button
-              size="sm"
+            <Act
               onClick={() => {
                 for (let i = 0; i < fills.length; i += MAX_ENTRIES_PER_OP) {
                   actions.dispatch({ t: "encounter.setValues", values: fills.slice(i, i + MAX_ENTRIES_PER_OP) });
                 }
               }}
             >
-              Fill monster scores ({fills.length})
-            </Button>
+              {`Fill monster scores (${fills.length})`}
+            </Act>
           ) : null}
-        </Wrap>
-        <Switch
-          label="Monsters use Initiative scores"
+        </Acts>
+        <TurnOn
           search="tracker.initiative.scores"
           help="10 + DEX modifier instead of a roll. New monster rows start with it."
-          checked={scores}
+          on={scores}
           onChange={(on) => actions.dispatch({ t: "room.update", settings: { monsterInitScore: on } })}
-        />
-      </Section>
-      <Section label="More creatures" search="tracker.more" style={COLUMN}>
-        <Wrap>
-          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={add} />
-        </Wrap>
-        <JoinFailed candidates={candidates} stateOf={join.stateOf} />
-      </Section>
-    </>
+        >
+          Monsters use Initiative scores
+        </TurnOn>
+      </Part>
+    </div>
   );
 }
 
-/** The DM's rarely used part, low in the panel: the turn timer. */
-function DmSettings() {
+function HpChangesFold() {
+  const fold = useFolds(initiativeFoldsSlot);
+  return (
+    <Fold title="HP changes" value={useHpChanges()} {...fold("hp")}>
+      <HpLog />
+    </Fold>
+  );
+}
+
+/** The timer and the turn sound, as the folded settings' line says them. */
+function useSettingsWords(): string {
+  const timerSec = useRoomView((s) => s.view?.meta.settings.turnTimerSec ?? 0);
+  const sound = useSoundOn();
+  return `${timerSec === 0 ? "No timer" : `${timerLabel(timerSec)} a turn`}, sound ${sound ? "on" : "off"}`;
+}
+
+function TurnTimer() {
   const actions = useRoomActions();
   const timerSec = useRoomView((s) => s.view?.meta.settings.turnTimerSec ?? 0);
   return (
-    <Section label="Turn timer" style={COLUMN}>
-      <Help>Counts each turn down for everyone, and nudges whoever acts when time is up. It never ends a turn.</Help>
-      <Segmented
-        label="Turn timer"
-        search="tracker.timer"
-        value={timerSec}
-        options={timerChoices(timerSec)}
-        onChange={(turnTimerSec) => actions.dispatch({ t: "room.update", settings: { turnTimerSec } })}
-      />
-    </Section>
+    <ChooseLong
+      label="Turn timer"
+      search="tracker.timer"
+      hint="Counts each turn down for everyone, and nudges whoever acts when time is up. It never ends a turn."
+      value={timerSec}
+      onChange={(e) => actions.dispatch({ t: "room.update", settings: { turnTimerSec: Number(e.target.value) } })}
+    >
+      {timerChoices(timerSec).map((c) => (
+        <option key={c.value} value={c.value}>
+          {c.label}
+        </option>
+      ))}
+    </ChooseLong>
   );
 }
 
-/**
- * The DM's one way to end the fight, which is destructive, so it takes a
- * second press. That press is worded for what armed it: a keyboard user
- * told to click again has nothing to click.
- */
+/** The DM's one way to end the fight. It asks again, at the end of its line, where every Remove stands. */
 export function EndFight(props: { onPress(ops: readonly number[] | null): void }) {
   const actions = useRoomActions();
-  const [armed, setArmed] = useState<"key" | "pointer" | null>(null);
   const turnWait = useTurnWait();
-
-  useEffect(() => {
-    if (armed === null) return;
-    const t = setTimeout(() => setArmed(null), 4000);
-    return () => clearTimeout(t);
-  }, [armed]);
-
   return (
-    <Button
-      size="sm"
-      variant="danger"
-      search="tracker.end"
-      armed={armed !== null}
-      aria-busy={turnWait.waits || undefined}
-      onClick={(event) => {
-        if (turnWait.waits) return;
-        if (armed === null) {
-          setArmed(event.detail === 0 ? "key" : "pointer");
-          return;
-        }
-        setArmed(null);
-        const sent = actions.dispatch({ t: "encounter.end" });
-        props.onPress(sent === null ? null : [sent]);
-      }}
-    >
-      <TurnWords shown={turnWait.shown}>{armed === null ? "End the fight" : armed === "key" ? "Press again to end the fight" : pointerWords("Tap again to end the fight")}</TurnWords>
-    </Button>
+    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+      <Remove
+        sign="flag"
+        search="tracker.end"
+        busy={turnWait.shown}
+        busyWords="Moving to the next turn"
+        aria-busy={turnWait.waits || undefined}
+        onRemove={() => {
+          if (turnWait.waits) return;
+          const sent = actions.dispatch({ t: "encounter.end" });
+          props.onPress(sent === null ? null : [sent]);
+        }}
+      >
+        End the fight
+      </Remove>
+    </div>
   );
 }
 
 /** What a player's order above may leave out, in every running fight (logic.ts orderHelpText). */
 function OrderHelp() {
   const reveal = useRoomView((s) => (s.view ? orderRevealOf(s.view.meta.settings) : "all"));
-  return (
-    <Section style={COLUMN}>
-      <Help>{orderHelpText(reveal)}</Help>
-    </Section>
-  );
+  return <Help>{orderHelpText(reveal)}</Help>;
 }
 
 /** A player adds their own creatures on the scene. The server answers before the row appears. */
@@ -986,16 +1098,19 @@ function JoinFight() {
     () => ownCandidates({ members: members ?? {}, tokens: tokens ?? {}, characters: characters ?? {}, encounter }, you.memberId, sceneId, labels),
     [members, tokens, characters, encounter, you.memberId, sceneId],
   );
+  // One that joined leaves its place to the next one's button.
+  const guard = usePressGuard(own.map((token) => token.id));
   if (own.length === 0) return null;
   return (
-    <Section label="Your creatures" style={COLUMN}>
-      <Help>To join the fight, add a creature, then roll its Initiative.</Help>
-      <Wrap>
-        {own.map((token) => (
-          <JoinButton key={token.id} token={token} />
-        ))}
-      </Wrap>
-    </Section>
+    <div {...guard}>
+      <Part title="Your creatures" about="To join the fight, add a creature, then roll its Initiative.">
+        <Acts>
+          {own.map((token) => (
+            <JoinButton key={token.id} token={token} />
+          ))}
+        </Acts>
+      </Part>
+    </div>
   );
 }
 
@@ -1008,28 +1123,29 @@ export function JoinButton(props: { token: Token }) {
   const creature = useRoomView((s) => (s.view ? creatureKey(s.view, { tokenId: props.token.id }) : undefined));
   const joining = useAddsOut();
   return (
-    <Button size="sm" busy={creature !== undefined && joining.has(creature)} onClick={() => sendJoin(scope, store, actions, props.token)}>
-      Add {displayName(props.token, labels)}
-    </Button>
+    <Act busy={creature !== undefined && joining.has(creature)} busyWords="Joining the fight" onClick={() => sendJoin(scope, store, actions, props.token)}>
+      {`Add ${displayName(props.token, labels)}`}
+    </Act>
   );
 }
 
-function SoundSwitch() {
+/** What this device alone does as the turn moves. */
+function ThisDevice(props: { level?: 4 }) {
   const on = useSoundOn();
   const dm = useYou().role === "dm";
   const follow = useFollowTurn();
   return (
-    <Section label="This device" style={COLUMN}>
-      <Switch label={TURN_SOUND} help={TURN_SOUND_HELP} checked={on} onChange={setSoundOn} />
-      {dm ? (
-        <Switch
-          label="Camera follows the turn"
-          search="tracker.device.follow"
-          help="Your map pans to whoever acts each time the turn moves. Players' maps stay where they are."
-          checked={follow}
-          onChange={setFollowTurn}
-        />
-      ) : null}
-    </Section>
+    <Part title="This device" level={props.level}>
+      <Together>
+        <TurnOn help={TURN_SOUND_HELP} on={on} onChange={setSoundOn}>
+          {TURN_SOUND}
+        </TurnOn>
+        {dm ? (
+          <TurnOn search="tracker.device.follow" help="Your map pans to whoever acts each time the turn moves. Players' maps stay where they are." on={follow} onChange={setFollowTurn}>
+            Camera follows the turn
+          </TurnOn>
+        ) : null}
+      </Together>
+    </Part>
   );
 }

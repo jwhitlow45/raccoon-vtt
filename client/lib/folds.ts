@@ -7,8 +7,8 @@ import { useRoomView } from "../state/view.ts";
 import { theme } from "./theme.ts";
 
 /*
- * The folding sections of six surfaces, Sound, the DM panel, Scenes, This
- * device, its Features and an encounter (docs/design/design-v1-panel-groups.md 6.1,
+ * The folding sections of seven surfaces, Sound, the DM panel, Scenes, This
+ * device, its Features, an encounter and Initiative (docs/design/design-v1-panel-groups.md 6.1,
  * docs/design/design-v1-sound-layout.md 4.3): which sections show
  * open, as this device last left them, with the scene settings' rule
  * (features/scenes/settingsFolds.ts) made general. One store per surface, in

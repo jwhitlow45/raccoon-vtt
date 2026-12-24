@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { LogEntry } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
+import { Act, Line, Open, Together } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { describeEvent, type LogNames } from "../log/format.ts";
@@ -10,8 +10,15 @@ import { useConfirmedSeq, useSend, useYou } from "./hooks.ts";
 import { canTakeBack, fightHpLines, type HpLine } from "./hpLog.ts";
 
 const EMPTY: LogEntry[] = [];
-/** Lines shown before "Show all", so the tracker stays about the turn order. */
+/** Lines shown before "Show all", so the last ones are in reach without a long scroll. */
 const FIRST_LINES = 6;
+
+/** How many HP changes the fight has, in words for the folded part's line. */
+export function useHpChanges(): string {
+  const log = useRoomView((s) => s.view?.log ?? EMPTY);
+  const count = useMemo(() => fightHpLines(log).length, [log]);
+  return count === 0 ? "None yet" : `${count} this fight`;
+}
 
 /**
  * The fight's HP changes, newest first (features section 10): "The DM
@@ -28,29 +35,31 @@ export function HpLog() {
   if (lines.length === 0) return <Empty>No HP changes yet this fight.</Empty>;
   const shown = all ? lines : lines.slice(0, FIRST_LINES);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+    <Together>
       <ol aria-label="HP changes this fight" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
         {shown.map((line) => (
           <HpLogLine key={line.entry.id} line={line} names={names} dm={you.role === "dm"} canUndo={you.role === "dm" && canTakeBack(names, log, line, confirmedSeq)} />
         ))}
       </ol>
       {lines.length > FIRST_LINES ? (
-        <div>
-          <Button size="sm" onClick={() => setAll((a) => !a)}>
+        <Line>
+          <Open open={all} onClick={() => setAll((a) => !a)}>
             {all ? "Show fewer" : `Show all ${lines.length}`}
-          </Button>
-        </div>
+          </Open>
+        </Line>
       ) : null}
-    </div>
+    </Together>
   );
 }
 
 function HpLogLine(props: { line: HpLine; names: LogNames; dm: boolean; canUndo: boolean }) {
   const { line } = props;
   return (
-    <li style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: theme.touch, color: line.data.back ? theme.color.textMuted : theme.color.text }}>
-      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{describeEvent(line.data, props.names)}</span>
-      {props.canUndo ? <TakeBack logId={line.entry.id} /> : null}
+    <li style={{ minHeight: theme.touch, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "center", color: line.data.back ? theme.color.textMuted : theme.color.text }}>
+      <Line>
+        <span style={{ flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>{describeEvent(line.data, props.names)}</span>
+        {props.canUndo ? <TakeBack logId={line.entry.id} /> : null}
+      </Line>
     </li>
   );
 }
@@ -59,8 +68,8 @@ function HpLogLine(props: { line: HpLine; names: LogNames; dm: boolean; canUndo:
 export function TakeBack(props: { logId: string }) {
   const { send, waiting } = useSend();
   return (
-    <Button size="sm" icon="undo" iconOnly="always" aria-label="Undo this change" busy={waiting} onClick={() => send({ t: "undo", log: props.logId })} style={{ flex: "none" }}>
-      Undo
-    </Button>
+    <Act alone="bare" icon="undo" busy={waiting} busyWords="Undoing it" onClick={() => send({ t: "undo", log: props.logId })}>
+      Undo this change
+    </Act>
   );
 }

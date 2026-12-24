@@ -24,6 +24,7 @@ import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { PanelHow } from "../../state/types.ts";
 import { DICE_ROUTE_SECTIONS, diceFoldsSlot, diceRouteKeys, type DiceRouteSection } from "../dice/diceFolds.ts";
+import { INITIATIVE_SECTIONS, initiativeFoldsSlot, type InitiativeSection } from "../encounter/folds.ts";
 import { journalSlot } from "../journal/store.ts";
 import { canonicalPanelId, SOUND_PANEL, takeOverPanelScroll } from "../panels.ts";
 import { openSoundNow, soundViewSlot, type SoundView } from "../sound/music/open.ts";
@@ -192,6 +193,8 @@ export function routeFolds(panel: string, page?: string): readonly string[] {
       return recordId("character", page) !== null ? PAGE_FOLDS : NO_FOLDS;
     case "dice":
       return DICE_ROUTE_SECTIONS;
+    case "tracker":
+      return INITIATIVE_SECTIONS;
     default:
       return NO_FOLDS;
   }
@@ -213,6 +216,9 @@ function revealOnRoute(scope: RoomScope, panel: string, page: string | undefined
       return;
     case SOUND_PANEL:
       scope.get(soundFoldsSlot).reveal(section as SoundSection);
+      return;
+    case "tracker":
+      scope.get(initiativeFoldsSlot).reveal(section as InitiativeSection);
       return;
     case "menu":
       if (page === "features") scope.get(featuresFoldsSlot).reveal(section as FeaturesSection);

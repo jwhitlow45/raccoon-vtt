@@ -250,6 +250,13 @@ function expected(surface: Surface, catalogs: readonly Catalog[], ctx: SearchCon
 }
 
 describe("each entry's control draws its anchor (design-v1-qol.md 5, What keeps it current)", () => {
+  // Initiative's parts start shut on every width, and a shut one draws nothing under its header. A route's reveal opens the one on its way.
+  beforeEach(async () => {
+    const { INITIATIVE_FOLDS } = await import("../encounter/folds.ts");
+    items.set(INITIATIVE_FOLDS.key, JSON.stringify(Object.fromEntries(INITIATIVE_FOLDS.sections.map((s) => [s, true]))));
+  });
+  afterEach(() => items.clear());
+
   const all = known();
 
   test("Kind of scene draws the anchor of each kind New scene's route picks, on the kind's own radio", () => {

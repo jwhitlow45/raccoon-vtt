@@ -32,12 +32,9 @@ import {
   playersSee,
   playerOwnedEntry,
   reorderTie,
-  keepsDragSlot,
-  lineTarget,
-  openChecks,
-  type HeldRoom,
   roundHeaderForm,
   rowAc,
+  turnFootFits,
   turnOp,
   rollReminder,
   SECRET_ROW,
@@ -731,13 +728,15 @@ describe("a hidden creature revealed on its turn", () => {
   });
 });
 
-describe("the drag handle's slot (SFB-P-13)", () => {
-  test("a tied row keeps it for its handle, an untied row only in an order 320 px wide or more, and an unmeasured order keeps it", () => {
-    assert.equal(keepsDragSlot(243, true), true);
-    assert.equal(keepsDragSlot(243, false), false);
-    assert.equal(keepsDragSlot(319, false), false);
-    assert.equal(keepsDragSlot(320, false), true);
-    assert.equal(keepsDragSlot(0, false), true);
+describe("the turn controls' foot on a phone", () => {
+  test("stands under the order while 200 px of the page stay over it at its highest, and where the round goes over the buttons it needs a line more", () => {
+    // 200 over it, 25 for its frame, 16 under it, 72 for the round, its clock and whose turn it is.
+    assert.equal(turnFootFits({ height: 313, width: 288, under: 16 }), true);
+    assert.equal(turnFootFits({ height: 312, width: 288, under: 16 }), false);
+    assert.equal(turnFootFits({ height: 313, width: 288, under: 34 }), false, "a home bar's strip counts");
+    // Two lines: 52 more.
+    assert.equal(turnFootFits({ height: 365, width: 287, under: 16 }), true);
+    assert.equal(turnFootFits({ height: 364, width: 287, under: 16 }), false);
   });
 });
 

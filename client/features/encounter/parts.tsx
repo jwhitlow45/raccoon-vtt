@@ -1,6 +1,7 @@
 import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { Effect, InitEntry } from "#shared/model.ts";
 import { PILL_FOCUS } from "../../components/HeaderRow.tsx";
+import { Line } from "../../components/kinds/index.ts";
 import { rises } from "../../components/rowsInPlace.ts";
 import { Spinner as SharedSpinner } from "../../components/Loading.tsx";
 import { Tag as SharedTag, type TagTone } from "../../components/Tag.tsx";
@@ -175,7 +176,8 @@ export function HpReadout(props: { hp: HpView }) {
     <span
       role="img"
       aria-label={`About ${Math.round(hp.fraction * 100)} percent health`}
-      style={{ display: "inline-block", width: 44, height: 6, borderRadius: theme.radius.xs, background: theme.color.border, overflow: "hidden", verticalAlign: "middle" }}
+      // Its two colors are all it shows, so forced colors, which would paint both alike, leave it as it is.
+      style={{ display: "inline-block", width: 44, height: 6, borderRadius: theme.radius.xs, background: theme.color.border, overflow: "hidden", verticalAlign: "middle", forcedColorAdjust: "none" }}
     >
       <span
         style={{
@@ -186,6 +188,19 @@ export function HpReadout(props: { hp: HpView }) {
         }}
       />
     </span>
+  );
+}
+
+/** The small words of a row's options. */
+export const OPTION_WORDS: CSSProperties = { fontSize: theme.font.small, color: theme.color.textMuted };
+
+/** What an option is about, with its control at the line's end, or under the words where both don't fit. */
+export function OptionLine(props: { says: ReactNode; children: ReactNode }) {
+  return (
+    <Line>
+      <span style={{ ...OPTION_WORDS, flex: "1 1 120px", minWidth: 0 }}>{props.says}</span>
+      {props.children}
+    </Line>
   );
 }
 

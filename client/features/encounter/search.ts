@@ -14,8 +14,9 @@ import { SUGGEST } from "../search/index.ts";
 
 const TRACKER: Place = { panel: "tracker", where: "Initiative", icon: "combat" };
 const NEW_FIGHT = inside(TRACKER, "New fight");
-const SETUP = inside(TRACKER, "Initiative");
-const THIS_DEVICE = inside(TRACKER, "This device");
+const VALUES = inside(TRACKER, "Initiative values", "values");
+const SETTINGS = inside(TRACKER, "Fight settings", "settings");
+const THIS_DEVICE = inside(TRACKER, "This device", "settings");
 
 /** A fight runs, as the panel reads it (TrackerPanel.tsx): its setup shows, and New fight does not. */
 const fighting = (ctx: SearchContext) => (ctx.state.view?.encounter ?? null) !== null;
@@ -25,12 +26,12 @@ export const TRACKER_ENTRIES: readonly CatalogEntry[] = [
   // Three buttons start one, by who joins it, so the search goes to them and presses none.
   action(TRACKER, "tracker.new-fight", "Start a fight", { names: ["new fight", "roll initiative", "encounter"], bets: ["init", "initiative", "fight"], suggest: SUGGEST.startFight, press: false, when: resting }),
   setting(NEW_FIGHT, "tracker.new-fight.roll", "Roll monsters' Initiative", { names: ["auto initiative"], when: resting }),
-  section(TRACKER, "tracker.auto", "Auto Initiative", { names: ["roll for monsters"], when: fighting }),
-  action(SETUP, "tracker.initiative.values", "Type several values", { names: ["initiative values", "set initiative"], when: fighting }),
-  setting(SETUP, "tracker.initiative.scores", "Monsters use Initiative scores", { when: fighting, valueNow: (ctx) => (ctx.state.view?.meta.settings.monsterInitScore ? "On" : "Off") }),
-  section(TRACKER, "tracker.more", "More creatures", { names: ["add to the fight", "join the fight"], when: fighting }),
-  setting(TRACKER, "tracker.timer", "Turn timer", { names: ["turn clock"], when: fighting }),
-  // Its own first press arms it, "Tap again to end the fight".
+  section(VALUES, "tracker.auto", "Auto Initiative", { names: ["roll for monsters"], when: fighting }),
+  action(VALUES, "tracker.initiative.values", "Type several values", { names: ["initiative values", "set initiative"], when: fighting }),
+  setting(VALUES, "tracker.initiative.scores", "Monsters use Initiative scores", { when: fighting, valueNow: (ctx) => (ctx.state.view?.meta.settings.monsterInitScore ? "On" : "Off") }),
+  section(TRACKER, "tracker.more", "Add creatures", { names: ["more creatures", "add to the fight", "join the fight"], when: fighting }),
+  setting(SETTINGS, "tracker.timer", "Turn timer", { names: ["turn clock"], when: fighting }),
+  // Its own first press asks, "End the fight?".
   action(TRACKER, "tracker.end", "End the fight", { names: ["end combat", "stop the fight"], when: fighting }),
   setting(THIS_DEVICE, "tracker.device.follow", "Camera follows the turn", { names: ["follow the turn"] }),
 ];

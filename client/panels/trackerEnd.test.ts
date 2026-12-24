@@ -41,61 +41,51 @@ function fight(): RoomState {
   return state;
 }
 
-test("End the fight stands right under the order, for the DM alone, and Turn timer keeps its own section", () => {
+test("End the fight stands right under the order, for the DM alone, and the turn timer in the folded settings", () => {
   const html = panel(fight(), DM);
   const lastRow = html.lastIndexOf("data-entry-row");
   const end = html.indexOf("End the fight");
   assert.ok(lastRow > 0 && end > lastRow, "after the last row");
   assert.ok(html.slice(lastRow, end).includes("</ol>") || html.slice(lastRow, end).includes("</ul>"), "outside the list");
-  assert.ok(end < html.indexOf("Auto Initiative"), "before the first section of controls");
-  assert.equal(html.indexOf("End the fight", end + 1), -1, "once");
+  assert.ok(end < html.indexOf("Add creatures"), "before the first part that folds");
+  assert.equal(html.split('data-search="tracker.end"').length, 2, "once");
   assert.doesNotMatch(html, />End</, "no heading of its own");
-  assert.match(html, />Turn timer</);
+  assert.match(html, />Fight settings</);
+  assert.match(html, />No timer, sound off</);
   assert.doesNotMatch(panel(fight(), P1), /End the fight/);
 });
 
-/** End the fight drawn after `details`, the `detail` of each click on it in turn, what was sent, and the op numbers it told the panel of. */
-function pressed(...details: number[]): { html: string; sent: ClientOp[]; told: (readonly number[] | null)[] } {
+test("End the fight is a Remove with a flag that asks again, and tells the panel of the op it sent", () => {
   const sent: ClientOp[] = [];
   const told: (readonly number[] | null)[] = [];
-  let left = details;
-  // A press inside a render draws the component again with the state it set, as a press on the page would.
-  function Pressed() {
-    const tree = EndFight({ onPress: (ops) => told.push(ops) }) as unknown as { props: { onClick(event: { detail: number }): void } };
-    const [next, ...rest] = left;
-    left = rest;
-    if (next !== undefined) tree.props.onClick({ detail: next });
+  let remove: { asks?: string; sign?: string; onRemove(): void } | null = null;
+  // Its onRemove is what the second press runs (components/kinds/Remove.tsx).
+  function Drawn() {
+    const tree = EndFight({ onPress: (ops) => told.push(ops) }) as unknown as { props: { children: { props: NonNullable<typeof remove> } } };
+    remove = tree.props.children.props;
     return tree as never;
   }
-  return { html: around(fight(), DM, createElement(Pressed), sent), sent, told };
-}
-
-test("End the fight takes a second press, worded for the key or the pointer that armed it", () => {
-  assert.match(pressed().html, />End the fight</);
-  const key = pressed(0);
-  assert.match(key.html, />Press again to end the fight</);
-  assert.deepEqual(key.sent, []);
-  assert.deepEqual(key.told, [], "a press that only arms ends nothing");
-  const pointer = pressed(1);
-  assert.match(pointer.html, />(?:Tap|Click) again to end the fight</);
-  assert.deepEqual(pointer.sent, []);
-  for (const twice of [pressed(0, 0), pressed(1, 1), pressed(0, 1)]) {
-    assert.deepEqual(twice.sent, [{ t: "encounter.end" }]);
-    assert.deepEqual(twice.told, [[1]]);
-    assert.match(twice.html, />End the fight</, "not armed any more");
-  }
+  const html = around(fight(), DM, createElement(Drawn), sent);
+  assert.match(html, />End the fight</);
+  assert.match(html, />End the fight\?</, "the question's room is there from the start");
+  const { asks, sign, onRemove } = remove!;
+  assert.deepEqual([asks, sign], [undefined, "flag"], "it asks again, the kind's own way");
+  onRemove();
+  assert.deepEqual(sent, [{ t: "encounter.end" }]);
+  assert.deepEqual(told, [[1]]);
 });
 
 test("New fight names the selected token as one, and says who Visible to players leaves out", () => {
   const { encounter: _none, ...rest } = fight();
   const calm: RoomState = { ...rest, encounter: null };
   const help = "Visible to players leaves out hidden creatures and any the players cannot see now.";
-  assert.ok(panel(calm, DM, "orc").includes(">Selected: Orc<"));
+  assert.match(panel(calm, DM, "orc"), /aria-label="Selected: Orc"[^>]*>(?:<[^>]*>)*Orc</);
   assert.ok(panel(calm, DM).includes(">Selected token<"));
-  assert.ok(panel(calm, DM).includes(help));
+  assert.ok(panel(calm, DM).includes(`Selected token needs one picked on the map. ${help}`));
+  assert.ok(!panel(calm, DM, "orc").includes("needs one picked"), "with one picked nothing is missing");
   const late = fight();
   late.encounter!.entries.pop();
-  assert.ok(panel(late, DM, "orc").includes(">Selected: Orc<"), "More creatures too");
+  assert.match(panel(late, DM, "orc"), />1 not in the fight</, "Add creatures says who may join");
   assert.ok(!panel(late, DM, "orc").includes(help), "the line is New fight's");
 });
 
@@ -103,7 +93,7 @@ test("a fight's end and its start each leave one control marked to take focus, t
   const { encounter: _none, ...rest } = fight();
   const calm = panel({ ...rest, encounter: null }, DM, "orc");
   const starts = calm.slice(calm.indexOf('data-fight-starts=""'));
-  assert.match(starts, /^[^>]*><button(?![^>]*disabled)[^>]*>Selected: Orc</);
+  assert.match(starts, /^[^>]*><button(?![^>]*disabled)[^>]*>(?:<[^>]*>)*Everyone here /);
   assert.equal(panel(fight(), DM).split('data-rvtt-action="turn"').length, 2, "one turn button");
   assert.doesNotMatch(panel({ ...rest, encounter: null }, P1), /data-fight-starts/, "a player starts none");
 });
