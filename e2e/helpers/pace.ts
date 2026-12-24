@@ -1,11 +1,11 @@
-import type { Keyboard, Locator, Page } from "playwright-core";
+import type { Browser, BrowserContext, ElementHandle, Keyboard, Locator, Page } from "playwright-core";
 import { PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
 
 /**
  * Keeps a test's presses as far apart as a person's. A script presses what
  * has just come up under its last press a few ms later, which the page
  * takes for the second half of a double tap and refuses
- * (client/lib/doubleTap.ts). So a locator's press near the one before, or
+ * (client/lib/doubleTap.ts). So a control's press near the one before, or
  * its Enter or Space soon after another, waits out the rest of the half
  * second. So do `page.keyboard.press` and the first `page.keyboard.down`
  * of a key that is held. Any other key between counts as it does on the
@@ -54,24 +54,76 @@ export async function pressKeyFast(page: Page, key: string): Promise<void> {
 type Spot = { x: number; y: number };
 /** `steered` once a key that neither presses nor only goes with another came after it. */
 type LastPress = (Spot & { ago: number; byKey: boolean; steered: boolean }) | null;
-type Paced = { tap: unknown; click: unknown; dblclick: unknown; check: unknown; uncheck: unknown; setChecked: unknown; press: unknown };
+type Pressed = Locator | ElementHandle;
 
 const paced = new WeakSet<object>();
 
+/** Paces what presses a control, for every locator or every element handle. */
+function paceControls(one: Pressed): void {
+  const all = Object.getPrototypeOf(one) as Record<string, (this: Pressed, ...args: unknown[]) => Promise<void>>;
+  if (paced.has(all)) return;
+  paced.add(all);
+  for (const name of ["tap", "click", "dblclick", "check", "uncheck", "setChecked", "press"]) {
+    const original = all[name]!;
+    all[name] = async function (...args) {
+      const page = "page" in this ? this.page() : (await this.ownerFrame())?.page();
+      if (page && name === "press") await keyWaitsItsTurn(page, args[0] as string);
+      else if (page) await waitItsTurn(page, this, (args[0] as { position?: Spot } | undefined)?.position);
+      await original.apply(this, args);
+    };
+  }
+}
+
+function paceLocators(page: Page): void {
+  const body = page.locator("body");
+  const locators = Object.getPrototypeOf(body) as Pick<Locator, "elementHandle">;
+  if (paced.has(locators)) return;
+  paceControls(body);
+  // The library gives no element handle away before a test asks for one.
+  const { elementHandle } = locators;
+  locators.elementHandle = async function (this: Locator, ...args: Parameters<Locator["elementHandle"]>) {
+    const handle = await elementHandle.apply(this, args);
+    if (handle) paceControls(handle);
+    return handle;
+  } as Locator["elementHandle"];
+}
+
+/** Has a page note its presses. In words, since the page has none of this file's names. */
+const NOTES_PRESSES = `(() => {
+  const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown", steered: false }; };
+  window.addEventListener("pointerdown", note, true);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") note(e);
+    else if (window.e2eLastPress && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) window.e2eLastPress.steered = true;
+  }, true);
+})()`;
+
+const noting = new WeakSet<Page>();
+
+/** Paces the presses in every page a browser opens, also one a step opens for itself and watches with nothing. */
+export function paceBrowser(browser: Browser): void {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...options) => {
+    const context = await newContext(...options);
+    await paceContext(context);
+    return context;
+  };
+}
+
+/** Paces the presses in every page of a context, from each one's next load. */
+export async function paceContext(context: BrowserContext): Promise<void> {
+  await context.addInitScript(NOTES_PRESSES);
+  const pace = (page: Page) => {
+    noting.add(page);
+    void pacePresses(page);
+  };
+  context.on("page", pace);
+  context.pages().forEach(pace);
+}
+
 /** Paces every page's locators and this page's keyboard from here on, and has this page note its presses from its next load. */
 export async function pacePresses(page: Page): Promise<void> {
-  const locators = Object.getPrototypeOf(page.locator("body")) as Paced;
-  if (!paced.has(locators)) {
-    paced.add(locators);
-    for (const name of ["tap", "click", "dblclick", "check", "uncheck", "setChecked", "press"] as const) {
-      const original = locators[name] as (this: Locator, ...args: unknown[]) => Promise<void>;
-      locators[name] = async function (this: Locator, ...args: unknown[]): Promise<void> {
-        if (name === "press") await keyWaitsItsTurn(this.page(), args[0] as string);
-        else await waitItsTurn(this, (args[0] as { position?: Spot } | undefined)?.position);
-        await original.apply(this, args);
-      };
-    }
-  }
+  paceLocators(page);
   const { keyboard } = page;
   if (!pressOf.has(keyboard)) {
     const [press, down, up] = [keyboard.press.bind(keyboard), keyboard.down.bind(keyboard), keyboard.up.bind(keyboard)];
@@ -92,15 +144,9 @@ export async function pacePresses(page: Page): Promise<void> {
       await up(key);
     };
   }
-  // In words, since the page has none of this file's names.
-  await page.addInitScript(`(() => {
-    const note = (e) => { window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown", steered: false }; };
-    window.addEventListener("pointerdown", note, true);
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") note(e);
-      else if (window.e2eLastPress && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) window.e2eLastPress.steered = true;
-    }, true);
-  })()`);
+  if (noting.has(page)) return;
+  noting.add(page);
+  await page.addInitScript(NOTES_PRESSES);
 }
 
 /** The page's last press, where the next one may come too soon after it. A page that is going somewhere else has none to keep apart from. */
@@ -117,13 +163,12 @@ async function keyWaitsItsTurn(page: Page, key: string): Promise<void> {
 }
 
 /** Waits before a press by a finger or mouse at `position` in the control, else at its middle. */
-async function waitItsTurn(locator: Locator, position?: Spot): Promise<void> {
-  const page = locator.page();
+async function waitItsTurn(page: Page, control: Pressed, position?: Spot): Promise<void> {
   const last = await pressJustNow(page);
   if (last === null || last.byKey) return;
   // Where the press will land, once it has scrolled there as a press does. One that never comes up fails in the press itself, which says so.
-  await locator.scrollIntoViewIfNeeded({ timeout: APART_MS }).catch(() => undefined);
-  const box = await locator.boundingBox({ timeout: APART_MS }).catch(() => null);
+  await control.scrollIntoViewIfNeeded({ timeout: APART_MS }).catch(() => undefined);
+  const box = await control.boundingBox({ timeout: APART_MS }).catch(() => null);
   const at = position ?? (box && { x: box.width / 2, y: box.height / 2 });
   if (box && at && Math.hypot(box.x + at.x - last.x, box.y + at.y - last.y) > NEAR_PX) return;
   await page.waitForTimeout(APART_MS - last.ago);

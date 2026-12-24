@@ -14,7 +14,7 @@ import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import { theme } from "../client/lib/theme.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
-import { pacePresses } from "./helpers/pace.ts";
+import { paceBrowser, paceContext, pacePresses } from "./helpers/pace.ts";
 
 /**
  * Plumbing for the end-to-end smoke run (design section 18, Stage 3): the
@@ -340,6 +340,7 @@ const launch = chromium.launch.bind(chromium);
 chromium.launch = async (options?: Parameters<typeof chromium.launch>[0]) => {
   const browser = await launch(pinChrome(options));
   tellBrowser(browser.version());
+  paceBrowser(browser);
   if (COVERAGE_DIR) coverBrowser(browser, COVERAGE_DIR);
   return browser;
 };
@@ -350,6 +351,7 @@ chromium.launchPersistentContext = async (...args: Parameters<typeof chromium.la
   // A persistent context has no browser object in some Playwright builds, so it only tells when it has one.
   const version = context.browser()?.version();
   if (version) tellBrowser(version);
+  await paceContext(context);
   if (COVERAGE_DIR) await coverContext(context, COVERAGE_DIR);
   return context;
 };
