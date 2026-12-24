@@ -35,7 +35,8 @@ export function useCastTracker() {
 export function useCastAlerts(): void {
   const player = useRoomView((s) => s.you?.role === "player");
   const roomId = useRoomView((s) => s.roomId);
-  const log = useRoomView((s) => s.view?.log);
+  // The lines the server holds, never this device's own on their way: those borrow ids a closing line may come in under, which a reader past them would then skip.
+  const log = useRoomView((s) => (s.confirmed ?? s.view)?.log);
   const loaded = useRoomView((s) => s.view !== null);
   const store = useScoped(castSendsSlot);
   const tracker = useBoundTracker();
@@ -69,8 +70,9 @@ export function useCastAlerts(): void {
       return;
     }
     const since = read.current;
-    read.current = latest;
     const fresh = since === null ? log : log.filter((e) => compareLogIds(e.id, since) > 0);
+    // Never back: a pause takes a closing line out of a player's copy, and it comes back under its old id, which is no news.
+    if (fresh.length > 0) read.current = latest;
     for (const entry of fresh) {
       const text = entry.data?.type === "cast" ? closedText(entry.data) : null;
       if (text) ui.notify(text, "info");

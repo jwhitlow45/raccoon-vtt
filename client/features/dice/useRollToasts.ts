@@ -95,7 +95,8 @@ export function ownResultText(state: Exclude<ReceiptState, { state: "sending" | 
 
 export function useRollToasts(diceShown: boolean): void {
   const on = useRollToastsOn();
-  const log = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
+  // The lines the server holds, never this device's own on their way: those borrow ids another's roll may come in under, which a reader past them would then skip. A view as a player has no other log than its own.
+  const log = useRoomView((s) => (s.confirmed ?? s.view)?.log ?? EMPTY_LOG);
   const loaded = useRoomView((s) => s.view !== null);
   const me = useRoomView((s) => s.you?.memberId ?? "");
   const names = useLogNames();
@@ -117,7 +118,8 @@ export function useRollToasts(diceShown: boolean): void {
     }
     const since = read.current;
     const fresh = since === null ? log : log.filter((e) => compareLogIds(e.id, since) > 0);
-    read.current = latest;
+    // Never back: a roll leaves a player's copy while its creature is hidden, and comes back under its old id, which is no news.
+    if (fresh.length > 0) read.current = latest;
     // Remembered even when not toasted, so a later part of a group seen in the panel stays quiet once it closes.
     const entries = othersRollLines(fresh, me);
     const groups = entries.map(linesOf);
