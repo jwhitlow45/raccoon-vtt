@@ -246,6 +246,8 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const e = event as PointerLike;
     if (!e.isPrimary) return;
     if (refusing) return refuse(e);
+    // A right click is no press here, and the menu it opens as it is let go stands to be picked from.
+    if (e.button !== 0) return;
     const spot = last?.spot ?? null;
     if (spot === null) return;
     // A drag is no tap.

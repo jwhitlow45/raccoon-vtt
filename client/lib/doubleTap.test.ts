@@ -608,6 +608,22 @@ describe("the press after one held", () => {
     }
   });
 
+  test("a right click's release puts off nothing, so a pick from the menu it opened counts half a second after the last press", () => {
+    // Held shortly after the last press, and longer than the wait.
+    for (const released of [1400, 1700]) {
+      const p = page();
+      const token = new Box(p.body, "button");
+      p.now.under = token;
+      assert.equal(p.tap(1000, {}, token, "mouse"), true);
+      const right = { pointerType: "mouse", button: 2 };
+      p.send("pointerdown", 1300, token, right);
+      p.send("pointerup", released, token, right);
+      const pick = new Box(new Box(p.body, "[popover]"), "button");
+      p.now.under = pick;
+      assert.equal(p.tap(released + 200, {}, pick, "mouse"), true, `let go at ${released}`);
+    }
+  });
+
   test("a key let go where nothing on the page has the focus ends as any other", () => {
     const p = page();
     p.now.focus = new Box(p.body, "button");
