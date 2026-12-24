@@ -1,0 +1,387 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { uuidv7 } from "#shared/ids.ts";
+import type { Actor } from "#shared/model.ts";
+import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
+import { barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+
+/**
+ * One creature's screens, its token's card, the Token panel and a
+ * character's page (steps `fe10token-`), on the real server serving the
+ * production build:
+ *
+ * - 1: everything in them lines up at 1440 x 900, 390 x 844 and 320 x 568,
+ *   at 100% and 130%, with every control 44 px or more.
+ * - 2: with two conditions the line of the stat block is in view at
+ *   1440 x 900 before anything scrolls, open on what a fight asks for.
+ * - 3: nothing the viewer types or turns on moves the HP rows or the button
+ *   under their finger, and the line under the rows shows only while the
+ *   panel runs under them.
+ * - 4: the second tap of a double tap never answers a question the first
+ *   one opened, and never picks from a list that came up under it.
+ * - 5: a condition's box opens its form in place, and focus comes back to
+ *   the box.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
+ * file after another. The other environment variables are the smoke run's
+ * (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 104;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-fe-token-"));
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const SIZES = [WIDE, PHONE, { width: 320, height: 568 }];
+const BOUNDS = { w: 16, h: 10 };
+/** The longest a double tap's second tap is told apart (client/lib/pressAgain.ts), and a little more. */
+const PAST = 600;
+
+let server: Server;
+let browser: Browser;
+let context: BrowserContext;
+let dm: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const dmConsole = new ConsoleWatch("dm");
+
+const run = {
+  roomId: "",
+  roomName: `E2E token controls ${new Date().toISOString().slice(0, 19)}`,
+  sceneId: "",
+  thorn: { character: uuidv7(), id: uuidv7(), at: { x: 5, y: 6 } },
+  boss: { id: uuidv7(), at: { x: 9, y: 6 } },
+};
+
+const button = (at: Locator | Page, name: string | RegExp): Locator => at.getByRole("button", { name, exact: typeof name === "string" });
+const cardOf = (name: string): Locator => dm.getByRole("dialog", { name: `${name} actions` });
+const actorOf = (tokenId: string): Partial<Actor> => {
+  const { actor } = dmSocket.state!.tokens[tokenId]!;
+  return "ref" in actor ? dmSocket.state!.characters[actor.ref]!.actor : actor.inline;
+};
+
+function actor(over: object): object {
+  return { hp: { cur: 20, max: 20, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+}
+
+let loaded = 0;
+async function reopenAt(size: { width: number; height: number }, scale = 1): Promise<void> {
+  // A page that loads the room too often in a row waits for the server's limit.
+  const wait = 3_500 - (Date.now() - loaded);
+  if (wait > 0) await dm.waitForTimeout(wait);
+  loaded = Date.now();
+  await dm.setViewportSize(size);
+  await dm.evaluate((s) => {
+    const { localStorage } = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
+    localStorage.setItem("rvtt.uiScale", String(s));
+    localStorage.removeItem("rvtt.tokenPanelFolds");
+  }, scale);
+  await openPage(dm, `${server.origin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`);
+  await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+  await dm.locator(".konvajs-content").first().waitFor();
+}
+
+type Who = { id: string; at: { x: number; y: number }; name: string };
+const THORN: Who = { ...run.thorn, name: "Thorn" };
+const BOSS: Who = { ...run.boss, name: "Goblin Boss" };
+
+async function openCard(who: Who): Promise<Locator> {
+  const card = cardOf(who.name);
+  if (await card.isVisible()) return card;
+  const p = await pagePoint(dm, BOUNDS, { x: who.at.x + 0.5, y: who.at.y + 0.5 });
+  await dm.mouse.click(p.x, p.y);
+  await card.waitFor();
+  return card;
+}
+
+async function openPanel(who: Who): Promise<Locator> {
+  const card = await openCard(who);
+  if (dm.viewportSize()!.width >= 900) await openSideTab(dm, "Token");
+  else await (await barControl(card, "Details")).click();
+  const panel = dm.getByRole("tabpanel", { name: "Token", exact: true }).or(dm.getByRole("region", { name: "Token", exact: true }));
+  await panel.locator("[data-creature-header]").waitFor();
+  return panel;
+}
+
+async function openCharacter(): Promise<Locator> {
+  const wide = dm.viewportSize()!.width >= 900;
+  if (wide) await openSideTab(dm, "Characters");
+  else {
+    await dm.locator('button[title="Panels"]').click();
+    await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Characters/ }).click();
+  }
+  const panel = wide ? dm.getByRole("tabpanel", { name: sideTabName("Characters") }) : dm.locator("dialog[data-rvtt-sheet]");
+  await panel.locator(`[data-opener="character:${run.thorn.character}"]`).first().click();
+  // The panel takes the character's name as its title.
+  const page = wide ? dm.getByRole("tabpanel").filter({ has: dm.locator("[data-creature-header]") }) : panel;
+  await page.locator("[data-creature-header]").waitFor();
+  return page;
+}
+
+/** Two taps on one spot, the second late enough to find what the first one put there. */
+async function twice(at: Locator): Promise<void> {
+  await at.scrollIntoViewIfNeeded();
+  await dm.waitForTimeout(100);
+  const box = (await at.boundingBox())!;
+  const point = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await dm.mouse.click(...point);
+  await dm.waitForTimeout(120);
+  await dm.mouse.click(...point);
+  await dm.waitForTimeout(PAST);
+}
+
+const focusedName = (): Promise<string> =>
+  dm.evaluate(() => {
+    const el = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null; textContent: string | null } } }).document.activeElement;
+    return (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+  });
+
+/** Every control under 44 px either way, in the page's own px, but for a link in a sentence, a number's own explanation in a line of numbers, and the window's corner, which only a mouse drags. */
+function small(at: Locator, scale: number): Promise<string[]> {
+  return at.evaluate(
+    (node, by) => {
+      type El = { getBoundingClientRect(): { width: number; height: number }; textContent: string | null; getAttribute(n: string): string | null; matches(s: string): boolean; closest(s: string): El | null; querySelectorAll(s: string): Iterable<El> };
+      return [...(node as unknown as El).querySelectorAll('button, input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), [role="switch"], select')].flatMap((el) => {
+        const box = el.getBoundingClientRect();
+        if (box.height === 0 || el.matches('[data-kind="goLink"], [data-resize-handle]') || /, (Passive Perception|Initiative)$/.test(el.getAttribute("aria-label") ?? "") || (box.width >= 44 * by - 0.5 && box.height >= 44 * by - 0.5)) return [];
+        return [`${el.getAttribute("aria-label") ?? el.textContent} is ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`];
+      });
+    },
+    scale,
+  );
+}
+
+async function clearConditions(): Promise<void> {
+  for (const [target, id] of [[{ tokenId: run.boss.id }, run.boss.id], [{ characterId: run.thorn.character }, run.thorn.id]] as const) {
+    for (const effect of actorOf(id).effects ?? []) await ops.send({ t: "actor.effect.remove", target, effectId: effect.id } as never);
+  }
+}
+
+async function twoConditions(): Promise<void> {
+  await clearConditions();
+  for (const target of [{ tokenId: run.boss.id }, { characterId: run.thorn.character }]) {
+    for (const key of ["poisoned", "prone"]) await ops.send({ t: "actor.effect.add", target, effect: { id: uuidv7(), key } } as never);
+  }
+}
+
+describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    context = await browser.newContext({ viewport: WIDE, reducedMotion: "reduce" });
+    dm = await context.newPage();
+    dmConsole.attach(dm);
+    await dmSocket.attach(context, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
+    ops?.close();
+    if (run.roomId && context) {
+      try {
+        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
+        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
+      } catch (err) {
+        console.error(`Deleting room ${run.roomId} failed`, err);
+      }
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("fe10token-0. a room with a character who has a stat block and class resources, and a monster", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    await dm.getByRole("button", { name: "Create room" }).click();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const link = (await dm.locator("code").first().textContent()) ?? "";
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
+    assert.ok(match, "the DM link names the room");
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    run.sceneId = dmSocket.state!.meta.playerSceneId!;
+    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
+    const axe = { id: "greataxe", name: "Greataxe", kind: "weapon", attack: { prof: true, bonus: 0 }, dice: [{ formula: "1d12", mod: true, type: "slashing" }] };
+    const stats = { ...structuredClone(EMPTY_PC_STATS), abilities: { str: 18, dex: 14, con: 16, int: 8, wis: 12, cha: 10 }, rolls: [axe] };
+    await ops.send({ t: "character.create", character: { id: run.thorn.character, name: "Thorn", size: "medium", level: 5, ownerIds: [], stats, actor: actor({ ac: 16, hp: { cur: 31, max: 52, temp: 5 }, passivePerception: 14 }) } } as never);
+    await ops.send({ t: "character.update", characterId: run.thorn.character, patch: { resources: [{ id: uuidv7(), name: "Rage", max: 3, reset: "long" }] } } as never);
+    const token = (id: string, at: { x: number; y: number }, more: object) => ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...at, disposition: "hostile", kind: "monster", ...more } } as never);
+    await token(run.thorn.id, run.thorn.at, { kind: "pc", name: "Thorn", disposition: "ally", actor: { ref: run.thorn.character } });
+    await token(run.boss.id, run.boss.at, { name: "Goblin Boss", hpVisibility: "label", actor: { inline: actor({ ac: 17, srdId: "goblin-boss", hp: { cur: 21, max: 21, temp: 0 } }) } });
+    await waitFor("both tokens", () => (dmSocket.state!.tokens[run.boss.id] && dmSocket.state!.tokens[run.thorn.id] ? true : null));
+  });
+
+  test("fe10token-1. the card, the panel and the page line up at every size, with every control 44 px or more", async () => {
+    await twoConditions();
+    const lines: string[] = [];
+    for (const size of SIZES) {
+      for (const scale of [1, 1.3]) {
+        const at = `${size.width}x${size.height}@${scale * 100}`;
+        const see = async (what: string, box: Locator) => {
+          await dm.waitForTimeout(300);
+          lines.push(...alignmentLines(await measureAlignment(box), `${at} ${what}`), ...(await small(box, scale)).map((l) => `${at} ${what}: ${l}`));
+          await shots.take(dm, `fe10token-${what.replaceAll(" ", "-")}-${at}`);
+        };
+        for (const who of [BOSS, THORN]) {
+          await reopenAt(size, scale);
+          const card = await openCard(who);
+          await see(`card of ${who.name}`, card);
+          await barControl(card, "Duplicate");
+          await see(`card of ${who.name}, More open`, card);
+          const panel = await openPanel(who);
+          await see(`panel of ${who.name}`, panel);
+        }
+        await reopenAt(size, scale);
+        await see("page of Thorn", await openCharacter());
+      }
+    }
+    assert.deepEqual(lines, []);
+  });
+
+  test("fe10token-2. with two conditions the stat block's line is in view at 1440 x 900, open on the attacks or the abilities", async () => {
+    await twoConditions();
+    const line = async (panel: Locator) => {
+      const block = panel.locator('button[data-kind="openLine"]').filter({ hasText: /^Stat block/ }).first();
+      const box = (await block.boundingBox())!;
+      assert.equal(await block.getAttribute("aria-expanded"), "true");
+      return box.y + box.height;
+    };
+    await reopenAt(WIDE);
+    const boss = await openPanel(BOSS);
+    assert.ok((await line(boss)) <= WIDE.height, "the monster's");
+    await boss.getByText("Multiattack.", { exact: true }).waitFor();
+    assert.equal(await button(boss, /^Abilities and skills/).getAttribute("aria-expanded"), "false");
+    await reopenAt(WIDE);
+    const thorn = await openPanel(THORN);
+    assert.ok((await line(thorn)) <= WIDE.height, "the character's");
+    assert.equal(await button(thorn, /^Abilities and skills/).getAttribute("aria-expanded"), "true");
+    assert.ok((await line(await openCharacter())) <= WIDE.height, "the character's page");
+  });
+
+  test("fe10token-3. nothing typed or turned on moves the HP rows, and the line under them shows only over what runs under it", async () => {
+    await clearConditions();
+    await reopenAt(WIDE);
+    const card = await openCard(BOSS);
+    const panel = await openPanel(BOSS);
+    for (const [what, at] of [["card", card], ["panel", panel]] as const) {
+      const field = at.locator("[data-rest-field]");
+      const places = async () => [
+        await field.boundingBox(),
+        ...(await Promise.all(["Damage", "Heal", "Temp HP", "Set HP", "Mark dead"].map((name) => button(at, name).boundingBox()))),
+      ];
+      const was = await places();
+      // By the keyboard, since the panel keeps still for whoever types in it.
+      await field.click();
+      await dm.keyboard.type("7 fire");
+      assert.deepEqual(await places(), was, `${what}: an amount typed`);
+      await field.fill("");
+      await ops.send({ t: "token.update", tokenId: run.boss.id, patch: { visibility: "dm" } } as never);
+      await waitFor("the goblin hidden", () => dmSocket.state!.tokens[run.boss.id]!.visibility === "dm" || null);
+      await dm.waitForTimeout(200);
+      if (what === "card") assert.deepEqual(await places(), was, "card: hidden from players");
+      await ops.send({ t: "token.update", tokenId: run.boss.id, patch: { visibility: "all" } } as never);
+      await dm.waitForTimeout(200);
+      assert.deepEqual(await places(), was, `${what}: shown again`);
+    }
+    const hide = button(card, "Hide from players");
+    const before = await hide.boundingBox();
+    await hide.click();
+    assert.deepEqual(await button(card, "Show to players").boundingBox(), before, "Hide and Show are one box");
+    await dm.waitForTimeout(PAST);
+    await button(card, "Show to players").click();
+    await waitFor("the goblin shown", () => dmSocket.state!.tokens[run.boss.id]!.visibility === "all" || null);
+    // The pencil opens its fields under the rows.
+    const pencil = button(panel, "Edit Max HP and Temp HP");
+    const rows = [await pencil.boundingBox(), await button(panel, "Damage").boundingBox()];
+    await pencil.click();
+    await panel.getByRole("spinbutton", { name: "Max HP" }).or(panel.getByRole("textbox", { name: "Max HP" })).first().waitFor();
+    assert.deepEqual([await pencil.boundingBox(), await button(panel, "Damage").boundingBox()], rows, "the pencil's fields");
+    await dm.waitForTimeout(PAST);
+    await pencil.click();
+    const lineColor = () => panel.locator("[data-quick-band]").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { borderBottomColor: string } }).getComputedStyle(el).borderBottomColor);
+    assert.match(await lineColor(), /, 0\)$/, "at rest");
+    await dm.mouse.move(1260, 700);
+    await dm.mouse.wheel(0, 300);
+    await waitFor("the line under the rows", async () => !/, 0\)$/.test(await lineColor()) || null);
+    await dm.mouse.wheel(0, -2000);
+    await waitFor("no line at rest", async () => /, 0\)$/.test(await lineColor()) || null);
+  });
+
+  test("fe10token-4. the second tap of a double tap deletes nothing, adds nothing, attaches nothing and rests nobody", async () => {
+    for (const size of [WIDE, PHONE]) {
+      const at = `${size.width} px`;
+      await clearConditions();
+      await reopenAt(size);
+      let panel = await openPanel(BOSS);
+      await twice(button(panel, /^Delete/).first());
+      const step = panel.getByRole("group", { name: /^Delete Goblin Boss\?/ });
+      await step.waitFor();
+      assert.ok(dmSocket.state!.tokens[run.boss.id], `${at}: two taps deleted the token`);
+      const opener = (await button(panel, /^Delete…?$/).first().boundingBox())!;
+      const red = (await step.locator('[data-kind="remove"], [data-kind="removeSolid"], button').last().boundingBox())!;
+      assert.ok(red.y >= opener.y + opener.height, `${at}: the question's red button stands clear of the one that opened it`);
+      await button(step, "Cancel").click();
+      await step.waitFor({ state: "detached" });
+
+      await twice(button(panel, "Add a condition"));
+      await dm.waitForTimeout(200);
+      assert.deepEqual(actorOf(run.boss.id).effects, [], `${at}: a double tap on Add put a condition on`);
+      await button(panel, "Close").first().click();
+
+      const card = cardOf("Goblin Boss");
+      if (size === WIDE) {
+        await barControl(card, "Duplicate");
+        await twice(button(card, /^Delete/).first());
+        assert.ok(dmSocket.state!.tokens[run.boss.id], `${at}: two taps on the card deleted the token`);
+        await button(card, "Cancel").click();
+      }
+
+      await reopenAt(size);
+      panel = await openCharacter();
+      const uses = panel.locator('button[data-kind="openLine"]').filter({ hasText: /^Uses and rest/ });
+      if ((await uses.getAttribute("aria-expanded")) === "false") await uses.click();
+      await dm.waitForTimeout(PAST);
+      const hp = structuredClone(actorOf(run.thorn.id).hp);
+      await twice(panel.getByText("Long Rest", { exact: true }).first());
+      assert.deepEqual(actorOf(run.thorn.id).hp, hp, `${at}: a double tap on Long Rest finished it`);
+    }
+  });
+
+  test("fe10token-5. a condition's box opens its form in place, and focus comes back to the box", async () => {
+    await twoConditions();
+    await reopenAt(WIDE);
+    const panel = await openPanel(BOSS);
+    const box = panel.locator("[data-effect-row]").filter({ hasText: "Poisoned" });
+    await box.focus();
+    await dm.keyboard.press("Enter");
+    const back = button(panel, "Back");
+    await back.waitFor();
+    await dm.waitForTimeout(PAST);
+    await back.click();
+    await waitFor("focus on Poisoned", async () => /^Poisoned/.test(await focusedName()) || null);
+    await box.click();
+    await dm.waitForTimeout(PAST);
+    await button(panel, "Remove").click();
+    await waitFor("no longer poisoned", () => (actorOf(run.boss.id).effects ?? []).every((e) => e.key !== "poisoned") || null);
+    await waitFor("focus kept in the section", async () => (await focusedName()) !== "" || null);
+  });
+
+  test("fe10token-6. no page errors along the way", () => {
+    assert.deepEqual(dmConsole.errors.filter((e) => e.startsWith("uncaught")), []);
+  });
+});

@@ -1179,6 +1179,30 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   };
 
   /**
+   * A control's box, but for the tap area an unpainted one hangs out of its
+   * line by a negative margin, as a number's explanation does
+   * (components/Term.tsx): nobody sees it and it holds no room, so it moves
+   * no middle.
+   */
+  const heldBy = (el: DomElement): Box => {
+    const box = rectOf(el);
+    if (paints(el)) return box;
+    const out = (side: string) => Math.max(0, -num(style(el), side)) * zoomOf(el);
+    return { ...box, t: box.t + out("margin-top"), b: box.b - out("margin-bottom") };
+  };
+
+  /**
+   * A heading that is one unpainted button set as its words would be, as a
+   * creature's name that a press renames (features/tokens/CreatureHeader.tsx).
+   * The eye reads the heading's lines and no box around them, so a picture
+   * beside a name on two lines meets the first.
+   */
+  const headingWords = (el: DomElement) => {
+    const heading = el.parentElement;
+    return tag(el) === "button" && heading !== null && /^h[1-6]$/.test(tag(heading)) && heading.children.length === 1 && !/flex|grid/.test(style(el).display) && !paints(el);
+  };
+
+  /**
    * What the eye reads as content: text line boxes, pictures, and boxes
    * (what takes a tap, and painted boxes), not looking inside the last
    * two. What a scroller or a cut inside `container` hides is not seen,
@@ -1227,7 +1251,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           if (!shown(ch) || (placedApart(ch) && !(placed && style(ch).position === "absolute"))) continue;
           const start = setAtStart(node, container, ch);
           if (isPicture(ch)) add({ kind: "icon", ...rectOf(ch), what: ch.getAttribute("role") === "img" ? `img "${ch.getAttribute("aria-label") ?? ""}"` : tag(ch), start, wrap }, clip);
-          else if (!headingWords(ch) && (FIELD.includes(tag(ch)) || ch.matches(INTERACTIVE) || paints(ch))) add({ kind: "box", ...rectOf(ch), what: say(ch), start, wrap, element: ch }, clip);
+          else if (!headingWords(ch) && (FIELD.includes(tag(ch)) || ch.matches(INTERACTIVE) || paints(ch))) add({ kind: "box", ...heldBy(ch), what: say(ch), start, wrap, element: ch }, clip);
           else walk(ch, clips(ch) ? cutBy(clip, rectOf(ch)) : clip, wrap);
         }
       }
@@ -1602,6 +1626,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
           // A part that grows to fill its line is a line of its own, as a window's buttons share each line they wrap onto.
           const content = { l: b.inner.l + b.pad.l, r: b.inner.r - b.pad.r };
           const fills = (it: Item) => it.box.l <= content.l + LIMIT && it.box.r >= content.r - LIMIT;
+          // An Add ends the list it adds to, on whichever line that ends.
+          const adds = (it: Item) => isEl(it.node) && (it.node.matches('[data-kind="add"]') || it.node.querySelector('[data-kind="add"]') !== null) && el.getAttribute("role") === "list";
           // A name stacked above controls that leave its words no room beside them is a heading over them, as a FieldRow stacks its label over a field that does not fit (docs/design/design-v1-polish.md R2). It is alone only where its words would fit in the room the controls leave on their line.
           const gap = num(cs, "column-gap") * zoomOf(el);
           const roomBeside = (named: Item[], controls: Item[]) => {
@@ -1632,7 +1658,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
             // Names with no room beside their controls head them, but the last part above may still share a line with a lone part under it, as a crest and a short title over a header's actions.
             if (named && roomBeside(prev, cur)) {
               push({ check: "wrap-label", role: roleOf(el), name: nameOf(el), offset: round(mid(cur[0]!.box) - mid(prev[0]!.box)), box: union([...prev, ...cur].map((it) => it.box)), what: `${prev.map((it) => it.what).join(" + ")} alone above ${cur.map((it) => it.what).join(" + ")}`, detail: `in ${width} px` });
-            } else if (i === lines.length - 1 && cur.length === 1 && prev.length >= 2 && !choices && !fills(cur[0]!) && couldShare(prev, cur[0]!)) {
+            } else if (i === lines.length - 1 && cur.length === 1 && prev.length >= 2 && !choices && !fills(cur[0]!) && !adds(cur[0]!) && couldShare(prev, cur[0]!)) {
               push({ check: "wrap-orphan", role: roleOf(el), name: nameOf(el), offset: round(mid(cur[0]!.box) - mid(prev[0]!.box)), box: union([...prev, ...cur].map((it) => it.box)), what: `${cur[0]!.what} alone under ${prev.map((it) => it.what).join(" + ")}`, detail: `in ${width} px` });
             }
           }

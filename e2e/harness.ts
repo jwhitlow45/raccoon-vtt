@@ -631,13 +631,30 @@ export async function pickTool(page: Page, label: string, within?: Locator): Pro
  * upright the bar rests as a strip at the map's foot, whose quick row
  * shows only what fits there (docs/design/design-v1-bar-compact.md 3): a control
  * not in it is behind Expand, which this presses first, or further down a
- * strip that scrolls, which the control's own tap scrolls to. Any other
- * bar shows every control, and this only finds it.
+ * strip that scrolls, which the control's own tap scrolls to. In an open
+ * bar it may be under More, which this unfolds, or in the menu of the
+ * header's dots, which this opens and whose line it then gives.
  */
 export async function barControl(bar: Locator, name: string | RegExp, role: "button" | "checkbox" | "textbox" | "spinbutton" | "combobox" = "button"): Promise<Locator> {
-  const control = bar.getByRole(role, { name, exact: typeof name === "string" }).first();
-  if ((await bar.getAttribute("data-bar-state")) !== "rest" || ((await control.count()) > 0 && (await control.isVisible()))) return control;
+  const exact = typeof name === "string";
+  // What stays on or off is a switch, and a button to whoever looks for one here.
+  const named = bar.getByRole(role, { name, exact });
+  const control = (role === "button" ? named.or(bar.getByRole("switch", { name, exact })) : named).first();
+  const there = async () => (await control.count()) > 0 && (await control.isVisible());
+  if (await there()) return control;
   await expandBar(bar);
+  if (await there()) return control;
+  const more = bar.locator('button[data-kind="openLine"][aria-expanded="false"]').filter({ hasText: /^More/ });
+  if ((await more.count()) > 0) {
+    await more.click();
+    if (await there()) return control;
+  }
+  const dots = bar.getByRole("button", { name: /^More for / });
+  if (role !== "button" || (await dots.count()) === 0) return control;
+  await dots.click();
+  const line = bar.page().getByRole("menu", { name: /^More for / }).getByRole("menuitem", { name, exact }).first();
+  if ((await line.count()) > 0) return line;
+  await bar.page().keyboard.press("Escape");
   return control;
 }
 
