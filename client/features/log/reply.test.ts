@@ -443,8 +443,12 @@ describe("words the room did not take", () => {
     assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["morgan", "jake"], text: "Alex cheats" });
     await p.gone();
     const { jake: _left, ...rest } = MEMBERS;
+    const options = () => p.picker()!.querySelectorAll("option") as (PageElement & { selected: boolean })[];
+    // This page's list keeps an option that lost its place as the chosen one, which a browser's never does.
+    for (const option of options()) option.selected = false;
     await p.members({ ...rest, alex: { ...MEMBERS.alex, kind: "dm" } });
-    const offered = () => (p.picker()!.querySelectorAll("option") as PageElement[]).map((o) => o.textContent);
+    const offered = () => options().map((o) => o.textContent);
+    assert.deepEqual(options().filter((o) => o.selected).map((o) => o.textContent), ["To: Pick who gets it"]);
     assert.deepEqual(offered(), ["To: Pick who gets it", "To: Everyone", "To: The DM (whisper)", "To: Alex 2 (whisper)", "To: Morgan (whisper)"]);
     assert.ok(p.text().includes("Your whisper to the DM was not sent. One of them left the room. It would reach a new DM now. Pick who to send it to."));
     assert.equal(p.button("Send")!.disabled, true);

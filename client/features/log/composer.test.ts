@@ -244,7 +244,8 @@ describe("words the room did not take", () => {
     for (const [what, members, why] of roles) {
       test(`${what}: they go to nobody until someone is picked, the DM as it is now included`, () => {
         const state = back(to(started("pat"), "dm"), words);
-        assert.deepEqual(composerOp(state, PEOPLE, "pat")?.op, { t: "log.whisper", to: ["morgan", "jake"], text: "He lies" }, "the same DMs in another order would do");
+        assert.deepEqual(composerOp(state, PEOPLE, "pat")?.op, { t: "log.whisper", to: ["morgan", "jake"], text: "He lies" }, "the same DMs");
+        assert.ok(composerOp(back(to(started("pat"), "dm"), { ...words, readers: ["jake", "morgan"] }), PEOPLE, "pat"), "and in another order");
         assert.equal(composerOp(state, members, "pat"), null);
         const top = topLayer(state);
         assert.ok(top.kind === "returned");
