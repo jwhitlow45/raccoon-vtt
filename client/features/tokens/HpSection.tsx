@@ -584,8 +584,10 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
  *
  * The heading and the HP share a line, so the stat block's line under the
  * entry stands high enough to see it open. The heading is as tall as Mark
- * dead, so the two stay in line where long numbers wrap under it. A
- * narrow panel puts the numbers, and the slots beside them, on a line
+ * dead, so the two stay in line where long numbers wrap under it. Those
+ * come up 4 px under the heading, where nothing is pressed, or a caster's
+ * band is too tall to stay at the panel's top (bandSticks.ts). A narrow
+ * panel puts the numbers, and the slots beside them, on a line
  * under the two (globals.css).
  */
 export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void; onUsed(): void }) {
@@ -600,7 +602,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
         <section data-hp-line="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: theme.space(2), rowGap: theme.space(1) }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2) }}>
             {/* The numbers beside it say the HP to the eye, so the heading says them only to a screen reader. */}
-            <span style={{ display: "flex", alignItems: "center", minHeight: theme.touch }}>
+            <span style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", minHeight: theme.touch, marginBottom: -theme.space(1) }}>
               <SectionLabel describedBy={spokenId}>Hit Points</SectionLabel>
             </span>
             <span id={spokenId} data-hp-said="" hidden>

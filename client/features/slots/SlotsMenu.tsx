@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Character } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Open } from "../../components/kinds/index.ts";
 import { Menu, type MenuItem } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
@@ -56,10 +56,10 @@ export function SlotsMenu(props: { character: Character }) {
     return "stay";
   };
   return (
-    <span {...partMark("spellSlots")} style={{ display: "inline-flex", flex: "none", marginLeft: "auto", maxWidth: "100%" }}>
-      <Button {...menu.anchorProps} size="sm" aria-label={choices.name} style={{ fontVariantNumeric: "tabular-nums", minWidth: theme.touch, maxWidth: "100%" }}>
+    <span {...partMark("spellSlots")} style={{ display: "inline-flex", minWidth: 0, maxWidth: "100%" }}>
+      <Open {...menu.anchorProps} open={menu.open} menu="menu" aria-label={choices.name}>
         {choices.text}
-      </Button>
+      </Open>
       <Popover handle={menu} side="below" flip bound={rollModeBound}>
         <Menu label="Use a spell slot" sections={[{ key: "slots", items }]} skipDisabledOnOpen={items.some((item) => !item.disabled)} onPick={pick} />
         {status ? (
