@@ -10399,7 +10399,7 @@ export function partyAlignmentTests(): void {
           const row = page.getByRole("toolbar", { name: "Add token options" });
           await row.getByText("Players haven't reached Attic. Placing Mira here opens it to them.").filter({ visible: true }).first().waitFor();
           await sweep.measure(page, "pp-add-token", row);
-          await sweep.add(page, "pp-add-token-contained", await containmentLines(row, `${sweep.at} pp-add-token`));
+          await sweep.add(page, "pp-add-token-contained", [...(await containmentLines(row.locator("[data-options-row]"), `${sweep.at} pp-add-token`)), ...(await toolLineLines(page, row, `${sweep.at} pp-add-token`))]);
           await shots.take(page, `alignment-${sweep.at}-pp-add-token`);
           await pickTool(page, "Select");
           await showFloor("Ground floor");
@@ -10422,6 +10422,27 @@ export function partyAlignmentTests(): void {
     assert.deepEqual(lines, [], "a control that puts a character in the party, or Add token's warning, out of line");
     withinSnapshotBudget("pp-align");
   });
+}
+
+/**
+ * A tool's line and its options on the map (docs/design/design-v1-tool-options.md 8). The line floats over the
+ * options and is as wide as its words, so on a wide map it reaches past them: it is held to the map, and its words to it.
+ */
+async function toolLineLines(page: Page, options: Locator, where: string): Promise<string[]> {
+  const map = await page.getByRole("navigation", { name: "Tools" }).boundingBox();
+  const line = options.locator('[data-options-line="shown"]');
+  const out: string[] = [];
+  if (!map || (await line.count()) !== 1) return [`${where}: no map or no line to measure`];
+  for (const [name, part] of [["options", options], ["line", line]] as const) {
+    const box = (await part.boundingBox())!;
+    if (box.x < map.x - LIMIT_PX || box.x + box.width > map.x + map.width + LIMIT_PX) out.push(`${where}: its ${name} spans ${box.x.toFixed(1)} to ${(box.x + box.width).toFixed(1)}, past the map's ${map.x.toFixed(1)} to ${(map.x + map.width).toFixed(1)}`);
+  }
+  const past = await line.evaluate((el) => {
+    const { scrollWidth, clientWidth } = el as unknown as { scrollWidth: number; clientWidth: number };
+    return scrollWidth - clientWidth;
+  });
+  if (past > LIMIT_PX) out.push(`${where}: the line's words run ${past} px past its right side`);
+  return out;
 }
 
 /** The marker's ring: its ghosts in its middle, and all of it on the map between the top bar and the options row. */
