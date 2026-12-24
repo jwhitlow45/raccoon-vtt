@@ -110,7 +110,7 @@ export default function LogPanel(_props: PanelProps) {
 
   const listRef = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
-  const sentRef = useRef(false);
+  const sentRef = useRef<boolean | "latest">(false);
   // The row at the top of the reader's view, and the rows it was taken among: it is put back only once
   // those rows have changed, since a commit that only drew new live lines can come between.
   const anchor = useRef<{ id: string; top: number; rows: HistoryState["rows"] } | null>(null);
@@ -157,15 +157,15 @@ export default function LogPanel(_props: PanelProps) {
    * one with a notice over the log. There the composer scrolls with the
    * lines, and the log's end has the newest line at the pane's top with the
    * composer under it. A reader who went on to the composer, to write, stays
-   * at it.
+   * at it. With no line yet, the end is wherever the pane stands.
    */
   const [short, setShort] = useState(false);
   const shortRef = useRef(short);
   const atComposer = useRef(false);
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
-    if (shortRef.current && newest && !atComposer.current) startInScrollBox(newest, LINE_TOP);
-    else el.scrollTop = el.scrollHeight;
+    if (!shortRef.current || atComposer.current) el.scrollTop = el.scrollHeight;
+    else if (newest) startInScrollBox(newest, LINE_TOP);
   };
 
   // Stay at the bottom while the reader is there, and always after sending.
@@ -179,7 +179,7 @@ export default function LogPanel(_props: PanelProps) {
     /** Where the reader is: at the log's end or not, and past its newest line, at a composer that scrolls. */
     const read = () => {
       const newest = listRef.current?.lastElementChild;
-      const past = shortRef.current && newest ? pastNewest(el, newest) : null;
+      const past = !shortRef.current ? null : newest ? pastNewest(el, newest) : 0;
       const left = el.scrollHeight - el.scrollTop - el.clientHeight;
       atEnd.current = past === null ? left < 48 : past > -48;
       // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
@@ -198,8 +198,8 @@ export default function LogPanel(_props: PanelProps) {
       const writing = !opened && (foot.contains(document.activeElement) || (!turned && atComposer.current));
       shortRef.current = next;
       setShort(next);
-      // It opens where the sheet or side panel put it (features/panels.ts usePanelScroll).
-      if (opened) read();
+      // It opens where the sheet or side panel put it (features/panels.ts usePanelScroll). And a pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none.
+      if (opened || !atEnd.current) read();
       atComposer.current = writing;
       if (atEnd.current && (turned || !opened)) toEnd(el);
     };
@@ -235,8 +235,9 @@ export default function LogPanel(_props: PanelProps) {
         return;
       }
     }
-    // Sent, and the field left, as a tap on Send leaves it on an iPhone: the reader sees the message go in.
-    if (sentRef.current && !composerRef.current?.closest("form")?.contains(document.activeElement)) atComposer.current = false;
+    // With the focus in the composer somebody writes, whatever the last scroll told, unless Back to latest put it there. Sent, and the field left, as a tap on Send leaves it on an iPhone: the reader sees the message go in.
+    const writing = sentRef.current !== "latest" && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
+    if (writing || sentRef.current) atComposer.current = writing;
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
   }, [entries, history.rows]);
@@ -255,9 +256,8 @@ export default function LogPanel(_props: PanelProps) {
   const backToLatest = () => {
     navigated.current = null;
     win.latest();
-    sentRef.current = true;
+    sentRef.current = "latest";
     composerRef.current?.focus({ preventScroll: true });
-    atComposer.current = false;
   };
 
   return (

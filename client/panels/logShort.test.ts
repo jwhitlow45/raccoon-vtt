@@ -96,13 +96,14 @@ async function log(count: number, height: number, zoom = 1) {
       told();
       await settled();
     },
-    /** The pane's new height, and the scroll that comes with it, which a browser tells of first. */
-    resize: async (to: number) => {
+    /** The pane's new height, and the scroll that comes with it, which a browser tells of before the size or after it. */
+    resize: async (to: number, first: "scroll" | "size" = "scroll") => {
       tall = to;
       const was = top;
       pane.scrollTop = top;
-      if (top !== was) told();
+      if (first === "scroll" && top !== was) told();
       for (const tell of watched) tell();
+      if (first === "size" && top !== was) told();
       await settled();
     },
     say: async () => {
@@ -211,4 +212,64 @@ test("a Log that opens at a place among old lines keeps it, short or not", async
     assert.equal(l.pane.scrollTop, 200, `${height} px`);
     await l.end();
   }
+});
+
+test("a reader further up whom a taller pane brings to the log's end follows the next line, and one it leaves among the old lines stays", async () => {
+  for (const first of ["scroll", "size"] as const) {
+    for (const [up, taller, follows] of [
+      // The browser scrolls the log to its end.
+      [100, 200, true],
+      // 30 px short of it, which no scroll tells.
+      [100, 70, true],
+      [300, 100, false],
+    ] as const) {
+      const where = `${up} px up, ${taller} px taller, the ${first} told first`;
+      const l = await log(20, 400);
+      await l.scroll(l.pane.scrollTop - up);
+      await l.resize(400 + taller, first);
+      const at = l.pane.scrollTop;
+      await l.say();
+      if (follows) assert.equal(l.left(), 0, `${where}: the line came under the message box`);
+      else assert.equal(l.pane.scrollTop, at, `${where}: the line moved the reader`);
+      await l.end();
+    }
+    // From a pane too short for a line to one that brings the end by itself, as a phone turned upright.
+    const l = await log(20, 119);
+    await l.scroll(l.pane.scrollTop - 60);
+    await l.resize(400, first);
+    await l.say();
+    assert.equal(l.left(), 0, `turned upright, the ${first} told first`);
+    await l.end();
+  }
+});
+
+test("in a short pane a line that comes while somebody writes leaves them at the field, be it the log's first, and moves nobody up among the old lines", async () => {
+  for (const [count, how, before] of [
+    [0, "the field just focused", null],
+    [0, "the field scrolled to", 100_000],
+    [0, "the pane still at its top", 0],
+    [20, "the newest line scrolled back to", 52 + 19 * 49 - 4],
+  ] as const) {
+    const l = await log(count, 119);
+    l.field().focus();
+    if (before !== null) await l.scroll(before);
+    await l.say();
+    assert.equal(l.left(), 0, `${count} lines, ${how}: the field left the view`);
+    await type("Hold the door.");
+    l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
+    await settled();
+    await l.say();
+    assert.equal(l.left(), 0, `${count} lines, ${how}: their own line took the field out of view`);
+    await l.scroll(0);
+    if (count > 0) {
+      await l.say();
+      assert.equal(l.pane.scrollTop, 0);
+    }
+    await l.end();
+  }
+  // Nobody writes: the first line shows whole.
+  const l = await log(0, 119);
+  await l.say();
+  assert.equal(l.newest(), 4);
+  await l.end();
 });
