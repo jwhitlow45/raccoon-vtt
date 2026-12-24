@@ -15,14 +15,14 @@ import { Faces, type Keys } from "./Press.tsx";
  * `words` names each value of a scale people know by its names, such as a
  * creature's size, and takes the field's place. It is as wide as the widest
  * of them from the start, so the plus never moves, and a screen reader hears
- * the new one as it changes.
+ * the new one as it changes. Such a scale moves by one name at a time.
  *
  * `by` is the step where it is not one, and the buttons then say it, as in
  * -5 and +5. `unit` stands after the frame. At its limit a button is off and
  * keeps the focus, or a held key would lose its place on the last step.
  * `keys` are the shortcuts that do the same as the two buttons.
  */
-export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; by?: number; words?(value: number): string; unit?: string; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string }) {
+export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; unit?: string; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string } & ({ by?: number; words?: undefined } | { by?: undefined; words(value: number): string })) {
   const { label, value, min, max, by = 1, words } = props;
   const unitId = useId();
   const off = useHeld(props.disabled);
@@ -58,7 +58,7 @@ export function Step(props: { label: string; value: number; onChange(value: numb
         {line}
         {words ? (
           <span role="status" style={{ ...NAMED, color: off ? theme.color.textDisabled : undefined }}>
-            <Faces face={{ words: words(value) }} others={scale(min, max, by).map((v) => ({ words: words(v) }))} />
+            <Faces face={{ words: words(value) }} others={scale(min, max).map((v) => ({ words: words(v) }))} />
           </span>
         ) : (
           <DraftNumber
@@ -88,9 +88,9 @@ export function Step(props: { label: string; value: number; onChange(value: numb
   );
 }
 
-/** Every value the buttons can reach. */
-function scale(min: number, max: number, by: number): number[] {
-  return Array.from({ length: Math.floor((max - min) / by) + 1 }, (_, i) => min + i * by);
+/** Every value of a scale of names. */
+function scale(min: number, max: number): number[] {
+  return Array.from({ length: max - min + 1 }, (_, i) => min + i);
 }
 
 /** A value in words, on the field's ground and at its weight. */
