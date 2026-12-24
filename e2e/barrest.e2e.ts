@@ -738,6 +738,8 @@ restFile(null, () => {
             assert.equal(await save.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "FU39 confer: resizing lost action focus");
             assert.ok(await wholeInReach(save), "FU39 confer: the relocated action is out of reach");
           }
+          // The resize moved the toast, which takes no press for a moment after.
+          await pressSettled();
           await trap.getByRole("button").first().click();
           const whole = dm.locator('[data-toast-form="whole"]').filter({ hasText: "Needle Plate went off: Scout." });
           await whole.waitFor();
