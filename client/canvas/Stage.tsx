@@ -65,7 +65,7 @@ import { fitTarget } from "../lib/fitTarget.ts";
 import { revealedMask } from "../lib/fogTiles.ts";
 import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX } from "../lib/gestures.ts";
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
-import { GROUND } from "../lib/doubleTap.ts";
+import { GROUND, isEcho } from "../lib/doubleTap.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { DECOR_MIN_PX } from "../lib/tokenView.ts";
@@ -1268,6 +1268,8 @@ export function MapStage(props: {
   const boxElRef = useRef<HTMLDivElement>(null);
   /** Set when a gesture became multi-touch, so lifting fingers off a token does not select it. */
   const suppressSelectRef = useRef(false);
+  /** A press that is the second half of a double tap on what stood over the map: a tap by it does nothing. Null once it is a drag, or a second finger is down. */
+  const echoRef = useRef<{ pointerId: number; start: Point } | null>(null);
   /**
    * A mouse drag that moves the map whatever the tool: the middle or right
    * button, or the left with Space held. Every tool but select puts the left
@@ -1585,7 +1587,9 @@ export function MapStage(props: {
       }
       const handlers = toolRef.current.pointer;
       const tokenId = tokenAt(p);
-      if (gesture.pointers.size === 0) suppressSelectRef.current = false;
+      const echo = gesture.pointers.size === 0 && isEcho(e);
+      echoRef.current = echo ? { pointerId: e.pointerId, start: p } : null;
+      if (gesture.pointers.size === 0) suppressSelectRef.current = echo;
       // While selecting several, or on a desktop with a key that adds a
       // clicked token (Shift, or Ctrl or Cmd: state/selection.ts
       // addsToSelection), a drag on empty map draws a box that adds the
@@ -1614,7 +1618,7 @@ export function MapStage(props: {
       } else if (handlers) {
         toolPointerRef.current = e.pointerId;
         handlers.down?.(toolPointer(e, p, c, tokenId), toolContextRef.current);
-      } else if (tokenId && mode === "tool" && !multiRef.current) {
+      } else if (tokenId && mode === "tool" && !multiRef.current && !echo) {
         // While selecting several, a press only adds or removes on its tap.
         longPress.start(p, () => onSelectRef.current(tokenId));
       }
@@ -1632,6 +1636,7 @@ export function MapStage(props: {
         return;
       }
       const p = local(e);
+      if (echoRef.current?.pointerId === e.pointerId && distance(echoRef.current.start, p) > TAP_SLOP_PX) echoRef.current = null;
       longPress.move(p);
       const pan = mousePanRef.current;
       if (pan && pan.pointerId === e.pointerId) {
@@ -1682,10 +1687,12 @@ export function MapStage(props: {
         gesture.up(e.pointerId, c);
         return;
       }
+      const echoed = echoRef.current?.pointerId === e.pointerId;
+      echoRef.current = null;
       if (toolPointerRef.current === e.pointerId) {
         toolPointerRef.current = null;
         const p = local(e);
-        if (e.type === "pointercancel") toolRef.current.pointer?.cancel?.(toolContextRef.current);
+        if (e.type === "pointercancel" || echoed) toolRef.current.pointer?.cancel?.(toolContextRef.current);
         else toolRef.current.pointer?.up?.(toolPointer(e, p, c, tokenAt(p)), toolContextRef.current);
       }
       // Read before the box, which needs to know whether its press was held until it pinged.
@@ -1705,13 +1712,13 @@ export function MapStage(props: {
               ? tokensByCenter(tokensOnScene, box.start, p, ((stands) => (t: ViewToken) => ringCenter(pick, t, stands(t)))(standsFor(pick, aboveFogRef.current)))
               : tokensInBox(tokensOnScene, toWorld(TOP_DOWN, screenToView(c, box.start)), toWorld(TOP_DOWN, screenToView(c, p)));
           if (picked.length > 0) uiRef.current.selectMany(picked.map((t) => t.id));
-        } else if (lifted && !held && !box.add) {
+        } else if (lifted && !held && !box.add && !echoed) {
           // Multi-select's tap off hides the group's bar and keeps the group (state/selection.ts tapToken), and opens nothing, as before.
           onSelectRef.current(null);
           putAway(toolContextRef.current, pressAt(pickOfRef.current(c), p), { readout: true, screen: p });
         }
       }
-      if (tapOnEmpty) {
+      if (tapOnEmpty && !echoed) {
         const p = local(e);
         emptyTap(toolContextRef.current, toolRef.current.id, pressAt(pickOfRef.current(c), p), held, () => onSelectRef.current(null), p);
       }

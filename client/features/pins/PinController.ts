@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { popoverSlot } from "../../components/popoverRules.ts";
 import { boardPickOf, viewGround } from "../../canvas/boardPick.ts";
 import { cameraOfStage } from "../../lib/camera.ts";
+import { isEcho } from "../../lib/doubleTap.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useIsDisplay, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { journalSlot } from "../journal/store.ts";
@@ -78,6 +79,8 @@ function useTapPin(stage: Konva.Stage | null, enabled: boolean, board: BoardRef)
     const onDown = (e: PointerEvent) => {
       // A press that closes a popover or a menu (components/popoverRules.ts) opens no pin, nor does any finger that joins it.
       if (scope.get(popoverSlot).suppressesTool()) return;
+      // Nor does the second half of a double tap on what stood over the map.
+      if (isEcho(e)) return;
       if (down.size === 0) several = false;
       down.set(e.pointerId, local(e));
       held.delete(e.pointerId);

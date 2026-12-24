@@ -18,6 +18,7 @@ import { effectiveZoom } from "../features/device/layout.ts";
 import { subscribeUiScale, uiScale } from "../features/device/settings.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { isComposing } from "../lib/composing.ts";
+import { isEcho } from "../lib/doubleTap.ts";
 import { escapeIsTaken } from "../lib/escapeFirst.ts";
 import { followField, readKeyboardView, subscribeKeyboard, visibleSpan } from "../lib/keyboardInset.ts";
 import { stopIndex, tabStops, type RadioMark } from "../lib/modalDialog.ts";
@@ -633,6 +634,8 @@ export function backStep(reason: "escape" | "back", stepBack: PopoverProps["step
 function attachRoom(room: PopoverRoom): void {
   if (room.attached()) return;
   const down = (e: PointerEvent) => {
+    // The second half of the double tap that opened it closes nothing.
+    if (isEcho(e)) return;
     const entry = room.current();
     const where: PressWhere = entry ? entry.where(e.target) : isMapTarget(e.target) ? "map" : "elsewhere";
     const touch = e.pointerType === "touch";

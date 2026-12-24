@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
+import { isEcho, refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
 import { PRESS_AGAIN_MS } from "./pressAgain.ts";
 
 /** Where every first tap lands. */
@@ -22,9 +22,6 @@ class Box implements PressEl {
     this.shows = shows;
     parent?.children.push(this);
   }
-  get isConnected(): boolean {
-    return !this.gone && (this.parent?.isConnected ?? true);
-  }
   matches(selector: string): boolean {
     return selector.split(", ").some((s) => this.marks.has(s) || (s === "[data-shows]" && this.shows !== null));
   }
@@ -39,8 +36,9 @@ class Box implements PressEl {
     }
     return null;
   }
-  querySelectorAll(selector: string): Box[] {
-    return this.children.flatMap((c) => (c.gone ? [] : [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]));
+  /** This and all in it, those on top last. */
+  drawn(): Box[] {
+    return this.gone ? [] : [this, ...this.children.flatMap((c) => c.drawn())];
   }
   getBoundingClientRect() {
     const [left, top] = [SPOT.x - 20 + this.at.x, SPOT.y - 20 + this.at.y];
@@ -60,7 +58,19 @@ function page() {
   const body = new Box(null, "body");
   const host = new EventTarget();
   const now = { under: body as Box, focus: body as Box };
-  refuseDoubleTaps(host, () => now.under, body);
+  /** At the spot itself, what the test says stands there. Round it, the button drawn last over a point. */
+  const elementAt = (x: number, y: number) =>
+    x === SPOT.x && y === SPOT.y
+      ? now.under
+      : (body
+          .drawn()
+          .filter((b) => b.marks.has("button"))
+          .findLast((b) => {
+            const box = b.getBoundingClientRect();
+            return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+          }) ?? body);
+  refuseDoubleTaps(host, elementAt);
+  let echo = false;
   /** Whether anything after the window hears the event. */
   const send = (type: string, at: number, target: Box, more: object): boolean => {
     const e = new Event(type, { cancelable: true, bubbles: true });
@@ -68,6 +78,7 @@ function page() {
     Object.defineProperties(e, { target: { value: target }, timeStamp: { value: at } });
     Object.assign(e, { isPrimary: true, button: 0, clientX: SPOT.x, clientY: SPOT.y, detail: 1, stopImmediatePropagation: () => (heard = false) }, more);
     host.dispatchEvent(e);
+    if (type === "pointerdown") echo = isEcho(e);
     return heard;
   };
   /** A tap, 40 ms long. Whether it pressed: every event of it was heard, or none. */
@@ -91,7 +102,7 @@ function page() {
     assert.equal(down, up, "a key is heard whole or not at all");
     return down;
   };
-  return { body, now, send, tap, key };
+  return { body, now, send, tap, key, /** Whether the last press was one whose tap the map does nothing with. */ echoed: () => echo };
 }
 
 describe("the second tap of a double tap", () => {
@@ -105,16 +116,53 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1041 + PRESS_AGAIN_MS), true);
   });
 
-  test("presses nothing behind a dialog that closed: a button of the sheet under it, or the map", () => {
-    for (const behind of ["sheet", "map"]) {
-      const p = page();
-      const button = new Box(p.body, "button");
-      const ground = new Box(p.body, "[data-press-ground]");
-      p.now.under = new Box(new Box(p.body, "dialog", "Monster filters"), "button");
-      assert.equal(p.tap(1000), true);
-      p.now.under = behind === "map" ? ground : button;
-      assert.equal(p.tap(1250), false, behind);
-    }
+  test("presses nothing on the sheet behind a dialog that closed", () => {
+    const p = page();
+    const behind = new Box(p.body, "button");
+    p.now.under = new Box(new Box(p.body, "dialog", "Monster filters"), "button");
+    assert.equal(p.tap(1000), true);
+    p.now.under = behind;
+    assert.equal(p.tap(1250), false);
+  });
+
+  test("on the map behind a dialog that closed is heard, as a drag or a pinch may start with it, and its tap means nothing", () => {
+    const p = page();
+    const map = new Box(p.body, "[data-press-ground]");
+    p.now.under = new Box(new Box(p.body, "dialog", "Dice"), "button");
+    assert.equal(p.tap(1000), true);
+    assert.equal(p.echoed(), false);
+    p.now.under = map;
+    assert.equal(p.tap(1250), true);
+    assert.equal(p.echoed(), true);
+    assert.equal(p.tap(1400), true);
+    assert.equal(p.echoed(), true, "nor does a third");
+    assert.equal(p.tap(1041 + PRESS_AGAIN_MS), true);
+    assert.equal(p.echoed(), false, "half a second after the first it is a tap of its own");
+    assert.equal(p.tap(1041 + PRESS_AGAIN_MS + 200), true);
+    assert.equal(p.echoed(), false, "and so is one on the map after one on the map");
+  });
+
+  test("presses nothing on the map's own bar of buttons either, where a wider one took the place of the one that went", () => {
+    const p = page();
+    const map = new Box(p.body, "[data-press-ground]");
+    const use = new Box(map, "button");
+    p.now.under = use;
+    assert.equal(p.tap(1000), true);
+    use.gone = true;
+    p.now.under = new Box(map, "button");
+    assert.equal(p.tap(1200), false);
+  });
+
+  test("after the map was dragged with it, a tap there is a tap of its own", () => {
+    const p = page();
+    const map = new Box(p.body, "[data-press-ground]");
+    p.now.under = new Box(new Box(p.body, "dialog", "Dice"), "button");
+    p.tap(1000);
+    p.now.under = map;
+    assert.equal(p.send("pointerdown", 1150, map, {}), true);
+    assert.equal(p.send("pointerup", 1300, map, { clientY: 400 }), true);
+    p.tap(1450);
+    assert.equal(p.echoed(), false);
   });
 
   test("on a backdrop closes the one dialog", () => {
@@ -155,18 +203,116 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1250), false);
   });
 
-  test("counts where nothing changed under the first, on the same control or on one beside it", () => {
+  test("counts on the same control, and on one beside it that held still", () => {
     const p = page();
-    const row = new Box(p.body, "div");
-    const [one, two] = [new Box(row, "button"), new Box(row, "button")];
+    const [one, two] = [new Box(p.body, "button"), new Box(p.body, "button")];
+    two.at.x = 44;
     p.now.under = one;
     assert.equal(p.tap(1000), true);
     assert.equal(p.tap(1200), true, "a stepper");
     assert.equal(p.tap(1400, { x: 40 }, two), true, "the next die");
-    // A menu that opened beside its button.
+  });
+
+  test("beside the first presses nothing that has only just opened there, though the opener still stands under the first", () => {
+    const p = page();
+    const opener = new Box(p.body, "button");
+    const beside = new Box(p.body, "button");
+    beside.at.x = 44;
+    p.now.under = opener;
+    assert.equal(p.tap(1000), true);
     const item = new Box(new Box(p.body, "[popover]"), "button");
-    p.now.under = two;
-    assert.equal(p.tap(1600, { y: 40 }, item), true);
+    item.at.y = 44;
+    assert.equal(p.tap(1200, { y: 40 }, item), false);
+    assert.equal(p.tap(1300, { x: 40 }, beside), true, "one that stood there all along counts");
+  });
+
+  test("counts on a control that stood beside the first all along, though a sheet came up under the first", () => {
+    const p = page();
+    const [opener, beside] = [new Box(p.body, "button"), new Box(p.body, "button")];
+    beside.at.x = 44;
+    p.now.under = opener;
+    assert.equal(p.tap(1000), true);
+    p.now.under = new Box(p.body, "dialog", "Dice");
+    assert.equal(p.tap(1200, { x: 40 }, beside), true);
+  });
+
+  test("beside the first presses nothing whose sheet turned its page or asked something since", () => {
+    for (const change of ["page", "question"]) {
+      const p = page();
+      const sheet = new Box(p.body, "dialog", "Edit");
+      const beside = new Box(sheet, "button");
+      beside.at.x = 44;
+      p.now.under = new Box(sheet, "button");
+      assert.equal(p.tap(1000), true);
+      if (change === "page") sheet.shows = "Edit\nMore";
+      else new Box(sheet, "[data-asks]");
+      assert.equal(p.tap(1200, { x: 40 }, beside), false, change);
+    }
+  });
+
+  test("on open ground beside the first counts, and not where a card came up under the first or there", () => {
+    for (const card of ["none", "under the first", "there"]) {
+      const p = page();
+      const opener = new Box(p.body, "button");
+      p.now.under = opener;
+      assert.equal(p.tap(1000), true);
+      const popover = card === "none" ? null : new Box(p.body, "[popover]");
+      if (card === "under the first") p.now.under = popover!;
+      assert.equal(p.tap(1200, { x: 40 }, card === "there" ? popover! : p.body), card === "none", card);
+    }
+  });
+
+  test("presses nothing beside the first that was out of sight, though it stood there", () => {
+    const p = page();
+    const hidden = new Box(p.body, "button");
+    hidden.at.x = 30;
+    const cover = new Box(p.body, "button");
+    cover.at.x = 30;
+    p.now.under = new Box(p.body, "button");
+    assert.equal(p.tap(1000), true);
+    cover.gone = true;
+    assert.equal(p.tap(1200, { x: 40 }, hidden), false);
+  });
+
+  test("on a row and then on the button in it counts, and on a row that the button in it left presses nothing", () => {
+    const p = page();
+    const row = new Box(p.body, "button");
+    const inner = new Box(row, "button");
+    row.width = 200;
+    inner.at.x = 30;
+    p.now.under = row;
+    assert.equal(p.tap(1000), true);
+    assert.equal(p.tap(1200, { x: 35 }, inner), true);
+    const q = page();
+    const [outer, left] = [new Box(q.body, "button"), new Box(q.body, "button")];
+    outer.width = 200;
+    q.now.under = left;
+    assert.equal(q.tap(1000), true);
+    left.gone = true;
+    assert.equal(q.tap(1200, { x: 12 }, outer), false);
+  });
+
+  test("counts on a field after its label, which are one control", () => {
+    const p = page();
+    const label = new Box(p.body, "label");
+    const field = new Box(label, "input input, select, textarea");
+    p.now.under = label;
+    assert.equal(p.tap(1000), true);
+    assert.equal(p.tap(1200, { x: 15 }, field), true);
+  });
+
+  test("on the control it pressed counts where a question only went away, as Throw away your changes? does at the next edit", () => {
+    const p = page();
+    const dialog = new Box(p.body, "dialog", "Edit");
+    const [plus, cancel] = [new Box(dialog, "button"), new Box(dialog, "button")];
+    cancel.at.x = 44;
+    const question = new Box(dialog, "[data-asks]");
+    p.now.under = plus;
+    assert.equal(p.tap(1000), true);
+    question.gone = true;
+    assert.equal(p.tap(1150), true, "plus once more");
+    question.gone = false;
+    assert.equal(p.tap(1300), false, "and not where the question came up");
   });
 
   test("presses nothing that came up as the control it pressed went, be it another row's button or a red one", () => {
@@ -209,18 +355,18 @@ describe("the second tap of a double tap", () => {
     for (const lands of ["moved", "ground"]) {
       const p = page();
       const [one, two] = [new Box(p.body, "button"), new Box(p.body, "button")];
-      two.at.x = 84;
+      two.at.x = 60;
       p.now.under = one;
       assert.equal(p.tap(1000), true);
       one.gone = true;
       two.at.x = 44;
       p.now.under = p.body;
-      assert.equal(p.tap(1250, { x: lands === "moved" ? 40 : 10 }, lands === "moved" ? two : p.body), false, lands);
+      assert.equal(p.tap(1250, { x: lands === "moved" ? 30 : 10 }, lands === "moved" ? two : p.body), false, lands);
     }
   });
 
   test("presses nothing on what a control beside it grew by: a toast's words over the Close that shrank it", () => {
-    for (const [off, counts] of [[0, false], [-42, true]] as const) {
+    for (const [off, counts] of [[0, false], [-30, false], [-42, true]] as const) {
       const p = page();
       const [words, close] = [new Box(p.body, "button"), new Box(p.body, "button")];
       words.at.x = -60;
@@ -339,6 +485,30 @@ describe("a second press by keys", () => {
     assert.equal(p.key(1200, "Enter"), true);
     p.now.focus = p.body;
     assert.equal(p.key(1250, " "), true);
+  });
+
+  test("presses nothing on the page that the first one turned to", () => {
+    const p = page();
+    const sheet = new Box(p.body, "dialog", "Menu");
+    p.now.focus = new Box(sheet, "button");
+    assert.equal(p.key(1000, "Enter"), true);
+    sheet.shows = "Menu\nThis device";
+    p.now.focus = new Box(sheet, "button");
+    assert.equal(p.key(1200, "Enter"), false);
+  });
+
+  test("on the same control counts where a question only went away, and on another it does not", () => {
+    for (const same of [true, false]) {
+      const p = page();
+      const dialog = new Box(p.body, "dialog", "Edit");
+      const [plus, cancel] = [new Box(dialog, "button"), new Box(dialog, "button")];
+      const question = new Box(dialog, "[data-asks]");
+      p.now.focus = plus;
+      assert.equal(p.key(1000, "Enter"), true);
+      question.gone = true;
+      p.now.focus = same ? plus : cancel;
+      assert.equal(p.key(1150, "Enter"), same);
+    }
   });
 
   test("a space typed in the field a dialog opens at is typed", () => {
