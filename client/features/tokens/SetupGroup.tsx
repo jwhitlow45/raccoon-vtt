@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import type { Character } from "#shared/model.ts";
 import { Icon } from "../../components/Icon.tsx";
-import { Group, GROUP_FOLD, Help } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { inRoomOf } from "../../lib/handBack.ts";
 import { holdKey } from "../../lib/heldKey.ts";
@@ -13,6 +13,7 @@ import { openPcStats } from "../pcstats/open.ts";
 import { openSetupSheet } from "./characterPage.ts";
 import { CREATURE_HEADING } from "./CreatureHeader.tsx";
 import { setupAction, setupSteps, setupSummary, type SetupStep, type SetupStepId } from "./setupSteps.ts";
+import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
 import { SmallButton } from "./ui.tsx";
 
 /** What finds a step's button again: a character's page, marked with the character's id, its First steps, and each step in it. */
@@ -48,7 +49,7 @@ export function setupHome(from: Pick<HTMLElement, "closest"> | null, characterId
       const button = row.querySelector<HTMLElement>("button");
       if (button) return button;
     }
-    return here.querySelector(`[${SETUP_MARK.group}]`)?.querySelector<HTMLElement>(GROUP_FOLD) ?? here.querySelector<HTMLElement>(CREATURE_HEADING);
+    return here.querySelector(`[${SETUP_MARK.group}]`)?.querySelector<HTMLElement>(FOLD_LINE) ?? here.querySelector<HTMLElement>(CREATURE_HEADING);
   };
 }
 
@@ -70,7 +71,7 @@ export function openStep(scope: RoomScope, characterId: string, step: SetupStepI
 /**
  * First steps, on a character's page under its header and HP: what a new character
  * still needs, in an order where each step helps the next (setupSteps.ts).
- * Each part has an Add of its own further down the page, in Combat's Uses and
+ * Each part has an Add of its own further down the page, in Uses and rest and
  * the Stat block group, where nobody new to the app found an order. The group
  * leaves once its steps are done. Only the first open step's button is
  * primary, so one thing at a time asks to be pressed.
@@ -80,7 +81,7 @@ export function SetupGroup(props: { character: Character; steps: readonly SetupS
   const next = steps.find((s) => s.done === null);
   return (
     <div {...{ [SETUP_MARK.group]: "" }}>
-      <Group label="First steps" icon="check" {...props.fold} summary={setupSummary(steps)}>
+      <PanelFold title="First steps" icon="token" fold={props.fold} value={setupSummary(steps)}>
         <Help>Each step opens where you fill it in. Skip any your table does not use.</Help>
         {/* The role, since Safari drops a list with no markers from what VoiceOver reads. */}
         <ol role="list" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3) }}>
@@ -88,7 +89,7 @@ export function SetupGroup(props: { character: Character; steps: readonly SetupS
             <Step key={step.id} characterId={character.id} step={step} number={i + 1} next={step === next} />
           ))}
         </ol>
-      </Group>
+      </PanelFold>
     </div>
   );
 }

@@ -494,7 +494,7 @@ describe("a number typed is dropped by Cancel and Escape alone", () => {
     await ask(m, 24);
     await m.showTroll();
     assert.deepEqual([m.sent, m.sentToTroll], [[{ kind: "set", max: 24 }], []]);
-    assert.deepEqual([m.field().value, m.row() === null], ["10", true]);
+    assert.deepEqual([m.drawn(), m.row() === null], [false, true], "its own fields stand behind its own pencil");
     await m.takeAway();
     assert.equal(m.sent.length + m.sentToTroll.length, 1);
   });

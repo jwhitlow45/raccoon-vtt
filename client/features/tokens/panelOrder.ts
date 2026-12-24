@@ -4,7 +4,8 @@ import type { SelfRef } from "./durations.ts";
 
 /*
  * The token panel's order (docs/design/design-v1-token-panel.md 3.5), ranked by
- * use: the name, the quick band, the image, the stat block, then play from HP down, and setup folded at the foot. A plain function
+ * use: the name, HP, conditions, the Reaction, the stat block, then what a
+ * turn needs less, and setup folded at the foot. A plain function
  * for node --test. Each section still keeps its own rule for what it
  * shows, so a section listed here may draw nothing, such as Notes with no
  * note a player may read.
@@ -58,6 +59,8 @@ export type PanelOrderInput = {
   reaction?: boolean;
   /** The bar offers this viewer an attach control for the token (attach/detach.ts attachControls). */
   attach?: boolean;
+  /** The token has range rings, or the viewer may set them. */
+  rangeRings?: boolean;
   /** The DM locked the token, which keeps its size from its owners. */
   locked?: boolean;
   /** A companion's owner who is not the DM, who dismisses it in Delete's place (access.ts `dismiss`). */
@@ -65,28 +68,28 @@ export type PanelOrderInput = {
 };
 
 /**
- * Combat's sections in their order (docs/design/design-v1-token-sections.md 3):
- * what a fight changes turn by turn first, then the rings, which are set
- * once and read on the map, then Rest. A character's page keeps the same
- * order without the rings (cardCombat).
+ * What a fight changes turn by turn, which stands open over the stat block.
+ * A character's page keeps the same order (cardGroups).
  */
-const COMBAT: readonly PanelSectionId[] = ["hp", "conditions", "uses", "reaction", "rangeRings", "rest"];
+const FIGHT: readonly PanelSectionId[] = ["hp", "conditions", "reaction"];
+const USES: readonly PanelSectionId[] = ["uses", "rest"];
 
 export function panelSections(input: PanelOrderInput): PanelSectionId[] {
   const { dm, owner } = input;
   const full = dm || owner;
-  const out: PanelSectionId[] = ["name", ...(input.band === true ? (["band"] as const) : []), "image"];
+  const out: PanelSectionId[] = ["name", ...(input.band === true ? (["band"] as const) : []), "hp", "conditions"];
+  if (input.reaction) out.push("reaction");
   if (input.statBlockShown) out.push("statBlock");
-  out.push("hp", "conditions");
   // Uses never reach anyone else, whose copy holds none of a creature's uses. A character's always stand for the DM and its players, so Add is reached with none yet.
   if (full && (input.classResources === true || (input.uses ?? "no") !== "no")) out.push("uses");
-  if (input.reaction) out.push("reaction");
+  if (full && input.kind !== "object") out.push("rest");
+  out.push("notes");
   if (full) out.push("position");
   // Whoever the bar offers Attach, Get off, Let go or Put down gets the same here, a player who is not an owner included (D-261024-40).
   if (input.attach) out.push("attach");
-  out.push("rangeRings", "notes");
-  if (full && input.kind !== "object") out.push("rest");
+  if (input.rangeRings) out.push("rangeRings");
   if (full) out.push("sight");
+  out.push("image");
   // A player lent a character's token holds no stat card, but sizes the token from the bar while it is unlocked, so Stats holds that Size alone.
   if ((full && input.actor) || (owner && input.locked !== true)) out.push("stats");
   if (dm || input.ownerRenames) out.push("settings");
@@ -117,8 +120,8 @@ export function holdsClassResources(input: { dm: boolean; character: boolean; pl
   return input.character && (input.dm || input.playsCharacter);
 }
 
-/** The panel's groups by use (docs/design/design-v1-token-panel-groups.md 2). Each folds as one. */
-export type PanelGroupId = "combat" | "notes" | "position" | "image";
+/** The panel's groups by use (docs/design/design-v1-token-panel-groups.md 2). Each folds as one but `fight`, which always stands open. */
+export type PanelGroupId = "fight" | "uses" | "notes" | "position" | "image";
 
 /** One part of the panel, top to bottom: a section on its own, or a group of sections under one fold. */
 export type PanelPart = { group: null; id: PanelSectionId } | { group: PanelGroupId; sections: PanelSectionId[] };
@@ -130,22 +133,25 @@ export type PanelGroupsInput = PanelOrderInput & {
   image: boolean;
 };
 
-const PLACE: readonly PanelSectionId[] = ["position", "attach", "sight"];
+/** The rings are read on the map, so they stand with what else a token has there. */
+const PLACE: readonly PanelSectionId[] = ["position", "attach", "rangeRings", "sight"];
 const SETUP: readonly PanelSectionId[] = ["stats", "settings", "companion", "owners", "remove"];
 
 /**
  * The panel grouped by use, as the project owner asked (2026-10-17): the
  * name with its picture and quick numbers, the quick band, which keeps HP
- * and spell slots in reach, the stat block, then Combat
- * (what a fight changes), Notes, Position and Image, then setup. Each
- * group holds panelSections' sections in its order, so nothing moves
- * against its neighbors, and a group with nothing in it is not drawn.
+ * and spell slots in reach, what a fight changes, open, so the stat block's
+ * line is in view under it, then Uses and rest, Notes, Position and Image,
+ * then setup. Each group holds panelSections' sections in its order, so
+ * nothing moves against its neighbors, and a group with nothing in it is
+ * not drawn.
  *
  * The quick numbers and the picture stand in the name's header, the
  * picture's buttons in Image. Position is the DM's and the owners', and a
- * viewer's the bar offers an attach control, who sees those controls
- * alone: a player looking at another creature reads its elevation in the
- * quick numbers. Notes shows only with a note to read or write.
+ * viewer's the bar offers an attach control or whose creature shows range
+ * rings, who sees those alone: a player looking at another creature reads
+ * its elevation in the quick numbers. Notes shows only with a note to read
+ * or write.
  */
 export function panelGroups(input: PanelGroupsInput): PanelPart[] {
   const sections = panelSections(input);
@@ -158,8 +164,10 @@ export function panelGroups(input: PanelGroupsInput): PanelPart[] {
     const held = ids.filter(has);
     if (held.length > 0) out.push({ group: id, sections: held });
   };
-  alone(["name", "band", "statBlock"]);
-  group("combat", COMBAT);
+  alone(["name", "band"]);
+  group("fight", FIGHT);
+  alone(["statBlock"]);
+  group("uses", USES);
   if (input.notes) group("notes", ["notes"]);
   group("position", PLACE);
   if (input.image) group("image", ["image"]);
@@ -172,32 +180,8 @@ export function panelRelation(input: Pick<PanelOrderInput, "dm" | "owner">): "ow
   return input.dm || input.owner ? "own" : "other";
 }
 
-/**
- * Whether the creature's Reaction is spent in the fight, which every viewer
- * reads in the row's "Reaction used" tag and so in Combat's summary: its
- * row's, or a companion's own while it shares its character's turn.
- */
-export function reactionSpent(view: Pick<RoomState, "tokens" | "characters" | "encounter"> | null | undefined, self: SelfRef): boolean {
-  const answer = reactionTarget(view, self);
-  if (!answer || !view) return false;
-  if (answer.kind === "companion") return view.tokens[answer.tokenId]?.companion?.reactionUsed === true;
-  return view.encounter?.entries.find((e) => e.id === answer.entryId)?.reactionUsed === true;
-}
-
-/**
- * Combat's one-line summary while it is folded, the token panel's and a
- * character's page's: "HP 52/60 · 1 condition · Reaction used · rings 30 ft".
- * The rings stay last, so a summary the group's row cuts keeps what a
- * fight changes.
- */
-export function combatSummary(input: { hp: string; effects: number; reactionUsed: boolean; rings?: readonly number[] }): string {
-  const { effects } = input;
-  const rings = input.rings ?? [];
-  return [input.hp, effects > 0 ? `${effects} ${effects === 1 ? "condition" : "conditions"}` : "", input.reactionUsed ? "Reaction used" : "", rings.length > 0 ? `rings ${rings.join(", ")} ft` : ""].filter(Boolean).join(" · ");
-}
-
 /** A character's page, top to bottom (docs/design/design-v1-look-pass.md 3.1): the header with its actions row, then parts that are groups but Remove. */
-export type CardPartId = "header" | "band" | "setup" | "statBlock" | "combat" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
+export type CardPartId = "header" | "band" | "fight" | "setup" | "statBlock" | "uses" | "companions" | "notes" | "image" | "stats" | "owners" | "remove";
 
 export type CardGroupsInput = {
   dm: boolean;
@@ -220,13 +204,12 @@ export type CardGroupsInput = {
 /**
  * Which parts a character's page shows, in the token panel's order by use:
  * the header with the quick numbers and its actions (headerActions), the
- * quick band with HP and spell slots, a new character's First steps while
- * any is open, the
- * stat block, Combat, Companions, Notes, then setup folded at the foot,
- * and Remove last. A
+ * quick band with HP and spell slots, what a fight changes, a new
+ * character's First steps while any is open, the stat block, Uses and rest,
+ * Companions, Notes, then setup folded at the foot, and Remove last. A
  * player opens the page for companions more often than to edit its
  * numbers (docs/design/design-v1-combat-flow.md 3.7.5), so Companions follows
- * Combat. An empty group is not drawn: Notes with nothing to read and no
+ * Uses and rest. An empty group is not drawn: Notes with nothing to read and no
  * right to write, Companions with none to see or add, and Players for a
  * player. Only the DM and the character's players open its page, so
  * anyone else sees its header alone.
@@ -235,9 +218,11 @@ export function cardGroups(input: CardGroupsInput): CardPartId[] {
   const out: CardPartId[] = ["header"];
   if (!input.dm && !input.plays) return out;
   if (input.band === true) out.push("band");
+  out.push("fight");
   if (input.setup) out.push("setup");
   if (input.statBlock) out.push("statBlock");
-  out.push("combat");
+  // Uses always stands, since only the DM and the character's players open the page, and both edit its class resources.
+  out.push("uses");
   if (input.companions) out.push("companions");
   if (input.notes) out.push("notes");
   if (input.image) out.push("image");
@@ -283,18 +268,4 @@ export function headerActions(input: HeaderActionsInput): HeaderActionId[] {
     return input.plays === true && input.playersPlace === true ? ["placeMine"] : [];
   }
   return input.dm && (input.viewAsPlayers ?? 0) > 0 ? ["viewAs"] : [];
-}
-
-/** The sections of a character's Combat. */
-export type CardCombatId = "hp" | "conditions" | "uses" | "reaction" | "rest";
-
-/**
- * A character's Combat on its page, in the token panel's order with no
- * rings, which a page with no map has none of. Uses always stands, since
- * only the DM and the character's players open the page, and both edit
- * its class resources. Reaction stands while the viewer may mark the
- * character's row's (encounter/ReactionSection.tsx reactionFor).
- */
-export function cardCombat(input: { reaction: boolean }): CardCombatId[] {
-  return input.reaction ? ["hp", "conditions", "uses", "reaction", "rest"] : ["hp", "conditions", "uses", "rest"];
 }

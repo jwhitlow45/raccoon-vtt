@@ -123,7 +123,7 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
 
   const scope = new RoomScope();
   const folds = scope.get(panelFoldsSlot);
-  for (const group of ["combat", "other.combat", "page.combat"] as const) folds.tap(group, true, false);
+  for (const group of ["uses", "page.uses"] as const) folds.tap(group, true, false);
   openCharacterPage(scope.get(characterPageSlot), "mira");
   const at = place();
   const pane = page.createElement("div");
@@ -293,19 +293,19 @@ describe("who gets a quick band", () => {
     }
   });
 
-  test("a player who does not play it keeps Hit Points whole in Combat, with what their copy holds", async () => {
+  test("a player who does not play it keeps Hit Points whole in one section, with what their copy holds", async () => {
     const p = await panel({ token: "t1" }, P2);
     assert.ok(p.band() === null, "it has a band");
     assert.equal(p.field("HP change"), undefined);
-    assert.match(p.pane.textContent, /Combat.*21\/27/, "a party member's HP, which every player reads");
+    assert.match(p.pane.textContent, /Hit Points21\/27/, "a party member's HP, which every player reads");
   });
 
-  test("a player who may only apply damage keeps the entry in Combat, and reads no number of a hidden HP", async () => {
+  test("a player who may only apply damage keeps the entry in its section, and reads no number of a hidden HP", async () => {
     const { meta } = room();
     const ogre = token("ogre", { name: "Ogre", hpVisibility: "label", actor: { inline: actor({ hp: { cur: 83, max: 97, temp: 0 } }) } });
     const p = await panel({ token: "ogre" }, P2, { meta: { ...meta, settings: { ...meta.settings, playersApplyDamage: true } }, tokens: { ogre } });
     assert.ok(p.band() === null, "it has a band");
-    assert.ok(p.field("HP change"), "the entry stands in Combat");
+    assert.ok(p.field("HP change"), "the entry stands with the rest");
     assert.doesNotMatch(p.pane.textContent, /83|97/);
     await leave();
     const party = await panel({ token: "t1" }, P2, { meta: { ...meta, settings: { ...meta.settings, playersApplyDamage: true } } });
@@ -323,15 +323,6 @@ describe("who gets a quick band", () => {
     const p = await panel({ token: "t1" }, DM, { characters: { mira: mira({}, { hp: { cur: 0, max: 0, temp: 0 } }) } });
     assert.ok(p.band() === null, "it has a band");
     assert.equal(p.all('[aria-label="Max HP"]').length, 1);
-    await p.remote({ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "set", max: 12, cur: 12 } } as Op);
-    assert.ok(p.band());
-  });
-
-  test("a creature with no HP whose Combat was folded shut gets one too", async () => {
-    const p = await panel({ token: "t1" }, DM, { characters: { mira: mira({}, { hp: { cur: 0, max: 0, temp: 0 } }) } });
-    p.folds.tap("combat", false, false);
-    p.folds.tap("other.combat", false, false);
-    await settled();
     await p.remote({ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "set", max: 12, cur: 12 } } as Op);
     assert.ok(p.band());
   });
@@ -515,6 +506,7 @@ describe("the band sticks", () => {
     const p = await panel({ token: "lurker" }, DM, { monsters: { lurker: customMonster("lurker") }, tokens: { lurker } });
     p.folds.tap("statBlock", true, false);
     p.folds.tap("other.statBlock", true, false);
+    p.folds.tap("block.abilities", true, false);
     await settled();
     const top = () => (p.band()!.style as Record<string, unknown>).top;
     assert.equal(top(), "0");
@@ -882,7 +874,7 @@ describe("where focus is after Apply", () => {
 });
 
 describe("HP in the band is the same HP", () => {
-  test("what is typed in it goes out once, and the band and Combat's fields read the answer", async () => {
+  test("what is typed in it goes out once, and the band and the fields under it read the answer", async () => {
     const p = await panel({ token: "t1" });
     await p.edit();
     p.field("HP change")!.focus();
@@ -898,19 +890,11 @@ describe("HP in the band is the same HP", () => {
     assert.equal(p.field("Temporary HP")!.value, "5");
   });
 
-  test("a half typed amount lasts while Combat folds, and a half typed Max HP while the band changes", async () => {
+  test("a half typed amount and a half typed Max HP last while the band changes", async () => {
     const p = await panel({ token: "t1" });
     await p.edit();
     p.field("HP change")!.focus();
     await type("7 fi");
-    p.folds.tap("combat", false, false);
-    p.folds.tap("other.combat", false, false);
-    await settled();
-    assert.equal(p.field("Max HP"), undefined, "Combat is folded");
-    assert.equal(p.field("HP change")!.value, "7 fi");
-    p.folds.tap("combat", true, false);
-    p.folds.tap("other.combat", true, false);
-    await settled();
     const max = p.field("Max HP")!;
     max.focus();
     await settled();
@@ -1025,7 +1009,7 @@ describe("the rolled amounts in the band", () => {
     assert.equal(p.field("HP change")!.value, "42");
   });
 
-  test("keep their whole words and their breakdown in Combat, where there is no band", async () => {
+  test("keep their whole words and their breakdown in the section, where there is no band", async () => {
     const { meta } = room();
     const p = await panel({ token: "t1" }, P2, { log, meta: { ...meta, settings: { ...meta.settings, playersApplyDamage: true } } });
     assert.ok(p.band() === null, "it has a band");

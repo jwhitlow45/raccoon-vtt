@@ -1,4 +1,4 @@
-import { assertFocus, letGo, page, place, press, settled, type PageElement } from "../../components/testing/dom.ts";
+import { assertFocus, letGo, page, place, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore, useStore } from "zustand";
@@ -9,6 +9,7 @@ import { newRoll, openDraft } from "../pcstats/draft.ts";
 import type { SetupStepId } from "./setupSteps.ts";
 
 const { createElement, useMemo } = await import("react");
+const { VISUALLY_HIDDEN } = await import("../../lib/a11y.ts");
 const { buttonLook } = await import("../../components/looks.ts");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
@@ -77,7 +78,7 @@ async function bree(made: Partial<Character> = {}, you = P1, preview = false) {
     step,
     page: () => at.root,
     group: () => at.root.querySelector("[data-setup-group]"),
-    fold: () => at.root.querySelector("[data-setup-group]")!.querySelector("[data-group-fold]"),
+    fold: () => at.root.querySelector("[data-setup-group]")!.querySelector('[data-kind="openLine"]'),
     heading: () => at.root.querySelector("[data-creature-heading]"),
     button: (id: SetupStepId) => step(id)?.querySelector("button") ?? null,
     sheet: () => scope.get(setupSheetSlot).getState().open,
@@ -114,7 +115,7 @@ describe("First steps on a character's page", () => {
   test("a new character's page opens on them, for its player and the DM, with the first open step's button standing out", async () => {
     for (const you of [P1, DM]) {
       const b = await bree({}, you);
-      assert.equal(b.fold()!.textContent, "First steps");
+      assert.ok(b.fold()!.textContent.startsWith("First steps"));
       assert.equal(b.fold()!.getAttribute("aria-expanded"), "true");
       assert.equal(b.group()!.querySelectorAll("li").length, 4);
       assert.equal(b.group()!.querySelector("ol")!.getAttribute("role"), "list");
@@ -146,8 +147,8 @@ describe("First steps on a character's page", () => {
   test("a step's button and the same one further down the page are marked as one action, of this character", async () => {
     const b = await bree();
     const named = (words: string) => ([...b.page().querySelectorAll("button")] as PageElement[]).filter((el) => el.textContent === words).map((el) => el.getAttribute("data-rvtt-action"));
-    for (const fold of ["Stat block", "Combat"]) {
-      const at = ([...b.page().querySelectorAll("[data-group-fold]")] as PageElement[]).find((el) => el.textContent.startsWith(fold))!;
+    for (const fold of ["Stat block", "Uses and rest"]) {
+      const at = ([...b.page().querySelectorAll('[data-kind="openLine"]')] as PageElement[]).find((el) => el.textContent.startsWith(fold))!;
       if (at.getAttribute("aria-expanded") === "true") continue;
       at.focus();
       await press("Enter");
@@ -191,9 +192,9 @@ describe("what each step opens", () => {
     await press("Enter", { held: true });
     assert.ok(b.sheet());
     // Any button stands in for one in the sheet, which has focus by now.
-    b.heading()!.querySelector("button")!.focus();
+    b.fold()!.focus();
     await press("Enter", { repeat: true, held: true });
-    assertFocus(b.heading()!.querySelector("button"), "still there, its field not opened");
+    assert.equal(b.fold()!.getAttribute("aria-expanded"), "true", "still open");
     b.button("classes")!.focus();
     await b.saved({ classes: FIGHTER });
     await b.close();
@@ -277,21 +278,27 @@ describe("where focus goes as a step's editor closes", () => {
     await openFrom(b, "classes");
     await b.drawnAnew();
     await b.saved({ classes: FIGHTER });
-    b.heading()!.querySelector("button")!.focus();
+    b.fold()!.focus();
     await b.close();
     assertFocus(b.button("statBlock"));
   });
 });
 
-describe("renaming from the page's header", () => {
-  test("the character and its token that goes by its name are renamed, and a disguise keeps its own", async () => {
+describe("the page's header", () => {
+  test("the panel's title says the name, so the header holds it for a screen reader and for focus alone", async () => {
     const b = await bree();
-    const name = b.heading()!.querySelector("button")!;
-    assert.equal(name.getAttribute("aria-label"), "Bree, rename");
-    name.focus();
-    await press("Enter");
-    const field = page.activeElement;
-    assert.equal(field.getAttribute("aria-label"), "Character name");
+    assert.equal(b.heading()!.textContent, "Bree");
+    assert.equal(b.heading()!.style.clip, VISUALLY_HIDDEN.clip);
+    assert.ok(b.heading()!.querySelector("button") === null);
+  });
+
+  test("a new name typed in Stats goes to the character and its token that goes by its name, and a disguise keeps its own", async () => {
+    const b = await bree();
+    b.scope.get(panelFoldsSlot).tap("page.stats", true, false);
+    await settled();
+    const field = b.page().querySelector('[aria-label="Character name"]') as PageInput;
+    field.focus();
+    field.setSelectionRange(0, field.value.length);
     await press("I");
     await press("Enter");
     assert.deepEqual(

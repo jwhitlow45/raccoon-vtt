@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
@@ -517,11 +517,12 @@ function vitalsWords(hp: { cur: number; max: number; temp: number }, life: LifeS
 const hpFieldsSlot = scopeSlot(() => createStore<{ open: string | null }>(() => ({ open: null })));
 
 /** Whether a creature's Max HP and Temp HP fields are open, and the pencil's tap. */
-function useHpFields(target: ActorTarget): { open: boolean; toggle(): void } {
+function useHpFields(target: ActorTarget): { open: boolean; toggle(): void; show(): void } {
   const store = useScoped(hpFieldsSlot);
   const key = "tokenId" in target ? target.tokenId : target.characterId;
   const open = useStore(store, (s) => s.open === key);
-  return { open, toggle: () => store.setState({ open: open ? null : key }) };
+  const show = useCallback(() => store.setState({ open: key }), [store, key]);
+  return { open, toggle: () => (open ? store.setState({ open: null }) : show()), show };
 }
 
 /** The pencil beside the HP numbers, for whoever may set both. It opens the two fields under the entry's rows, so neither it nor a button of theirs moves. */
@@ -554,7 +555,7 @@ function Vitals(props: { hp: { cur: number; max: number; temp: number }; life: L
 /**
  * Hit Points' part in the quick band (QuickBand.tsx): the HP line, with
  * `slots` at its right end, and the entry. It shows and changes the same HP
- * as the section in Combat under it, which leaves both out (`rest`). A
+ * as the section under it, which leaves both out (`rest`). A
  * creature draws it only where HpSection would draw both.
  */
 export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boolean; onDrawn(): void; onUsed(): void }) {
@@ -575,7 +576,7 @@ export function HpBand(props: HpSectionProps & { slots: ReactNode; sticks: boole
 }
 
 /**
- * A creature's Hit Points in Combat. `rest` leaves out the HP line and the
+ * A creature's Hit Points. `rest` leaves out the HP line and the
  * entry, which the quick band over it draws (HpBand), and keeps what a turn
  * asks for less often: Max HP and Temporary HP once the pencil opens them,
  * Death Saves and the life buttons. With none of these it draws nothing. `onLone` hears whether the one Max HP field of a creature with no
@@ -598,8 +599,17 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   if (!maxHp.typing && !maxHp.row) less.current = noHp;
   const lone = less.current;
   const fields = useHpFields(target);
+  // The first HP takes the lone field away from whoever just used it, so the two fields open in its place, where focus goes next.
+  const gave = useRef(false);
+  if (lone) gave.current = maxHp.typing || maxHp.row !== null;
   // A number being typed and the question it may end in keep the fields, whatever the pencil says.
-  const fieldsOpen = access.hp === "all" && hp !== undefined && !lone && (fields.open || maxHp.typing || maxHp.row !== null);
+  const fieldsOpen = access.hp === "all" && hp !== undefined && !lone && (fields.open || gave.current || maxHp.typing || maxHp.row !== null);
+  const { show } = fields;
+  useLayoutEffect(() => {
+    if (lone || !gave.current) return;
+    gave.current = false;
+    show();
+  }, [lone, show]);
   const pair = useRef<HTMLDivElement>(null);
   const wereOpen = useRef(fieldsOpen);
   useLayoutEffect(() => {
@@ -610,7 +620,7 @@ export function HpSection(props: HpSectionProps & { rest?: boolean; onLone?(stan
   const { onLone } = props;
   useLayoutEffect(() => {
     onLone?.(lone);
-    // Combat folded shut takes the field with it, and the band need not wait for a field that is gone.
+    // Once the section goes, the band need not wait for a field that is gone.
     return () => onLone?.(false);
   }, [onLone, lone]);
 

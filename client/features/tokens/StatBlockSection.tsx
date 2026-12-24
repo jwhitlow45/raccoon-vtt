@@ -5,7 +5,9 @@ import type { ActorPatch } from "#shared/protocol.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { statBlockFromSrd, statBlockOf } from "#shared/statBlock.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Group } from "../../components/Panel.tsx";
+import { Act, Acts } from "../../components/kinds/index.ts";
+import { Icon } from "../../components/Icon.tsx";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
@@ -15,7 +17,7 @@ import { monsterImage } from "../monsters/images.ts";
 import { MonsterPicker } from "../monsters/MonsterPicker.tsx";
 import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import type { BlockRoller } from "../dice/blockRolls.ts";
-import { StatBlockView, useSrdMonsters } from "../monsters/StatBlockView.tsx";
+import { useSrdMonsters } from "../monsters/StatBlockView.tsx";
 import { attachPatch, DETACH_PATCH, OWNER_DETACH_PATCH, statBlockFoldable, statBlockShown, tokenStatBlock } from "../monsters/statBlockLink.ts";
 import { ownsCharacter, type TokenAccess } from "./access.ts";
 import { AttachBlockDialog } from "./CompanionBlocks.tsx";
@@ -25,7 +27,9 @@ import { usePreview } from "../dm/previewContext.ts";
 import { relationKey, statBlockOpen, statBlockOpenedSlot, usePanelFolds } from "./panelFolds.ts";
 import { panelRelation } from "./panelOrder.ts";
 import { statBlockRequest } from "./statBlockOpen.ts";
-import { Note, Section, SmallButton } from "./ui.tsx";
+import { MonsterParts } from "./MonsterParts.tsx";
+import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
+import { Note } from "./ui.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useSrdBlocks } from "../monsters/srdBlocks.ts";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
@@ -38,14 +42,14 @@ type Keeper = { id: string; name: string };
 
 /**
  * The full stat block on a monster's or NPC's token (docs/design/design-v1-dm-tools.md
- * 3.6), directly under the token panel's image
+ * 3.6), under what a fight changes
  * (docs/design/design-v1-token-panel.md 3.5): the room monster or SRD monster it
  * is linked to, read where the token is, with Edit or "Copy to this room's
  * monsters and edit", and Detach, under what they act on. Its heading is
  * the disclosure "Stat block", folded as this device last left it (the
  * Room's folds, panelFolds.ts). The numbers read every turn stand in the
  * name's header above it, so they never need the block. A token with no link
- * offers "Attach a stat block" on the heading's row, with no fold. The
+ * offers "Attach a stat block" under the heading, with no fold. The
  * owner of an SRD monster, such as a druid's Wild Shape, reads its block
  * too, and nothing else here.
  *
@@ -97,7 +101,6 @@ export function StatBlockSection(props: {
   // The SRD as far as this page has loaded it, for the folded row's name and CR: folding never loads it.
   const srd = useSrdBlocks(false);
   const ref = useRef<HTMLDivElement>(null);
-  const focusRef = useRef<HTMLButtonElement>(null);
 
   // Each press of "Stat block" is a new request, so a second one while the block shows scrolls and focuses it again.
   const askedSeq = asked?.seq ?? null;
@@ -109,7 +112,7 @@ export function StatBlockSection(props: {
     requestAnimationFrame(() => {
       const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
       ref.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
-      if (askedFocus) focusRef.current?.focus({ preventScroll: true });
+      if (askedFocus) (ref.current?.querySelector<HTMLElement>(FOLD_LINE) ?? ref.current?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
     });
   }, [askedSeq, askedFocus, request]);
 
@@ -122,7 +125,7 @@ export function StatBlockSection(props: {
   if ("ref" in token.actor) {
     return (
       <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
-        {pc ? <PcStatBlock character={pc} roll={roll} search={props.search} fold={{ open, onToggle: toggle, foldRef: focusRef }} /> : <Group label="Stat block" icon="statBlock" reserve="chevron" search={props.search} />}
+        {pc ? <PcStatBlock character={pc} roll={roll} search={props.search} fold={{ open, onToggle: toggle }} /> : <Bare search={props.search} />}
       </div>
     );
   }
@@ -147,38 +150,29 @@ export function StatBlockSection(props: {
     openEditor({ monster: null, initial: { ...statBlockFromSrd(monster), ...(image ? { defaultImage: image } : {}) }, onSaved: attach });
   };
   // A companion's players detach what they may link. The DM's Detach clears a room monster's link too.
-  // The block's buttons grow to fill their line, so where they do not fit on one, Detach never stands alone under the others (LP22-ALIGN-3). An SRD block's Copy grows alike, so the row reads as one set (FU31 review F9).
   const detach =
     (access.dm || keeper !== null) && link.kind !== "none" ? (
-      <SmallButton grow onClick={() => props.patchActor(access.dm ? DETACH_PATCH : OWNER_DETACH_PATCH)}>
-        Detach
-      </SmallButton>
+      <Act onClick={() => props.patchActor(access.dm ? DETACH_PATCH : OWNER_DETACH_PATCH)}>Detach</Act>
     ) : null;
-  const change = keeper ? (
-    <SmallButton grow onClick={() => setPicking(true)}>
-      Change
-    </SmallButton>
-  ) : null;
+  const change = keeper ? <Act onClick={() => setPicking(true)}>Change…</Act> : null;
 
   return (
     // Its lines and buttons name the companion's character, whose name may be long and unbroken: it wraps rather than run out of the panel.
     <div ref={ref} data-stat-block="" style={{ scrollMarginTop: UNDER_BAND, overflowWrap: "anywhere" }}>
       {statBlockFoldable(link) ? (
-        <Group label="Stat block" icon="statBlock" search={props.search} open={open} onToggle={toggle} foldRef={focusRef} summary={linkedBlockSummary(link, srd.list)}>
+        <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={{ open, onToggle: toggle }} value={linkedBlockSummary(link, srd.list)}>
           {link.kind === "room" ? (
             <>
-              <StatBlockView view={viewOf(link.monster)} source="room" roll={roll} />
+              <MonsterParts view={viewOf(link.monster)} source="room" roll={roll} />
               {keeper ? (
                 <Note>{`${whose(keeper.name)} players do not see this block: it is one of this room's own monsters. Change it to an SRD block or one of ${whose(keeper.name)} for them to read one.`}</Note>
               ) : null}
               {access.dm ? (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-                  <SmallButton grow onClick={() => editRoom(link.monster)}>
-                    Edit
-                  </SmallButton>
+                <Acts>
+                  <Act onClick={() => editRoom(link.monster)}>Edit</Act>
                   {change}
                   {detach}
-                </div>
+                </Acts>
               ) : null}
             </>
           ) : link.kind === "srd" ? (
@@ -196,40 +190,27 @@ export function StatBlockSection(props: {
             />
           ) : link.kind === "block" ? (
             <>
-              <StatBlockView view={viewOf(link.block)} source={link.block.fromSrd ? "srd" : "room"} credit={link.block.fromSrd !== undefined} roll={roll} />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-                {keeper ? (
-                  <SmallButton grow onClick={() => editBlock(link.block, keeper)}>
-                    Edit
-                  </SmallButton>
-                ) : null}
+              <MonsterParts view={viewOf(link.block)} source={link.block.fromSrd ? "srd" : "room"} credit={link.block.fromSrd !== undefined} roll={roll} />
+              <Acts>
+                {keeper ? <Act onClick={() => editBlock(link.block, keeper)}>Edit</Act> : null}
                 {change}
                 {detach}
-              </div>
+              </Acts>
             </>
           ) : null}
-        </Group>
+        </PanelFold>
       ) : (
-        <Group
-          label="Stat block"
-          icon="statBlock"
-          search={props.search}
-          reserve="chevron"
-          action={
-            (link.kind === "none" || (keeper !== null && (link.kind === "deleted" || link.kind === "deletedBlock"))) && (access.dm || keeper !== null) ? (
-              <SmallButton ref={focusRef} wrap onClick={() => setPicking(true)}>
-                Attach a stat block
-              </SmallButton>
-            ) : null
-          }
-        >
-          {link.kind === "deleted" || link.kind === "deletedBlock" ? (
-            <>
-              <Note>{link.kind === "deletedBlock" ? "This companion's stat block was deleted." : "This token's stat block was deleted from this room."}</Note>
-              <div style={{ display: "flex", gap: theme.space(2) }}>{detach}</div>
-            </>
+        <Bare search={props.search}>
+          {link.kind === "deleted" || link.kind === "deletedBlock" ? <Note>{link.kind === "deletedBlock" ? "This companion's stat block was deleted." : "This token's stat block was deleted from this room."}</Note> : null}
+          {(link.kind === "none" || (keeper !== null && (link.kind === "deleted" || link.kind === "deletedBlock"))) && (access.dm || keeper !== null) ? (
+            <Acts>
+              <Act onClick={() => setPicking(true)}>Attach a stat block…</Act>
+              {detach}
+            </Acts>
+          ) : detach ? (
+            <Acts>{detach}</Acts>
           ) : null}
-        </Group>
+        </Bare>
       )}
       {picking && keeper ? (
         <AttachBlockDialog
@@ -258,6 +239,19 @@ export function StatBlockSection(props: {
   );
 }
 
+/** The section with no block to fold: its name on a line like the folds' own, and what can be done about it. */
+function Bare(props: { search?: string; children?: ReactNode }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", borderTop: `${theme.line.border}px solid ${theme.color.border}`, paddingBottom: props.children ? GAPS.groups : 0 }}>
+      <h3 data-search={props.search} tabIndex={-1} style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: theme.touch, margin: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight }}>
+        <Icon name="statBlock" size="sm" />
+        Stat block
+      </h3>
+      {props.children ? <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group }}>{props.children}</div> : null}
+    </div>
+  );
+}
+
 /** An SRD monster's block. The SRD chunk loads only here, once the section is open on this device. */
 function SrdBlock(props: { srdId: string; copy: string | null; buttons: ReactNode; onCopy(monster: SrdMonster): void; roll: BlockRoller | null }) {
   const { monsters, failed } = useSrdMonsters();
@@ -266,16 +260,12 @@ function SrdBlock(props: { srdId: string; copy: string | null; buttons: ReactNod
   if (!monsters) return <Loading text="Loading the stat block…" />;
   return (
     <>
-      {monster ? <StatBlockView view={monster} source="srd" credit roll={props.roll} /> : <Note>This token names an SRD monster this app does not have.</Note>}
+      {monster ? <MonsterParts view={monster} source="srd" credit roll={props.roll} /> : <Note>This token names an SRD monster this app does not have.</Note>}
       {props.copy !== null ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-          {monster ? (
-            <SmallButton grow wrap onClick={() => props.onCopy(monster)}>
-              {props.copy}
-            </SmallButton>
-          ) : null}
+        <Acts>
+          {monster ? <Act onClick={() => props.onCopy(monster)}>{props.copy}</Act> : null}
           {props.buttons}
-        </div>
+        </Acts>
       ) : null}
     </>
   );

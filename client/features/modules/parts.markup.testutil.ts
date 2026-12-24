@@ -165,9 +165,16 @@ function controlKind(node: MarkupNode): string | null {
   return null;
 }
 
-/** A control's name, as a reader would hear it, from its words and labels, never from ids, which change with every drawing. */
+/** The first words inside a node. */
+function firstWords(node: MarkupNode): string {
+  for (const n of walk(node)) for (const c of n.children) if (typeof c === "string" && c.trim() !== "") return c.trim();
+  return "";
+}
+
+/** A control's name, as a reader would hear it, from its words and labels, never from ids, which change with every drawing. A folding part's line is told by its title, since the value after it is the part's content. */
 function nameOf(node: MarkupNode, byId: ReadonlyMap<string, MarkupNode>, labelFor: ReadonlyMap<string, MarkupNode>): string {
   const { attrs } = node;
+  if (attrs["data-kind"] === "openLine") return firstWords(node);
   if (attrs["aria-label"]) return attrs["aria-label"];
   if (attrs["aria-labelledby"]) return attrs["aria-labelledby"].split(/\s+/).map((id) => textOf(byId.get(id))).join(" ").trim();
   const forLabel = attrs.id ? labelFor.get(attrs.id) : undefined;

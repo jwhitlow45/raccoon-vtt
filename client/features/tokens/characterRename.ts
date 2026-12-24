@@ -6,7 +6,8 @@ import type { RoomActions, RoomView } from "../../state/types.ts";
 import { characterAccess, characterOf, tokenAccess } from "./access.ts";
 
 /*
- * Renaming a creature from its header (CreatureHeader.tsx `rename`). A
+ * Renaming a creature, from a token's header (CreatureHeader.tsx `rename`)
+ * or the Name field of a character's page. A
  * character's page, its list row and its tokens each keep a name of their
  * own, so a rename of one alone left the others with the old one. A token
  * renamed on purpose, such as a disguise, no longer has the character's

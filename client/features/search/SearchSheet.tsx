@@ -231,7 +231,7 @@ export function stepHighlight(highlight: Highlight, rows: readonly Pick<SearchEn
 // ---------------------------------------------------------------- what a pick does
 
 /** The token panel's Conditions, where a condition's Shift+Enter goes, and Dice, where a dice row's roll shows. */
-const TOKEN_CONDITIONS: SearchRoute = Object.freeze({ panel: "token", section: "combat" });
+const TOKEN_CONDITIONS: SearchRoute = Object.freeze({ panel: "token", anchor: "token.conditions" });
 const DICE: SearchRoute = Object.freeze({ panel: "dice" });
 /** The Dice panel's formula field, where a dice row's Shift+Enter puts its formula unrolled (dice/fill.ts). */
 const DICE_FIELD: SearchRoute = Object.freeze({ panel: "dice", anchor: "dice.formula" });

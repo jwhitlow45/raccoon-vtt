@@ -7,7 +7,8 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords, EndWords, NameLine, type Count } from "../../components/CountPips.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { GROUP_BOX, GROUP_FOLD } from "../../components/Panel.tsx";
+import { GROUP_BOX } from "../../components/Panel.tsx";
+import { FOLD_LINE } from "../tokens/PanelFold.tsx";
 import { buttonLook } from "../../components/looks.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
@@ -265,7 +266,7 @@ function usesFocusTarget(near: Record<"list" | "card" | "drawer" | "frame" | "gr
     reachable(reachable(near.drawer)?.querySelector<HTMLElement>("button")) ??
     reachable(near.drawer) ??
     reachable(near.frame) ??
-    reachable(reachable(near.group)?.querySelector<HTMLElement>(GROUP_FOLD)) ??
+    reachable(reachable(near.group)?.querySelector<HTMLElement>(FOLD_LINE)) ??
     reachable(reachable(near.trackerRow)?.querySelector<HTMLElement>("[data-row-button]"))
   );
 }

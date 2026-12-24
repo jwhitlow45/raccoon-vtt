@@ -48,7 +48,7 @@ test("fl15: the PC sheet lists no proficiencies, keeps no \"(expertise)\", and o
     saves: ["dex"], skills: { perception: "expert", stealth: "prof" }, jack: true,
     adjust: { skills: { investigation: 9 } }, defenses: {}, rolls: [],
   };
-  const markup = renderToStaticMarkup(createElement(PcStatsView, { character: { stats, level: 5 } }));
+  const markup = inRoom(createElement(PcStatsView, { character: { stats, level: 5 } }));
   assert.equal(hasMarks(markup), false, "no roll mark in the sheet");
   const lines = paragraphs(markup);
   assert.equal(lines.some((l) => LISTED.test(l)), false);
@@ -61,10 +61,10 @@ test("fl15: the PC sheet lists no proficiencies, keeps no \"(expertise)\", and o
 
 test("fl15: a PC with saves and no skills gets no line where a Skills line would stand", () => {
   const stats: PcStats = { abilities: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 10 }, saves: ["dex", "wis"], skills: {}, adjust: {}, defenses: {}, rolls: [] };
-  const markup = renderToStaticMarkup(createElement(PcStatsView, { character: { stats, level: 5 } }));
+  const markup = inRoom(createElement(PcStatsView, { character: { stats, level: 5 } }));
   assert.deepEqual(paragraphs(markup).slice(0, 2), ["Level 5, PB +3", "Initiative +3, Passive Perception 12"]);
   assert.deepEqual(outlined(markup), ["DEX", "WIS"]);
-  assert.deepEqual(outlined(renderToStaticMarkup(createElement(PcStatsView, { character: { stats: { ...stats, saves: [] }, level: 5 } }))), []);
+  assert.deepEqual(outlined(inRoom(createElement(PcStatsView, { character: { stats: { ...stats, saves: [] }, level: 5 } }))), []);
 });
 
 test("fl15: a block lists no proficiencies and outlines the box of each save that is not its bare modifier", () => {
@@ -293,8 +293,9 @@ test("sbr: a rolling box's words and numbers are the text box's, so the grid say
 test("sbr: the views pass the roller to their grid, and without one stay text", () => {
   const stats: PcStats = { abilities: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 10 }, saves: ["dex"], skills: {}, adjust: {}, defenses: {}, rolls: [] };
   const pc = (roll?: typeof ROLLER) => inRoom(createElement(PcStatsView, { character: { stats, level: 5 }, ...(roll ? { roll } : {}) }));
-  assert.equal(buttonsOf(pc(ROLLER)).length, 6);
-  assert.equal(buttonsOf(pc()).length, 0);
+  // One more button is the line that folds the part the boxes stand in.
+  assert.equal(buttonsOf(pc(ROLLER)).length, 6 + 1);
+  assert.equal(buttonsOf(pc()).length, 1);
   assert.match(pc(), /<dl data-ability-grid=""/);
   const block = statBlockOf(customMonster("scout"));
   const view = monsterView(block);

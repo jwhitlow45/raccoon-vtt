@@ -39,8 +39,8 @@ describe("In the party on a character's page", () => {
     const html = group(view);
     assert.match(words(html), /In the party/);
     assert.match(words(html), /On, players know Thorn by name, always see it and share its sight\. Off, they know only its token, by its own name and picture\. What it showed stays shown\./);
-    assert.equal(pageSwitch(view)?.checked, false);
-    assert.equal(pageSwitch(tower((s) => (s.characters.thorn!.party = true)))?.checked, true);
+    assert.equal(pageSwitch(view)?.on, false);
+    assert.equal(pageSwitch(tower((s) => (s.characters.thorn!.party = true)))?.on, true);
   });
 
   test("goes once a player plays the character, and stays for one only a DM owns", () => {
@@ -99,7 +99,7 @@ describe("In the party on a character's page", () => {
   test("the group's words say the mark only while no player plays it", () => {
     const summary = (over: object) => {
       const view = tower((s) => Object.assign(s.characters.thorn!, over));
-      return elements(view, {}, () => CharacterPage({ character: view.characters.thorn!, ...PAGE }), ["CharacterOwners"]).find((e) => e.props.search === "character.owners")?.props.summary;
+      return elements(view, {}, () => CharacterPage({ character: view.characters.thorn!, ...PAGE }), ["CharacterOwners"]).find((e) => e.props.search === "character.owners")?.props.value;
     };
     assert.equal(summary({}), "No player yet");
     assert.equal(summary({ party: true }), "No player yet · In the party");

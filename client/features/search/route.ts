@@ -164,7 +164,7 @@ const TOKEN_FOLDS: readonly FoldKey[] = FOLD_KEYS.filter((k) => !k.startsWith("o
 const PAGE_FOLDS: readonly FoldKey[] = [...PAGE_FOLD_KEYS, "statBlock"];
 
 /** The folds kept apart by relation (panelFolds.ts RelationFold): a route opens the viewer's own and another creature's alike. */
-const RELATION_FOLDS: readonly string[] = ["statBlock", "combat", "notes"] satisfies RelationFold[];
+const RELATION_FOLDS: readonly string[] = ["statBlock", "notes"] satisfies RelationFold[];
 
 const NO_FOLDS: readonly string[] = [];
 

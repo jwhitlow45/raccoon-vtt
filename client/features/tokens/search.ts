@@ -45,8 +45,8 @@ function classesLineShown(h: FieldHolder): boolean {
 }
 
 // Each field is offered where its surface draws its control (panelDraws.ts drawn).
-const combatShown = drawn((d) => panelGroupDrawn(d.parts, "combat"), (d) => d.parts.includes("combat"));
-const bandShown = drawn((d) => d.band, (d) => d.band);
+const hpShown = drawn((d) => panelHolds(d.parts, "hp"), (d) => d.parts.includes("fight"));
+const usesShown = drawn((d) => panelGroupDrawn(d.parts, "uses"), (d) => d.parts.includes("uses"));
 // A player lent only a character's token holds none of its card, so its panel has no Armor Class, Passive Perception, Senses or Walk Speed to land on.
 const statRow = (row: keyof StatRows) => drawn((d) => panelHolds(d.parts, "stats") && d.stats !== null && d.stats[row], (d) => d.parts.includes("stats") && d.stats[row]);
 
@@ -55,11 +55,10 @@ export const CREATURE_FIELDS: readonly FieldDef[] = [
     key: "hp",
     title: "Hit Points",
     icon: "combat",
-    // The entry in the quick band, over every fold, or Combat's where the creature has no band.
-    token: { section: (h) => (bandShown(h) ? undefined : "combat"), anchor: "token.hp" },
-    page: { section: (h) => (bandShown(h) ? undefined : "page.combat"), anchor: "character.hp" },
+    token: { anchor: "token.hp" },
+    page: { anchor: "character.hp" },
     everyCharacter: true,
-    shown: combatShown,
+    shown: hpShown,
     value: (a) => (a.hp ? `${a.hp.cur} of ${a.hp.max}` : undefined),
   },
   {
@@ -67,10 +66,10 @@ export const CREATURE_FIELDS: readonly FieldDef[] = [
     title: "Conditions",
     names: ["effects", "status"],
     icon: "combat",
-    token: { section: "combat", anchor: "token.conditions" },
-    page: { section: "page.combat", anchor: "character.conditions" },
+    token: { anchor: "token.conditions" },
+    page: { anchor: "character.conditions" },
     everyCharacter: true,
-    shown: combatShown,
+    shown: hpShown,
     value: conditionsOf,
   },
   {
@@ -113,15 +112,15 @@ export const CREATURE_FIELDS: readonly FieldDef[] = [
     value: (a) => (a.speeds ? `${a.speeds.walk} ft.` : undefined),
   },
   // A character's rests, each its own choice on the page, so "long rest" lands on Long Rest itself. The token panel's rest is the same one step further.
-  { key: "long-rest", title: "Long Rest", icon: "time", page: { section: "page.combat", anchor: "character.rest.long" }, everyCharacter: true, shown: combatShown },
-  { key: "short-rest", title: "Short Rest", icon: "time", page: { section: "page.combat", anchor: "character.rest.short" }, everyCharacter: true, shown: combatShown },
+  { key: "long-rest", title: "Long Rest", icon: "time", page: { section: "page.uses", anchor: "character.rest.long" }, everyCharacter: true, shown: usesShown },
+  { key: "short-rest", title: "Short Rest", icon: "time", page: { section: "page.uses", anchor: "character.rest.short" }, everyCharacter: true, shown: usesShown },
   // A character's classes and what they count (docs/design/design-v1-slots.md 4), on its page. Its players find all three. The DM finds the slots and
   // dice on every character's page, as the rests, since play spends them, and never Classes, which stays with the players (SLOTS-O-03).
-  { key: "classes", title: "Classes", icon: "combat", page: { section: "page.combat", anchor: "character.classes" }, shown: (h) => combatShown(h) && playsCharacter(h) && classesLineShown(h) },
-  { key: "spell-slots", title: "Spell slots", names: ["slots", "pact magic"], icon: "combat", page: { section: "page.combat", anchor: "character.slots" }, everyCharacter: true, shown: (h) => combatShown(h) && hasSlots(h.character?.classes) },
-  { key: "hit-dice", title: "Hit Point Dice", names: ["hit dice"], icon: "combat", page: { section: "page.combat", anchor: "character.hit-dice" }, everyCharacter: true, shown: (h) => combatShown(h) && (h.character?.classes?.length ?? 0) > 0 },
+  { key: "classes", title: "Classes", icon: "combat", page: { section: "page.uses", anchor: "character.classes" }, shown: (h) => usesShown(h) && playsCharacter(h) && classesLineShown(h) },
+  { key: "spell-slots", title: "Spell slots", names: ["slots", "pact magic"], icon: "combat", page: { section: "page.uses", anchor: "character.slots" }, everyCharacter: true, shown: (h) => usesShown(h) && hasSlots(h.character?.classes) },
+  { key: "hit-dice", title: "Hit Point Dice", names: ["hit dice"], icon: "combat", page: { section: "page.uses", anchor: "character.hit-dice" }, everyCharacter: true, shown: (h) => usesShown(h) && (h.character?.classes?.length ?? 0) > 0 },
   // The groups each creature's panel and page hold, landing on the group's header.
-  { key: "combat", kind: "section", title: "Combat", icon: "combat", token: { section: "combat", anchor: "token.combat" }, page: { section: "page.combat", anchor: "character.combat" }, shown: combatShown },
+  { key: "uses", kind: "section", title: "Uses and rest", names: ["class resources"], icon: "uses", token: { section: "uses", anchor: "token.uses" }, page: { section: "page.uses", anchor: "character.uses" }, shown: usesShown },
   { key: "stats", kind: "section", title: "Stats", icon: "stats", token: { section: "stats", anchor: "token.stats" }, page: { section: "page.stats", anchor: "character.stats" }, shown: drawn((d) => panelHolds(d.parts, "stats"), (d) => d.parts.includes("stats")) },
   { key: "notes", kind: "section", title: "Notes", icon: "notes", token: { section: "notes", anchor: "token.notes" }, page: { section: "page.notes", anchor: "character.notes" }, shown: drawn((d) => panelGroupDrawn(d.parts, "notes"), (d) => d.parts.includes("notes")) },
   // Position holds Elevation, Facing and Shares sight, which stay folded in the sweep and so take their group's anchor. A viewer who finds a creature's fields may change all three.

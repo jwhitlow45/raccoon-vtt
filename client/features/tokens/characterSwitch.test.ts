@@ -46,6 +46,7 @@ function words(el: PageElement): string {
 }
 
 /** Nothing on the page scrolls. */
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 globalThis.getComputedStyle = (() => ({ overflowY: "visible" })) as never;
 
 let leave = async () => {};
@@ -74,7 +75,7 @@ async function anaPage() {
   const scope = new RoomScope();
   const slot = scope.get(characterPageSlot);
   const folds = scope.get(panelFoldsSlot);
-  for (const group of ["statBlock", "page.combat", "page.notes", "page.image", "page.stats"] as const) folds.tap(group, true, false);
+  for (const group of ["statBlock", "page.uses", "page.notes", "page.image", "page.stats"] as const) folds.tap(group, true, false);
   let header: PanelHeader | null = null;
   const at = place();
   const root = createRoot(at.root as never);
@@ -113,6 +114,8 @@ async function anaPage() {
     press: (name: string) => press(button(name), name),
     choose: (label: string) => press(at.root.querySelectorAll("label").find((el) => el.textContent === label)?.querySelector("input") ?? null, label),
     field: (label: string) => at.root.querySelectorAll(`[aria-label="${label}"]`).find((el) => el instanceof PageInput) as PageInput | undefined,
+    /** The question under Delete, while it stands. */
+    asks: () => at.root.querySelector("[data-away-row]")?.querySelector('[role="group"]')?.firstChild?.textContent ?? null,
     dialog: () => page.querySelector("dialog")?.getAttribute("aria-label") ?? null,
     shows: () => header?.title ?? null,
     stored: (id: string) => store.store.getState().view!.characters[id],
@@ -148,9 +151,9 @@ const ways = Object.entries(WAYS) as [keyof typeof WAYS, string][];
 
 /** What a person can leave half done on Ana's page: how it gets there, the sign that it is, and the press that would have finished it. */
 const HALF_DONE: { name: string; start(p: Page): Promise<void>; stands(p: Page): boolean; finish?: (p: Page) => Promise<void> }[] = [
-  { name: "a Delete pressed once", start: (p) => p.press("Delete Ana"), stands: (p) => p.button("Click again to delete") !== null, finish: (p) => p.press("Delete Bo") },
+  { name: "a Delete that asks", start: (p) => p.press("Delete…"), stands: (p) => p.asks() === "Delete Ana?", finish: (p) => p.press("Delete…") },
   { name: "a picture's Remove pressed once", start: (p) => p.press("Remove"), stands: (p) => p.button("Remove both?") !== null, finish: (p) => p.press("Remove") },
-  { name: "the shape picker", start: (p) => p.press("Take a shape"), stands: (p) => p.dialog() === "Take a shape" },
+  { name: "the shape picker", start: (p) => p.press("Take a shape…"), stands: (p) => p.dialog() === "Take a shape" },
   { name: "the image picker", start: (p) => p.press("Change image"), stands: (p) => p.dialog() === "Choose an image" },
   { name: "the condition picker", start: (p) => p.press("Add"), stands: (p) => p.button("Poisoned") !== null },
   { name: "a rest chosen", start: (p) => p.choose("Long Rest"), stands: (p) => p.button("Finish the Long Rest") !== null },
@@ -193,8 +196,8 @@ for (const [way, how] of ways) {
       test(`leaves ${label}, half typed, to Ana`, async () => {
         const p = await anaPage();
         const before = kept(p.stored("bo")!);
-        // The name's field stands in Stats, or in place of the header's name once that is pressed, and Max HP's under the pencil.
-        if (!p.field(label)) await p.press(label === "Max HP" ? "Edit Max HP and Temp HP" : "Ana");
+        // Max HP's field stands under the pencil.
+        if (label === "Max HP") await p.press("Edit Max HP and Temp HP");
         const field = p.field(label)!;
         field.focus();
         field.setSelectionRange(0, field.value.length);
@@ -202,9 +205,8 @@ for (const [way, how] of ways) {
         assert.deepEqual(p.sent, [], "nothing goes while it is typed");
         await p[way]();
         assert.equal(p.shows(), "Bo");
-        // A name is sent for her and her tokens together, so with her gone there is nothing to send.
-        const none = label === "Character name" && way === "deleted";
-        assert.equal(p.sentTo("ana").length, none ? 0 : 1, "Ana's is sent, once, and the server refuses it if she is gone");
+        // A new name goes to her tokens too, which are read as it is sent, so for one that is gone it sends nothing.
+        assert.equal(p.sentTo("ana").length, way === "deleted" && label === "Character name" ? 0 : 1, "Ana's is sent, once, and the server refuses it if she is gone");
         if (way !== "deleted") assert.equal(kept(p.stored("ana")!), typed);
         await leave();
         assert.equal(p.sentTo("ana").length, p.sent.length, "and nothing for anyone else, not even as Bo's page closes");
@@ -231,11 +233,12 @@ for (const [way, how] of ways) {
 
 test("a delete under way stays Ana's, and Bo's page stays once it is answered", async () => {
   const p = await anaPage();
-  await p.press("Delete Ana");
-  await p.press("Click again to delete");
+  await p.press("Delete…");
+  // The question's own button takes no tap for its first moment.
+  await pointer(p.button("Delete")!, { at: performance.now() + PRESS_AGAIN_MS });
   assert.deepEqual(p.sent, [{ t: "character.delete", characterId: "ana" }]);
   await p.outside();
-  assert.ok(p.button("Delete Bo"), "Bo's own Delete is ready, not under way");
+  assert.ok(p.button("Delete…"), "Bo's own Delete is ready, not under way");
   await p.deliver();
   assert.equal(p.stored("ana"), undefined);
   assert.equal(p.shows(), "Bo");

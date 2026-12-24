@@ -7,6 +7,17 @@ import type { PcStats } from "#shared/model.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PcStatsView } = await import("./PcStatsView.tsx");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { panelFoldsSlot } = await import("../tokens/panelFolds.ts");
+
+/** The block as a device draws it that keeps `open` open and the other parts shut. */
+function block(character: { stats: PcStats; level?: number }, open: readonly PartKey[] = ["sheet.abilities"]): string {
+  const scope = new RoomScope();
+  const folds = scope.get(panelFoldsSlot);
+  for (const key of ["sheet.abilities", "sheet.weapons", "sheet.spells", "sheet.other"] as const) folds.tap(key, open.includes(key), false);
+  return renderToStaticMarkup(createElement(RoomScopeProvider, { scope, children: createElement(PcStatsView, { character }) }));
+}
+type PartKey = "sheet.abilities" | "sheet.weapons" | "sheet.spells" | "sheet.other";
 
 const THORN: PcStats = {
   abilities: { str: 10, dex: 18, con: 12, int: 10, wis: 12, cha: 10 },
@@ -18,7 +29,7 @@ const THORN: PcStats = {
 };
 
 describe("a PC block's abilities three across (docs/design/design-v1-dice-ui.md 6.1)", () => {
-  const markup = withoutFrames(renderToStaticMarkup(createElement(PcStatsView, { character: { stats: THORN, level: 5 } })));
+  const markup = withoutFrames(block({ stats: THORN, level: 5 }));
   const boxes = [...markup.matchAll(/<div[^>]*><dt[^>]*>(.*?)<\/div>/g)].map((m) => m[1]!);
 
   test("six boxes in one three-column grid, and no table", () => {

@@ -19,7 +19,7 @@ import { cardGroups, holdsClassResources, panelGroups, type CardPartId, type Pan
 /**
  * Whether a creature's quick band stands (QuickBand.tsx): for whoever has
  * its full numbers and may change its HP, while it has HP to show. Everyone
- * else keeps Hit Points whole in Combat, with what their copy holds.
+ * else keeps Hit Points whole in one section, with what their copy holds.
  */
 export function bandDrawn(input: { full: boolean; changes: boolean; actor: Partial<Actor> | undefined; token?: Pick<Token, "kind" | "companion"> }): boolean {
   return input.full && input.changes && input.actor?.hp !== undefined && !hpLess(input.actor, input.token);
@@ -27,7 +27,7 @@ export function bandDrawn(input: { full: boolean; changes: boolean; actor: Parti
 
 export type TokenPanelDraws = {
   parts: PanelPart[];
-  /** Hit Points' HP line and entry stand in the quick band, and Combat holds the rest. */
+  /** Hit Points' HP line and entry stand in the quick band, and the section under it holds the rest. */
   band: boolean;
   /** A player who plays the token's character, which a player lent only the token does not. */
   playsCharacter: boolean;
@@ -101,6 +101,7 @@ export function tokenPanelDraws(input: {
     uses: input.uses ?? "no",
     reaction: input.reaction ?? false,
     attach: input.attach ?? false,
+    rangeRings: access.canEditToken("rangeRings") || (token.rangeRings?.length ?? 0) > 0,
     locked: token.locked,
     dismiss: access.dismiss,
     notes: access.canEditToken("notes") || !!token.notes || access.dm || cardNotes,

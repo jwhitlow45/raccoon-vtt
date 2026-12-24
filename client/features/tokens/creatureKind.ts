@@ -109,8 +109,8 @@ export function tokenKind(input: {
 /**
  * A character's folded Stat block (3.3): the shape it is in, else its level
  * and Proficiency Bonus as the open block starts, else "None yet". Known
- * forms are never counted here: the count lives on Take a shape, so the row
- * stays on one line at large sizes (D-261024-26).
+ * forms are never counted here: the count stands with Take a shape, so the
+ * row stays on one line at large sizes (D-261024-26).
  */
 export function pcBlockSummary(character: Pick<Character, "level" | "stats" | "actor">): string {
   const shape = pcShape(character);
@@ -120,15 +120,9 @@ export function pcBlockSummary(character: Pick<Character, "level" | "stats" | "a
   return "None yet";
 }
 
-/**
- * The Take a shape button's words and its name: "Take a shape" with no known
- * forms, else the count, "4 shapes" or "1 shape", named "4 shapes, take a
- * shape" so the name begins with what shows (D-261024-27, D-261024-32).
- */
-export function takeShapeWords(forms: number): { text: string; name: string | undefined } {
-  if (forms <= 0) return { text: "Take a shape", name: undefined };
-  const text = `${forms} ${forms === 1 ? "shape" : "shapes"}`;
-  return { text, name: `${text}, take a shape` };
+/** What stands under Take a shape for a character with known forms, "Knows 4 forms.", or null with none. */
+export function knownFormsWords(forms: number): string | null {
+  return forms <= 0 ? null : `Knows ${forms} ${forms === 1 ? "form" : "forms"}.`;
 }
 
 /**

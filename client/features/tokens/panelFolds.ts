@@ -9,12 +9,12 @@ import { uiScale } from "../device/settings.ts";
 /**
  * A character's page's own folds (docs/design/design-v1-look-pass.md 3.1). A fold
  * key names no creature, and a DM is the `own` viewer of every monster, so
- * a page sharing the token panel's Combat would fold Combat on every
- * monster in the next fight. Only the stat block's fold is shared, the
- * `own` relation's `statBlock`, so a character's block opens or folds
- * alike in both places.
+ * a page sharing the token panel's Notes would fold Notes on every
+ * monster in the next fight. Only the stat block's folds are shared, the
+ * `own` relation's `statBlock` and its parts, so a character's block opens
+ * or folds alike in both places.
  */
-export const PAGE_FOLD_KEYS = ["page.setup", "page.combat", "page.companions", "page.notes", "page.image", "page.stats", "page.owners"] as const;
+export const PAGE_FOLD_KEYS = ["page.setup", "page.uses", "page.companions", "page.notes", "page.image", "page.stats", "page.owners"] as const;
 
 /*
  * The token panel's folds (docs/design/design-v1-token-panel.md 3.5 and
@@ -31,20 +31,26 @@ export const FOLD_KEYS = [
   "settings",
   "companion",
   "owners",
-  "combat",
+  "uses",
   "notes",
   "position",
   "image",
   "card.more",
+  "block.attacks",
+  "block.abilities",
+  "block.traits",
+  "sheet.abilities",
+  "sheet.weapons",
+  "sheet.spells",
+  "sheet.other",
   "other.statBlock",
-  "other.combat",
   "other.notes",
   ...PAGE_FOLD_KEYS,
 ] as const;
 export type FoldKey = (typeof FOLD_KEYS)[number];
 
 /** The folds kept apart by relation (docs/design/design-v1-token-panel-groups.md 5), so a tap on another creature's Notes never folds the viewer's own. */
-export type RelationFold = "statBlock" | "combat" | "notes";
+export type RelationFold = "statBlock" | "notes";
 
 /** A relation fold's key: the plain key for the viewer's own creatures, `other.` and the key for the rest. */
 export function relationKey(key: RelationFold, relation: "own" | "other"): FoldKey {
@@ -66,7 +72,6 @@ type WriteStorage = Pick<Storage, "getItem" | "setItem">;
  */
 export function foldDefaults(layout: Size): Folds {
   const wide = layout.width >= theme.layout.wideMinWidth && layout.height >= 600;
-  // Combat holds what a fight changes (docs/design/design-v1-token-panel-groups.md 2), so it starts open on every layout.
   // Another creature's Notes shows only when it holds the DM's note for everyone, which is why a player opens it, so it starts open.
   return {
     statBlock: wide,
@@ -74,19 +79,27 @@ export function foldDefaults(layout: Size): Folds {
     settings: false,
     companion: false,
     owners: false,
-    combat: true,
+    // Its line says what is left of the class resources.
+    uses: false,
     notes: false,
     position: false,
     image: false,
     // The token card's seldom used rest (canvas/CardParts.tsx).
     "card.more": false,
+    // A stat block opens on what a fight needs: a monster's attacks, a character's abilities and skills.
+    "block.attacks": true,
+    "block.abilities": false,
+    "block.traits": false,
+    "sheet.abilities": true,
+    "sheet.weapons": false,
+    "sheet.spells": false,
+    "sheet.other": false,
     "other.statBlock": wide,
-    "other.combat": true,
     "other.notes": true,
     // First steps shows only while a new character needs it, and leaves on its own.
     "page.setup": true,
-    // A character's page opens on what play changes and on its companions, the reasons to open it, and keeps setup folded.
-    "page.combat": true,
+    "page.uses": false,
+    // A character's companions are a reason to open its page.
     "page.companions": true,
     "page.notes": false,
     "page.image": false,

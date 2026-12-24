@@ -36,6 +36,9 @@ function FullSheet(props: { shown: boolean; onClose(): void; children?: ReactNod
   return createElement("dialog", { ref: box }, props.children);
 }
 
+// The fields scroll into view as they open, and the test page lays nothing out.
+globalThis.getComputedStyle ??= (() => ({ overflowY: "visible" })) as never;
+
 /** Entering a number selects it, as in the app. */
 trackNumberEntry(page as never, globalThis.window as never);
 
@@ -107,6 +110,9 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
     );
   draw(createElement(Drawn));
   await settled();
+  // The fields stand behind the pencil once there is HP. A creature with none has its Max HP in view.
+  const pencil = at.root.querySelector('button[aria-label="Edit Max HP and Temp HP"]');
+  if (pencil) await pointer(pencil);
 
   const deliver = async () => {
     const ops = waiting;

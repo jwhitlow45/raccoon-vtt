@@ -243,7 +243,7 @@ describe("a section in a closed fold opens for now, never written (design-v1-qol
     assert.deepEqual(routeFolds("token").filter((k) => k.startsWith("other.") || k.startsWith("page.")), []);
     assert.ok(routeFolds("token").includes("statBlock"));
     assert.deepEqual(routeFolds("characters"), []);
-    assert.ok(routeFolds("characters", recordPage("character", "c")).includes("page.combat"));
+    assert.ok(routeFolds("characters", recordPage("character", "c")).includes("page.uses"));
     assert.deepEqual(routeFolds("tracker"), []);
     assert.deepEqual(routeFolds("dice"), ["saves", "skills", "recent"]);
   });

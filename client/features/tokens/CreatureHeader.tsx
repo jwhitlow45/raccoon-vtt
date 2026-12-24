@@ -77,6 +77,12 @@ export function CreatureHeader(props: {
   name: string;
   /** What a screen reader says for the name, where the shown text reads badly aloud ("Goblin (3)"). */
   spokenName?: string;
+  /**
+   * The title over the header says the name already, so it stands here for
+   * a screen reader and for focus alone, and the lines under it center on
+   * the picture.
+   */
+  nameAbove?: boolean;
   /** Where given, the name is a button that turns into a field (RenamableName). */
   rename?: HeaderRename | null;
   /** A help line under the name, such as what a DM's bracketed number means. */
@@ -102,7 +108,7 @@ export function CreatureHeader(props: {
   const note = (renaming && props.rename?.note) || null;
   return (
     // The picture beside the name, then one column no wider than the panel, so a tag too long for it is cut rather than widening the column.
-    <div data-creature-header="" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(3), rowGap: theme.space(3), alignItems: "start", paddingTop: theme.space(2), paddingBottom: theme.space(4) }}>
+    <div data-creature-header="" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: theme.space(3), rowGap: theme.space(3), alignItems: props.nameAbove ? "center" : "start", paddingTop: theme.space(2), paddingBottom: theme.space(4) }}>
       <span aria-hidden style={{ position: "relative", display: "flex" }}>
         <ImagePreview image={picture.image} shape={picture.shape} aspect={picture.aspect} width={PICTURE_PX} ring={picture.ring} initials={picture.initials} />
         {badge ? (
@@ -112,10 +118,10 @@ export function CreatureHeader(props: {
           </span>
         ) : null}
       </span>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), paddingTop: Math.max(0, (PICTURE_PX / picture.aspect - theme.font.heading * theme.leading.tight) / 2) }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1), paddingTop: props.nameAbove ? 0 : Math.max(0, (PICTURE_PX / picture.aspect - theme.font.heading * theme.leading.tight) / 2) }}>
         <h3
           {...(props.focusable ? { tabIndex: -1, "data-creature-heading": "" } : {})}
-          style={{ margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
+          style={props.nameAbove ? VISUALLY_HIDDEN : { margin: 0, fontSize: theme.font.heading, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
         >
           {props.rename ? (
             <RenamableName name={props.name} spoken={props.spokenName ?? props.name} rename={props.rename} noteId={note !== null ? noteId : undefined} editing={renaming} setEditing={setRenaming} anchor={renameTip.anchor()} />

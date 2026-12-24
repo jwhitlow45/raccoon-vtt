@@ -101,8 +101,8 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
 
 /**
  * Whether the band waits: HP has just come to a creature with none, and the
- * Max HP field that gave it is still being typed in or asks its question in
- * Combat (HpSection.tsx). A band drawn over it then would push the field
+ * Max HP field that gave it is still being typed in or asks its question
+ * under it (HpSection.tsx). A band drawn over it then would push the field
  * down under the finger. `onLone` goes to HpSection, `waits` to
  * panelDraws.ts.
  */

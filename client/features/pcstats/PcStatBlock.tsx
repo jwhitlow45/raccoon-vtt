@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RollNumbers } from "#shared/dice/bonus.ts";
 import { ABILITY_KEYS, type AbilityKey, type Character } from "#shared/model.ts";
 import { pcShape } from "#shared/rules/pcStats.ts";
 import { signed } from "#shared/statBlock.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { GROUP_BOX, GROUP_FOLD, Group, Help } from "../../components/Panel.tsx";
+import { Act, Acts, Line, Together } from "../../components/kinds/index.ts";
+import { GROUP_BOX, Help } from "../../components/Panel.tsx";
 import { handFocusNow, handFocusOn, pressedControl } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { editsPcStats } from "../tokens/access.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
-import { StatBlockView } from "../monsters/StatBlockView.tsx";
-import { pcBlockSummary, takeShapeWords } from "../tokens/creatureKind.ts";
+import { FOLD_LINE, PanelFold } from "../tokens/PanelFold.tsx";
+import { MonsterParts } from "../tokens/MonsterParts.tsx";
+import { pcBlockSummary, knownFormsWords } from "../tokens/creatureKind.ts";
 import { setupAction } from "../tokens/setupSteps.ts";
 import { useSrdList } from "../tokens/StatSummary.tsx";
 import { saveUnitsOf } from "../tokens/statSummary.ts";
-import { Note, SmallButton } from "../tokens/ui.tsx";
+import { Note } from "../tokens/ui.tsx";
 import { useOpenPcStats, useOpenResync } from "./open.ts";
 import { lastSyncedLine, resyncNumber } from "./resync.ts";
 import type { BlockRoller } from "../dice/blockRolls.ts";
@@ -32,8 +34,8 @@ import { HiddenHere, Module } from "../modules/Gate.tsx";
  * panel under the image and on its card. It is always the fold "Stat block",
  * on the panel's one remembered state. Without a block or a shape the fold
  * reads "None yet" and opens on a line of help with "Add a stat block" and
- * "Take a shape". With a block or a shape, "Take a shape" sits on the fold's
- * row, and the opened group says what it is for. A shape shows what it
+ * "Take a shape". With a block or a shape, "Take a shape" is the first thing
+ * inside, with what it is for. A shape shows what it
  * does, the numbers the character rolls with in it, the creature's block
  * and "End the shape". Without one, the block's view and Edit. Edit has "Re-sync from D&D Beyond" beside it, in a shape
  * too, for a character synced from D&D Beyond or linked to it, and when it
@@ -48,7 +50,7 @@ export function PcStatBlock(props: {
   character: Character;
   /** The room search's anchor id, on the "Stat block" heading. */
   search?: string;
-  fold: { open: boolean; onToggle(): void; foldRef?: Ref<HTMLButtonElement> };
+  fold: { open: boolean; onToggle(): void };
   /** Whom its boxes roll for, from the mount it stands in: its token's panel or the character's page (docs/design/design-v1-stat-block-rolls.md 2). The mount computes it once. */
   roll: BlockRoller | null;
 }) {
@@ -62,26 +64,22 @@ export function PcStatBlock(props: {
   const [picking, setPicking] = useState(false);
   const shaped = pcShape(character) !== "none";
   // In another shape, such as Polymorph, the button is hidden: End the shape first. In Wild Shape it stays, as the way to change form or forms.
-  // The count lives on the button, not in the folded summary, which would crowd the row (D-261024-26, D-261024-27).
-  const words = takeShapeWords(character.knownForms?.length ?? 0);
   const shapeOpener = useFoldAfterDialog(picking);
   const take = !edits || pcShape(character) === "other" ? null : (
-    <SmallButton
-      wrap
-      ariaLabel={words.name}
+    <Act
       onClick={() => {
         shapeOpener();
         setPicking(true);
       }}
     >
-      {words.text}
-    </SmallButton>
+      Take a shape…
+    </Act>
   );
   const add = () =>
     edits ? (
-      <SmallButton wrap action={setupAction("statBlock", character.id)} onClick={() => openStats(character.id)}>
+      <Act data-rvtt-action={setupAction("statBlock", character.id)} onClick={() => openStats(character.id)}>
         Add a stat block
-      </SmallButton>
+      </Act>
     ) : null;
   const picker = picking ? <ShapePicker character={character} onClose={() => setPicking(false)} /> : null;
   // Folded, the row says what the block holds, so it reads without opening (docs/design/design-v1-look-pass.md 3.3).
@@ -89,46 +87,49 @@ export function PcStatBlock(props: {
   if (!character.stats && !shaped) {
     return (
       <>
-        <Group label="Stat block" icon="statBlock" search={props.search} open={fold.open} onToggle={fold.onToggle} foldRef={fold.foldRef} summary={summary}>
+        <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={fold} value={summary}>
           {edits ? (
             <>
               <Help>Add this character's stat block, or take a shape such as Wild Shape.</Help>
-              <div key={BUTTONS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
+              <Acts key={BUTTONS}>
                 {add()}
                 {take}
-              </div>
+              </Acts>
             </>
           ) : null}
-        </Group>
+        </PanelFold>
         {picker}
       </>
     );
   }
   return (
     <>
-      <Group label="Stat block" icon="statBlock" search={props.search} open={fold.open} onToggle={fold.onToggle} foldRef={fold.foldRef} summary={summary} action={take}>
-        {take ? <Help>{TAKE_SHAPE_HELP}</Help> : null}
+      <PanelFold title="Stat block" icon="statBlock" search={props.search} fold={fold} value={summary}>
+        {take ? (
+          <Together>
+            <Line>{take}</Line>
+            <Help>{[TAKE_SHAPE_HELP, knownFormsWords(character.knownForms?.length ?? 0)].filter(Boolean).join(" ")}</Help>
+          </Together>
+        ) : null}
         {shaped ? <ShapeBody character={character} edits={edits} roll={roll} /> : <PcStatsView character={character} roll={roll} />}
         {edits ? (
-          <div key={BUTTONS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            {character.stats ? <SmallButton onClick={() => openStats(character.id)}>Edit</SmallButton> : add()}
+          <Acts key={BUTTONS}>
+            {character.stats ? <Act onClick={() => openStats(character.id)}>Edit</Act> : add()}
             {/* Re-sync needs a block and a D&D Beyond number to fetch, the sheet link's or the last sync's (docs/design/design-v1-resync.md 1.1). */}
             {character.stats && resyncNumber(character, ddbCharacterId) ? (
               <Module id="ddb">
-                <SmallButton wrap onClick={() => openSync(character.id)}>
-                  Re-sync from D&amp;D Beyond
-                </SmallButton>
+                <Act onClick={() => openSync(character.id)}>Re-sync from D&D Beyond…</Act>
               </Module>
             ) : null}
             <HiddenHere home="statBlock" holder={character} />
-          </div>
+          </Acts>
         ) : null}
         {edits && character.stats && character.ddbSync ? (
           <Module id="ddb">
             <Help>{lastSyncedLine(character.ddbSync.at)}</Help>
           </Module>
         ) : null}
-      </Group>
+      </PanelFold>
       {picker}
     </>
   );
@@ -142,7 +143,7 @@ const TAKE_SHAPE_HELP = "A shape gives the character a creature's AC, Speed and 
 /**
  * Focus for a dialog the section opens whose work can take its opener
  * away. A shape taken can take Take a shape with it: Polymorph hides the
- * button, and with no block it moves from the help to the fold's row, a
+ * button, and with no block it moves from under the help to over it, a
  * new button. The dialog then finds no opener to hand focus back to, and
  * focus moves to the group's fold, which reads the section as it now
  * stands, as End the shape's does. Call the returned function as the
@@ -155,7 +156,7 @@ function useFoldAfterDialog(open: boolean): () => void {
     if (open) return;
     const was = opener.current;
     opener.current = null;
-    if (was) handFocusNow(was.group, was.control, [GROUP_FOLD]);
+    if (was) handFocusNow(was.group, was.control, [FOLD_LINE]);
   }, [open]);
   return () => {
     const control = pressedControl();
@@ -176,11 +177,13 @@ function ShapeBody(props: { character: Character; edits: boolean; roll: BlockRol
   // End the shape goes with the shape, so focus moves to the group's fold, which reads the section as it now stands, as Make a companion's does.
   const endShape = () => {
     actions.dispatch({ t: "character.update", characterId: character.id, patch: { actor: END_SHAPE } });
-    handFocusOn(endBox.current?.closest<HTMLElement>(GROUP_BOX), [GROUP_FOLD]);
+    handFocusOn(endBox.current?.closest<HTMLElement>(GROUP_BOX), [FOLD_LINE]);
   };
   const end = props.edits ? (
-    <div ref={endBox} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-      <SmallButton onClick={endShape}>End the shape</SmallButton>
+    <div ref={endBox}>
+      <Line>
+        <Act onClick={endShape}>End the shape</Act>
+      </Line>
     </div>
   ) : null;
   if (failed) {
@@ -204,7 +207,7 @@ function ShapeBody(props: { character: Character; edits: boolean; roll: BlockRol
         </p>
       ) : null}
       {end}
-      {monster ? <StatBlockView view={monster} source="srd" credit roll={props.roll} /> : <Note>This character takes the shape of an SRD creature this app does not have.</Note>}
+      {monster ? <MonsterParts view={monster} source="srd" credit roll={props.roll} /> : <Note>This character takes the shape of an SRD creature this app does not have.</Note>}
     </>
   );
 }

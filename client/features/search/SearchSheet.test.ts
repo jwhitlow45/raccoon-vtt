@@ -329,7 +329,7 @@ describe("what a pick does (design-v1-qol.md 5, Acting, D-261106-144)", () => {
 
   test("a condition goes on or off the selection, or its Conditions open, and a dice formula rolls, or goes into the Dice field unrolled", () => {
     assert.deepEqual(pickStep({ t: "condition", condition: "prone", remove: true }, false), { t: "condition", condition: "prone", remove: true });
-    assert.deepEqual(pickStep({ t: "condition", condition: "prone", remove: false }, true), { t: "route", route: { panel: "token", section: "combat" } });
+    assert.deepEqual(pickStep({ t: "condition", condition: "prone", remove: false }, true), { t: "route", route: { panel: "token", anchor: "token.conditions" } });
     // Typed words go with the roll, and into the Dice field as typed (LP32-POLISH c).
     assert.deepEqual(pickStep({ t: "roll", text: "2d6+3 fire" }, false), { t: "roll", text: "2d6+3 fire" });
     assert.deepEqual(pickStep({ t: "roll", text: "2d6+3 fire" }, true), { t: "fill", formula: "2d6+3 fire" });

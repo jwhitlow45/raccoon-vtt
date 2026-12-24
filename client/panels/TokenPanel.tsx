@@ -1,5 +1,5 @@
 import { pointerWords } from "../lib/pointerWords.ts";
-import type { IconName } from "../components/Icon.tsx";
+import type { OwnIcon } from "../components/kinds/signs.ts";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Actor, Character, CreatureSize, HpVisibility, Token, TokenKind } from "#shared/model.ts";
 import { coveredToken } from "#shared/players.ts";
@@ -15,16 +15,12 @@ import { useUsesPresence } from "../features/combat/CombatUses.tsx";
 import { useModule } from "../features/modules/Gate.tsx";
 import { UsesSection } from "../features/combat/UsesSection.tsx";
 import { ReactionSection, reactionFor } from "../features/encounter/ReactionSection.tsx";
-import { Button } from "../components/Button.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
 import { Empty } from "../components/Empty.tsx";
-import { Line } from "../components/kinds/index.ts";
-import { Group } from "../components/Panel.tsx";
+import { Act, Line, TurnOn } from "../components/kinds/index.ts";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { tokenSizeLabel } from "../features/grid/words.ts";
 import { DotLabel } from "../components/Row.tsx";
-import { Switch } from "../components/Switch.tsx";
-import { usePreview } from "../features/dm/previewContext.ts";
 import { ViewAsButton, ViewAsEye, viewAsPlayers } from "../features/dm/viewAs.tsx";
 import { usePanelHere, type PanelProps } from "../features/panels.ts";
 import { ImageField } from "../features/images/ImageField.tsx";
@@ -32,6 +28,7 @@ import { RangeRingsSection } from "../features/measure/RangeRingsSection.tsx";
 import { GroundNotice } from "../features/movement/GroundNotice.tsx";
 import { ownsCharacter, tokenAccess, tokenOwnerIds, type TokenAccess } from "../features/tokens/access.ts";
 import { useAltImages } from "../features/tokens/AltImages.tsx";
+import { AwayRow } from "../features/tokens/AwayRow.tsx";
 import { CompanionOwners, CompanionSection, MakeCompanion, followsPartyHp } from "../features/tokens/CompanionsSection.tsx";
 import { characterPageSlot, openCharacterPage } from "../features/tokens/characterPage.ts";
 import { CREATURE_HEADING, CreatureHeader, Unbroken, type HeaderRename, type HeaderTag } from "../features/tokens/CreatureHeader.tsx";
@@ -40,8 +37,9 @@ import { kindLine, sizeText, tokenKind } from "../features/tokens/creatureKind.t
 import { EffectsSection } from "../features/tokens/EffectsSection.tsx";
 import { shownRowOps } from "../features/tokens/groupEdit.ts";
 import { HpSection } from "../features/tokens/HpSection.tsx";
-import { relationKey, usePanelFolds, type FoldKey } from "../features/tokens/panelFolds.ts";
-import { combatSummary, headerActions, offersMakeCompanion, panelRelation, reactionSpent, type PanelGroupId, type PanelSectionId } from "../features/tokens/panelOrder.ts";
+import { FightParts, PanelFold } from "../features/tokens/PanelFold.tsx";
+import { relationKey, type FoldKey } from "../features/tokens/panelFolds.ts";
+import { headerActions, offersMakeCompanion, panelRelation, type PanelGroupId, type PanelSectionId } from "../features/tokens/panelOrder.ts";
 import { tokenPanelDraws } from "../features/tokens/panelDraws.ts";
 import { backTo, baseSize, customWords, SIZE_WORDS } from "../features/tokens/resize.ts";
 import { RestSection } from "../features/tokens/RestSection.tsx";
@@ -51,12 +49,14 @@ import { CardNotesField, SheetUrlField, StatsFields } from "../features/tokens/S
 import { useSrdList } from "../features/tokens/StatSummary.tsx";
 import { useDuplicate, type DuplicateFocus } from "../features/tokens/useDuplicate.ts";
 import { useResize } from "../features/tokens/useResize.ts";
-import { hpUnits, unitText, vitals } from "../features/tokens/statSummary.ts";
+import { useFold } from "../features/tokens/useFold.ts";
+import { usesWords } from "../features/tokens/usesWords.ts";
+import { vitals } from "../features/tokens/statSummary.ts";
 import { QuickBand, useBandWaits } from "../features/tokens/QuickBand.tsx";
 import { QuickNumbers } from "../features/tokens/QuickNumbers.tsx";
 import { TokenNotes } from "../features/tokens/TokenNotes.tsx";
 import { TokenSight } from "../features/vision/TokenSight.tsx";
-import { ConfirmButton, FieldRow, Note, NumberField, Section, Select, Stepper, TextField } from "../features/tokens/ui.tsx";
+import { FieldRow, Note, NumberField, Section, Select, Stepper, TextField } from "../features/tokens/ui.tsx";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { DISPOSITION_RING, elevationBadge, initials, initialsOf } from "../lib/tokenView.ts";
@@ -95,9 +95,9 @@ const HP_VISIBILITY_OPTIONS: { value: HpVisibility; label: string }[] = [
 /**
  * The selected token's panel (features sections 5, 7, 8 and 15), grouped
  * by use (docs/design/design-v1-token-panel-groups.md, panelOrder.ts): the name
- * with its picture and quick numbers, the quick band, the stat block, then the Combat,
- * Notes, Position and Image groups, and the setup groups folded at the
- * foot, each as this device last left it (panelFolds.ts). The DM and the token's owners, directly or through its
+ * with its picture and quick numbers, the quick band, what a fight changes,
+ * the stat block, then the Uses and rest, Notes, Position and Image groups,
+ * and the setup groups folded at the foot, each as this device last left it (panelFolds.ts). The DM and the token's owners, directly or through its
  * character, get its full stat card and the controls their role allows.
  * Everyone else sees the public view: the name the projection gave them,
  * the HP the DM allows, conditions with their rules text, and the
@@ -148,8 +148,7 @@ function TokenDetails(props: PanelProps) {
   const nameNote = useRoomView((s) => (s.view && token ? tokenNameNote(s.view, token) : null));
   const actions = useRoomActions();
   const store = useRoomStore();
-  const { folds, slot } = usePanelFolds();
-  const preview = usePreview() !== null;
+  const fold = useFold();
   const { waits: bandWaits, onLone } = useBandWaits();
 
   const access = useMemo(
@@ -172,7 +171,6 @@ function TokenDetails(props: PanelProps) {
   const resourcesShown = useModule("classResources");
   // Each a yes or no, so the panel draws again only when one changes, not on every change to the room.
   const reaction = useRoomView((s) => (self && s.view ? reactionFor(s.view, s.you, self) !== null : false));
-  const spent = useRoomView((s) => (self && s.view ? reactionSpent(s.view, self) : false));
   const attach = useRoomView((s) => {
     const t = tokenId ? s.view?.tokens[tokenId] : undefined;
     return t && s.view ? attachControls(s.view, { role: s.you?.role ?? "player", memberId: s.you?.memberId ?? null }, t) : false;
@@ -196,15 +194,13 @@ function TokenDetails(props: PanelProps) {
     if (access.actorVia === "character" && character) actions.dispatch({ t: "character.update", characterId: character.id, patch: { actor: patch } });
     else update({ actor: patch });
   };
-  // A viewer's tap is what this device remembers. "View as a player" reads what is stored and never writes it.
-  const groupFold = (key: FoldKey) => ({ open: folds[key], onToggle: () => slot.tap(key, !folds[key], !preview) });
   // The quick numbers stand under the name (docs/design/design-v1-dice-ui.md 5.1).
   const quickNumbers = vitals({ actor, token, fullAccess: access.full, place: "panel" });
   // The room search reads the same rule, so it offers only what this panel draws.
   const { parts, band, statCard, noAc, fromBlock, classResources, ...draws } = tokenPanelDraws({ access, memberId: you?.memberId, token, character, uses: usesPresence, reaction, attach, bandWaits });
   const cardNotes = draws.cardNotes && actor ? <CardNotesField actor={actor} editable={access.canEditActor("notes")} onPatch={patchActor} label="Card notes" rows={2} /> : null;
   const relation = panelRelation(access);
-  // Hit Points stand once: whole in Combat, or their line and entry in the quick band and the rest in Combat. The search lands on whichever holds the entry.
+  // Hit Points stand once: whole in one section, or their line and entry in the quick band and the rest under it. The search lands on whichever holds the entry.
   const hitPoints = { actor, hpVisibility: token.hpVisibility, target: { tokenId: token.id }, access, name, token, search: "token.hp" };
 
   const section = (id: PanelSectionId): ReactNode => {
@@ -262,7 +258,7 @@ function TokenDetails(props: PanelProps) {
       case "stats":
         // A player lent only a character's token holds no card, so its Stats is the bar's Size alone (docs/design/design-v1-token-sections.md 3).
         return (
-          <Group key={id} label="Stats" icon="stats" search="token.stats" {...groupFold("stats")}>
+          <PanelFold key={id} title="Stats" icon="stats" search="token.stats" fold={fold("stats")}>
             {statCard && actor ? (
               <>
                 <SizeField token={token} actor={actor} access={access} feetPerCell={feetPerCell} />
@@ -284,39 +280,37 @@ function TokenDetails(props: PanelProps) {
             ) : (
               <SizeField token={token} actor={actor ?? {}} access={access} feetPerCell={feetPerCell} />
             )}
-          </Group>
+          </PanelFold>
         );
       case "settings":
         return (
-          <Group key={id} label="Token settings" icon="settings" search="token.settings" {...groupFold("settings")}>
+          <PanelFold key={id} title="Token settings" icon="settings" search="token.settings" fold={fold("settings")}>
             {access.dm ? <DmSettings token={token} feetPerCell={feetPerCell} update={update} /> : <OwnerNames token={token} access={access} update={update} />}
-          </Group>
+          </PanelFold>
         );
       // docs/design/design-v1-combat-flow.md 3.6.9's section, a group folded through this panel's folds with its character beside its name.
       case "companion":
-        return <CompanionSection key={id} token={token} access={access} group={groupFold("companion")} />;
+        return <CompanionSection key={id} token={token} access={access} group={fold("companion")} />;
       case "owners":
-        return <Owners key={id} token={token} update={update} group={groupFold("owners")} />;
+        return <Owners key={id} token={token} update={update} group={fold("owners")} />;
       case "remove":
         return access.dm ? (
-          <DmActions key={id} token={token} onDeleted={props.close} />
+          <DmActions key={id} token={token} name={name} onDeleted={props.close} />
         ) : (
           <DismissSection key={id} tokenId={token.id} name={name} />
         );
     }
   };
 
-  // A group's one-line summary, shown while it is folded.
-  const effects = actor?.effects?.length ?? 0;
-  const hpWords = hpUnits({ actor: actor as Parameters<typeof hpUnits>[0]["actor"], hpVisibility: token.hpVisibility, fullAccess: access.full }).map(unitText).join(" ");
+  // A group's one line, shown while it is folded.
   const rings = token.rangeRings ?? [];
   const height = elevationBadge(token.elevation);
   const noteCount = [token.notes, actor?.notes, access.dm ? actor?.dmNotes : undefined].filter((n) => typeof n === "string" && n.trim() !== "").length;
-  const groups: Record<PanelGroupId, { label: string; icon: IconName; key: FoldKey; summary?: string; search?: string }> = {
-    combat: { label: "Combat", icon: "combat", key: relationKey("combat", relation), summary: combatSummary({ hp: hpWords, effects, reactionUsed: spent, rings }), search: "token.combat" },
-    notes: { label: "Notes", icon: "notes", key: relationKey("notes", relation), summary: noteCount === 0 ? "None yet" : `${noteCount} ${noteCount === 1 ? "note" : "notes"}`, search: "token.notes" },
-    position: { label: "Position", icon: "position", key: "position", summary: [height ? `Elevation ${height} ft` : "On the ground", token.rotation ? `facing ${token.rotation}°` : ""].filter(Boolean).join(", "), search: "token.position" },
-    image: { label: "Image", icon: "image", key: "image", search: "token.image" },
+  const groups: Record<Exclude<PanelGroupId, "fight">, { title: string; icon: OwnIcon; key: FoldKey; value?: string; search: string }> = {
+    uses: { title: "Uses and rest", icon: "uses", key: "uses", value: classResources && resourcesShown ? usesWords(character?.resources) : undefined, search: "token.uses" },
+    notes: { title: "Notes", icon: "notes", key: relationKey("notes", relation), value: noteCount === 0 ? "None yet" : `${noteCount} ${noteCount === 1 ? "note" : "notes"}`, search: "token.notes" },
+    position: { title: "Position", icon: "position", key: "position", value: [height ? `Elevation ${height} ft` : "On the ground", token.rotation ? `facing ${token.rotation}°` : "", rings.length > 0 ? `rings ${rings.join(", ")} ft` : ""].filter(Boolean).join(", "), search: "token.position" },
+    image: { title: "Image", icon: "image", key: "image", search: "token.image" },
   };
   // The stat block's roll header heads the whole panel, and goes with this token's details (docs/design/design-v1-token-roll-header.md 1.3).
   return (
@@ -324,11 +318,12 @@ function TokenDetails(props: PanelProps) {
       <div style={{ fontSize: theme.font.body14 }}>
         {parts.map((part) => {
           if (part.group === null) return section(part.id);
-          const g = groups[part.group];
+          if (part.group === "fight") return <FightParts key={part.group}>{part.sections.map(section)}</FightParts>;
+          const { key, ...line } = groups[part.group];
           return (
-            <Group key={part.group} label={g.label} icon={g.icon} {...groupFold(g.key)} summary={g.summary} holds="sections" search={g.search}>
+            <PanelFold key={part.group} {...line} fold={fold(key)}>
               {part.sections.map(section)}
-            </Group>
+            </PanelFold>
           );
         })}
       </div>
@@ -507,7 +502,7 @@ function useHandOffToNext(): (from: HTMLElement) => void {
 function DismissSection(props: { tokenId: string; name: string }) {
   const handOff = useHandOffToNext();
   return (
-    <Section title="Remove">
+    <Section>
       <DismissRow tokenId={props.tokenId} name={props.name} handOff={handOff} />
     </Section>
   );
@@ -543,7 +538,9 @@ function DmSettings(props: { token: Token; feetPerCell: number; update(patch: To
       <FieldRow label="Name" fill>
         <TextField label="Name" value={token.name} maxLength={80} onCommit={(v) => v.trim() && update({ name: v.trim() })} />
       </FieldRow>
-      <Switch checked={token.nameHidden} onChange={(nameHidden) => update({ nameHidden })} label="Hide the name from players" />
+      <TurnOn on={token.nameHidden} onChange={(nameHidden) => update({ nameHidden })}>
+        Hide the name from players
+      </TurnOn>
       {token.nameHidden ? (
         <FieldRow label="Name players see" fill hint="Empty shows “Unknown creature”">
           <TextField
@@ -588,23 +585,23 @@ function DmSettings(props: { token: Token; feetPerCell: number; update(patch: To
           <Select<HpVisibility> label="Players see HP as" value={token.hpVisibility} options={HP_VISIBILITY_OPTIONS} onChange={(hpVisibility) => update({ hpVisibility })} />
         )}
       </FieldRow>
-      <Switch
-        checked={token.visibility === "dm"}
+      <TurnOn
+        on={token.visibility === "dm"}
         onChange={(hidden) => {
           const change: ClientOp = { t: "token.update", tokenId: token.id, patch: { visibility: hidden ? "dm" : "all" } };
           dispatchGesture(actions, hidden ? [change] : [change, ...shownRowOps(fightAhead(store.getState()), [token.id])]);
         }}
-        label="Hidden from players"
         help="Never sent to players while hidden."
         search="token.hidden"
-      />
-      <Switch checked={token.locked} onChange={(locked) => update({ locked })} label="Locked" help="Nobody can drag it." />
-      <Switch
-        checked={token.fogExempt}
-        onChange={(fogExempt) => update({ fogExempt })}
-        label="Always visible, even under fog"
-        help="When off, players lose sight of it while it stands fully in the fog."
-      />
+      >
+        Hidden from players
+      </TurnOn>
+      <TurnOn on={token.locked} onChange={(locked) => update({ locked })} help="Nobody can drag it.">
+        Locked
+      </TurnOn>
+      <TurnOn on={token.fogExempt} onChange={(fogExempt) => update({ fogExempt })} help="When off, players lose sight of it while it stands fully in the fog.">
+        Always visible, even under fog
+      </TurnOn>
       <FieldRow label="Height" hint={`Feet. Empty uses the size: ${autoHeight} ft.`}>
         <NumberField label="Height" value={token.height} min={0} max={10_000} nullable placeholder={`${autoHeight}`} onCommit={(height) => update({ height })} />
       </FieldRow>
@@ -619,9 +616,9 @@ function DuplicateButton(props: { token: Token }) {
   const duplicate = useDuplicate(props.token, TO_NAME);
   return (
     <div>
-      <Button size="sm" icon="duplicate" onClick={duplicate}>
+      <Act icon="duplicate" onClick={duplicate}>
         Duplicate
-      </Button>
+      </Act>
     </div>
   );
 }
@@ -686,16 +683,15 @@ export function SizeField(props: { token: Token; actor: Partial<Actor>; access: 
       ) : null}
       {base ? (
         <div>
-          <Button
-            size="sm"
+          <Act
             onClick={(e) => {
               // It goes with its own press, so focus moves to the Size field, which reads the size now (LP22-SECT-3).
               handFocusOn(e.currentTarget.closest<HTMLElement>(PANEL_BOX), [SIZE_FIELD]);
               send({ size: base });
             }}
           >
-            Back to {SIZE_WORDS[base]}
-          </Button>
+            {`Back to ${SIZE_WORDS[base]}`}
+          </Act>
         </div>
       ) : null}
     </>
@@ -784,9 +780,9 @@ function Owners(props: { token: Token; update(patch: TokenPatch): void; group: {
 /** The Owners group, one element for a companion's form and every other token's so the room search anchors it once. Folded, the names show beside its label. */
 function OwnersGroup(props: { group: { open: boolean; onToggle(): void }; names: readonly string[]; children: ReactNode }) {
   return (
-    <Group label="Owners" icon="group" search="token.owners" {...props.group} summary={props.names.length > 0 ? props.names.join(", ") : "None"}>
+    <PanelFold title="Owners" icon="group" search="token.owners" fold={props.group} value={props.names.length > 0 ? props.names.join(", ") : "None"}>
       {props.children}
-    </Group>
+    </PanelFold>
   );
 }
 
@@ -796,27 +792,25 @@ function OwnersGroup(props: { group: { open: boolean; onToggle(): void }; names:
  * which takes focus. On a phone the sheet closes with it, and nothing is
  * there to take focus.
  */
-function DmActions(props: { token: Token; onDeleted(): void }) {
+function DmActions(props: { token: Token; name: string; onDeleted(): void }) {
   const actions = useRoomActions();
   const ui = useRoomUi();
   const handOff = useHandOffToNext();
-  const ref = useRef<HTMLDivElement>(null);
   return (
-    <Section title="Remove">
-      <div ref={ref}>
-        <ConfirmButton
-          icon="delete"
-          confirm="Tap again to delete"
-          onConfirm={() => {
-            if (ref.current) handOff(ref.current);
-            actions.dispatch({ t: "token.delete", tokenId: props.token.id });
-            ui.select(null);
-            props.onDeleted();
-          }}
-        >
-          Delete this token
-        </ConfirmButton>
-      </div>
+    <Section>
+      <AwayRow
+        lost="Takes it off the map, with its notes. Undo brings it back."
+        question={`Delete ${props.name}?`}
+        shortcut="delete"
+        onRemove={(row) => {
+          if (row) handOff(row);
+          actions.dispatch({ t: "token.delete", tokenId: props.token.id });
+          ui.select(null);
+          props.onDeleted();
+        }}
+      >
+        Delete
+      </AwayRow>
     </Section>
   );
 }

@@ -9,7 +9,7 @@ import { Button } from "../../components/Button.tsx";
 import { ErrorText, Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Spinner } from "../../components/Loading.tsx";
-import { GROUP_BOX, GROUP_FOLD, Group, Help } from "../../components/Panel.tsx";
+import { GROUP_BOX, Help } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { Tag } from "../../components/Tag.tsx";
@@ -59,6 +59,7 @@ import {
   type CompanionDraft,
   type CompanionWhat,
 } from "./companions.ts";
+import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
 import { SIZE_WORDS } from "./resize.ts";
 import { FieldRow, NumberField, Select } from "./ui.tsx";
 import { useLabels } from "../../state/labels.ts";
@@ -97,17 +98,20 @@ function CompanionPortrait(props: { token: Token; size: number }) {
 }
 
 /**
- * The Companions group of a character's page, after Combat: in play a
+ * The Companions group of a character's page, after Uses and rest: in play a
  * player opens the page more often for companions than to edit stats
  * (docs/design/design-v1-combat-flow.md 3.7.5). It lists the companions on the
  * scene this device holds, each a button that shows it on the map with
- * its bar, as a party bar tap does. Folded, it names them. While Companions
+ * its bar, as a party bar tap does. Folded, it names them. With none it
+ * starts as one line, whatever this device keeps for a character with some,
+ * since an open part would hold only its Add. While Companions
  * hides on this device its place holds the way back instead
  * (docs/design/design-v1-features.md 6, the companions home).
  */
 export function CharacterCompanions(props: { search?: string; character: Character; canAdd: boolean; onAdd(): void; onBlocks?(): void; close(): void; group: { open: boolean; onToggle(): void } }) {
   const shown = useModule("companions");
   const labels = useLabels();
+  const [peek, setPeek] = useState(false);
   const tokens = useRoomView((s) => s.view?.tokens);
   const blocks = useRoomView((s) => s.view?.companionBlocks);
   const monsters = useRoomView((s) => s.view?.monsters);
@@ -132,7 +136,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
   };
   return (
     <Module id="companions">
-      <Group label="Companions" icon="companion" search={props.search} {...props.group} summary={list.length > 0 ? list.map((t) => displayName(t, labels)).join(", ") : "None yet"}>
+      <PanelFold title="Companions" icon="companion" search={props.search} fold={list.length > 0 ? props.group : { open: peek, onToggle: () => setPeek(!peek) }} value={list.length > 0 ? list.map((t) => displayName(t, labels)).join(", ") : "None yet"}>
         {list.length > 0 ? (
           <RowList label={`${props.character.name}'s companions`}>
             {list.map((t) => (
@@ -161,7 +165,7 @@ export function CharacterCompanions(props: { search?: string; character: Charact
             ) : null}
           </div>
         ) : null}
-      </Group>
+      </PanelFold>
     </Module>
   );
 }
@@ -494,7 +498,7 @@ export function CompanionSection(props: {
   token: Token;
   access: TokenAccess;
   /** The token panel's fold for this group, which names its character while folded (docs/design/design-v1-token-panel.md 3.5). */
-  group?: { open: boolean; onToggle(): void };
+  group: { open: boolean; onToggle(): void };
 }) {
   const { token, access } = props;
   const shown = useModule("companions");
@@ -522,7 +526,7 @@ export function CompanionSection(props: {
   return (
     // A group as Owners beside it is, which names its character while folded as Owners names its players.
     <Module id="companions">
-      <Group label="Companion" icon="companion" open={props.group?.open} onToggle={props.group?.onToggle} summary={name}>
+      <PanelFold title="Companion" icon="companion" fold={props.group} value={name}>
         {access.dm ? (
           <>
             <FieldRow label="Belongs to" fill>
@@ -568,7 +572,7 @@ export function CompanionSection(props: {
             {staysLine}
           </div>
         ) : null}
-      </Group>
+      </PanelFold>
     </Module>
   );
 }
@@ -645,7 +649,7 @@ export function MakeCompanion(props: { token: Token }) {
     if (!character) return;
     make.send({ t: "token.update", tokenId: token.id, patch: makeCompanionPatch(token, character.id, chosen.value) });
     // To Token settings' fold, the group the form sits in.
-    handFocusOn(form.current?.closest<HTMLElement>(GROUP_BOX), [GROUP_FOLD]);
+    handFocusOn(form.current?.closest<HTMLElement>(GROUP_BOX), [FOLD_LINE]);
   };
   return (
     <div ref={form} {...partMark("companions")} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
