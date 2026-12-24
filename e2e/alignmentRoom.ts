@@ -10128,11 +10128,12 @@ export function md4Tests(): void {
       await ops.send({ t: "scene.create", scene: { id: cavern, name: "Great cavern", bounds, fogEnabled: true, blockMovement: true, vision: { on: true, light: "bright" } } });
       for (let y = 0; y < bounds.h; y += 16) await ops.send({ t: "build.rect", sceneId: cavern, terrain: "stone", x: 0, y, w: bounds.w, h: 16 });
       await ops.send({ t: "token.create", token: { id: scout, sceneId: cavern, size: "medium", visibility: "all", kind: "pc", name: "Scout", x: 40, y: 32, disposition: "ally", ownerIds: [run.patId], actor: { inline: actor() } } });
+      // The players go there first, so the DM's page opens on it and spends no snapshot on a switch.
+      await ops.send({ t: "room.setPlayerScene", sceneId: cavern });
       page = await dmPageFor(FU30_AT[0]!.size);
       await openAt(page, FU30_AT[0]!.size, FU30_AT[0]!.scale);
       await waitFor("the DM's snapshot", () => dmSocket.state);
       await dmOnScene(page, cavern);
-      await ops.send({ t: "room.setPlayerScene", sceneId: cavern });
       const explored = () => Object.keys(dmSocket.state?.exploredTiles ?? {}).filter((k) => k.startsWith(`${cavern}:`)).length;
       // 16-cell fog tiles, 5 across and 4 down.
       await waitFor("the cavern explored", () => (explored() === 20 ? true : null), 30_000);
