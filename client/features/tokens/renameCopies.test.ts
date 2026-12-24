@@ -5,13 +5,15 @@ import type { RoomState } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { actor as creature, character, token } from "#shared/testutil.ts";
+import { characterPictureOps } from "./characterPicture.ts";
 import { characterRenameOps, tokenRenameOps } from "./characterRename.ts";
 import { scopeActor, scopeFixture, scopeObserver } from "../../../server/rooms/undoScopeTesting.ts";
 
 /**
- * A new name typed on a character's page or in a token's header, through the
- * room: what a player and the table display are sent of it, and what an undo
- * gives back.
+ * A new name typed on a character's page or in a token's header, and a new
+ * picture on the page, through the room: what a player and the table
+ * display are sent of it, and what an undo gives back. With two DMs, one's
+ * page may be a change behind the other's.
  */
 
 const DISPLAY = "display:abcdefghijkl";
@@ -32,16 +34,18 @@ async function open(t: TestContext) {
   const f = table();
   const h = await scopeActor(t, f.state);
   const dm = await h.connect(f.dm);
-  const player = await h.connect(f.unrelated);
+  const other = await h.connect(f.otherDm);
+  const reader = await h.connect(f.unrelated);
+  const player = await h.connect(f.player);
   const tv = await scopeObserver(h.actor, { memberId: DISPLAY, role: "player", display: true });
   const state = () => h.actor.committed.state;
   const copies = () => [f.unrelated.id, DISPLAY].map((memberId) => projectState(state(), { memberId, role: "player", ...(memberId === DISPLAY ? { display: true as const } : {}) }, { sceneId: f.sceneId }));
-  const read = () => [player.sent, tv.sent].map((sent) => JSON.stringify(sent));
+  const read = () => [reader.sent, tv.sent].map((sent) => JSON.stringify(sent));
   const rename = async (ops: readonly ClientOp[]) => {
     const group = uuidv7();
     for (const op of ops) await dm.apply(op, group);
   };
-  return { f, dm, state, copies, read, rename };
+  return { f, dm, other, player, state, copies, read, rename };
 }
 
 const you = (f: Fixture) => ({ role: "dm" as const, memberId: f.dm.id });
@@ -91,4 +95,97 @@ test("a new name on the page of a character of the party takes its tokens along,
   });
   await r.dm.restore("setup");
   assert.deepEqual(names(r.state(), r.f), BEFORE, "in one step");
+});
+
+/** Another DM's change, which the first DM's page has not heard of, and what the first then sends from what it still shows. */
+async function behind(r: Awaited<ReturnType<typeof open>>, change: ClientOp, ops: (seen: RoomState) => ClientOp[]) {
+  const seen = structuredClone(r.state());
+  await r.other.apply(change);
+  await r.rename(ops(seen));
+}
+
+const brees = (r: Awaited<ReturnType<typeof open>>, party: boolean): ClientOp => ({ t: "character.update", characterId: r.f.bree, patch: party ? { party: true } : { ownerIds: [], party: false } });
+
+test("a name typed on a page after another DM took the character out of the party stays on the page", async (t) => {
+  const r = await open(t);
+  await behind(r, brees(r, false), (seen) => characterRenameOps(seen, you(r.f), r.f.bree, "Vess"));
+  assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Vess", "Bree", "Bree"]);
+  await r.dm.restore("setup");
+  assert.deepEqual(names(r.state(), r.f), BEFORE);
+  await r.dm.restore("setup", "redo");
+  assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Vess", "Bree", "Bree"]);
+  for (const sent of r.read()) assert.ok(!sent.includes("Vess"));
+});
+
+test("a name that went on the tokens first stays there as the character leaves the party", async (t) => {
+  const r = await open(t);
+  await r.rename(characterRenameOps(r.state(), you(r.f), r.f.bree, "Bryn"));
+  await r.other.apply(brees(r, false));
+  assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Bryn", "Bryn", "Bryn"]);
+  for (const copy of r.copies()) assert.deepEqual([copy.tokens[r.f.pc]!.name, copy.characters[r.f.bree]], ["Bryn", undefined]);
+});
+
+test("a name typed in a token's header after another DM hid that token's name stays on the token", async (t) => {
+  const r = await open(t);
+  const twin = uuidv7();
+  await r.dm.apply({ t: "token.create", token: { id: twin, sceneId: r.f.sceneId, kind: "pc", name: "Bree", size: "medium", x: 14, y: 2, disposition: "ally", actor: { ref: r.f.bree } } });
+  await behind(r, { t: "token.update", tokenId: r.f.pc, patch: { nameHidden: true, publicName: "Hired sword" } }, (seen) => tokenRenameOps(seen, you(r.f), r.f.pc, "Vess"));
+  assert.deepEqual([...names(r.state(), r.f), r.state().tokens[twin]!.name], ["Korvath", "Korvath", "Bree", "Vess", "Bree", "Bree"]);
+  for (const copy of r.copies()) assert.deepEqual([copy.tokens[r.f.pc]!.name, copy.tokens[twin]!.name, copy.characters[r.f.bree]!.name], ["Hired sword", "Bree", "Bree"]);
+  await r.dm.restore("setup");
+  assert.deepEqual(names(r.state(), r.f), BEFORE);
+  for (const sent of r.read()) assert.ok(!sent.includes("Vess"));
+});
+
+test("a name typed in a token's header, which hides its name only then, is the character's too", async (t) => {
+  const r = await open(t);
+  await r.rename(tokenRenameOps(r.state(), you(r.f), r.f.pc, "Bryn"));
+  await r.other.apply({ t: "token.update", tokenId: r.f.pc, patch: { nameHidden: true, publicName: "Hired sword" } });
+  assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Bryn", "Bryn", "Bryn"]);
+  for (const copy of r.copies()) assert.deepEqual([copy.tokens[r.f.pc]!.name, copy.characters[r.f.bree]!.name], ["Hired sword", "Bryn"]);
+});
+
+const NEW = { icon: "lorc/wolf-head", color: "#112233" } as const;
+const pictures = (state: Pick<RoomState, "characters" | "tokens">, f: Fixture) => [state.characters[f.spy]?.defaultImage, state.tokens[f.face]?.image, state.characters[f.bree]?.defaultImage, state.tokens[f.pc]?.image, state.tokens[f.hood]?.image];
+const NONE = [undefined, undefined, undefined, undefined, undefined];
+
+test("a new picture on the page of a character the DM keeps out of the party goes on none of its tokens", async (t) => {
+  const r = await open(t);
+  const before = r.copies();
+  await r.rename(characterPictureOps(r.state(), r.f.spy, NEW));
+  assert.deepEqual(pictures(r.state(), r.f), [NEW, undefined, undefined, undefined, undefined]);
+  assert.deepEqual(r.copies(), before);
+  await r.dm.restore("setup");
+  assert.deepEqual(pictures(r.state(), r.f), NONE);
+  for (const sent of r.read()) assert.ok(!sent.includes(NEW.color));
+});
+
+for (const who of ["the DM", "its own player"] as const)
+  test(`a new picture on a page of the party, set by ${who}, goes on the open token and on none that hides its name`, async (t) => {
+    const r = await open(t);
+    const by = who === "the DM" ? r.dm : r.player;
+    const seen = who === "the DM" ? r.state() : (projectState(r.state(), { memberId: r.f.player.id, role: "player" }, { sceneId: r.f.sceneId }) as unknown as RoomState);
+    const before = r.copies();
+    const group = uuidv7();
+    for (const op of characterPictureOps(seen, r.f.bree, NEW)) await by.apply(op, group);
+    assert.deepEqual(pictures(r.state(), r.f), [undefined, undefined, NEW, NEW, undefined]);
+    r.copies().forEach((copy, i) => {
+      assert.deepEqual([copy.characters[r.f.bree]!.defaultImage, copy.tokens[r.f.pc]!.image], [NEW, NEW]);
+      assert.deepEqual(copy.tokens[r.f.hood], before[i]!.tokens[r.f.hood]);
+    });
+    // A player's Undo holds what they do in play, and no setup.
+    if (who === "its own player") return;
+    await by.restore("setup");
+    assert.deepEqual(pictures(r.state(), r.f), NONE, "in one step");
+  });
+
+test("a new picture set after another DM hid a token's name, or took the character out of the party, stays on the page", async (t) => {
+  for (const change of ["hidden", "out"] as const) {
+    const r = await open(t);
+    await behind(r, change === "out" ? brees(r, false) : { t: "token.update", tokenId: r.f.pc, patch: { nameHidden: true, publicName: "Hired sword" } }, (seen) => characterPictureOps(seen, r.f.bree, NEW));
+    assert.deepEqual(pictures(r.state(), r.f), [undefined, undefined, NEW, undefined, undefined], change);
+    for (const copy of r.copies()) assert.equal(copy.tokens[r.f.pc]!.image, undefined, change);
+    await r.dm.restore("setup");
+    assert.deepEqual(pictures(r.state(), r.f), NONE, change);
+  }
 });

@@ -25,6 +25,8 @@ import { useBlockRoller } from "../monsters/AbilityGrid.tsx";
 import { PcStatBlock } from "../pcstats/PcStatBlock.tsx";
 import { characterAccess } from "./access.ts";
 import { deleteWarning, sharedNote } from "./characterDelete.ts";
+import { dispatchGesture } from "../../state/actions.ts";
+import { characterPictureOps, pagePictureNote } from "./characterPicture.ts";
 import { characterRename, pageNameNote } from "./characterRename.ts";
 import { CharacterCompanions } from "./CompanionsSection.tsx";
 import { CreatureHeader } from "./CreatureHeader.tsx";
@@ -46,7 +48,6 @@ import { setupOpen } from "./setupSteps.ts";
 import { hpUnits, unitText, vitals } from "./statSummary.ts";
 import { CardNotesField, SheetUrlField, StatsFields } from "./StatsSection.tsx";
 import { ConfirmButton, NumberField, TextField } from "./ui.tsx";
-import { isAssetImage } from "#shared/imageRef.ts";
 import type { PanelClose } from "../panels.ts";
 
 export { myToken } from "./placeMine.ts";
@@ -114,20 +115,11 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   const rename = (name: string) => characterRename(store, actions, character.id, name);
   const nameNote = members ? pageNameNote({ members }, character) : null;
 
-  /**
-   * A new portrait also goes on this character's tokens in view that still
-   * show the old one, so the map changes with the page. Tokens given their
-   * own image (a disguise) keep it.
-   */
   const setImage = (image: ImageRef | null) => {
-    const old = character.defaultImage;
-    update({ defaultImage: image });
-    for (const token of Object.values(tokens ?? {})) {
-      if (!token || !("ref" in token.actor) || token.actor.ref !== character.id) continue;
-      if (token.image && !samePicture(token.image, old)) continue;
-      actions.dispatch({ t: "token.update", tokenId: token.id, patch: { image } });
-    }
+    const { view } = store.getState();
+    if (view) dispatchGesture(actions, characterPictureOps(view, character.id, image));
   };
+  const pictureNote = members && tokens ? pagePictureNote({ members, tokens, characters: { [character.id]: character } }, character) : null;
 
   const { actor } = character;
   // A character's size is one of the six: Custom is a token's alone.
@@ -226,6 +218,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
               initials={characterPicture(character).initials}
               previewSize={48}
             />
+            {pictureNote !== null ? <Help>{pictureNote}</Help> : null}
           </Group>
         );
       case "stats":
@@ -464,10 +457,4 @@ function RemoveCharacter(props: { character: Character; dm: boolean; onDelete():
       </ConfirmButton>
     </Section>
   );
-}
-
-/** Whether a token still shows the old portrait's picture, whatever its crop: the same upload, or the same icon. */
-function samePicture(image: ImageRef, old: ImageRef | undefined): boolean {
-  if (!old) return false;
-  return isAssetImage(image) ? isAssetImage(old) && image.assetId === old.assetId : !isAssetImage(old) && image.icon === old.icon;
 }
