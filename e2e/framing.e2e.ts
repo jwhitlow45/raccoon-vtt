@@ -700,6 +700,23 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     // The tap off that ends a pan closes nothing, so the window is still there to close.
     if ((await bar.count()) > 0) await close();
     assert.deepEqual(await readCamera(dm), panned, "the map stays where the viewer put it");
+    // Even one that comes back to the very spot it left.
+    await setUp(dm, DESK);
+    await fit(dm);
+    const loan = await tap(edge);
+    const start = await pagePoint(dm, bounds(), { x: 12, y: 16 });
+    await dm.mouse.move(start.x, start.y);
+    await dm.mouse.down();
+    await dm.mouse.move(start.x + 40, start.y - 30, { steps: 4 });
+    await dm.waitForTimeout(100);
+    assert.notDeepEqual(await readCamera(dm), loan, "the pan moved the map");
+    await dm.mouse.move(start.x, start.y, { steps: 4 });
+    await dm.mouse.up();
+    await dm.waitForTimeout(200);
+    const back = (await readCamera(dm))!;
+    near(back.x, loan.x, 0.01, "back where it was");
+    if ((await bar.count()) > 0) await close();
+    assert.deepEqual(await readCamera(dm), back, "and there it stays");
     // So does one they had moved before the tap: its shift stays, as it was asked for.
     const shifted = await tap(edge);
     await close();

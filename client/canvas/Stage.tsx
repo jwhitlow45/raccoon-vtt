@@ -1335,6 +1335,11 @@ export function MapStage(props: {
     const from = pendingCamRef.current ?? camRef.current ?? undefined;
     const next = s ? keepInView(wanted, s, sceneRef.current.bounds, clear, 64, from, groundMapOf(shownRef.current)) : wanted;
     pendingCamRef.current = next;
+    // A pan or zoom of the viewer's own ends the fit and what it lent for good, even one that comes back to the very same spot.
+    if (from && !sameCamera(next, from)) {
+      fittedRef.current = null;
+      lentRef.current = null;
+    }
     owed.drop();
     if (frameRef.current) return;
     frameRef.current = requestAnimationFrame(() => {
