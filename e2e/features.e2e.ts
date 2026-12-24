@@ -9,7 +9,7 @@ import type { Character } from "#shared/model.ts";
 import { modulesFor, type ModuleId } from "../client/features/modules/registry.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { foldLine, foldPart, openGroup as openFold } from "./helpers/groups.ts";
+import { foldLine, foldPart } from "./helpers/groups.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
@@ -219,10 +219,9 @@ function section(scope: Locator, title: string): Locator {
 
 /** A group of a sheet's page, unfolded. */
 async function openGroup(scope: Locator, name: string): Promise<Locator> {
-  const group = scope.locator("[data-panel-group]").filter({ has: scope.page().locator("[data-group-name]", { hasText: new RegExp(`^${name}$`) }) }).last();
-  const fold = group.locator("[data-group-fold]").first();
+  const fold = foldLine(scope, name);
   if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-  return group;
+  return foldPart(scope, name);
 }
 
 /** Thorn hurt to 10 of 30 HP with every Hit Point Die there, as each run starts. */
@@ -472,7 +471,7 @@ async function dmPanel(title: string): Promise<Locator> {
   return dm.getByRole("tabpanel", { name: sideTabName(title) });
 }
 
-/** Thorn's page in the DM's Characters panel, its Combat group unfolded. */
+/** Thorn's page in the DM's Characters panel, its Uses and rest unfolded. */
 async function dmThornsPage(): Promise<Locator> {
   const panel = await dmPanel("Characters");
   const heading = panel.locator("[data-creature-heading]").filter({ hasText: "Thorn" });
@@ -480,8 +479,7 @@ async function dmThornsPage(): Promise<Locator> {
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
-  const fold = panel.getByRole("button", { name: "Combat", exact: true });
-  if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+  await openGroup(panel, "Uses and rest");
   return panel;
 }
 

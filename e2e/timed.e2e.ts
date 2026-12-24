@@ -107,8 +107,6 @@ async function openCard(page: Page, characterId: string): Promise<Locator> {
     await opener.click();
     await heading.waitFor();
   }
-  const fold = panel.getByRole("button", { name: "Combat", exact: true });
-  if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   return panel;
 }
 
@@ -117,7 +115,7 @@ const conditions = (panel: Locator): Locator => panel.locator('xpath=.//section[
 
 /** Opens the add form for a status from the picker, and returns the Duration select. */
 async function startAdd(section: Locator, label: RegExp): Promise<Locator> {
-  await section.getByRole("button", { name: "Add", exact: true }).click();
+  await section.getByRole("button", { name: "Add a condition", exact: true }).click();
   await section.getByRole("button", { name: label }).first().click();
   return section.getByRole("combobox", { name: "Duration", exact: true });
 }

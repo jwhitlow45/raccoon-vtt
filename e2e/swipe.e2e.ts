@@ -892,8 +892,6 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         const thorn = sheet.getByRole("button", { name: /Thorn/ }).first();
         await thorn.or(sheet.getByRole("button", { name: "Back to Characters" })).first().waitFor();
         if ((await sheet.getByRole("button", { name: "Back to Characters" }).count()) === 0) await thorn.click();
-        const combat = sheet.getByRole("button", { name: "Combat", exact: true });
-        if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
         await row.click();
         const counter = sheet.getByLabel("Counter", { exact: true });
         await counter.scrollIntoViewIfNeeded();

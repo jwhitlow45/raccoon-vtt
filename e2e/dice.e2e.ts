@@ -2727,16 +2727,16 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const focus = await js<string>(player, `return \`focus went to \${focused.join(", then ") || "nothing"}, with a \${matchMedia("(pointer: coarse)").matches ? "coarse" : "fine"} pointer\`;`);
       assert.equal(await entry.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), false, `the filled field took focus on a phone: ${focus}`);
       await player.waitForTimeout(400);
-      assert.equal(sentOps(playerSocket.sent.slice(sent), "actor.hp"), 0, "the chip sent the damage before Apply");
+      assert.equal(sentOps(playerSocket.sent.slice(sent), "actor.hp"), 0, "the chip sent the damage before Damage was pressed");
       await shots.take(player, "qe-5-pat-chip-filled");
-      await player.getByRole("button", { name: "Apply", exact: true }).first().tap();
-      await waitFor("Goblin A hurt by Pat's Apply", () => (hpOf(qe.goblinA) === before - total ? true : null));
+      await player.getByRole("button", { name: "Damage", exact: true }).first().tap();
+      await waitFor("Goblin A hurt by Pat's Damage", () => (hpOf(qe.goblinA) === before - total ? true : null));
     } finally {
       await ops!.send({ t: "room.update", settings: { playersApplyDamage: false } });
     }
   });
 
-  test("qe-5b. a chip for a party member's character token is checked once Apply lands, so a second tap fills nothing and says so (LP34-HP-1)", async () => {
+  test("qe-5b. a chip for a party member's character token is checked once Damage lands, so a second tap fills nothing and says so (LP34-HP-1)", async () => {
     const wren = { character: uuidv7(), token: uuidv7() };
     await ops!.send({ t: "room.update", settings: { playersApplyDamage: true } });
     try {
@@ -2750,17 +2750,17 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const last = sheet.locator("[data-dice-last]");
       await chipsReady(last);
       const fill = last.getByRole("button", { name: `Fill ${total} Slashing damage for Wren`, exact: true });
-      assert.ok((await chipNames(last)).includes("Wren"), "Wren's chip is offered before Apply");
+      assert.ok((await chipNames(last)).includes("Wren"), "Wren's chip is offered before Damage");
       const before = hpOf(wren.token);
       await fill.tap();
       await sheet.waitFor({ state: "hidden" });
-      await player.getByRole("button", { name: "Apply", exact: true }).first().tap();
-      await waitFor("Wren hurt by Pat's Apply", () => (hpOf(wren.token) === Math.max(0, before - total) ? true : null));
+      await player.getByRole("button", { name: "Damage", exact: true }).first().tap();
+      await waitFor("Wren hurt by Pat's Damage", () => (hpOf(wren.token) === Math.max(0, before - total) ? true : null));
       await openDicePhone(player);
       await last.getByText(String(total), { exact: true }).first().waitFor();
       await chipsReady(last);
       const done = last.getByRole("button", { name: `Applied ${total} Slashing damage to Wren`, exact: true });
-      assert.equal(await done.getAttribute("aria-disabled"), "true", "Wren's chip is not checked after Apply landed");
+      assert.equal(await done.getAttribute("aria-disabled"), "true", "Wren's chip is not checked after Damage landed");
       assert.equal(await fill.count(), 0, "a second tap could fill Wren again");
       const sent = playerSocket.sent.length;
       // Forced, since a tap waits for a control that is not aria-disabled, and the checked chip answers all the same.

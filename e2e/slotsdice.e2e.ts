@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { Character, DiceRoll, LogEntry } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, ConsoleWatch, diceFoldsOpen, multiSelect, namedId, openSideTab, OpSocket, pickTool, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 
 /**
  * Spell slots and Hit Point Dice (docs/design/design-v1-slots.md), on the
@@ -482,9 +483,8 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     // Lent Bree's token, Pat may rest her, but he holds no Classes control, so the Short Rest note never points him to one (SLOTS-O-04).
     await ops.send({ t: "token.update", tokenId: run.breeToken, patch: { ownerIds: [run.patId] } });
     const rest = section(panel, "Rest");
-    const combat = panel.getByRole("button", { name: "Combat", exact: true });
-    await waitFor("Pat's panel holds Bree's Rest", async () => ((await combat.count()) > 0 || (await rest.count()) > 0 ? true : null));
-    if ((await combat.count()) > 0 && (await combat.getAttribute("aria-expanded")) === "false") await combat.click();
+    await foldLine(panel, "Uses and rest").waitFor();
+    await openGroup(panel, "Uses and rest");
     await rest.getByRole("radio", { name: "Short Rest" }).check();
     await rest.getByText(/^Roll each Hit Point Die you spend/).waitFor();
     assert.equal(await rest.getByText(/add your classes/).count(), 0, "the lent player's note offers the Classes control he lacks");

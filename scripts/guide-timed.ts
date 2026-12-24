@@ -103,11 +103,9 @@ try {
   await openSideTab(dm, "Characters");
   const characters = dm.getByRole("tabpanel", { name: sideTabName("Characters") });
   await characters.locator(`[data-opener="character:${bree}"]`).click();
-  const combat = characters.getByRole("button", { name: "Combat", exact: true });
-  if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
   const conditions = characters.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Conditions"] or *[not(self::section)]/*[self::h3 or self::h4][normalize-space()="Conditions"]]');
   const add = async (label: RegExp, length: (section: Locator) => Promise<void>) => {
-    await conditions.getByRole("button", { name: "Add", exact: true }).click();
+    await conditions.getByRole("button", { name: "Add a condition", exact: true }).click();
     await conditions.getByRole("button", { name: label }).first().click();
     await length(conditions);
     await conditions.getByRole("button", { name: "Add", exact: true }).click();

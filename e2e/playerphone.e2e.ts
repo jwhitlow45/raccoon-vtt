@@ -785,9 +785,8 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     await tapCell(player, bounds, { x: 8, y: 6 });
     const bar = player.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
-    // The mode's radios are the expanded bar's (docs/design/design-v1-bar-compact.md 3.3).
+    // The other verbs are the expanded bar's (docs/design/design-v1-bar-compact.md 3.3).
     await expandBar(bar);
-    await bar.getByRole("radiogroup", { name: "What the number does" }).locator("label").filter({ hasText: "Heal" }).tap();
     await bar.getByRole("textbox", { name: "HP change" }).fill("5");
 
     await ops.send({ t: "view.blackout", blackout: true });
@@ -798,10 +797,9 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     await bar.waitFor();
     assert.equal(await bar.getByRole("textbox", { name: "HP change" }).inputValue(), "5", "the typed HP came back");
     await expandBar(bar);
-    assert.ok(await bar.getByRole("radio", { name: "Heal" }).isChecked(), "the mode chosen came back");
     await shots.take(player, "playerphone-bar-after-blackout");
-    await bar.getByRole("button", { name: "Apply" }).tap();
-    await waitFor("no HP typed after Apply", async () => ((await bar.getByRole("textbox", { name: "HP change" }).inputValue()) === "" ? true : null));
+    await bar.getByRole("button", { name: "Heal", exact: true }).tap();
+    await waitFor("no HP typed after Heal", async () => ((await bar.getByRole("textbox", { name: "HP change" }).inputValue()) === "" ? true : null));
 
     // A bar closed and opened again outside a blackout starts empty, as it always has.
     await bar.getByRole("textbox", { name: "HP change" }).fill("3");
@@ -2085,7 +2083,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         await shots.take(player, `lp32-1-pat-bar-filled-${view.width}-${Math.round(view.scale * 100)}`);
         const pat = await overBar(card, bar);
         if (pat > 0.5) off.push(`${at}: the open card stands ${pat} px over the bar`);
-        if (!(await wholeInReach(bar.getByRole("button", { name: "Apply", exact: true })))) off.push(`${at}: the bar's Apply is under the card`);
+        if (!(await wholeInReach(bar.getByRole("button", { name: "Damage", exact: true })))) off.push(`${at}: the bar's Damage is under the card`);
         const end = bar.getByRole("button", { name: /End turn$/ });
         if ((await end.count()) > 0 && !(await wholeInReach(end))) off.push(`${at}: the bar's End turn is under the card`);
         off.push(...alignmentLines(await measureAlignment(card), `Pat's open turn card over the bar at ${at}`));
@@ -2176,7 +2174,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
   });
 
-  test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Apply lands it, then the bar's says it is already applied and sends nothing until Apply again (docs/design/design-v1-roll-clarity.md C8)", async () => {
+  test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Damage lands it, then the bar's says it is already applied and sends nothing until Damage again (docs/design/design-v1-roll-clarity.md C8)", async () => {
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
     const patContext = player.context();
     const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
@@ -2205,17 +2203,17 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const sheet = player.getByRole("region", { name: "Token", exact: true });
       await sheet.getByRole("button", { name: use }).first().tap();
       const before = sent();
-      await sheet.getByRole("button", { name: "Apply", exact: true }).first().tap();
+      await sheet.getByRole("button", { name: "Damage", exact: true }).first().tap();
       await waitFor("the goblin hurt once", () => (goblin() === healed - total ? true : null));
       await player.getByRole("button", { name: "Close Token" }).tap();
       await bar.waitFor();
-      const apply = await barControl(bar, "Apply");
-      await apply.tap();
-      await bar.getByText("Already applied to Goblin 1. Press Apply again to send it anyway.").first().waitFor();
+      const damage = await barControl(bar, "Damage");
+      await damage.tap();
+      await bar.getByText("Already applied to Goblin 1. Press Damage again to send it anyway.").first().waitFor();
       assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
       await shots.take(player, "once-2-already-applied");
       await pressSettled();
-      await apply.tap();
+      await damage.tap();
       await waitFor("the goblin hurt twice", () => (goblin() === healed - total * 2 ? true : null));
       assert.equal(sent(), before + 2);
     } finally {

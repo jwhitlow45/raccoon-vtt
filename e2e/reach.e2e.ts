@@ -176,18 +176,18 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
           continue;
         }
         const scroller = frame.locator("[data-bar-scroll]");
-        // Apply in view as the window opens, under the header, with nothing scrolled.
+        // Damage in view as the window opens, under the header, with nothing scrolled.
         const shown = await scroller.boundingBox();
-        const apply = await frame.getByRole("button", { name: "Apply", exact: true }).boundingBox();
+        const damage = await frame.getByRole("button", { name: "Damage", exact: true }).boundingBox();
         const field = await frame.getByRole("textbox", { name: "HP change" }).boundingBox();
         const top = await scroller.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
-        if (!shown || !apply || !field || top !== 0 || apply.y + apply.height > shown.y + shown.height + 0.5 || field.y < shown.y) await miss(`${label}: Apply or the HP field is out of view: ${JSON.stringify({ shown, apply, field, top })}`);
+        if (!shown || !damage || !field || top !== 0 || damage.y + damage.height > shown.y + shown.height + 0.5 || field.y < shown.y) await miss(`${label}: Damage or the HP field is out of view: ${JSON.stringify({ shown, damage, field, top })}`);
         // And its label clear of the words "Scroll for more": each read from its own line of text, so neither the fade's padding nor the button's own counts.
         const covered = await frame.evaluate((el) => {
           type Rect = { top: number; bottom: number };
           type Node = { tagName: string; textContent: string | null; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect } } };
           const nodes = Array.from((el as unknown as { querySelectorAll(s: string): ArrayLike<Node> }).querySelectorAll("button, div"));
-          const button = nodes.find((n) => n.tagName === "BUTTON" && n.textContent?.trim() === "Apply");
+          const button = nodes.find((n) => n.tagName === "BUTTON" && n.textContent?.trim() === "Damage");
           // The innermost box that holds the words: the fade's sticky holder holds them too.
           const words = nodes.filter((n) => n.tagName === "DIV" && n.textContent === "Scroll for more").pop();
           if (!button || !words) return null;
@@ -200,7 +200,7 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
           const wordsTop = text(words).top;
           return label > wordsTop + 0.5 ? { label, wordsTop } : null;
         });
-        if (covered) await miss(`${label}: Apply's label runs under "Scroll for more": ${JSON.stringify(covered)}`);
+        if (covered) await miss(`${label}: Damage's label runs under "Scroll for more": ${JSON.stringify(covered)}`);
         const grip = frame.getByRole("button", { name: "Move window", exact: true });
         if (c.grip === "button") await expectReach(label, "Move window", grip);
         else if ((await grip.count()) > 0 || (await frame.locator("[data-pane-grip]").count()) === 0) await miss(`${label}: the grip is not its dots`);

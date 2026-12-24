@@ -685,7 +685,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
         const where = `at ${viewport.width} px and ${Math.round(scale * 100)}%`;
         // An upright phone's strip shows its rows of buttons once expanded (docs/design/design-v1-bar-compact.md 5).
         await expandBar(b);
-        await b.locator('[data-bar-row="less"]').scrollIntoViewIfNeeded();
+        await b.locator('[data-bar-row="deeds"]').scrollIntoViewIfNeeded();
         await shots.take(page, `attach-pl2-c-rows-${viewport.width}-${Math.round(scale * 100)}`);
         const rows = await b.locator("[data-bar-row]").evaluateAll((nodes) =>
           nodes.map((node) => {

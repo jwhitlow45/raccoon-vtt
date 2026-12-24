@@ -1800,17 +1800,17 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const sheet = await openPanel(dm, "Token");
       await sheet.getByRole("button", { name: use }).first().tap();
       const before = sent();
-      await sheet.getByRole("button", { name: "Apply", exact: true }).first().tap();
+      await sheet.getByRole("button", { name: "Damage", exact: true }).first().tap();
       await waitFor("the creature hurt once", () => (hp() === 7 - total ? true : null));
       await dm.getByRole("button", { name: "Close Token" }).tap();
       await bar.waitFor();
-      const apply = await barControl(bar, "Apply");
-      await apply.tap();
-      await bar.getByText("Already applied to Husk. Press Apply again to send it anyway.").first().waitFor();
+      const damage = await barControl(bar, "Damage");
+      await damage.tap();
+      await bar.getByText("Already applied to Husk. Press Damage again to send it anyway.").first().waitFor();
       assert.equal(sent(), before + 1, "the bar sent a roll the sheet had applied");
       await shots.take(dm, "once-3-already-applied");
       await dm.waitForTimeout(450);
-      await apply.tap();
+      await damage.tap();
       await waitFor("the creature hurt twice", () => (hp() === 7 - total * 2 ? true : null));
       assert.equal(sent(), before + 2);
     } finally {

@@ -1059,18 +1059,17 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await shots.take(dm, "token-window-resized-400x300-scrolled");
     await scroller(dm).evaluate((el) => ((el as unknown as { scrollTop: number }).scrollTop = 0));
 
-    // 400 x 250: the short layout, the HP field and Apply in the scroller's view at its top.
+    // 400 x 250: the short layout, the HP field and Damage in the scroller's view at its top.
     await dragBy(dm, middle(await rectOf(resizeHandle(dm))), 0, 50);
     r = await barRect(dm);
     assert.ok(Math.abs(r.bottom - r.top - 250) <= 1, `not 250 tall: ${JSON.stringify(r)}`);
     assert.equal(await storedSize(dm), '{"w":400,"h":250}');
     const view = await rectOf(scroller(dm));
     const field = await rectOf(barFrame(dm).getByRole("textbox", { name: "HP change" }));
-    const apply = await rectOf(barFrame(dm).getByRole("button", { name: "Apply", exact: true }));
+    const damage = await rectOf(barFrame(dm).getByRole("button", { name: "Damage", exact: true }));
     assert.equal(await scroller(dm).evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop), 0);
-    assert.ok(apply.bottom <= view.bottom && field.top >= view.top, `Apply or the field is out of view: ${JSON.stringify({ view, field, apply })}`);
-    const damage = await rectOf(barFrame(dm).getByText("Damage", { exact: true }));
-    assert.ok(field.top < damage.top, "the short layout does not put the field first");
+    assert.ok(damage.bottom <= view.bottom && field.top >= view.top, `Damage or the field is out of view: ${JSON.stringify({ view, field, damage })}`);
+    assert.ok(field.bottom <= (await rectOf(barFrame(dm).getByRole("button", { name: "Heal", exact: true }))).top, "the short layout does not put the field first");
     await shots.take(dm, "token-window-resized-400x250-short");
     // The Conditions drawer opens above the rows, and scrolls itself into the shrunk window's view (docs/design/design-v1-token-window.md 5.7).
     await barFrame(dm).getByRole("button", { name: "Conditions", exact: true }).click();

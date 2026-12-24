@@ -1486,8 +1486,6 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     for (const [screen, host] of [["fl4-hp-panel", panel], ["fl4-hp-character", null]] as const) {
       const target = screen === "fl4-hp-character" ? await thornsPage(page) : host;
       if (!target) { await sweep.missing(page, screen, "the HP page did not open"); continue; }
-      const combat = target.getByRole("button", { name: "Combat", exact: true });
-      if (await visible(combat) && await combat.getAttribute("aria-expanded") === "false") await combat.click();
       const field = target.getByLabel("HP change", { exact: true });
       await field.fill("28 fire + 14 slashing + 10");
       await field.blur();
@@ -2960,8 +2958,7 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await sweep.measure(page, "creature-header-renaming", header);
     await renaming.press("Enter");
     await renaming.waitFor({ state: "detached" });
-    const combat = panel.getByRole("button", { name: "Combat", exact: true });
-    if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
+    await openGroup(panel, "Uses and rest");
     // Thorn at 0 HP: HP's Death Save Roll in the panel, its menu over the Combat group.
     const deathRoll = panel.getByRole("button", { name: "Roll a Death Save", exact: true }).first();
     await rollMenuScreen(sweep, page, "dpf1-menu-hp-death", deathRoll, /^Roll options for Death Save$/, deathRoll.locator("xpath=ancestor::*[@data-panel-group][1]"));
@@ -3014,8 +3011,7 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await (await barControl(dragonBar, "Details")).click();
     const panel = page.getByRole("tabpanel", { name: sideTabName("Token") }).or(page.getByRole("region", { name: "Token", exact: true }));
     await panel.getByRole("heading", { name: redDragon() }).first().waitFor();
-    const combat = panel.getByRole("button", { name: "Combat", exact: true });
-    if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
+    await openGroup(panel, "Uses and rest");
     const section = resourcesSection(panel);
     await section.locator("[data-use-pips]").first().waitFor();
     await section.scrollIntoViewIfNeeded();
@@ -8453,8 +8449,6 @@ async function timedScreens(sweep: Sweep, page: Page, who: "dm" | "pat"): Promis
   await closeSheets(page);
   await escapeAll(page);
   const panel = await thornsPage(page);
-  const fold = panel.getByRole("button", { name: "Combat", exact: true });
-  if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   const section = conditionsSection(panel);
   const add = section.getByRole("button", { name: "Add", exact: true });
   if (!(await showsWithin(add, 5_000))) await shots.take(page, `alignment-${sweep.at}-${root}-no-add`);

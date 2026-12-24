@@ -723,7 +723,7 @@ describe("double tap: a second tap in the same place presses nothing else", { ti
     const life = () => state().characters[run.thorn]?.actor.life;
     await ops.send({ t: "actor.life", target, life: "dead" });
     await waitFor("Thorn dead", () => (life() === "dead" ? true : null));
-    const press = (panel: Locator, name: string) => panel.locator("[data-life-controls]").getByRole("button", { name, exact: true });
+    const press = (panel: Locator, name: string) => panel.locator("[data-dead-or-back]").getByRole("button", { name, exact: true });
     await onTallPhone(async (phone) => {
       const sheet = await sheetOf(phone, "Characters");
       await sheet.getByRole("button", { name: /^Thorn/ }).first().tap();

@@ -1,3 +1,4 @@
+import { openGroup } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
@@ -572,8 +573,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await countReads(page, "Lay on Hands", "15 of 15", true);
 
     const panel = await thornsPanel(dm);
-    const combat = panel.getByRole("button", { name: "Combat", exact: true });
-    if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
+    await openGroup(panel, "Uses and rest");
     await countReads(panel, "Rage", "2 of 4");
     const order = await panel.evaluate((root) => Array.from((root as unknown as DomNode).querySelectorAll("h3, h4")).map((h) => h.textContent ?? ""));
     // Out of the fight: Uses after Conditions, then the rings and Rest, and no Class resources heading (docs/design/design-v1-token-sections.md 3).
@@ -603,8 +603,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       await setUp(page, cdp, view);
       const scope = page === dm ? await thornsPanel(dm) : await thornsPage(pat);
       if (page === dm) {
-        const combat = scope.getByRole("button", { name: "Combat", exact: true });
-        if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
+        await openGroup(scope, "Uses and rest");
       }
       await section(scope).getByText("Your level went up. Update Barbarian resources?", { exact: true }).waitFor();
       await section(scope).scrollIntoViewIfNeeded();

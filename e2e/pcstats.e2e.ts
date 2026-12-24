@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { disabledLookLines } from "./helpers/alignment.ts";
+import { foldLine } from "./helpers/groups.ts";
 
 /**
  * Stat blocks for player characters end to end (docs/design/design-v1-pc-stats.md
@@ -215,7 +216,7 @@ async function focusLands(page: Page, want: RegExp, after: string): Promise<void
   await waitFor(`focus after ${after}`, () => focusedOn(page).then((f) => (want.test(f) ? true : null)), 5_000).catch(async () => assert.fail(`after ${after} focus is on "${await focusedOn(page)}"`));
 }
 
-/** Bree's Conditions in her token panel with Combat open, on the room loaded again so no form an earlier step left open stays. */
+/** Bree's Conditions in her token panel, on the room loaded again so no form an earlier step left open stays. */
 /** A condition's tile in the full list. Once used, it shows in Recent above the list too (QOL audit Q13). */
 function conditionTile(conditions: Locator, name: string): Locator {
   return conditions.locator("button[aria-pressed]").filter({ hasText: name }).last();
@@ -225,8 +226,6 @@ async function breeConditions(page: Page): Promise<Locator> {
   await reopenRoom(page);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   const panel = await showBree(page);
-  const combat = panel.getByRole("button", { name: "Combat", exact: true });
-  if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
   return conditionsIn(panel);
 }
 
@@ -335,8 +334,8 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await phoneFold.waitFor();
     if ((await phoneFold.getAttribute("aria-expanded")) !== "true") await phoneFold.click();
     await sheetPanel.getByRole("button", { name: "Add a stat block" }).waitFor();
-    const labelX = async (name: string) => (await sheetPanel.locator("[data-panel-group] h3 span[id]", { hasText: new RegExp(`^${name}$`) }).boundingBox())!.x;
-    assert.ok(Math.abs((await labelX("Stat block")) - (await labelX("Combat"))) <= 1, "the label lines up with Combat's");
+    const labelX = async (name: string) => (await foldLine(sheetPanel, name).locator("[data-words]").first().boundingBox())!.x;
+    assert.ok(Math.abs((await labelX("Stat block")) - (await labelX("Uses and rest"))) <= 1, "the label lines up with Uses and rest's");
     await shots.take(ana, "pcstats-empty-fold-390");
     await ana.setViewportSize({ width: 1280, height: 800 });
     await reopenRoom(ana);
@@ -432,7 +431,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await reopenRoom(ana);
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     await ana.locator(".konvajs-content").first().waitFor();
-    const labelX = async (scope: Locator, name: string) => (await scope.locator("[data-panel-group] h3 span[id]", { hasText: new RegExp(`^${name}$`) }).boundingBox())!.x;
+    const labelX = async (scope: Locator, name: string) => (await foldLine(scope, name).locator("[data-words]").first().boundingBox())!.x;
     // The token panel's labels first, for the page to match.
     await tapCell(ana, BOUNDS, { x: 5, y: 5 });
     await ana.getByRole("button", { name: "Panels" }).click();
@@ -451,7 +450,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     // First steps, above it, says the same of the finished Stat block step.
     await sheet.getByRole("button", { name: "Stat block", exact: true, description: "Level 5, PB +3" }).waitFor();
     const blockX = await labelX(sheet, "Stat block");
-    assert.ok(Math.abs(blockX - (await labelX(sheet, "Combat"))) <= 1, "the page's Stat block lines up with its Combat");
+    assert.ok(Math.abs(blockX - (await labelX(sheet, "Uses and rest"))) <= 1, "the page's Stat block lines up with its Uses and rest");
     assert.ok(Math.abs(blockX - tokenX) <= 1, `the page's Stat block lines up with the token panel's: ${blockX} and ${tokenX}`);
     await shots.take(ana, "pcstats-lp1-page-390");
     // The fold is this device's, which the steps after read open on a computer.
@@ -942,19 +941,17 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await reopenRoom(ana);
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await showBree(ana);
-    const combat = panel.getByRole("button", { name: "Combat", exact: true });
-    if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
     const conditions = conditionsIn(panel);
     const poisoned = () => (anaSocket.state?.characters[run.bree.characterId]?.actor.effects ?? []).some((e) => e.key === "poisoned");
     const press = (target: Locator) => pressKey(target);
     const focusOn = (want: RegExp, after: string) => focusLands(ana, want, after);
 
-    await press(conditions.getByRole("button", { name: "Add", exact: true }));
+    await press(conditions.getByRole("button", { name: "Add a condition", exact: true }));
     await press(conditionTile(conditions, "Poisoned"));
     await focusOn(/^Back$/, "Poisoned's tile opened its form");
     await press(conditions.getByRole("button", { name: "Add", exact: true }));
     await waitFor("Poisoned on Bree", () => (poisoned() ? true : null));
-    await focusOn(/^Add$/, "the form's Add");
+    await focusOn(/^Add a condition$/, "the form's Add");
     const row = conditions.locator("[data-effect-row]").filter({ hasText: "Poisoned" });
     await press(row);
     await focusOn(/^Back$/, "the row opened its form");
@@ -963,7 +960,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await press(row);
     await press(conditions.getByRole("button", { name: "Remove", exact: true }));
     await waitFor("Poisoned off Bree", () => (poisoned() ? null : true));
-    await focusOn(/^Add$/, "Remove");
+    await focusOn(/^Add a condition$/, "Remove");
   });
 
   test("lp22-pc-b. by keyboard, End the shape goes with the shape and hands focus to the Stat block's fold, never the page", async () => {
@@ -1057,16 +1054,14 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await openSideTab(ana, "Characters");
     const page = ana.getByRole("tabpanel", { name: "Characters" });
     await page.locator("[data-creature-heading]", { hasText: /^Bree$/ }).waitFor();
-    const combat = page.getByRole("button", { name: "Combat", exact: true });
-    if ((await combat.getAttribute("aria-expanded")) === "false") await combat.click();
     const conditions = conditionsIn(page);
     const frightened = () => (anaSocket.state?.characters[run.bree.characterId]?.actor.effects ?? []).some((e) => e.key === "frightened");
-    await pressKey(conditions.getByRole("button", { name: "Add", exact: true }));
+    await pressKey(conditions.getByRole("button", { name: "Add a condition", exact: true }));
     await pressKey(conditionTile(conditions, "Frightened"));
     await focusLands(ana, /^Back$/, "Frightened's tile opened its form");
     await pressKey(conditions.getByRole("button", { name: "Add", exact: true }));
     await waitFor("Frightened on Bree", () => (frightened() ? true : null));
-    await focusLands(ana, /^Add$/, "the form's Add");
+    await focusLands(ana, /^Add a condition$/, "the form's Add");
     const row = conditions.locator("[data-effect-row]").filter({ hasText: "Frightened" });
     await pressKey(row);
     await focusLands(ana, /^Back$/, "the row opened its form");
@@ -1075,7 +1070,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await pressKey(row);
     await pressKey(conditions.getByRole("button", { name: "Remove", exact: true }));
     await waitFor("Frightened off Bree", () => (frightened() ? null : true));
-    await focusLands(ana, /^Add$/, "Remove");
+    await focusLands(ana, /^Add a condition$/, "Remove");
   });
 
   test("lp22-r1-e. by keyboard, Polymorph taken from the picker takes Take a shape away with it, and focus goes to the Stat block's fold, never the page (LP22-OPUS-2)", async () => {

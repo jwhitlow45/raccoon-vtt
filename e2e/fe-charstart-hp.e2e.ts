@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { assertCanvasAt, barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -354,10 +354,10 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await change.click();
     await dm.keyboard.type("3");
     await dm.keyboard.press("Tab");
-    await focused(panel.getByRole("button", { name: "Apply", exact: true }), "Apply after Tab");
+    await focused(panel.getByRole("button", { name: "Damage", exact: true }), "Damage after Tab");
     await dm.keyboard.press("Enter");
     await tokenAt(run.goblin.id, 17, 20, "the goblin, hit");
-    await focused(change, "HP change after Apply by keys");
+    await focused(change, "HP change after Damage by keys");
     await dm.keyboard.press("Enter");
     await dm.keyboard.press("Escape");
     await tokenAt(run.goblin.id, 17, 20, "the goblin after an empty Enter");
@@ -578,7 +578,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
       await dm.keyboard.type("40");
       await dm.keyboard.press("Enter");
       await rowOf(panel, 40).waitFor();
-      if (from === "a button") await panel.getByRole("button", { name: "Combat", exact: true }).focus();
+      if (from === "a button") await foldLine(panel, "Uses and rest").focus();
       else await dropFocus(dm);
       await dm.keyboard.press("Escape");
       await gone(rowOf(panel, 40), `the row after Escape from ${from}`);

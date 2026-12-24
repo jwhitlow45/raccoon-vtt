@@ -766,7 +766,6 @@ restFile(null, () => {
             await panTo(dm, dmCdp, { x: run.goblin2.x + 0.5, y: run.goblin2.y + 0.5 }, { x: 160, y: (await freeTop(dm, z)) + 70 });
             await openOn(dm, run.goblin2);
             const goblin = bar(dm, "Goblin 2");
-            await goblin.locator("[data-rest-row] [data-rest-mode]").click();
             // The note stands while the field holds something (review BARBUILD-ASTRA-07).
             await goblin.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }).fill("5");
             const note = goblin.locator("[data-rest-note]");
@@ -1548,36 +1547,29 @@ restFile(null, () => {
       await waitFor(`Thorn at ${cur}`, () => thornHp()?.hp?.cur === cur && (cur > 0 || thornHp()?.life === "dying"));
     }
 
-    test("br-c-2. the HP entry in the strip: the toggle, a mode kept from the expanded bar, invalid input, a refusal, Crit on a dying creature, a kept Crit at 320 x 568 at 130%, a group's left-out creatures and a dead line", async () => {
+    test("br-c-2. the HP entry in the strip: Heal, the field and Damage, invalid input, a refusal, Crit on a dying creature, a kept Crit at 320 x 568 at 130%, a group's left-out creatures and a dead line", async () => {
       await setUp(dm, PHONES[0]);
       let thorn = await openBar(dm, run.thorn);
       const row = () => thorn.locator("[data-rest-row]");
       const field = () => row().getByRole("textbox", { name: "HP change" });
-      const toggle = () => row().locator("[data-rest-mode]");
-      const apply = () => row().getByRole("button", { name: "Apply", exact: true });
-      const mode = async () => ({ name: await toggle().getAttribute("aria-label"), sign: ((await toggle().textContent()) ?? "").trim() });
+      const verb = (name: "Heal" | "Damage") => row().getByRole("button", { name, exact: true });
 
-      // The toggle names its mode and draws its sign, and a tap switches Damage and Heal (D-261024-10).
-      assert.deepEqual(await mode(), { name: "Damage", sign: "−" });
-      await toggle().tap();
-      assert.deepEqual(await mode(), { name: "Heal", sign: "+" });
-      await toggle().tap();
+      // The number, then the verb that does it, one at each side of the field.
+      const [heal, middle, hit] = [await rectOf(verb("Heal")), await rectOf(field()), await rectOf(verb("Damage"))];
+      assert.ok(heal.right <= middle.left && middle.right <= hit.left, `Heal, the field, Damage: ${JSON.stringify({ heal, middle, hit })}`);
       await field().fill("10");
       assert.equal(await said(thorn), "10 damage");
-      await apply().tap();
+      await verb("Damage").tap();
       await waitFor("Thorn at 14", () => thornHp()?.hp?.cur === 14);
       assert.equal(await said(thorn), "AC 14 · HP 14/24");
 
-      // Heal picked in the expanded bar is kept as the bar rests: the toggle shows +, and Apply heals.
-      await expandButton(thorn).tap();
-      await thorn.getByRole("radiogroup", { name: "What the number does" }).getByRole("radio", { name: "Heal" }).check({ force: true });
-      await collapseButton(thorn).tap();
-      assert.deepEqual(await mode(), { name: "Heal", sign: "+" });
-      await field().fill("7");
+      // A sign in the field says what Enter does, and Heal takes a plain number.
+      await field().fill("+7");
       assert.equal(await said(thorn), "Heal 7");
-      await apply().tap();
+      await field().fill("7");
+      await verb("Heal").tap();
       await waitFor("Thorn at 21", () => thornHp()?.hp?.cur === 21);
-      await shots.take(dm, "br-c-2-heal-kept");
+      await shots.take(dm, "br-c-2-healed");
 
       // Invalid input: the error in the status line, in the error tone and said once, and focus kept in the field.
       await field().fill("abc");
@@ -1600,11 +1592,11 @@ restFile(null, () => {
       await field().fill("7");
       // Its own control shows it, so the line does not name it.
       assert.equal(await said(thorn), "7 damage");
-      await apply().tap();
+      await verb("Damage").tap();
       await waitFor("two failed saves", () => thornHp()?.deathSaves?.fail === 2);
       await shots.take(dm, "br-c-2-crit-dying");
 
-      // A kept Crit with valid text at 320 x 568 at 130%, where Crit does not fit: the status line names it, and Apply counts it.
+      // A kept Crit with valid text at 320 x 568 at 130%, where Crit does not fit: the status line names it, and Damage counts it.
       await thornAt(0);
       await setUp(dm, PHONES[3]);
       thorn = await openBar(dm, run.thorn);
@@ -1617,21 +1609,20 @@ restFile(null, () => {
       await field().fill("7");
       assert.equal(await said(thorn), "7 damage, Critical Hit");
       await shots.take(dm, "br-c-2-crit-kept-320");
-      await apply().tap();
+      await verb("Damage").tap();
       await waitFor("two failed saves", () => thornHp()?.deathSaves?.fail === 2);
-      // Kept into Heal, it is never sent, so never named.
+      // With an amount that heals it is never sent, so never named.
       await thornAt(0);
       thorn = await openBar(dm, run.thorn);
       await expandButton(thorn).tap();
       await thorn.getByRole("checkbox", { name: "Critical Hit (two failed Death Saves)" }).check({ force: true });
       await collapseButton(thorn).tap();
-      await toggle().tap();
-      await field().fill("5");
+      await field().fill("+5");
       assert.equal(await said(thorn), "Heal 5");
       await field().fill("");
       await thornAt(24);
 
-      // A refusal: with "players apply damage", Pat's =20 on a goblin, Apply disabled.
+      // A refusal: with "players apply damage", Pat's =20 on a goblin, Damage off.
       await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
       try {
         await setUp(pat, PHONES[0]);
@@ -1639,7 +1630,7 @@ restFile(null, () => {
         const goblinField = goblin.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" });
         await goblinField.fill("=20");
         assert.equal(await said(goblin), "You can only deal damage to or heal this creature.");
-        assert.equal(await goblin.locator("[data-rest-row]").getByRole("button", { name: "Apply", exact: true }).isDisabled(), true);
+        assert.equal(await goblin.locator("[data-rest-row]").getByRole("button", { name: "Damage", exact: true }).getAttribute("aria-disabled"), "true");
         await shots.take(pat, "br-c-2-refusal");
         await goblinField.fill("");
       } finally {
@@ -1684,9 +1675,7 @@ restFile(null, () => {
       await ops.send({ t: "actor.life", target: { tokenId: run.goblin2.id }, life: "dead" });
       try {
         const goblin = await openBar(dm, run.goblin2);
-        const goblinToggle = goblin.locator("[data-rest-row] [data-rest-mode]");
-        await goblinToggle.tap();
-        assert.equal(await goblinToggle.getAttribute("aria-label"), "Heal");
+        await goblin.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }).fill("+5");
         assert.equal(await said(goblin), "Brings back 1 dead creature.");
         await ops.send({ t: "room.update", settings: { healRevives: false } });
         await waitFor("the dead line", async () => (await said(goblin)) === "Healing does nothing while Goblin 2 is dead. Revive first.");
