@@ -23,8 +23,11 @@ import { nextStep, stepOf, type StepView } from "./nextStep.ts";
  *   of theirs could join from any floor. The floor they look at changes
  *   nothing. With no living creature of theirs in the order, one is asked
  *   whenever Initiative offers one.
+ * - BLACK: with no step before it, it holds exactly while the scene has fog
+ *   and their copy holds no tile of it that is revealed or seen.
  * - PRIVATE: the step is the same whatever the DM hid of other creatures,
- *   whatever rows they hid, and whatever another player keeps to themselves.
+ *   whatever rows they hid, whatever another player keeps to themselves or
+ *   alone has explored, and whatever the DM drafts or reveals elsewhere.
  *
  * What the page keeps away from the fight is joinAway.test.ts's.
  */
@@ -38,6 +41,11 @@ function randomRoom(r: () => number): RoomState {
   if (chance(r, 0.4)) {
     state.scenes.s1 = scene("s1", { floor: { of: "s1", name: "Ground floor", level: 0 } as never });
     state.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
+  }
+  for (const s of [state.scenes.s1!, ...(state.scenes.up ? [state.scenes.up] : [])]) {
+    s.fogEnabled = chance(r, 0.8);
+    if (chance(r, 0.7)) s.vision = { on: true, light: pick(r, ["bright", "dim", "dark", "dark"] as const), ...(chance(r, 0.4) ? { perPlayer: true as const } : {}) };
+    if (chance(r, 0.2)) state.fogTiles[`${s.id}:0,0`] = revealed(s.id);
   }
   const places = Object.keys(state.scenes);
   const characters = ["ash", "bree", "kim"].filter(() => chance(r, 0.6));
@@ -64,6 +72,8 @@ function randomRoom(r: () => number): RoomState {
   return entries.length > 0 && chance(r, 0.85) ? apply(prepared, { t: "encounter.next" }, DM) : prepared;
 }
 
+const revealed = (sceneId: string) => ({ sceneId, tx: 0, ty: 0, rev: 0, bits: Buffer.alloc(512, 255).toString("base64") });
+
 const look = (state: RoomState, sceneId: string | null) => projectState(state, P1, { sceneId: sceneId ?? "s1" }) as unknown as StepView;
 const at = (state: RoomState) => state.meta.playerSceneId;
 
@@ -75,9 +85,16 @@ test("FIND and JOIN hold over random rooms", () => {
     const state = randomRoom(rng(seed));
     const sceneId = at(state);
     const view = look(state, sceneId);
-    const step = stepOf({ view, you: P1, sceneId }, false);
-    const why = `seed ${seed}: ${JSON.stringify(step)}`;
-    seen.add(step?.kind ?? "none");
+    const now = stepOf({ view, you: P1, sceneId }, false);
+    const why = `seed ${seed}: ${JSON.stringify(now)}`;
+    seen.add(now?.kind ?? "none");
+    // The kinds before it are as they were with no map to see.
+    const step = now?.kind === "black" ? null : now;
+    if (step === null) {
+      const tiles = { ...view.fogTiles, ...((view as { sight?: object }).sight ?? {}) };
+      const black = sceneId !== null && view.scenes[sceneId]!.fogEnabled && !Object.keys(tiles).some((key) => key.startsWith(`${sceneId}:`));
+      assert.equal(now !== null, black, why);
+    }
     const mine = Object.values(view.characters).filter((c) => ownsCharacter("p1", c));
     const found = sceneId !== null && nextOwnToken({ view, sceneId, memberId: "p1", lastId: null }) !== null;
     const living = mine.some((c) => !isDefeated(c.actor));
@@ -114,7 +131,7 @@ test("FIND and JOIN hold over random rooms", () => {
       assert.equal(t !== undefined && theirs(t) && alive(t), false, why);
     }
   }
-  assert.deepEqual([...seen].sort(), ["ask", "dmPlaces", "join", "make", "none", "place"], "the rooms reach every kind");
+  assert.deepEqual([...seen].sort(), ["ask", "black", "dmPlaces", "join", "make", "none", "place"], "the rooms reach every kind");
   assert.ok(lent > 0, "and a lent creature is asked in some");
   assert.ok(tookOver > 0, "and a dead character leaves a living one to place in some");
 });
@@ -138,6 +155,13 @@ test("PRIVATE: nothing the player does not hold changes their step", () => {
     }
     // Not kim's life, which every player reads.
     if (other.characters.kim) other.characters.kim.actor = actor({ life: other.characters.kim.actor.life, hp: { cur: 1, max: 99, temp: 3 }, notes: "I am the traitor", dmNotes: "they are" });
+    other.fogTiles["s2:0,0"] = revealed("s2");
+    other.fogDrafts = { "s1:0,0": revealed("s1") } as never;
+    for (const s of Object.values(other.scenes)) {
+      if (s.vision?.perPlayer) other.exploredBy = { ...other.exploredBy, [`${s.id}:p2:0,0`]: { ...revealed(s.id), memberId: "p2" } as never };
+      // The clock's own setting is the DM's, and the light it gives the player's.
+      if (s.vision) s.vision = { ...s.vision, byClock: true };
+    }
     if (JSON.stringify(other) !== JSON.stringify(state)) changed++;
     const of = (s: RoomState) => {
       const view = look(s, at(s));

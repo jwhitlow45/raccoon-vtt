@@ -17,6 +17,8 @@ import { useLayoutSize } from "../device/layout.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { useAddsOut } from "../encounter/hooks.ts";
 import { keepAway, useJoinsAway } from "../encounter/joinAway.ts";
+import { useStood } from "../vision/useStood.ts";
+import { BLACK_MS } from "../vision/blackMap.ts";
 import { dismissStep, nextStepSlot } from "./memory.ts";
 import { letGo, noticeForm, panelOf, stepOf, toSay, type NextStep, type StepButton } from "./nextStep.ts";
 import { sayStep, takenOf } from "./speech.ts";
@@ -30,7 +32,8 @@ import { takeStep } from "./take.ts";
  * holds the same action (`shows`, Room's own test of what is on screen) and
  * to a sheet over the whole screen (`covered`), and comes back after them.
  * With an upright phone's sheet open it stands inside the sheet, under the
- * header, as the other lasting notices do (pages/modalSlot.tsx).
+ * header, as the other lasting notices do (pages/modalSlot.tsx). Of a map
+ * that is all black it speaks only once that has lasted (BLACK_MS).
  *
  * Never for a DM, a table's display or View as a player.
  */
@@ -67,7 +70,10 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
 
   const step = useMemo(() => stepOf({ view, you, sceneId }, false, { dismissed, away }), [view, you, sceneId, dismissed, away]);
   const taken = useMemo(() => stepOf({ view: confirmed, you, sceneId }, false, { dismissed, away }), [confirmed, you, sceneId, dismissed, away]);
-  const drawn = step && others === 0 && !props.covered && !props.shows(panelOf(step.kind)) ? step : null;
+  const black = step?.kind === "black" ? step.subject : null;
+  const stood = useStood(black, BLACK_MS);
+  const panel = step && panelOf(step.kind);
+  const drawn = step && (black === null || stood) && others === 0 && !props.covered && !(panel && props.shows(panel)) ? step : null;
 
   // Place Thistle during a fight brings Join the fight up under the finger. A notice that comes up where none stood takes a press at once.
   const guard = usePressGuard(drawn ? [`${drawn.kind} ${drawn.subject}`] : []);

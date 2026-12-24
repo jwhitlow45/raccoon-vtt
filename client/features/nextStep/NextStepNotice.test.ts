@@ -28,6 +28,10 @@ const dismissKey = Symbol.for("next-step-dismiss");
 /** The place in a sheet the last box drawn goes to, or null over the map. */
 let place: unknown = null;
 (globalThis as Record<symbol, unknown>)[Symbol.for("next-step-place")] = (node: unknown, slot: unknown) => ((place = slot), node);
+/** What the notice waited for as last drawn, and whether that has stood long enough. */
+let waited: { id: unknown; ms: unknown } = { id: null, ms: 0 };
+let stood = true;
+(globalThis as Record<symbol, unknown>)[Symbol.for("next-step-stood")] = (id: unknown, ms: unknown) => ((waited = { id, ms }), id !== null && stood);
 mock.timers.enable({ apis: ["setTimeout", "Date"] });
 /** Lets `ms` pass in small steps, since a timer set while a mocked one runs counts from the end of the step. */
 const wait = (ms: number) => {
@@ -44,7 +48,9 @@ registerHooks({
     assert.ok(replaced !== spoken, `${url}: its Dismiss is one function to catch`);
     const drawn = replaced.replace("return inModal(", 'return globalThis[Symbol.for("next-step-place")](');
     assert.ok(drawn !== replaced, `${url}: its place in a sheet is one call to catch`);
-    return { ...result, source: drawn };
+    const waited = drawn.replace("useStood(", 'globalThis[Symbol.for("next-step-stood")](');
+    assert.ok(waited !== drawn, `${url}: its wait is one call to catch`);
+    return { ...result, source: waited };
   },
 });
 
@@ -210,6 +216,27 @@ describe("what the notice gives way to", () => {
     assert.notEqual(seat.draw(table(), { shows: "tracker" }), "");
     assert.equal(seat.draw(inFight(), { shows: "tracker" }), "");
     assert.notEqual(seat.draw(inFight(), { shows: "characters" }), "");
+  });
+
+  test("a black map that has not lasted three seconds, which no panel hides, and every other kind stands at once", () => {
+    const black = withCharacters("Thistle");
+    black.tokens.thi = token("thi", { name: "Thistle", kind: "pc", disposition: "ally", actor: { ref: "Thistle" } });
+    black.scenes.s1!.fogEnabled = true;
+    const seat = new Seat();
+    stood = false;
+    try {
+      assert.equal(seat.draw(black), "");
+      assert.deepEqual(waited, { id: "black:s1", ms: 3_000 });
+      assert.deepEqual(seat.said, [], "nor is it said");
+      assert.notEqual(new Seat().draw(table()), "");
+      assert.equal(waited.id, null);
+    } finally {
+      stood = true;
+    }
+    const markup = seat.draw(black, { shows: "characters" });
+    assert.equal(text(markup), "You can&#x27;t see any of this map yet. The DM shows it as you go. Dismiss");
+    assert.deepEqual(seat.said, ["You can't see any of this map yet. The DM shows it as you go."]);
+    assert.notEqual(seat.draw(black, { shows: "tracker" }), "");
   });
 
   test("any other lasting notice, and a sheet over the whole screen", () => {

@@ -13,13 +13,17 @@ import { entryActor, hasStarted, isDefeated, ownCandidates, ownsEntry } from "..
 import { nextOwnToken } from "../find/findToken.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { newCharacterState, placementScene } from "../tokens/playerCharacters.ts";
+import { mapIsBlack, needsLight, sensesOf } from "../vision/blackMap.ts";
+import { lightOf } from "../vision/settings.ts";
+import { visionOn } from "../vision/sightMode.ts";
 
 /*
  * What a player who has just arrived does next: make a character, put it on
  * the map, or join the fight. Nothing on the map said so, and new players
  * found the way only by opening every panel. One step at a time, the first
  * that holds, for the notice over the map, Find my token with nothing to
- * find, and the name menu.
+ * find, and the name menu. Last of all, a map that is all black says why,
+ * since a new player took it for a page that had not loaded.
  *
  * Everything is read from the player's own copy of the room, so a step
  * tells them nothing their panels do not.
@@ -28,7 +32,7 @@ import { newCharacterState, placementScene } from "../tokens/playerCharacters.ts
 /** What this player's copy of the room holds, as sent or with this device's own edits on top. */
 export type StepView = RoomState;
 
-export type StepKind = "make" | "ask" | "place" | "dmPlaces" | "join";
+export type StepKind = "make" | "ask" | "place" | "dmPlaces" | "join" | "black";
 
 /** A step's button. `text` is drawn, its name cut, and `whole` is the same words for a screen reader and the tooltip. */
 export type StepButton = {
@@ -41,7 +45,7 @@ export type StepButton = {
 
 export type NextStep = {
   kind: StepKind;
-  /** What a Dismiss keeps away: the player's want of a character, their tokens on the players' scene, or one creature (creatureKey) for the fight. */
+  /** What a Dismiss keeps away: the player's want of a character, their tokens on the players' scene, one creature (creatureKey) for the fight, or one scene's black map. */
   subject: string;
   /** Said and described, with whole names. */
   words: string;
@@ -50,8 +54,9 @@ export type NextStep = {
   buttons: readonly StepButton[];
 };
 
-/** The panel that holds the step's own action, which the notice gives way to while it is on screen. */
-export function panelOf(kind: StepKind): "characters" | "tracker" {
+/** The panel that holds the step's own action, which the notice gives way to while it is on screen, or null where no panel does. */
+export function panelOf(kind: StepKind): "characters" | "tracker" | null {
+  if (kind === "black") return null;
   return kind === "join" ? "tracker" : "characters";
 }
 
@@ -100,9 +105,32 @@ export function nextStep(input: StepInput): NextStep | null {
   if (!view || input.role !== "player" || input.preview || gate.kind === "blackout" || gate.kind === "wait") return null;
   const scene = gate.kind === "ready" ? gate.scene : null;
   const over = scene !== null && takesOver(view, memberId, scene);
-  if (scene && !over && nextOwnToken({ view, sceneId: scene.id, memberId, lastId: null })) return joinStep(input, view, scene);
-  const step = characterStep(view, memberId, scene, over);
-  return step && !input.dismissed.has(step.subject) ? step : null;
+  const placed = scene !== null && !over && nextOwnToken({ view, sceneId: scene.id, memberId, lastId: null }) !== null;
+  const kept = (step: NextStep | null) => (step && !input.dismissed.has(step.subject) ? step : null);
+  return (placed ? joinStep(input, view, scene) : kept(characterStep(view, memberId, scene, over))) ?? kept(scene && blackStep(input, view, scene));
+}
+
+/**
+ * The map is all black, and why as far as the player's own copy tells. On a
+ * Dark scene it names the first character of theirs there that a light would
+ * help. Anything else, such as a wall, a blindfold or a darkness the DM laid,
+ * gets the same words, so they never tell which it is.
+ */
+function blackStep(input: StepInput, view: StepView, scene: Scene): NextStep | null {
+  if (!mapIsBlack(view, scene)) return null;
+  const subject = `black:${scene.id}`;
+  if (!visionOn(scene)) return plain("black", subject, "You can't see any of this map yet. The DM shows it as you go.");
+  const inDark = lightOf(scene) === "dark" ? Object.values(view.tokens).filter((t) => t.sceneId === scene.id && ownCharacter(view, input.memberId, t) && helpedByLight(view, t)) : [];
+  const [first] = inDark.map((t) => ({ id: t.id, label: labelOf(input.labels, t) })).sort((a, b) => labelText(a.label).localeCompare(labelText(b.label)) || (a.id < b.id ? -1 : 1));
+  if (first) return named("black", subject, first.label, (name) => `It's too dark for ${name} to see. To carry a light, choose Light on ${name}'s token.`, []);
+  return plain("black", subject, "You can't see any of this map yet. If that seems wrong, ask the DM.");
+}
+
+/** A character awake and with open eyes that carries no light and has no sense for the dark. */
+function helpedByLight(view: StepView, token: Token): boolean {
+  const actor = entryActor(view, { tokenId: token.id });
+  if (!actor || actor.life !== "alive" || actor.effects?.some((e) => e.key === "unconscious" || e.key === "blinded")) return false;
+  return needsLight({ light: token.light, senses: sensesOf(actor) });
 }
 
 /**

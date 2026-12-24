@@ -33,6 +33,7 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-13: with a slow server nothing is said of the token Pat placed until the server has it.
  * - fe-nextstep-14: in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it.
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
+ * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size and in a phone's sheet.
  * - fe-nextstep-16: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-seven, one file
@@ -59,6 +60,11 @@ const PLACE = "Thistle is not on the map yet.";
 const DM_PLACES = "Thistle is not on the map yet. The DM puts it there.";
 const SEVERAL = "Your characters are not on the map yet.";
 const JOIN = "A fight is on, and Thistle is not in it yet.";
+const UNREVEALED = "You can't see any of this map yet. The DM shows it as you go.";
+const TOO_DARK = "It's too dark for Thistle to see. To carry a light, choose Light on Thistle's token.";
+const ASK_WHY = "You can't see any of this map yet. If that seems wrong, ask the DM.";
+/** The windows and interface sizes the notice about a black map is measured at. */
+const BLACK_AT: readonly (Size & { scale: number })[] = [{ width: 1440, height: 900 }, PHONE, { width: 320, height: 568 }].flatMap((size) => [1, 1.3].map((scale) => ({ ...size, scale })));
 
 let server: Server;
 let browser: Browser;
@@ -905,6 +911,62 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await fresh();
     }
     assert.deepEqual(off, []);
+  });
+
+  test("fe-notices-6. a map that is all black says why once it has lasted, and what ends the black ends it (LP101-DARK-WHY)", async () => {
+    await fresh();
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 24, h: 16 }, fogEnabled: true } });
+    const thistle = await give("Thistle");
+    const token = await putCharacter(thistle, "Thistle", { x: 4, y: 4 }, vault);
+    try {
+      await ops.send({ t: "room.setPlayerScene", sceneId: vault });
+      await waitFor("Pat on the Vault", () => (patSocket.state?.meta.playerSceneId === vault ? true : null));
+      await sleep(1_500);
+      assert.equal(await step().count(), 0, "a map just come to is not told of yet");
+      await stepIs("black", UNREVEALED);
+      await said(UNREVEALED);
+      assert.deepEqual(await buttonNames(), ["Dismiss"]);
+      await ops.send({ t: "fog.live", sceneId: vault, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 2, y: 2, w: 6, h: 6 } }] });
+      await noStep("Dana revealed a part");
+
+      await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
+      await ops.send({ t: "scene.update", sceneId: vault, patch: { vision: { on: true, light: "dark" } } });
+      await stepIs("black", TOO_DARK);
+      await said(TOO_DARK);
+      const off: string[] = [];
+      for (const view of BLACK_AT) {
+        const at = `${view.width}-${view.scale * 100}`;
+        await patAt(view, view.scale);
+        await stepIs("black", TOO_DARK);
+        off.push(...misses(at, view, await drawnStep(), ["Dismiss"]), ...alignmentLines(await measureAlignment(step()), at));
+        await shots.take(pat, `fe-notices-black-player-${at}`);
+      }
+      await patAt(PHONE, 1);
+      await openPanel("Chat");
+      await openSheet().locator('[data-rvtt-next-step="black"]').waitFor();
+      off.push(...alignmentLines(await measureAlignment(step()), "in Chat's sheet"));
+      await shots.take(pat, "fe-notices-black-player-sheet");
+      await closeSheets();
+      assert.deepEqual(off, []);
+      await ops.send({ t: "token.update", tokenId: token, patch: { light: { bright: 20, dim: 20 } } });
+      await noStep("Thistle carries a torch");
+
+      // The words are the same whatever else keeps Thistle from seeing.
+      await ops.send({ t: "token.delete", tokenId: token });
+      await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
+      await stepIs("place", PLACE);
+      await press("Dismiss");
+      await stepIs("black", ASK_WHY);
+      await said(ASK_WHY);
+      await press("Dismiss");
+      await noStep("dismissed");
+      assert.equal(await focusOn(), "map");
+    } finally {
+      await patAt(PHONE, 1);
+      await ops.send({ t: "room.setPlayerScene", sceneId: run.road });
+      await ops.send({ t: "scene.delete", sceneId: vault });
+    }
   });
 
   test("fe-nextstep-16. no page logged an error", () => {

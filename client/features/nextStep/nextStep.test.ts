@@ -429,7 +429,95 @@ describe("the forms", () => {
   });
 
   test("the panel that holds each kind's own action", () => {
-    assert.deepEqual((["make", "ask", "place", "dmPlaces", "join"] as const).map(panelOf), ["characters", "characters", "characters", "characters", "tracker"]);
+    assert.deepEqual((["make", "ask", "place", "dmPlaces", "join", "black"] as const).map(panelOf), ["characters", "characters", "characters", "characters", "tracker", null]);
+  });
+});
+
+describe("a map that is all black (LP101-DARK-WHY)", () => {
+  const WAIT = "You can't see any of this map yet. The DM shows it as you go.";
+  const ASK = "You can't see any of this map yet. If that seems wrong, ask the DM.";
+  const tile = (sceneId = "s1") => ({ [`${sceneId}:0,0`]: { sceneId, tx: 0, ty: 0, rev: 0, bits: Buffer.alloc(512, 255).toString("base64") } });
+  /** Thistle on a scene with fog, under Explore at that light, or with null under Reveal by hand. */
+  const fogged = (light: "bright" | "dim" | "dark" | null, change: (s: RoomState) => void = () => undefined) =>
+    table((s) => {
+      s.scenes.s1 = scene("s1", { fogEnabled: true, ...(light ? { vision: { on: true, light } } : {}) });
+      s.characters.thistle = thistle();
+      s.tokens.thi = placed();
+      change(s);
+    });
+  const eyes = (over: Parameters<typeof actor>[0]) => (s: RoomState) => (s.characters.thistle = thistle({ actor: actor(over) }));
+  const effect = (key: string) => [{ id: key, key }] as never;
+
+  test("Reveal by hand, until a spot is revealed", () => {
+    assert.deepEqual(read(step(fogged(null))), ["black", WAIT]);
+    assert.equal(step(fogged(null, (s) => Object.assign(s.fogTiles, tile()))), null);
+    assert.deepEqual(read(step(fogged(null, (s) => Object.assign(s.fogTiles, tile("s2"))))), ["black", WAIT], "a spot of another scene is none here");
+  });
+
+  test("Explore in the dark names who a light would help, and lighting one ends it", () => {
+    const light = "It's too dark for Thistle to see. To carry a light, choose Light on Thistle's token.";
+    assert.deepEqual(read(step(fogged("dark"))), ["black", light]);
+    assert.equal(step(fogged("dark", (s) => (s.tokens.thi = placed("thi", "thistle", { light: { bright: 20, dim: 20 } })))), null);
+    assert.equal(step(fogged("dark", eyes({ senses: "Darkvision 60 ft." }))), null, "and so does a sense for the dark");
+    const two = fogged("dark", (s) => {
+      s.characters.ash = character("ash", { name: "Ash", ownerIds: ["p1"] });
+      s.tokens.ash = placed("ash", "ash", { name: "Ash", x: 8 });
+    });
+    assert.match(step(two)!.words, /^It's too dark for Ash to see\./, "the first by name");
+    const long = step(fogged("dark", (s) => (s.characters.thistle = thistle({ name: LONG }), (s.tokens.thi = placed("thi", "thistle", { name: LONG })))))!;
+    assert.ok(long.words.includes(LONG) && long.shown.includes(LONG_CUT) && !long.shown.includes(LONG));
+  });
+
+  test("anything else gets the same words, whatever it is", () => {
+    for (const [why, state] of Object.entries({
+      "blinded with Darkvision": fogged("dark", eyes({ senses: "Darkvision 60 ft.", effects: effect("blinded") })),
+      "blinded in the dark, whom no light helps": fogged("dark", eyes({ effects: effect("blinded") })),
+      "unconscious in the dark": fogged("dark", eyes({ effects: effect("unconscious") })),
+      "dying in the dark": fogged("dark", eyes({ life: "dying" })),
+      "blinded in daylight": fogged("bright", eyes({ effects: effect("blinded") })),
+    })) assert.deepEqual(read(step(state)), ["black", ASK], why);
+  });
+
+  test("only a character of theirs, on this scene, and only in the dark is told to carry a light", () => {
+    const blind = eyes({ effects: effect("blinded") });
+    const friend = fogged("dark", (s) => {
+      blind(s);
+      s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p2"] });
+      s.tokens.bre = placed("bre", "bree", { name: "Bree", x: 7 });
+    });
+    assert.ok(viewOf(friend).tokens.bre, "Bree stands in their copy");
+    assert.deepEqual(read(step(friend)), ["black", ASK]);
+    /** A copy whose sight is empty, whatever the reason. */
+    const unseen = (state: RoomState, change: (view: StepView) => void = () => undefined) => {
+      const view = structuredClone(viewOf(state)) as StepView & { sight?: object };
+      view.sight = {};
+      change(view);
+      return stepOf({ view, you: P1, sceneId: "s1" }, false, { dismissed: new Set(), away: new Map() });
+    };
+    assert.deepEqual(read(unseen(fogged("bright"))), ["black", ASK]);
+    assert.deepEqual(read(unseen(fogged("dim"))), ["black", ASK]);
+    const elsewhere = fogged("dark", (s) => {
+      blind(s);
+      s.characters.ash = character("ash", { name: "Ash", ownerIds: ["p1"] });
+    });
+    assert.deepEqual(read(unseen(elsewhere, (view) => (view.tokens.ash = placed("ash", "ash", { name: "Ash", sceneId: "s2" }) as never))), ["black", ASK]);
+  });
+
+  test("it comes last, after a character, a token and the fight, and a Dismiss keeps it away on that scene", () => {
+    const off = fogged("dark", (s) => delete s.tokens.thi);
+    assert.equal(step(off)?.kind, "place");
+    assert.deepEqual(read(step(off, { kept: { dismissed: new Set(["token:s1"]) } })), ["black", ASK], "nobody of theirs stands in the dark");
+    const fighting = fight(fogged("dark", (s) => (s.tokens.gob = goblin())), "gob");
+    assert.equal(step(fighting)?.kind, "join");
+    assert.equal(step(fogged(null), { kept: { dismissed: new Set(["black:s1"]) } }), null);
+    assert.equal(step(fogged(null), { kept: { dismissed: new Set(["black:s2"]) } })?.kind, "black");
+  });
+
+  test("never with no fog, in a blackout, for a DM or in View as a player", () => {
+    assert.equal(step(fogged("dark", (s) => (s.scenes.s1!.fogEnabled = false))), null);
+    assert.equal(step(fogged(null, (s) => (s.meta.view!.blackout = true))), null);
+    assert.equal(step(fogged(null), { you: DM }), null);
+    assert.equal(step(fogged(null), { preview: true }), null);
   });
 });
 
