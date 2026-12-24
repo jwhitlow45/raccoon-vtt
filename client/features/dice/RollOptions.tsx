@@ -94,7 +94,7 @@ import {
 import { findRolls, rollsOf } from "./logic.ts";
 import { useOption, useOptionStore } from "./optionState.ts";
 import { presetFor } from "./presets.ts";
-import { useRowCritical } from "./rowCritical.ts";
+import { attackRow, namedAttackKey, useRowCritical } from "./rowCritical.ts";
 import { marksTest } from "./proficiencyPresentation.ts";
 import { useDiceView } from "./useDiceView.ts";
 import { GroupOptions } from "./groupSave/GroupOptions.tsx";
@@ -1120,7 +1120,9 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   // Where Pact Magic is the only pool that covers the spell, its level starts at the Pact level (docs/design/design-v1-slots.md 3.2, D-261127-401).
   const slot = slots ? Math.max(slots.from, Math.min(9, slotPicked ?? pactStart(character?.classes, slots.from) ?? slots.from)) : null;
   const named = slots && slot !== null ? slots.at(slot) : props.named;
-  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: `${rowKey}|attack`, creature: ctx.key, name: named.name });
+  // An attack known by its name alone could be either of two weapons called the same.
+  const twin = ctx.rolls.named.some((r) => r.attack !== undefined && r.key !== props.named.key && r.name === props.named.name);
+  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: attackRow(ctx.key, props.named.key), named: twin ? null : namedAttackKey(ctx.key, named.name) });
   const on = useMemo(() => new Set(riders ?? []), [riders]);
   const rechargeUse = ctx.spends ? rechargeUseOf(props.named, ctx.uses) : null;
   const used = rechargeUse !== null && markOf(ctx.marks, rechargeUse.key, "recharge") !== undefined;

@@ -11,7 +11,8 @@ import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { NEEDS_CONNECTION, sendRoll, useRollSender, type RollSender } from "./send.ts";
 import { useOptionStore } from "./optionState.ts";
-import { noteAttack } from "./rowCritical.ts";
+import { noteAttack, type AttackSent } from "./rowCritical.ts";
+import { useReceipts } from "./useReceipt.ts";
 import { acceptsRollMode, overrideRollSources, rollModeTo, type RollModeOverride } from "./rollMode.ts";
 import { throwHooksSlot } from "./throw/hooks.ts";
 import type { ThrowOrigin } from "./throw/store.ts";
@@ -127,13 +128,14 @@ export type DicePanelApi = {
    * becomes the sticky line when it goes. Then a roll that does not go
    * leaves the sticky line as it was. `onFail` hears the words of a roll
    * that did not go, once. `attack` marks an Attack button's roll on the
-   * sticky line (LastRoll), never in the op, and `row` is that button's row.
+   * sticky line (LastRoll), never in the op, and `rows` are its buttons' rows,
+   * one for each creature of a shared attack.
    */
-  roll(rolls: PanelRoll[], opts?: { attack?: true; row?: string; override?: RollModeOverride; dc?: number; ac?: number; to?: "all" | "dm"; tag?: string; origin?: ThrowOrigin; parts?(n: number): void; choices?: PanelChoices; onFail?(words: string): void }): string | null;
+  roll(rolls: PanelRoll[], opts?: { attack?: true; rows?: readonly string[]; override?: RollModeOverride; dc?: number; ac?: number; to?: "all" | "dm"; tag?: string; origin?: ThrowOrigin; parts?(n: number): void; choices?: PanelChoices; onFail?(words: string): void }): string | null;
   /** A chip's tap. Adv and Dis are never pressed together. */
   press(choice: "adv" | "dis" | "secret"): void;
-  /** Again: rolls exactly what was rolled, under its own visibility, taking no choice. An attack rolled again is still one. */
-  again(rolls: readonly DiceRollInput[], to: "all" | "dm", origin?: ThrowOrigin, attack?: true): string | null;
+  /** Again: rolls exactly what was rolled, under its own visibility, taking no choice. An attack rolled again is still one, of the same rows as `from`, the tag of the roll repeated. */
+  again(rolls: readonly DiceRollInput[], to: "all" | "dm", origin?: ThrowOrigin, attack?: true, from?: string): string | null;
   /** An answer or a death save the panel sent with its own op becomes the sticky line, with no Again. */
   noted(tag: string, label: string, origin?: ThrowOrigin): void;
 };
@@ -198,7 +200,7 @@ export function createDicePanel(deps: {
   /** The throw's store, which every roll from a Dice panel control is told of with its origin. */
   registerThrow?(tag: string, origin: ThrowOrigin): void;
   /** Every roll as it goes, for the rows whose attack it is (rowCritical.ts noteAttack). */
-  registerAttack?(tag: string, rolls: readonly PanelRoll[], row?: string): void;
+  registerAttack?(sent: AttackSent): void;
 }): DicePanelActions {
   const { store, sender, secretStart } = deps;
   const panelKey = deps.panelKey ?? (() => "");
@@ -251,7 +253,7 @@ export function createDicePanel(deps: {
       const envelope = { to, ...(opts.dc !== undefined ? { dc: opts.dc } : {}), ...(opts.ac !== undefined ? { ac: opts.ac } : {}) };
       const sent = send(sender, inputs, envelope, () => taken?.restore(), opts.tag);
       if (!sent.ok) return failed(sent.error);
-      deps.registerAttack?.(sent.tag, inputs, opts.row);
+      deps.registerAttack?.({ tag: sent.tag, rolls: inputs, ...(opts.rows ? { rows: opts.rows } : {}) });
       if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}) } });
       thrown(sent.tag, opts.origin);
       opts.parts?.(sent.parts);
@@ -261,13 +263,13 @@ export function createDicePanel(deps: {
       store.setState({ last: { tag, once: true, label } });
       thrown(tag, origin);
     },
-    again(rolls, to, origin, attack) {
+    again(rolls, to, origin, attack, from) {
       const sent = send(sender, [...rolls], { to }, () => undefined);
       if (!sent.ok) {
         fail(sent.error);
         return null;
       }
-      deps.registerAttack?.(sent.tag, rolls);
+      deps.registerAttack?.({ tag: sent.tag, rolls, ...(from !== undefined ? { from } : {}) });
       store.setState({ last: { tag: sent.tag, rolls: [...rolls], to, ...(attack ? { attack } : {}) } });
       thrown(sent.tag, origin);
       return sent.tag;
@@ -297,6 +299,7 @@ const NO_ROOM = { tokens: {}, encounter: null };
 export function useDicePanel(): DicePanelApi {
   const store = useScoped(diceChoicesSlot);
   const options = useOptionStore();
+  const receipts = useReceipts();
   const sender = useRollSender();
   const room = useRoomStore();
   const throws = useScoped(throwHooksSlot);
@@ -313,9 +316,9 @@ export function useDicePanel(): DicePanelApi {
         secretStart: (creatures) => secretStartIn(room.getState(), creatures),
         panelKey: () => panelKeyIn(room.getState()),
         registerThrow: (tag, origin) => throws.current?.register(tag, origin),
-        registerAttack: (tag, rolls, row) => noteAttack(options, room.getState().view ?? NO_ROOM, tag, rolls, row),
+        registerAttack: (sent) => noteAttack(options, room.getState().view ?? NO_ROOM, sent, (tag) => receipts.state(tag)),
       }),
-    [store, options, sender, room, throws],
+    [store, options, receipts, sender, room, throws],
   );
   return useMemo(() => ({ ...actions, adv, dis, secret }), [actions, adv, dis, secret]);
 }

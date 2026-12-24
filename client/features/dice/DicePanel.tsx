@@ -164,7 +164,7 @@ export default function DicePanel(props: PanelProps) {
         ) : null}
         <RollOptions {...props} />
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", marginTop: joined ? -theme.space(2) : 0 }}>
-          <RecentRolls names={names} me={me} open={open} again={(rolls, to, origin) => void panel.again(rolls, to, origin)} />
+          <RecentRolls names={names} me={me} open={open} again={panel.again} />
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { useRollOption } = await import("./useRollOption.ts");
 const { useDicePanel } = await import("./useDicePanel.ts");
-const { useRowCritical } = await import("./rowCritical.ts");
+const { criticalsWaiting, namedAttackKey, noteAttack, useRowCritical } = await import("./rowCritical.ts");
 
 type Answer = (answer: "taken" | "refused") => void;
 
@@ -44,13 +44,13 @@ function table() {
     sent.push({ op: op as never, answer: (a) => opts?.onAnswer?.(a) });
     return sent.length;
   };
-  function draw(row = { key: ROW, attack: `${ROW}|attack`, creature: "c:thorn", name: "Longsword" }) {
+  function draw(key = ROW, named: string | null = namedAttackKey("c:thorn", "Longsword")) {
     // A server render reads a store's first state, so what it holds now is made its first.
     const options = scope.get(optionSlot);
     options.getInitialState = options.getState;
     let api: { option: ReturnType<typeof useRollOption>; panel: ReturnType<typeof useDicePanel>; crit: boolean; press(on: boolean): void; take(): void } | null = null;
     function Probe() {
-      const { on, press, take } = useRowCritical(row);
+      const { on, press, take } = useRowCritical({ key, attack: `${key}|attack`, named });
       api = { option: useRollOption("dice"), panel: useDicePanel(), crit: on, press, take };
       return null;
     }
@@ -78,7 +78,6 @@ function table() {
     attack,
     refuse: () => sent.at(-1)!.answer("refused"),
     crit: () => draw().crit,
-    kept: () => scope.get(optionSlot).getState().attacks.length,
     /** A Damage tap, as the row makes it (RollOptions.tsx NamedRow): whether its dice were doubled. */
     damage: () => {
       const { crit, take } = draw();
@@ -90,7 +89,9 @@ function table() {
       const { crit, press } = draw();
       press(!crit);
     },
-    again: (label = "Longsword", creature: object = THORN) => draw().panel.again([{ formula: "1d20+5", label, creature: creature as never }], "all"),
+    /** Again or Recent rolls, for the roll of tag `from`, or for one this page knows only by its name. */
+    again: (label = "Longsword", creature: object = THORN, from?: string) => draw().panel.again([{ formula: "1d20+5", label, creature: creature as never }], "all", undefined, true, from),
+    newest: () => sent.at(-1)!.op.tag!,
   };
 }
 
@@ -99,11 +100,12 @@ type Table = ReturnType<typeof table>;
 /** Every way a page attacks again with the weapon, each of one creature unless it says so. */
 const LATER = {
   "its Attack": (t: Table) => t.attack(),
-  "Again or Recent rolls": (t: Table) => t.again(),
+  "Again or Recent rolls": (t: Table) => t.again("Longsword", THORN, t.newest()),
+  "the same known by its name alone": (t: Table) => t.again(),
   "the same for his token": (t: Table) => t.again("Longsword", { tokenId: "tt" }),
   "a shared attack": (t: Table) => {
     const roll = (creature: object) => ({ formula: "1d20+5", label: "Longsword", creature: creature as never });
-    return t.draw().panel.roll([roll(THORN), roll({ characterId: "wren" })]);
+    return t.draw().panel.roll([roll(THORN), roll({ characterId: "wren" })], { rows: [`${ROW}|attack`, "c:wren|longsword|attack"] });
   },
 };
 
@@ -146,6 +148,15 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     });
   }
 
+  test("more attacks of the turn leave it too, however many landed", () => {
+    const t = twenty();
+    for (const face of [17, 8, 3]) {
+      t.attack();
+      t.land([face]);
+    }
+    assert.deepEqual([t.damage(), t.damage()], [true, false]);
+  });
+
   test("Next pressed before the damage was rolled loses nothing", () => {
     const t = twenty();
     t.turn("e-goblin");
@@ -179,16 +190,17 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     assert.equal(t.crit(), false);
   });
 
-  test("a long fight keeps only the last turns' attacks", () => {
-    const t = table();
-    for (let round = 1; round <= 20; round++) {
-      t.turn("e-thorn", round);
-      for (const _ of [1, 2]) {
-        t.attack();
-        t.land([8]);
-      }
-    }
-    assert.equal(t.kept(), 2);
+  test("an attack taken back for good is asked about no more, however long the fight", () => {
+    const store = createStore(() => ({ attacks: [] as never[], critical: {} }));
+    let asked = 0;
+    const answer = () => {
+      asked++;
+      return { state: "committed", lines: [] } as never;
+    };
+    for (let round = 1; round <= 50; round++) noteAttack(store as never, { tokens: {}, encounter: { rev: 0, round, activeEntryId: "e", entries: [] } }, { tag: `t${round}`, rolls: [{ formula: "1d20+5" }], rows: ["r"] }, answer);
+    asked = 0;
+    criticalsWaiting(store.getState().attacks, "r", null, answer);
+    assert.ok(asked <= 4, `${asked} answers read for 50 attacks`);
   });
 
   test("a player who cannot see whose turn it is still sees the turn move on", () => {
@@ -279,6 +291,14 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     t.land([8]);
     late.answer("refused");
     assert.equal(t.crit(), false, "the attack after it took it as well");
+    const twice = twenty();
+    twice.turn("e-thorn", 2);
+    for (const _ of [1, 2, 3]) {
+      twice.attack();
+      assert.equal(twice.crit(), false);
+      twice.refuse();
+      assert.equal(twice.crit(), true, "none of the refused attacks was made");
+    }
     const same = twenty();
     assert.equal(same.damage(), true);
     same.attack();
@@ -326,6 +346,28 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     hand.land([20]);
     assert.equal(hand.damage(), true);
     assert.equal(hand.crit(), false);
+  });
+
+  test("of two weapons with one name, an attack repeated is of the one it was rolled for, and one known by the name alone is of neither", () => {
+    const t = table();
+    const [first, second] = [ROW, "c:thorn|longsword-2"].map((row) => () => t.draw(row, null).crit) as [() => boolean, () => boolean];
+    t.attack("c:thorn|longsword-2");
+    t.land([8]);
+    for (const what of ["Again", "Again after that"]) {
+      t.again("Longsword", THORN, t.newest());
+      t.land([20]);
+      assert.deepEqual([first(), second()], [false, true], what);
+    }
+    t.turn("e-thorn", 2);
+    t.again();
+    t.land([8]);
+    assert.deepEqual([first(), second()], [false, true], "by its name, it takes nothing");
+    t.again();
+    t.land([20]);
+    assert.equal(first(), false, "nor presses any");
+    t.again("Longsword", THORN, t.sent[0]!.op.tag!);
+    t.land([8]);
+    assert.deepEqual([first(), second()], [false, false], "the second one's own takes it back");
   });
 
   test("another weapon's attack takes nothing, even one of the same name, and neither does another creature's", () => {

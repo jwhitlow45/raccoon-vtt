@@ -174,9 +174,10 @@ describe("a roll option's result shows in the header line, never under its butto
 });
 
 describe("the row's Critical is a 20's whose damage is still to roll (rowCritical.ts)", () => {
-  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, a round of a fight each or all in one turn. */
-  function row(faces: number[], rounds = false): { pressed: string | undefined; damage: string | undefined } {
+  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, a round of a fight each or all in one turn. With `other`, Thorn has a second weapon of that name, and the attacks are known by theirs alone. */
+  function row(faces: number[], { rounds = false, other }: { rounds?: boolean; other?: string } = {}): { pressed: string | undefined; damage: string | undefined } {
     const state = table();
+    if (other) state.characters.thorn!.stats = { ...THORN, rolls: [...THORN.rolls, { ...THORN.rolls[0]!, id: "r2", name: other }] };
     const view = projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState;
     const dice: DiceView = { you: P1, view, srd: { monsters: null, rolls: null } };
     const creature = { characterId: "thorn" } as const;
@@ -190,7 +191,7 @@ describe("the row's Critical is a 20's whose damage is still to roll (rowCritica
     faces.forEach((face, i) => {
       const tag = `swing-${i}`;
       const encounter = { rev: 0, round: rounds ? i + 1 : 1, activeEntryId: "e1", entries: [] };
-      noteAttack(options, { ...view, encounter }, tag, [{ formula: "1d20+7", label: "Rapier", creature }], attack);
+      noteAttack(options, { ...view, encounter }, { tag, rolls: [{ formula: "1d20+7", label: "Rapier", creature }], ...(other ? {} : { rows: [attack] }) }, (sent) => tracker.state(sent));
       log.push(line(tag, face + 7, "Rapier", i + 1));
       tracker.sending(tag, 0);
       tracker.answer(tag, 0, "taken");
@@ -215,8 +216,13 @@ describe("the row's Critical is a 20's whose damage is still to roll (rowCritica
     assert.deepEqual(row([]), { pressed: "false", damage: "Damage, Rapier" });
     assert.deepEqual(row([20]), { pressed: "true", damage: "Damage, Rapier, Critical: dice rolled twice" });
     assert.deepEqual(row([20, 8]), { pressed: "true", damage: "Damage, Rapier, Critical: dice rolled twice" });
-    assert.deepEqual(row([20, 8], true), { pressed: "false", damage: "Damage, Rapier" });
-    assert.equal(row([8, 20], true).pressed, "true");
+    assert.deepEqual(row([20, 8], { rounds: true }), { pressed: "false", damage: "Damage, Rapier" });
+    assert.equal(row([8, 20], { rounds: true }).pressed, "true");
+  });
+
+  test("a 20 known by its name alone presses the one weapon of that name, and neither of two", () => {
+    assert.equal(row([20], { other: "Dagger" }).pressed, "true");
+    assert.deepEqual(row([20], { other: "Rapier" }), { pressed: "false", damage: "Damage, Rapier" });
   });
 });
 

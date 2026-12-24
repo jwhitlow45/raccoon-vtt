@@ -140,7 +140,7 @@ export function useRollOption(surface?: "dice") {
           panel.noted(tag, input.label, from());
           return remember(input.row, tag);
         }
-        return remember(input.row, panel.roll([asInitiative(asSave(d20Roll(input.creature, input.bonus, input.preset, input.label, input.critOn), input.test), input.test)], { origin: from(), override: input.override, ...(input.test.kind === "attack" ? { attack: true as const, row: input.row } : {}), ...(input.choices ? { choices: input.choices } : {}), ...(input.onFail ? { onFail: input.onFail } : {}) }));
+        return remember(input.row, panel.roll([asInitiative(asSave(d20Roll(input.creature, input.bonus, input.preset, input.label, input.critOn), input.test), input.test)], { origin: from(), override: input.override, ...(input.test.kind === "attack" ? { attack: true as const, rows: [input.row] } : {}), ...(input.choices ? { choices: input.choices } : {}), ...(input.onFail ? { onFail: input.onFail } : {}) }));
       },
       /**
        * A death save, counted by the server from the state then (4.3).

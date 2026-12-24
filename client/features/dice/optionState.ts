@@ -22,7 +22,7 @@ export type OptionState = {
   since: Record<string, number>;
   /** `${creature}|${roll key}`: true for a Critical pressed by hand. One that a natural 20 presses is not kept here (rowCritical.ts). */
   critical: Record<string, true>;
-  /** The attacks this page sent, oldest first, by row and by name for one sent from elsewhere (rowCritical.ts). */
+  /** The attacks this page sent, oldest first, by row, and by name for one whose row it does not know (rowCritical.ts). */
   attacks: readonly SentAttack[];
   /** `${creature}|${roll key}`: the optional parts toggled on, by index. */
   riders: Record<string, number[]>;
@@ -79,8 +79,8 @@ export type SentAttack = {
   turn: string | null;
   /** When it was sent, by this page's clock in ms. */
   at: number;
-  /** Its Critical is over: its damage was rolled, or the chip let go. */
-  spent?: true;
+  /** Its Critical is over: its damage was rolled, the chip let go, or a later attack took it back. */
+  over?: true;
 };
 
 /** What a sent ask offers to spend: the character that cast it and the casting level sent. */

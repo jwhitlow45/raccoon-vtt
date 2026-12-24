@@ -34,6 +34,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
+const { optionSlot } = await import("../optionState.ts");
 const { attackPanelRolls, attackSummary, GroupOptions, keepShared, NO_ATTACK, patchShared, sharedAttackNote, sharedAttacksOf, sharedAttacksSlot, unsentAc, watchSelection, watchShared } = await import("./GroupOptions.tsx");
 
 const STATS: PcStats = {
@@ -477,6 +478,8 @@ test("group menu callbacks preserve panel choices through quick saves, shared at
     const attack = sent.find((op) => op.t === "dice.roll");
     assert.ok(attack?.t === "dice.roll");
     assert.equal(attack.to, override === "secret" || override === "normal" ? "dm" : "all");
+    const { each } = s.shared.find((of) => of.name === "Rapier")!;
+    assert.deepEqual(s.scope.get(optionSlot).getState().attacks.map((a) => a.key), ["c:a", "c:b"].map((creature, i) => `${creature}|${each[i]!.named.key}|attack`), "an attack of each one's own row");
     assert.ok(attack.rolls.every((r) => r.mode === (override === "secret" ? "dis" : override === "normal" ? undefined : override)));
     assert.deepEqual({ ...choices.getState(), last: null }, initial, "attacks never consume choices");
     cells["Roll damage for 2 hits"]!.mode!.onRoll(override);

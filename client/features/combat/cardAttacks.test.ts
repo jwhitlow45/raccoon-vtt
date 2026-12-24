@@ -169,8 +169,8 @@ describe("AttackRows", () => {
   const rows = { attack: `t:m1|${bite.key}|attack`, damage: `t:m1|${bite.key}|damage` };
   const line = (id: string, tag: string, rolls: object[], by = "dm1"): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by, to: "dm", rolls } as never });
 
-  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical over once `spent`. */
-  function render(since: number | null, opts: { view?: RoomState; face?: number; spent?: true; you?: typeof DM; said?: string } = {}): string {
+  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` once its damage was rolled. */
+  function render(since: number | null, opts: { view?: RoomState; face?: number; over?: true; you?: typeof DM; said?: string } = {}): string {
     const view = opts.view ?? table();
     const face = opts.face ?? 13;
     const scope = new RoomScope();
@@ -186,7 +186,7 @@ describe("AttackRows", () => {
       }
       // A server render reads a store's first state, so the remembered tags are made the first.
       const options = scope.get(optionSlot);
-      options.setState({ tags: { [rows.attack]: "tag-a", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, alone: true, turn: "1|e1", at: 0, ...(opts.spent ? { spent: true } : {}) }] });
+      options.setState({ tags: { [rows.attack]: "tag-a", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, alone: true, turn: "1|e1", at: 0, ...(opts.over ? { over: true } : {}) }] });
       options.getInitialState = options.getState;
       if (opts.said !== undefined) {
         const drawn = scope.get(attackSlot);
@@ -260,8 +260,8 @@ describe("AttackRows", () => {
   });
 
   test("a natural 20 announces the critical damage only while the row's Critical is on", () => {
-    const words = (spent?: true) => {
-      const html = render(12, { view: withAc(16), face: 20, ...(spent ? { spent } : {}) });
+    const words = (over?: true) => {
+      const html = render(12, { view: withAc(16), face: 20, ...(over ? { over } : {}) });
       return { line: drawnWords(html), pressed: /<button(?=[^>]*aria-label="Critical Hit for Bite)[^>]*aria-pressed="(\w+)"/.exec(html)?.[1] };
     };
     assert.deepEqual(words(), { line: "24 to hit, Natural 20, Secret. Critical damage next. 7 Piercing damage, Secret", pressed: "true" });

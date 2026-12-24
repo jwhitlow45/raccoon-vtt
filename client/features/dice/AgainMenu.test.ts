@@ -9,6 +9,7 @@ import { P1, room } from "#shared/testutil.ts";
 import { popoverSlot } from "../../components/popoverRules.ts";
 import { createDicePanel, diceChoicesSlot } from "./useDicePanel.ts";
 import { receiptsSlot } from "./useReceipt.ts";
+import { optionSlot } from "./optionState.ts";
 import type { RollModeButtonProps, UseRollModeMenuOptions } from "./useRollModeMenu.tsx";
 
 // Server rendering supplies the real providers. Replay only changed hook layout effects to test its source-driven dismissal.
@@ -63,7 +64,7 @@ for (const surface of ["sticky", "recent"]) for (const blockedBy of ["disconnect
       store.getInitialState = store.getState;
       const body = surface === "sticky" ? createElement(LastResult, { onOpen() {} }) : createElement(RecentRolls, {
         names: { members: view.members, tokens: view.tokens, characters: view.characters, handouts: view.handouts, encounter: view.encounter }, me: P1.memberId, open: null,
-        again: (inputs, to, origin) => { taps++; panel.again(inputs, to, origin); },
+        again: (inputs, to, origin, attack, from) => { taps++; assert.equal(from, "previous", "the roll it repeats"); return panel.again(inputs, to, origin, attack, from); },
       });
       renderToStaticMarkup(createElement(RoomProvider, {
         store: store as never, actions: { dispatch: () => null } as never, ui: {} as never, assets: { url: () => "" } as never,
@@ -92,7 +93,11 @@ for (const surface of ["sticky", "recent"]) for (const blockedBy of ["disconnect
     blocked.onClick!({ detail: 1 } as never);
     assert.ok(choices.getState().last && "error" in choices.getState().last!);
     assert.equal((choices.getState().last as { error: string }).error, "Rolling needs a connection.");
-    if (surface === "recent") assert.equal(taps, 1);
+    if (surface === "recent") {
+      assert.equal(taps, 1);
+      options!.onRoll("adv");
+      assert.equal(taps, 2, "its menu repeats the same roll");
+    }
   } finally { scope.dispose(); Object.assign(globalThis, previous); }
 });
 
@@ -107,6 +112,8 @@ for (const attack of [true, undefined] as const) test(`Again and its menu keep t
   tracker.env = { lookup: async () => ({ parts: [] }), log: () => log };
   tracker.answer("previous", 0, "taken");
   const previous = { tag: "previous", rolls: [{ formula: "1d20+5", label: "Scimitar" }], to: "all" as const, ...(attack ? { attack } : {}) };
+  const attacks = scope.get(optionSlot);
+  attacks.setState({ attacks: [{ tag: "previous", key: "t:m1|scimitar|attack", alone: true, turn: null, at: 0 }] });
   const press = (pressed: () => void) => {
     choices.setState({ last: previous });
     choices.getInitialState = choices.getState;
@@ -123,5 +130,6 @@ for (const attack of [true, undefined] as const) test(`Again and its menu keep t
   press(() => options!.onRoll("adv"));
   assert.deepEqual(sent.map((op) => op.t === "dice.roll" && op.rolls.map((r) => [r.formula, r.mode])), [[["1d20+5", undefined]], [["1d20+5", "adv"]]]);
   assert.doesNotMatch(JSON.stringify(sent), /attack/);
+  assert.deepEqual(attacks.getState().attacks.map((a) => a.key), Array(3).fill("t:m1|scimitar|attack"), "both are of the row of the first");
   scope.dispose();
 });

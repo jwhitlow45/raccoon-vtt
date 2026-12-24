@@ -210,8 +210,8 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   const dm = useRoomView((s) => s.you?.role === "dm");
   const asked = first ? askedRoll(first)?.formula : undefined;
   const repeat = useRollModeMenu({ source: JSON.stringify([tag, again, blocked]), name: "Again", title: asked ? `Again: ${asked}` : undefined, capability: { d20: !!again && modeRepeat(rolls, "normal", again.to) !== null, visibility: "repeat", repeat: true }, disabled: waiting, valid: () => blocked === null, dm,
-    onTap: () => { if (again) panel.again(again.rolls, again.to, throws.origin(), again.attack); },
-    onRoll: (override) => { if (!again) return; const inputs = modeRepeat(rolls, override, again.to); if (inputs) panel.again(inputs, again.to, throws.origin(), again.attack); },
+    onTap: () => { if (again) panel.again(again.rolls, again.to, throws.origin(), again.attack, again.tag); },
+    onRoll: (override) => { if (!again) return; const inputs = modeRepeat(rolls, override, again.to); if (inputs) panel.again(inputs, again.to, throws.origin(), again.attack, again.tag); },
   });
   if (!last) return null;
   let body;

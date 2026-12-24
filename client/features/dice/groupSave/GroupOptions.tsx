@@ -24,7 +24,8 @@ import { creatureLook } from "../creatureLook.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
 import { severalKey, useDiceFolds } from "../diceFolds.ts";
 import { rollsOf } from "../logic.ts";
-import { cutLabel, damageRolls, joinSentences, presetLine, presetNotes, withExtra } from "../options.ts";
+import { creatureKey, cutLabel, damageRolls, joinSentences, presetLine, presetNotes, withExtra } from "../options.ts";
+import { attackRow } from "../rowCritical.ts";
 import { presetFor } from "../presets.ts";
 import { secretStartIn, useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts";
 import { joinNames } from "../../clock/words.ts";
@@ -443,7 +444,8 @@ function SharedAttack(props: { name: string; each: Attacker[]; dice: DiceView; b
     const rolls = attackPanelRolls(props.each, props.dice);
     const ac = state.ac;
     set({ damageTag: null });
-    const tag = panel.roll(rolls, { ...(ac !== null ? { ac } : {}), ...(override ? { override } : {}) });
+    const rows = props.each.map((e) => attackRow(creatureKey(props.dice.view, e.creature), e.named.key));
+    const tag = panel.roll(rolls, { rows, ...(ac !== null ? { ac } : {}), ...(override ? { override } : {}) });
     // The attack sends the AC, and the field stays to read the hits, so the AC counts from the last attack on (docs/design/design-v1-sheet-swipe.md 4.6).
     set({ sent: tag ? { tag, each: [...props.each], ac } : null, acSent: ac });
   };

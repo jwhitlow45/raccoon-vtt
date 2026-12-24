@@ -36,8 +36,8 @@ export function rollVerdict(roll: DiceRoll, row: { dc?: number; ac?: number }): 
 export type AnswerLine = Extract<LogEvent, { type: "roll" }>;
 
 export type RecentRow =
-  /** Lines of one roller and one batch, as one row for every viewer. */
-  | { kind: "dice"; key: string; by: string; to: "all" | "dm"; rolls: DiceRoll[]; dc?: number; ac?: number; at: string; ids: string[] }
+  /** Lines of one roller and one batch, as one row for every viewer. Only the roller's own carry the roll's `tag`. */
+  | { kind: "dice"; key: string; tag?: string; by: string; to: "all" | "dm"; rolls: DiceRoll[]; dc?: number; ac?: number; at: string; ids: string[] }
   /** Someone else's secret rolls in a row, by one member, read as "rolled 3 times in secret". */
   | { kind: "bare"; key: string; by: string; count: number; at: string; ids: string[] }
   /** A request's answer the server rolled. */
@@ -86,6 +86,7 @@ export function recentRolls(log: readonly LogEntry[], held: string | null = null
       continue;
     }
     const row: Extract<RecentRow, { kind: "dice" }> = { kind: "dice", key: entry.id, by: data.by, to: data.to, rolls: [...data.rolls], at: entry.at, ids: [entry.id] };
+    if (data.tag !== undefined) row.tag = data.tag;
     if (data.dc !== undefined) row.dc = data.dc;
     if (data.ac !== undefined) row.ac = data.ac;
     if (data.batch !== undefined) byBatch.set(`${data.by}|${data.batch}`, row);

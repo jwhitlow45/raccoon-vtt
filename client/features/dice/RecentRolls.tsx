@@ -18,7 +18,7 @@ import { useDiceFolds } from "./diceFolds.ts";
 import { againInput, againNames, askedRoll, modeRepeat, recentRolls, rollVerdict, type RecentRow } from "./logic.ts";
 import { eventMarks, ProficientEvent, type LevelOf } from "./ProficientEvent.tsx";
 import { findMarks, marksTest, rollTarget, rollTest, type TextMark } from "./proficiencyPresentation.ts";
-import type { ThrowOrigin } from "./throw/store.ts";
+import type { DicePanelApi } from "./useDicePanel.ts";
 import { useThrows, useThrowView } from "./throw/useThrows.ts";
 import { effectiveRollMode } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
@@ -254,7 +254,10 @@ function LastGrows(props: { children: ReactNode[] }) {
   );
 }
 
-function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: string; dm: boolean; open: boolean; repeat: { action: string; name: string } | undefined; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
+/** The panel's own Again, given the row's tag, so an attack stays its weapon's. */
+type Repeat = (...roll: Parameters<DicePanelApi["again"]>) => void;
+
+function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: string; dm: boolean; open: boolean; repeat: { action: string; name: string } | undefined; again: Repeat }) {
   const { row, names } = props;
   const [all, setAll] = useState(props.open);
   const scheme = useScheme();
@@ -320,7 +323,7 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
  * unfolded, the one the sticky line opened. A roll whose dice are in the
  * air joins the list as they land.
  */
-export function RecentRolls(props: { names: LogNames; me: string; open: string | null; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
+export function RecentRolls(props: { names: LogNames; me: string; open: string | null; again: Repeat }) {
   const log = useRoomView((s) => s.view?.log ?? EMPTY_LOG);
   const dm = useRoomView((s) => s.you?.role === "dm");
   const ui = useRoomUi();
@@ -355,15 +358,15 @@ export function RecentRolls(props: { names: LogNames; me: string; open: string |
 }
 
 /** A separate component keeps gesture hooks mounted only for repeatable own dice rows. */
-function AgainButton(props: { row: Extract<RecentRow, { kind: "dice" }>; inputs: DiceRollInput[]; repeat: { action: string; name: string }; dm: boolean; again(rolls: DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin): void }) {
+function AgainButton(props: { row: Extract<RecentRow, { kind: "dice" }>; inputs: DiceRollInput[]; repeat: { action: string; name: string }; dm: boolean; again: Repeat }) {
   const { row } = props;
   const throws = useThrows();
   const blocked = useRollBlocked();
   const first = row.rolls[0]!;
   const asked = askedRoll(first)?.formula;
   const menu = useRollModeMenu({ source: JSON.stringify([row.key, row.to, row.rolls, blocked]), name: "Again", title: asked ? `Again: ${asked}` : undefined, capability: { d20: modeRepeat(row.rolls, "normal", row.to) !== null, visibility: "repeat", repeat: true }, valid: () => blocked === null, dm: props.dm,
-    onTap: () => props.again(props.inputs, row.to, throws.origin()),
-    onRoll: (override) => { const inputs = modeRepeat(row.rolls, override, row.to); if (inputs) props.again(inputs, row.to, throws.origin()); },
+    onTap: () => props.again(props.inputs, row.to, throws.origin(), undefined, row.tag),
+    onRoll: (override) => { const inputs = modeRepeat(row.rolls, override, row.to); if (inputs) props.again(inputs, row.to, throws.origin(), undefined, row.tag); },
   });
   return <><IconButton icon="again" label={props.repeat.name} data-rvtt-action={props.repeat.action} title="Roll again" {...menu.buttonProps} style={menu.pressStyle} />{menu.menu}</>;
 }
