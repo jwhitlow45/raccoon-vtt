@@ -175,7 +175,7 @@ test("newer rows that come in under a reader leave them there, and no change of 
 
 test("an edit whose message comes with an older page goes into it, and the lines being read stay where they are", async () => {
   // With others in view under it, the next one keeps its place. Alone in view, its message takes it.
-  for (const [height, held] of [[250, "12:0"], [90, "9:0"]] as const) {
+  for (const [height, held, zoom] of [[250, "12:0", 1], [90, "9:0", 1], [250, "12:0", 1.3]] as const) {
     const { at, view, store, draw, box, scrolled, end } = mounted();
     store.setState({ view: view([{ ...line(11), revises: "9:0", text: "Line 9, corrected" }, line(12), line(13)]) } as never);
     await draw(true);
@@ -184,23 +184,23 @@ test("an edit whose message comes with an older page goes into it, and the lines
     const ids = () => rows().map((row) => row.getAttribute("data-log-id"));
     assert.deepEqual(ids(), ["11:0", "12:0", "13:0"]);
     assert.match(rows()[0]!.textContent, /Edit of an earlier message/);
-    // Each line is 100 px high, one that comes later too.
-    const top = (id: string) => 100 * ids().indexOf(id) - body.scrollTop;
+    // Each line is 100 px high before the interface size, one that comes later too.
+    const top = (id: string) => Math.round(zoom * (100 * ids().indexOf(id) - body.scrollTop));
     const measured = Object.getPrototypeOf(rows()[0]!).getBoundingClientRect;
     Object.getPrototypeOf(rows()[0]!).getBoundingClientRect = function (this: { getAttribute(name: string): string | null }) {
       const id = this.getAttribute("data-log-id");
       if (id === null) return { left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0 };
-      return { left: 0, right: 0, width: 0, height: 100, top: top(id), bottom: top(id) + 100 };
+      return { left: 0, right: 0, width: 0, height: 100 * zoom, top: top(id), bottom: top(id) + 100 * zoom };
     };
     Object.defineProperty(body, "scrollHeight", { get: () => 100 * rows().length });
-    Object.assign(body, { clientHeight: height });
+    Object.assign(body, { clientHeight: height, currentCSSZoom: zoom });
     watched.get(body)!();
     scrolled(0);
     const before = held === "9:0" ? top("11:0") : top(held);
     await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
     assert.deepEqual(ids(), ["8:0", "9:0", "10:0", "12:0", "13:0"]);
     assert.match(rows()[1]!.textContent, /Line 9, corrected$/);
-    assert.equal(top(held), before, `${held} moved`);
+    assert.equal(top(held), before, `${held} moved at ${zoom * 100}%`);
     Object.getPrototypeOf(rows()[0]!).getBoundingClientRect = measured;
     await end();
   }

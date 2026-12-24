@@ -295,7 +295,8 @@ export default function LogPanel(props: PanelProps) {
       const still = kept.seen.find((place) => rowOf(listRef.current, place.id)) ?? { ...kept.seen[0]!, id: folded.into.get(kept.seen[0]!.id) ?? "" };
       const row = rowOf(listRef.current, still.id);
       if (el && row) {
-        el.scrollTop += row.getBoundingClientRect().top - still.top;
+        // Measured on the screen, which the interface size makes larger than what scrolls.
+        el.scrollTop += (row.getBoundingClientRect().top - still.top) / effectiveZoom(el);
         // The rows may have made the body taller too, which would otherwise pull a reader who had been at the end down again.
         read(el);
         // A send the held place outranked never scrolls the reader down at a later line.
