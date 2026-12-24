@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { busyButton, assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -1484,7 +1484,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await openSideTab(ana, "Characters");
     await ana.getByRole("button", { name: /^Spiritual Weapon\. Show it on the map/ }).click();
     const b = bar(ana, "Spiritual Weapon");
-    await (await barControl(b, "Dismiss")).click();
+    await (await barControl(b, "Dismiss…")).click();
     await pressSettled();
     await b.getByRole("group", { name: /^Dismiss Spiritual Weapon\?/ }).getByRole("button", { name: "Dismiss", exact: true }).click();
     await waitFor("the weapon gone for everyone", () => (!dmSocket.state?.tokens[weapon.id] && !cySocket.state?.tokens[weapon.id] ? true : null));
@@ -1518,7 +1518,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await preview.getByRole("button", { name: "Discard changes?" }).last().click();
     await preview.getByRole("button", { name: /^Wildfire Spirit\. Show it on the map/ }).click();
     const b = preview.getByRole("dialog", { name: "Wildfire Spirit actions" });
-    await (await barControl(b, "Dismiss")).click();
+    await (await barControl(b, "Dismiss…")).click();
     await pressSettled();
     await b.getByRole("group", { name: /^Dismiss Wildfire Spirit\?/ }).getByRole("button", { name: "Dismiss", exact: true }).click();
     await preview.getByText("Read-only: nothing you do here is saved.").waitFor();
@@ -1622,7 +1622,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await characters.getByRole("radio", { name: "An effect" }).check();
       hold = true;
       await characters.getByRole("button", { name: "Add and place" }).click();
-      await characters.getByRole("button", { name: "Adding…" }).waitFor();
+      await busyButton(characters, "Add and place").waitFor();
       // The server takes it while its answer waits on the way back.
       const sphere = await waitFor("Flaming Sphere in the DM's view", () => Object.values(dmSocket.state?.tokens ?? {}).find((t) => t.name === "Flaming Sphere"));
       await characters.getByRole("button", { name: "Cancel" }).first().click();

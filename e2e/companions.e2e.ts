@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { busyButton, namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -883,17 +883,17 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await page.getByRole("textbox", { name: "HP", exact: true }).fill("5");
       hold = true;
       await page.getByRole("button", { name: "Add and place" }).click();
-      await page.getByRole("button", { name: "Adding…" }).waitFor();
+      await busyButton(page, "Add and place").waitFor();
       await waitFor("Sprite on the server", () => named("Sprite")[0]);
       // Turned upright: the form opens again in the sheet, still adding, and a press of its Add sends nothing.
       await page.setViewportSize({ width: 820, height: 1180 });
-      const adding = page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]').getByRole("button", { name: "Adding…" });
+      const adding = busyButton(page.locator('dialog[data-rvtt-sheet][aria-label="Characters"]'), "Add and place");
       await adding.waitFor();
       await adding.dispatchEvent("click");
       await page.waitForTimeout(500);
       assert.equal(named("Sprite").length, 1, "a second Add went");
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.getByRole("button", { name: "Adding…" }).waitFor();
+      await busyButton(page, "Add and place").waitFor();
       release();
       await form.waitFor({ state: "detached" });
       assert.equal(named("Sprite").length, 1);
@@ -905,7 +905,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       await page.getByRole("textbox", { name: "HP", exact: true }).fill("6");
       hold = true;
       await page.getByRole("button", { name: "Add and place" }).click();
-      await page.getByRole("button", { name: "Adding…" }).waitFor();
+      await busyButton(page, "Add and place").waitFor();
       await waitFor("Sprout on the server", () => named("Sprout")[0]);
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await form.waitFor({ state: "detached" });
@@ -1074,8 +1074,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     consoles.ana.expectSocketFailures = true;
     await anaContext.setOffline(true);
     await editor.getByRole("button", { name: "Save", exact: true }).click();
-    // Save keeps its words while it waits, with a spinner over them.
-    await editor.getByRole("button", { name: "Save", exact: true }).and(ana.locator("[aria-busy=true]")).waitFor();
+    await busyButton(editor, "Save").waitFor();
     assert.ok(await editor.getByRole("textbox", { name: "Name", exact: true }).isDisabled(), "the fields hold while the save waits");
     assert.ok(await editor.getByLabel("AC", { exact: true }).isDisabled());
     await shots.take(ana, "companions-editor-saving");

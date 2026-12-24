@@ -666,6 +666,11 @@ export async function barControl(bar: Locator, name: string | RegExp, role: "but
   return control;
 }
 
+/** The button with these words whose work is under way. Its words stay, and the turning circle shows the wait. */
+export function busyButton(scope: Page | Locator, words: string): Locator {
+  return scope.locator('button[aria-busy="true"]').filter({ hasText: words });
+}
+
 /** Presses Expand on a resting strip (barControl) and waits for the bar it grows into. Any other bar is left as it is. */
 export async function expandBar(bar: Locator): Promise<void> {
   if ((await bar.getAttribute("data-bar-state")) !== "rest") return;
