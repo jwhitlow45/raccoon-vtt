@@ -32,6 +32,26 @@ function setLife(state: RoomState, life: "alive" | "dying" | "stable" | "dead", 
   return withLines(next, seq, [{ type: "life", characterId: "c1", life }]);
 }
 
+test("messages, whispers and their edits are never read aloud from the log, so no line is heard twice", () => {
+  const dm = new Device(DM);
+  let s = room();
+  dm.snapshot(s);
+  const said = [
+    { t: "log.chat", text: "I rolled a 51" },
+    { t: "log.whisper", to: ["p2"], text: "Take the ring" },
+    { t: "log.revise", id: "2:0", kind: "chat", text: "I rolled a 15" },
+    { t: "log.revise", id: "3:0", kind: "whisper", to: ["p2"], text: "Leave the ring" },
+  ] as const;
+  said.forEach((op, i) => {
+    s = apply(s, structuredClone(op) as never, DM, i + 2);
+    dm.ev(s);
+    dm.clock.advance(150);
+  });
+  dm.settle();
+  assert.equal(s.log.length, 4);
+  assert.deepEqual(dm.room, []);
+});
+
 describe("moves", () => {
   test("the DM's goblin, moved three squares by arrows, is said once where it ends, and a snapshot says nothing", () => {
     const dm = new Device(DM);

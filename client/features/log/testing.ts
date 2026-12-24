@@ -69,6 +69,9 @@ export function pats(log: LogEntry[] = []) {
   const change = (f: (s: ComposerState) => ComposerState) => compose(slot, "pat", f);
   return {
     server,
+    wire,
+    /** What Pat's page shows, a message on its way included. */
+    view: () => store.store.getState().view!.log as LogEntry[],
     toasts,
     opened,
     store,
