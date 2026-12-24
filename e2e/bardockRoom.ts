@@ -169,8 +169,8 @@ export function barFrame(page: Page): Locator {
   return page.locator('[role="dialog"][data-bar-mode]');
 }
 
-/** Where the window says its place and its size. Its HP entry has a status of its own, for what an Apply did. */
-export const WINDOW_STATUS = '[role="dialog"][data-bar-mode] [role="status"]:not(form *)';
+/** Where the window says its place and its size. What stands in it, such as its HP entry and its Size, has a status of its own. */
+export const WINDOW_STATUS = '[role="dialog"][data-bar-mode] > [role="status"]';
 
 export async function rectOf(locator: Locator): Promise<Rect> {
   const b = await locator.boundingBox();

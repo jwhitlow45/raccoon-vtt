@@ -1357,7 +1357,7 @@ panelFile(null, () => {
       }
       const wide = await thorn.locator("[data-bar-scroll]").evaluate((el) => (el as unknown as El).scrollWidth > (el as unknown as El).clientWidth + 1);
       assert.equal(wide, false, `${label}: the window scrolls sideways`);
-      const words = await rectOf(row.getByText("Size", { exact: true }));
+      const words = await rectOf(row.getByText("Size", { exact: true }).filter({ visible: true }).first());
       const stepper = await rectOf(row.getByRole("button", { name: "Size plus" }));
       const onLine = Math.abs(stepper.top + (stepper.bottom - stepper.top) / 2 - (words.top + (words.bottom - words.top) / 2)) < 12;
       const under = stepper.top >= words.bottom - 1;

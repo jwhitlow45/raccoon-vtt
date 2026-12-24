@@ -1306,7 +1306,7 @@ restFile(null, () => {
       }
       const expanded = (await expandButton(bar).count()) > 0;
       if (expanded) await expandButton(bar).tap();
-      await bar.getByRole("button", { name, exact: true }).first().tap();
+      await bar.getByRole("button", { name, exact: true }).or(bar.getByRole("switch", { name, exact: true })).first().tap();
       if (expanded && (await collapseButton(bar).count()) > 0) await collapseButton(bar).tap();
     }
 
@@ -1339,6 +1339,8 @@ restFile(null, () => {
           copy.style.flex = "none";
           probe.replaceChildren(copy);
           const field = copy.querySelector("[data-rest-field]");
+          // At its least, since a field on its own is as wide as its letters ask.
+          if (field) field.style.cssText += ";flex:none;width:56px";
           const fieldWidth = field ? field.getBoundingClientRect().width : 0;
           if (field) fieldMin = fieldWidth;
           widths[id] = copy.getBoundingClientRect().width - fieldWidth;
@@ -1438,11 +1440,12 @@ restFile(null, () => {
         await shots.take(c.page, `br-c-1-${c.page === dm ? "dm" : "pat"}-${c.token.name.toLowerCase().replace(/ /g, "-")}`);
       }
 
-      // Undo move after a drag takes Roll's place where it fits, Conditions kept (D-261024-12), at 390 and 375.
+      // Undo move after a drag takes Roll's place where it fits, Conditions kept (D-261024-12), and stands in the header at 390 and 375, where the row is full.
       const { pagePoint, touchSwipe } = await harness();
-      for (const view of [PHONES[0], PHONES[1]]) {
+      for (const view of [PHONES[0], PHONES[1], PHONES[2]]) {
         await setUp(pat, view);
         const label = `Pat at ${view.width} x ${view.height}`;
+        const inRow = view.width === 440;
         await openBar(pat, run.thorn);
         const before = patSocket.state!.tokens[run.thorn.id]!;
         const from = await pagePoint(pat, BOUNDS, { x: before.x + 0.5, y: before.y + 0.5 });
@@ -1450,12 +1453,16 @@ restFile(null, () => {
         await touchSwipe(patCdp, from, to, { steps: 10, everyMs: 20 });
         await waitFor(`${label}: Thorn one cell east`, () => patSocket.state?.tokens[run.thorn.id]?.x === before.x + 1);
         const bar = barOf(pat, "Thorn");
-        await bar.locator("[data-rest-row]").getByRole("button", { name: "Undo move", exact: true }).waitFor({ state: "attached" });
+        await bar.getByRole("button", { name: "Undo move", exact: true }).waitFor();
         const row = await fitsByWidth(bar, `${label}, Undo move`);
         assert.ok(row.ids.includes("undoMove") && row.ids.includes("roll"), `${label}: Undo move and Roll are both candidates`);
-        assert.ok(row.shown.includes("undoMove") && !row.shown.includes("roll") && row.shown.includes("conditions"), `${label}: Undo move in Roll's place, Conditions kept: ${row.shown.join(", ")}`);
+        assert.ok(row.shown.includes("undoMove") === inRow && !row.shown.includes("roll") && row.shown.includes("conditions"), `${label}: Undo move in Roll's place or the header, Conditions kept: ${row.shown.join(", ")}`);
+        const undo = bar.getByRole("button", { name: "Undo move", exact: true });
+        assert.equal(await undo.count(), 1, `${label}: one Undo move`);
+        assert.equal(await bar.locator("[data-rest-row]").getByRole("button", { name: "Undo move", exact: true }).count(), inRow ? 1 : 0, `${label}: where it stands`);
+        assert.deepEqual(await alignmentOf(pat, bar, `the strip with Undo move, ${label}`), []);
         await shots.take(pat, `br-c-1-undo-${view.width}`);
-        await bar.locator("[data-rest-row]").getByRole("button", { name: "Undo move", exact: true }).tap();
+        await undo.tap();
         await waitFor(`${label}: Thorn back`, () => patSocket.state?.tokens[run.thorn.id]?.x === before.x);
       }
 
@@ -1468,14 +1475,14 @@ restFile(null, () => {
       const focused = () =>
         pat.evaluate(() => {
           const el = (globalThis as unknown as PageGlobals).document.activeElement;
-          return { name: el?.textContent?.trim() ?? "", pressed: el?.getAttribute("aria-pressed") ?? null, inRow: el?.closest("[data-rest-row]") !== null };
+          return { name: el?.textContent?.trim() ?? "", open: el?.getAttribute("aria-expanded") ?? null, inRow: el?.closest("[data-rest-row]") !== null };
         });
-      assert.deepEqual(await focused(), { name: "Conditions", pressed: "true", inRow: false }, "focus on the expanded bar's Conditions, pressed");
+      assert.deepEqual(await focused(), { name: "Conditions", open: "true", inRow: false }, "focus on the expanded bar's Conditions, open");
       await shots.take(pat, "br-c-1-conditions-from-rest");
       await thorn.getByRole("button", { name: "Conditions", exact: true }).tap();
       await expandButton(thorn).waitFor();
       assert.equal(await thorn.getByRole("group", { name: "Conditions" }).count(), 0, "the drawer closed");
-      assert.deepEqual(await focused(), { name: "Conditions", pressed: "false", inRow: true }, "focus back on the strip's Conditions");
+      assert.deepEqual(await focused(), { name: "Conditions", open: "false", inRow: true }, "focus back on the strip's Conditions");
 
       // The group's strip: "3 selected", the group's entry as the lead, then Conditions, Roll, Multi-select and Hidden for the DM.
       await setUp(dm, PHONES[0]);
@@ -1505,10 +1512,10 @@ restFile(null, () => {
       await press(await openBar(pat, run.thorn), "Multi-select");
       await closeBars(pat);
 
-      // At 375 x 667 the row fits by drawn widths, and with the strip's letters drawn wider, Roll drops and Conditions stays.
-      await setUp(pat, PHONES[1]);
-      await fitsByWidth(await openBar(pat, run.thorn), "Pat at 375 x 667");
-      const wide = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, bypassCSP: true, storageState: await patContext.storageState() });
+      // At 450 x 950 the row fits by drawn widths, and with the strip's letters drawn wider, Roll drops and Conditions stays.
+      await setUp(pat, { width: 450, height: 950, scale: 1 });
+      assert.ok((await fitsByWidth(await openBar(pat, run.thorn), "Pat at 450 x 950")).shown.includes("roll"), "Roll fits before");
+      const wide = await browser.newContext({ viewport: { width: 450, height: 950 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, bypassCSP: true, storageState: await patContext.storageState() });
       try {
         const page = await wide.newPage();
         await page.goto(`${server.origin}/r/${run.roomId}`);
@@ -1520,9 +1527,9 @@ restFile(null, () => {
         await page.touchscreen.tap(p.x, p.y);
         const bar = barOf(page, "Thorn");
         await bar.waitFor();
-        const row = await fitsByWidth(bar, "Pat at 375 x 667 with wider letters");
+        const row = await fitsByWidth(bar, "Pat at 450 x 950 with wider letters");
         assert.ok(row.shown.includes("conditions") && !row.shown.includes("roll"), `Roll drops by the drawn widths, Conditions kept: ${row.shown.join(", ")}`);
-        await shots.take(page, "br-c-1-wider-letters-375");
+        await shots.take(page, "br-c-1-wider-letters-450");
       } finally {
         await wide.close();
       }
@@ -1818,14 +1825,11 @@ restFile(null, () => {
       await closeBars(dm);
     });
 
-    /** The DM's strip on a dead Thorn, healing the dead off, his HP entry in Heal. */
-    async function deadThornInHeal(): Promise<{ bar: Locator; field: Locator; apply: Locator }> {
+    /** The DM's strip on a dead Thorn, healing the dead off. A bare number may become a heal, so it says that does nothing. */
+    async function deadThorn(): Promise<{ bar: Locator; field: Locator; heal: Locator }> {
       const bar = await openBar(dm, run.thorn);
       const row = bar.locator("[data-rest-row]");
-      const toggle = row.locator("[data-rest-mode]");
-      if ((await toggle.getAttribute("aria-label")) !== "Heal") await toggle.tap();
-      assert.equal(await toggle.getAttribute("aria-label"), "Heal");
-      return { bar, field: row.getByRole("textbox", { name: "HP change" }), apply: row.getByRole("button", { name: "Apply", exact: true }) };
+      return { bar, field: row.getByRole("textbox", { name: "HP change" }), heal: row.getByRole("button", { name: "Heal", exact: true }) };
     }
 
     async function thornDead(): Promise<void> {
@@ -1842,16 +1846,15 @@ restFile(null, () => {
 
     const DEAD_LINE = "Healing does nothing while Thorn is dead. Revive first.";
 
-    test("br-c-4. the note goes as the field empties, focus leaves the strip or Apply succeeds, and comes back as focus returns or its sentence changes, the title's line on the vitals meanwhile and the field described by the whole sentence", async () => {
+    test("br-c-4. the note goes as the field empties, focus leaves the strip or the number is taken, and comes back as focus returns or its sentence changes, the title's line on the vitals meanwhile and the field described by the whole sentence", async () => {
       await thornDead();
       try {
         await setUp(dm, PHONES[3]);
-        const { bar, field, apply } = await deadThornInHeal();
+        const { bar, field, heal } = await deadThorn();
         const vitals = /HP 0\/24 Dead$/;
-        // The empty field's dead line needs the note at 320 x 568 at 130%, and the note goes as the field empties, so none stands (3.3).
+        // Nothing typed heals nobody, so an empty field says nothing of it (3.3).
         await until("the empty field's line", () => said(bar), (t) => vitals.test(t));
         assert.equal(await drawnSentence(bar), null, "no note, and no sentence in the title, with the field empty");
-        assert.ok((await describedAs(field)).includes("Healing does nothing while Thorn is dead. Revive Thorn first."), "the field is described by the whole dead line");
         await shots.take(dm, "br-c-4-empty-field-no-note");
 
         // Typed, the dead line stands in the note, whole, and lines up.
@@ -1872,23 +1875,23 @@ restFile(null, () => {
         // Focus back in the strip brings it back, and it stays as focus moves within the strip.
         await field.focus();
         await until("the note back", () => drawnSentence(bar), (d) => d?.place === "note");
-        await bar.locator("[data-rest-row] [data-rest-mode]").focus();
+        await heal.focus();
         await dm.waitForTimeout(150);
-        assert.equal((await drawnSentence(bar))?.place, "note", "focus on the toggle keeps the note");
+        assert.equal((await drawnSentence(bar))?.place, "note", "focus on Heal keeps the note");
 
         // Away again, a new sentence brings it back without focus: healing the dead turned on, then off again, changes it twice.
         await field.focus();
         await field.evaluate((el) => (el as unknown as PageEl).blur());
         await until("the note gone", () => drawnSentence(bar), (d) => d === null);
         await ops.send({ t: "room.update", settings: { healRevives: true } });
-        await until("healing brings Thorn back", () => said(bar), (t) => t === "Brings back 1 dead creature.");
+        await until("healing brings Thorn back", () => said(bar), (t) => t === "Healing brings back 1 dead creature.");
         await ops.send({ t: "room.update", settings: { healRevives: false } });
         await until("the dead line again", () => said(bar), (t) => t === DEAD_LINE);
         assert.equal((await drawnSentence(bar))?.place, "note", "a sentence that changes while focus is away shows");
 
-        // Apply succeeds and empties the field: the note goes.
+        // The server takes the number, which empties the field: the note goes.
         await field.focus();
-        await apply.tap();
+        await heal.tap();
         await waitFor("the field empty", async () => (await field.inputValue()) === "");
         await until("the note gone", () => drawnSentence(bar), (d) => d === null);
         assert.match(await said(bar), vitals);
@@ -1938,7 +1941,7 @@ restFile(null, () => {
       };
       try {
         await setUp(dm, PHONES[0]);
-        const { bar, field } = await deadThornInHeal();
+        const { bar, field } = await deadThorn();
         await field.fill("5");
         const seen = new Set<string>();
         // Each change is made on the standing strip, which settles with its sentence whole, in the note only where the title would cut it.
@@ -1996,8 +1999,6 @@ restFile(null, () => {
           await closeBars(dm);
           const bar = await tapToken(dm, run.thorn, `${long} actions`);
           const row = bar.locator("[data-rest-row]");
-          const toggle = row.locator("[data-rest-mode]");
-          if ((await toggle.getAttribute("aria-label")) !== "Heal") await toggle.tap();
           const field = row.getByRole("textbox", { name: "HP change" });
           for (const typed of [{ text: "5", warning: "Healing does nothing while ", recovery: " is dead. Revive first." }, { text: "=5", warning: "", recovery: " stays dead at the new HP. Only Revive brings them back." }]) {
             await field.fill(typed.text);
@@ -2189,7 +2190,7 @@ restFile(null, () => {
       await touchSwipe(patCdp, from, to, { steps: 10, everyMs: 20 });
       await waitFor("Thorn one cell east", () => patSocket.state?.tokens[run.thorn.id]?.x === before.x + 1);
       const thorn = barOf(pat, "Thorn");
-      const undo = thorn.locator("[data-rest-row]").getByRole("button", { name: "Undo move", exact: true });
+      const undo = thorn.getByRole("button", { name: "Undo move", exact: true });
       await undo.waitFor();
       await undo.focus();
       await pat.keyboard.press("Enter");

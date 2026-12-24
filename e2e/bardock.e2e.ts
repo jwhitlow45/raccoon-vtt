@@ -358,7 +358,9 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await shots.take(dm, "bardock-dropped-on-column");
     await dm.getByRole("button", { name: "Passed" }).first().click();
     await prompt.waitFor({ state: "detached" });
-    await dm.getByRole("button", { name: "Reset window position and size", exact: true }).click();
+    // With the card gone the window may stand at home, where nothing offers to bring it back.
+    const reset = dm.getByRole("button", { name: "Reset window position and size", exact: true });
+    if ((await reset.count()) > 0) await reset.click();
   });
 
   test("4. the grip's arrow keys move the window and no token, the status says where once the keys rest, Reset in the header brings it home with focus on Close, this device remembers the spot through a reload, a resize and a new interface size, and Escape puts a dragged bar back", async () => {
@@ -1292,7 +1294,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       if (corner !== "br") {
         // Dragged past the free area's corner, the window stops in it and stores that corner.
         await dragHeader(dm, { x: corner[1] === "l" ? 40 : view.width - 1, y: corner[0] === "t" ? 26 : view.height - 1 });
-        await waitFor(`the window stored ${corner}`, async () => ((JSON.parse((await storedSpot(dm)) ?? "{}") as { corner?: string }).corner === corner ? true : null));
+        // The top right is home, which is stored as nothing.
+        await waitFor(`the window stored ${corner}`, async () => (((JSON.parse((await storedSpot(dm)) ?? "{}") as { corner?: string }).corner ?? "tr") === corner ? true : null));
       }
       const start = await barRect(dm);
       const band = middle(await rectOf(bands(dm).nth(1)));
