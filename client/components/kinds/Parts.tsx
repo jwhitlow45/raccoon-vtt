@@ -1,6 +1,8 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
+import { OpenLine } from "./Open.tsx";
+import type { OwnIcon } from "./signs.ts";
 
 /*
  * The room between things, which says what belongs together: 24 between the
@@ -40,6 +42,34 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
       </div>
       {groups}
     </section>
+  );
+}
+
+/**
+ * A section that folds: a line over it, its title with the arrow at the end
+ * (OpenLine), and its groups while it is open. `value` says what it holds
+ * while it is shut. Several stand in one plain box: they have no gap, since
+ * the line between two of them parts them.
+ *
+ * `keep` leaves what is inside mounted while it is shut, only hidden, for
+ * what must not start again: a countdown, a list that is fetched, words half
+ * typed.
+ */
+export function Fold(props: { title: string; open: boolean; onToggle(): void; value?: string; icon?: OwnIcon; level?: 2 | 3 | 4; keep?: boolean; disabled?: boolean; search?: string; children: ReactNode }) {
+  const { open, keep } = props;
+  const body = useId();
+  return (
+    <div style={{ borderTop: `${theme.line.border}px solid ${theme.color.border}`, minWidth: 0 }}>
+      <OpenLine open={open} onClick={props.onToggle} controls={body} value={props.value} icon={props.icon} level={props.level} disabled={props.disabled} search={props.search}>
+        {props.title}
+      </OpenLine>
+      {open || keep ? (
+        // A display of ours would win over the browser's rule for `hidden`.
+        <div id={body} hidden={!open} style={open ? { ...column(GAPS.groups), paddingBottom: GAPS.groups } : undefined}>
+          {props.children}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

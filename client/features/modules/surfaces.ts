@@ -308,6 +308,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/components/kinds/Choices.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/kinds/Go.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/kinds/Open.tsx", sites: 3, ...LIBRARY },
+  { file: "client/components/kinds/Parts.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/kinds/Press.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/kinds/Remove.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/kinds/RemoveDialog.tsx", sites: 2, ...LIBRARY },
@@ -329,7 +330,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/Join.tsx", sites: 15, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
-  { file: "client/dev/Kinds.tsx", sites: 196, ...DEV },
+  { file: "client/dev/Kinds.tsx", sites: 202, ...DEV },
   { file: "client/dev/Kit.tsx", sites: 135, ...DEV },
   // Map and scenes
   { file: "client/canvas/BarWidthProbe.tsx", sites: 1, ...MAP },
@@ -606,6 +607,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/components/kinds/Go.tsx#GoRow",
   "client/components/kinds/Open.tsx#Open",
   "client/components/kinds/Open.tsx#OpenLine",
+  "client/components/kinds/Parts.tsx#Fold",
   "client/components/kinds/Press.tsx#Press",
   "client/components/kinds/Remove.tsx#AskRow",
   "client/components/kinds/Remove.tsx#Remove",
@@ -631,6 +633,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/dev/Kinds.tsx#LiveMenu",
   "client/dev/Kinds.tsx#LiveOpen",
   "client/dev/Kinds.tsx#LiveOpenLine",
+  "client/dev/Kinds.tsx#LiveFolds",
   "client/dev/Kinds.tsx#LivePills",
   "client/dev/Kinds.tsx#LivePopover",
   "client/dev/Kinds.tsx#LiveRemove",

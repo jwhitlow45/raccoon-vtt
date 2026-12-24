@@ -23,15 +23,15 @@
  * In a menu an Act and a Remove are items of the app's own Menu, of kind "act"
  * and "remove" (components/Menu.tsx), which has the keys and the question.
  *
- * None takes a style. ActionRow, Acts, Line, Foot, Parts, Part and Together place
- * them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
+ * None takes a style. ActionRow, Acts, Line, Foot, Parts, Part, Fold and
+ * Together place them, so a screen writes no gap either. dev/Kinds.tsx shows them all.
  */
 export { ActionRow, Acts, Foot, Line } from "./ActionRow.tsx";
 export { Act, Add, FillIn, Leave, Main } from "./Actions.tsx";
 export { ChooseOne, PickAny, Pill, SwitchView, type Choice } from "./Choices.tsx";
 export { Go, GoLink, GoRow } from "./Go.tsx";
 export { Open, OpenLine } from "./Open.tsx";
-export { Part, Parts, Together } from "./Parts.tsx";
+export { Fold, Part, Parts, Together } from "./Parts.tsx";
 export { Remove, RemoveStep } from "./Remove.tsx";
 export { RemoveDialog } from "./RemoveDialog.tsx";
 export type { RemoveSign } from "./signs.ts";

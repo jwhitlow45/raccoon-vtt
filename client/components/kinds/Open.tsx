@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { theme } from "../../lib/theme.ts";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
@@ -47,9 +47,14 @@ export function OpenLine(props: { children: string; open: boolean; onClick(): vo
   const quiet = disabled ? theme.color.textDisabled : theme.color.textMuted;
   const name = <Words style={{ overflowWrap: "break-word", lineHeight: theme.leading.tight }}>{props.children}</Words>;
   const said = value ? <Words style={{ fontSize: theme.font.body14, fontWeight: theme.weight.regular, lineHeight: VALUE_LEADING, color: quiet }}>{value}</Words> : null;
+  const fold = (e: MouseEvent<HTMLButtonElement>) => {
+    // A field in the part saves what is typed as it loses the focus. Safari on an iPhone gives a tapped button none, and a field that goes with the part tells nobody.
+    e.currentTarget.focus({ preventScroll: true });
+    props.onClick();
+  };
   return (
     <Heading data-search={props.search} style={{ margin: 0, display: "flex", minWidth: 0 }}>
-      <button type="button" {...marks} disabled={disabled} aria-expanded={open} aria-controls={open ? props.controls : undefined} onClick={props.onClick} style={{ ...style, ...HEADER }}>
+      <button type="button" {...marks} disabled={disabled} aria-expanded={open} aria-controls={open ? props.controls : undefined} onClick={fold} style={{ ...style, ...HEADER }}>
         {props.icon ? <Icon name={props.icon} size="sm" /> : null}
         <span style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignItems: "center" }}>
           <span style={BOTH}>

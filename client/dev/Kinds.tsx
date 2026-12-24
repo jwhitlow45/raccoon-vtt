@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseCards, ChooseLong, ChooseOne, FillIn, Fold, Foot, Go, GoLink, GoRow, Leave, Line, Main, Open, OpenLine, Part, Parts, PickAny, Pill, Remove, RemoveDialog, RemoveStep, Step, SwitchView, TickBox, Together, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } from "../components/kinds/index.ts";
 import { asQuestion } from "../components/kinds/asking.ts";
 import { menuLine, type MenuDeed } from "../components/kinds/menuLine.tsx";
 import { Press, Sign } from "../components/kinds/Press.tsx";
@@ -221,6 +221,24 @@ function LiveOpenLine(props: { open?: boolean; disabled?: boolean }) {
     <OpenLine open={open} onClick={() => setOpen(!open)} disabled={props.disabled} value="Pass or fail shown">
       Players see
     </OpenLine>
+  );
+}
+
+function LiveFolds() {
+  const [open, setOpen] = useState<readonly string[]>([]);
+  const fold = (title: string) => ({ title, open: open.includes(title), onToggle: () => setOpen(open.includes(title) ? open.filter((t) => t !== title) : [...open, title]) });
+  return (
+    <div>
+      <Fold {...fold("Table display")} value="1 screen">
+        <TurnOn on onChange={nothing}>
+          Show who has a turn
+        </TurnOn>
+        <Type label="Name of the screen" />
+      </Fold>
+      <Fold {...fold("Player link")} keep>
+        <Type label="Words with it" />
+      </Fold>
+    </div>
   );
 }
 
@@ -674,7 +692,7 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
     ],
   },
-  { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [["Open", <LiveOpenLine open />], ["Off", <LiveOpenLine disabled />]] },
+  { name: "Open, a line", does: "a part that folds", wide: true, live: <LiveOpenLine />, states: [["Open", <LiveOpenLine open />], ["Off", <LiveOpenLine disabled />], ["Two parts that fold", <LiveFolds />]] },
   {
     name: "Go",
     does: "takes you to something else",

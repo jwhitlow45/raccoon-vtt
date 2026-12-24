@@ -487,6 +487,35 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     }
   });
 
+  test("4a. parts that fold stand on each other with a line between, their groups 16 px apart, and one that keeps what it holds has it again", async () => {
+    await open(390);
+    const folds = figure("Open, a line", "Two parts that fold");
+    const [first, second] = [folds.getByRole("button", { name: "Table display" }), folds.getByRole("button", { name: "Player link" })];
+    const gap = async () => (await box(second)).y - (await box(first)).y - (await box(first)).height;
+    assert.equal(await gap(), 1, "the line alone, while both are shut");
+    assert.equal(await first.getAttribute("aria-controls"), null, "what is shut points at nothing");
+    await first.tap();
+    const [turn, field] = [await box(folds.getByRole("switch")), await box(folds.getByRole("textbox"))];
+    const label = await box(folds.getByText("Name of the screen"));
+    assert.equal(turn.y - (await box(first)).y - (await box(first)).height, 0, "the header's own height is the room under it");
+    assert.equal(label.y - turn.y - turn.height, 16);
+    assert.equal((await box(second)).y - field.y - field.height, 17, "16 px and the line");
+    assert.equal(await page.locator(`[id="${await first.getAttribute("aria-controls")}"]`).count(), 1);
+
+    await second.tap();
+    const kept = folds.getByRole("textbox", { name: "Words with it" });
+    await kept.fill("See you there");
+    await second.tap();
+    assert.equal(await kept.count(), 0, "a shut part is hidden from everybody");
+    await second.tap();
+    assert.equal(await kept.inputValue(), "See you there");
+    await kept.focus();
+    await first.evaluate((el) => (el as unknown as { click(): void }).click());
+    assert.equal(await folds.getByRole("switch").count(), 0);
+    assert.ok(await hasFocus(first), "a tap that moves no focus by itself still takes it from the field, which saves by that");
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("4b. whether a foot stays hangs on the page's height alone, not on where it stands now", async () => {
     await open(1280);
     const panel = page.locator('[data-layout="420"]');
