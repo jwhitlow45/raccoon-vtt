@@ -181,7 +181,7 @@ function writing(what: "words" | "reply") {
   const scope = new RoomScope();
   const store = scope.get(chatComposerSlot);
   const mine = writtenBy(EMPTY_COMPOSER, "m1");
-  store.setState({ composer: what === "words" ? typed(mine, "message", "The bridge", {}) : replying(mine, "p1", "Morgan") });
+  store.setState({ composer: what === "words" ? typed(mine, "message", "The bridge") : replying(mine, "p1", "Morgan") });
   store.getInitialState = store.getState;
   return scope;
 }

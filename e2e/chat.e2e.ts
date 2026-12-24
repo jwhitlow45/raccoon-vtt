@@ -16,7 +16,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-6: Reply on a whisper's toast answers whoever sent it and nobody else, with what was being written set aside and brought back.
  * - chat-6c: with Chat open the same Reply stands on the whisper's own line.
  * - chat-6d: a whisper to someone who left before it arrived comes back with what happened, never over newer words, and goes nowhere by itself.
- * - chat-6e: words that Undo brings back into an emptied field wait where another DM was named meanwhile.
+ * - chat-6e: words that Undo brings back wait where another DM was named meanwhile, into an emptied field and over a Send, and To asks before anything is typed.
  * - chat-7: what is being written lasts through closing, a blackout and a turn across 900 px, and a reload drops it and finds none of it on the device.
  * - chat-7b: focus on that button goes to the side panel, or to its button, where the layout gets wide and takes the button away.
  * - chat-8: no page logged an error.
@@ -434,18 +434,40 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Backspace");
     assert.equal(await field(page).inputValue(), "");
-    const inesContext = await newContext({ viewport: DESK });
-    const joined = await inesContext.request.post(`${server.origin}/api/rooms/${run.roomId}/dm`, { headers: headers(), data: { key: run.dmKey, name: "Ines" } });
-    assert.ok(joined.ok(), `the third DM answered ${joined.status()}`);
-    const inesId = (await waitFor("Ines at Pat's", () => Object.values(pat.socket.state!.members).find((m) => m.name === "Ines") ?? null)).id;
+    const anotherDm = async (name: string) => {
+      const joined = await (await newContext({ viewport: DESK })).request.post(`${server.origin}/api/rooms/${run.roomId}/dm`, { headers: headers(), data: { key: run.dmKey, name } });
+      assert.ok(joined.ok(), `joining as the DM ${name} answered ${joined.status()}`);
+      return (await waitFor(`${name} at Pat's`, () => Object.values(pat.socket.state!.members).find((m) => m.name === name) ?? null)).id;
+    };
+    const send = sheetOf(page).getByRole("button", { name: "Send", exact: true });
+    const inesId = await anotherDm("Ines");
+    await sheetOf(page).getByText("The next whisper would reach a new DM. Pick who to send it to.", { exact: true }).waitFor();
     await page.keyboard.press("ControlOrMeta+z");
     await waitFor("the words back by Undo", async () => ((await field(page).inputValue()) === "Jake moved the ogre" ? true : null));
     await sheetOf(page).getByText("It would reach a new DM now. Pick who to send it to.", { exact: true }).waitFor();
-    assert.equal(await sheetOf(page).getByRole("button", { name: "Send", exact: true }).isDisabled(), true);
+    assert.equal(await send.isDisabled(), true);
     assert.deepEqual(alignmentLines(await measureAlignment(form(page)), "a whisper that waits for a pick at 390 x 844"), []);
     await shots.take(page, "chat-6-undone-waits-upright");
     await page.keyboard.press("Enter");
     assert.equal(await field(page).inputValue(), "Jake moved the ogre");
+    // Something else goes to all three DMs from the same field. Then a fourth comes, and Undo is pressed back over that Send.
+    await to.selectOption("dm");
+    await field(page).focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("Never mind");
+    await page.keyboard.press("Enter");
+    await waitFor("the harmless line at Jake's", () => (holds(jake, "Never mind") ? true : null));
+    assert.equal(await field(page).inputValue(), "");
+    const nilsId = await anotherDm("Nils");
+    await sheetOf(page).getByText("The next whisper would reach a new DM. Pick who to send it to.", { exact: true }).waitFor();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("ControlOrMeta+z");
+      assert.equal(await send.isDisabled(), true, `after ${i + 1} Undos, with "${await field(page).inputValue()}"`);
+      await page.keyboard.press("Enter");
+    }
+    await field(page).fill("Jake moved the ogre");
+    assert.equal(await send.isDisabled(), true);
     // Each of those it was written for can be picked by name.
     await to.selectOption(`m:${dana.id}`);
     await field(page).press("Enter");
@@ -453,8 +475,10 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await leeOps.send({ t: "log.chat", text: "Whose turn is it?" });
     await waitFor("the public line at Jake's", () => (holds(jake, "Whose turn is it?") ? true : null));
     assert.equal(holds(jake, "Jake moved the ogre"), false, "the other DM read a whisper to Dana");
-    const removed = await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${inesId}`, { headers: { Origin: server.origin } });
-    assert.ok(removed.ok(), `removing Ines answered ${removed.status()}`);
+    for (const id of [inesId, nilsId]) {
+      const removed = await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${id}`, { headers: { Origin: server.origin } });
+      assert.ok(removed.ok(), `removing a DM answered ${removed.status()}`);
+    }
     await to.selectOption("all");
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
   });

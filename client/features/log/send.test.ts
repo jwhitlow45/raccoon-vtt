@@ -63,7 +63,7 @@ function pats() {
     store,
     show: (shown: boolean) => slot.setState({ shown }),
     change,
-    type: (text: string) => change((s) => typed(s, layerKey(topLayer(s)), text, store.store.getState().view!.members)),
+    type: (text: string) => change((s) => typed(s, layerKey(topLayer(s)), text)),
     to: (key: string) => change((s) => addressed(s, layerKey(topLayer(s)), key, store.store.getState().view!.members)),
     send: () => sendChat(host, "pat"),
     top: () => topLayer(slot.getState().composer),
@@ -238,7 +238,7 @@ test("a send the store can't take leaves the words in the field", () => {
   const p = pats();
   p.type("Good evening");
   const host = { slot: new RoomScope().get(chatComposerSlot), now: () => ({ me: "pat", members: p.server.state.members, log: [], seq: 0 }), dispatch: () => null, notify() {}, openChat() {} };
-  compose(host.slot, "pat", (s) => typed(s, "message", "Good evening", p.server.state.members));
+  compose(host.slot, "pat", (s) => typed(s, "message", "Good evening"));
   assert.equal(sendChat(host, "pat"), false);
   assert.equal(topLayer(host.slot.getState().composer).text, "Good evening");
 });

@@ -465,6 +465,10 @@ describe("words the room did not take", () => {
     const p = await pats();
     await p.open(true);
     await pick(p, "dm");
+    await p.members({ ...MEMBERS, alex: { ...MEMBERS.alex, kind: "dm" } });
+    assert.equal(p.alert(), "The next whisper would reach a new DM. Pick who to send it to.", "with nothing typed yet");
+    await p.members(MEMBERS);
+    assert.equal(p.alert(), null);
     p.field().focus();
     await type("Alex cheats");
     const options = () => p.picker()!.querySelectorAll("option") as (PageElement & { selected: boolean })[];

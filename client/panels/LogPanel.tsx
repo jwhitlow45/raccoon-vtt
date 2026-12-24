@@ -706,7 +706,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
             maxLength={MAX_CHAT}
             enterKeyHint="send"
             placeholder={name ?? (whisper ? "Whisper" : "Message everyone")}
-            onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value, members))}
+            onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value))}
             onKeyDown={onKeyDown}
             style={{ flex: 1, minWidth: 0 }}
           />

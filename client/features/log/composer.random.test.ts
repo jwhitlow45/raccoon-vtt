@@ -65,7 +65,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
         }
         case "type": {
           const text = chance(r, 0.2) ? " " : `${key} line ${++line}`;
-          composer = typed(composer, key, text, state.members);
+          composer = typed(composer, key, text);
           held.set(key, text);
           break;
         }
