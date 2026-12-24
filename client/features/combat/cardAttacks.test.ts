@@ -169,8 +169,8 @@ describe("AttackRows", () => {
   const rows = { attack: `t:m1|${bite.key}|attack`, damage: `t:m1|${bite.key}|damage` };
   const line = (id: string, tag: string, rolls: object[], by = "dm1"): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by, to: "dm", rolls } as never });
 
-  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`. */
-  function render(since: number | null, opts: { view?: RoomState; face?: number; you?: typeof DM; said?: string } = {}): string {
+  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical over once `spent`. */
+  function render(since: number | null, opts: { view?: RoomState; face?: number; spent?: true; you?: typeof DM; said?: string } = {}): string {
     const view = opts.view ?? table();
     const face = opts.face ?? 13;
     const scope = new RoomScope();
@@ -186,7 +186,7 @@ describe("AttackRows", () => {
       }
       // A server render reads a store's first state, so the remembered tags are made the first.
       const options = scope.get(optionSlot);
-      options.setState({ tags: { [rows.attack]: "tag-a", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since } });
+      options.setState({ tags: { [rows.attack]: "tag-a", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, alone: true, turn: "1|e1", at: 0, ...(opts.spent ? { spent: true } : {}) }] });
       options.getInitialState = options.getState;
       if (opts.said !== undefined) {
         const drawn = scope.get(attackSlot);
@@ -257,6 +257,15 @@ describe("AttackRows", () => {
     const crit = render(12, { view: withAc(16), face: 20 });
     assert.equal(drawnWords(crit), "24 to hit, Natural 20, Secret. Critical damage next. 7 Piercing damage, Secret");
     assert.equal(drawnWords(render(12, { view: withAc(16), face: 1 })), "5 to hit, Natural 1: a miss, Secret 7 Piercing damage, Secret");
+  });
+
+  test("a natural 20 announces the critical damage only while the row's Critical is on", () => {
+    const words = (spent?: true) => {
+      const html = render(12, { view: withAc(16), face: 20, ...(spent ? { spent } : {}) });
+      return { line: drawnWords(html), pressed: /<button(?=[^>]*aria-label="Critical Hit for Bite)[^>]*aria-pressed="(\w+)"/.exec(html)?.[1] };
+    };
+    assert.deepEqual(words(), { line: "24 to hit, Natural 20, Secret. Critical damage next. 7 Piercing damage, Secret", pressed: "true" });
+    assert.deepEqual(words(true), { line: "24 to hit, Natural 20, Secret 7 Piercing damage, Secret", pressed: "false" });
   });
 
   test("a player's own attack says the DM decides, whatever AC their device holds", () => {

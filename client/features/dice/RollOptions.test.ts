@@ -173,9 +173,9 @@ describe("a roll option's result shows in the header line, never under its butto
   });
 });
 
-describe("the row's Critical is its newest attack's (rowCritical.ts)", () => {
-  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, in order. */
-  function row(faces: number[]): { pressed: string | undefined; damage: string | undefined } {
+describe("the row's Critical is a 20's whose damage is still to roll (rowCritical.ts)", () => {
+  /** The Rapier's Critical chip and Damage button after its attacks landed with these d20 faces, a round of a fight each or all in one turn. */
+  function row(faces: number[], rounds = false): { pressed: string | undefined; damage: string | undefined } {
     const state = table();
     const view = projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState;
     const dice: DiceView = { you: P1, view, srd: { monsters: null, rolls: null } };
@@ -189,7 +189,8 @@ describe("the row's Critical is its newest attack's (rowCritical.ts)", () => {
     const options = scope.get(optionSlot);
     faces.forEach((face, i) => {
       const tag = `swing-${i}`;
-      noteAttack(options, view, tag, [{ formula: "1d20+7", label: "Rapier", creature }], attack);
+      const encounter = { rev: 0, round: rounds ? i + 1 : 1, activeEntryId: "e1", entries: [] };
+      noteAttack(options, { ...view, encounter }, tag, [{ formula: "1d20+7", label: "Rapier", creature }], attack);
       log.push(line(tag, face + 7, "Rapier", i + 1));
       tracker.sending(tag, 0);
       tracker.answer(tag, 0, "taken");
@@ -210,11 +211,12 @@ describe("the row's Critical is its newest attack's (rowCritical.ts)", () => {
     return { pressed: /aria-pressed="(\w+)"/.exec(chip ?? "")?.[1], damage: buttons.map((b) => /aria-label="(Damage, Rapier[^"]*)"/.exec(b)?.[1]).find((name) => name !== undefined) };
   }
 
-  test("a 20 presses the chip and names Damage as critical, and the 8 after it takes both back", () => {
+  test("a 20 presses the chip and names Damage as critical, through the 8 of the same turn, and the 8 a round later takes both back", () => {
     assert.deepEqual(row([]), { pressed: "false", damage: "Damage, Rapier" });
     assert.deepEqual(row([20]), { pressed: "true", damage: "Damage, Rapier, Critical: dice rolled twice" });
-    assert.deepEqual(row([20, 8]), { pressed: "false", damage: "Damage, Rapier" });
-    assert.deepEqual(row([8, 20]).pressed, "true");
+    assert.deepEqual(row([20, 8]), { pressed: "true", damage: "Damage, Rapier, Critical: dice rolled twice" });
+    assert.deepEqual(row([20, 8], true), { pressed: "false", damage: "Damage, Rapier" });
+    assert.equal(row([8, 20], true).pressed, "true");
   });
 });
 

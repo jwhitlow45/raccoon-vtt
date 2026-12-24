@@ -197,8 +197,8 @@ export function createDicePanel(deps: {
   panelKey?(): string;
   /** The throw's store, which every roll from a Dice panel control is told of with its origin. */
   registerThrow?(tag: string, origin: ThrowOrigin): void;
-  /** Every roll as it goes, for the rows whose attack it is (rowCritical.ts noteAttack). What it returns runs if the server refuses the roll. */
-  registerAttack?(tag: string, rolls: readonly PanelRoll[], row?: string): () => void;
+  /** Every roll as it goes, for the rows whose attack it is (rowCritical.ts noteAttack). */
+  registerAttack?(tag: string, rolls: readonly PanelRoll[], row?: string): void;
 }): DicePanelActions {
   const { store, sender, secretStart } = deps;
   const panelKey = deps.panelKey ?? (() => "");
@@ -249,14 +249,9 @@ export function createDicePanel(deps: {
         inputs.push({ ...rest, ...advantageFields(resolved) });
       }
       const envelope = { to, ...(opts.dc !== undefined ? { dc: opts.dc } : {}), ...(opts.ac !== undefined ? { ac: opts.ac } : {}) };
-      let unmade = () => {};
-      const refused = () => {
-        taken?.restore();
-        unmade();
-      };
-      const sent = send(sender, inputs, envelope, refused, opts.tag);
+      const sent = send(sender, inputs, envelope, () => taken?.restore(), opts.tag);
       if (!sent.ok) return failed(sent.error);
-      unmade = deps.registerAttack?.(sent.tag, inputs, opts.row) ?? unmade;
+      deps.registerAttack?.(sent.tag, inputs, opts.row);
       if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}) } });
       thrown(sent.tag, opts.origin);
       opts.parts?.(sent.parts);
@@ -267,13 +262,12 @@ export function createDicePanel(deps: {
       thrown(tag, origin);
     },
     again(rolls, to, origin, attack) {
-      let unmade = () => {};
-      const sent = send(sender, [...rolls], { to }, () => unmade());
+      const sent = send(sender, [...rolls], { to }, () => undefined);
       if (!sent.ok) {
         fail(sent.error);
         return null;
       }
-      unmade = deps.registerAttack?.(sent.tag, rolls) ?? unmade;
+      deps.registerAttack?.(sent.tag, rolls);
       store.setState({ last: { tag: sent.tag, rolls: [...rolls], to, ...(attack ? { attack } : {}) } });
       thrown(sent.tag, origin);
       return sent.tag;
@@ -297,7 +291,7 @@ export function secretStartIn(s: Pick<RoomView, "view" | "you" | "local">, creat
   return startsSecret(s.view, true, creatures.length > 0 ? creatures : panelCreatures(s));
 }
 
-const NO_TOKENS = { tokens: {} };
+const NO_ROOM = { tokens: {}, encounter: null };
 
 /** The panel's rolls and choices for any surface that rolls (8.4). */
 export function useDicePanel(): DicePanelApi {
@@ -319,7 +313,7 @@ export function useDicePanel(): DicePanelApi {
         secretStart: (creatures) => secretStartIn(room.getState(), creatures),
         panelKey: () => panelKeyIn(room.getState()),
         registerThrow: (tag, origin) => throws.current?.register(tag, origin),
-        registerAttack: (tag, rolls, row) => noteAttack(options, room.getState().view ?? NO_TOKENS, tag, rolls, row),
+        registerAttack: (tag, rolls, row) => noteAttack(options, room.getState().view ?? NO_ROOM, tag, rolls, row),
       }),
     [store, options, sender, room, throws],
   );

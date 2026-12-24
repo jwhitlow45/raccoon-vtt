@@ -305,6 +305,7 @@ describe("damage, critical hits and results", () => {
     assert.equal(critical(at([19])), false);
     assert.equal(resultWords([at([20])], "attack"), "27, Natural 20. Critical damage next.");
     assert.equal(resultWords([at([19], 19)], "attack"), "26, Natural 19. Critical damage next.");
+    assert.equal(resultWords([at([20])], "attack", { critical: false }), "27, Natural 20", "its damage is rolled");
     assert.equal(resultWords([at([1])], "attack"), "8, Natural 1: a miss");
     assert.equal(resultWords([{ formula: "1d20+2", faces: [9], total: 11, fails: "stunned" }], "d20"), "11, fails (Stunned)");
     assert.equal(resultWords([{ formula: "1d6", faces: [5], total: 5 }], "recharge", { recharge: 5 }), "Recharged (5)");
@@ -500,7 +501,7 @@ describe("initiative written by the room, not the surface that rolled (ASTRA-08)
     const log: LogEntry[] = [];
     const tracker = new ReceiptTracker();
     tracker.env = { lookup: () => Promise.resolve({ parts: [] }), log: () => log };
-    const store = createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: {}, riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} }));
+    const store = createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} }));
     const sent: ClientOp[] = [];
     const env: InitiativeEnv = { tracker, store, view: () => view, dispatch: (op) => sent.push(op), dm: true };
     const land = (tag: string, total: number) => {

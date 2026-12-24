@@ -1,19 +1,25 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand/vanilla";
-import type { DiceRoll, RoomState } from "#shared/model.ts";
+import type { RoomState } from "#shared/model.ts";
 import { rollsOf } from "./logic.ts";
 import { creatureKey, critical, cutLabel } from "./options.ts";
 import { useOption, useOptionStore, type OptionState, type SentAttack } from "./optionState.ts";
 import { acceptsRollMode } from "./rollMode.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
-import { useReceipts } from "./useReceipt.ts";
+import { useReceipts, type ReceiptState } from "./useReceipt.ts";
 
 /*
  * The Critical chip of a weapon's or spell's row (docs/design/design-v1-roll-options.md 4.2).
- * A natural 20 presses it for its own attack alone, so it is read from the
- * row's newest attack and never kept as a press: kept, it stood until some
- * later Damage and doubled the dice of an attack that had missed.
+ * A natural 20 presses it until its damage is rolled. A creature with several
+ * attacks often rolls them all before their damage, so a later attack of the
+ * same turn leaves it. One of another turn takes it back: a 20 whose damage
+ * was never rolled here would otherwise double the dice of a later hit. So
+ * it is worked out from the attacks sent, and only a press by hand is kept
+ * as one.
  */
+
+/** Out of a fight nothing says when an attack is over, so this long after it one is. */
+const OVER_MS = 60_000;
 
 /** Where an attack that names no row is kept: a roll again from the newest line or Recent rolls, and a shared attack of several creatures. */
 export function namedAttackKey(creature: string, name: string): string {
@@ -21,68 +27,80 @@ export function namedAttackKey(creature: string, name: string): string {
 }
 
 /**
- * Notes an attack as it is sent, before its answer, so a Damage tapped while
- * it is still out never takes an earlier attack's Critical. `row` is the
- * Attack button's own row. Without it each roll of a creature is noted under
- * its label. Returns what takes the note back when the server refuses the
- * roll, since a refused attack was never made.
+ * The turn an attack is made in, or null out of a fight. It is the row and
+ * its round, not combat/logic.ts's turnKey, which Previous and Next make
+ * anew for the same turn. A player's fight leaves out a hidden creature's
+ * row, so that turn has its round alone.
  */
-export function noteAttack(store: StoreApi<OptionState>, state: Pick<RoomState, "tokens">, tag: string, rolls: readonly Pick<PanelRoll, "creature" | "label" | "formula">[], row?: string): () => void {
-  const keys = row !== undefined ? [row] : rolls.flatMap((r) => (r.creature && r.label !== undefined && acceptsRollMode(r.formula) ? [namedAttackKey(creatureKey(state, r.creature), r.label)] : []));
-  if (keys.length === 0) return () => undefined;
-  const before = store.getState().attacks;
-  const sent: SentAttack = { tag, n: Math.max(0, ...Object.values(before).map((a) => a.n)) + 1, alone: rolls.length === 1 };
-  store.setState({ attacks: { ...before, ...Object.fromEntries(keys.map((key) => [key, sent])) } });
-  return () =>
-    store.setState((s) => {
-      const attacks = { ...s.attacks };
-      for (const key of keys) {
-        if (attacks[key]?.tag !== tag) continue;
-        const was = before[key];
-        if (was) attacks[key] = was;
-        else delete attacks[key];
-      }
-      return { attacks };
-    });
+function turnOf(encounter: RoomState["encounter"]): string | null {
+  if (!encounter || (encounter.activeEntryId === null && !encounter.started)) return null;
+  return `${encounter.round}|${encounter.activeEntryId ?? ""}`;
 }
 
-/** A row's newest attack: its own Attack button's, or a later one sent under its name. */
-export function newestAttack(attacks: OptionState["attacks"], row: string, named: string): SentAttack | null {
-  const own = attacks[row] ?? null;
-  const other = attacks[named] ?? null;
-  return own && (!other || own.n > other.n) ? own : other;
+/** Whether the play has moved on from `attack` by the time of `later`, so its damage is not coming any more. */
+function movedOn(attack: SentAttack, later: SentAttack): boolean {
+  if (attack.turn !== null && later.turn !== null) return attack.turn !== later.turn;
+  return later.at - attack.at > OVER_MS;
 }
 
 /**
- * Whether a row's Critical is on. One pressed by hand stays until a Damage
- * takes it or a tap lets it go. Else the newest attack decides: a 20, until
- * its damage is rolled. An attack of several creatures rolls its own damage,
- * a critical's too, so it lets an earlier Critical go and presses none.
+ * Notes an attack as it is sent, before its answer, so a Damage tapped while
+ * it is still out never takes the Critical of an earlier turn. `row` is the
+ * Attack button's own row. Without it each roll of a creature is noted under
+ * its label.
  */
-export function criticalOn(mark: OptionState["critical"][string] | undefined, newest: SentAttack | null, rolls: readonly DiceRoll[]): boolean {
-  if (mark === true) return true;
-  return newest !== null && newest.alone && newest.tag !== mark && critical(rolls[0]);
+export function noteAttack(store: StoreApi<OptionState>, state: Pick<RoomState, "tokens" | "encounter">, tag: string, rolls: readonly Pick<PanelRoll, "creature" | "label" | "formula">[], row?: string): void {
+  const keys = row !== undefined ? [row] : rolls.flatMap((r) => (r.creature && r.label !== undefined && acceptsRollMode(r.formula) ? [namedAttackKey(creatureKey(state, r.creature), r.label)] : []));
+  if (keys.length === 0) return;
+  const sent = { tag, alone: rolls.length === 1, turn: turnOf(state.encounter), at: Date.now() };
+  store.setState((s) => ({
+    // What the attacks already here took back is over whatever becomes of this one, so the list stays as short as a turn.
+    attacks: [...s.attacks.filter((a, i) => !s.attacks.slice(i + 1).some((later) => later.key === a.key && movedOn(a, later))), ...keys.map((key) => ({ ...sent, key }))],
+  }));
 }
 
-/** A row's Critical and its setter. Let go, it is over for the newest attack too, so that attack's 20 never presses it again. */
-export function useRowCritical(row: { key: string; attack: string; creature: string; name: string }): [boolean, (on: boolean) => void] {
+/**
+ * A row's attacks whose Critical still waits for its damage, oldest first:
+ * its own Attack button's and those sent under its name. A refused attack
+ * was never made, so it takes nothing back. An attack of several creatures
+ * rolls its own damage, a critical's too, so it presses none.
+ */
+export function criticalsWaiting(attacks: readonly SentAttack[], row: string, named: string, answer: (tag: string) => ReceiptState | null): SentAttack[] {
+  const mine = attacks.filter((a) => (a.key === row || a.key === named) && answer(a.tag)?.state !== "refused");
+  return mine.filter((a, i) => {
+    if (!a.alone || a.spent || mine.slice(i + 1).some((later) => movedOn(a, later))) return false;
+    const landed = answer(a.tag);
+    return landed?.state === "committed" && critical(rollsOf(landed.lines)[0]);
+  });
+}
+
+/**
+ * A row's Critical. `press` is a tap on the chip: off, it lets every waiting
+ * 20's go, so none presses it again. `take` is a damage rolled with it: one
+ * pressed by hand and the oldest waiting 20's are over, and two 20s before
+ * their damage each double one.
+ */
+export function useRowCritical(row: { key: string; attack: string; creature: string; name: string }): { on: boolean; press(on: boolean): void; take(): void } {
   const store = useOptionStore();
-  const mark = useOption((s) => s.critical[row.key]);
+  const byHand = useOption((s) => s.critical[row.key] === true);
+  const attacks = useOption((s) => s.attacks);
   const named = namedAttackKey(row.creature, row.name);
-  const newest = useOption((s) => newestAttack(s.attacks, row.attack, named));
   // Read without a watch (useReceipt), since the chip shows no result: watched here, a roll again whose panel closed would lose its toast.
   const tracker = useReceipts();
   useSyncExternalStore(tracker.subscribe, tracker.version, tracker.version);
-  const receipt = newest === null ? null : tracker.state(newest.tag);
-  const on = criticalOn(mark, newest, receipt?.state === "committed" ? rollsOf(receipt.lines) : []);
-  const set = useMemo(
-    () => (next: boolean) =>
+  const actions = useMemo(() => {
+    const waiting = (from: readonly SentAttack[]) => criticalsWaiting(from, row.attack, named, (tag) => tracker.state(tag));
+    const letGo = (count?: number) =>
       store.setState((s) => {
         const { [row.key]: _was, ...critical } = s.critical;
-        const over = newestAttack(s.attacks, row.attack, named)?.tag;
-        return { critical: next ? { ...critical, [row.key]: true as const } : over !== undefined ? { ...critical, [row.key]: over } : critical };
-      }),
-    [store, row.key, row.attack, named],
-  );
-  return [on, set];
+        const over = new Set(waiting(s.attacks).slice(0, count));
+        return { critical, attacks: s.attacks.map((a) => (over.has(a) ? { ...a, spent: true as const } : a)) };
+      });
+    return {
+      waiting,
+      press: (on: boolean) => (on ? store.setState((s) => ({ critical: { ...s.critical, [row.key]: true as const } })) : letGo()),
+      take: () => letGo(1),
+    };
+  }, [store, tracker, row.key, row.attack, named]);
+  return { on: byHand || actions.waiting(attacks).length > 0, press: actions.press, take: actions.take };
 }

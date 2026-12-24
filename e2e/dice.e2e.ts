@@ -2407,57 +2407,127 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
-  test("crit-1. the Critical a critical attack presses goes with that attack: the next Attack or Again takes it back unless it crits too, and Damage then rolls plain dice", async () => {
+  test("crit-1. in a fight a critical attack's Critical waits for its damage, through the turn's later Attack, Again and shared attack and through Next, and each of them a round later takes it back", async () => {
     const { page } = qeDesk();
+    const sceneId = dmSocket.state!.meta.playerSceneId!;
+    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     const last = page.locator("[data-dice-last]");
     const rolls = page.getByRole("region", { name: "Rolls for Thorn" });
+    const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
+    const critical = rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true });
     // Critical on 18 to 20, so the few critical attacks this needs come soon. The DM rolls them, since a player may roll only 20 at once.
-    await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: 18 } } });
+    const stats = { ...THORN_STATS, critOn: 18 as const };
+    const cass = { character: uuidv7(), token: uuidv7() };
+    const [thornTurn, goblinTurn] = [uuidv7(), uuidv7()];
+    await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats } });
+    await ops!.send({ t: "character.create", character: { id: cass.character, name: "Cass", size: "medium", ownerIds: [], actor: THORN_ACTOR, level: 5, stats } });
+    await ops!.send({ t: "token.create", token: { id: cass.token, sceneId, kind: "pc", name: "Cass", size: "medium", x: 7, y: qe.row, visibility: "all", disposition: "ally", actor: { ref: cass.character } } });
+    await ops!.send({ t: "encounter.start", entries: [{ id: thornTurn, tokenId: qe.thorn, value: 20 }, { id: goblinTurn, tokenId: qe.goblinA, value: 10 }] });
+    await ops!.send({ t: "encounter.next" });
     try {
+      const nextTurn = page.locator("header[data-rvtt-topbar]").getByRole("button", { name: "Next turn", exact: true });
+      const next = async (to: string) => {
+        await nextTurn.click();
+        await waitFor("the next turn", () => (dmSocket.state?.encounter?.activeEntryId === to ? true : null));
+        await pressSettled();
+      };
+      const aRoundLater = async () => {
+        await next(goblinTurn);
+        await next(thornTurn);
+      };
+      await nextTurn.waitFor();
       await waitFor("the wider range on the DM's computer", () => (dmSocket.state?.characters[run.thornId]?.stats?.critOn === 18 ? true : null));
-      const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
-      const critical = rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true });
-      const pressed = () => critical.getAttribute("aria-pressed");
+
+      /** The critical attacks whose damage is still to roll. */
+      let waiting = 0;
+      let rolled = 0;
+      const chipIs = (when: string, on = waiting > 0) => waitFor(`the Critical ${on ? "on" : "off"} ${when}`, async () => ((await critical.getAttribute("aria-pressed")) === String(on) ? true : null));
       const newLine = async (what: string, press: Locator): Promise<DiceLine> => {
+        // The DM may roll 100 at once, then two a second.
+        if (++rolled > 80) await sleep(600);
         const before = diceLines(dmSocket.state?.log).length;
         await press.click();
         return waitFor(`the line of ${what}`, () => diceLines(dmSocket.state?.log).slice(before).at(-1)?.data ?? null);
       };
-      /** One attack by this control, and whether it was critical, with the chip read once the row has it. */
-      const swing = async (how: "Attack" | "Again"): Promise<boolean> => {
-        const roll = (await newLine(how, how === "Again" ? last.getByRole("button", { name: "Again", exact: true }) : attack)).rolls[0]!;
-        assert.equal(roll.label, "Longsword");
-        const crit = roll.faces[0]! >= 18;
-        await waitFor(`the Critical ${crit ? "on" : "off"} after ${how} rolled ${roll.faces[0]}`, async () => ((await pressed()) === String(crit) ? true : null));
+      const swings = {
+        Attack: () => newLine("the Attack", attack),
+        Again: () => newLine("Again", last.getByRole("button", { name: "Again", exact: true })),
+        "the shared attack": async () => {
+          await page.keyboard.down("Shift");
+          await tapCell(page, bounds, { x: 7, y: qe.row });
+          await page.keyboard.up("Shift");
+          const shared = page.locator('section[aria-label="Group rolls"]').getByRole("group", { name: "Longsword for 2", exact: true });
+          const line = await newLine("the shared attack", shared.getByRole("button", { name: /^Longsword for 2(, |$)/ }));
+          assert.equal(line.rolls.length, 2, "Thorn's and Cass's");
+          await tapCell(page, bounds, { x: 8, y: qe.row });
+          await attack.waitFor();
+          return line;
+        },
+      };
+      /** One attack, with the chip read after it, and whether it was a critical of Thorn's alone. */
+      const swing = async (how: keyof typeof swings): Promise<boolean> => {
+        const line = await swings[how]();
+        assert.equal(line.rolls[0]!.label, "Longsword");
+        const crit = line.rolls.length === 1 && line.rolls[0]!.faces[0]! >= 18;
+        if (crit) waiting++;
+        await chipIs(`after ${how} rolled ${line.rolls.map((r) => r.faces[0]).join(" and ")}`);
         return crit;
       };
-      // Every attack is checked, until an Attack and an Again each followed a critical attack with one that was not.
-      const taken = new Set<string>();
-      let crit = await swing("Attack");
-      for (let i = 0; i < 200 && taken.size < 2; i++) {
-        // The DM may roll 100 at once, then two a second.
-        if (i > 80) await sleep(600);
-        const how = i % 2 === 0 ? "Again" : "Attack";
-        const next = await swing(how);
-        if (crit && !next) taken.add(how);
-        crit = next;
+      const criticalAttack = async () => {
+        for (let i = 0; i < 150; i++) if (await swing("Attack")) return;
+        assert.fail("no critical attack in 150");
+      };
+      /** Damage rolls until one is plain: a critical one for each critical attack that waits, then the next hit's own. */
+      const damages = async () => {
+        for (;;) {
+          const crit = waiting > 0;
+          const line = await newLine("the damage", rolls.getByRole("button", { name: crit ? /^Damage, Longsword, Critical/ : /^Damage, Longsword$/ }));
+          assert.deepEqual(line.rolls.map((r) => [r.formula, r.crit !== undefined]), [[crit ? "2d8+3" : "1d8+3", crit]]);
+          if (!crit) return;
+          waiting--;
+          await chipIs("after its damage");
+        }
+      };
+
+      await criticalAttack();
+      for (const how of ["Again", "the shared attack", "Attack"] as const) await swing(how);
+      await critical.scrollIntoViewIfNeeded();
+      await shots.take(page, "crit-1-waits-through-the-turn");
+      await damages();
+
+      await criticalAttack();
+      await next(goblinTurn);
+      await chipIs("after Next");
+      await damages();
+      await next(thornTurn);
+
+      for (const how of ["Attack", "Again", "the shared attack"] as const) {
+        do {
+          await criticalAttack();
+          await aRoundLater();
+          await chipIs("on his next turn");
+          waiting = 0;
+        } while (await swing(how));
+        await damages();
       }
-      assert.deepEqual([...taken].sort(), ["Again", "Attack"], "each took a Critical back");
-      const damage = rolls.getByRole("button", { name: "Damage, Longsword", exact: true });
-      while (crit) crit = await swing("Attack");
-      const plain = await newLine("the damage", damage);
-      assert.deepEqual(plain.rolls.map((r) => [r.formula, r.crit]), [["1d8+3", undefined]], "the newest attack's own damage");
 
       await critical.click();
       await newLine("the attack under a Critical pressed by hand", attack);
       await waitFor("the row at rest", async () => ((await attack.getAttribute("aria-busy")) === null ? true : null));
-      assert.equal(await pressed(), "true", "one pressed by hand stays");
+      await chipIs("pressed by hand", true);
+      await aRoundLater();
+      await newLine("his next turn's attack", attack);
+      await waitFor("the row at rest", async () => ((await attack.getAttribute("aria-busy")) === null ? true : null));
+      await chipIs("a round later, pressed by hand", true);
       await critical.scrollIntoViewIfNeeded();
       await shots.take(page, "crit-1-by-hand");
       const doubled = await newLine("the critical damage", rolls.getByRole("button", { name: /^Damage, Longsword, Critical/ }));
       assert.ok(doubled.rolls[0]!.crit !== undefined, "and doubles the damage");
-      await waitFor("the Critical let go", async () => ((await pressed()) === "false" ? true : null));
+      await chipIs("after the damage", false);
     } finally {
+      await ops!.send({ t: "encounter.end" });
+      await ops!.send({ t: "token.delete", tokenId: cass.token });
+      await ops!.send({ t: "character.delete", characterId: cass.character });
       await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: null } } });
       // Pat's phone tells of each roll, and the next steps read its toasts.
       await waitFor("Pat's toasts gone", async () => ((await player.locator("[data-toast]").count()) === 0 ? true : null), 30_000);

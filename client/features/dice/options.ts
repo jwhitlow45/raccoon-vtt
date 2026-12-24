@@ -434,8 +434,9 @@ export function cardOffersApplyTo(readBack: boolean, dm: boolean): boolean {
  * What a row says under it once its line lands (4.2, 4.3). `mode` is the
  * roll's own words, such as "Secret", which stand with what the die shows,
  * so what a critical hit calls for next is a sentence of its own at the end.
+ * `critical` false says that damage is not coming any more, so it goes unsaid.
  */
-export function resultWords(rolls: readonly DiceRoll[], kind: "d20" | "attack" | "damage" | "recharge" | "plain", opts: { recharge?: number; mode?: readonly string[] } = {}): string {
+export function resultWords(rolls: readonly DiceRoll[], kind: "d20" | "attack" | "damage" | "recharge" | "plain", opts: { recharge?: number; mode?: readonly string[]; critical?: boolean } = {}): string {
   const first = rolls[0];
   if (!first) return "";
   if (kind === "damage") {
@@ -456,7 +457,7 @@ export function resultWords(rolls: readonly DiceRoll[], kind: "d20" | "attack" |
   else if (face === 20) parts.push("Natural 20");
   else if (face === 1) parts.push("Natural 1");
   if (first.cancelled) parts.push("normal: Advantage and Disadvantage cancelled");
-  return `${[...parts, ...(opts.mode ?? [])].join(", ")}${crits ? ". Critical damage next." : ""}`;
+  return `${[...parts, ...(opts.mode ?? [])].join(", ")}${crits && opts.critical !== false ? ". Critical damage next." : ""}`;
 }
 
 /** The Damage cell's second line while Critical is pressed: the room's rule, which the server rolls it by. */

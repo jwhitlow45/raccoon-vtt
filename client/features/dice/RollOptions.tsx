@@ -1120,7 +1120,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
   // Where Pact Magic is the only pool that covers the spell, its level starts at the Pact level (docs/design/design-v1-slots.md 3.2, D-261127-401).
   const slot = slots ? Math.max(slots.from, Math.min(9, slotPicked ?? pactStart(character?.classes, slots.from) ?? slots.from)) : null;
   const named = slots && slot !== null ? slots.at(slot) : props.named;
-  const [crit, setCrit] = useRowCritical({ key: rowKey, attack: `${rowKey}|attack`, creature: ctx.key, name: named.name });
+  const { on: crit, press: pressCrit, take: takeCrit } = useRowCritical({ key: rowKey, attack: `${rowKey}|attack`, creature: ctx.key, name: named.name });
   const on = useMemo(() => new Set(riders ?? []), [riders]);
   const rechargeUse = ctx.spends ? rechargeUseOf(props.named, ctx.uses) : null;
   const used = rechargeUse !== null && markOf(ctx.marks, rechargeUse.key, "recharge") !== undefined;
@@ -1224,7 +1224,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
               const rolls = damageRolls(named, { on, critical: canCrit && crit, creature: ctx.creature });
               const tag = option.rolls(rolls.map((roll) => ({ ...roll, modeEligible: false })), damageRow, override);
               if (tag !== null) {
-                if (crit) setCrit(false);
+                if (crit) takeCrit();
                 markRecharge(option.wentSecret(tag));
               }
             }}
@@ -1232,7 +1232,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
         ) : null}
         {hasDamage && canCrit ? (
           <Fill>
-            <Chip pressed={crit} onClick={() => setCrit(!crit)} aria-label={`Critical Hit for ${named.name}'s next damage`} title={CRIT_WORDS[critRule]}>
+            <Chip pressed={crit} onClick={() => pressCrit(!crit)} aria-label={`Critical Hit for ${named.name}'s next damage`} title={CRIT_WORDS[critRule]}>
               Critical
             </Chip>
           </Fill>
@@ -1285,7 +1285,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
           {rowUse.status.text}
         </p>
       ) : null}
-      {ctx.card ? <CardResults attackRow={named.attack !== undefined ? `${ctx.key}|${props.named.key}|attack` : null} damageRow={hasDamage ? damageRow : null} after={ctx.card.after} creature={ctx.creature} name={named.name} /> : null}
+      {ctx.card ? <CardResults attackRow={named.attack !== undefined ? `${ctx.key}|${props.named.key}|attack` : null} damageRow={hasDamage ? damageRow : null} after={ctx.card.after} creature={ctx.creature} name={named.name} critical={crit} /> : null}
       {player ? (
         <RowCast
           dice={ctx.dice}
@@ -1441,8 +1441,8 @@ function useCardResult(row: string | null, after: number | undefined, of: { crea
 
 type CardResult = ReturnType<typeof useCardResult>;
 
-/** "17 to hit", "6 Slashing damage": a settled result's number, then its words. */
-function resultLine(kind: "attack" | "damage", result: CardResult): ReactNode {
+/** "17 to hit", "6 Slashing damage": a settled result's number, then its words. `critical` is whether the row's Critical is on, so an attack never announces a critical damage the row no longer rolls. */
+function resultLine(kind: "attack" | "damage", result: CardResult, critical: boolean): ReactNode {
   const { receipt, waiting, committed } = result;
   if (result.tag === null || !receipt) return null;
   if (waiting) return <Loading small text="Rolling…" active live={false} />;
@@ -1454,7 +1454,7 @@ function resultLine(kind: "attack" | "damage", result: CardResult): ReactNode {
   let words: string;
   if (kind === "attack") {
     // resultWords leads with the total, which the number before these words already says.
-    const [, ...more] = resultWords(result.rolls, "attack", { mode }).split(", ");
+    const [, ...more] = resultWords(result.rolls, "attack", { mode, critical }).split(", ");
     words = ["to hit", ...more].join(", ");
   } else {
     const chip = rollChip(receipt.lines);
@@ -1478,11 +1478,11 @@ function resultLine(kind: "attack" | "damage", result: CardResult): ReactNode {
  * regions stay mounted, so each result is said once as it lands, the
  * attack's with its line.
  */
-function CardResults(props: { attackRow: string | null; damageRow: string | null; after: number | undefined; creature: ActorTarget; name: string }) {
+function CardResults(props: { attackRow: string | null; damageRow: string | null; after: number | undefined; creature: ActorTarget; name: string; critical: boolean }) {
   const attack = useCardResult(props.attackRow, props.after, { creature: props.creature, name: props.name, kind: "attack" });
   const damage = useCardResult(props.damageRow, props.after, { creature: props.creature, name: props.name, kind: "damage" });
-  const attackLine = resultLine("attack", attack);
-  const damageLine = resultLine("damage", damage);
+  const attackLine = resultLine("attack", attack, props.critical);
+  const damageLine = resultLine("damage", damage, props.critical);
   const against = useAttackLine("card", attack.receipt?.state === "committed" ? attack.receipt.lines : null);
   const dm = useRoomView((s) => s.you?.role === "dm");
   const damageLines = damage.receipt?.state === "committed" && cardOffersApplyTo(damage.readBack, dm) ? damage.receipt.lines : null;
