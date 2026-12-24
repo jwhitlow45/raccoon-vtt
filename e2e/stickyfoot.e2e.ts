@@ -420,8 +420,13 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
       await ops.send({ t: "log.chat", text: meanwhile });
       await sheet.getByText(meanwhile).waitFor({ state: "attached" });
       await waitFor("the field in its place", async () => (Math.abs((await message.boundingBox())!.y - before) <= 1 ? true : null)).catch(() => assert.fail(`${where}: the line moved the field`));
-      // Back up at the lines, the newest comes into view whole.
-      await body.evaluate((node) => ((node as unknown as El).scrollTop -= 40));
+      // Back up at the lines, the newest comes into view whole. A browser tells of a scroll a frame later, and a line that beat it would find the reader at the field.
+      await body.evaluate(async (node) => {
+        (node as unknown as El).scrollTop -= 40;
+        const frame = () => new Promise((drawn) => (globalThis as unknown as { requestAnimationFrame(f: (at: unknown) => void): void }).requestAnimationFrame(drawn));
+        await frame();
+        await frame();
+      });
       const next = `The lamp is out at ${where}.`;
       await ops.send({ t: "log.chat", text: next });
       await sheet.getByText(next).waitFor({ state: "attached" });
