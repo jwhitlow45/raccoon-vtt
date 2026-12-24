@@ -1505,6 +1505,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await preview.getByRole("button", { name: "Wildfire Spirit, acts on Bree's turn. Show it on the map with its actions." }).waitFor();
     await shots.take(dm, "combat-viewing-as");
     await openSideTab(preview, "Characters");
+    await openFold(preview, "Companions");
     await preview.getByRole("button", { name: "Add a companion" }).click();
     await preview.getByRole("textbox", { name: "Name" }).fill("Owl");
     await preview.getByRole("textbox", { name: "HP" }).fill("1");
@@ -1615,6 +1616,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         return sheet;
       };
       const characters = await openPanel("Characters");
+      await openFold(characters, "Companions");
       await characters.getByRole("button", { name: "Add a companion" }).click();
       await characters.getByRole("textbox", { name: "Name" }).fill("Flaming Sphere");
       await characters.getByRole("radio", { name: "An effect" }).check();
@@ -1653,6 +1655,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       // Ana's Add a companion, with its longest turn label chosen.
       await setUp(ana, anaCdp, view);
       await openPanelOn(ana, "Characters");
+      await openFold(ana.locator("body"), "Companions");
       await ana.getByRole("button", { name: "Add a companion" }).click();
       const turn = ana.getByRole("combobox", { name: "Turn" });
       await turn.selectOption({ label: "On Bree's turn, listed under Bree" });
@@ -1679,6 +1682,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const phone = { width: 390, height: 844, scale: 1, bottom: 34 };
     await setUp(ana, await anaContext.newCDPSession(ana), phone);
     await openPanelOn(ana, "Characters");
+    await openFold(ana.locator("body"), "Companions");
     await ana.getByRole("button", { name: "Add a companion" }).click();
     const form = ana.locator('dialog[data-rvtt-sheet][aria-label="Characters"]');
     for (const name of ["Name", "HP", "AC"]) {
@@ -1730,6 +1734,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // Ana's Add a companion: into the title of the subpage it opens, and back to the opener on Cancel.
     await setUp(ana, await anaContext.newCDPSession(ana), { ...DESK, scale: 1 });
     await openSideTab(ana, "Characters");
+    await openFold(ana.locator("body"), "Companions");
     await press(ana, ana.getByRole("button", { name: "Add a companion" }));
     await lands(ana, /^h2 Add a companion for Bree/, "Add a companion opened");
     await press(ana, ana.getByRole("button", { name: "Cancel" }));
