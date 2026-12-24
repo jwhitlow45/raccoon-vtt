@@ -164,6 +164,17 @@ test("a toast whose button has just moved takes no press on the button or the wo
   assert.deepEqual(done, ["dismiss", "dismiss"]);
 });
 
+test("the row's words open its toast, but not where it has just taken the row of one that closed", () => {
+  const opened: number[] = [];
+  const again = (press: ToastPress) => press.timeStamp < 500;
+  const words = (busy?: number) => presses(ToastNote({ toast: { id: 2, text: "A newer hint.", tone: "info", busy } as Toast, form: "row", onDismiss: () => assert.fail("a row's words never dismiss it"), onWhole: () => opened.push(2), again }) as Node).values().next().value!;
+  words()({ timeStamp: 250, isTrusted: true });
+  assert.deepEqual(opened, [], "the second half of the tap that closed the one before");
+  words()({ timeStamp: 500, isTrusted: true });
+  words(0)({ timeStamp: 500, isTrusted: true });
+  assert.deepEqual(opened, [2, 2], "one that waits for its answer opens too");
+});
+
 test("FU39 confer: a toast takes the row or whole form only when it is the row's toast", () => {
   const row = note(1);
   assert.equal(toastForm(1, row, undefined), "row");

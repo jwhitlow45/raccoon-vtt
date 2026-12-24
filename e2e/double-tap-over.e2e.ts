@@ -29,6 +29,8 @@ import { ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Sh
  * - DO9: a row of the Menu opens its page and presses nothing on it.
  * - DO10: at a computer, Enter twice on what opens a dialog leaves the
  *   dialog's form unsent.
+ * - DO11: an opened toast's words close it, and leave the newer toast that
+ *   takes its row unopened.
  * - DO12: a press half a second after one's own counts, though a slow page
  *   drew the first one's change late.
  *
@@ -53,6 +55,9 @@ const SETTLED_MS = 700;
 
 const SPEEDS = { walk: 30 };
 const actor = (max: number) => ({ hp: { cur: max, max, temp: 0 }, life: "alive", ac: 12, speeds: SPEEDS, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" }) as const;
+
+/** A trap that a creature notices beside it, which the DM hears of in a toast. */
+const RIG = { on: ["enter"], who: "any", floor: true, resets: "never", stops: true, foundOnSpring: true, hits: "trigger", conditions: ["prone"], actions: [], find: [{ ability: "wis", skill: "perception", dc: 5 }], notice: true } as const;
 
 let server: Server;
 let browser: Browser;
@@ -448,6 +453,30 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     // One of its own sends it.
     await enter(desk, Date.now() / 1000);
     await dialog.waitFor({ state: "detached" });
+  });
+
+  test("do-11. two taps on an opened toast's words close it and leave the newer one that takes its row as it is", async () => {
+    // The goblin back on a square of its own, out of Thorn's way.
+    await ops.send({ t: "token.update", tokenId: run.goblin, patch: { size: "medium", x: 14, y: 14 } });
+    await ops.send({ t: "token.move", tokenId: run.thornToken, x: 3, y: 3, elevation: 0 });
+    // Small enough for a token's bar to leave the toasts one row, over the top bar's.
+    await at(dm, { width: 320, height: 440 }, 1.3);
+    const sheet = await openSheet(dm, "Outliner");
+    await tap(sheet.getByRole("treeitem", { name: /^Thorn/ }).first());
+    for (const [name, x, y] of [["Loose stone", 9, 1], ["Tripwire", 9, 2]] as const) {
+      await ops.send({ t: "trap.create", trap: { id: uuidv7(), sceneId: run.scene, name, found: false, zone: { cells: [{ x, y, w: 1, h: 1 }] }, rig: RIG } });
+    }
+    await ops.send({ t: "token.move", tokenId: run.thornToken, x: 7, y: 2, elevation: 0 });
+    const row = dm.locator('[data-toast-form="row"]').filter({ visible: true });
+    const whole = dm.locator('[data-toast-form="whole"]').filter({ visible: true });
+    await row.waitFor();
+    // One row for the two hints, with the newest in it.
+    await tap(row.getByRole("button").first());
+    await whole.waitFor();
+    const heard = await tapTwice(dm, whole.getByRole("button").first(), /^(?!Discard)\S.* @/);
+    assert.equal(heard.length, 1, `heard: ${heard.join(", ")}`);
+    assert.equal(await whole.count(), 0, "the second tap opened the hint that took the row");
+    assert.equal(await row.count(), 1, "the other hint waits in the row");
   });
 
   test("do-12. a press half a second after one's own counts, though a slow page drew its change late", async () => {

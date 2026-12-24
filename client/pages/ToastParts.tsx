@@ -136,7 +136,8 @@ export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; sty
  * A button that has just moved does nothing (`again`, lib/pressAgain.ts):
  * a toast that leaves brings the next one's button up under the finger, so
  * a double tap on Mark found marked two traps found. Nor do a toast's words,
- * which would dismiss it before anyone read it.
+ * which would dismiss it before anyone read it, or open the next one in the
+ * row.
  */
 export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stack" | "row" | "whole"; onWhole?(): void; onShrink?(): void; onPress?(index: number): void; again?(press: ToastPress): boolean }) {
   const t = props.toast;
@@ -182,7 +183,7 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
             ? { ...look, display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2), padding: `${theme.space(1)}px ${whole ? theme.touch : theme.space(2)}px ${theme.space(1)}px ${theme.space(3)}px` }
             : { display: "contents" }}
       >
-        <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={row ? props.onWhole : waits ? undefined : (e) => { if (!props.again?.(e)) props.onDismiss(); }} style={wordsStyle}>
+        <button type="button" data-toast={boxed ? undefined : ""} aria-label={row ? t.text : undefined} onClick={waits && !row ? undefined : (e) => { if (!props.again?.(e)) (row ? props.onWhole : props.onDismiss)?.(); }} style={wordsStyle}>
           {row ? <span style={ROW_WORDS}>{t.text}</span> : !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
         </button>
         {action ? (
