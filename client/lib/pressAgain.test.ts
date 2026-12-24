@@ -34,6 +34,32 @@ describe("a press just after a list's rows changed", () => {
     assert.equal(guard.refuses("list", 1300 + PRESS_AGAIN_MS), false);
   });
 
+  test("a change by a press there counts from that press, however late a slow page draws it", () => {
+    const guard = new PressGuard();
+    const press = 1000;
+    guard.pressed("list", press);
+    guard.moved("list", press + 120);
+    assert.equal(guard.refuses("list", press + PRESS_AGAIN_MS - 1), true, "a double tap's other half");
+    assert.equal(guard.refuses("list", press + PRESS_AGAIN_MS), false, "a press of its own, though the change was drawn 380 ms before");
+  });
+
+  test("a change by another device counts from the drawing, also where it follows a press's own change", () => {
+    const guard = new PressGuard();
+    guard.moved("list", 1120);
+    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS), true, "nobody pressed here");
+    guard.pressed("list", 2000);
+    guard.moved("list", 2100);
+    guard.moved("list", 2400);
+    assert.equal(guard.refuses("list", 2400 + PRESS_AGAIN_MS - 1), true, "the press had changed the list once already");
+  });
+
+  test("a press half a second before a change did not make it", () => {
+    const guard = new PressGuard();
+    guard.pressed("list", 1000);
+    guard.moved("list", 1000 + PRESS_AGAIN_MS);
+    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS + 100), true);
+  });
+
   test("each place has its own moment, and a place that has gone is forgotten", () => {
     const guard = new PressGuard<number>();
     guard.moved(1, 1000);

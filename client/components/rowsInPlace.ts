@@ -17,16 +17,34 @@ export function pressedOn(list: Pick<Element, "contains" | "closest">, target: E
   return list.contains(pressed) && pressed.closest(OVER_THE_PAGE) === list.closest(OVER_THE_PAGE);
 }
 
-/** The presses of a list or a stack, told what keys go down on the page (lib/pressAgain.ts `SteeredPresses`). */
-export function useSteeredPresses(): SteeredPresses {
-  const [presses] = useState(() => new SteeredPresses());
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => presses.key(e.key);
-    // On the page and not the list: the focus may have fallen out of the list with its row.
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [presses]);
-  return presses;
+/** The page's presses by keys, and whether the click now on its way was steered (lib/pressAgain.ts `SteeredPresses`). */
+const presses = new SteeredPresses();
+let steered = false;
+
+/**
+ * Whether a press counts however lately something moved: one by keys, on a
+ * control that the person went to by keys, and a script's click, which is
+ * no press at all. A button that counted makes one itself, as on the hidden
+ * field that opens the file picker.
+ *
+ * The page judges each press once, at the window, and every guard reads
+ * that answer. Enter on a button outside a list may hand the focus into the
+ * list, where Enter again is its twin.
+ */
+export function alwaysCounts(e: Pick<globalThis.MouseEvent, "isTrusted">): boolean {
+  return !e.isTrusted || steered;
+}
+
+// As the file loads and not with the first guard, which a press may bring up. A test loads it with no window.
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => presses.key(e.key), true);
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (e.isTrusted) steered = presses.press(e.detail);
+    },
+    true,
+  );
 }
 
 /**
@@ -39,10 +57,11 @@ export function useSteeredPresses(): SteeredPresses {
  * reader all end in, before any control in the list hears it. A press by
  * keys on a control the person went to by keys always counts. `hangs` says
  * the list hangs from its top, so its last row's leaving moves no other.
+ * A change that a press in the list made counts from that press, and any
+ * other from its drawing.
  */
 export function usePressGuard(rows: readonly string[], hangs = false): { onClickCapture(e: MouseEvent): void } {
   const [guard] = useState(() => new PressGuard());
-  const presses = useSteeredPresses();
   const drawn = useRef(rows);
   useLayoutEffect(() => {
     const was = drawn.current;
@@ -52,12 +71,15 @@ export function usePressGuard(rows: readonly string[], hangs = false): { onClick
   const onClickCapture = useCallback(
     (e: MouseEvent) => {
       if (!pressedOn(e.currentTarget, e.target)) return;
-      if (presses.press(e.detail) || !guard.refuses(LIST, e.timeStamp)) return;
+      if (alwaysCounts(e) || !guard.refuses(LIST, e.timeStamp)) {
+        if (e.isTrusted) guard.pressed(LIST, e.timeStamp);
+        return;
+      }
       // A checkbox would turn by itself.
       e.preventDefault();
       e.stopPropagation();
     },
-    [guard, presses],
+    [guard],
   );
   return { onClickCapture };
 }

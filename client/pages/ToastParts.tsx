@@ -11,8 +11,8 @@ import { theme } from "../lib/theme.ts";
 import { hasButtons, type Toast, type ToastDie } from "../state/types.ts";
 import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
 
-/** What the guard reads of a press on a toast: when it was made, and by what (its click's `detail`). */
-export type ToastPress = { timeStamp: number; detail: number };
+/** What the guard reads of a press on a toast: when it was made, and whether a person made it. */
+export type ToastPress = { timeStamp: number; isTrusted: boolean };
 
 /** The widest a toast stands, and a stack that scrolls with it, so the map either side still takes a tap. */
 export const TOAST_MAX_PX = theme.layout.notice;

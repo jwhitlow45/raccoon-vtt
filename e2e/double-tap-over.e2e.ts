@@ -29,6 +29,8 @@ import { ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Sh
  * - DO9: a row of the Menu opens its page and presses nothing on it.
  * - DO10: at a computer, Enter twice on what opens a dialog leaves the
  *   dialog's form unsent.
+ * - DO12: a press half a second after one's own counts, though a slow page
+ *   drew the first one's change late.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -446,6 +448,27 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     // One of its own sends it.
     await enter(desk, Date.now() / 1000);
     await dialog.waitFor({ state: "detached" });
+  });
+
+  test("do-12. a press half a second after one's own counts, though a slow page drew its change late", async () => {
+    const life = () => thorn().actor.life;
+    await ops.send({ t: "actor.life", target: { characterId: run.thorn }, life: "dead" });
+    await waitFor("Thorn dead", () => (life() === "dead" ? true : null));
+    await at(dm, TALL, 1);
+    const sheet = await openSheet(dm, "Characters");
+    await tap(sheet.getByRole("button", { name: /^Thorn/ }).first());
+    const controls = sheet.locator("[data-life-controls]");
+    const spot = await middleOf(controls.getByRole("button", { name: "Revive", exact: true }));
+    await dm.waitForTimeout(SETTLED_MS);
+    // Keeps the page busy for 150 ms as the first press reaches it, so its change is drawn that much after it.
+    await dm.evaluate(`document.addEventListener("click", () => { const until = performance.now() + 150; while (performance.now() < until); }, { capture: true, once: true })`);
+    const first = Date.now() / 1000;
+    await touch(dm, spot, first);
+    await waitFor("Mark dead under the finger", async () => (/^Mark dead/.test(await standsAt(dm, spot)) ? true : null), 3_000);
+    // 510 ms from one finger up to the next down.
+    await touch(dm, spot, first + 0.56);
+    await waitFor("the second press to count", () => (life() === "dead" ? true : null), 3_000);
+    await ops.send({ t: "actor.life", target: { characterId: run.thorn }, life: "alive" });
   });
 
   test("do-99. nothing was logged to the console", () => {
