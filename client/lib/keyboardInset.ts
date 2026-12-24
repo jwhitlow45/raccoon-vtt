@@ -140,13 +140,15 @@ export function visibleSpan(view: KeyboardView | null, scale: number): Span | nu
  * clear of the visible edges. `visible` is what of the body can be seen:
  * its box less what the keyboard hides. A group taller than that counts as
  * the field alone, so a field in a long form is not moved while it shows.
- * The field's own top wins over the group's bottom. Returns the change to
+ * The field's own top wins over the group's bottom. A group `stuck` to the
+ * body's foot stands at the very edge, and no scroll brings it `margin`
+ * further up: it only moved what stands over it. Returns the change to
  * the body's scrollTop, 0 when all of it shows.
  */
-export function fieldScroll(input: { field: Span; group: Span; visible: Span; margin: number }): number {
+export function fieldScroll(input: { field: Span; group: Span; visible: Span; margin: number; stuck?: boolean }): number {
   const { field, visible, margin } = input;
   const top = visible.top + margin;
-  const bottom = visible.bottom - margin;
+  const bottom = visible.bottom - (input.stuck ? 0 : margin);
   const group = input.group.bottom - input.group.top > bottom - top ? field : input.group;
   let delta = Math.max(0, group.bottom - bottom);
   if (field.top - delta < top) delta = field.top - top;
@@ -474,7 +476,9 @@ function keepInView(scroller: HTMLElement, field: HTMLElement, margin: number): 
   const visible = scrollerSeen(scroller, field, box, zoom);
   if (visible.bottom <= visible.top) return;
   const form = field.closest("form");
-  const group = form && scroller.contains(form) ? form.getBoundingClientRect() : field.getBoundingClientRect();
-  const delta = fieldScroll({ field: field.getBoundingClientRect(), group, visible, margin: margin * zoom });
+  const within = form && scroller.contains(form) ? form : null;
+  const group = (within ?? field).getBoundingClientRect();
+  const stuck = within !== null && getComputedStyle(within).position === "sticky";
+  const delta = fieldScroll({ field: field.getBoundingClientRect(), group, visible, margin: margin * zoom, stuck });
   if (delta !== 0) scroller.scrollTop += delta / zoom;
 }

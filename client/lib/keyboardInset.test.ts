@@ -375,4 +375,11 @@ describe("how far a sheet's body scrolls to show a focused field", () => {
     const field = { top: 600, bottom: 800 };
     assert.equal(fieldScroll({ field, group: { top: 600, bottom: 850 }, visible: { top: 400, bottom: 520 }, margin }), 600 - (400 + margin));
   });
+
+  test("a form stuck to the body's foot is left where it stands, and one under the keyboard comes up to its edge", () => {
+    const foot = { field: { top: 456, bottom: 500 }, group: { top: 452, bottom: 544 }, visible, margin };
+    assert.equal(fieldScroll({ ...foot, stuck: true }), 0);
+    assert.equal(fieldScroll(foot), margin);
+    assert.equal(fieldScroll({ ...foot, visible: { top: 400, bottom: 520 }, stuck: true }), 24);
+  });
 });
