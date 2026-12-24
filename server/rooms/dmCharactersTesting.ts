@@ -396,11 +396,13 @@ function tableRoom(r: () => number, kind: TwinKind | "one", seed: number): RoomS
   settings.playersApplyDamage = chance(r, 0.5);
   settings.playersMoveAny = chance(r, 0.5) ? "all" : "none";
   const hero = () => actor({ hp: { cur: 24, max: 30, temp: 0 }, initScore: 2, dmNotes: "the DM's plan" });
+  // Uses that a creature of the DM's has, so a token of a hero can spend them as well.
+  const legendary = { actionsMax: 3, actionsUsed: 0, resistMax: 2, resistUsed: 0 };
   const resources = [{ id: SURGE, name: "Action Surge", max: 9, used: 0, reset: "short" as const }];
   state.characters.ana = character("ana", { name: "Ana", ownerIds: ["p1"], actor: hero() });
   state.characters.morgan = character("morgan", { name: "Morgan", ownerIds: ["p2"], actor: hero() });
-  state.characters.thorn = character("thorn", { name: "Thorn", ownerIds: ["p3"], actor: hero(), defaultImage: imageRef("face-of-thorn"), resources, classes: [{ id: "fighter", level: 5 }] });
-  state.characters.pike = character("pike", { name: "Pike", ownerIds: ["p3"], actor: hero(), defaultImage: imageRef("face-of-pike"), resources, classes: [{ id: "fighter", level: 5 }] });
+  state.characters.thorn = character("thorn", { name: "Thorn", ownerIds: ["p3"], actor: { ...hero(), legendary }, defaultImage: imageRef("face-of-thorn"), resources, classes: [{ id: "fighter", level: 5 }] });
+  state.characters.pike = character("pike", { name: "Pike", ownerIds: ["p3"], actor: { ...hero(), legendary }, defaultImage: imageRef("face-of-pike"), resources, classes: [{ id: "fighter", level: 5 }] });
   // In some rooms the DM runs both, and the party's mark alone makes them the party's.
   if (disguised(kind, seed) && chance(r, 0.3)) for (const id of ["thorn", "pike"]) state.characters[id] = { ...state.characters[id]!, ownerIds: [], party: true };
   state.characters.sage = character("sage", { name: "Sage", ownerIds: [], actor: hero(), party: true });
@@ -809,7 +811,7 @@ export const ACTIONS: Record<string, Act> = {
   "an area on it": onMask((t, c) =>
     c.s.templates.aura
       ? null
-      : { t: "template.create", template: { id: "aura", sceneId: t.sceneId, shape: "emanation", size: 15, origin: { x: t.x, y: t.y, z: 0 }, yaw: 0, attachedTo: t.id, casterId: t.id, includeOrigin: true, color: "#ff0000", label: "Aura", ownerId: "dm1", visibility: "all", triggers: ["enter", "turnEnd"] } },
+      : { t: "template.create", template: { id: "aura", sceneId: t.sceneId, shape: "emanation", size: 15, origin: { x: t.x, y: t.y, z: 0 }, yaw: 0, ...(c.kind === "absent" || c.n % 3 ? { attachedTo: t.id } : {}), casterId: t.id, includeOrigin: true, color: "#ff0000", label: "Aura", ownerId: "dm1", visibility: "all", triggers: ["enter", "turnEnd"] } },
   ),
   "its area gone": (c) => (c.s.templates.aura ? [dm({ t: "template.delete", templateId: "aura" })] : null),
   "it rides, is ridden or gets off": onMask((t, c) => {
@@ -819,7 +821,7 @@ export const ACTIONS: Record<string, Act> = {
     const [rider, mount] = c.kind === "absent" || chance(c.r, 0.6) ? [t, gob] : [owl, t];
     return rider && mount && rider.sceneId === mount.sceneId ? { t: "token.attach", tokenId: rider.id, to: mount.id, kind: pick(c.r, ["ride", "carry"] as const), x: mount.x, y: mount.y, elevation: mount.elevation } : null;
   }),
-  "a trap": (c) => (c.s.traps.plate ? null : [dm({ t: "trap.create", trap: { id: "plate", sceneId: "s1", name: "Plate", found: true, zone: { cells: [{ x: 3, y: 3, w: 10, h: 16 }] }, rig: trap("plate").rig! } })]),
+  "a trap": (c) => (c.s.traps.plate ? null : [dm({ t: "trap.create", trap: { id: "plate", sceneId: "s1", name: "Plate", found: true, zone: { cells: [{ x: 3, y: 3, w: 10, h: 16 }] }, rig: { ...trap("plate").rig!, message: "The floor clicks." } } })]),
   "a trap sprung on it": onMask((t, c) => (c.s.traps.plate && t.sceneId === "s1" ? { t: "trap.spring", trapId: "plate", tokenIds: shuffled(c.r, [t.id, "gob"]) } : null)),
   "a score set": (c) => {
     const one = pick(c.r, inFight(c));
@@ -1334,6 +1336,8 @@ function untold(state: RoomState, seat: Seat, copy: ProjectedState, pictures: Re
     const d = (line.data ?? {}) as { tokenId?: string; characterId?: string };
     const t = d.tokenId === undefined ? undefined : state.tokens[d.tokenId];
     if (t && covered(state, t) && !playsToken(state, who, t) && d.characterId !== undefined) out.push("a line joins a token to its character");
+    const own = d.characterId === undefined ? undefined : state.characters[d.characterId];
+    if (line.data?.type === "use" && (line.data.left !== undefined || line.data.max !== undefined || line.data.cost !== undefined) && !(t && playsToken(state, who, t)) && !(own && playsCharacter(state, who, own))) out.push("a line counts another's uses");
     if (d.characterId !== undefined && !copy.characters[d.characterId]) out.push(`a line names ${d.characterId}, whom the copy lacks`);
     if (t && covered(state, t) && !playsToken(state, who, t) && !copy.tokens[t.id]) out.push(`a line tells of ${t.id}, whom the copy lacks`);
     const c = d.tokenId === undefined && d.characterId !== undefined ? state.characters[d.characterId] : undefined;
@@ -1452,6 +1456,12 @@ function sharedIds(state: RoomState, who: Viewer, copy: ProjectedState, held: Re
   return out;
 }
 
+/** Where a device's copy names a token that it lacks: in an area, a ride, a trap's line or anywhere else. The heroes' tokens go by their characters' ids, so those are left out. */
+function unseenIds(state: RoomState, who: Viewer, copy: ProjectedState, held: ReadonlyMap<EntityKey, string>): string[] {
+  const lacks = Object.values(state.tokens).filter((t) => !copy.tokens[t.id] && !state.characters[t.id] && !playsToken(state, who, t));
+  return lacks.flatMap((t) => [...held].flatMap(([key, value]) => (value.includes(`"${t.id}"`) ? [`${key} names ${t.id}, whom the copy lacks`] : [])));
+}
+
 // A run ----------------------------------------------------------------------
 
 /** One place where a room says more than it may: a pair whose devices differ, or a copy against the rule. */
@@ -1513,6 +1523,9 @@ export function roomsOf(kind: TwinKind | "one", seed: number): { r: () => number
   return { r, rooms: kind === "one" ? [a] : [a, twinOf(kind, a)], hero: disguised(kind, seed) ? "thorn" : KOR, apart: kind === "page" && hpApart(a) };
 }
 
+/** Whether a pair is to answer a player's op alike. A stranger's own player knows whose it is. */
+const answersCompare = (kind: TwinKind | "one", m: Move, other: Move | null): boolean => "op" in m && m.who.role === "player" && !(kind === "which" && m.who === P3) && other !== null;
+
 /** An action as each room takes it, or null where the first has nothing to do it with, the DM is refused, or the rooms would be no pair of the kind after it. */
 export function movesOf(c: Ctx, action: string, states: readonly RoomState[], at: number): (Move | null)[][] | null {
   const { kind } = c;
@@ -1525,10 +1538,12 @@ export function movesOf(c: Ctx, action: string, states: readonly RoomState[], at
   // The same for what ends with the turn before such a row's: it is told under its own op's number, and the row's own turn takes one more.
   if (moves.length > drawn.length && tried(states[0]!, drawn, at)!.log.some((l) => opOf(`log:${l.id}`) === at && l.data?.type !== "turn" && !namesIt(l.data))) return null;
   if (kind !== "one") lists.push(moves === drawn ? mapped(kind, moves, states[0]!, states[1]!) : [...moves.slice(1).map(() => null), moves.at(-1)!]);
-  const after = states.map((state, i) => tried(state, lists[i]!, at));
+  const said = states.map((): string[] => []);
+  const after = states.map((state, i) => tried(state, lists[i]!, at, said[i]));
   if (after.some((state) => state === null)) return null;
   // Whoever leaves takes nobody out of the party, which the run says after the step.
-  if (kind !== "one" && action !== "a player leaves" && parted(kind, after[0]!, after[1]!)) return null;
+  // An op of a player's that one room alone takes parts the rooms as well, and there the step has the answers to tell of.
+  if (kind !== "one" && action !== "a player leaves" && parted(kind, after[0]!, after[1]!) && !moves.some((m, i) => answersCompare(kind, m, lists[1]![i]!) && (said[0]![i] === "ok") !== (said[1]![i] === "ok"))) return null;
   return lists;
 }
 
@@ -1609,6 +1624,7 @@ export function play(kind: TwinKind | "one", seed: number, steps: number, met: M
         const fresh = copyKeys(copy);
         for (const key of new Set([...fresh.keys(), ...seat.fold.keys()])) if (fresh.get(key) !== seat.fold.get(key)) say(seat.name, `holds a stale ${key}: ${apart(JSON.parse(seat.fold.get(key) ?? "null"), JSON.parse(fresh.get(key) ?? "null")).join("; ")}`);
         for (const what of untold(state, seat, copy, pictures)) say(seat.name, what);
+        for (const what of unseenIds(state, seat.viewer, copy, fresh)) say(seat.name, what);
         for (const what of sharedIds(state, seat.viewer, copy, fresh, frames[i]!.get(seat.name) ?? [], entries[i]!.get(seat.name) ?? "")) say(seat.name, what);
         if (own && playsCharacter(state, seat.viewer, own)) played.add(seat.name);
         if (own && !partys(state, own) && !playsCharacter(state, seat.viewer, own)) {
@@ -1737,7 +1753,7 @@ export function play(kind: TwinKind | "one", seed: number, steps: number, met: M
     // A stranger's own player knows whose it is, and a borrower the name on the page.
     if (b) moves.forEach((m, i) => {
       if ("op" in m && kind === "page" && m.who === ZED) answers[1]![i] = answers[1]![i]!.replaceAll(PAGE_NAMES[1], PAGE_NAMES[0]);
-      if ("op" in m && m.who.role === "player" && !(kind === "which" && m.who === P3) && lists[1]![i] !== null && answers[0]![i] !== answers[1]![i]) say(m.who.memberId, `${m.op.t} is answered "${answers[0]![i]}" | "${answers[1]![i]}"`);
+      if ("op" in m && answersCompare(kind, m, lists[1]![i]!) && answers[0]![i] !== answers[1]![i]) say(m.who.memberId, `${m.op.t} is answered "${answers[0]![i]}" | "${answers[1]![i]}"`);
     });
     const undo = desks.map((d) => d.recorded);
     if (undo.some((scopes) => scopes.length > 0)) {
@@ -1827,13 +1843,14 @@ function toldOfIts(state: RoomState, moves: readonly (Move | null)[], at: number
   }
 }
 
-/** The rooms' states with the moves taken, or null where the DM's own is refused, which then goes to neither. */
-function tried(state: RoomState, moves: readonly (Move | null)[], at: number): RoomState | null {
+/** The rooms' states with the moves taken, or null where the DM's own is refused, which then goes to neither. `said` takes each op's answer. */
+function tried(state: RoomState, moves: readonly (Move | null)[], at: number, said: string[] = []): RoomState | null {
   let next = state;
   const gestures: Gestures = new Map();
   for (const [i, m] of moves.entries()) {
     if (m === null || !("op" in m)) continue;
-    const { op } = answerOf(next, m, at + i);
+    const { op, said: answer } = answerOf(next, m, at + i);
+    said[i] = answer;
     if (op && hitBefore(gestures, m, next)) continue;
     const r = op && applyOp(next, op, m.who, env(at + i));
     if (r?.ok) next = r.state;
