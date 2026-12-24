@@ -15,7 +15,7 @@ import { TURN_ALERTS_FAILURE_WORDS, TURN_ALERTS_HOME_SCREEN, TURN_ALERTS_STATE_W
  * take yet, which Home says.
  */
 
-const { turnAlertsLine, TurnAlertsGroup } = await import("./TurnAlertsGroup.tsx");
+const { turnAlertsLine, TurnAlertsSwitch } = await import("./TurnAlertsGroup.tsx");
 const { flipTurnAlerts, forgetTurnAlerts, resetTurnAlertsStatusForTests, syncTurnAlerts, turnAlertsStatusNow: status } = await import("./status.ts");
 const { askServerTurnAlerts, resetServerTurnAlertsForTests } = await import("./server.ts");
 const { api } = await import("../../lib/api.ts");
@@ -80,7 +80,7 @@ describe("the folded line", () => {
   });
 });
 
-describe("the group", async () => {
+describe("the switch", async () => {
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createStore } = await import("zustand/vanilla");
@@ -88,10 +88,9 @@ describe("the group", async () => {
   const { RoomProvider } = await import("../../state/view.ts");
   const noop = () => {};
 
-  const fold = { open: true, onToggle: noop };
   const draw = (role: "dm" | "player") => {
     const store = createStore(() => ({ view: room(), you: { memberId: role === "dm" ? "dm1" : "p1", role }, roomId: "R1", sceneId: "s1", serverOffset: 0, connection: "open", pending: [], online: [], displays: 0, local: { selectedIds: [], multi: false } }));
-    return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x", sendEph: noop } as never, ui: { notify: noop, openPanel: noop } as never, display: false, children: createElement(TurnAlertsGroup, { fold }) }));
+    return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x", sendEph: noop } as never, ui: { notify: noop, openPanel: noop } as never, display: false, children: createElement(TurnAlertsSwitch) }));
   };
   const answer = async (turnAlerts: { key: string } | null | undefined) => {
     resetServerTurnAlertsForTests();
@@ -113,11 +112,10 @@ describe("the group", async () => {
     assert.equal(draw("player"), "", "an older server's answer is not on");
   });
 
-  test("as a player: the switch named Alert me on my turn, its help, and both search anchors", async () => {
+  test("as a player: the switch named Alert me on my turn, its help, and its search anchor", async () => {
     await answer({ key: "BKEY" });
     const html = draw("player");
-    assert.match(html, /role="switch" aria-checked="false"/);
-    assert.ok(html.includes('data-search="menu.this-device.turn-alerts"'));
+    assert.match(html, /role="switch"[^>]*aria-checked="false"/);
     assert.ok(html.includes('data-search="menu.this-device.turn-alerts.switch"'));
     assert.ok(html.includes(">Alert me on my turn<"));
     assert.ok(html.includes("When your turn comes and RaccoonVTT isn&#x27;t on screen, this device shows &quot;Your turn&quot; and the room&#x27;s name, even with the screen locked."));
@@ -316,7 +314,7 @@ describe("the group's store states", async () => {
 
   const draw = () => {
     const store = createStore(() => ({ view: room(), you: { memberId: "p1", role: "player" }, roomId: "R1", sceneId: "s1", serverOffset: 0, connection: "open", pending: [], online: [], displays: 0, local: { selectedIds: [], multi: false } }));
-    return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x", sendEph: noop } as never, ui: { notify: noop, openPanel: noop } as never, display: false, children: createElement(TurnAlertsGroup, { fold: { open: true, onToggle: noop } }) }));
+    return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x", sendEph: noop } as never, ui: { notify: noop, openPanel: noop } as never, display: false, children: createElement(TurnAlertsSwitch) }));
   };
   const at = (storage: StoreStatus, on: boolean) => {
     resetTurnAlertsStatusForTests({ support: "ready", storage });

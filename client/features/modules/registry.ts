@@ -81,13 +81,12 @@ export const CREATURE_HOMES: ReadonlySet<Home> = new Set<Home>(["uses", "rest", 
  * - `surface`: state/shortcuts.ts SURFACES, a sheet section named for a surface.
  * - `topBar`: pages/topBarFit.ts TopBarPart.
  * - `search`: a prefix of a search entry's id (features/search), `field:<key>` for a creature's field.
- * - `deviceSection`: a This device section whose body the part takes, its heading kept for the way back.
  * - `builderMode`: features/builder/store.ts BUILD_MODES values.
  * - `anchor`: a control's `data-search` id outside the part's own panel, which the e2e probes look for.
  */
-export type ClaimKind = "panel" | "tool" | "shortcut" | "behavior" | "surface" | "topBar" | "search" | "deviceSection" | "builderMode" | "anchor";
+export type ClaimKind = "panel" | "tool" | "shortcut" | "behavior" | "surface" | "topBar" | "search" | "builderMode" | "anchor";
 
-export const CLAIM_KINDS: readonly ClaimKind[] = ["panel", "tool", "shortcut", "behavior", "surface", "topBar", "search", "deviceSection", "builderMode", "anchor"];
+export const CLAIM_KINDS: readonly ClaimKind[] = ["panel", "tool", "shortcut", "behavior", "surface", "topBar", "search", "builderMode", "anchor"];
 
 /**
  * A named condition a claim holds under (D-261127-311). A claim with one
@@ -480,7 +479,6 @@ export const MODULES: readonly ModuleDef[] = [
     display: "menu",
     names: ["rain", "snow", "storm"],
     claims: [
-      { kind: "deviceSection", id: "weather" },
       { kind: "anchor", id: "menu.this-device.weather.mode" },
       { kind: "anchor", id: "scenes.light.weather" },
       { kind: "search", id: "setting:menu.this-device.weather.mode" },

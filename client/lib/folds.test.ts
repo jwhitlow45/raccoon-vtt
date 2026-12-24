@@ -100,9 +100,8 @@ describe("where each surface starts with nothing stored (6.1, 6.2)", () => {
     assert.deepEqual(SCENES_FOLDS.starts(390, NO_SCENE), SCENES_FOLDS.starts(390, SCENES), "a room with no scene starts them alike");
   });
 
-  test("This device: every section is setup, folded at 899 and open at 900", () => {
-    assert.ok(THIS_DEVICE_SECTIONS.every((s) => THIS_DEVICE_FOLDS.starts(899, CLOCK)[s] === false));
-    assert.ok(THIS_DEVICE_SECTIONS.every((s) => THIS_DEVICE_FOLDS.starts(900, CLOCK)[s] === true));
+  test("This device: every part is setup, folded at every width", () => {
+    for (const width of [390, 899, 900, 1440]) assert.ok(THIS_DEVICE_SECTIONS.every((s) => THIS_DEVICE_FOLDS.starts(width, CLOCK)[s] === false), `${width}`);
   });
 
   // docs/design/design-v1-sound-layout.md 4.3: open, Up next pushes Effects below the first screen.

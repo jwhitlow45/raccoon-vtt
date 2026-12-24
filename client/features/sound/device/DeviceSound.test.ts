@@ -151,12 +151,12 @@ describe("this device's volume", () => {
       setSoundMix({ volume: 70, music: 35, loops: 60, effects: 90 });
       setRoomSoundChoice("off");
       const muted = render("dm", { line: true });
-      assert.match(muted, /aria-label="Mute" aria-pressed="true"/);
+      assert.match(muted, /aria-pressed="true"[^>]*aria-label="Mute"/);
       assert.match(muted, /aria-label="Volume"[^>]*aria-valuetext="Muted"[^>]*value="0"/);
       for (const v of ["35", "60", "90"]) assert.match(muted, new RegExp(`aria-valuetext="${v}%"[^>]*value="${v}"`), v);
       setRoomSoundChoice("on");
       const playing = render("dm", { line: true });
-      assert.match(playing, /aria-label="Mute" aria-pressed="false"/);
+      assert.match(playing, /aria-pressed="false"[^>]*aria-label="Mute"/);
       assert.match(playing, /aria-valuetext="70%"/);
     } finally {
       setSoundMix(before);

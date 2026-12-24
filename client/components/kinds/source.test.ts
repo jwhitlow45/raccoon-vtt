@@ -108,7 +108,6 @@ const EYES: Readonly<Record<string, number>> = {
   "client/features/drawings/DrawTool.tsx": 1,
   "client/features/encounter/Row.tsx": 2,
   "client/features/measure/RulerTool.tsx": 1,
-  "client/features/modules/FeaturesPage.tsx": 1,
   "client/features/pins/PinTool.tsx": 1,
   // The tools' options bars have buttons of their own, and each one that hides from players wears the eye.
   "client/features/tokens/placeTool.tsx": 1,

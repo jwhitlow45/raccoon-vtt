@@ -258,17 +258,14 @@ export const SCENES_FOLDS: FoldSurface<ScenesSection> = {
 };
 export const scenesFoldsSlot = foldsSlot(SCENES_FOLDS);
 
-export const THIS_DEVICE_SECTIONS = ["size", "theme", "screen", "battery", "mapDetail", "weather", "sounds", "turnAlerts", "rolls", "shortcuts", "screenReader", "handle", "tabRow"] as const;
+export const THIS_DEVICE_SECTIONS = ["size", "theme", "map", "sounds", "rolls", "handle", "tabRow"] as const;
 export type ThisDeviceSection = (typeof THIS_DEVICE_SECTIONS)[number];
 
-/** Every section of This device is setup. */
+/** Every part of This device is setup, and starts folded at every width: whoever comes for one thing sees the whole list and its values. */
 export const THIS_DEVICE_FOLDS: FoldSurface<ThisDeviceSection> = {
   key: "rvtt.thisDeviceFolds",
   sections: THIS_DEVICE_SECTIONS,
-  starts: (width) => {
-    const wide = wideAt(width);
-    return { size: wide, theme: wide, screen: wide, battery: wide, mapDetail: wide, weather: wide, sounds: wide, turnAlerts: wide, rolls: wide, shortcuts: wide, screenReader: wide, handle: wide, tabRow: wide };
-  },
+  starts: () => ({ size: false, theme: false, map: false, sounds: false, rolls: false, handle: false, tabRow: false }),
 };
 export const thisDeviceFoldsSlot = foldsSlot(THIS_DEVICE_FOLDS);
 

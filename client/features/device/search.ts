@@ -11,7 +11,7 @@ import { moduleShown } from "../modules/gate.ts";
 import { serverTurnAlertsNow } from "../turnAlerts/server.ts";
 import { turnAlertsStatusNow } from "../turnAlerts/status.ts";
 import { browserSupport } from "../turnAlerts/support.ts";
-import { TURN_ALERTS_LABEL, TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
+import { TURN_ALERTS_STATE_WORDS, TURN_ALERTS_SWITCH, turnAlertsState } from "../turnAlerts/words.ts";
 import { fitSummary } from "./fit.ts";
 import { tabRowOfferedNow } from "./layout.ts";
 import { chosenUiScale, lowPower, roomSoundChoice, roomSoundOnFor, sayMoves, soundMix, themeChoice, THEME_CHOICE_WORDS, turnAlertsOn, uiScale } from "./settings.ts";
@@ -29,15 +29,9 @@ const DEVICE: Place = { panel: "menu", page: "device", where: "Menu · This devi
 
 const SIZE = inside(DEVICE, "Interface size", "size");
 const THEME = inside(DEVICE, "Theme", "theme");
-const SCREEN = inside(DEVICE, "Screen", "screen");
-const BATTERY = inside(DEVICE, "Battery", "battery");
-const MAP_DETAIL = inside(DEVICE, "Map detail", "mapDetail");
-const WEATHER = inside(DEVICE, "Weather", "weather");
+const MAP = inside(DEVICE, "Map", "map");
 const SOUNDS = inside(DEVICE, "Sounds", "sounds");
-const TURN_ALERTS = inside(DEVICE, TURN_ALERTS_LABEL, "turnAlerts");
 const ROLLS = inside(DEVICE, "Rolls", "rolls");
-const SHORTCUTS = inside(DEVICE, "Shortcuts", "shortcuts");
-const SCREEN_READER = inside(DEVICE, "Screen reader", "screenReader");
 const HANDLE = inside(DEVICE, "Sheet handle", "handle");
 const TAB_ROW = inside(DEVICE, "Tab row", "tabRow");
 
@@ -51,7 +45,7 @@ const filesOffered = () => serverSound() !== "off";
 const turnAlertsOffered = () => serverTurnAlertsNow() === true;
 const TURN_ALERTS_NAMES = ["turn alerts", "notifications", "push", "lock screen", "buzz"];
 
-/** The section's own place is the page with its fold: a group's where is the page's, its settings' the group's. */
+/** A part's own place is the page with its fold: its where is the page's, its settings' the part's. */
 const at = (group: Place): Place => ({ ...group, where: DEVICE.where });
 
 export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
@@ -60,24 +54,20 @@ export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   setting(SIZE, "menu.this-device.size.scale", "Interface size", { names: ["text size", "ui size"], valueNow: () => fitSummary(chosenUiScale(), uiScale()) }),
   section(at(THEME), "menu.this-device.theme", "Theme", { names: ["dark mode", "light mode"] }),
   setting(THEME, "menu.this-device.theme.choice", "Theme", { names: ["dark mode", "light mode", "colors"], valueNow: () => THEME_CHOICE_WORDS[themeChoice()] }),
-  section(at(SCREEN), "menu.this-device.screen", "Screen", { when: () => fullscreenSupported() }),
-  setting(SCREEN, "menu.this-device.screen.fullscreen", "Full screen", { names: ["fullscreen"], when: () => fullscreenSupported() }),
-  section(at(BATTERY), "menu.this-device.battery", "Battery"),
-  setting(BATTERY, "menu.this-device.battery.low-power", "Low power", { names: ["battery saver"], valueNow: () => onOff(lowPower()) }),
-  section(at(MAP_DETAIL), "menu.this-device.map-detail", "Map detail"),
-  setting(MAP_DETAIL, "menu.this-device.map-detail.images", "Map images", { names: ["map detail", "map resolution"] }),
-  setting(MAP_DETAIL, "menu.this-device.map-detail.animated", ANIMATED_MAPS_LABEL, { names: ["moving maps"], when: () => serverAnimatedMapsNow() === true }),
-  section(at(WEATHER), "menu.this-device.weather", "Weather"),
-  setting(WEATHER, "menu.this-device.weather.mode", "Weather on the map", { names: ["weather effects"] }),
+  setting(DEVICE, "menu.this-device.screen.fullscreen", "Full screen", { names: ["fullscreen", "screen"], when: () => fullscreenSupported() }),
+  setting(DEVICE, "menu.this-device.battery.low-power", "Low power", { names: ["battery saver", "battery"], valueNow: () => onOff(lowPower()) }),
+  section(at(MAP), "menu.this-device.map", "Map", { names: ["map detail"] }),
+  setting(MAP, "menu.this-device.map-detail.images", "Map images", { names: ["map detail", "map resolution"] }),
+  setting(MAP, "menu.this-device.map-detail.animated", ANIMATED_MAPS_LABEL, { names: ["moving maps"], when: () => serverAnimatedMapsNow() === true }),
+  setting(MAP, "menu.this-device.weather.mode", "Weather on the map", { names: ["weather effects"] }),
   section(at(SOUNDS), "menu.this-device.sounds", "Sounds"),
   setting(SOUNDS, "menu.this-device.sounds.volume", "Volume", { names: ["mute", "unmute", "room sound", "sound on this device"], valueNow: (ctx) => volumeNow(ctx.role) }),
   setting(SOUNDS, "menu.this-device.sounds.music", "Music volume", { when: filesOffered }),
   setting(SOUNDS, "menu.this-device.sounds.loops", "Background volume", { names: ["background sounds", "ambience"], when: filesOffered }),
   setting(SOUNDS, "menu.this-device.sounds.effects", "Effects volume", { names: ["sound effects"] }),
-  setting(SOUNDS, "menu.this-device.sounds.turn", "Turn sound", { names: ["chime"], valueNow: () => onOff(isSoundOn()) }),
+  setting(DEVICE, "menu.this-device.sounds.turn", "Turn sound", { names: ["chime"], valueNow: () => onOff(isSoundOn()) }),
   setting(SOUNDS, "menu.this-device.sounds.ping", "Ping sound", { valueNow: () => onOff(soundEnabled()) }),
-  section(at(TURN_ALERTS), "menu.this-device.turn-alerts", TURN_ALERTS_LABEL, { names: TURN_ALERTS_NAMES, when: turnAlertsOffered }),
-  setting(TURN_ALERTS, "menu.this-device.turn-alerts.switch", TURN_ALERTS_SWITCH, {
+  setting(DEVICE, "menu.this-device.turn-alerts.switch", TURN_ALERTS_SWITCH, {
     names: TURN_ALERTS_NAMES,
     when: turnAlertsOffered,
     valueNow: () => TURN_ALERTS_STATE_WORDS[turnAlertsState(browserSupport(), turnAlertsOn(), turnAlertsStatusNow().storage)],
@@ -87,9 +77,8 @@ export const DEVICE_ENTRIES: readonly CatalogEntry[] = [
   // Roll animation's switch is the searching role's Dice animation (D-261127-301).
   setting(ROLLS, "menu.this-device.rolls.animation", "Roll animation", { names: ["3d dice", "dice animation"], valueNow: (ctx) => onOff(moduleShown("diceAnimation", ctx.role)) }),
   setting(ROLLS, "menu.this-device.rolls.dice-set", "Dice set", { names: ["dice color", "dice look"] }),
-  section(at(SHORTCUTS), "menu.this-device.shortcuts", "Shortcuts", { names: ["keys", "keyboard"] }),
-  section(at(SCREEN_READER), "menu.this-device.screen-reader", "Screen reader", { names: ["voiceover", "talkback", "accessibility"] }),
-  setting(SCREEN_READER, "menu.this-device.screen-reader.moves", "Say token moves", { names: ["announce moves", "speak moves"], valueNow: () => onOff(sayMoves()) }),
+  section(DEVICE, "menu.this-device.shortcuts", "Shortcuts", { names: ["keys", "keyboard"] }),
+  setting(DEVICE, "menu.this-device.screen-reader.moves", "Say token moves", { names: ["announce moves", "speak moves", "screen reader", "voiceover", "talkback", "accessibility"], valueNow: () => onOff(sayMoves()) }),
   section(at(HANDLE), "menu.this-device.handle", "Sheet handle"),
   setting(HANDLE, "menu.this-device.handle.design", "Sheet handle", { names: ["grabber"] }),
   // Offered wherever the page draws it (ThisDevice.tsx tabRole), a window that has the side panel at some smaller size too.

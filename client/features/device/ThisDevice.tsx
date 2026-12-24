@@ -1,15 +1,9 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
-import { Icon } from "../../components/Icon.tsx";
-import { Select } from "../../components/Field.tsx";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from "react";
 import { GRABBER_DESIGNS, GRABBER_TOP, grabberDesign, parseGrabber, type GrabberId } from "../../components/grabberDesigns.ts";
-import { Group, Help } from "../../components/Panel.tsx";
-import { RadioCards } from "../../components/RadioCards.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
+import { ChooseCards, ChooseLong, ChooseOne, Fold, GoRow, Parts, PickAny, Pill, Together, TurnOn } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { GrabberDrawing } from "../../components/SheetGrabber.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useFullscreen } from "../../lib/fullscreen.ts";
 import { thisDeviceFoldsSlot, useFolds, type ThisDeviceSection } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
@@ -18,16 +12,19 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomRoleIfAny } from "../../state/view.ts";
 import { panelsFor, type PanelDef, type PanelProps } from "../panels.ts";
 import { tabRowOfferedNow, useLayoutSize } from "./layout.ts";
-import { keySuffix, keyText, setShortcutSheet, useKeyHint, useShortcutKeys } from "../../state/shortcuts.ts";
+import { keyText, setShortcutSheet, useKeyHint, useShortcutKeys, withKey } from "../../state/shortcuts.ts";
 import { useDeviceVolume } from "../sound/engine/store.ts";
 import { DeviceSound } from "../sound/device/DeviceSound.tsx";
+import { TURN_SOUND, TURN_SOUND_HELP } from "../sound/panel/words.ts";
+import { setSoundOn, useSoundOn } from "../encounter/alerts.ts";
 import { diceLoader } from "../dice/throw/hooks.ts";
 import { useWeatherStillReason, WEATHER_CARDS } from "../weather/store.ts";
 import { useDeviceStillReason } from "../animmap/AnimMapController.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { ANIMATED_MAPS_CHOICES, ANIMATED_MAPS_HELP, ANIMATED_MAPS_LABEL, ANIMATED_MAPS_WORDS, deviceStillHelp, LOW_POWER_HELP, type AnimatedMapsChoice } from "../animmap/words.ts";
 import { DiceSetPicker } from "./DiceSetPicker.tsx";
-import { TurnAlertsGroup, useTurnAlertsState } from "../turnAlerts/TurnAlertsGroup.tsx";
+import { TurnAlertsSwitch } from "../turnAlerts/TurnAlertsGroup.tsx";
+import { useServerTurnAlerts } from "../turnAlerts/server.ts";
 import { FeaturesRow, useDiceAnimationSwitch } from "../modules/FeaturesPage.tsx";
 import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
 import { usePreview } from "../dm/previewContext.ts";
@@ -83,14 +80,10 @@ export function fullscreenHelp(keys: KeyMap): string {
   return `The room fills the whole screen, without the browser's bars. ${key ? `With a keyboard, ${key} turns it on and off.` : "Its shortcut has no key on this device."}`;
 }
 
-/** The Shortcuts section's help, with Next turn's key as this device has it. */
-export function shortcutsHelp(keys: KeyMap): string {
-  const key = keys.turn === UNBOUND ? null : keyText("turn", keys);
-  const keyboard = key
-    ? `With a keyboard, letters pick tools, arrow keys move the selected tokens, and ${key} moves the turn on.`
-    : "With a keyboard, letters pick tools and arrow keys move the selected tokens. Next turn has no key on this device.";
-  return `${keyboard} The list also says what Shift, Ctrl or Space do with the mouse, and with a keyboard its Change moves a key, on this device only.`;
-}
+/** The room above and under a line of the list that does not fold, as much as a part that folds has. */
+const UNLINED: CSSProperties = { paddingBlock: theme.space(1), minWidth: 0 };
+/** A setting that is one switch stands in the list itself, under the line that parts it from what is above, as a part that folds does. */
+const LINED: CSSProperties = { ...UNLINED, borderTop: `${theme.line.border}px solid ${theme.color.border}` };
 
 /**
  * Menu, This device (docs/design/design-v1-dm-tools.md 2.7): what belongs to this
@@ -99,6 +92,12 @@ export function shortcutsHelp(keys: KeyMap): string {
  * first, opening its own subpage through `onFeatures`
  * (docs/design/design-v1-features.md 5): a table display has none, and
  * neither has "view as a player", whose parts all show (D-261127-126).
+ *
+ * Whoever comes here can name the one thing they came for. A setting that is
+ * one switch is one tap in the list, and one with more to it is a part that
+ * folds, with its value on its line. Every part starts folded at every
+ * width, so the list is one look long, and stays mounted while folded, so a
+ * picker's state lasts through a fold.
  */
 export default function ThisDevice(props: PanelProps & { onFeatures?(): void; keptFocus?: KeptFocusRecord }) {
   const scope = useRoomScope();
@@ -110,6 +109,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
   const variant = useMapVariant();
   const rollToasts = useRollToastsOn();
   const sayMovesOn = useSayMoves();
+  const turnSound = useSoundOn();
   // Roll animation's switch is the role's Dice animation now (D-261127-301), and Weather and Sound hide their rows here with their parts.
   const diceAnimation = useDiceAnimationSwitch();
   const weatherShown = useModule("weather");
@@ -121,7 +121,6 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
   const keys = useShortcutKeys();
   const sheetKey = useKeyHint("sheet");
   const handle = useSheetHandle();
-  const handleHelp = useId();
   const weather = useWeatherMode();
   const weatherStill = useWeatherStillReason();
   const themeChoice = useThemeChoice();
@@ -130,7 +129,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
   const animatedMaps = useAnimatedMaps();
   const animatedStill = useDeviceStillReason();
   const volume = useDeviceVolume();
-  const turnAlerts = useTurnAlertsState();
+  const alertsSent = useServerTurnAlerts();
   const fold = useFolds(thisDeviceFoldsSlot);
   // The side panel has its row of tabs from 900 px up only. The setting shows wherever some size gives this window one (layout.ts tabRowOfferedNow, read again as the layout size changes), so an upright phone never sees it with nothing to change. A table display has no side panel.
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
@@ -143,7 +142,6 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
     scale,
     shownScale,
     theme: themeChoice,
-    fullscreen,
     lowPower,
     variant,
     animatedMaps: animatedMapsOn ? animatedMaps : null,
@@ -153,75 +151,65 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
     animatedHeld: animatedStill !== null,
     volume,
     soundShown,
-    turnAlerts,
     diceAnimation: diceAnimation.on,
     handle,
-    sayMoves: sayMovesOn,
     tabsLeftOut: tabPanels.filter((p) => leftOut.includes(p.id)).length,
   });
-  /*
-   * Each section a group that folds (docs/design/design-v1-panel-groups.md
-   * 6.2), all of them setup: folded on a phone and open from 900 px up until
-   * this device folds or opens one, and kept mounted while folded, so a
-   * picker's state lasts through a fold.
-   */
-  const group = (key: ThisDeviceSection) => ({ ...fold(key), keep: true, wholeSummary: true, summary: summary[key] });
+  const part = (key: ThisDeviceSection) => ({ ...fold(key), keep: true, value: summary[key] });
   const features = props.onFeatures && room && !room.display && !preview ? props.onFeatures : null;
   return (
-    <div style={{ display: "grid" }}>
-      {features ? (
-        <div style={{ paddingBottom: theme.space(2) }}>
-          <FeaturesRow onOpen={features} />
+    <Parts>
+      <div>
+        {features ? (
+          <div style={UNLINED}>
+            <FeaturesRow onOpen={features} />
+          </div>
+        ) : null}
+        <Fold title="Interface size" {...part("size")} search="menu.this-device.size">
+          <Help>The bars, panels and the names and marks on tokens. The map keeps its own zoom: pinch or use the wheel.</Help>
+          {/* Gapped only while the line holds words, so its empty status element takes no room. */}
+          <div ref={keptFocus.size} style={{ display: "grid", gap: fitLine ? theme.space(1) : 0, minWidth: 0 }}>
+            {/* The size chosen stays checked where the room shows a smaller one, so a turned phone never moves the choice under its user. */}
+            <ChooseOne<UiScale>
+              label="Interface size"
+              search="menu.this-device.size.scale"
+              fill
+              describedBy={fitLine ? fitId : undefined}
+              value={scale}
+              choices={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
+              onChange={setUiScale}
+            />
+            {/* Its words come a frame after This device mounts (useSaidAfterMount): a status inserted with its words is often not announced (VoiceOver on iOS). Unfolding the part still inserts it with them, since the person unfolding then reads the line in place. */}
+            <div role="status">{fitLine ? <Help id={fitId}>{fitLine}</Help> : null}</div>
+          </div>
+        </Fold>
+        <ThemeSection value={themeChoice} helpId={themeHelp} fold={part("theme")} />
+        {/* Where the browser can, so not on iPhone Safari (lib/fullscreen.ts). Here too, since a phone's top bar has no room for the button and a touch screen may have no keyboard. */}
+        {fullscreenSupported() ? (
+          <div style={LINED}>
+            <TurnOn search="menu.this-device.screen.fullscreen" help={fullscreenHelp(keys)} on={fullscreen} onChange={(on) => void (on ? enterFullscreen() : exitFullscreen())}>
+              Full screen
+            </TurnOn>
+          </div>
+        ) : null}
+        <div style={LINED}>
+          <TurnOn
+            search="menu.this-device.battery.low-power"
+            help={
+              animatedMapsOn
+                ? LOW_POWER_HELP
+                : "Draws the map at a lower resolution, skips small animations, keeps weather still and shows rolls without dice, to save battery on long sessions. Text on the map looks softer."
+            }
+            on={lowPower}
+            onChange={setLowPower}
+          >
+            Low power
+          </TurnOn>
         </div>
-      ) : null}
-      <Group label="Interface size" {...group("size")} divider={false} search="menu.this-device.size">
-        <Help>The bars, panels and the names and marks on tokens. The map keeps its own zoom: pinch or use the wheel.</Help>
-        {/* Gapped only while the line holds words, so its empty status element takes no room. */}
-        <div ref={keptFocus.size} style={{ display: "grid", gap: fitLine ? theme.space(1) : 0, minWidth: 0 }}>
-          {/* The size chosen stays checked where the room shows a smaller one, so a turned phone never moves the choice under its user. */}
-          <Segmented<UiScale>
-            label="Interface size"
-            search="menu.this-device.size.scale"
-            even
-            describedBy={fitLine ? fitId : undefined}
-            value={scale}
-            options={UI_SCALES.map((s) => ({ value: s, label: uiScaleLabel(s) }))}
-            onChange={setUiScale}
-          />
-          {/* Its words come a frame after This device mounts (useSaidAfterMount): a status inserted with its words is often not announced (VoiceOver on iOS). Unfolding the group still inserts it with them, since the person unfolding then reads the line in place. */}
-          <div role="status">{fitLine ? <Help id={fitId}>{fitLine}</Help> : null}</div>
-        </div>
-      </Group>
-      <ThemeSection value={themeChoice} helpId={themeHelp} fold={group("theme")} />
-      {/* Where the browser can, so not on iPhone Safari (lib/fullscreen.ts). Here too, since a phone's top bar has no room for the button and a touch screen may have no keyboard. */}
-      {fullscreenSupported() ? (
-        <Group label="Screen" {...group("screen")} search="menu.this-device.screen">
-          <Switch
-            label="Full screen"
-            search="menu.this-device.screen.fullscreen"
-            help={fullscreenHelp(keys)}
-            checked={fullscreen}
-            onChange={(on) => void (on ? enterFullscreen() : exitFullscreen())}
-          />
-        </Group>
-      ) : null}
-      <Group label="Battery" {...group("battery")} search="menu.this-device.battery">
-        <Switch
-          label="Low power"
-          search="menu.this-device.battery.low-power"
-          help={
-            animatedMapsOn
-              ? LOW_POWER_HELP
-              : "Draws the map at a lower resolution, skips small animations, keeps weather still and shows rolls without dice, to save battery on long sessions. Text on the map looks softer."
-          }
-          checked={lowPower}
-          onChange={setLowPower}
-        />
-      </Group>
-      <Group label="Map detail" {...group("mapDetail")} search="menu.this-device.map-detail">
-        {/* In a settings row's padding, as Room settings stands the same cards, so its label stands where Battery's and Sounds' do (docs/design/design-v1-spacing-pass.md S3). */}
-        <div style={{ padding: `${theme.space(2)}px 0` }}>
-          <RadioCards
+      </div>
+      <div>
+        <Fold title="Map" {...part("map")} search="menu.this-device.map">
+          <ChooseCards
             legend="Map images"
             search="menu.this-device.map-detail.images"
             help={lowPower ? "Low power loads the phone size on every device." : undefined}
@@ -233,11 +221,9 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
             ]}
             onChange={setMapDetail}
           />
-        </div>
-        {/* Hidden while the server's switch is off, since no map can move then (docs/design/design-v1-animated-maps.md 4.4). */}
-        {animatedMapsOn ? (
-          <div style={{ padding: `${theme.space(2)}px 0` }}>
-            <RadioCards<AnimatedMapsChoice>
+          {/* Hidden while the server's switch is off, since no map can move then (docs/design/design-v1-animated-maps.md 4.4). */}
+          {animatedMapsOn ? (
+            <ChooseCards<AnimatedMapsChoice>
               legend={ANIMATED_MAPS_LABEL}
               search="menu.this-device.map-detail.animated"
               // Only while Moving is chosen: Still already shows the still.
@@ -246,15 +232,10 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
               options={ANIMATED_MAPS_CHOICES.map((c) => ({ value: c, label: ANIMATED_MAPS_WORDS[c], help: ANIMATED_MAPS_HELP[c] }))}
               onChange={setAnimatedMaps}
             />
-          </div>
-        ) : null}
-      </Group>
-      <Group label="Weather" {...group("weather")} search="menu.this-device.weather">
-        {/* In a settings row's padding, as Map detail's cards stand. Hidden with its part, the section keeps its heading and holds the way back (docs/design/design-v1-features.md 6). */}
-        {weatherShown ? (
-          <Module id="weather">
-            <div style={{ padding: `${theme.space(2)}px 0` }}>
-              <RadioCards
+          ) : null}
+          {weatherShown ? (
+            <Module id="weather">
+              <ChooseCards
                 legend="Weather on the map"
                 search="menu.this-device.weather.mode"
                 // Only while Moving is chosen: Still and Off already keep it still.
@@ -263,61 +244,78 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
                 options={WEATHER_CARDS}
                 onChange={setWeatherMode}
               />
-            </div>
-          </Module>
-        ) : (
-          <div style={{ padding: `${theme.space(2)}px 0` }}>
+            </Module>
+          ) : (
             <HiddenHere home="thisDevice" />
+          )}
+        </Fold>
+        <Fold title="Sounds" {...part("sounds")} search="menu.this-device.sounds">
+          <DeviceSound line anchored turnSound={false} mixer={soundShown} />
+        </Fold>
+        <div style={LINED}>
+          <TurnOn search="menu.this-device.sounds.turn" help={TURN_SOUND_HELP} on={turnSound} onChange={setSoundOn}>
+            {TURN_SOUND}
+          </TurnOn>
+        </div>
+        {/* Only while the server sends turn alerts (D-261128-232), and never on a table display or in a DM's view as a player, which play in no room as this device. */}
+        {alertsSent && room && !room.display && !preview ? (
+          <div style={LINED}>
+            <TurnAlertsSwitch />
           </div>
-        )}
-      </Group>
-      <Group label="Sounds" {...group("sounds")} search="menu.this-device.sounds">
-        <DeviceSound line anchored mixer={soundShown} />
-      </Group>
-      {/* Only while the server sends turn alerts (D-261128-232), and never on a table display or in a DM's view as a player, which play in no room as this device. */}
-      {room && !room.display && !preview ? <TurnAlertsGroup fold={group("turnAlerts")} /> : null}
-      <Group label="Rolls" {...group("rolls")} search="menu.this-device.rolls">
-        <Switch label="Show others' rolls as they happen" search="menu.this-device.rolls.toasts" help="A short note for each roll someone else makes, while the Dice panel is not on screen." checked={rollToasts} onChange={setRollToasts} />
-        <Switch
-          label="Roll animation"
-          search="menu.this-device.rolls.animation"
-          help={
-            dice === "no-webgl"
-              ? "This device cannot draw the dice, so the result shows at once."
-              : lowPower
-                ? "Low power shows each result at once, without dice."
-                : pointerWords("Your own rolls in the Dice panel and from stat blocks throw dice that land on the result in about a second. A tap or a key shows it at once.")
-          }
-          checked={diceAnimation.on}
-          onChange={diceAnimation.set}
-        />
-        <DiceSetPicker />
-      </Group>
-      <Group label="Shortcuts" {...group("shortcuts")} search="menu.this-device.shortcuts">
-        <Help>{shortcutsHelp(keys)}</Help>
-        <Button size="sm" aria-keyshortcuts={sheetKey?.aria} onClick={() => setShortcutSheet(scope, true)} style={{ justifySelf: "start" }}>
-          <span>
-            Show the shortcuts
-            <span aria-hidden>{keySuffix(sheetKey)}</span>
-          </span>
-        </Button>
-      </Group>
-      <Group label="Screen reader" {...group("screenReader")} search="menu.this-device.screen-reader">
-        <Switch label="Say token moves" search="menu.this-device.screen-reader.moves" help={SAY_MOVES_HELP} checked={sayMovesOn} onChange={setSayMoves} />
-      </Group>
-      <Group label="Sheet handle" {...group("handle")} search="menu.this-device.handle">
-        <Help id={handleHelp}>The mark at the top of a phone's sheets that shows you can swipe them. It fills with your color as you pull one, fully when letting go would move it.</Help>
-        <Select aria-label="Sheet handle" search="menu.this-device.handle.design" aria-describedby={handleHelp} value={handle} onChange={(e) => setSheetHandle(parseGrabber(e.target.value))} style={{ width: "100%" }}>
-          {GRABBER_DESIGNS.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </Select>
-        <SheetHandlePreview id={handle} />
-      </Group>
-      {tabRole ? <TabRowSection ticks={keptFocus.tabRow} role={tabRole} panels={tabPanels} left={leftOut} wide={wide} fold={group("tabRow")} /> : null}
-    </div>
+        ) : null}
+        <Fold title="Rolls" {...part("rolls")} search="menu.this-device.rolls">
+          <Together>
+            <TurnOn search="menu.this-device.rolls.toasts" help="A short note for each roll someone else makes, while the Dice panel is not on screen." on={rollToasts} onChange={setRollToasts}>
+              Show others' rolls as they happen
+            </TurnOn>
+            <TurnOn
+              search="menu.this-device.rolls.animation"
+              help={
+                dice === "no-webgl"
+                  ? "This device cannot draw the dice, so the result shows at once."
+                  : lowPower
+                    ? "Low power shows each result at once, without dice."
+                    : pointerWords("Your own rolls in the Dice panel and from stat blocks throw dice that land on the result in about a second. A tap or a key shows it at once.")
+              }
+              on={diceAnimation.on}
+              onChange={diceAnimation.set}
+            >
+              Roll animation
+            </TurnOn>
+          </Together>
+          <DiceSetPicker />
+        </Fold>
+      </div>
+      <div>
+        <div style={LINED}>
+          <GoRow line detail="Every key, and what Shift, Ctrl and Space do with the mouse" search="menu.this-device.shortcuts" keys={sheetKey ? { title: withKey("Shortcuts", sheetKey), aria: sheetKey.aria } : undefined} onClick={() => setShortcutSheet(scope, true)}>
+            Shortcuts
+          </GoRow>
+        </div>
+        <div style={LINED}>
+          <TurnOn search="menu.this-device.screen-reader.moves" help={SAY_MOVES_HELP} on={sayMovesOn} onChange={setSayMoves}>
+            Say token moves
+          </TurnOn>
+        </div>
+        <Fold title="Sheet handle" {...part("handle")} search="menu.this-device.handle">
+          <ChooseLong
+            label="Shape"
+            search="menu.this-device.handle.design"
+            hint="The mark at the top of a phone's sheets that shows you can swipe them. It fills with your color as you pull one, fully when letting go would move it."
+            value={handle}
+            onChange={(e) => setSheetHandle(parseGrabber(e.target.value))}
+          >
+            {GRABBER_DESIGNS.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </ChooseLong>
+          <SheetHandlePreview id={handle} />
+        </Fold>
+        {tabRole ? <TabRowSection picks={keptFocus.tabRow} role={tabRole} panels={tabPanels} left={leftOut} wide={wide} fold={part("tabRow")} /> : null}
+      </div>
+    </Parts>
   );
 }
 
@@ -328,7 +326,7 @@ export default function ThisDevice(props: PanelProps & { onFeatures?(): void; ke
  * moves the layout across 900 px, as 1440 x 900 at 200% made 590 px tall
  * does, and there the line would otherwise come in a status inserted with
  * its words (SOL-F4-BUILD-001). After that frame the words follow at once.
- * A group folded at mount and unfolded later gets its status with the
+ * A part folded at mount and unfolded later gets its status with the
  * words already in it: unfolding is how the person comes to read the
  * line, so there is nothing to announce then.
  */
@@ -346,7 +344,7 @@ export type KeptFocusRecord = Pick<MenuPageStore, "watchFocus" | "focusMarks" | 
 
 /**
  * Hands focus back to the checked Interface size radio, or to the Tab row
- * tick for the same panel, when this page mounts in the other tree after a
+ * pill for the same panel, when this page mounts in the other tree after a
  * change of size, or a resize, moved the layout across 900 px with focus
  * there (D-261220-038, D-261222-127). The Menu records that while this
  * tree still holds focus. The control takes it a frame later, since the
@@ -355,8 +353,8 @@ export type KeptFocusRecord = Pick<MenuPageStore, "watchFocus" | "focusMarks" | 
  * each of its renders, a page still standing on the side a newer crossing
  * went to drops that crossing's record, which no remount will take
  * (menuPage.ts settleFocus). `wide` is the side this page stands on, and
- * `panels` Tab row's, in the order of its ticks. Hands back the refs for
- * the boxes around the two groups.
+ * `panels` Tab row's, in the order of its pills. Hands back the refs for
+ * the boxes around the two.
  */
 function useKeptFocus(record: KeptFocusRecord | undefined, wide: boolean, panels: readonly PanelDef[]) {
   const size = useRef<HTMLDivElement>(null);
@@ -365,13 +363,13 @@ function useKeptFocus(record: KeptFocusRecord | undefined, wide: boolean, panels
   useLayoutEffect(() => {
     latest.current = panels;
   });
-  const ticks = () => [...(tabRow.current?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [])];
+  const pills = () => [...(tabRow.current?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]") ?? [])];
   const [mountedAfter] = useState(() => record?.focusMarks() ?? 0);
   useEffect(
     () =>
       record?.watchFocus(() => {
         if (size.current?.contains(document.activeElement)) return { on: "size" };
-        const panel = latest.current[ticks().findIndex((tick) => tick === document.activeElement)];
+        const panel = latest.current[pills().findIndex((pill) => pill === document.activeElement)];
         return panel ? { on: "tabRow", panel: panel.id } : null;
       }),
     [record],
@@ -382,7 +380,7 @@ function useKeptFocus(record: KeptFocusRecord | undefined, wide: boolean, panels
     const frame = requestAnimationFrame(() => {
       const kept = record.takeFocus();
       if (kept?.on === "size") size.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
-      else if (kept) ticks()[latest.current.findIndex((p) => p.id === kept.panel)]?.focus();
+      else if (kept) pills()[latest.current.findIndex((p) => p.id === kept.panel)]?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [record]);
@@ -392,60 +390,44 @@ function useKeptFocus(record: KeptFocusRecord | undefined, wide: boolean, panels
 /** Tab row's help, which is also its description. */
 export const TAB_ROW_HELP = "Pick the panels that may be tabs. The rest stay in More.";
 
-/** Under it while this layout has no side panel, where the ticks change nothing yet. */
+/** Under it while this layout has no side panel, where the pills change nothing yet. */
 export const TAB_ROW_NARROW = "At this interface size the panels open from Panels. The tab row shows beside the map at a smaller size.";
 
 /**
- * Tab row (docs/design/design-v1-qol.md 3, Q10, D-261106-178): one tick for each of the
- * role's panels, all ticked at first, so the row is the registry's until
- * the DM unticks one. An unticked panel stays in More, and the row holds
- * the ticked ones in the registry's order, as many as fit
- * (pages/tabFit.ts). Only these ticks move a tab, never use. Under 900 px
+ * Tab row (docs/design/design-v1-qol.md 3, Q10, D-261106-178): one pill for each of the
+ * role's panels, all picked at first, so the row is the registry's until
+ * the DM takes one out. A panel taken out stays in More, and the row holds
+ * the picked ones in the registry's order, as many as fit
+ * (pages/tabFit.ts). Only these pills move a tab, never use. Under 900 px
  * they keep working for when the side panel is back, and a line says so.
  */
-export function TabRowSection(props: { ticks?: Ref<HTMLDivElement>; role: TabRowRole; panels: readonly PanelDef[]; left: readonly string[]; wide: boolean; fold: GroupFold }) {
+export function TabRowSection(props: { picks?: Ref<HTMLDivElement>; role: TabRowRole; panels: readonly PanelDef[]; left: readonly string[]; wide: boolean; fold: PartFold }) {
   const helpId = useId();
   return (
-    <Group label="Tab row" {...props.fold} search="menu.this-device.tab-row">
+    <Fold title="Tab row" {...props.fold} search="menu.this-device.tab-row">
       <Help id={helpId}>{TAB_ROW_HELP}</Help>
       {props.wide ? null : <Help>{TAB_ROW_NARROW}</Help>}
-      <div ref={props.ticks} role="group" aria-label="Panels that may be tabs" data-search="menu.this-device.tab-row.panels" aria-describedby={helpId} style={{ display: "grid" }}>
-        {props.panels.map((p) => (
-          <Checkbox
-            key={p.id}
-            label={
-              <span style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
-                <Icon name={p.icon} size="sm" />
+      <div ref={props.picks} data-search="menu.this-device.tab-row.panels">
+        <PickAny label="Panels that may be tabs" describedBy={helpId}>
+          {props.panels.map((p) => {
+            const picked = !props.left.includes(p.id);
+            return (
+              // From the stored row, not this render's, so two quick taps never lose one.
+              <Pill key={p.id} picked={picked} onClick={() => setTabRow(withTabKept(tabRowNow(), props.role, p.id, !picked))}>
                 {p.title}
-              </span>
-            }
-            checked={!props.left.includes(p.id)}
-            // From the stored row, not this render's, so two quick ticks never lose one.
-            onChange={(on) => setTabRow(withTabKept(tabRowNow(), props.role, p.id, on))}
-          />
-        ))}
+              </Pill>
+            );
+          })}
+        </PickAny>
       </div>
-    </Group>
+    </Fold>
   );
 }
 
-/**
- * The Menu's This device row's detail (panels/MenuPanel.tsx), without
- * full screen where the browser has none. "theme" comes early, so the no-break space that holds "sheet
- * handle" together still ends the line: at 390 px and 130% "handle."
- * never wraps onto a line alone.
- */
-export function deviceDetail(fullscreen: boolean): string {
-  return `The parts you use, interface size, theme, ${fullscreen ? "full screen, " : ""}low power, map detail, weather, sounds, roll animation, shortcuts and sheet\u00a0handle.`;
-}
+/** What a part of This device takes from its page: whether it is open, and its value. */
+export type PartFold = Omit<Parameters<typeof Fold>[0], "title" | "children" | "search">;
 
-/**
- * What a group of This device takes from its page: its fold, its summary and how it shows.
- * Only a folding group's props: an Omit over both kinds of Group would merge them into one that neither accepts.
- */
-export type GroupFold = Omit<Extract<Parameters<typeof Group>[0], { onOpen?: undefined }>, "label" | "children">;
-
-/** The Theme section's help, which is also the row's description. */
+/** The Theme section's help, which is also the choice's description. */
 export const THEME_HELP = "Auto follows this device's own light or dark setting. The map, the fog, the dice tray and the table display stay dark in Light too.";
 
 /**
@@ -454,20 +436,20 @@ export const THEME_HELP = "Auto follows this device's own light or dark setting.
  * its sizes do. A pick recolors the page at once (lib/scheme.ts), and
  * every other open window of the app follows it.
  */
-export function ThemeSection(props: { value: ThemeChoice; helpId: string; fold?: GroupFold }) {
+export function ThemeSection(props: { value: ThemeChoice; helpId: string; fold: PartFold }) {
   return (
-    <Group label="Theme" {...props.fold} search="menu.this-device.theme">
+    <Fold title="Theme" {...props.fold} search="menu.this-device.theme">
       <Help id={props.helpId}>{THEME_HELP}</Help>
-      <Segmented<ThemeChoice>
+      <ChooseOne<ThemeChoice>
         label="Theme"
         search="menu.this-device.theme.choice"
-        grow
+        fill
         describedBy={props.helpId}
         value={props.value}
-        options={THEME_CHOICES.map((c) => ({ value: c, label: THEME_CHOICE_WORDS[c] }))}
+        choices={THEME_CHOICES.map((c) => ({ value: c, label: THEME_CHOICE_WORDS[c] }))}
         onChange={setThemeChoice}
       />
-    </Group>
+    </Fold>
   );
 }
 

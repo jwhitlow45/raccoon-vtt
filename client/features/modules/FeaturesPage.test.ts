@@ -147,17 +147,14 @@ describe("the Features page as it draws", () => {
  * 390 px phone at 150% (docs/design/design-v1-interface-sizes.md).
  */
 describe("the Features row", () => {
-  test("holds its value in the title's wrapping line at the end, and only the chevron after its words", () => {
+  test("says its parts now once, apart from its name, and no eye stands on it", () => {
     const store = createStore(() => ({ roomId: "K7QH2MXA", you: { memberId: "m1", role: "dm" }, view: null, local: {} }));
     const html = renderToStaticMarkup(
       createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(page.FeaturesRow, { onOpen() {} }) }) }),
     );
-    const line = /<span style="display:flex;flex-wrap:wrap;[^"]*"><span>Features<\/span><span style="([^"]*)">([^<]*)<\/span><\/span>/.exec(html);
-    assert.ok(line, html);
-    assert.match(line[1]!, /margin-left:auto/);
-    assert.equal(line[2], FEATURES_WORDS.everything);
     assert.equal(html.split(FEATURES_WORDS.everything).length, 2, "the value shows once");
-    const after = html.slice(html.indexOf(FEATURES_WORDS.rowHelp));
-    assert.doesNotMatch(after, new RegExp(FEATURES_WORDS.everything), "the value stands beside the chevron, where it took the title's room");
+    assert.ok(html.includes(">Features<"), html);
+    assert.ok(html.includes(FEATURES_WORDS.rowHelp.replaceAll("'", "&#x27;")), html);
+    assert.match(html, /<button[^>]*data-opener="menu-features"/, "Back from the page finds it");
   });
 });

@@ -94,7 +94,7 @@ const INNER_OWNERS: readonly InnerOwner[] = [
       ["encounters", "Encounters"],
       ["outliner", "Outliner"],
     ] as const
-  ).map(([owner, tab]) => ({ surface: "This device", key: `input[checkbox] "${tab}"`, owner, why: "a part's panel in the Tab row, which panelsFor leaves out while the part hides" })),
+  ).map(([owner, tab]) => ({ surface: "This device", key: `button "${tab}"`, owner, why: "a part's panel in the Tab row, which panelsFor leaves out while the part hides" })),
 ];
 
 /**
@@ -820,7 +820,7 @@ describe("gates read off a surface's element tree", () => {
 
   test("This device's Roll animation switch is Dice animation's way back, off while it hides for each role", () => {
     const fixture = FIXTURES.find((f) => f.surface === "This device")!;
-    const roll = (role: Role) => /<button[^>]*role="switch"[^>]*aria-checked="(true|false)"[^>]*data-search="menu\.this-device\.rolls\.animation"/.exec(draw(fixture, role))?.[1];
+    const roll = (role: Role) => /<button[^>]*role="switch"[^>]*data-search="menu\.this-device\.rolls\.animation"[^>]*aria-checked="(true|false)"/.exec(draw(fixture, role))?.[1];
     try {
       for (const role of ["dm", "player"] as const) {
         resetAllFeatures();

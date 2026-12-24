@@ -18,7 +18,6 @@ const { TOOLS } = await import("../tools.ts");
 const { BEHAVIORS, SHORTCUTS, SURFACES, VIEW_BEHAVIORS, VIEW_SHORTCUTS } = await import("../../state/shortcuts.ts");
 const { TOP_BAR_ORDER } = await import("../../pages/topBarFit.ts");
 const { BUILD_MODES } = await import("../builder/store.ts");
-const { THIS_DEVICE_SECTIONS } = await import("../../lib/folds.ts");
 const { EVERYONE } = await import("../search/catalog/everyone.ts");
 const { DM_CATALOG } = await import("../search/catalog/dm.ts");
 const { VIEW_ANCHORS } = await import("../search/index.ts");
@@ -49,7 +48,6 @@ function registries(): Registries {
     surface: [...SURFACES],
     topBar: [...TOP_BAR_ORDER],
     search: [...entries, ...fields.map((f) => `field:${f.key}`), ...INDEX_ROWS],
-    deviceSection: [...THIS_DEVICE_SECTIONS],
     builderMode: BUILD_MODES.map((m) => m.value),
     anchor: [...entries.map(anchorOf), ...fields.flatMap((f) => [f.token?.anchor, f.page?.anchor].filter((a): a is string => a !== undefined)), ...VIEW_ANCHORS],
   };
@@ -82,6 +80,5 @@ describe("the ownership golden", () => {
     assert.equal(own.search["playlist:*"], "sound");
     assert.equal(own.builderMode.wing, "dungeon");
     assert.equal(own.topBar.clock, "time");
-    assert.equal(own.deviceSection.weather, "weather");
   });
 });

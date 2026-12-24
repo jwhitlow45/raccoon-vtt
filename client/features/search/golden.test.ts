@@ -97,7 +97,7 @@ describe("golden queries, the DM's flows (design-v1-qol.md 2) and the rest of th
   const dm = indexOf(DM_VIEW());
 
   test("turn sound, init scores and party hp: the setting the flow ends on, first", () => {
-    assert.equal(row(rowsOf(dm, "turn sound")[0]!), "setting:Turn sound · Menu · This device · Sounds: Off");
+    assert.equal(row(rowsOf(dm, "turn sound")[0]!), "setting:Turn sound · Menu · This device: Off");
     assert.equal(row(rowsOf(dm, "init scores")[0]!), "setting:Use Initiative scores for monsters · Menu · Room settings · Combat: Off");
     assert.equal(row(rowsOf(dm, "party hp")[0]!), "setting:Players see the party's HP · Menu · Room settings · Players: On");
   });

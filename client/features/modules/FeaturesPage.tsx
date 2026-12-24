@@ -1,9 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
-import { Icon } from "../../components/Icon.tsx";
 import { Input } from "../../components/Field.tsx";
 import { Group, Help } from "../../components/Panel.tsx";
 import { RadioCards } from "../../components/RadioCards.tsx";
-import { Row } from "../../components/Row.tsx";
+import { GoRow } from "../../components/kinds/index.ts";
 import { Switch } from "../../components/Switch.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { featuresFoldsSlot, useFolds, type FeaturesSection } from "../../lib/folds.ts";
@@ -128,33 +127,17 @@ export function coreMatching(query: string): string | null {
 }
 
 /**
- * Menu, This device's first row (section 5): Features, its help, what its
- * parts are now and a chevron. It opens the Features page, a subpage of
- * This device, whose Back comes back to it.
- *
- * What its parts are now ends the title's line, and wraps under the title
- * at the row's end where both do not fit, as a group's summary does
- * (components/Panel.tsx Group). Beside the chevron it took the title's
- * room, which cut "Features" to "Featu…" on a 390 px phone at 150% and on
- * a 320 px one at 130%.
+ * Menu, This device's first line (section 5): Features, its help and what
+ * its parts are now. It opens the Features page, a subpage of This device,
+ * whose Back comes back to it.
  */
 export function FeaturesRow(props: { onOpen(): void }) {
   const { role } = useFeaturesHere();
   const choices = useFeatureChoices();
   return (
-    <Row
-      leading={<Icon name="hidden" style={{ color: theme.color.textMuted }} />}
-      title={
-        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: theme.space(2) }}>
-          <span>Features</span>
-          <span style={{ marginLeft: "auto", fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.textMuted }}>{featuresValue(role ?? "player", choices)}</span>
-        </span>
-      }
-      detail={<span style={{ whiteSpace: "normal" }}>{FEATURES_WORDS.rowHelp}</span>}
-      trailing={<Icon name="chevronRight" style={{ color: theme.color.textMuted }} />}
-      opener="menu-features"
-      onClick={props.onOpen}
-    />
+    <GoRow line detail={FEATURES_WORDS.rowHelp} value={featuresValue(role ?? "player", choices)} opener="menu-features" onClick={props.onOpen}>
+      Features
+    </GoRow>
   );
 }
 

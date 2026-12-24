@@ -1,8 +1,6 @@
 import { Fragment, useId, useRef, type CSSProperties } from "react";
-import type { IconName } from "../../../components/Icon.tsx";
-import { IconButton } from "../../../components/IconButton.tsx";
+import { Together, TurnOn, TurnOnMark } from "../../../components/kinds/index.ts";
 import { Help } from "../../../components/Panel.tsx";
-import { Switch } from "../../../components/Switch.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { partMark } from "../../modules/gate.ts";
 import { useKeyHint, withKey } from "../../../state/shortcuts.ts";
@@ -37,7 +35,7 @@ import {
  */
 
 /** The speaker's and the toggle's icon: muted, low under 50%, loud from 50%. */
-export function volumeIcon(v: DeviceVolume): IconName {
+export function volumeIcon(v: DeviceVolume): "muted" | "volumeLow" | "volume" {
   return v.muted ? "muted" : v.volume < 50 ? "volumeLow" : "volume";
 }
 
@@ -95,8 +93,10 @@ export function takeOn(take: () => void) {
  * dialog, where every key stops. `mixer={false}` leaves Volume and the
  * mix out, for This device while Sound is hidden there: Turn sound and
  * Ping sound still play, and the rest is Sound's (docs/design/design-v1-features.md 3).
+ * `turnSound={false}` leaves Turn sound out, for This device, which has it
+ * in its own list.
  */
-export function DeviceSound(props: { line: boolean; anchored?: boolean; keyHint?: boolean; mixer?: boolean }) {
+export function DeviceSound(props: { line: boolean; anchored?: boolean; keyHint?: boolean; mixer?: boolean; turnSound?: boolean }) {
   const room = useRoomRoleIfAny();
   const volume = useDeviceVolume();
   const mix = useSoundMix();
@@ -134,17 +134,9 @@ export function DeviceSound(props: { line: boolean; anchored?: boolean; keyHint?
           {line ? <Help tapWords>{line}</Help> : null}
           {/* One grid for the four, so the names share a column and the sliders start and end together. */}
           <div style={GRID}>
-            <IconButton
-              icon={volumeIcon(volume)}
-              label={MUTE}
-              title={withKey(volume.muted ? UNMUTE : MUTE, muteKey)}
-              aria-keyshortcuts={muteKey?.aria}
-              pressed={volume.muted}
-              data-volume-mute=""
-              onClick={() => setRoomSound(volume.muted)}
-              // The bar's icon color while it plays. Muted, the pressed look holds.
-              style={volume.muted ? { justifySelf: "start" } : { justifySelf: "start", color: theme.color.text }}
-            />
+            <TurnOnMark icon={volumeIcon(volume)} title={withKey(volume.muted ? UNMUTE : MUTE, muteKey)} aria-keyshortcuts={muteKey?.aria} data-volume-mute="" on={volume.muted} onChange={() => setRoomSound(volume.muted)}>
+              {MUTE}
+            </TurnOnMark>
             <input
               id={`${id}-volume`}
               data-search={anchor("menu.this-device.sounds.volume")}
@@ -189,10 +181,18 @@ export function DeviceSound(props: { line: boolean; anchored?: boolean; keyHint?
           <Help id={`${id}-help`}>{deviceHelp(player, mixShown(server).includes("music"))}</Help>
         </div>
       ) : null}
-      {/* Alone, the two switches need no line over them. */}
-      <div style={{ display: "grid", gap: theme.space(2), ...(mixer ? { borderTop: `${theme.line.border}px solid ${theme.color.border}`, paddingTop: theme.space(2) } : null) }}>
-        <Switch label={TURN_SOUND} search={anchor("menu.this-device.sounds.turn")} help={TURN_SOUND_HELP} checked={turnSound} onChange={setSoundOn} />
-        <Switch label={PING_SOUND} search={anchor("menu.this-device.sounds.ping")} help={PING_SOUND_HELP} checked={pingSound} onChange={setSoundEnabled} />
+      {/* Alone, what stands here needs no line over it, and among the lines of This device's list one would make Ping sound a part of its own. */}
+      <div style={mixer ? { paddingTop: theme.space(2), ...(props.turnSound === false ? null : { borderTop: `${theme.line.border}px solid ${theme.color.border}` }) } : undefined}>
+        <Together>
+          {props.turnSound === false ? null : (
+            <TurnOn help={TURN_SOUND_HELP} on={turnSound} onChange={setSoundOn}>
+              {TURN_SOUND}
+            </TurnOn>
+          )}
+          <TurnOn search={anchor("menu.this-device.sounds.ping")} help={PING_SOUND_HELP} on={pingSound} onChange={setSoundEnabled}>
+            {PING_SOUND}
+          </TurnOn>
+        </Together>
       </div>
     </div>
   );
