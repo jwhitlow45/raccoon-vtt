@@ -1200,6 +1200,7 @@ export function MapStage(props: {
         toolPointerRef.current = null;
         tool.pointer?.cancel?.(ctx);
       }
+      if (echoRef.current) echoRef.current.down = null;
       tool.deactivate?.(ctx);
     };
   }, [tool, scene.id, role]);
@@ -1244,8 +1245,13 @@ export function MapStage(props: {
   const boxElRef = useRef<HTMLDivElement>(null);
   /** Set when a gesture became multi-touch, so lifting fingers off a token does not select it. */
   const suppressSelectRef = useRef(false);
-  /** A press that is the second half of a double tap on what stood over the map: a tap by it does nothing. Null once it is a drag, or a second finger is down. */
-  const echoRef = useRef<{ pointerId: number; start: Point } | null>(null);
+  /**
+   * A press that is the second half of a double tap on what stood over the
+   * map: a tap by it does nothing. Null once it is a drag, or a second
+   * finger is down. A tool may act on its `down`, as the eraser does, so it
+   * hears that, `down` here, only once the press is a drag.
+   */
+  const echoRef = useRef<{ pointerId: number; start: Point; down: ToolPointer | null } | null>(null);
   /**
    * A mouse drag that moves the map whatever the tool: the middle or right
    * button, or the left with Space held. Every tool but select puts the left
@@ -1574,7 +1580,7 @@ export function MapStage(props: {
       const handlers = toolRef.current.pointer;
       const tokenId = tokenAt(p);
       const echo = gesture.pointers.size === 0 && isEcho(e);
-      echoRef.current = echo ? { pointerId: e.pointerId, start: p } : null;
+      echoRef.current = echo ? { pointerId: e.pointerId, start: p, down: handlers ? toolPointer(e, p, c, tokenId) : null } : null;
       if (gesture.pointers.size === 0) suppressSelectRef.current = echo;
       // While selecting several, or on a desktop with a key that adds a
       // clicked token (Shift, or Ctrl or Cmd: state/selection.ts
@@ -1602,8 +1608,10 @@ export function MapStage(props: {
       if (boxing) {
         boxRef.current = { pointerId: e.pointerId, start: p, add, moved: false };
       } else if (handlers) {
-        toolPointerRef.current = e.pointerId;
-        handlers.down?.(toolPointer(e, p, c, tokenId), toolContextRef.current);
+        if (!echo) {
+          toolPointerRef.current = e.pointerId;
+          handlers.down?.(toolPointer(e, p, c, tokenId), toolContextRef.current);
+        }
       } else if (tokenId && mode === "tool" && !multiRef.current && !echo) {
         // While selecting several, a press only adds or removes on its tap.
         longPress.start(p, () => onSelectRef.current(tokenId));
@@ -1622,7 +1630,14 @@ export function MapStage(props: {
         return;
       }
       const p = local(e);
-      if (echoRef.current?.pointerId === e.pointerId && distance(echoRef.current.start, p) > TAP_SLOP_PX) echoRef.current = null;
+      const echo = echoRef.current;
+      if (echo?.pointerId === e.pointerId && distance(echo.start, p) > TAP_SLOP_PX) {
+        echoRef.current = null;
+        if (echo.down && handlers) {
+          toolPointerRef.current = e.pointerId;
+          handlers.down?.(echo.down, toolContextRef.current);
+        }
+      }
       longPress.move(p);
       const pan = mousePanRef.current;
       if (pan && pan.pointerId === e.pointerId) {
@@ -1678,7 +1693,7 @@ export function MapStage(props: {
       if (toolPointerRef.current === e.pointerId) {
         toolPointerRef.current = null;
         const p = local(e);
-        if (e.type === "pointercancel" || echoed) toolRef.current.pointer?.cancel?.(toolContextRef.current);
+        if (e.type === "pointercancel") toolRef.current.pointer?.cancel?.(toolContextRef.current);
         else toolRef.current.pointer?.up?.(toolPointer(e, p, c, tokenAt(p)), toolContextRef.current);
       }
       // Read before the box, which needs to know whether its press was held until it pinged.

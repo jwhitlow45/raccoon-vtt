@@ -6,7 +6,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
-import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, readCamera, sceneGroupFold, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, readCamera, sceneGroupFold, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 
 /**
@@ -47,6 +47,8 @@ import { pressFast } from "./helpers/pace.ts";
  * - DO19: a second tap beside the first presses nothing that has only just
  *   come up there.
  * - DO20: quick presses all count on a stepper and on the dice.
+ * - DO21: with the eraser on, a double tap on a sheet's cross erases nothing
+ *   behind it, and a drag that starts there does.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -376,6 +378,18 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     const pips = sheet.getByRole("button", { name: /^Successes: set to/ });
     await tapTwice(ana, pips.first(), /^Successes: set to 0/);
     assert.equal(thorn().actor.deathSaves?.ok, 1, "one success stays");
+    // A third tap is measured from the first too, not from the second, which was refused.
+    const last = await middleOf(pips.nth(1));
+    await ana.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await touch(ana, last, first);
+    await waitFor("the second pip to offer the way back", async () => (/^Successes: set to 1/.test(await standsAt(ana, last)) ? true : null));
+    for (const after of [0.15, 0.3]) await touch(ana, last, first + after);
+    await ana.waitForTimeout(800);
+    assert.equal(thorn().actor.deathSaves?.ok, 2, "three quick taps set the second pip once");
+    await tap(pips.nth(1));
+    await waitFor("one success again", () => (thorn().actor.deathSaves?.ok === 1 ? true : null));
+    await ana.waitForTimeout(SETTLED_MS);
     const [second, third] = [await middleOf(pips.nth(1)), await middleOf(pips.nth(2))];
     const from = Date.now() / 1000;
     await touch(ana, second, from);
@@ -679,6 +693,36 @@ describe("double tap: nothing that came up under the first tap is pressed by the
     await pressFast(dice.getByRole("button", { name: "Add a d6", exact: true }), 3);
     await pressFast(dice.getByRole("button", { name: "Add a d8", exact: true }), 1);
     await waitFor("the dice", async () => ((await dice.getByLabel("Dice formula", { exact: true }).inputValue()).replaceAll(" ", "") === "3d6+1d8" ? true : null), 3_000);
+  });
+
+  test("do-21. with the eraser on, two taps on the cross of a sheet over a drawing leave it, and a drag there erases it", async () => {
+    await at(dm, TALL, 1);
+    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Draw/ }));
+    await pickOption(dm, "Draw", "Drawing tool", "Eraser");
+    const sheet = await openSheet(dm, "Dice");
+    const cross = sheet.getByRole("button", { name: "Close Dice" });
+    const spot = await middleOf(cross);
+    const [zero, one] = [await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 }), await pagePoint(dm, { w: 0, h: 0 }, { x: 1, y: 1 })];
+    const [x, y] = [(spot.x - zero.x) / (one.x - zero.x), (spot.y - zero.y) / (one.y - zero.y)];
+    // Tall and wide enough to lie there still once the map has moved as the sheet goes.
+    const drawing = uuidv7();
+    await ops.send({ t: "drawing.create", drawing: { id: drawing, sceneId: run.scene, kind: "rect", points: [x - 12, y - 12, x + 12, y + 12], style: { stroke: "#e5484d", width: 2, opacity: 1, fill: "#e5484d" }, ownerId: dmSocket.you!.memberId, visibility: "all" } });
+    await tapTwice(dm, cross, / @ the map$/);
+    assert.ok(state().drawings[drawing], "the drawing stays");
+
+    const again = await openSheet(dm, "Dice");
+    await dm.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await touch(dm, await middleOf(again.getByRole("button", { name: "Close Dice" })), first);
+    await waitFor("the map there", async () => (/ @ the map$/.test(await standsAt(dm, spot)) ? true : null));
+    const cdp = await sessionOf(dm);
+    const start = first + HELD_S + TAPS_APART_S;
+    await reached(dm, start);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...spot, id: 1 }], timestamp: start });
+    for (const step of [1, 2, 3]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: spot.x - 12 * step, y: spot.y, id: 1 }], timestamp: start + 0.02 * step });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
+    await waitFor("the drag to erase it", () => (state().drawings[drawing] ? null : true), 3_000);
+    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
   });
 
   test("do-99. nothing was logged to the console", () => {

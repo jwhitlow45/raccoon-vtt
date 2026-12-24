@@ -23,14 +23,10 @@ export function pressedOn(list: Pick<Element, "contains" | "closest">, target: E
 const presses = new SteeredPresses();
 let steered = false;
 
-/** When the person made the press now on its way, and the one before it. */
+/** When the person made the press now on its way, and the last one before it that no guard refused. */
 let pressedAt = Number.NEGATIVE_INFINITY;
 let pressedBefore = Number.NEGATIVE_INFINITY;
 
-/** When the person last pressed anything on the page, before the press now on its way (lib/pressAgain.ts `PressGuard`). */
-export function lastPressBefore(): number {
-  return pressedBefore;
-}
 
 /**
  * Whether a press counts however lately something moved: one by keys, on a
@@ -42,8 +38,23 @@ export function lastPressBefore(): number {
  * that answer. Enter on a button outside a list may hand the focus into the
  * list, where Enter again is its twin.
  */
-export function alwaysCounts(e: Pick<globalThis.MouseEvent, "isTrusted">): boolean {
+function alwaysCounts(e: GuardedPress): boolean {
   return !e.isTrusted || steered;
+}
+
+/** What a guard reads of a press. */
+export type GuardedPress = Pick<globalThis.MouseEvent, "isTrusted" | "timeStamp">;
+
+/**
+ * Whether a guard refuses the press now on its way at the place `key`. One
+ * it refuses is no press: a third quick tap is measured from the first, as
+ * the second was, and half a second after that first one a tap counts
+ * again, however many came between.
+ */
+export function refusesPress<Key>(guard: PressGuard<Key>, key: Key, press: GuardedPress): boolean {
+  if (alwaysCounts(press) || !guard.refuses(key, press.timeStamp, pressedBefore)) return false;
+  pressedAt = pressedBefore;
+  return true;
 }
 
 // As the file loads and not with the first guard, which a press may bring up. A test loads it with no window.
@@ -83,7 +94,7 @@ export function usePressGuard(rows: readonly string[], hangs = false): { onClick
   const onClickCapture = useCallback(
     (e: MouseEvent) => {
       if (!pressedOn(e.currentTarget, e.target)) return;
-      if (alwaysCounts(e) || !guard.refuses(LIST, e.timeStamp, lastPressBefore())) return;
+      if (!refusesPress(guard, LIST, e)) return;
       // A checkbox would turn by itself.
       e.preventDefault();
       e.stopPropagation();

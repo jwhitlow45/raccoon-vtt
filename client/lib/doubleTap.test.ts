@@ -211,6 +211,9 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1000), true);
     assert.equal(p.tap(1200), true, "a stepper");
     assert.equal(p.tap(1400, { x: 40 }, two), true, "the next die");
+    p.now.under = one;
+    assert.equal(p.tap(2000), true);
+    assert.equal(p.tap(2200, { x: 25 }, two), true, "at its very edge");
   });
 
   test("beside the first presses nothing that has only just opened there, though the opener still stands under the first", () => {
@@ -274,6 +277,26 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1200, { x: 40 }, hidden), false);
   });
 
+  test("presses nothing on the half of a row that a card covered, and counts on the half that was in sight", () => {
+    for (const [x, counts] of [[18, false], [24, false], [38, true], [43, true]] as const) {
+      const p = page();
+      const row = new Box(p.body, "button");
+      row.width = 100;
+      row.at.y = 24;
+      const close = new Box(p.body, "button");
+      // Over the row's left half.
+      const card = new Box(p.body, "button");
+      card.at.y = 24;
+      card.width = 48;
+      p.now.under = close;
+      assert.equal(p.tap(1000), true);
+      close.gone = true;
+      card.gone = true;
+      p.now.under = p.body;
+      assert.equal(p.tap(1200, { x, y: 24 }, row), counts, `${x} px along`);
+    }
+  });
+
   test("on a row and then on the button in it counts, and on a row that the button in it left presses nothing", () => {
     const p = page();
     const row = new Box(p.body, "button");
@@ -330,14 +353,19 @@ describe("the second tap of a double tap", () => {
   });
 
   test("presses nothing that lay under the control it pressed: the turn band behind End turn", () => {
-    const p = page();
-    const band = new Box(p.body, "button");
-    const end = new Box(p.body, "button");
-    p.now.under = end;
-    assert.equal(p.tap(1000), true);
-    end.gone = true;
-    p.now.under = band;
-    assert.equal(p.tap(1250), false);
+    // In its middle, and near its edge, where the band beside it is nearer than its own middle.
+    for (const x of [0, 18]) {
+      const p = page();
+      const band = new Box(p.body, "button");
+      band.at.x = -40;
+      band.width = 120;
+      const end = new Box(p.body, "button");
+      p.now.under = end;
+      assert.equal(p.tap(1000), true);
+      end.gone = true;
+      p.now.under = band;
+      assert.equal(p.tap(1250, { x }, band), false, `${x} px along`);
+    }
   });
 
   test("counts on a control that stood beside it all along, though the one it pressed went", () => {

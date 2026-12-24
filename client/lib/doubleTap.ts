@@ -77,6 +77,8 @@ type Under = { place: PressEl | null; shows: string | null; asks: boolean };
 /** A control as it stood. */
 type Stood = Under & { box: Box };
 
+type Seen = Spot & { control: PressEl | null };
+
 type Press = Under & {
   /** The spot, or null for a press by keys. */
   spot: Spot | null;
@@ -85,6 +87,8 @@ type Press = Under & {
   box: Box | null;
   /** The other controls in sight within a finger's reach. */
   beside: ReadonlyMap<PressEl, Stood>;
+  /** Which control was in sight at each spot looked at, round the press. */
+  seen: readonly Seen[];
   /** When it was let go. */
   at: number;
 };
@@ -112,18 +116,30 @@ function controlOf(el: PressEl | null): PressEl | null {
   return control?.matches("input, select, textarea") ? (control.closest("label") ?? control) : control;
 }
 
-/** The other controls in sight round a spot, so that what lies under something else is none of them. */
-function besideOf(control: PressEl | null, spot: Spot, near: number, elementAt: (x: number, y: number) => PressEl | null): Map<PressEl, Stood> {
+/** What is in sight round a spot, so that what lies under something else is not. */
+function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt: (x: number, y: number) => PressEl | null): Pick<Press, "beside" | "seen"> {
   const beside = new Map<PressEl, Stood>();
+  const seen: Seen[] = [];
   const steps = Math.ceil(near / LOOK_PX) + 1;
   for (let i = -steps; i <= steps; i++) {
     for (let j = -steps; j <= steps; j++) {
       if (Math.hypot(i, j) > steps) continue;
-      const other = controlOf(elementAt(spot.x + i * LOOK_PX, spot.y + j * LOOK_PX));
+      const [x, y] = [spot.x + i * LOOK_PX, spot.y + j * LOOK_PX];
+      const other = controlOf(elementAt(x, y));
+      seen.push({ x, y, control: other });
       if (other !== null && other !== control && !beside.has(other)) beside.set(other, { ...under(other), box: other.getBoundingClientRect() });
     }
   }
-  return beside;
+  return { beside, seen };
+}
+
+/** Whether a control was in sight at a spot of its box, and not something over it: what the nearest spot looked at in that box showed. */
+function inSight(first: Press, control: PressEl, box: Box, spot: Spot): boolean {
+  let nearest: Seen | null = null;
+  for (const at of first.seen) {
+    if (holds(box, at) && (nearest === null || Math.hypot(at.x - spot.x, at.y - spot.y) < Math.hypot(nearest.x - spot.x, nearest.y - spot.y))) nearest = at;
+  }
+  return nearest?.control === control;
 }
 
 /** Whether a second tap on `target`, made at `spot`, is meant for what stands there. `now` is what stands where the first landed. */
@@ -134,8 +150,8 @@ function meant(first: Press, now: PressEl | null, target: PressEl | null, spot: 
   if (pressed === null) return samePlace(first, here) && (first.control === null || first.control.contains(now));
   if (pressed === first.control) return placeStays(first, here);
   const stood = first.beside.get(pressed);
-  if (stood === undefined || !holds(stood.box, spot) || !placeStays(stood, here)) return false;
-  // One that lay under the control pressed was out of sight there, unless it stands in that one, as a row's button does.
+  if (stood === undefined || !holds(stood.box, spot) || !inSight(first, pressed, stood.box, spot) || !placeStays(stood, here)) return false;
+  // Right at the edge of the control pressed, the nearest spot may lie past it. What it covered was out of sight to there, unless that stands in it, as a row's button does.
   return first.box === null || !holds(first.box, spot) || first.control!.contains(pressed);
 }
 
@@ -177,7 +193,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     if (echoing) echoes.add(event);
     if (refusing) refuse(e);
     if (refused) return;
-    last = { ...under(target), spot: { x, y }, control, box: control?.getBoundingClientRect() ?? null, beside: besideOf(control, { x, y }, near, elementAt), at: e.timeStamp };
+    last = { ...under(target), spot: { x, y }, control, box: control?.getBoundingClientRect() ?? null, ...lookRound(control, { x, y }, near, elementAt), at: e.timeStamp };
   });
   on("pointerup", (event) => {
     const e = event as PointerLike;
@@ -233,7 +249,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
       refusedKey = e.key;
       return refuse(e);
     }
-    last = { ...here, spot: null, control, box: null, beside: new Map(), at: e.timeStamp };
+    last = { ...here, spot: null, control, box: null, beside: new Map(), seen: [], at: e.timeStamp };
   });
   on("keyup", (event) => {
     const e = event as KeyLike;
