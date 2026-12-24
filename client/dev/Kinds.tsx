@@ -97,7 +97,7 @@ function Kind(props: { name: string; does: string; wide?: boolean; live: ReactNo
 
 const nothing = () => {};
 
-/** Its work takes a moment, as a save over the network does. */
+/** Its work takes a moment, as a save over the network does, and long enough for three more presses at a person's pace (e2e/helpers/pace.ts). */
 function LiveBusy(props: { as?: "link" | "switch" }) {
   const [busy, setBusy] = useState(false);
   const [on, setOn] = useState(false);
@@ -106,7 +106,7 @@ function LiveBusy(props: { as?: "link" | "switch" }) {
     const done = setTimeout(() => {
       setBusy(false);
       setOn((was) => !was);
-    }, 800);
+    }, 3000);
     return () => clearTimeout(done);
   }, [busy]);
   if (props.as === "switch") {
