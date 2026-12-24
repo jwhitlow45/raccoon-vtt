@@ -35,7 +35,7 @@ import { Card, Page } from "../components/Field.tsx";
 import { LoadBoundary } from "../components/LoadBoundary.tsx";
 import { SectionLabel } from "../components/Panel.tsx";
 import { Row } from "../components/Row.tsx";
-import { alwaysCounts } from "../components/rowsInPlace.ts";
+import { alwaysCounts, lastPressBefore } from "../components/rowsInPlace.ts";
 import { returnFocusAfterSheet, sheetFocusSlot, useAlertsSummaryEntry, useDockSummaryButton } from "../components/sheetFocus.ts";
 import { SheetHeader } from "../components/SheetHeader.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
@@ -2278,7 +2278,7 @@ function Toasts(props: {
   const stacks = { notices: useToastStack(), layer: useToastStack() };
   // Where each toast stood as last drawn. One that has just moved, for whatever reason, takes no press on its buttons for a moment (D-261223-139).
   const [moved] = useState(() => new PressGuard<number>());
-  const again = (id: number, press: ToastPress) => !alwaysCounts(press) && moved.refuses(id, press.timeStamp);
+  const again = (id: number, press: ToastPress) => !alwaysCounts(press) && moved.refuses(id, press.timeStamp, lastPressBefore());
   const stood = useRef<ReadonlyMap<number, Place>>(new Map());
   const { overMap, inSheet, low, mapToasts, drawn } = toastLists({ overBars, showing, places, inSlot: slot !== null, rowToast });
   const lowAt = toastLayerPlace(placed.current, ids, props.edges);

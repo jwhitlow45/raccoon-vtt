@@ -5,43 +5,44 @@
  * for a moment after a list's rows have changed, a press in it does
  * nothing.
  *
- * The moment starts when the rows change, whether at the tap or once the
- * server has answered it, and also when another device changed them. Where
- * a press in the list changed them, it starts at that press, since a slow
- * page may draw the change long after. A press is judged by its own time
- * stamp and never by a timer, since a slow page can run a tap long after
- * the finger made it.
+ * The moment is half a second from the person's own last press, whoever
+ * changed the rows since: that is how long a double tap's other half may
+ * take. And it is never less than a quarter second from the drawing, since
+ * nobody can have seen the rows sooner, on a slow page or after a slow
+ * answer. A press is judged by its own time stamp and never by a timer,
+ * since a slow page can run a tap long after the finger made it.
  */
 
 /** Two presses closer than this are one: a double tap never counts as a second press. Windows takes two clicks up to half a second apart as a double click, so no less. */
 export const PRESS_AGAIN_MS = 500;
 
+/** Nobody sees what has just been drawn and presses it sooner than this. */
+export const UNSEEN_MS = 250;
+
 /** One list's guard, or one for each of several places by its key. Times are on the page's clock, as `performance.now()` and an event's `timeStamp` are. */
 export class PressGuard<Key = string> {
   readonly #moved = new Map<Key, number>();
-  readonly #pressed = new Map<Key, number>();
 
-  /** A press at `key` counted, made at `at`. */
-  pressed(key: Key, at: number): void {
-    this.#pressed.set(key, at);
-  }
-
-  /** What stands at `key` changed at `at`. The first change soon after a press there counts as that press's own, any other as somebody else's. */
+  /** What stands at `key` changed, and was drawn so at `at`. */
   moved(key: Key, at: number): void {
-    const pressed = this.#pressed.get(key);
-    this.#pressed.delete(key);
-    this.#moved.set(key, pressed !== undefined && at - pressed < PRESS_AGAIN_MS ? pressed : at);
+    this.#moved.set(key, at);
   }
 
-  /** Whether a press made at `at` came too soon after the change to be meant for what stands there now. One made before the change was meant for what stood there then. */
-  refuses(key: Key, at: number): boolean {
-    const moved = this.#moved.get(key);
-    return moved !== undefined && at - moved < PRESS_AGAIN_MS;
+  /**
+   * Whether a press made at `at` came too soon after the change to be meant
+   * for what stands there now. One made before the change was meant for what
+   * stood there then. `before` is when the person last pressed anything
+   * before it.
+   */
+  refuses(key: Key, at: number, before: number): boolean {
+    const drawn = this.#moved.get(key);
+    if (drawn === undefined) return false;
+    return at - drawn < UNSEEN_MS || (drawn >= before && at - before < PRESS_AGAIN_MS);
   }
 
   /** Forgets every place but these. */
   keepOnly(keys: ReadonlySet<Key>): void {
-    for (const times of [this.#moved, this.#pressed]) for (const key of times.keys()) if (!keys.has(key)) times.delete(key);
+    for (const key of this.#moved.keys()) if (!keys.has(key)) this.#moved.delete(key);
   }
 }
 

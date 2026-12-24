@@ -1,72 +1,69 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inPlace, movedPlaces, PRESS_AGAIN_MS, PressGuard, rowsMoved, SteeredPresses } from "./pressAgain.ts";
+import { inPlace, movedPlaces, PRESS_AGAIN_MS, PressGuard, rowsMoved, SteeredPresses, UNSEEN_MS } from "./pressAgain.ts";
 
 describe("a press just after a list's rows changed", () => {
-  test("does nothing for as long as a double tap takes, and counts from then on", () => {
+  /** Long before any time a test uses. */
+  const LONG_AGO = -10_000;
+
+  test("where the person's own press changed them does nothing for half a second from that press, and counts from then on", () => {
     const guard = new PressGuard();
-    assert.equal(guard.refuses("list", 1000), false, "nothing has changed yet");
+    const press = 1000;
+    assert.equal(guard.refuses("list", press + 100, press), false, "nothing has changed yet");
+    guard.moved("list", press + 20);
+    assert.equal(guard.refuses("list", press + 30, press), true);
+    assert.equal(guard.refuses("list", press + PRESS_AGAIN_MS - 1, press), true, "a double tap's other half");
+    assert.equal(guard.refuses("list", press + PRESS_AGAIN_MS, press), false);
+  });
+
+  test("counts half a second after the last one though a slow page drew its change late", () => {
+    const guard = new PressGuard();
+    guard.moved("list", 1150);
+    assert.equal(guard.refuses("list", 1510, 1000), false);
+  });
+
+  test("does nothing for a quarter second from the drawing, whoever changed them and whenever the last press was", () => {
+    // Somebody else's change just before and just after half a second from the person's own press, and the person's own one drawn late.
+    for (const [drawn, counts] of [[1480, 1480 + UNSEEN_MS], [1510, 1510 + UNSEEN_MS], [1600, 1600 + UNSEEN_MS]] as const) {
+      const guard = new PressGuard();
+      guard.moved("list", drawn);
+      assert.equal(guard.refuses("list", counts - 1, 1000), true, `drawn at ${drawn}`);
+      assert.equal(guard.refuses("list", counts, 1000), false, `drawn at ${drawn}`);
+    }
+    const guard = new PressGuard();
     guard.moved("list", 1000);
-    assert.equal(guard.refuses("list", 1000), true);
-    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS - 1), true);
-    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS), false);
+    assert.equal(guard.refuses("list", 1000 + UNSEEN_MS - 1, LONG_AGO), true, "with no press before it");
+    assert.equal(guard.refuses("list", 1000 + UNSEEN_MS, LONG_AGO), false);
+  });
+
+  test("is no double tap's other half where the rows changed before the first half", () => {
+    const guard = new PressGuard();
+    guard.moved("list", 1000);
+    assert.equal(guard.refuses("list", 1600, 1500), false, "two quick presses on what stands still");
   });
 
   test("is judged by when the finger made it, so one a slow page runs late still does nothing", () => {
     const guard = new PressGuard();
     // The rows changed at 1650 on a page that was busy, and the tap waiting behind it was made at 1200.
     guard.moved("list", 1650);
-    assert.equal(guard.refuses("list", 1200), true);
+    assert.equal(guard.refuses("list", 1200, LONG_AGO), true);
   });
 
-  test("counts from the change and not from the tap, so an answer that took a second still has its moment", () => {
-    const guard = new PressGuard();
-    const tap = 1000;
-    guard.moved("list", tap + 1000);
-    assert.equal(guard.refuses("list", tap + 1000 + 250), true);
-  });
-
-  test("a later change starts the moment again", () => {
+  test("a later change starts the quarter second again", () => {
     const guard = new PressGuard();
     guard.moved("list", 1000);
-    guard.moved("list", 1300);
-    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS), true);
-    assert.equal(guard.refuses("list", 1300 + PRESS_AGAIN_MS), false);
-  });
-
-  test("a change by a press there counts from that press, however late a slow page draws it", () => {
-    const guard = new PressGuard();
-    const press = 1000;
-    guard.pressed("list", press);
-    guard.moved("list", press + 120);
-    assert.equal(guard.refuses("list", press + PRESS_AGAIN_MS - 1), true, "a double tap's other half");
-    assert.equal(guard.refuses("list", press + PRESS_AGAIN_MS), false, "a press of its own, though the change was drawn 380 ms before");
-  });
-
-  test("a change by another device counts from the drawing, also where it follows a press's own change", () => {
-    const guard = new PressGuard();
-    guard.moved("list", 1120);
-    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS), true, "nobody pressed here");
-    guard.pressed("list", 2000);
-    guard.moved("list", 2100);
-    guard.moved("list", 2400);
-    assert.equal(guard.refuses("list", 2400 + PRESS_AGAIN_MS - 1), true, "the press had changed the list once already");
-  });
-
-  test("a press half a second before a change did not make it", () => {
-    const guard = new PressGuard();
-    guard.pressed("list", 1000);
-    guard.moved("list", 1000 + PRESS_AGAIN_MS);
-    assert.equal(guard.refuses("list", 1000 + PRESS_AGAIN_MS + 100), true);
+    guard.moved("list", 1200);
+    assert.equal(guard.refuses("list", 1000 + UNSEEN_MS, LONG_AGO), true);
+    assert.equal(guard.refuses("list", 1200 + UNSEEN_MS, LONG_AGO), false);
   });
 
   test("each place has its own moment, and a place that has gone is forgotten", () => {
     const guard = new PressGuard<number>();
     guard.moved(1, 1000);
-    assert.equal(guard.refuses(1, 1100), true);
-    assert.equal(guard.refuses(2, 1100), false);
+    assert.equal(guard.refuses(1, 1100, LONG_AGO), true);
+    assert.equal(guard.refuses(2, 1100, LONG_AGO), false);
     guard.keepOnly(new Set([2]));
-    assert.equal(guard.refuses(1, 1100), false);
+    assert.equal(guard.refuses(1, 1100, LONG_AGO), false);
   });
 });
 

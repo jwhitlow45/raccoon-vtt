@@ -42,6 +42,10 @@ describe("whether a press landed on the list that hears it", () => {
     assert.equal(on(list, new Box("button", new Box("[popover]", row))), false);
   });
 
+  test("one on the X-card in it is not the list's to refuse", () => {
+    assert.equal(on(list, new Box("span", new Box("[data-press-always]", row))), false);
+  });
+
   test("a list that stands in a dialog itself hears its own rows, and not the menu over them", () => {
     const inDialog = new Box("ul", new Box("dialog", body));
     const itsRow = new Box("li", inDialog);

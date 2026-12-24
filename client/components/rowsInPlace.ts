@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { isAlwaysPressed } from "../lib/doubleTap.ts";
 import { inPlace, PressGuard, rowsMoved, SteeredPresses } from "../lib/pressAgain.ts";
 
 const LIST = "list";
@@ -11,15 +12,25 @@ const OVER_THE_PAGE = "dialog, [popover]";
  * presses in whatever its rows open: a dialog or a card drawn elsewhere on
  * the page, and a menu that stands in its row but is drawn over the page.
  * Those hold still while the rows move, so the list has no say over them.
+ * Nor has it over what always takes a press, such as the X-card.
  */
 export function pressedOn(list: Pick<Element, "contains" | "closest">, target: EventTarget): boolean {
   const pressed = target as Element;
-  return list.contains(pressed) && pressed.closest(OVER_THE_PAGE) === list.closest(OVER_THE_PAGE);
+  return !isAlwaysPressed(pressed) && list.contains(pressed) && pressed.closest(OVER_THE_PAGE) === list.closest(OVER_THE_PAGE);
 }
 
 /** The page's presses by keys, and whether the click now on its way was steered (lib/pressAgain.ts `SteeredPresses`). */
 const presses = new SteeredPresses();
 let steered = false;
+
+/** When the person made the press now on its way, and the one before it. */
+let pressedAt = Number.NEGATIVE_INFINITY;
+let pressedBefore = Number.NEGATIVE_INFINITY;
+
+/** When the person last pressed anything on the page, before the press now on its way (lib/pressAgain.ts `PressGuard`). */
+export function lastPressBefore(): number {
+  return pressedBefore;
+}
 
 /**
  * Whether a press counts however lately something moved: one by keys, on a
@@ -41,7 +52,10 @@ if (typeof window !== "undefined") {
   window.addEventListener(
     "click",
     (e) => {
-      if (e.isTrusted) steered = presses.press(e.detail);
+      if (!e.isTrusted) return;
+      steered = presses.press(e.detail);
+      pressedBefore = pressedAt;
+      pressedAt = e.timeStamp;
     },
     true,
   );
@@ -57,8 +71,6 @@ if (typeof window !== "undefined") {
  * reader all end in, before any control in the list hears it. A press by
  * keys on a control the person went to by keys always counts. `hangs` says
  * the list hangs from its top, so its last row's leaving moves no other.
- * A change that a press in the list made counts from that press, and any
- * other from its drawing.
  */
 export function usePressGuard(rows: readonly string[], hangs = false): { onClickCapture(e: MouseEvent): void } {
   const [guard] = useState(() => new PressGuard());
@@ -71,10 +83,7 @@ export function usePressGuard(rows: readonly string[], hangs = false): { onClick
   const onClickCapture = useCallback(
     (e: MouseEvent) => {
       if (!pressedOn(e.currentTarget, e.target)) return;
-      if (alwaysCounts(e) || !guard.refuses(LIST, e.timeStamp)) {
-        if (e.isTrusted) guard.pressed(LIST, e.timeStamp);
-        return;
-      }
+      if (alwaysCounts(e) || !guard.refuses(LIST, e.timeStamp, lastPressBefore())) return;
       // A checkbox would turn by itself.
       e.preventDefault();
       e.stopPropagation();
