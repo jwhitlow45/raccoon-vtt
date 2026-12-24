@@ -11,6 +11,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { assertCanvasAt, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The combat flow (docs/design/design-v1-combat-flow.md section 8) on the real
@@ -2009,9 +2010,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await ops.send({ t: "encounter.next" });
       await waitFor("the limb's turn", () => (dmSocket.state?.encounter?.activeEntryId === namedId("e-limb") ? true : null));
       const regeneration = dm.getByRole("group", { name: "Regeneration for Troll Limb" });
+      await regeneration.waitFor();
+      // The card came in above the turn's, and going it moves the turn's up, so neither takes a press for half a second.
+      await pressSettled();
       await regeneration.getByRole("button", { name: "Skip", exact: true }).click();
       await regeneration.waitFor({ state: "detached" });
       const limbTurn = dm.getByRole("group", { name: "Troll Limb's turn" });
+      await pressSettled();
       await press(limbTurn.getByRole("button", { name: "Reopen: Regeneration skipped" }));
       await regeneration.waitFor();
       await lands(/^button Apply$/, "Reopen handed focus to the card it reopened");
@@ -3098,6 +3103,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await shots.take(dm, "fe-52-result-after-dismiss");
 
       // fe-52 done: Done by keyboard hands focus on, and a reload never mounts the card.
+      await pressSettled(); // The card has just come back with its result.
       await press(death.getByRole("button", { name: "Done", exact: true }));
       await death.waitFor({ state: "detached" });
       await lands(new RegExp(`^section ${NAME}'s turn$`), "Done handed focus to the turn card");
