@@ -39,8 +39,8 @@ import { NextStepNotice } from "../features/nextStep/NextStepNotice.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
-import { ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
-import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
+import { DISMISS_ALL, dismissAllBox, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
+import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { BlackoutChip, ChipDialogs, chipDialogSlot, DmChip, DmClockChip, useBlackoutShown, YouChip } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
 import { ScrollStrip } from "../components/ScrollStrip.tsx";
@@ -1406,6 +1406,7 @@ function RoomPage() {
             top={chrome ? Math.max(chrome.top, lastingBottom ?? 0) + EDGE : null}
             safeTop={chrome?.safe.top ?? 0}
             lasting={lastingBottom}
+            below={!besideLane && (columnSummary || (cardsShow && columnNow?.cover !== undefined)) ? (columnNow?.top ?? 0) : null}
           />
         </div>
         {/* Under the notices, so a toast here never lies over a lasting notice's OK. */}
@@ -2171,6 +2172,8 @@ function Toasts(props: {
   safeTop: number;
   /** The foot of the lasting notices, or null with none. */
   lasting: number | null;
+  /** Where the alert cards, or the row for them, begin under the toasts at the top of the notices, or null with neither. */
+  below: number | null;
 }) {
   const toasts = useRoomView((s) => s.toasts);
   const heldSince = useRoomView((s) => s.buildHeldSince);
@@ -2282,6 +2285,8 @@ function Toasts(props: {
       return host;
     });
   const stacks = { notices: useToastStack(), layer: useToastStack() };
+  // The stack "Dismiss all" stands under.
+  const [allIn, setAllIn] = useState<"notices" | "layer" | null>(null);
   // Where each toast stood as last drawn. One that has just moved, for whatever reason, takes no press on its buttons for a moment (D-261223-139).
   const [moved] = useState(() => new PressGuard<number>());
   const again = (id: number, press: ToastPress) => refusesPress(moved, id, press);
@@ -2312,7 +2317,11 @@ function Toasts(props: {
       const box = (t === sheetToast ? slot?.querySelector("[data-toast]") : hosts.current.get(t.id)?.firstElementChild)?.getBoundingClientRect();
       if (box && box.height > 0) stand.set(t.id, { top: box.top, left: box.left });
     }
+    const allBox = allIn === null ? null : dismissAllBox(stacks[allIn].box.current);
+    if (allBox) stand.set(DISMISS_ALL, { top: allBox.top, left: allBox.left });
     for (const id of movedPlaces(stood.current, stand)) moved.moved(id, performance.now());
+    // It comes by itself, where a finger may be on its way to the map.
+    if (allBox && !stood.current.has(DISMISS_ALL)) moved.moved(DISMISS_ALL, performance.now());
     moved.keepOnly(new Set(stand.keys()));
     stood.current = stand;
     rowStood.current = rowToast !== undefined;
@@ -2347,6 +2356,15 @@ function Toasts(props: {
     const allMapFoot = overMap.length > 0 && notices ? notices.getBoundingClientRect().bottom / zoom : null;
     const feet = [allMapFoot, layerFoot.current].filter((f): f is number => f !== null);
     footSlot.foot = feet.length > 0 ? Math.max(...feet) : null;
+    const room = lowerFloor(props.foot, props.openFloor);
+    const all = props.paneStands
+      ? null
+      : dismissAllFits({ count: overMap.length, foot: allMapFoot, limit: lowerFloor(room, props.below === null || room === null ? null : props.below - EDGE) })
+        ? ("notices" as const)
+        : dismissAllFits({ count: low.length, foot: layerFoot.current, limit: room })
+          ? ("layer" as const)
+          : null;
+    if (all !== allIn) setAllIn(all);
   });
   useEffect(
     () => () => {
@@ -2355,11 +2373,16 @@ function Toasts(props: {
     [footSlot],
   );
   useLayoutEffect(() => () => dockStore.setState({ mapToasts: null }), [dockStore]);
+  const dismissAll = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (again(DISMISS_ALL, e)) return;
+    // One that waits for the server's answer stays to show it.
+    for (const t of toasts) if (t.busy === undefined) ui.dismissToast(t.id);
+  };
   return (
     <>
       <ToastVoice toasts={toasts} heldSince={heldSince} />
       {/* Keep empty stacks mounted until the layout effect moves their last host, so React cannot detach its focused action first. */}
-      {toastStacks({ layer: props.layer, lowAt, stacks })}
+      {toastStacks({ layer: props.layer, lowAt, stacks, dismissAll: allIn === null ? null : { in: allIn, press: dismissAll } })}
       {toastPortals({ drawn, rowToast, wholeToast, hostOf, dismiss: (id) => ui.dismissToast(id), showWhole: (id) => { setWhole(id); ui.holdToast(id, true); }, shrink, press: (id, i) => ui.pressToast?.(id, i), again })}
       {toastRow({ layer: props.layer, rowBox, rowStack, safeTop: props.safeTop, right: props.row?.right ?? 0, whole: wholeToast !== undefined })}
       {slot && sheetToast

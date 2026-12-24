@@ -507,7 +507,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/RoomDock.tsx", sites: 7, ...SHELL },
   { file: "client/pages/RoomRoute.tsx", sites: 8, ...SHELL },
   { file: "client/pages/SplitBar.tsx", sites: 5, ...SHELL },
-  { file: "client/pages/ToastParts.tsx", sites: 5, ...SHELL },
+  { file: "client/pages/ToastParts.tsx", sites: 9, ...SHELL },
   { file: "client/pages/UpdateNotice.tsx", sites: 2, ...SHELL },
   { file: "client/panels/Panels.tsx", sites: 3, ...SHELL },
   // Table display
@@ -1469,7 +1469,9 @@ export const PRIMITIVES: readonly string[] = [
   "client/pages/SideTabs.tsx#PanelTab",
   "client/pages/SideTabs.tsx#SideTabs",
   "client/pages/SplitBar.tsx#SplitBar",
+  "client/pages/ToastParts.tsx#DismissAll",
   "client/pages/ToastParts.tsx#ToastNote",
+  "client/pages/ToastParts.tsx#ToastStack",
   "client/pages/UpdateNotice.tsx#UpdateNotice",
   "client/panels/AboutPanel.tsx#AboutPanel",
   "client/panels/AboutPanel.tsx#CreditItem",

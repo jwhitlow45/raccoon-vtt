@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { UNSEEN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 
@@ -1838,6 +1839,62 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const now = playerSocket.state!.characters[run.thorn.characterId]!.actor!.hp.cur;
       if (now < hp) await ops.send({ t: "actor.hp", target, change: { kind: "heal", amount: hp - now } });
     }
+  });
+
+  test("fe-notices-5. Dismiss all stands under three toasts and not under two, lines up at every size, and one press takes them all away, and where a small phone has no room for three whispers and their Reply it stays away (TOASTS-TAPPED-FAST)", async () => {
+    const all = player.getByRole("button", { name: "Dismiss all", exact: true });
+    const toasts = player.locator("[data-toast]");
+    const off: string[] = [];
+    for (const view of [{ width: 1440, height: 900 }, PORTRAIT, { width: 320, height: 568 }].flatMap((size) => [1, 1.3].map((scale) => ({ ...size, scale })))) {
+      const at = `${view.width}-${view.scale * 100}`;
+      await setUp(view);
+      for (const n of [1, 2]) await whisperToPat(`Whisper ${n} at ${at}.`);
+      if (await all.count()) off.push(`${at}: it stands under two`);
+      await whisperToPat(`Whisper 3 at ${at}.`);
+      if (view.width === 320 && view.scale === 1.3) {
+        // The oldest made way, so there are two again, and nothing lies over them.
+        assert.equal(await toasts.count(), 2, `${at}: the whispers that fit`);
+        assert.equal(await all.count(), 0, `${at}: it stands under two whispers`);
+        for (const toast of await toasts.all()) if ((await shownShare(toast)) !== 1) off.push(`${at}: a part of a whisper is covered`);
+        await shots.take(player, `fe-notices-whispers-${at}`);
+        await waitFor("the whispers' time to run out", async () => (await toasts.count()) === 0 || null, 40_000);
+        // Rolls have no Reply, so three of them fit.
+        for (const n of [1, 2, 3]) {
+          await ops.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d4", label: `Roll ${n}` }] });
+          await waitFor(`roll ${n}`, async () => (await toasts.count()) === n || null);
+        }
+      }
+      await all.waitFor();
+      await pressSettled();
+      await shots.take(player, `fe-notices-dismiss-all-${at}`);
+      const button = await rectOf(all);
+      for (const toast of await toasts.all()) if (intersects(await rectOf(toast), button)) off.push(`${at}: it meets a toast`);
+      if ((await shownShare(all)) !== 1) off.push(`${at}: a part of it is covered`);
+      off.push(...alignmentLines(await measureAlignment(all), `Dismiss all at ${at}`));
+      await player.mouse.click((button.left + button.right) / 2, (button.top + button.bottom) / 2);
+      await waitFor(`no toast at ${at}`, async () => ((await toasts.count()) === 0 && (await all.count()) === 0) || null);
+    }
+    assert.deepEqual(off, []);
+    await setUp({ ...PORTRAIT, scale: 1 });
+    // A finger there as it comes meant the map, so a press sooner than anyone can have seen it leaves the toasts.
+    for (const n of [1, 2]) await whisperToPat(`Whisper ${n} under a finger.`);
+    const came = player.evaluate<number>(`new Promise((done) => { const look = () => (document.querySelector("[data-rvtt-dismiss-all]") ? done(performance.now()) : requestAnimationFrame(look)); look(); })`);
+    const pressed = player.evaluate<number>(`new Promise((done) => addEventListener("click", (e) => done(e.timeStamp), { capture: true, once: true }))`);
+    await ops.send({ t: "log.whisper", to: [run.patId], text: "Whisper 3 under a finger." });
+    const since = await came;
+    const early = await rectOf(all);
+    await player.mouse.click((early.left + early.right) / 2, (early.top + early.bottom) / 2);
+    const after = (await pressed) - since;
+    await player.waitForTimeout(100);
+    // A machine too slow to press in time shows nothing here.
+    if (after < UNSEEN_MS - 50) assert.equal(await toasts.count(), 3, `the press ${Math.round(after)} ms after it came took them`);
+    await waitFor("the toasts' time to run out", async () => (await toasts.count()) === 0 || null);
+    // With the keyboard it works at once, and focus never falls to the page.
+    for (const n of [1, 2, 3]) await whisperToPat(`Whisper ${n} by key.`);
+    await all.focus();
+    await player.keyboard.press("Enter");
+    await waitFor("no toast after Enter", async () => (await toasts.count()) === 0 || null);
+    assert.notEqual(await player.evaluate("document.activeElement.tagName"), "BODY");
   });
 
   test("bc-a1. a reload whose sheet mark sits on the room's own history entry, with Home behind it, keeps the room and shows Connected, and the mark is gone (lib/backClose.ts)", async () => {

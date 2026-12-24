@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
+import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -631,6 +631,16 @@ test("a page held short for the keyboard sets the sheet's floor from the short p
   assert.match(room, /placeRoomToasts\(\{[\s\S]{0,200}restFloor: floor, floorWas: floorWas\.current/);
   assert.match(room, /measureMapToasts\(\{[^\n]* spanning: props\.spanning && floor === null,/, "with something open at the foot the column reads no toast (columnRest.test.ts)");
   assert.match(room, /openBar: openBarTop,\s+rollCard: rollCardTop,/);
+});
+
+test("Dismiss all stands under three toasts, and only where it fits whole above what their room ends at (TOASTS-TAPPED-FAST)", () => {
+  const at = { count: 3, foot: 208 as number | null, limit: 260 as number | null };
+  assert.equal(dismissAllFits(at), true, "8 px under them, 44 px high");
+  assert.equal(dismissAllFits({ ...at, limit: 259 }), false);
+  assert.equal(dismissAllFits({ ...at, count: 4 }), true);
+  assert.equal(dismissAllFits({ ...at, count: 2 }), false);
+  assert.equal(dismissAllFits({ ...at, foot: null }), false, "not drawn yet");
+  assert.equal(dismissAllFits({ ...at, limit: null }), false, "the bars are not measured yet");
 });
 
 describe("toasts with something open at the foot", () => {

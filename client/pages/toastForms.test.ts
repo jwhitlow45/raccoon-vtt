@@ -8,7 +8,8 @@ import type { Toast } from "../state/types.ts";
 import { sheetToastsToDismiss, settleToastHosts, toastHostOf, toastLists } from "./toastPlacement.ts";
 
 const { Button } = await import("../components/Button.tsx");
-const { ToastNote, toastForm, toastPortals, toastRow, toastStacks } = await import("./ToastParts.tsx");
+const { ToastNote, toastForm, toastPortals, toastRow, ToastStack, toastStacks } = await import("./ToastParts.tsx");
+const { renderToStaticMarkup } = await import("react-dom/server");
 
 type Node = React.ReactElement<Record<string, unknown>>;
 type Portal = { key: string | null; containerInfo: object; children: React.ReactNode };
@@ -256,4 +257,23 @@ test("Enter or Space held on a toast's button that waits on the server presses i
     assert.deepEqual(pressed, [1]);
     t.unmount();
   }
+});
+
+test("Dismiss all stands under the one stack it is for, outside its box, and a press on it is the caller's", () => {
+  const stack = () => ({ box: { current: null }, stack: { current: null }, shown: { max: null, above: false, below: false }, fit: () => [], edges() {} });
+  const layer = container() as unknown as HTMLElement;
+  for (const where of ["notices", "layer"] as const) {
+    let pressed = 0;
+    const drawn = toastStacks({ layer, lowAt: { top: 100, edges: null }, stacks: { notices: stack(), layer: stack() }, dismissAll: { in: where, press: () => void pressed++ } }) as Node;
+    const [notices, portal] = drawn.props.children as [Node, Portal];
+    const parts = { notices, layer: portal.children as Node };
+    assert.equal(parts[where === "notices" ? "layer" : "notices"].props.dismissAll, null);
+    (parts[where].props.dismissAll as () => void)();
+    assert.equal(pressed, 1);
+  }
+  const none = toastStacks({ layer, lowAt: null, stacks: { notices: stack(), layer: stack() } }) as Node;
+  assert.equal((none.props.children as [Node])[0].props.dismissAll, null);
+  const box = renderToStaticMarkup(React.createElement(ToastStack, { stack: stack(), style: { width: "100%" }, dismissAll: () => {} } as never));
+  assert.match(box, /position:absolute;top:100%[^>]*><button[^>]*>.*Dismiss all/);
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(ToastStack, { stack: stack(), style: {} } as never)), /Dismiss all/);
 });

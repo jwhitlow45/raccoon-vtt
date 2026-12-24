@@ -17,6 +17,20 @@ export function putToastHosts(stack: HTMLElement, hosts: readonly HTMLElement[])
   if (movedFocus && focused && stack.ownerDocument.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
+/** From how many toasts in one stack "Dismiss all" stands under them. */
+const DISMISS_ALL_FROM = 3;
+
+/**
+ * Whether "Dismiss all" stands under a stack of `count` toasts whose foot
+ * is at `foot`: only where the button and its gap fit above `limit`, what
+ * the stack's room ends at, so it never covers a card, a button or an open
+ * bar, and never makes the toasts scroll. Tapped away one by one, each next
+ * toast comes under the finger and refuses it for a moment (lib/pressAgain.ts).
+ */
+export function dismissAllFits(a: { count: number; foot: number | null; limit: number | null }): boolean {
+  return a.count >= DISMISS_ALL_FROM && a.foot !== null && a.limit !== null && a.foot + EDGE + theme.touch <= a.limit;
+}
+
 /** The bottom of map toasts that can keep a new toast from moving under its card. */
 export function keptMapFoot(boxes: readonly { id: number; bottom: number }[], awaitCard: ReadonlySet<number>, zoom: number): number | null {
   const kept = boxes.filter((b) => !awaitCard.has(b.id));

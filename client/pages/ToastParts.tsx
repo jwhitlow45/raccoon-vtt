@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { fitToasts, TOAST_MIN, type ToastEdges } from "../canvas/barDock.ts";
 import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../canvas/TokenActionBar.tsx";
 import { Button } from "../components/Button.tsx";
@@ -7,6 +7,7 @@ import { IconButton } from "../components/IconButton.tsx";
 import { NOTICE_TONES } from "../components/tones.ts";
 import { D20Icon } from "../features/dice/throw/D20Icon.tsx";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
+import { focusThere, pageHome } from "../lib/opener.ts";
 import { theme } from "../lib/theme.ts";
 import { holdsPlace, type Toast, type ToastDie } from "../state/types.ts";
 import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
@@ -103,16 +104,46 @@ export function useToastStack() {
 }
 
 /** A stack of toasts over the map: a box that scrolls while it runs past its room, its fades, and the stack the toasts' hosts go into. */
-export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; style: CSSProperties }) {
+export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; style: CSSProperties; dismissAll?: DismissAllPress | null }) {
   const { box, stack, shown, edges } = props.stack;
   const scrolls = shown.max !== null;
   // Scrolling, the box takes taps and scroll gestures, so it is no wider than its toasts, centered as they are, and the map either side still takes a tap (review FU22B-OP-5).
   const pad = props.style.padding !== undefined ? 2 * theme.space(3) : 0;
   return (
-    <div ref={box} onScroll={edges} style={{ ...props.style, ...(scrolls ? { maxHeight: shown.max!, maxWidth: TOAST_MAX_PX + pad, marginLeft: "auto", marginRight: "auto", overflowY: "auto", overscrollBehavior: "contain", pointerEvents: "auto" } : null) }}>
+    <div ref={box} onScroll={edges} style={{ position: "relative", ...props.style, ...(scrolls ? { maxHeight: shown.max!, maxWidth: TOAST_MAX_PX + pad, marginLeft: "auto", marginRight: "auto", overflowY: "auto", overscrollBehavior: "contain", pointerEvents: "auto" } : null) }}>
       {scrolls && shown.above ? <ScrollForMore edge="top" /> : null}
       <div ref={stack} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2) }} />
       {scrolls && shown.below ? <ScrollForMore /> : null}
+      {props.dismissAll ? <DismissAll onClick={props.dismissAll} /> : null}
+    </div>
+  );
+}
+
+type DismissAllPress = (e: MouseEvent<HTMLButtonElement>) => void;
+
+/** What stands for "Dismiss all" among the toasts' ids, which count up from 1, where the moved ones are kept (Room.tsx `moved`). */
+export const DISMISS_ALL = -1;
+
+/** Where "Dismiss all" is drawn under a stack's box, or null while it is not. */
+export function dismissAllBox(stack: HTMLElement | null): DOMRect | null {
+  return stack?.querySelector("[data-rvtt-dismiss-all]")?.getBoundingClientRect() ?? null;
+}
+
+/** Under a stack's box and out of its flow, so what is measured of the stack is the toasts alone. */
+function DismissAll(props: { onClick: DismissAllPress }) {
+  const root = useRef<HTMLDivElement>(null);
+  // It goes with a press, and by itself once a toast's time is over. Focus on it then goes to the page's home, never to the page.
+  useLayoutEffect(() => {
+    const el = root.current;
+    return () => {
+      if (el?.contains(document.activeElement)) focusThere(pageHome());
+    };
+  }, []);
+  return (
+    <div ref={root} data-rvtt-dismiss-all="" style={{ position: "absolute", top: "100%", left: 0, right: 0, paddingTop: theme.space(2), display: "flex", justifyContent: "center" }}>
+      <Button size="sm" onClick={props.onClick} style={{ pointerEvents: "auto", boxShadow: theme.shadow.float }}>
+        Dismiss all
+      </Button>
     </div>
   );
 }
@@ -292,14 +323,15 @@ function ToastD20(props: { die: ToastDie; text: ReactNode }) {
  * empty, so React cannot detach a stack whose focused action has not yet moved
  * to the other (review FU39-ASTRA-01).
  */
-export function toastStacks(a: { layer: HTMLElement | null; lowAt: { top: number; edges: ToastEdges | null } | null; stacks: { notices: ReturnType<typeof useToastStack>; layer: ReturnType<typeof useToastStack> } }): ReactNode {
+export function toastStacks(a: { layer: HTMLElement | null; lowAt: { top: number; edges: ToastEdges | null } | null; stacks: { notices: ReturnType<typeof useToastStack>; layer: ReturnType<typeof useToastStack> }; dismissAll?: { in: "notices" | "layer"; press: DismissAllPress } | null }): ReactNode {
+  const all = (stack: "notices" | "layer") => (a.dismissAll?.in === stack ? a.dismissAll.press : null);
   return (
     <>
-      <ToastStack stack={a.stacks.notices} style={{ width: "100%" }} />
+      <ToastStack stack={a.stacks.notices} style={{ width: "100%" }} dismissAll={all("notices")} />
       {a.layer
         ? createPortal(
             // Below the drawn column cards, take their edges. Under a pane's header, span the map as the notices do.
-            <ToastStack stack={a.stacks.layer} style={{ position: "absolute", top: a.lowAt?.top ?? 0, ...(a.lowAt?.edges ? { left: a.lowAt.edges.left, right: a.lowAt.edges.right } : { left: 0, right: 0, padding: `0 ${theme.space(3)}px` }) }} />,
+            <ToastStack stack={a.stacks.layer} style={{ position: "absolute", top: a.lowAt?.top ?? 0, ...(a.lowAt?.edges ? { left: a.lowAt.edges.left, right: a.lowAt.edges.right } : { left: 0, right: 0, padding: `0 ${theme.space(3)}px` }) }} dismissAll={all("layer")} />,
             a.layer,
           )
         : null}
