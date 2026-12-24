@@ -10,6 +10,7 @@ import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice, { deviceDetail } from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
+import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { ENCOUNTER_UNTIL, useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
 import { joinLinkToShare } from "../features/dm/shareLink.ts";
@@ -28,6 +29,7 @@ import { FLOOR_ROW, floorKeys, floorRowDetail } from "../features/floors/words.t
 import { useRoomViewChoice, ViewName, ViewSheetDialog } from "../features/view/ViewMenu.tsx";
 import { api } from "../lib/api.ts";
 import { fullscreenSupported } from "../lib/fullscreen.ts";
+import { nearInScrollBox } from "../lib/reveal.ts";
 import { navigate } from "../lib/navigation.ts";
 import { formatRoomId } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
@@ -84,10 +86,33 @@ export default function MenuPanel(props: PanelProps) {
   };
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
   const [asking, setAsking] = useState<string | null>(null);
+  const nav = useRef<HTMLElement>(null);
+  const group = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const [hold] = useState(() => holdInPane(foot));
+  const leaveRow = () => nav.current?.querySelector<HTMLElement>('[data-opener="menu-leave"]') ?? null;
+  /** Asks with these words, or takes the question away, with Leave room staying where it stands on screen. */
+  const turn = (words: string | null) => {
+    const row = leaveRow();
+    if (!row) return setAsking(words);
+    hold.press(row, () => {
+      setAsking(words);
+      return true;
+    });
+  };
+  const showQuestion = () => {
+    question.current?.focus({ preventScroll: true });
+    // Where the row stood too near the pane's head for the question above it, the row moves down after all.
+    if (group.current) nearInScrollBox(group.current);
+  };
   useLayoutEffect(() => {
-    if (asking) question.current?.focus();
-  }, [asking]);
+    hold.settle();
+    if (asking) showQuestion();
+    else hold.letGo();
+  }, [hold, asking]);
+  useLayoutEffect(() => () => hold.unmount(), [hold]);
+  // Around the whole Menu, since the rows above come down to where Stay stood.
   const guard = usePressGuard([asking === null ? "leave" : "asks"]);
   const shareOrigin = useShareOrigin();
   const playerLink = useDmPlayerLink(roomId, role === "dm" && preview === null, page === null);
@@ -112,7 +137,7 @@ export default function MenuPanel(props: PanelProps) {
     navigate("/");
   };
   return (
-    <nav aria-label="Room menu" style={{ display: "grid", gap: theme.space(2) }}>
+    <nav ref={nav} {...guard} aria-label="Room menu" style={{ display: "grid", gap: theme.space(2) }}>
       <XCardButton />
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap", paddingBottom: theme.space(1) }}>
         <span style={{ color: theme.color.textMuted, fontSize: theme.font.body14 }}>
@@ -155,49 +180,49 @@ export default function MenuPanel(props: PanelProps) {
         onClick={() => window.open(GUIDE_PATH, "_blank", "noopener")}
       />
       <MenuItem icon="about" title="About" detail="Credits, licenses and the SRD notice." page="about" onClick={() => setPage("about")} />
-      {/* The question makes a phone's sheet taller or scrolls it, and Stay the reverse, so another button can stand under the second tap of a double tap. */}
-      <div {...guard} style={{ display: "grid", gap: theme.space(2) }}>
-        <MenuItem
-          icon="leave"
-          title="Leave room"
-          detail={
-            preview
-              ? "Not available while viewing as a player."
-              : "Back to the Home page. This device stays signed in, so you can come back without the password."
-          }
-          disabled={preview !== null}
-          opener="menu-leave"
-          // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
-          onClick={() => {
-            if (asking) return question.current?.focus();
-            const words = wouldAsk();
-            if (words) setAsking(words);
-            else leave();
-          }}
-        />
-        {asking ? (
-          <div role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
-            <p ref={question} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14 }}>
-              {asking}
-            </p>
-            <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-              <Button variant="danger" size="sm" onClick={leave}>
-                Leave anyway
-              </Button>
-              <Button
-                size="sm"
-                onClick={(e) => {
-                  // Stay takes the question away, so focus goes back to Leave room rather than to the page.
-                  e.currentTarget.closest("nav")?.querySelector<HTMLElement>('[data-opener="menu-leave"]')?.focus();
-                  setAsking(null);
-                }}
-              >
-                Stay
-              </Button>
-            </div>
+      {/* Above the row, which stays under the finger (`turn`), so the question shows with both its buttons and a second tap finds neither. */}
+      {asking ? (
+        <div ref={group} role="group" aria-label="Leave the room" style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(1)}px` }}>
+          <p ref={question} tabIndex={-1} style={{ margin: 0, fontSize: theme.font.body14 }}>
+            {asking}
+          </p>
+          <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
+            <Button variant="danger" size="sm" onClick={leave}>
+              Leave anyway
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                // Stay takes the question away, so focus goes back to Leave room rather than to the page.
+                leaveRow()?.focus({ preventScroll: true });
+                turn(null);
+              }}
+            >
+              Stay
+            </Button>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+      <MenuItem
+        icon="leave"
+        title="Leave room"
+        detail={
+          preview
+            ? "Not available while viewing as a player."
+            : "Back to the Home page. This device stays signed in, so you can come back without the password."
+        }
+        disabled={preview !== null}
+        opener="menu-leave"
+        // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
+        onClick={() => {
+          if (asking) return showQuestion();
+          const words = wouldAsk();
+          if (words) turn(words);
+          else leave();
+        }}
+      />
+      {/* Room for the scroll that keeps Leave room still where the Menu is too short to scroll (features/encounters/holdStill.ts). Its height is set there, never by React. */}
+      <div ref={foot} aria-hidden="true" style={{ marginTop: -theme.space(2) }} />
     </nav>
   );
 }

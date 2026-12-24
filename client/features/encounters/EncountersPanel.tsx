@@ -27,8 +27,6 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { fightAhead } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { effectiveZoom } from "../device/layout.ts";
-import type { AnchorScroller } from "../dice/headerAnchor.ts";
 import { useFightAhead } from "../encounter/hooks.ts";
 import { viewOf } from "../monsters/draft.ts";
 import type { Placed } from "../placing/placers.ts";
@@ -66,7 +64,7 @@ import {
   type MonsterRef,
 } from "./draft.ts";
 import { editDraft, elsewhereWords, hasChanges, savedAs, saveLabel, savePressed } from "./editing.ts";
-import { HoldStill } from "./holdStill.ts";
+import { holdInPane } from "./holdInPane.ts";
 import { changeKept, choosePlacing, openKept, renameKept, savedKept } from "./keep.ts";
 import { keptEncounterSlot, leaveKept, type OpenEncounter, type PlaceChoices } from "./kept.ts";
 import { useSrdMonsters, type SrdList } from "./useSrd.ts";
@@ -502,17 +500,7 @@ export function AddMonsters(props: { srd: SrdList; monsters: Readonly<Record<str
 
   const [said, say] = useSaid();
   const { foot } = props;
-  const [hold] = useState(
-    () =>
-      new HoldStill<HTMLElement>({
-        top: (row) => row.getBoundingClientRect().top,
-        scroller: (row) => row.closest<HTMLElement>("[data-pane-body]") as (HTMLElement & AnchorScroller) | null,
-        zoom: (scroller) => effectiveZoom(scroller as unknown as HTMLElement),
-        spacer: (px) => {
-          if (foot.current) foot.current.style.height = `${px}px`;
-        },
-      }),
-  );
+  const [hold] = useState(() => holdInPane(foot));
   const limit = useRef<HTMLDivElement>(null);
   const toLimit = useRef(false);
   const add = (c: Candidate, row: HTMLElement) => {

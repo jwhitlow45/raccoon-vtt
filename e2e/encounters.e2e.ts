@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { blockOf, customMonster } from "#shared/testutil.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * The Encounters panel's saved encounter editor at every size: a room
@@ -104,9 +104,14 @@ async function openEncounters(page: Page): Promise<Locator> {
     await openSideTab(page, "Encounters");
     return page.getByRole("tabpanel", { name: sideTabName("Encounters") });
   }
+  return openSheet(page, "Encounters");
+}
+
+/** A panel opened from a phone's list of panels, as its sheet. */
+async function openSheet(page: Page, name: string): Promise<Locator> {
   await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Encounters/ }).click();
-  return page.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]');
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  return page.locator(`dialog[data-rvtt-sheet][aria-label="${name}"]`);
 }
 
 /** The Encounters panel with its saved encounter "Crypt" opened. */
@@ -488,7 +493,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await waitFor("this list saved", () => saved()?.monsters.map((m) => ("srdId" in m ? m.srdId : "")).join() === "goblin-warrior,wolf" || null);
   });
 
-  test("encfb-9. an unsaved encounter comes back as it was left after another tab at 1440 x 900, as the window narrows to 390 x 844 and after the sheet's X there, Back still asks, and Leave room asks too", async () => {
+  test("encfb-9. an unsaved encounter comes back as it was left after another tab at 1440 x 900, as the window narrows to 390 x 844 and after the sheet's X there, Back still asks, and Leave room asks too, with both its buttons in view at five sizes", async () => {
     // On the page the step before left: this file's loads already come near the 20 snapshots a minute the server gives one session.
     const back = dm.getByRole("button", { name: "Back to Encounters", exact: true });
     const discard = dm.getByRole("button", { name: "Discard changes?", exact: true });
@@ -522,23 +527,37 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       // Scrolled into view and standing still, as the sheet has just come up.
       await leave.click({ trial: true });
       const box = (await leave.boundingBox())!;
-      await dm.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+      const tap = [box.x + box.width / 2, box.y + box.height / 2] as const;
+      await dm.mouse.dblclick(...tap);
       await words.waitFor();
       await pressSettled();
       assert.deepEqual([new URL(dm.url()).pathname, await words.count()], [inRoom, 1], `${at}: after a double tap on Leave room`);
+      for (const label of ["Leave anyway", "Stay"]) await waitFor(`${at}: ${label} in view as the question opens`, async () => (await wholeInReach(asks.getByRole("button", { name: label, exact: true }))) || null);
+      assert.ok(await words.evaluate((el) => el.contains(el.ownerDocument.elementFromPoint(el.getBoundingClientRect().left + 4, el.getBoundingClientRect().top + 4))), `${at}: the question's first line is out of view`);
+      assert.ok(await leave.evaluate((el, [x, y]) => el.contains(el.ownerDocument.elementFromPoint(x, y)), tap), `${at}: something else came under the finger`);
       await asks.getByRole("button", { name: "Stay", exact: true }).focus();
       await leave.click();
       await waitFor(`${at}: focus back on the question`, async () => (await focused()) || null);
       assert.equal(new URL(dm.url()).pathname, inRoom, `${at}: a press on the row again left the room`);
       await shots.take(dm, `encfb-leave-room-asks-${at}`);
-      await asks.getByRole("button", { name: "Stay", exact: true }).click();
+      // The second tap of a double tap on Stay opens none of the rows that come down to where it stood.
+      const stay = (await asks.getByRole("button", { name: "Stay", exact: true }).boundingBox())!;
+      await dm.mouse.dblclick(stay.x + stay.width / 2, stay.y + stay.height / 2);
       await asks.waitFor({ state: "detached" });
+      await pressSettled();
+      await leave.waitFor();
     };
     await askedTwice("1440");
+    await dm.setViewportSize({ width: 1366, height: 657 });
+    await askedTwice("1366");
 
     await dm.setViewportSize({ width: 390, height: 844 });
     await dm.locator('dialog[data-rvtt-sheet][aria-label="Menu"]').waitFor();
     await askedTwice("390");
+    await dm.setViewportSize({ width: 320, height: 568 });
+    await askedTwice("320");
+    await dm.setViewportSize({ width: 844, height: 390 });
+    await askedTwice("844");
     await dm.setViewportSize({ width: 1440, height: 900 });
     await openSideTab(dm, "Encounters");
 
@@ -567,6 +586,37 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await discard.click();
     await horde.waitFor();
     assert.equal(dmSocket.state?.savedEncounters[run.horde]?.name, "Horde", "nothing was saved by leaving");
+  });
+
+  test("encfb-10. on a phone, New character with a name typed and the Menu opened over it: Leave room asks, Stay stays, and the name is there on the way back", async () => {
+    await dm.setViewportSize({ width: 390, height: 844 });
+    // The step before leaves the Encounters sheet up.
+    await dm.locator('dialog[data-rvtt-sheet][aria-label="Encounters"]').getByRole("button", { name: "Close Encounters", exact: true }).click();
+    const characters = await openSheet(dm, "Characters");
+    await characters.getByRole("button", { name: "New character", exact: true }).click();
+    const name = characters.getByRole("textbox", { name: "Name", exact: true }).first();
+    await name.fill("Wren");
+    await characters.getByRole("button", { name: "Close Characters", exact: true }).click();
+    await characters.waitFor({ state: "detached" });
+    const menu = await openSheet(dm, "Menu");
+    const inRoom = new URL(dm.url()).pathname;
+    await menu.getByRole("button", { name: /^Leave room/ }).click();
+    const asks = menu.getByRole("group", { name: "Leave the room" });
+    await asks.getByText("You still have to create or cancel your new character. Leave anyway? You lose what you typed or picked.", { exact: true }).waitFor();
+    await pressSettled();
+    await shots.take(dm, "encfb-leave-room-asks-new-character");
+    await asks.getByRole("button", { name: "Stay", exact: true }).click();
+    await asks.waitFor({ state: "detached" });
+    assert.equal(new URL(dm.url()).pathname, inRoom);
+    await menu.getByRole("button", { name: "Close Menu", exact: true }).click();
+    await menu.waitFor({ state: "detached" });
+    await openSheet(dm, "Characters");
+    assert.equal(await name.inputValue(), "Wren");
+    await characters.getByRole("button", { name: "Cancel", exact: true }).click();
+    await characters.getByRole("button", { name: "Discard changes?", exact: true }).first().click();
+    await name.waitFor({ state: "detached" });
+    await characters.getByRole("button", { name: "Close Characters", exact: true }).click();
+    await characters.waitFor({ state: "detached" });
   });
 
   test("enc46-3. no console errors", () => {
