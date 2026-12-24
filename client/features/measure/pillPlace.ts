@@ -19,6 +19,8 @@ export const POINTER_WIDTH_PX = 10;
 export const PILL_STROKE_PX = 1.5;
 /** Room kept between a pill and the edge of the map the bars leave clear, when it slides back into view. */
 const EDGE_PX = 4;
+/** Which way a pill's pointer points, down from a pill over its point. */
+export type Pointer = "up" | "down" | "none";
 /** Room between the pills of a stack. */
 const STACK_GAP_PX = 4;
 
@@ -60,6 +62,13 @@ export type PillProps = {
   below?: boolean;
   /** A pointed pill's body sits to this side of its point, the pointer at the body's near end, so it can hang beside a corner instead of across it. */
   side?: "left" | "right";
+  /**
+   * False keeps a pointed pill on its own side at the view's top and
+   * bottom. In Isometric a pill stands over the fog, by a rule that judged
+   * only that side (canvas/markStand.ts `pillStands`), so on a player's
+   * fog the other side could draw it over ground they have not seen.
+   */
+  flip?: boolean;
 };
 
 /**
@@ -103,7 +112,9 @@ function slideIn(x: number, y: number, w: number, h: number, scale: number, view
  * `side`, slid back inside `view` as a plain pill is, but never so far
  * that the point leaves the straight part of the body's edge between its
  * rounded corners (`corner` wide), where the pointer can reach.
- * Only across: sliding up or down would part the pointer from its point.
+ * Only across: sliding up or down would part the pointer from its point,
+ * so a pill that crosses the top or bottom flips over its point instead
+ * (`pillPlace`).
  */
 function slideAlong(point: number, w: number, corner: number, scale: number, view: Box | null, side?: "left" | "right"): number {
   const start = side === "left" ? point - w + corner : side === "right" ? point - corner : point - w / 2;
@@ -123,11 +134,14 @@ function slideAlong(point: number, w: number, corner: number, scale: number, vie
  * pill is centered on its point, and near the edge of `view` slides along
  * it as a plain pill does, its pointer moving along the body's edge to
  * stay on the point (docs/design/design-v1-polish.md R4), so a trap's name at the
- * screen's edge reads whole and still marks its trap. `lean` is how far
+ * screen's edge reads whole and still marks its trap. One that would cross
+ * the view's top or bottom, and so lie under a bar, flips to its point's
+ * other side, where that one fits, and `pointer` says which way it then
+ * points. `lean` is how far
  * the pointer's tip stands from the body's middle, in screen px, and its
  * Label is drawn at the body's middle.
  */
-export function pillPlace(props: Omit<PillProps, "color">, view: Box | null): { box: Box; x: number; y: number; lean: number } {
+export function pillPlace(props: Omit<PillProps, "color">, view: Box | null): { box: Box; x: number; y: number; lean: number; pointer: Pointer } {
   const g = pillGeometry(props);
   const s = 1 / props.scale;
   const w = g.width * s;
@@ -135,14 +149,16 @@ export function pillPlace(props: Omit<PillProps, "color">, view: Box | null): { 
   const tip = g.pointer * s;
   const off = (props.offsetPx ?? 0) * s;
   if (props.above || props.below) {
-    const y = props.above ? props.y - off : props.y + off;
     const x0 = slideAlong(props.x, w, Math.min(theme.radius.sm * s, w / 2), props.scale, view, props.side);
-    const box = props.above ? { x0, y0: y - h - tip, x1: x0 + w, y1: y } : { x0, y0: y, x1: x0 + w, y1: y + h + tip };
+    const over = { x0, y0: props.y - off - h - tip, x1: x0 + w, y1: props.y - off };
+    const under = { x0, y0: props.y + off, x1: x0 + w, y1: props.y + off + h + tip };
+    const crosses = (b: Box) => view !== null && (b.y0 < view.y0 || b.y1 > view.y1);
+    const above = !!props.above !== (props.flip !== false && crosses(props.above ? over : under) && !crosses(props.above ? under : over));
     const middle = x0 + w / 2;
-    return { box, x: middle, y, lean: (props.x - middle) * props.scale };
+    return { box: above ? over : under, x: middle, y: above ? over.y1 : under.y0, lean: (props.x - middle) * props.scale, pointer: above ? "down" : "up" };
   }
   const at = slideIn(props.x + off, props.y + off, w, h, props.scale, view);
-  return { box: { x0: at.x, y0: at.y, x1: at.x + w, y1: at.y + h }, x: at.x, y: at.y, lean: 0 };
+  return { box: { x0: at.x, y0: at.y, x1: at.x + w, y1: at.y + h }, x: at.x, y: at.y, lean: 0, pointer: "none" };
 }
 
 /**
@@ -153,7 +169,9 @@ export function pillPlace(props: Omit<PillProps, "color">, view: Box | null): { 
  * A pointed pill's box spans every place slideAlong can put its body, from
  * the body ending a corner past its point to the body starting a corner
  * before it. Away from the view's edges that is wider than the pill as
- * drawn, a price paid only beside a pointed pill. A plain pill's is its box
+ * drawn, a price paid only beside a pointed pill. The side it flips to at
+ * the view's top or bottom is left out, or every name would keep a second
+ * room clear for the sake of the few beside a bar. A plain pill's is its box
  * with no view.
  */
 export function pillReach(props: Omit<PillProps, "color">): Box {

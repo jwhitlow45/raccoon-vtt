@@ -7,6 +7,9 @@ import { setBoardInterfaceScale } from "../../lib/boardScale.ts";
 import type { Box } from "../../lib/boardText.ts";
 
 const { BoardViewContext, boardViewOf, boardViewsOf } = await import("../../canvas/boardView.ts");
+const { MarkPill } = await import("../../canvas/IsoParts.tsx");
+const { IsoGroundContext } = await import("../../canvas/relief/context.ts");
+const { isometric, toWorld } = await import("../../lib/view.ts");
 const { measurePill } = await import("../../canvas/measureText.ts");
 const { Pill, PillStack, leaningTag, pillGeometry, pillPlace, pillReach, pillStackPlace } = await import("./Pill.tsx");
 const { theme } = await import("../../lib/theme.ts");
@@ -243,6 +246,76 @@ describe("a pointed pill at the screen's edge (docs/design/design-v1-polish.md R
     }
     const plain = { value: "30 ft", size: "screen" as const, scale, x: 3, y: 4, offsetPx: 18 };
     assert.deepEqual(pillReach({ ...plain, boardPx: null }), pillPlace({ ...plain, boardPx: null }, null).box);
+  });
+});
+
+describe("a pointed pill at the bars", () => {
+  const scale = 40;
+  const view = boardViewOf({ x: 0, y: 0, scale }, { width: 390, height: 844 }, { top: 52, right: 0, bottom: 113, left: 0 });
+  const name = { name: "Poisoned needle in the lock", size: "map" as const, small: true, maxLines: 1 as const, scale, offsetPx: 4, boardPx: null };
+  const x = (view.x0 + view.x1) / 2;
+  const tall = (() => {
+    const g = pillGeometry(name);
+    return (g.height + g.pointer + 4) / scale;
+  })();
+
+  test("flips over its point rather than lie under a bar, its pointer turned with it, and only where the other side fits", () => {
+    for (const [what, way, y, pointer] of [
+      ["over a point with room above", { above: true }, view.y0 + tall + 0.01, "down"],
+      ["over a point just under the top bar", { above: true }, view.y0 + tall - 0.01, "up"],
+      ["under a point with room below", { below: true }, view.y1 - tall - 0.01, "up"],
+      ["under a point just over the toolbar", { below: true }, view.y1 - tall + 0.01, "down"],
+      ["over a point under the top bar itself", { above: true }, view.y0 - 0.2, "down"],
+      ["under a point under the toolbar itself", { below: true }, view.y1 + 0.2, "up"],
+    ] as const) {
+      const place = pillPlace({ ...name, x, y, ...way }, view);
+      assert.equal(place.pointer, pointer, what);
+      near(place.y, pointer === "down" ? y - 4 / scale : y + 4 / scale, `${what}: its tip by the point`);
+      near(pointer === "down" ? place.box.y1 : place.box.y0, place.y, `${what}: its box from the tip`);
+      if (y > view.y0 && y < view.y1) inside(place.box, view, what);
+    }
+  });
+
+  test("keeps its side in a map too low for either, and with no view", () => {
+    const low = { ...view, y0: 5, y1: 5 + tall * 1.5 };
+    for (const v of [low, null]) {
+      assert.equal(pillPlace({ ...name, x, y: 5.6, above: true }, v).pointer, "down");
+      assert.equal(pillPlace({ ...name, x, y: 5.6, below: true }, v).pointer, "up");
+    }
+  });
+
+  test("its reach, which labels keep off, stays on the side it asks for", () => {
+    const y = view.y0 + 0.1;
+    assert.ok(pillReach({ ...name, x, y, above: true }).y1 <= y);
+  });
+
+  test("in Isometric it keeps the side the fog was read on, unless its viewer sees all the ground", () => {
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const views = boardViewsOf({ x: 0, y: 0, scale }, { width: 390, height: 844 }, { top: 52, right: 0, bottom: 113, left: 0 });
+      const ground = (all: boolean) => ({ turn: 0, fog: { all }, place: "upright", ground: () => 0 }) as never;
+      // A point whose place in the turned view lies just under the top bar.
+      const at = toWorld(isometric(0), { x, y: view.y0 + 0.2 } as never, 0);
+      const drawn = (all: boolean) => renderToStaticMarkup(createElement(IsoGroundContext.Provider, { value: ground(all) }, createElement(BoardViewContext.Provider, { value: views }, createElement(MarkPill, { ...name, ...at, color: "#fff", above: true }))));
+      assert.match(drawn(true), /pointer-?direction="up"/i);
+      assert.match(drawn(false), /pointer-?direction="down"/i);
+    } finally {
+      console.error = quiet;
+    }
+  });
+
+  test("is drawn pointing the way it was placed", () => {
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const views = boardViewsOf({ x: 0, y: 0, scale }, { width: 390, height: 844 }, { top: 52, right: 0, bottom: 113, left: 0 });
+      const drawn = (y: number) => renderToStaticMarkup(createElement(BoardViewContext.Provider, { value: views }, createElement(Pill, { ...name, color: "#fff", x, y, above: true })));
+      assert.match(drawn(view.y0 + tall + 1), /pointer-?direction="down"/i);
+      assert.match(drawn(view.y0 + 0.2), /pointer-?direction="up"/i);
+    } finally {
+      console.error = quiet;
+    }
   });
 });
 

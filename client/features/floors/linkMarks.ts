@@ -156,7 +156,7 @@ export function spotsOf(key: string): TokenSpot[] {
 }
 
 /** What places a pill in Isometric: the view's turn and the drawn ground. Null in Top-down. */
-export type DrawSpace = Pick<IsoGround, "turn" | "ground"> | null;
+export type DrawSpace = (Pick<IsoGround, "turn" | "ground"> & { fog?: Pick<IsoGround["fog"], "all"> }) | null;
 
 /**
  * A pill's box where it draws: in cells in Top-down, and in Isometric's view
@@ -173,7 +173,7 @@ export function drawnBox(p: PillSpec, scale: number, boardPx: number | null, iso
   if (!iso) return box(p, view);
   if (upright) {
     const v = viewPointOf(iso, p);
-    return box({ ...p, x: v.x, y: v.y }, view);
+    return box({ ...p, x: v.x, y: v.y, flip: iso.fog?.all !== false }, view);
   }
   const b = box(p, null);
   const turned = isometric(iso.turn);

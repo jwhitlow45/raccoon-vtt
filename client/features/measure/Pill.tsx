@@ -3,7 +3,7 @@ import { Label, Tag, Text } from "react-konva";
 import { useBoardView } from "../../canvas/boardView.ts";
 import { screenPx } from "../../lib/boardScale.ts";
 import { boardTheme, theme } from "../../lib/theme.ts";
-import { LEADING, pillGeometry, pillPlace, pillStackPlace, POINTER_WIDTH_PX, PILL_STROKE_PX, type PillProps, type StackPill } from "./pillPlace.ts";
+import { LEADING, pillGeometry, pillPlace, pillStackPlace, POINTER_WIDTH_PX, PILL_STROKE_PX, type PillProps, type Pointer, type StackPill } from "./pillPlace.ts";
 
 export { pillGeometry, pillPlace, pillReach, pillStackPlace, type PillProps, type StackPill } from "./pillPlace.ts";
 
@@ -31,7 +31,7 @@ export function PillStack(props: { x: number; y: number; scale: number; offsetPx
   return (
     <>
       {pills.map((p, i) => (
-        <PillShape key={i} {...p} scale={props.scale} boardPx={boardPx} at={{ ...place.places[i]!, lean: 0 }} />
+        <PillShape key={i} {...p} scale={props.scale} boardPx={boardPx} at={{ ...place.places[i]!, lean: 0, pointer: "none" }} />
       ))}
     </>
   );
@@ -79,10 +79,10 @@ export function leaningTag(context: Konva.Context, shape: Konva.Shape): void {
   context.fillStrokeShape(shape);
 }
 
-function PillShape(props: Omit<PillProps, "x" | "y"> & { at: { x: number; y: number; lean: number } }) {
+function PillShape(props: Omit<PillProps, "x" | "y"> & { at: { x: number; y: number; lean: number; pointer: Pointer } }) {
   const g = pillGeometry(props);
   const s = 1 / props.scale;
-  const pointer = props.above ? "down" : props.below ? "up" : "none";
+  const { pointer } = props.at;
   if (g.lines.length === 0) return null;
   return (
     <Label x={props.at.x} y={props.at.y} scaleX={s} scaleY={s} listening={false}>

@@ -65,7 +65,7 @@ export function MarkPill(props: Omit<PillProps, "boardPx"> & { z?: number }) {
   const v = viewPointOf(iso, pill, z);
   return (
     <Upright>
-      <Pill {...pill} x={v.x} y={v.y} />
+      <Pill {...pill} x={v.x} y={v.y} flip={iso.fog.all} />
     </Upright>
   );
 }
