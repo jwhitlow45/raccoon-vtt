@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
+import { dmCharactersUpgrade } from "#shared/dmCharacters.ts";
 import { actor, character, DM, member, room, scene, token } from "#shared/testutil.ts";
 import { UndoTable } from "./undoTesting.ts";
 
@@ -183,6 +184,15 @@ describe("a token whose kind goes by its character, and one whose kind the DM pi
     play(own, DM, party(true));
     assert.equal(own.undo(DM2, setup), "ok");
     assert.equal(kind(own), "pc", "with the pick undone, by its character again");
+  });
+
+  test("an NPC the DM picked before the upgrade stays one as its character joins the party, as that is undone and as it joins again", () => {
+    const t = table({}, [hood({ kind: "npc", hpVisibility: "label" })]);
+    t.state = dmCharactersUpgrade(t.state);
+    for (const step of [() => t.play(DM, party(true)), () => t.undo(DM, setup), () => t.play(DM, party(true))]) {
+      assert.equal(step(), "ok");
+      assert.deepEqual([kind(t), t.state.tokens.hood!.kindFollows], ["npc", undefined]);
+    }
   });
 
   test("a setting another DM made since stays as the mark, or another setting, is undone", () => {

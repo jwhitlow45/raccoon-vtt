@@ -1,7 +1,6 @@
 import { newestLine } from "./logRings.ts";
 import type { Character, RoomState, Token } from "./model.ts";
 import { anyPlayer, coveredToken, partysCharacter } from "./players.ts";
-import { ownEntry } from "./records.ts";
 
 /**
  * The DM's characters upgrade: a room from before op version 74, settled
@@ -16,8 +15,10 @@ import { ownEntry } from "./records.ts";
  *    (Character.linesFrom).
  * 3. "Players see HP as" counts on a covered token from now on and did not
  *    before, so a setting that gives more than words becomes words.
- * 4. An NPC token of a character that is the DM's own is one that started
- *    so, and its kind goes by whose the character is from now on.
+ *
+ * Every token keeps its kind as the DM's own pick: a character's token was
+ * placed as a player character then, so an NPC among them was picked by
+ * hand, and none goes by its character (model.ts Token `kindFollows`).
  *
  * A pure function of the state, so a reload before the next snapshot
  * settles the same room. Loading runs it after every stored op from before
@@ -44,17 +45,7 @@ export function dmCharactersUpgrade(state: RoomState): RoomState {
     changed ||= next !== character;
   }
   const marked = changed ? { ...state, characters } : state;
-  return kindsFollow(coveredHpInWords(marked));
-}
-
-/** The state with every NPC of a character that is the DM's own marked as one made that way (model.ts Token `kindFollows`), as a token of such a character started before the mark. */
-function kindsFollow(state: RoomState): RoomState {
-  const found = Object.entries(state.tokens).filter(([, t]) => {
-    const character = t.kind === "npc" && "ref" in t.actor ? ownEntry(state.characters, t.actor.ref) : undefined;
-    return character !== undefined && !partysCharacter(state, character);
-  });
-  if (found.length === 0) return state;
-  return { ...state, tokens: { ...state.tokens, ...Object.fromEntries(found.map(([id, t]) => [id, { ...t, kindFollows: true as const }])) } };
+  return coveredHpInWords(marked);
 }
 
 /**

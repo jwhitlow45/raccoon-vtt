@@ -111,14 +111,11 @@ describe("HP on a token that plays a character", () => {
   });
 });
 
-test("an NPC of a character that stays the DM's own goes by its character from then on, and every other kind stays the DM's pick", () => {
-  const follows = (tokens: Token[], thorn: Partial<Character> = {}) => Object.values(upgraded(tokens, thorn).tokens).filter((t) => t.kindFollows).map((t) => t.id);
-  const npc = pc("npc", { kind: "npc", ownerIds: [] });
-  const others = [pc("hero", { ownerIds: [] }), pc("orc", { kind: "monster" }), pc("crate", { kind: "object" }), token("guard", { kind: "npc" })];
-  assert.deepEqual(follows([npc, { ...npc, id: "away", sceneId: "s2" }, ...others]), ["npc", "away"]);
-  assert.deepEqual(follows([npc], { ownerIds: ["p1"] }), [], "one of a player's");
-  assert.deepEqual(follows([npc], { party: true }), [], "one of the party's");
-  assert.deepEqual(follows([pc("t"), { ...npc, ownerIds: ["p1"] }]), [], "one the upgrade marks in the party");
+test("every token keeps its kind as the DM's own pick, an NPC of the DM's own character included", () => {
+  const kinds = (["npc", "pc", "monster", "object"] as const).map((kind) => pc(kind, { kind, ownerIds: [] }));
+  for (const thorn of [{}, { party: true as const }, { ownerIds: ["p1"] }]) {
+    assert.deepEqual(Object.values(upgraded(kinds, thorn).tokens).map((t) => [t.kind, t.kindFollows]), kinds.map((t) => [t.kind, undefined]));
+  }
 });
 
 test("the upgrade is a pure function of the state, and a room it has nothing for keeps its state as it is", () => {
