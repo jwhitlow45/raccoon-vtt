@@ -507,6 +507,10 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await dm.keyboard.press("Escape");
     await focused(button, "the name after Escape");
     assert.equal(await panel.isVisible(), true, "Escape closed the panel as well");
+    // Its tooltip shows once a key moves focus to it, not where Escape hands the focus back (client/lib/inputModality.ts movedByKeys).
+    await dm.keyboard.press("Tab");
+    await dm.keyboard.press("Shift+Tab");
+    await focused(button, "the name by Shift+Tab");
     const tip = dm.locator('[role="tooltip"]:popover-open', { hasText: /^Rename$/ });
     await tip.waitFor();
 
