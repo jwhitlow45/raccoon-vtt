@@ -40,8 +40,8 @@ const FORM = 129;
 
 type Pane = PageElement & { scrollTop: number; scrollHeight: number; clientHeight: number; offsetWidth: number };
 
-/** The panel over `count` lines in a pane `height` px tall that draws at `zoom`, laid out as the browser does. */
-async function log(count: number, height: number, zoom = 1) {
+/** The panel over `count` lines in a pane `height` px tall that draws at `zoom`, laid out as the browser does. The last of them is `long` px taller than the others. */
+async function log(count: number, height: number, zoom = 1, long = 0) {
   const scope = new RoomScope();
   const base = room();
   const lines = Array.from({ length: count }, (_, i) => line(i + 1));
@@ -54,7 +54,7 @@ async function log(count: number, height: number, zoom = 1) {
   at.root.appendChild(pane);
   let top = 0;
   let tall = height;
-  const scrollHeight = () => HEAD + lines.length * LINE + FORM;
+  const scrollHeight = () => HEAD + lines.length * LINE + long + FORM;
   const most = () => Math.max(0, scrollHeight() - tall);
   Object.defineProperties(pane, {
     clientHeight: { get: () => tall },
@@ -67,8 +67,10 @@ async function log(count: number, height: number, zoom = 1) {
   // Only the list's rows have a place of their own: the newest is the last.
   PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
     if (this.nodeName !== "LI") return rects.call(this);
-    const from = 100 + (HEAD + [...this.parentElement!.children].indexOf(this) * LINE - top) * zoom;
-    return { top: from, bottom: from + (LINE - 8) * zoom, left: 0, right: 300 * zoom, width: 300 * zoom, height: (LINE - 8) * zoom };
+    const at = [...this.parentElement!.children].indexOf(this);
+    const from = 100 + (HEAD + at * LINE + (at >= count ? long : 0) - top) * zoom;
+    const tallness = (LINE - 8 + (at === count - 1 ? long : 0)) * zoom;
+    return { top: from, bottom: from + tallness, left: 0, right: 300 * zoom, width: 300 * zoom, height: tallness };
   };
   Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? FORM : 0; } });
   const reactRoot = createRoot(pane as never);
@@ -88,7 +90,7 @@ async function log(count: number, height: number, zoom = 1) {
     composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
     field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
     /** Where the newest line starts under the pane's top. */
-    newest: () => HEAD + (lines.length - 1) * LINE - top,
+    newest: () => HEAD + (lines.length - 1) * LINE + (lines.length > count ? long : 0) - top,
     /** How much is left to scroll. */
     left: () => most() - top,
     scroll: async (to: number) => {
@@ -96,9 +98,17 @@ async function log(count: number, height: number, zoom = 1) {
       told();
       await settled();
     },
-    /** The pane's new height, and the scroll that comes with it, which a browser tells of before the size or after it. */
-    resize: async (to: number, first: "scroll" | "size" = "scroll") => {
+    /** A scroll of the reader's own, by a finger or a wheel. */
+    drag: async (to: number, by: "touchmove" | "wheel" = "touchmove") => {
+      pane.dispatchEvent(new PageEvent(by, { bubbles: true }));
+      pane.scrollTop = to;
+      told();
+      await settled();
+    },
+    /** The pane's new height, and the scroll that comes with it, which a browser tells of before the size or after it. By a turn the long line wraps to another height too. */
+    resize: async (to: number, first: "scroll" | "size" = "scroll", wrapped = long) => {
       tall = to;
+      long = wrapped;
       const was = top;
       pane.scrollTop = top;
       if (first === "scroll" && top !== was) told();
@@ -248,7 +258,7 @@ test("in a short pane a line that comes while somebody writes leaves them at the
     [0, "the field just focused", null],
     [0, "the field scrolled to", 100_000],
     [0, "the pane still at its top", 0],
-    [20, "the newest line scrolled back to", 52 + 19 * 49 - 4],
+    [20, "the page scrolled to the newest line", 52 + 19 * 49 - 4],
   ] as const) {
     const l = await log(count, 119);
     l.field().focus();
@@ -272,4 +282,54 @@ test("in a short pane a line that comes while somebody writes leaves them at the
   await l.say();
   assert.equal(l.newest(), 4);
   await l.end();
+});
+
+test("a reader who drags or wheels back to the newest line with the focus left in the field stays at the lines, until the field is taken again", async () => {
+  const NEWEST = 52 + 19 * 49 - 4;
+  for (const by of ["touchmove", "wheel"] as const) {
+    for (const again of ["tap", "type", "focus"] as const) {
+      const l = await log(20, 119);
+      l.field().focus();
+      // Back hides the keyboard of an Android phone and leaves the focus.
+      await l.resize(160);
+      assert.equal(l.left(), 0);
+      await l.drag(NEWEST, by);
+      await l.say();
+      assert.equal(page.activeElement, l.field());
+      assert.equal(l.newest(), 4, `${by}: the new line took the reader to the field`);
+      await l.resize(119);
+      assert.equal(l.newest(), 4, `${by}: a smaller pane took the reader to the field`);
+      if (again === "tap") l.field().dispatchEvent(new PageEvent("click", { bubbles: true }));
+      else if (again === "type") await type("Hold the door.");
+      else {
+        l.field().blur();
+        l.field().focus();
+      }
+      await l.say();
+      assert.equal(l.left(), 0, `${by}, then ${again}: the line took the field out of view`);
+      await l.end();
+    }
+  }
+});
+
+test("a smaller pane turns no following on: not by the top of a long newest line near its own, and only where a turn's shorter lines bring the reader to the very end", async () => {
+  for (const first of ["scroll", "size"] as const) {
+    for (const smaller of [119, 300]) {
+      const l = await log(20, 400, 1, 300);
+      await l.scroll(l.pane.scrollTop - 120);
+      const at = l.pane.scrollTop;
+      await l.resize(smaller, first);
+      assert.equal(l.pane.scrollTop, at, `${smaller} px: the smaller pane moved the reader`);
+      await l.say();
+      assert.equal(l.pane.scrollTop, at, `${smaller} px: a line moved the reader`);
+      await l.end();
+    }
+    // On its side the lines are wider, and the long one shorter by more than the pane.
+    const l = await log(20, 400, 1, 300);
+    await l.scroll(l.pane.scrollTop - 120);
+    await l.resize(300, first, 0);
+    await l.say();
+    assert.equal(l.left(), 0, `turned, the ${first} told first`);
+    await l.end();
+  }
 });

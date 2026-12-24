@@ -110,7 +110,7 @@ export default function LogPanel(_props: PanelProps) {
 
   const listRef = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
-  const sentRef = useRef<boolean | "latest">(false);
+  const sentRef = useRef(false);
   // The row at the top of the reader's view, and the rows it was taken among: it is put back only once
   // those rows have changed, since a commit that only drew new live lines can come between.
   const anchor = useRef<{ id: string; top: number; rows: HistoryState["rows"] } | null>(null);
@@ -162,6 +162,8 @@ export default function LogPanel(_props: PanelProps) {
   const [short, setShort] = useState(false);
   const shortRef = useRef(short);
   const atComposer = useRef(false);
+  // Whether the focus in the composer means somebody writes there. A phone's Back hides the keyboard and leaves the focus, so a drag or a wheel in the pane ends it, until the field is focused, tapped or typed in again (as lib/keyboardInset.ts useFieldInView).
+  const atField = useRef(false);
   const toEnd = (el: HTMLElement) => {
     const newest = listRef.current?.lastElementChild as HTMLElement | null | undefined;
     if (!shortRef.current || atComposer.current) el.scrollTop = el.scrollHeight;
@@ -185,21 +187,30 @@ export default function LogPanel(_props: PanelProps) {
       // Nearer the composer, all the way down, than the newest line's place. 2 px are rounding.
       atComposer.current = past !== null && past > Math.max(2, left);
     };
+    const taken = () => {
+      atField.current = true;
+    };
+    const dragged = () => {
+      atField.current = false;
+    };
+    atField.current = foot.contains(document.activeElement);
     let was = { pane: 0, foot: 0 };
     const resized = () => {
       const now = { pane: el.clientHeight, foot: foot.offsetHeight };
       // Hidden with its sheet, the pane has no height to go by.
       if (now.pane === 0 || (now.pane === was.pane && now.foot === was.foot)) return;
       const opened = was.pane === 0;
+      const grew = now.pane > was.pane;
       was = now;
       const next = now.pane - now.foot < LINE_ROOM;
       const turned = next !== shortRef.current;
       // Under the keyboard, which comes up for the field, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
-      const writing = !opened && (foot.contains(document.activeElement) || (!turned && atComposer.current));
+      const writing = !opened && ((atField.current && foot.contains(document.activeElement)) || (!turned && atComposer.current));
       shortRef.current = next;
       setShort(next);
-      // It opens where the sheet or side panel put it (features/panels.ts usePanelScroll). And a pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none.
-      if (opened || !atEnd.current) read();
+      // It opens where the sheet or side panel put it (features/panels.ts usePanelScroll). And a pane that grows can reach the log's end with a reader who was further up, by a scroll of the browser's own or by none, as one can whose lines get shorter by a turn. One that only shrinks brings nobody there, though the top of a long newest line may stand near its own.
+      const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+      if (opened || (!atEnd.current && (grew || bottom))) read();
       atComposer.current = writing;
       if (atEnd.current && (turned || !opened)) toEnd(el);
     };
@@ -214,9 +225,13 @@ export default function LogPanel(_props: PanelProps) {
     observer?.observe(el);
     observer?.observe(foot);
     el.addEventListener("scroll", onScroll, { passive: true });
+    for (const type of ["focusin", "click", "input"]) foot.addEventListener(type, taken);
+    for (const type of ["touchmove", "wheel"]) el.addEventListener(type, dragged, { passive: true });
     return () => {
       observer?.disconnect();
       el.removeEventListener("scroll", onScroll);
+      for (const type of ["focusin", "click", "input"]) foot.removeEventListener(type, taken);
+      for (const type of ["touchmove", "wheel"]) el.removeEventListener(type, dragged);
     };
   }, []);
   useLayoutEffect(() => {
@@ -235,8 +250,8 @@ export default function LogPanel(_props: PanelProps) {
         return;
       }
     }
-    // With the focus in the composer somebody writes, whatever the last scroll told, unless Back to latest put it there. Sent, and the field left, as a tap on Send leaves it on an iPhone: the reader sees the message go in.
-    const writing = sentRef.current !== "latest" && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
+    // Somebody who writes stays at the composer, whatever the last scroll told. Sent, and the field left, as a tap on Send leaves it on an iPhone: the reader sees the message go in.
+    const writing = atField.current && (composerRef.current?.closest("form")?.contains(document.activeElement) ?? false);
     if (writing || sentRef.current) atComposer.current = writing;
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
@@ -256,8 +271,10 @@ export default function LogPanel(_props: PanelProps) {
   const backToLatest = () => {
     navigated.current = null;
     win.latest();
-    sentRef.current = "latest";
+    sentRef.current = true;
     composerRef.current?.focus({ preventScroll: true });
+    // The focus goes there for the button that leaves, and the reader to the newest line.
+    atField.current = false;
   };
 
   return (
