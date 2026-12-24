@@ -1419,7 +1419,7 @@ Sometimes you want the opposite: the token in plain sight, but its row kept out 
 
 ### Rows and what they hold
 
-Each row shows the creature's AC, HP and conditions, each condition as its own picture in a small chip, or as letters where it carries a number, such as "E2" for Exhaustion level 2. For a legendary monster, tags such as "LA 3/4" and "LR 2/4" tell you, and only you, how many Legendary Actions and Legendary Resistances it has left, and chips such as "Fire Breath used" or "Dominate Mind 1/2", on a line of their own under them, show what it has spent, up to three, then "+2 more".
+Each row shows the creature's AC, HP and conditions, each condition as its own picture in a small chip, or as letters where it carries a number, such as "E2" for Exhaustion level 2. For a legendary monster, "LA 3/4" and "LR 2/4" tell you, and only you, how many Legendary Actions and Legendary Resistances it has left, and words such as "Fire Breath used" or "Dominate Mind 1/2", on a line of their own under them, show what it has spent, up to three, then "+2 more".
 
 Tap a row to select its token and open its action bar. Each row's **⋯** holds a few more controls for you. What belongs to the creature comes first, in the order you reach for it in a fight, then the row's own setup, and **Remove** last:
 
@@ -2022,7 +2022,7 @@ The app follows the 2024 rules for mounted combat:
 - **Only a ride your players can see** moves the rows and shares the turn: one on the players' scene, with the rider and the mount both in their view, and the rider's row in their order. Anywhere else, such as on a scene you are still preparing, the order stays as it stands, and the mount keeps its own turn. This also applies when the rider's row belongs to its character rather than to a token.
 - **A ride taken before the fight** moves no row: the mount keeps its own Initiative and place in the order, and still moves on its rider's turn, so a mount that rolled higher than its rider acts on its own turn and again on the rider's. When its row comes up, its **⋯** offers **End turn and move after Mara**, which puts it after its rider for the rest of the fight.
 - **The mount's own row** stays in the tracker, dimmed, so effects that count its turns still tick there, but it has no movement of its own that round. If the mount had already taken its turn this round, the tracker passes over its row until the next round. When the mount's own row is the one acting as a rider mounts it, its row stays put, and its **⋯** offers **End turn and move after Mara**. This ends the turn in the original order, then moves the mount after its rider. Nobody between them loses a turn, and the mount's completed row is passed over for the rest of that round.
-- **The tracker** tags the rider's row "Riding Warhorse 2" and the mount's row "Controlled by Mara", with the three actions a controlled mount may take: Dash, Disengage or Dodge.
+- **The tracker** says "Riding Warhorse 2" in the rider's row and "Controlled by Mara" in the mount's row, with the three actions a controlled mount may take: Dash, Disengage or Dodge.
 - **An independent mount** keeps its own place in the order, and carries its rider along on its own turn.
 
 ![Mara's turn, after she mounted Warhorse 2 and rode it 30 ft east onto the rise: her row reads "Riding Warhorse 2", the horse's row sits just after hers at 18, "Controlled by Mara", and its pill reads "Moved 30 ft, 30 ft left" with "Mara: 5 ft, used 15 ft" under it.](dm-guide/mounted-turn.webp)
