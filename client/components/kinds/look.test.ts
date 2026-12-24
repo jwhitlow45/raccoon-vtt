@@ -37,7 +37,7 @@ function over(color: string, ground: string): string {
 /** Every sixth step of each channel: 216 colors a member could pick. */
 const MEMBERS = [0, 51, 102, 153, 204, 255].flatMap((r) => [0, 51, 102, 153, 204, 255].flatMap((g) => [0, 51, 102, 153, 204, 255].map((b) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`)));
 const NAMES = Object.keys(KIND_STATES) as KindName[];
-const BOXED: readonly KindName[] = ["main", "act", "remove", "open", "pick", "type"];
+const BOXED: readonly KindName[] = ["main", "act", "remove", "open", "chooseApart", "pick", "turnOnBar", "type"];
 /** A frame's parts stand on the frame's own ground, and nowhere else. */
 const FRAMED: readonly KindName[] = ["choose", "step"];
 
