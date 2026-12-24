@@ -101,6 +101,19 @@ test("a press ends a window's own clearing move, and leaves the others to its li
   assert.deepEqual(ran, ["turn@lifted"]);
 });
 
+test("a token's drag ends the clearing move its own press asked for, and leaves a Look here to the lift", () => {
+  const { owed, ran, move } = setup();
+  owed.press();
+  owed.ask({ sceneId: "s1", endsAtPress: true, run: () => void ran.push("clear the window") });
+  owed.dragged();
+  assert.equal(owed.owed, false);
+  move("s1", "look here");
+  owed.dragged();
+  owed.lift();
+  owed.run("s1", () => "lifted");
+  assert.deepEqual(ran, ["look here@lifted"]);
+});
+
 /** Any order of presses, pans, scene changes and sheets: what runs is the last move asked for, on its own scene, unframed by nothing, once, never under a press, and never after the viewer moved the map since. */
 test("any order of asks, presses, pans, scene changes and full screens runs only the last ask still wanted, once, on its scene", () => {
   for (let seed = 1; seed <= 400; seed++) {

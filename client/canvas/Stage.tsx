@@ -2039,6 +2039,8 @@ export function MapStage(props: {
           return;
         }
         if (shownRef.current.kind === "isometric") dragRef.current.homes = gripIso(node, token, parts.lead, followers);
+        // Dropping a token never moves the map, a window that a hold before the drag opened included.
+        owed.dragged();
         setDraggingId(token.id);
         setCarried(new Set([token.id, ...followers.map((f) => f.token.id)]));
         dragStopsRef.current.start(parts.lead.id, token);

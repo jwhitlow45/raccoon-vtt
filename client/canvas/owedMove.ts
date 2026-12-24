@@ -5,7 +5,7 @@
  */
 export type Move<Now> = {
   sceneId: string;
-  /** A press on the map ends it at once: a token window clearing its token, whose viewer already does something else. */
+  /** A press on the map ends it at once, and so does a token's drag: a token window clearing its token, whose viewer already does something else. */
   endsAtPress?: boolean;
   run(now: Now): void;
 };
@@ -51,6 +51,19 @@ export class OwedMove<Now> {
     if (this.#pressed) return;
     this.#pressed = true;
     this.#moved = false;
+    this.#endAtPress();
+  }
+
+  /**
+   * The press became a token's drag. A token held still before it opened
+   * its window under that press, and the move that waits to clear it would
+   * run as the token is put down.
+   */
+  dragged(): void {
+    this.#endAtPress();
+  }
+
+  #endAtPress(): void {
     if (this.#move?.endsAtPress) this.#move = null;
   }
 

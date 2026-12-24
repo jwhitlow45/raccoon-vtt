@@ -669,6 +669,23 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     assert.deepEqual(await readCamera(dm), whole);
     await putAt(goblins[0]!.id, edge);
 
+    // One held still first, which opens its window under the press, moves the map neither then nor as it is put down.
+    await dm.waitForTimeout(300);
+    const still = await spot(dm, edge);
+    await dm.mouse.move(still.x, still.y);
+    await dm.mouse.down();
+    await bar.waitFor();
+    await dm.waitForTimeout(300);
+    assert.deepEqual(await readCamera(dm), whole, "under the press");
+    await dm.mouse.move(still.x - 30, still.y + 40, { steps: 4 });
+    await dm.waitForTimeout(200);
+    await dm.mouse.up();
+    await bar.waitFor();
+    await dm.waitForTimeout(500);
+    assert.deepEqual(await readCamera(dm), whole, "after the drop of a token held first");
+    await close();
+    await putAt(goblins[0]!.id, edge);
+
     // The viewer's own pan ends the loan.
     await setUp(dm, DESK);
     await fit(dm);
