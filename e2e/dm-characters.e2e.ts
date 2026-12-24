@@ -507,8 +507,8 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await ops.send({ t: "token.update", tokenId: run.hooded, patch: { nameHidden: true, publicName: "Hooded figure" } });
     for (const seat of [seats.bo, seats.tv]) {
       const token = await waitFor(`the stranger for ${seat.socket.label}`, () => (copyOf(seat).tokens[run.hooded]?.name === "Hooded figure" ? copyOf(seat).tokens[run.hooded] : null));
-      assert.deepEqual([token.kind, "inline" in token.actor], ["npc", true], seat.socket.label);
-      assert.doesNotMatch(JSON.stringify(token.actor), /24/, `${seat.socket.label} reads its HP in words`);
+      const shown = "inline" in token.actor ? (token.actor.inline as { hp?: unknown; hpLabel?: string }) : null;
+      assert.deepEqual([token.kind, shown?.hp, shown?.hpLabel], ["npc", undefined, "Healthy"], `${seat.socket.label} reads its HP in words`);
     }
     await waitFor("Thorn's row without HP", async () => (/Thorn/.test(await thornRow.innerText()) && !/\d+\/\d+|Healthy|Bloodied/.test((/Thorn[\s\S]*?(?=Ilse|$)/.exec(await thornRow.innerText()) ?? [""])[0]) ? true : null));
     await shots.take(seats.bo.page, "party-with-stranger");
