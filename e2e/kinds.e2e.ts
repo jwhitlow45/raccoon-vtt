@@ -300,8 +300,9 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
           await mine.locator("[data-kinds]").waitFor();
           await mine.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready.then(() => undefined));
           const all = await readPainted(mine, "[data-sample] figure");
+          for (const c of all) if (c.unread.length) wrong.push(`${theme} at ${scale * 100}%: ${c.name}: no ink found for its ${c.unread.join(" and ")}`);
           const read = all.filter((c) => c.words !== null);
-          assert.ok(read.length > 170 && read.filter((c) => c.signs.length).length > 100, `reads the words and the signs of ${read.length} of ${all.length} controls`);
+          assert.ok(all.length > 240 && read.filter((c) => c.signs.length).length > 100, `the page shows its controls: ${all.length}, ${read.length} with words`);
           for (const c of read) {
             const where = `${theme} at ${scale * 100}%: ${c.name}`;
             if (Math.abs(c.over - c.under) > 1) wrong.push(`${where} has ${c.over.toFixed(2)} px over its words and ${c.under.toFixed(2)} under`);
@@ -313,6 +314,19 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
       await sharp.close();
     }
     assert.deepEqual(wrong, []);
+  });
+
+  test("1c. a name's accents and tails are drawn whole, also in a pill, which cuts a long name short", async () => {
+    const pill = figure("Pick any", "With accents and tails").getByRole("button");
+    const words = pill.locator("[data-words]");
+    for (const scale of [1, 1.3, 2]) {
+      await open(390, scale);
+      const cut = await pill.screenshot();
+      await words.evaluate((el) => {
+        (el as unknown as { style: { overflow: string } }).style.overflow = "visible";
+      });
+      assert.ok(cut.equals(await pill.screenshot()), `at ${scale * 100}%`);
+    }
   });
 
   test("2. a row of actions keeps to its edges, 16 px between letters and the box beside them", async () => {

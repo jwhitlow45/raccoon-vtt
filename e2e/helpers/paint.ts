@@ -19,6 +19,8 @@ import sharp from "sharp";
  * told to by Playwright rounds to whole CSS px, twice as far as a phone does:
  * launch it with `PAINTED_ARGS` and open its page with no viewport.
  *
+ * A spinner is read as it stands with reduced motion, so ask for that.
+ *
  * It is the last thing to do with a page, whose words are gone.
  */
 
@@ -33,6 +35,8 @@ export type Painted = {
   over: number;
   under: number;
   signs: { name: string; middle: number }[];
+  /** What it holds that no ink was found for, so it was not measured. */
+  unread: string[];
 };
 
 export const PAINTED_ARGS = ["--force-device-scale-factor=2"];
@@ -97,7 +101,6 @@ function find([root, EDGE]: [string, number]): Found {
       const { x, y, width, height } = rectOf(el);
       parts.push({ control, what: "words", name: "words", rect: { x: x + EDGE, y: y + EDGE, width: width - 2 * EDGE, height: height - 2 * EDGE } });
     }
-    // A spinner turns about the middle of its box, and what it paints is nowhere the same for long.
     for (const sign of el.querySelectorAll("svg")) if (seen(sign)) parts.push({ control, what: "sign", name: sign.matches(".rvtt-spin") ? "spinner" : "sign", rect: rectOf(sign) });
     for (const knob of el.querySelectorAll("[data-knob]")) parts.push({ control, what: "sign", name: "switch", rect: rectOf(knob.parentElement!) });
   });
@@ -149,7 +152,6 @@ export async function readPainted(page: Page, root: string): Promise<Painted[]> 
     const { data, info } = await sharp(await page.screenshot({ fullPage: true, clip: { x: 0, y, width, height: Math.min(SLICE, height - y) } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     for (const part of parts) {
       const { rect } = part;
-      if (part.name === "spinner") ink.set(part, { top: rect.y, bottom: rect.y + rect.height });
       if (ink.has(part) || rect.y - 2 < y || rect.y + rect.height + 2 > y + info.height / PER_PX) continue;
       const found = inkOf(data, info.width, info.height, {
         left: Math.floor(rect.x * PER_PX),
@@ -173,6 +175,7 @@ export async function readPainted(page: Page, root: string): Promise<Painted[]> 
       over: top - rect.y,
       under: rect.y + rect.height - bottom,
       signs: mine.filter((p) => p.what === "sign").map((p) => ({ name: p.name, middle: (ink.get(p)!.top + ink.get(p)!.bottom) / 2 })),
+      unread: parts.filter((p) => p.control === i && !ink.has(p)).map((p) => p.name),
     };
   });
 }

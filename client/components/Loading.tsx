@@ -69,7 +69,8 @@ export function Spinner(props: { size?: number; label?: string }) {
         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
         <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       </g>
-      <g className="rvtt-spin-dots" fill="currentColor">
+      {/* The dots shrink on their way around, so what is painted stands high and to the left of their circle. Moved by that, it is in the middle of the box, on the line of the words beside it. */}
+      <g className="rvtt-spin-dots" fill="currentColor" transform="translate(0.55 0.575)">
         {STILL_DOTS.map(([cx, cy, r]) => (
           <circle key={r} cx={cx} cy={cy} r={r} />
         ))}

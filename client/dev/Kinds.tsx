@@ -863,6 +863,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
         </Pill>,
       ],
       ["Takes it out", <Pill out>Goblin</Pill>],
+      [
+        "With accents and tails",
+        <Pill picked onClick={nothing}>
+          Ágnes Őrgyű
+        </Pill>,
+      ],
       ["With a long name", <Pill onClick={nothing}>{LONG_NAME}</Pill>],
       [
         "With a long name, in",
