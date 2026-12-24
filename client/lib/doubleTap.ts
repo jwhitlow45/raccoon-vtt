@@ -72,6 +72,8 @@ export type PressEl = {
   getBoundingClientRect(): Box;
 };
 
+/** What takes a press at a spot now. */
+type ElementAt = (x: number, y: number) => PressEl | null;
 type Box = { left: number; top: number; right: number; bottom: number };
 type Spot = { x: number; y: number };
 
@@ -123,7 +125,7 @@ function controlOf(el: PressEl | null): PressEl | null {
 }
 
 /** What is in sight round a spot, so that what lies under something else is not. */
-function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt: (x: number, y: number) => PressEl | null): Pick<Press, "beside" | "seen" | "boxes"> {
+function lookRound(control: PressEl | null, spot: Spot, near: number, elementAt: ElementAt): Pick<Press, "beside" | "seen" | "boxes"> {
   const beside = new Map<PressEl, Stood>();
   const boxes = new Map<PressEl, Box>();
   const seen: Seen[] = [];
@@ -151,38 +153,44 @@ function nearestTo(spot: Spot, seen: readonly Seen[], box?: Box): Seen | null {
   return nearest;
 }
 
+/** Whether what stood in a box is still there and takes a press. What fades out keeps its box and takes none. */
+function stillStands(el: PressEl, box: Box, seen: readonly Seen[], elementAt: ElementAt): boolean {
+  const is = el.getBoundingClientRect();
+  if (is.left !== box.left || is.top !== box.top || is.right !== box.right || is.bottom !== box.bottom) return false;
+  return seen.some((at) => el.contains(elementAt(at.x, at.y)));
+}
+
 /**
  * Whether something that has gone or moved since lay over a spot of what
  * stands there now, which `shows` tells of a spot looked at. Those stand
  * too far apart to tell at the very edge of what went, but its box does.
  * What was in sight in that box lay over it, not under.
  */
-function wasCovered(first: Press, shows: (at: Seen) => boolean, spot: Spot): boolean {
-  for (const [el, box] of first.boxes) {
-    if (!holds(box, spot)) continue;
-    const is = el.getBoundingClientRect();
-    const stands = is.left === box.left && is.top === box.top && is.right === box.right && is.bottom === box.bottom;
-    if (!stands && !first.seen.some((at) => holds(box, at) && shows(at))) return true;
+function wasCovered({ boxes, seen }: Press, shows: (at: Seen) => boolean, spot: Spot, elementAt: ElementAt): boolean {
+  for (const [el, box] of boxes) {
+    if (holds(box, spot) && !seen.some((at) => holds(box, at) && shows(at)) && !stillStands(el, box, seen, elementAt)) return true;
   }
   return false;
 }
 
-/** Whether a second tap on `target`, made at `spot`, is meant for what stands there. `now` is what stands where the first landed. */
-function meant(first: Press, now: PressEl | null, target: PressEl | null, spot: Spot): boolean {
+/** Whether a second tap on `target`, made at `spot`, is meant for what stands there. */
+function meant(first: Press, target: PressEl | null, spot: Spot, elementAt: ElementAt): boolean {
   const pressed = controlOf(target);
   const here = under(target);
   if (pressed === null) {
     if (!samePlace(first, here)) return false;
+    // What stands where the first landed.
+    const now = elementAt(first.spot!.x, first.spot!.y);
     if (first.control === null || first.control.contains(now)) return true;
     // The control under the first went or moved, and nothing came up there. Ground beside it that was in sight all along may be meant, as a creature on the map is right after the button that asks for one. Not so close to the first tap: a phone hands one that nearly meets a button on to that, and the next to the ground.
     const shows = (at: Seen | null) => at?.el === target;
-    return samePlace(first, under(now)) && apart(first.spot!, spot) > ASIDE_PX && shows(nearestTo(spot, first.seen)) && !wasCovered(first, shows, spot);
+    return samePlace(first, under(now)) && apart(first.spot!, spot) > ASIDE_PX && shows(nearestTo(spot, first.seen)) && !wasCovered(first, shows, spot, elementAt);
   }
   if (pressed === first.control) return placeStays(first, here);
   const stood = first.beside.get(pressed);
   if (stood === undefined || !holds(stood.box, spot) || !placeStays(stood, here)) return false;
   const shows = (at: Seen | null) => at?.control === pressed;
-  return shows(nearestTo(spot, first.seen, stood.box)) && !wasCovered(first, shows, spot);
+  return shows(nearestTo(spot, first.seen, stood.box)) && !wasCovered(first, shows, spot, elementAt);
 }
 
 type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number; pointerType: string };
@@ -191,7 +199,7 @@ const reach = (e: PointerLike) => (e.pointerType === "mouse" ? NEAR_MOUSE_PX : N
 type KeyLike = Event & { key: string; repeat: boolean; isComposing: boolean };
 
 /** Starts the guard for the page. `elementAt` is what stands at a spot now. */
-export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: number, y: number) => PressEl | null = (x, y) => document.elementFromPoint(x, y) as PressEl | null): void {
+export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementAt = (x, y) => document.elementFromPoint(x, y) as PressEl | null): void {
   let last: Press | null = null;
   /** Set while a refused finger's or mouse's press is still sending its events. */
   let refusing = false;
@@ -233,7 +241,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const { clientX: x, clientY: y } = e;
     const control = controlOf(target);
     const near = reach(e);
-    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= near && !meant(last!, elementAt(last!.spot.x, last!.spot.y), target, { x, y });
+    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= near && !meant(last!, target, { x, y }, elementAt);
     // A bar of buttons may stand in the map's own element.
     echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
     refusing = refused && !echoing;

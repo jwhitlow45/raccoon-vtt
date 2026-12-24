@@ -272,8 +272,8 @@ describe("the second tap of a double tap", () => {
   });
 
   test("on the map beside a button that went counts where the map was in sight, a little aside of the first tap", () => {
-    // How far aside, what lay over the map from 24 px on, and whether the tap means something.
-    for (const [x, over, counts] of [[30, null, true], [23, null, true], [21, null, false], [12, null, false], [23, "div", true], [25, "div", false], [30, "div", false], [30, "fading", false], [30, "button", false]] as const) {
+    // How far aside, what lay over the map from 24 px on, or came up there only now, and whether the tap means something.
+    for (const [x, over, counts] of [[30, null, true], [23, null, true], [21, null, false], [12, null, false], [23, "div", true], [25, "div", false], [30, "div", false], [30, "fading", false], [30, "button", false], [30, "new", false]] as const) {
       const p = page();
       const map = new Box(p.body, "[data-press-ground]");
       p.solid(map);
@@ -284,13 +284,14 @@ describe("the second tap of a double tap", () => {
       if (cover) {
         p.solid(cover);
         cover.at.x = 44;
+        cover.gone = over === "new";
       }
       p.now.under = caster;
       assert.equal(p.tap(1000), true);
       caster.gone = true;
-      if (cover) cover[over === "fading" ? "faded" : "gone"] = true;
+      if (cover) cover[over === "fading" ? "faded" : "gone"] = over !== "new";
       p.now.under = map;
-      p.tap(1300, { x }, map);
+      p.tap(1300, { x }, over === "new" ? cover! : map);
       assert.equal(p.echoed(), !counts, `${x} px aside of it, with ${over ?? "nothing"} over the map`);
     }
   });
@@ -319,6 +320,27 @@ describe("the second tap of a double tap", () => {
     card.faded = true;
     p.now.under = row;
     assert.equal(p.tap(1200, { x: 23 }, row), false);
+  });
+
+  test("presses nothing within the very edge of what fades out and takes no press any more, the first button or a card, and counts just past it", () => {
+    for (const what of ["first", "card"]) {
+      const right = what === "first" ? 20 : 32;
+      for (const [x, counts] of [[right - 1, false], [right + 1, true]] as const) {
+        const p = page();
+        const row = new Box(p.body, "button");
+        row.at.x = 10;
+        row.width = 100;
+        const [card, first] = [new Box(p.body, "button"), new Box(p.body, "button")];
+        card.width = 52;
+        if (what === "first") card.gone = true;
+        p.now.under = first;
+        assert.equal(p.tap(1000), true);
+        first.faded = true;
+        card.faded = true;
+        p.now.under = row;
+        assert.equal(p.tap(1200, { x }, row), counts, `the ${what}, ${x} px along`);
+      }
+    }
   });
 
   test("presses nothing on the half of a row that a card covered, and counts on the half that was in sight", () => {
