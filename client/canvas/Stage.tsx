@@ -613,7 +613,19 @@ export function MapStage(props: {
    */
   const settleRef = useRef<{ until: number; shows: boolean } | null>(null);
   const refitRef = useRef(() => {});
+  /**
+   * A change of the bars under a held pointer refits as the last one lifts,
+   * if the map still stands on its fit then, since a map that moved under a
+   * finger would throw off its tap or its drag. A moment still settling is
+   * held with it, and starts over at the lift.
+   */
+  const refitWaits = useRef(false);
   refitRef.current = () => {
+    if (owed.pressed) {
+      refitWaits.current = true;
+      if (settleRef.current && performance.now() <= settleRef.current.until) settleRef.current = { ...settleRef.current, until: Infinity };
+      return;
+    }
     const s = sizeRef.current;
     const current = sceneRef.current;
     const bars = insetsRef.current;
@@ -1716,6 +1728,11 @@ export function MapStage(props: {
       if (gesture.pointers.size > 0) owed.press();
       else {
         owed.lift();
+        if (refitWaits.current) {
+          refitWaits.current = false;
+          if (settleRef.current?.until === Infinity) settleRef.current = { ...settleRef.current, until: performance.now() + SETTLE_MS };
+          refitRef.current();
+        }
         if (owed.owed) settleOwed();
       }
       // The gesture's end sets state to its last camera once, for the controllers and the saved and followed views (docs/design/design-v1-relief-pan.md 6.3). A frame still waiting does it itself.

@@ -821,7 +821,38 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await shots.take(dm, "framing-turn-card-turned-844x390");
   });
 
-  test("20. nothing went wrong in the browsers", async () => {
+  test("20. a turn band that comes while a finger is on a fitted map fits it again as the finger lifts, and not under it", async () => {
+    // Held sideways, where the map is as tall as the bars let it be.
+    await setUp(dm, { width: 844, height: 390, scale: 1 });
+    await fit(dm);
+    const fitted = (await readCamera(dm))!;
+    const p = await pagePoint(dm, bounds(), { x: 12, y: 16 });
+    await dm.mouse.move(p.x, p.y);
+    await dm.mouse.down();
+    await fight([goblins[0]!.id, goblins[1]!.id]);
+    await dm.waitForTimeout(700);
+    assert.deepEqual(await readCamera(dm), fitted, "under the finger");
+    await dm.mouse.up();
+    await dm.waitForTimeout(500);
+    const after = (await readCamera(dm))!;
+    assert.notDeepEqual(after, fitted, "fitted again under the band");
+    // The same press that pans keeps the map where it went.
+    await reset();
+    await dm.waitForTimeout(700);
+    await fit(dm);
+    await dm.mouse.move(p.x, p.y);
+    await dm.mouse.down();
+    await dm.mouse.move(p.x + 20, p.y - 40, { steps: 4 });
+    await dm.waitForTimeout(200);
+    const panned = await readCamera(dm);
+    await fight([goblins[0]!.id, goblins[1]!.id]);
+    await dm.waitForTimeout(700);
+    await dm.mouse.up();
+    await dm.waitForTimeout(500);
+    assert.deepEqual(await readCamera(dm), panned, "where the finger put it");
+  });
+
+  test("21. nothing went wrong in the browsers", async () => {
     await sidePanelChoice(dm, null);
     assertNoConsoleErrors();
   });
