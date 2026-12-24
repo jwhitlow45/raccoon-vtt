@@ -1220,6 +1220,36 @@ function Rows(props: { stand: "over" | "in"; width: number }) {
   );
 }
 
+/** A page shorter than its panel, which grows by a line at a tap. */
+function ShortPage() {
+  const pad = theme.space(4);
+  const [lines, setLines] = useState(1);
+  return (
+    // Around it a frame that is never meant to scroll, as a sheet is.
+    <div data-frame="" style={{ position: "relative", overflow: "hidden", minWidth: 0, width: "100%", maxWidth: 372 }}>
+      <section aria-label="A short page" data-short="" data-pane-body="" style={{ ...paneBodyPadding(pad, pad, pad), height: 420, overflowY: "auto", padding: pad, borderRadius: theme.radius.lg, background: theme.color.surface }}>
+        <EndsWith end={<PanelGuideLink section="scenes" panel="Scenes" />}>
+          <Parts>
+            <Part title="In this fight">
+              {Array.from({ length: lines }, (_, i) => (
+                // Each in a box of its own, so its unseen words lie as far down as it does.
+                <Together key={i}>
+                  <GoRow busy={false} busyWords="Opening" onClick={() => setLines(lines + 1)}>
+                    {`Goblin ${i + 1}`}
+                  </GoRow>
+                </Together>
+              ))}
+            </Part>
+            <Foot>
+              <ActionRow main={send} />
+            </Foot>
+          </Parts>
+        </EndsWith>
+      </section>
+    </div>
+  );
+}
+
 /** The gaps: a panel's page of two sections, with a list and its Add, fields, and a foot that stays in view while enough of the page is left above it. */
 function Layout(props: { height: number }) {
   const pad = theme.space(4);
@@ -1291,6 +1321,7 @@ export function Kinds() {
           <Rows stand="in" width={560} />
           <Layout height={420} />
           <Layout height={240} />
+          <ShortPage />
         </div>
       </div>
     </RoomScopeProvider>

@@ -271,6 +271,17 @@ dialog[data-rvtt-sheet]:not([open]) {
 [data-beside] > [data-kind="removeIcon"] ~ [data-kind] {
   margin-inline-start: var(--rvtt-bin-clear);
 }
+/* What ends in a Foot that stays is at least as high as its panel, with the
+   free room over the Foot, so its buttons keep their place as the page over
+   them grows and shrinks. */
+:has(> [data-foot]) {
+  display: flex !important;
+  flex-direction: column;
+  min-height: var(--rvtt-page, 0);
+}
+[data-foot] {
+  margin-top: auto;
+}
 /* A Foot's own controls are always in view, and not behind it: the page's
    scroll padding, which keeps the rest clear of it, is not for them, or Tab
    on to its buttons would scroll the page. */

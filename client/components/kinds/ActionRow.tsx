@@ -1,6 +1,7 @@
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
+import { effectiveZoom } from "../../features/device/layout.ts";
 import { theme } from "../../lib/theme.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
@@ -144,7 +145,8 @@ const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).padd
  * Keeps a row of actions in view at the end of a panel's scrolling page,
  * with an optional line over it that says what will happen ("Mara and Bo
  * roll Stealth"). It stays only while 200 px of the page are left above it.
- * On a phone held sideways it stands at the end of the form.
+ * On a phone held sideways it stands at the end of the form. On a page
+ * shorter than its panel it stands at the panel's end.
  *
  * While it stays, what takes the focus under it is scrolled clear of it, by
  * the page's own scroll padding.
@@ -162,7 +164,8 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
   useLayoutEffect(() => {
     const el = foot.current;
     const page = el?.closest<HTMLElement>("[data-pane-body]");
-    if (!el || !page) return;
+    const column = el?.parentElement;
+    if (!el || !page || !column) return;
     // Always as high as while it stays, when it holds the page's own padding under itself (Sheet.tsx stickyPaneFoot). By the height it has now, each answer would call for the other one near the limit.
     const measure = () => {
       const height = el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page);
@@ -170,6 +173,8 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
       setStays(room);
       page.style.scrollPaddingBottom = room ? `${height}px` : "";
       el.style.setProperty("--rvtt-foot", room ? `${height}px` : "0px");
+      const start = (column.getBoundingClientRect().top - page.getBoundingClientRect().top) / effectiveZoom(page) + page.scrollTop - page.clientTop;
+      column.style.setProperty("--rvtt-page", room ? `${page.clientHeight - underIt(page) - start}px` : "0px");
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -178,6 +183,7 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
     return () => {
       observer.disconnect();
       page.style.scrollPaddingBottom = "";
+      column.style.removeProperty("--rvtt-page");
     };
   }, []);
   const line = `${theme.line.border}px solid ${theme.color.border}`;

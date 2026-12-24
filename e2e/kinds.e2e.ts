@@ -623,6 +623,30 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
+  test("4d. on a page shorter than its panel a foot stands at the panel's end, and stays there as the page grows, with nothing under it that scrolls the sheet", async () => {
+    const pane = page.locator("[data-short]");
+    const send = pane.getByRole("button", { name: "Send" });
+    /** How far what a box holds reaches past it. */
+    const past = (l: Locator) => l.evaluate((el) => (el as unknown as { scrollHeight: number }).scrollHeight - (el as unknown as { clientHeight: number }).clientHeight);
+    for (const { width, scale } of SCREENS) {
+      await open(width, scale);
+      const where = `${width} px at ${scale * 100}%`;
+      const at = async () => (await box(send)).y;
+      const [foot, edge, link] = [await box(pane.locator("[data-foot]")), await box(pane), await box(pane.getByRole("link", { name: /^Guide/ }).locator(".."))];
+      assert.ok(Math.abs(foot.y + foot.height - edge.y - edge.height) < 1, `${where}: at the end: ${foot.y + foot.height} of ${edge.y + edge.height}`);
+      assert.ok(foot.y - link.y - link.height > 23, `${where}: the free room is over it`);
+      assert.equal(await past(pane), 0, `${where}: nothing to scroll`);
+      const first = await at();
+      for (let i = 0; i < 14; i++) {
+        await pane.getByRole("button", { name: "Goblin 1", exact: true }).click();
+        assert.ok(Math.abs((await at()) - first) < 0.5, `${where}: with ${i + 2} lines: ${await at()} for ${first}`);
+      }
+      assert.ok((await past(pane)) > 0, `${where}: longer than its panel by now`);
+      assert.equal(await past(page.locator("[data-frame]")), 0, `${where}: nor do the unseen words in it make the sheet around it scroll`);
+    }
+    assert.deepEqual(consoleWatch.errors, []);
+  });
+
   test("5. a Remove asks on its own spot, takes no double tap for an answer, and lets go", async () => {
     await open(320);
     const live = figure("Remove", "Live");
