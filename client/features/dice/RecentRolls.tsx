@@ -1,7 +1,7 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { naturalOf, rolledTerms } from "#shared/dice/roll.ts";
-import { creatureName, describeEvent, diceText, keptWords, labelText, memberName, rolledFormula, secretRunText, type LogNames } from "#shared/logText.ts";
+import { creatureName, describeEvent, diceText, keptWords, labelText, personName, rolledFormula, secretRunText, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry } from "#shared/model.ts";
 import type { DiceRollInput } from "#shared/protocol.ts";
 import { Button } from "../../components/Button.tsx";
@@ -55,12 +55,12 @@ export function recentSummary(rows: readonly RecentRow[], names: LogNames, dm: b
   const row = rows[0];
   if (!row) return null;
   if (row.kind === "bare") {
-    return secretRunText(memberName(names, row.by), row.count);
+    return secretRunText(personName(names.members, row.by), row.count);
   }
   if (row.kind === "answer") return describeEvent(row.line, names, dm);
   const first = row.rolls[0];
   if (!first) return null;
-  const who = first.tokenId !== undefined || first.characterId !== undefined ? creatureName(names, first) : memberName(names, row.by);
+  const who = first.tokenId !== undefined || first.characterId !== undefined ? creatureName(names, first) : personName(names.members, row.by);
   const what = first.label !== undefined ? labelText(first.label) : rolledFormula(first);
   const more = row.rolls.length - 1;
   return `${who} ${first.total.toLocaleString("en-US")} ${what}${more > 0 ? ` and ${more} more` : ""}`;
@@ -264,7 +264,7 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
   // The sticky line's tap brings its row into view clear of that line by the line's own height (DicePanel.tsx revealUnderLine).
   const base: CSSProperties = { display: "grid", gap: theme.space(1), padding: `${theme.space(2)}px 0`, borderTop: `${theme.line.border}px solid ${theme.color.border}` };
   if (row.kind === "bare") {
-    const who = memberName(names, row.by);
+    const who = personName(names.members, row.by);
     return (
       <li data-roll-row={row.ids.join(" ")} style={{ ...base, color: theme.color.textMuted, fontSize: theme.font.body14 }}>
         <div style={FLOOR}>{secretRunText(who, row.count)}</div>
@@ -292,7 +292,7 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
   const single = row.rolls.length === 1;
   const who = (
     <span style={{ display: "inline-flex", gap: theme.space(2), fontSize: theme.font.small }}>
-      <span style={{ fontWeight: theme.weight.strong, color: memberInk(member?.color, scheme) }}>{memberName(names, row.by)}</span>
+      <span style={{ fontWeight: theme.weight.strong, color: memberInk(member?.color, scheme) }}>{personName(names.members, row.by)}</span>
       {row.to === "dm" ? <span style={{ color: theme.color.textMuted }}>Secret</span> : null}
       {single ? null : <span style={{ color: theme.color.textMuted }}>{row.rolls.length} rolls</span>}
     </span>
@@ -305,7 +305,7 @@ function Row(props: { row: RecentRow; names: LogNames; levelOf: LevelOf; me: str
     <li data-roll-row={row.ids.join(" ")} style={base}>
       {single ? null : who}
       {shown.map((roll, i) => (
-        <RollLine key={i} roll={roll} row={row} names={names} levelOf={props.levelOf} by={memberName(names, row.by)} lead={single ? who : undefined} end={i === shown.length - 1 ? again : undefined} floor={single} />
+        <RollLine key={i} roll={roll} row={row} names={names} levelOf={props.levelOf} by={personName(names.members, row.by)} lead={single ? who : undefined} end={i === shown.length - 1 ? again : undefined} floor={single} />
       ))}
       {row.rolls.length > FOLDED && !all ? (
         <div>

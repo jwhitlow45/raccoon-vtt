@@ -327,7 +327,7 @@ export function secretRunText(who: string, times: number): string {
  * secret roll "Mara rolled in secret.". A secret line read in full says so.
  */
 export function diceLineText(data: DiceEvent, names: LogNames): string {
-  const who = memberName(names, data.by);
+  const who = personName(names.members, data.by);
   if (data.rolls.length === 0) return secretRunText(who, 1);
   const secret = data.to === "dm" ? " (secret)" : "";
   const one = (roll: DiceRoll) => `${rollSubject(roll, names)}${diceText(roll)}${rollVerdict(roll, data)}`;
@@ -378,7 +378,7 @@ export function oneDamage(rolls: readonly DiceRoll[]): { head: string; total: nu
  */
 export function rollToastText(lines: readonly DiceEvent[], names: LogNames): string {
   const rolls = lines.flatMap((l) => l.rolls);
-  const who = memberName(names, lines[0]?.by);
+  const who = personName(names.members, lines[0]?.by);
   const only = rolls[0];
   const damage = oneDamage(rolls);
   const single = rolls.length === 1 && only ? { label: only.label, total: only.total, roll: only } : damage ? { label: damage.head, total: damage.total, roll: damage.roll } : null;
@@ -396,19 +396,16 @@ export function rollToastText(lines: readonly DiceEvent[], names: LogNames): str
   return `${who} rolled ${rolls.length} times.`;
 }
 
-export function memberName(names: { members: Readonly<Record<string, Member | undefined>> }, id: string | undefined): string {
-  return (id !== undefined && ownEntry(names.members, id)?.name) || SOMEONE;
-}
-
 /**
- * A member's name where the next word or the next press depends on which of
- * them it is. Where several share a name, each after the first by id takes a
- * number, "Alex 2", skipping one that is someone's own name. So two people
- * are never one entry in a list of who gets a whisper.
+ * A member's name, as everything in Chat and Members that names one reads
+ * it: a line's sender, who a whisper goes to, a roll, the exported file.
+ * Where several share a name, each after the first by id takes a number,
+ * "Alex 2", skipping one that is someone's own name. One place that left
+ * the number out would point to another member, since the first has none.
  */
 export function personName(members: Readonly<Record<string, Member | undefined>>, id: string | undefined): string {
-  const name = memberName({ members }, id);
-  if (id === undefined || !ownEntry(members, id)) return name;
+  const name = id === undefined ? undefined : ownEntry(members, id)?.name;
+  if (id === undefined || !name) return SOMEONE;
   const everyone = Object.values(members).filter((m): m is Member => m !== undefined);
   const before = everyone.filter((m) => m.name === name && m.id < id).length;
   if (before === 0) return name;
@@ -517,7 +514,7 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
   const whom = who === A_CREATURE ? "a creature" : who;
   const player = names.viewer?.role === "player" ? names.viewer.memberId : null;
   const dmReads = names.viewer ? names.viewer.role === "dm" : dm;
-  const applier = source.dm ? "The DM" : memberName(names, source.by);
+  const applier = source.dm ? "The DM" : personName(names.members, source.by);
   const left = numbers ? `, ${numbers} left` : "";
   const now = numbers ? `, ${numbers} now` : "";
   const crit = data.crit === true;
@@ -555,7 +552,7 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
     if (key !== undefined && !lineHolders.has(key)) from = crit ? `from ${possessive(shown[0]!)} Critical Hit` : `from ${shown[0]!}`;
   }
   if (from === null && source.roller !== undefined) {
-    const roller = memberName(names, source.roller);
+    const roller = personName(names.members, source.roller);
     from = `from ${possessive(roller === SOMEONE ? "someone" : roller)} ${crit ? "Critical Hit " : ""}roll`;
   }
   if (from !== null) return `${who} ${verb} ${amount} ${from}${tail}${label}.`;
@@ -707,7 +704,7 @@ function eventText(data: LogEvent, names: LogNames, dm: boolean): string {
       return handout ? `The DM shows a handout: ${handout.title}.` : "The DM shows a handout.";
     }
     case "member": {
-      const who = memberName(names, data.memberId);
+      const who = personName(names.members, data.memberId);
       switch (data.action) {
         case "join":
           return `${who} joins the room.`;
@@ -735,11 +732,11 @@ function eventText(data: LogEvent, names: LogNames, dm: boolean): string {
     case "companion": {
       // Only the DM's log holds it (docs/design/design-v1-combat-flow.md 3.6.3). The name is the companion's when it came.
       const character = ownEntry(names.characters, data.characterId)?.name ?? "their character";
-      return `${memberName(names, data.memberId)} added ${data.name} beside ${character}.`;
+      return `${personName(names.members, data.memberId)} added ${data.name} beside ${character}.`;
     }
     case "characterDeleted":
       // Only the DM's log holds it. The character is gone, so the line keeps its name.
-      return `${memberName(names, data.memberId)} deleted ${data.name}${deletedWith(data)}.`;
+      return `${personName(names.members, data.memberId)} deleted ${data.name}${deletedWith(data)}.`;
     case "dice":
       return diceLineText(data, names);
     case "cast":

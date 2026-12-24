@@ -1,4 +1,4 @@
-import { describeEvent, memberName, whisperHeading, type LogNames } from "#shared/logText.ts";
+import { describeEvent, personName, whisperHeading, type LogNames } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
 
 /**
@@ -122,7 +122,7 @@ export function exportLine(entry: LogEntry, names: LogNames, me: string, time: s
     if (!entry.data) return null;
     return `- ${time} ${messageText(describeEvent(entry.data, names, dm))}`;
   }
-  const who = `**${escapeName(memberName(names, entry.from))}**`;
+  const who = `**${escapeName(personName(names.members, entry.from))}**`;
   const text = messageText(entry.text ?? "");
   if (entry.kind === "whisper") {
     const heading = whisperHeading(entry, names.members, me);

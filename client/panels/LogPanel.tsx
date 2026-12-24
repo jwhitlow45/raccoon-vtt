@@ -13,8 +13,8 @@ import { stickyPaneFoot } from "../components/Sheet.tsx";
 import {
   chatTargets,
   composerTarget,
-  memberName,
   mergeLog,
+  personName,
   secretRuns,
   targetKey,
   whisperHeading,
@@ -471,7 +471,7 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
     return (
       <li data-log-id={entry.id} style={{ display: "flex", alignItems: "center", gap: theme.space(2), color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body }}>
         {/* A name with no break in it, such as an 80-letter one, wraps anywhere rather than run past a narrow panel, as a chat line does. A line of several rolls puts each on its own line. */}
-        <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{props.times > 1 && entry.data.type === "dice" ? secretRunText(memberName(names, entry.data.by), props.times) : describeEvent(entry.data, names, props.dm)}</span>
+        <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{props.times > 1 && entry.data.type === "dice" ? secretRunText(personName(names.members, entry.data.by), props.times) : describeEvent(entry.data, names, props.dm)}</span>
         {/* The DM takes an HP change back from the log (features section 10). */}
         {props.canUndo ? <TakeBack logId={entry.id} /> : null}
         <time dateTime={entry.at} style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>
@@ -498,7 +498,7 @@ function EntryRow(props: LogRow & { names: LogNames; me: string; dm: boolean; ca
         </span>
       ) : null}
       <span style={{ display: "flex", alignItems: "baseline", gap: theme.space(2) }}>
-        <strong style={{ color: memberInk(from?.color, scheme) }}>{memberName(names, entry.from)}</strong>
+        <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
         <time dateTime={entry.at} style={{ color: theme.color.textMuted, fontSize: theme.font.small, fontVariantNumeric: "tabular-nums" }}>
           {time(entry.at)}
         </time>

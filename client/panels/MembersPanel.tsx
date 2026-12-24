@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { personName } from "#shared/logText.ts";
 import type { Member } from "#shared/model.ts";
 import { DeleteRoom, DmDevices, MemberActions, PlayerPassword } from "../features/dm/Access.tsx";
 import { JoiningSetting } from "../features/dm/JoinRequests.tsx";
@@ -45,8 +46,8 @@ export default function MembersPanel(_props: PanelProps) {
 
   const roster = useMemo(() => {
     const list = Object.values(members ?? {}).filter((m): m is Member => m !== undefined);
-    // DMs first, then players, each by name.
-    return list.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "dm" ? -1 : 1));
+    // DMs first, then players, each by name, and those who share one in the order of their numbers (personName).
+    return list.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1) : a.kind === "dm" ? -1 : 1));
   }, [members]);
   const others = useMemo(() => roster.filter((m) => m.id !== you?.memberId), [roster, you?.memberId]);
   const onlineSet = useMemo(() => new Set(online), [online]);
@@ -58,6 +59,7 @@ export default function MembersPanel(_props: PanelProps) {
         <RowList label="Members">
           {roster.map((m) => {
             const own = m.id === you?.memberId;
+            const name = personName(members, m.id);
             // The preview refuses every op and disables Leave room (panels/MenuPanel.tsx), so it offers no color either.
             const canPick = own && !preview;
             const open = canPick && picking;
@@ -72,7 +74,7 @@ export default function MembersPanel(_props: PanelProps) {
                   leading={<RowDot color={m.color} />}
                   title={
                     <>
-                      {m.name}
+                      {name}
                       {own ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> (you)</span> : null}
                     </>
                   }
@@ -99,7 +101,7 @@ export default function MembersPanel(_props: PanelProps) {
                           size="sm"
                           icon="more"
                           iconOnly="always"
-                          aria-label={`Manage ${m.name}`}
+                          aria-label={`Manage ${name}`}
                           aria-expanded={managed}
                           aria-controls={managed ? actionsId : undefined}
                           onClick={() => toggleManage(m.id)}
@@ -121,7 +123,7 @@ export default function MembersPanel(_props: PanelProps) {
                     }}
                   />
                 ) : null}
-                {manages ? <MemberActions memberId={m.id} name={m.name} kind={m.kind} open={managed} id={actionsId} /> : null}
+                {manages ? <MemberActions memberId={m.id} name={name} kind={m.kind} open={managed} id={actionsId} /> : null}
               </div>
             );
           })}

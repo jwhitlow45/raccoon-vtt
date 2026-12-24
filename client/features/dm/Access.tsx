@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { personName } from "#shared/logText.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { Button } from "../../components/Button.tsx";
 import { ErrorText, Field } from "../../components/Field.tsx";
@@ -413,7 +414,8 @@ export function DmDevices() {
       setInvite({ link: res.link, expiresAt: res.expiresAt });
     }, "mint");
 
-  const signOut = signOutNames(devices ?? [], (id) => members?.[id]?.name);
+  const ownerName = (id: string) => (members?.[id] ? personName(members, id) : undefined);
+  const signOut = signOutNames(devices ?? [], ownerName);
 
   return (
     <>
@@ -428,7 +430,7 @@ export function DmDevices() {
                 <Row
                   title={d.display ? "Table display" : d.device}
                   // Wraps rather than ending in an ellipsis: who it belongs to and when it was last seen is how a DM spots a stranger.
-                  detail={<span style={{ whiteSpace: "normal" }}>{`${d.display ? d.device : (members?.[d.memberId]?.name ?? "A former member")}. ${deviceSeenText(d, Date.now())}.`}</span>}
+                  detail={<span style={{ whiteSpace: "normal" }}>{`${d.display ? d.device : (ownerName(d.memberId) ?? "A former member")}. ${deviceSeenText(d, Date.now())}.`}</span>}
                   trailing={d.current ? <Tag tone="muted">This device</Tag> : undefined}
                 />
                 <div style={{ display: "grid", paddingLeft: theme.space(3) }}>
