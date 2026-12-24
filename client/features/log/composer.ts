@@ -12,9 +12,10 @@ import { chatTargets, composerTarget, messageOp, personName, targetKey } from ".
  * What this device is writing in Chat, as plain functions, so every order of
  * presses runs under node --test. It is kept in layers: a message to whoever
  * the "To" picker names, always at the bottom, and over it an answer for each
- * member whose whisper was answered. Each has words and a recipient of its
- * own, and only the top one is drawn, both together. No words ever move from
- * one to another, so what was written for one person can't go to the table.
+ * member whose whisper was answered, and whatever the room gave back. Each
+ * has words and a recipient of its own, and only the top one is drawn, both
+ * together. No words ever move from one to another, so what was written for
+ * one person can't go to the table.
  */
 
 type Members = Readonly<Record<string, Member | undefined>>;
@@ -25,26 +26,66 @@ export type MessageLayer = { readonly kind: "message"; readonly text: string; re
 /** An answer to a whisper, for that member alone, by id, so nobody who becomes or stops being a DM meanwhile changes who gets it. `name` is the last one this page saw them under, for once they have left. */
 export type ReplyLayer = { readonly kind: "reply"; readonly memberId: string; readonly name: string; readonly text: string };
 
-export type ComposerLayer = MessageLayer | ReplyLayer;
+/**
+ * Words that went out and did not arrive: `what` they were ("your whisper to
+ * Lee"), for whom, by the picker's key, and what is `said` of it. `answers`
+ * names who it was a reply to. While it `waits` it is only named, since what
+ * is being written stands in the field.
+ */
+export type ReturnedLayer = {
+  readonly kind: "returned";
+  readonly id: number;
+  readonly text: string;
+  readonly to: string;
+  readonly answers: Pick<ReplyLayer, "memberId" | "name"> | null;
+  readonly what: string;
+  readonly said: string;
+  readonly waits: boolean;
+};
+
+export type ComposerLayer = MessageLayer | ReplyLayer | ReturnedLayer;
 
 export type ComposerState = {
   /** The member it was written as. A page that comes back as another one starts empty (writtenBy). */
   readonly writer: string | null;
   readonly message: MessageLayer;
-  /** What stands over the message, the last on top. */
-  readonly over: readonly ReplyLayer[];
+  /** What stands over the message, the last on top. One that waits is under all of it, wherever it is in here. */
+  readonly over: readonly (ReplyLayer | ReturnedLayer)[];
 };
 
 export const EMPTY_COMPOSER: ComposerState = { writer: null, message: { kind: "message", text: "", to: "all" }, over: [] };
 
 /** A layer's own name, which its field carries too: each is a field of its own, so the browser's undo never brings one's words into another. */
 export function layerKey(layer: ComposerLayer): string {
-  return layer.kind === "message" ? "message" : `reply:${layer.memberId}`;
+  if (layer.kind === "message") return "message";
+  return layer.kind === "reply" ? `reply:${layer.memberId}` : `returned:${layer.id}`;
 }
+
+const waits = (layer: ComposerLayer): layer is ReturnedLayer => layer.kind === "returned" && layer.waits;
 
 /** The layer that is drawn. */
 export function topLayer(state: ComposerState): ComposerLayer {
-  return state.over.at(-1) ?? state.message;
+  return state.over.findLast((layer) => !waits(layer)) ?? state.message;
+}
+
+/** What came back while something else was being written, the first to come back first. */
+export function waiting(state: ComposerState): readonly ReturnedLayer[] {
+  return state.over.filter(waits);
+}
+
+const memberKey = (memberId: string) => targetKey({ kind: "member", memberId });
+
+/** Who gets a layer's words, by the picker's key. */
+export function sentTo(layer: ComposerLayer): string {
+  return layer.kind === "reply" ? memberKey(layer.memberId) : layer.to;
+}
+
+/** Who the picker offers for a layer: everyone it always does, and whoever an answer that came back was for, since one DM of two is nobody's pick otherwise. */
+export function choices(layer: ComposerLayer, members: Record<string, Member | undefined>, me: string): ReturnType<typeof chatTargets> {
+  const targets = chatTargets(members, me);
+  const memberId = layer.kind === "returned" ? layer.answers?.memberId : undefined;
+  if (memberId === undefined || !ownEntry(members, memberId) || targets.some((t) => targetKey(t.target) === memberKey(memberId))) return targets;
+  return [...targets, { target: { kind: "member", memberId }, label: `${personName(members, memberId)} (whisper)` }];
 }
 
 /** What `me` was writing: nothing, where someone else wrote it, as on a shared device that slept and came back in another member's name. */
@@ -62,38 +103,70 @@ export function typed(state: ComposerState, key: string, text: string): Composer
   return { ...state, over: state.over.map((layer) => (layerKey(layer) === key ? { ...layer, text } : layer)) };
 }
 
-/** Another pick of who gets the message. */
-export function addressed(state: ComposerState, to: string): ComposerState {
-  return { ...state, message: { ...state.message, to } };
+/** Another pick of who gets the layer `key`, which has a picker of its own unless it is an answer. */
+export function addressed(state: ComposerState, key: string, to: string): ComposerState {
+  if (key === layerKey(state.message)) return { ...state, message: { ...state.message, to } };
+  return { ...state, over: state.over.map((layer) => (layer.kind === "returned" && layerKey(layer) === key ? { ...layer, to } : layer)) };
+}
+
+/** `layer` on top of all. One it covers goes if it is empty, so that what was written before that is what comes back once this one ends. */
+function raised(state: ComposerState, layer: ReplyLayer | ReturnedLayer): ComposerState {
+  const covered = topLayer(state);
+  const gone = covered.kind !== "message" && !hasWords(covered) ? layerKey(covered) : null;
+  return { ...state, over: [...state.over.filter((l) => layerKey(l) !== gone && layerKey(l) !== layerKey(layer)), layer] };
+}
+
+/** An answer to `memberId` on top. One already begun comes back up with its words. */
+export function replying(state: ComposerState, memberId: string, name: string): ComposerState {
+  const begun = state.over.find((layer) => layer.kind === "reply" && layer.memberId === memberId);
+  return raised(state, { kind: "reply", memberId, name, text: begun?.text ?? "" });
 }
 
 /**
- * An answer to `memberId` on top. One already begun comes back up with its
- * words. An empty answer to someone else goes as this one covers it, so its
- * End reply leads back to what was written before both.
+ * Words the room did not take come back for the recipient they had, and are
+ * never sent again by themselves. They go into the field only where nothing
+ * else has been typed there and the same people would get it: anywhere else
+ * they would cover newer words, or what is typed next would reach someone
+ * the writer never picked. There they wait until they are asked for.
  */
-export function replying(state: ComposerState, memberId: string, name: string): ComposerState {
-  const begun = state.over.find((layer) => layer.memberId === memberId);
-  const rest = state.over.filter((layer) => layer !== begun);
-  const covered = rest.at(-1);
-  if (covered?.kind === "reply" && !hasWords(covered)) rest.pop();
-  return { ...state, over: [...rest, { kind: "reply", memberId, name, text: begun?.text ?? "" }] };
+export function givenBack(state: ComposerState, words: Omit<ReturnedLayer, "kind" | "waits">): ComposerState {
+  const top = topLayer(state);
+  const free = !hasWords(top) && sentTo(top) === words.to;
+  const layer: ReturnedLayer = { kind: "returned", ...words, waits: !free };
+  return free ? raised(state, layer) : { ...state, over: [...state.over, layer] };
 }
 
-/** The answer `key` ends with its words, and what it covered is on top again. */
-export function endedReply(state: ComposerState, key: string): ComposerState {
+/** What came back and waits, asked for: on top, with what was being written set aside. */
+export function putBack(state: ComposerState, key: string): ComposerState {
+  const layer = waiting(state).find((l) => layerKey(l) === key);
+  return layer ? raised(state, { ...layer, waits: false }) : state;
+}
+
+/** The layer `key` ends with its words, and what it covered is on top again. */
+export function ended(state: ComposerState, key: string): ComposerState {
   return { ...state, over: state.over.filter((layer) => layerKey(layer) !== key) };
 }
 
-/** The layer `key` went out. It stays for the same recipient, empty, so a quick second line goes where the first did. */
+/**
+ * The layer `key` went out. It stays for the same recipient, empty, so a
+ * quick second line goes where the first did. What had come back is an
+ * answer again where it was one, and otherwise ends: the message takes over
+ * its recipient, unless other words come up from under it, which keep their
+ * own.
+ */
 export function sentFrom(state: ComposerState, key: string): ComposerState {
-  return typed(state, key, "");
+  const layer = state.over.find((l) => layerKey(l) === key);
+  if (layer?.kind !== "returned") return typed(state, key, "");
+  const rest = ended(state, key);
+  if (layer.answers && layer.to === memberKey(layer.answers.memberId)) return replying(rest, layer.answers.memberId, layer.answers.name);
+  const next = topLayer(rest);
+  return next.kind === "message" && !hasWords(next) ? { ...rest, message: { ...next, to: layer.to } } : rest;
 }
 
 /** The names of those answered as the room has them now. One who left keeps the last. */
 export function renamed(state: ComposerState, members: Members): ComposerState {
-  if (state.over.every((layer) => replyName(layer, members) === layer.name)) return state;
-  return { ...state, over: state.over.map((layer) => ({ ...layer, name: replyName(layer, members) })) };
+  const over = state.over.map((layer) => (layer.kind === "reply" && replyName(layer, members) !== layer.name ? { ...layer, name: replyName(layer, members) } : layer));
+  return over.every((layer, i) => layer === state.over[i]) ? state : { ...state, over };
 }
 
 /** What Send makes of the layer on top, with its key, or null where it has no words or nobody can get them. */
@@ -101,12 +174,12 @@ export function composerOp(state: ComposerState, members: Members, me: string): 
   const layer = topLayer(state);
   const text = layer.text.trim();
   if (text === "") return null;
-  if (layer.kind === "message") {
-    const to = composerTarget(chatTargets(members, me), layer.to, members);
-    const op = to.gone ? null : messageOp(to.target, text, members, me);
+  if (layer.kind === "reply") {
+    const op = messageOp({ kind: "member", memberId: layer.memberId }, text, members, me);
     return op && { key: layerKey(layer), op };
   }
-  const op = messageOp({ kind: "member", memberId: layer.memberId }, text, members, me);
+  const to = composerTarget(choices(layer, members, me), layer.to, members);
+  const op = to.gone ? null : messageOp(to.target, text, members, me);
   return op && { key: layerKey(layer), op };
 }
 
@@ -124,10 +197,16 @@ export function replyLine(layer: ReplyLayer, members: Members): { gone: boolean;
 
 /** What comes back once the layer on top ends, by who it is for: the nearest one under it that has words, or null with none. */
 export function setAside(state: ComposerState, members: Members, me: string): string | null {
-  const under = [state.message, ...state.over].slice(0, -1).findLast(hasWords);
+  const under = [state.message, ...state.over.filter((layer) => !waits(layer))].slice(0, -1).findLast(hasWords);
   if (!under) return null;
   if (under.kind === "reply") return `Your reply to ${replyName(under, members)} is set aside.`;
   return `Your message to ${recipientName(under.to, members, me)} is set aside.`;
+}
+
+/** What a layer's words are, as a sentence names them once they are out of the field: "your whisper to Lee". */
+export function whatOf(layer: ComposerLayer, members: Members, me: string): string {
+  if (layer.kind === "reply") return `your reply to ${replyName(layer, members)}`;
+  return `your ${layer.to === "all" ? "message" : "whisper"} to ${recipientName(layer.to, members, me)}`;
 }
 
 function recipientName(to: string, members: Members, me: string): string {
@@ -138,25 +217,27 @@ function recipientName(to: string, members: Members, me: string): string {
   return known?.kind === "dm" || to === "dm" ? "the DM" : "someone who left";
 }
 
-/** What of it a reload would lose: words not sent, or an answer still open, whose next line would go to everyone after it. */
+/** What of it a reload would lose: words not sent or given back, or an answer still open, whose next line would go to everyone after it. */
 export function unsent(state: ComposerState): "words" | "reply" | null {
   if ([state.message, ...state.over].some(hasWords)) return "words";
-  return state.over.length > 0 ? "reply" : null;
+  return state.over.some((layer) => layer.kind === "reply") ? "reply" : null;
 }
 
 export type ChatComposer = {
   readonly composer: ComposerState;
   /** Its field takes focus once Chat shows it. */
   readonly focusNext: boolean;
+  /** Whether Chat is on screen, so what is said of it can be read there. */
+  readonly shown: boolean;
 };
 
 /**
  * What this page is writing in Chat. With the room page and not with the
  * panel, so closing Chat, another tab, a blackout or a turn of the phone
- * changes nothing in it. Only Send, End reply, or leaving or reloading the
- * room takes words out, and none are stored on the device.
+ * changes nothing in it. Only Send, End reply, Discard, or leaving or
+ * reloading the room takes words out, and none are stored on the device.
  */
-export const chatComposerSlot = scopeSlot<StoreApi<ChatComposer>>(() => createStore(() => ({ composer: EMPTY_COMPOSER, focusNext: false })));
+export const chatComposerSlot = scopeSlot<StoreApi<ChatComposer>>(() => createStore(() => ({ composer: EMPTY_COMPOSER, focusNext: false, shown: false })));
 
 /** Changes what `me` is writing, and with `focus` puts focus in its field once that shows. */
 export function compose(slot: StoreApi<ChatComposer>, me: string, change: (state: ComposerState) => ComposerState, focus = false): void {

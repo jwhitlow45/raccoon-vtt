@@ -5,6 +5,7 @@ import { createStore } from "zustand/vanilla";
 import type { LogEntry, Member } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { member, room } from "#shared/testutil.ts";
+import type { DispatchOptions } from "../../state/store.ts";
 import type { ReloadHeld, Toast, ToastAction } from "../../state/types.ts";
 
 /*
@@ -35,6 +36,7 @@ afterEach(() => leave());
 async function pats(options: { preview?: boolean } = {}) {
   const scope = new RoomScope();
   const sent: ClientOp[] = [];
+  const answers: NonNullable<DispatchOptions["onAnswer"]>[] = [];
   const toasts: { text: string; action: ToastAction | undefined }[] = [];
   let held: ReloadHeld | null = null;
   const base = room();
@@ -60,7 +62,7 @@ async function pats(options: { preview?: boolean } = {}) {
   const reactRoot = createRoot(at.root as never);
   const drawn = createElement(RoomProvider, {
     store: store as never,
-    actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "id" } as never,
+    actions: { dispatch: (op: ClientOp, opts: DispatchOptions) => (answers.push(opts.onAnswer!), sent.push(op)), newId: () => "id" } as never,
     ui: ui as never,
     assets: { url: () => "" } as never,
     children: createElement(RoomScopeProvider, { scope, children: createElement(Room) }),
@@ -103,7 +105,11 @@ async function pats(options: { preview?: boolean } = {}) {
     /** Hidden, the panel stays drawn, as in a phone's closed sheet. */
     show: async (on: boolean) => (setShown(on), settled()),
     run: async (action: ToastAction | undefined) => (action!.run(), settled()),
-    layers: () => scope.get(chatComposerSlot).getState().composer.over.map((l) => l.memberId),
+    layers: () => scope.get(chatComposerSlot).getState().composer.over.map((l) => (l.kind === "reply" ? l.memberId : l.text)),
+    /** What Enter in the field and a press of Send both do. */
+    send: async () => (at.root.querySelector("form")!.dispatchEvent(new PageEvent("submit")), settled()),
+    /** The answer to the oldest send without one: whoever it was for has left. */
+    gone: async () => (answers.shift()!("refused", { code: "gone", message: "", text: "Not saved." }), settled()),
     text: () => at.root.textContent,
     field: () => at.root.querySelector("input[maxlength]")! as PageElement & { value: string },
     button: (name: string) => (at.root.querySelectorAll("button") as PageElement[]).find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) ?? null,
@@ -280,5 +286,94 @@ describe("the field of a reply", () => {
     assert.equal(p.field().value, "");
     assert.deepEqual(p.layers(), []);
     assert.equal(p.held(), null);
+  });
+});
+
+describe("words the room did not take", () => {
+  const LOST = "Your reply to Morgan was not sent. They left the room.";
+  const { morgan: _left, ...without } = MEMBERS;
+
+  test("come back into the empty field with focus where it was, and Send stays off until someone else is picked", async () => {
+    const p = await pats();
+    await p.run((await p.whisper("morgan", "One")).action);
+    await type("He lies");
+    await p.send();
+    assert.equal(p.field().value, "");
+    await p.members(without);
+    await p.gone();
+    assert.equal(p.field().value, "He lies");
+    assertFocus(p.field());
+    assert.ok(p.text().includes(`${LOST} Pick someone else to send it to.`));
+    assert.equal(p.button("Send")!.disabled, true);
+    assert.ok(p.picker());
+    assert.equal(p.sent.length, 1, "it went out again by itself");
+    assert.deepEqual(p.held(), { until: "send or clear your message in Chat", chat: true });
+    await pointer(p.button("Discard your reply to Morgan")!);
+    assert.deepEqual([p.field().value, p.held()], ["", null]);
+  });
+
+  test("wait over newer words with a button that puts them back, and focus never lands in words from before", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.open(true);
+    p.field().focus();
+    await type("Good evening");
+    await p.run(action);
+    await type("He lies");
+    await p.send();
+    await pointer(p.button("End reply to Morgan")!);
+    assert.equal(p.field().value, "Good evening");
+    await p.gone();
+    assert.equal(p.field().value, "Good evening", "newer words were covered");
+    assert.ok(p.text().includes(LOST));
+    await pointer(p.button("Put back your reply to Morgan")!);
+    assert.equal(p.field().value, "He lies");
+    assertFocus(p.field());
+    assert.match(p.text(), /Your message to Everyone is set aside\./);
+    await p.send();
+    assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["morgan"], text: "He lies" });
+    assert.equal(p.field().value, "", "the next line goes to Morgan as well");
+    assertFocus(p.field());
+    await pointer(p.button("End reply to Morgan")!);
+    assert.equal(p.field().value, "Good evening");
+  });
+
+  test("picked for someone else over newer words, they go and leave focus on no field, so nothing typed next joins those", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.run(action);
+    await type("He lies");
+    await p.send();
+    await pointer(p.button("End reply to Morgan")!);
+    await type("Good evening");
+    await p.members(without);
+    await p.gone();
+    await pointer(p.button("Put back your reply to Morgan")!);
+    const picker = p.picker() as PageElement & { value: string };
+    picker.value = "m:alex";
+    picker.dispatchEvent(new PageEvent("change"));
+    await settled();
+    p.field().focus();
+    await p.send();
+    assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["alex"], text: "He lies" });
+    assert.equal(p.field().value, "Good evening");
+    assertFocus(p.home());
+  });
+
+  test("are said in a toast while Chat is closed, and a second refusal is counted", async () => {
+    const p = await pats();
+    const { action } = await p.whisper("morgan", "One");
+    await p.run(action);
+    for (const words of ["He lies", "Twice"]) {
+      await type(words);
+      await p.send();
+    }
+    await p.open(false);
+    await p.gone();
+    await p.gone();
+    assert.deepEqual(p.toasts.slice(-2).map((t) => t.text), [`${LOST} The words are back in Chat.`, `${LOST} The words are back in Chat.`]);
+    await p.run(p.toasts.at(-1)!.action);
+    assert.equal(p.field().value, "He lies");
+    assert.ok(p.button("Put back your reply to Morgan"), "the second waits behind the first");
   });
 });

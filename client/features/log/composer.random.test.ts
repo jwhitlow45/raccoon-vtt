@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Member, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { apply, chance, member, pick, rng, room } from "#shared/testutil.ts";
-import { addressed, composerOp, EMPTY_COMPOSER, endedReply, layerKey, renamed, replying, replyLine, sentFrom, setAside, topLayer, typed, writtenBy, type ComposerState } from "./composer.ts";
-import { chatTargets, composerTarget, personName, targetKey } from "./format.ts";
+import { addressed, choices, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, renamed, replying, replyLine, sentFrom, sentTo, setAside, topLayer, typed, waiting, whatOf, writtenBy, type ComposerState, type ReturnedLayer } from "./composer.ts";
+import { composerTarget, personName, targetKey } from "./format.ts";
 
 /*
  * Any order of presses, typing and changes of the room, against a model that
@@ -26,16 +26,18 @@ const viewer = (state: RoomState, id: string): Viewer => ({ memberId: id, role: 
 function shown(state: ComposerState, members: Record<string, Member>, me: string): string[] | null {
   const top = topLayer(state);
   if (top.kind === "reply") return replyLine(top, members).gone ? null : [top.memberId];
-  const to = composerTarget(chatTargets(members, me), top.to, members);
+  const to = composerTarget(choices(top, members, me), top.to, members);
   if (to.gone) return null;
   if (to.target.kind === "all") return Object.keys(members).filter((id) => id !== me);
   if (to.target.kind === "dm") return Object.values(members).filter((m) => m.kind === "dm" && m.id !== me).map((m) => m.id);
   return [to.target.memberId];
 }
 
-test("any order of replies, typing, picks, sends and a changing room: words reach the recipients on screen, and none are lost or moved", () => {
+test("any order of replies, typing, picks, sends, refusals and a changing room: words reach the recipients on screen, and none are lost or moved", () => {
   let sends = 0;
   let restored = 0;
+  let refusals = 0;
+  let again = 0;
   for (let seed = 1; seed <= 400; seed++) {
     const r = rng(seed);
     let state = newRoom();
@@ -44,17 +46,19 @@ test("any order of replies, typing, picks, sends and a changing room: words reac
     /** The words each field holds, by its key, as the model has them. */
     let held = new Map<string, string>();
     let line = 0;
+    let lastId = 0;
+    /** Sent, with no answer yet. */
+    let onTheWay: Pick<ReturnedLayer, "id" | "text" | "to" | "answers" | "what">[] = [];
     for (let step = 0; step < 40; step++) {
       const at = `seed ${seed} step ${step}`;
       const top = topLayer(composer);
       const key = layerKey(top);
       const others = Object.keys(state.members).filter((id) => id !== me);
-      switch (pick(r, ["reply", "type", "type", "to", "send", "send", "end", "leave", "role", "join", "rename", "swap"] as const)) {
+      switch (pick(r, ["reply", "type", "type", "to", "send", "send", "refused", "put back", "end", "leave", "role", "join", "rename", "swap"] as const)) {
         case "reply": {
           const id = pick(r, others);
-          const under = composer.over.at(-1);
           composer = replying(composer, id, personName(state.members, id));
-          if (under && under.memberId !== id && under.text.trim() === "") held.delete(layerKey(under));
+          if (top.kind !== "message" && key !== `reply:${id}` && top.text.trim() === "") held.delete(key);
           held.set(`reply:${id}`, held.get(`reply:${id}`) ?? "");
           assert.equal(topLayer(composer).text, held.get(`reply:${id}`), `${at}: its own words, or none`);
           break;
@@ -66,7 +70,7 @@ test("any order of replies, typing, picks, sends and a changing room: words reac
           break;
         }
         case "to":
-          if (top.kind === "message") composer = addressed(composer, targetKey(pick(r, chatTargets(state.members, me)).target));
+          if (top.kind !== "reply") composer = addressed(composer, key, targetKey(pick(r, choices(top, state.members, me)).target));
           break;
         case "send": {
           const to = shown(composer, state.members, me);
@@ -74,19 +78,46 @@ test("any order of replies, typing, picks, sends and a changing room: words reac
           const text = topLayer(composer).text.trim();
           assert.equal(out === null, text === "" || to === null, `${at}: Send is on where there are words and someone gets them`);
           if (!out) break;
-          assert.ok(text.startsWith(`${key} line`), `${at}: ${text} went from ${key}`);
+          assert.ok(text.startsWith(`${key} line`) || (top.kind === "returned" && text === held.get(key)), `${at}: ${text} went from ${key}`);
           state = apply(state, out.op, viewer(state, me), step + 1);
-          const got = Object.keys(state.members).filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.text === text));
+          const got = Object.keys(state.members).filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.id === state.log.at(-1)!.id));
           assert.deepEqual(got.sort(), [me, ...to!].sort(), `${at}: exactly those on screen`);
+          onTheWay.push({ id: ++lastId, text, to: sentTo(top), answers: top.kind === "reply" ? { memberId: top.memberId, name: top.name } : top.kind === "returned" ? top.answers : null, what: whatOf(top, state.members, me) });
           composer = sentFrom(composer, out.key);
-          held.set(key, "");
-          assert.equal(layerKey(topLayer(composer)), key, `${at}: the next line goes where this one did`);
+          if (top.kind === "returned") held.delete(key);
+          else held.set(key, "");
+          const next = topLayer(composer);
+          if (next.kind === "reply" && !held.has(layerKey(next))) held.set(layerKey(next), "");
+          if (top.kind !== "returned") assert.equal(layerKey(next), key, `${at}: its field stays`);
+          if (next.text.trim() === "") assert.equal(sentTo(next), sentTo(top), `${at}: the next line goes where this one did`);
           sends++;
           break;
         }
+        case "refused": {
+          const words = onTheWay.shift();
+          if (!words) break;
+          composer = givenBack(composer, { ...words, said: "Not sent." });
+          held.set(`returned:${words.id}`, words.text);
+          const now = topLayer(composer);
+          assert.equal(sentTo(now), sentTo(top), `${at}: what is typed next reaches whoever it would have reached`);
+          if (top.text.trim() !== "" || sentTo(top) !== words.to) assert.equal(now, top, `${at}: it covers nothing`);
+          else if (top.kind !== "message") held.delete(key);
+          assert.ok(now.text === words.text || waiting(composer).some((l) => l.text === words.text), `${at}: it is on screen, or named there`);
+          refusals++;
+          break;
+        }
+        case "put back": {
+          const layer = waiting(composer)[0];
+          if (!layer) break;
+          composer = putBack(composer, layerKey(layer));
+          if (top.kind !== "message" && top.text.trim() === "") held.delete(key);
+          assert.deepEqual([topLayer(composer).text, sentTo(topLayer(composer))], [layer.text, layer.to], `${at}: its words, for the people they were for`);
+          again++;
+          break;
+        }
         case "end":
-          if (top.kind !== "reply") break;
-          composer = endedReply(composer, key);
+          if (top.kind === "message") break;
+          composer = ended(composer, key);
           held.delete(key);
           if (topLayer(composer).text.trim() !== "") restored++;
           break;
@@ -116,15 +147,16 @@ test("any order of replies, typing, picks, sends and a changing room: words reac
           me = pick(r, others);
           composer = writtenBy(composer, me);
           held = new Map();
+          onTheWay = [];
           assert.equal(topLayer(composer).text, "", `${at}: nothing of another member's`);
           break;
       }
       const layers = [composer.message, ...composer.over];
       for (const layer of layers) assert.equal(layer.text, held.get(layerKey(layer)) ?? "", `${at}: ${layerKey(layer)} holds what was typed in it`);
-      assert.deepEqual([...held.keys()].filter((k) => k !== "message").sort(), composer.over.map(layerKey).sort(), `${at}: a reply goes only by End reply, or empty under another`);
-      const waits = layers.slice(0, -1).some((layer) => layer.text.trim() !== "");
-      assert.equal(setAside(composer, state.members, me) !== null, waits, `${at}: what waits is named`);
+      assert.deepEqual([...held.keys()].filter((k) => k !== "message").sort(), composer.over.map(layerKey).sort(), `${at}: a layer goes only as it ends, or empty under another`);
+      const under = layers.filter((layer) => layer !== topLayer(composer) && !waiting(composer).some((l) => l === layer));
+      assert.equal(setAside(composer, state.members, me) !== null, under.some((layer) => layer.text.trim() !== ""), `${at}: what is set aside is named`);
     }
   }
-  assert.ok(sends > 500 && restored > 100, `${sends} sends, ${restored} brought back`);
+  assert.ok(sends > 500 && restored > 100 && refusals > 200 && again > 100, `${sends} sends, ${restored} brought back, ${refusals} refused, ${again} put back`);
 });
