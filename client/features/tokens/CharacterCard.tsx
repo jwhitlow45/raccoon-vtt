@@ -232,7 +232,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         return (
           <Group key={id} label="Stats" icon="stats" search="character.stats" {...fold("page.stats")}>
             {access.canEdit("name") ? (
-              <FieldRow label="Name" fill>
+              <FieldRow label="Name" fill hint={nameNote ?? undefined}>
                 <TextField label="Character name" value={character.name} maxLength={80} onCommit={rename} />
               </FieldRow>
             ) : null}

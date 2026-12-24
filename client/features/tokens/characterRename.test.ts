@@ -167,3 +167,20 @@ test("both names on a character's page rename it with its tokens, and neither a 
     assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown", "t1=Thorn Ashdown"]);
   }
 });
+
+test("both names on the page of a character the DM keeps out of the party rename it alone, and say so", () => {
+  const view = tower((s) => {
+    s.tokens.t1 = stands("t1", "g");
+  });
+  const noop = () => {};
+  const sent: ClientOp[] = [];
+  const drawn = elements(view, { dispatch: (op) => sent.push(op) }, () => CharacterPage({ character: view.characters.thorn!, close: noop, onAddCompanion: noop, onBlocks: noop, onDelete: () => null }));
+  const head = drawn.find((e) => e.props.rename)!.props.rename as { note?: string | null; onRename(name: string): void };
+  const stats = drawn.find((e) => e.props.label === "Character name")!.props as { onCommit(name: string): void };
+  assert.deepEqual([head.note, drawn.find((e) => e.props.label === "Name")!.props.hint], ["Its tokens keep their own names.", "Its tokens keep their own names."]);
+  for (const save of [head.onRename, stats.onCommit]) {
+    sent.length = 0;
+    save("Thorn Ashdown");
+    assert.deepEqual(renames(sent), ["thorn=Thorn Ashdown"]);
+  }
+});
