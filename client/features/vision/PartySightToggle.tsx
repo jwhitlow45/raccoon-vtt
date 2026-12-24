@@ -1,5 +1,5 @@
 import { useStore } from "zustand";
-import { Switch } from "../../components/Switch.tsx";
+import { TurnOn } from "../../components/kinds/index.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { partySightSlot, visionOn } from "./sightMode.ts";
@@ -20,12 +20,8 @@ export function PartySightToggle() {
   });
   if (!shown) return null;
   return (
-    <Switch
-      label="Party sight"
-      search="dm.preview.party-sight"
-      help="Veils what the party cannot see on this scene. Your map stays lit underneath."
-      checked={on}
-      onChange={(next) => slot.setState({ on: next })}
-    />
+    <TurnOn search="dm.preview.party-sight" help="Veils what the party cannot see on this scene. Your map stays lit underneath." on={on} onChange={(next) => slot.setState({ on: next })}>
+      Party sight
+    </TurnOn>
   );
 }

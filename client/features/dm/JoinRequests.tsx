@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { Button } from "../../components/Button.tsx";
 import { ErrorText, Select } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Act, ActionRow, ChooseCards, Line, Main, Part, Together } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Group, Help, Section } from "../../components/Panel.tsx";
-import { RadioCards } from "../../components/RadioCards.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { Row, RowDot } from "../../components/Row.tsx";
 import { rises, useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { api, ApiError, type JoinMode, type LetInAs } from "../../lib/api.ts";
@@ -187,7 +186,8 @@ export function JoiningSetting() {
   };
 
   return (
-    <Section label="Joining" search="menu.members.joining">
+    <div data-search="menu.members.joining">
+      <Part title="Joining">
       {state.kind === "loading" ? (
         <Loading text="Loading…" />
       ) : mode === null ? (
@@ -196,7 +196,7 @@ export function JoiningSetting() {
           <Help>Trying again…</Help>
         </>
       ) : (
-        <RadioCards<JoinMode>
+        <ChooseCards<JoinMode>
           legend="How new players join"
           search="menu.members.joining.mode"
           value={busy ?? mode}
@@ -214,7 +214,8 @@ export function JoiningSetting() {
           onChange={(next) => void choose(next)}
         />
       )}
-    </Section>
+      </Part>
+    </div>
   );
 }
 
@@ -251,10 +252,7 @@ export function useAnsweredRequests(): AnsweredRequests {
 
 /**
  * The DM panel's Join requests section (design 2.3). Gone while no request
- * waits or is being let in. A group that never folds, since someone is
- * waiting on it (docs/design/design-v1-panel-groups.md 6.1): it keeps the
- * chevron's space, so its name lines up with the folding groups under it,
- * and as the panel's first group it draws no line under the header.
+ * waits or is being let in, and never folded, since someone is waiting on it.
  *
  * A request answered here keeps its row until the panel is next opened, and
  * the row says what became of it: with the row gone, the next person's Let
@@ -302,8 +300,8 @@ export function JoinRequestsSection(props: { answered: AnsweredRequests }) {
   // A request being let in is no one Turn away all may turn away.
   const waiting = waitingRows(requests);
   return (
-    <Group label="Join requests" reserve="chevron" divider={false}>
-      <div {...guard} style={{ display: "grid", gap: theme.space(3) }}>
+    <Part title="Join requests">
+      <div {...guard} style={{ display: "grid", gap: theme.space(2) }}>
         {rows.map((id) => {
           const was = held.get(id);
           const request = listed.get(id) ?? was?.value.request;
@@ -344,7 +342,7 @@ export function JoinRequestsSection(props: { answered: AnsweredRequests }) {
           onRefused={() => hub.refresh()}
         />
       ) : null}
-    </Group>
+    </Part>
   );
 }
 
@@ -372,12 +370,14 @@ function TurnAwayAll(props: { ids: string[]; onAnswered(ids: string[]): void; on
     }
   };
   return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
-      <Button size="sm" busy={busy} onClick={() => void go()} style={{ justifySelf: "start" }}>
-        {busy ? "Turning away…" : "Turn away all"}
-      </Button>
+    <Together>
+      <Line>
+        <Act busy={busy} busyWords="Turning away" onClick={() => void go()}>
+          Turn away all
+        </Act>
+      </Line>
       <ErrorText>{error}</ErrorText>
-    </div>
+    </Together>
   );
 }
 
@@ -473,6 +473,7 @@ function RequestRow(props: {
   // The list keeps a request on screen while any DM device lets it in, so this row stays, with its words, until the let-in settles.
   const shown = rowBusy(own?.busy ?? null, request);
   const disabled = shown !== null || answered !== null;
+  const letting = shown === "letting" || shown === "still";
   // A let-in that failed after its 202, or on another DM device, says why from the list.
   const refusal = error ?? (request.refused && shown === null ? answerErrorText(request.refused, request.name) : null);
   return (
@@ -517,14 +518,18 @@ function RequestRow(props: {
             {answered}
           </p>
         ) : (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-            <Button variant="primary" size="sm" aria-label={`Let ${request.name} in`} busy={shown === "letting" || shown === "still"} disabled={disabled && shown !== "letting" && shown !== "still"} onClick={() => void run("letting")} style={{ flex: "1 1 120px" }}>
-              {shown === "letting" || shown === "still" ? rowBusyText(shown, request.name) : "Let in"}
-            </Button>
-            <Button size="sm" aria-label={`Turn ${request.name} away`} busy={shown === "turning"} disabled={disabled && shown !== "turning"} onClick={() => void run("turning")} style={{ flex: "1 1 120px" }}>
-              {shown === "turning" ? rowBusyText("turning", request.name) : "Turn away"}
-            </Button>
-          </div>
+          <ActionRow
+            act={
+              <Act aria-label={`Turn ${request.name} away`} busy={shown === "turning"} busyWords={rowBusyText("turning", request.name)} disabled={disabled && shown !== "turning"} onClick={() => void run("turning")}>
+                Turn away
+              </Act>
+            }
+            main={
+              <Main aria-label={`Let ${request.name} in`} busy={letting} busyWords={rowBusyText(shown === "still" ? "still" : "letting", request.name)} disabled={disabled && !letting} onClick={() => void run("letting")}>
+                Let in
+              </Main>
+            }
+          />
         )}
         <ErrorText>{answered === null ? refusal : null}</ErrorText>
       </div>

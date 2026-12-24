@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/Button.tsx";
 import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActionRow, Acts, Fold, GoLink, Leave, Line, Main, Part, TurnOn } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
-import { Group, Help } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { api, ApiError, type DisplayCode } from "../../lib/api.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
@@ -27,8 +26,8 @@ import { displaysSummary, displaysText, setShowView, useShowView } from "./table
  *   link and the link's QR code, good once within 10 minutes.
  *
  * Displays also show in Members, DM devices, where each can be signed out.
- * A group that folds (docs/design/design-v1-panel-groups.md 6.2), kept
- * mounted, so a code on screen keeps counting down while folded.
+ * It folds (docs/design/design-v1-panel-groups.md 6.2) and stays mounted, so
+ * a code on screen keeps counting down while folded.
  */
 export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): void } }) {
   const roomId = useRoomView((s) => s.roomId);
@@ -75,7 +74,7 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
   };
 
   return (
-    <Group label="Table display" {...props.fold} keep wholeSummary summary={displaysSummary(displays)} search="dm.display">
+    <Fold title="Table display" {...props.fold} keep value={displaysSummary(displays)} search="dm.display">
       <Help>
         Show the map on a TV for the table, as the players see it, with nothing else on it. On the TV, open RaccoonVTT
         and choose Set up this screen.
@@ -83,37 +82,38 @@ export function TableDisplaySection(props: { fold: { open: boolean; onToggle(): 
       <p role="status" style={{ margin: 0, fontSize: theme.font.body14 }}>
         {displaysText(displays)}
       </p>
-      <Switch
-        label="Show my view on the table display"
+      <TurnOn
         search="dm.display.show-view"
         help="A display following the DM shows the part of the map this device shows, as you pan and zoom. Only while you view the players' scene."
-        checked={showView}
+        on={showView}
         disabled={preview}
         onChange={(on) => setShowView(roomId, on)}
-      />
+      >
+        Show my view on the table display
+      </TurnOn>
       {code ? (
         <CodeCard code={code} minting={busy === "add"} onAnother={() => void mint("add", setCode)} onDone={() => setCode(null)} />
       ) : (
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button size="sm" search="dm.display.add" busy={busy === "add"} disabled={(busy !== null && busy !== "add") || preview} onClick={() => void mint("add", setCode)}>
-            {busy === "add" ? "Making a code…" : "Add a TV"}
-          </Button>
-          <Button size="sm" search="dm.display.open" busy={busy === "open"} disabled={(busy !== null && busy !== "open") || preview} onClick={openHere}>
-            {busy === "open" ? "Opening…" : "Open on this device"}
-          </Button>
-        </div>
+        <Acts>
+          <Act search="dm.display.add" busy={busy === "add"} busyWords="Making a code" disabled={busy === "open" || preview} onClick={() => void mint("add", setCode)}>
+            Add a TV
+          </Act>
+          <Act search="dm.display.open" busy={busy === "open"} busyWords="Opening" disabled={busy === "add" || preview} onClick={openHere}>
+            Open on this device
+          </Act>
+        </Acts>
       )}
       {blocked ? (
         <Notice role="status">
           The browser kept the new window from opening.{" "}
-          <a href={blocked.link} target="_blank" rel="noopener noreferrer" onClick={() => setBlocked(null)} style={{ color: theme.color.accent, fontWeight: theme.weight.bold }}>
+          <GoLink href={blocked.link} out onClick={() => setBlocked(null)}>
             Open the table display
-          </a>
+          </GoLink>
           , good for 10 minutes.
         </Notice>
       ) : null}
       <ErrorText>{error}</ErrorText>
-    </Group>
+    </Fold>
   );
 }
 
@@ -154,21 +154,21 @@ export function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother
   const origin = useShareOrigin();
   const url = absoluteLink(props.code.link, origin);
   return (
-    <div style={{ display: "grid", gap: theme.space(3), padding: theme.space(3), borderRadius: theme.radius.md, border: `${theme.line.border}px solid ${theme.color.border}`, background: theme.color.bg }}>
+    <div style={{ padding: theme.space(3), borderRadius: theme.radius.md, border: `${theme.line.border}px solid ${theme.color.border}`, background: theme.color.bg, minWidth: 0 }}>
       {countdown.expired ? (
-        <>
+        <Part>
           <Notice role="status">This code expired. Make a new one.</Notice>
-          <div style={{ display: "flex", gap: theme.space(2) }}>
-            <Button variant="primary" size="sm" busy={props.minting} onClick={props.onAnother}>
-              {props.minting ? "Making a code…" : "New code"}
-            </Button>
-            <Button size="sm" onClick={props.onDone}>
-              Done
-            </Button>
-          </div>
-        </>
+          <ActionRow
+            main={
+              <Main busy={props.minting} busyWords="Making a code" onClick={props.onAnother}>
+                New code
+              </Main>
+            }
+            leave={<Leave onClick={props.onDone}>Done</Leave>}
+          />
+        </Part>
       ) : (
-        <>
+        <Part>
           <div style={{ display: "grid", justifyItems: "center", gap: theme.space(2) }}>
             <span style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>Type this on the TV</span>
             <strong
@@ -186,11 +186,11 @@ export function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother
             <QrCode value={url} label="QR code of the table display link" />
           </div>
           <Help>Or scan the QR code with the device that will be the display, or open the link on it.</Help>
-          <SecretLink value={url} label="Table display link" noun="display" size="sm" />
-          <Button size="sm" onClick={props.onDone} style={{ justifySelf: "start" }}>
-            Done
-          </Button>
-        </>
+          <SecretLink value={url} label="Table display link" noun="display" />
+          <Line>
+            <Leave onClick={props.onDone}>Done</Leave>
+          </Line>
+        </Part>
       )}
     </div>
   );

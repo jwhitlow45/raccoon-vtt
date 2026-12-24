@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../../components/Button.tsx";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useHeld } from "../../components/Held.tsx";
+import { Act, Acts, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
+import { EndRow } from "./EndRow.tsx";
 
 /**
  * Small form pieces the DM tools, settings and members panels share. Every
@@ -13,80 +14,67 @@ import { theme } from "../../lib/theme.ts";
  */
 
 /**
- * An action that needs a second, deliberate tap: the first shows what will
- * happen and a confirm button beside Cancel. Nothing depends on a timeout or
- * a long-press. A `danger` action reads red at rest, and its open box and
- * confirm button are outlined in red (components/Button.tsx). The buttons
- * are the small size of a panel unless `size` says otherwise.
+ * A Remove that asks in a step: at the right end of its line, with what it is
+ * about at the left (`children`), and the question under that. The button
+ * that asks stays where it is, and the answer stands lower, so the second tap
+ * of a double tap answers nothing.
  */
 export function ConfirmAction(props: {
   label: string;
   /** The accessible name where the words alone would stand twice on a surface, such as one row's Sign out. It begins with the words. */
   name?: string;
   confirmLabel?: string;
+  sign?: RemoveSign;
   warning: ReactNode;
   busy?: boolean;
+  /** Said once to a screen reader while it works ("Signing out"). */
+  busyWords?: string;
   disabled?: boolean;
-  danger?: boolean;
-  size?: "md" | "sm";
   /** The room search's anchor id (features/search/entry.ts), on the first button, whose press opens the confirm. */
   search?: string;
   /** The anchor id of the field that turns it on, where the room search lands focus while it is off (entry.ts SEARCH_OFF_ATTR). */
   searchOff?: string;
+  children?: ReactNode;
   onConfirm(): void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const size = props.size ?? "sm";
-  if (!open) {
-    return (
-      <Button
-        variant={props.danger ? "danger" : "secondary"}
-        size={size}
-        aria-label={props.name}
-        search={props.search}
-        data-search-off={props.searchOff}
-        disabled={props.disabled || props.busy}
-        onClick={() => setOpen(true)}
-        style={{ justifySelf: "start" }}
-      >
-        {props.label}
-      </Button>
-    );
-  }
+  const { ref, focus } = useStepFocusAgain();
   return (
-    <div
-      role="group"
-      aria-label={props.name ?? props.label}
-      style={{
-        display: "grid",
-        gap: theme.space(2),
-        padding: theme.space(3),
-        borderRadius: theme.radius.md,
-        border: `${theme.line.border}px solid ${props.danger ? theme.color.danger : theme.color.border}`,
-        background: theme.color.bg,
-      }}
-    >
-      <div style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{props.warning}</div>
-      <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-        <Button size={size} onClick={() => setOpen(false)} disabled={props.busy}>
-          Cancel
-        </Button>
-        <Button
-          variant={props.danger ? "danger" : "primary"}
-          size={size}
-          armed={props.danger}
-          busy={props.busy}
-          aria-label={props.busy ? undefined : props.name}
-          onClick={async () => {
-            await props.onConfirm();
-            setOpen(false);
-          }}
-        >
-          {props.busy ? "Working…" : (props.confirmLabel ?? props.label)}
-        </Button>
-      </div>
-    </div>
+    <Together>
+      <EndRow
+        end={
+          <Remove asks="step" sign={props.sign} aria-label={props.name} aria-expanded={open} search={props.search} data-search-off={props.searchOff} disabled={props.disabled || (props.busy === true && !open)} onRemove={() => (open ? focus() : setOpen(true))}>
+            {props.label}
+          </Remove>
+        }
+      >
+        {props.children}
+      </EndRow>
+      {open ? (
+        <div ref={ref}>
+          <RemoveStep
+            sign={props.sign}
+            lost={props.warning}
+            busy={props.busy ?? false}
+            busyWords={props.busyWords ?? "Working"}
+            onLeave={() => setOpen(false)}
+            onRemove={async () => {
+              await props.onConfirm();
+              setOpen(false);
+            }}
+          >
+            {props.confirmLabel ?? props.label}
+          </RemoveStep>
+        </div>
+      ) : null}
+    </Together>
   );
+}
+
+/** Pressed again while its question stands, a Remove leads back to the question. */
+export function useStepFocusAgain(): { ref: RefObject<HTMLDivElement | null>; focus(): void } {
+  const ref = useRef<HTMLDivElement>(null);
+  return { ref, focus: () => ref.current?.querySelector<HTMLElement>('[role="group"]')?.focus() };
 }
 
 /**
@@ -157,19 +145,19 @@ export function linkCopied(noun: LinkNoun): string {
 
 /**
  * A secret shown once, such as a new DM link: selectable, with copy and
- * share. Copying acts on the side of whatever the page is for, so both are
- * secondary, and each wears the icon that says what it does, a pair alike.
- * `noun` names the link in the buttons' words and the copied state, since a
- * page or panel can hold more than one link card. `size` is `sm` in a panel.
+ * share, and nothing here is a Main, since copying acts on the side of
+ * whatever the page is for. `noun` names the link in the buttons' words and
+ * the copied state, since a page or panel can hold more than one link card.
  */
-export function SecretLink(props: { value: string; label: string; noun: LinkNoun; size?: "md" | "sm" }) {
+export function SecretLink(props: { value: string; label: string; noun: LinkNoun }) {
+  const { noun } = props;
   const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
   const shown = useRef<HTMLElement>(null);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   // The link may be replaced while shown, so a "Copied" would vouch for the old one.
   useEffect(() => setCopied(null), [props.value]);
   return (
-    <div style={{ display: "grid", gap: theme.space(2) }}>
+    <Together>
       <code
         ref={shown}
         aria-label={props.label}
@@ -187,29 +175,29 @@ export function SecretLink(props: { value: string; label: string; noun: LinkNoun
       >
         {props.value}
       </code>
-      <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-        <Button
-          size={props.size}
+      <Acts>
+        <Act
           icon="copy"
+          faces={[{ icon: "copy", words: `Copy ${noun} link` }, { icon: "copy", words: linkCopied(noun) }]}
           // Members can show the player link's card twice, after a password change: one action in two places.
-          data-rvtt-action={props.noun === "player" ? "copy-player-link" : undefined}
+          data-rvtt-action={noun === "player" ? "copy-player-link" : undefined}
           onClick={() => {
             void copyText(props.value, shown.current).then(setCopied);
           }}
         >
-          {copied === "copied" ? linkCopied(props.noun) : `Copy ${props.noun} link`}
-        </Button>
+          {copied === "copied" ? linkCopied(noun) : `Copy ${noun} link`}
+        </Act>
         {canShare ? (
-          <Button size={props.size} icon="share" data-rvtt-action={props.noun === "player" ? "share-player-link" : undefined} onClick={() => void navigator.share({ title: props.label, url: props.value }).catch(() => {})}>
-            {`Share ${props.noun} link`}
-          </Button>
+          <Act icon="share" data-rvtt-action={noun === "player" ? "share-player-link" : undefined} onClick={() => void navigator.share({ title: props.label, url: props.value }).catch(() => {})}>
+            {`Share ${noun} link`}
+          </Act>
         ) : null}
-      </div>
+      </Acts>
       {copied === "selected" ? (
         <span role="status" style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
           {SELECTED_NOTE}
         </span>
       ) : null}
-    </div>
+    </Together>
   );
 }

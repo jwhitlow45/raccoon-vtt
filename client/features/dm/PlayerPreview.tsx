@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
-import { Button } from "../../components/Button.tsx";
+import { Leave } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
 import { ROOM_PREVIEW } from "../../lib/handBack.ts";
@@ -168,9 +168,7 @@ export function PlayerPreview(props: {
       role="status"
       lead={`Viewing as ${name}.`}
       action={
-        <Button size="sm" onClick={onExit}>
-          Exit
-        </Button>
+        <Leave onClick={onExit}>Exit</Leave>
       }
     >
       {flash ? <strong>Read-only: nothing you do here is saved.</strong> : "Nothing here is saved."} Whispers between players are not shown.

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { personName } from "#shared/logText.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { Button } from "../../components/Button.tsx";
-import { ErrorText, Field } from "../../components/Field.tsx";
+import { ErrorText } from "../../components/Field.tsx";
+import { Act, ActionRow, Acts, FillIn, Fold, Leave, Line, Main, Part, Remove, RemoveStep, Together, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
-import { Group, Help, Section } from "../../components/Panel.tsx";
+import { Help } from "../../components/Panel.tsx";
 import { QrCode } from "../../components/QrCode.tsx";
-import { Row, RowList } from "../../components/Row.tsx";
+import { lineAbove } from "../../components/Row.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type DmDevice, type DmInviteState } from "../../lib/api.ts";
 import { forgetRoom, setHomeNotice } from "../../lib/knownRooms.ts";
@@ -16,7 +16,8 @@ import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { ConfirmAction, SecretLink } from "./controls.tsx";
+import { ConfirmAction, SecretLink, useStepFocusAgain } from "./controls.tsx";
+import { EndRow } from "./EndRow.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
@@ -41,6 +42,8 @@ function errorText(err: unknown): string {
   return "Something went wrong. Try again.";
 }
 
+type MemberDeed = "kick" | "dm" | "remove";
+
 /**
  * Kick, remove from the roster, and remove DM for one roster row, shown
  * while the row's Manage is open (docs/design/design-v1-layout-hierarchy.md M7).
@@ -63,6 +66,11 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
     const timer = setTimeout(() => setDone(null), 60_000);
     return () => clearTimeout(timer);
   }, [done]);
+  const [asking, setAsking] = useState<MemberDeed | null>(null);
+  const { ref: stepRef, focus: toStep } = useStepFocusAgain();
+  useEffect(() => {
+    if (!props.open) setAsking(null);
+  }, [props.open]);
   const box = useRef<HTMLDivElement>(null);
   // A phone sheet is at most 60% of the screen, and under a lower row the actions would open out of sight.
   // Braces, since Chrome's scrollIntoView now returns a promise, which React would take for a cleanup.
@@ -82,34 +90,69 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
     }
   };
   if (!props.open && !done && !error) return null;
+  const { name } = props;
+  const deeds: Record<MemberDeed, { words: string; sign: "bin" | "door"; busyWords: string; lost: string; go(): Promise<void>; done: string }> = {
+    kick: {
+      words: "Kick",
+      sign: "door",
+      busyWords: "Signing out",
+      lost: `Sign ${name} out on every device? They stay in this list and can rejoin with the player password. To keep them out, change the password too.`,
+      go: () => api.kick(roomId, props.memberId),
+      done: `${name} was signed out.`,
+    },
+    dm: {
+      words: "Remove DM",
+      sign: "bin",
+      busyWords: "Removing DM",
+      lost: `${name} loses DM on every device and becomes a player. Their sockets close now. They can rejoin as a player with the password.`,
+      go: () => api.removeDm(roomId, props.memberId),
+      done: `${name} is no longer a DM.`,
+    },
+    remove: {
+      words: "Remove",
+      sign: "bin",
+      busyWords: "Removing",
+      lost: `Sign ${name} out on every device and take them off this list? Their drawings and areas are deleted, and their tokens and characters lose them as an owner. This cannot be undone. With the player password they can only join again as someone new.`,
+      go: () => api.removeMember(roomId, props.memberId),
+      done: `${name} was removed.`,
+    },
+  };
+  const opener = (id: MemberDeed) => (
+    <Remove key={id} asks="step" sign={deeds[id].sign} aria-expanded={asking === id} disabled={busy && asking !== id} onRemove={() => (asking === id ? toStep() : setAsking(id))}>
+      {deeds[id].words}
+    </Remove>
+  );
+  const asked = asking ? deeds[asking] : null;
   return (
     <div ref={box} style={{ display: "grid", gap: theme.space(2), padding: `0 ${theme.space(3)}px ${theme.space(2)}px` }}>
       {props.open ? (
-        <div id={props.id} role="group" aria-label={`Manage ${props.name}`} style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          {props.kind === "dm" ? (
-            <ConfirmAction
-              label="Remove DM"
-              busy={busy}
-              danger
-              warning={`${props.name} loses DM on every device and becomes a player. Their sockets close now. They can rejoin as a player with the password.`}
-              onConfirm={() => run(() => api.removeDm(roomId, props.memberId), `${props.name} is no longer a DM.`)}
-            />
-          ) : null}
-          <ConfirmAction
-            label="Kick"
-            busy={busy}
-            danger
-            warning={`Sign ${props.name} out on every device? They stay in this list and can rejoin with the player password. To keep them out, change the password too.`}
-            onConfirm={() => run(() => api.kick(roomId, props.memberId), `${props.name} was signed out.`)}
-          />
-          <ConfirmAction
-            label="Remove"
-            confirmLabel="Remove"
-            busy={busy}
-            danger
-            warning={`Sign ${props.name} out on every device and take them off this list? Their drawings and areas are deleted, and their tokens and characters lose them as an owner. This cannot be undone. With the player password they can only join again as someone new.`}
-            onConfirm={() => run(() => api.removeMember(roomId, props.memberId), `${props.name} was removed.`)}
-          />
+        <div id={props.id} role="group" aria-label={`Manage ${name}`}>
+          <Together>
+            {/* The one that takes the member away stands at the right end, as every such one does. */}
+            <EndRow end={opener("remove")}>
+              <Line>
+                {opener("kick")}
+                {props.kind === "dm" ? opener("dm") : null}
+              </Line>
+            </EndRow>
+            {asked ? (
+              <div ref={stepRef} key={asking}>
+                <RemoveStep
+                  sign={asked.sign}
+                  lost={asked.lost}
+                  busy={busy}
+                  busyWords={asked.busyWords}
+                  onLeave={() => setAsking(null)}
+                  onRemove={async () => {
+                    await run(asked.go, asked.done);
+                    setAsking(null);
+                  }}
+                >
+                  {asked.words}
+                </RemoveStep>
+              </div>
+            ) : null}
+          </Together>
         </div>
       ) : null}
       {done ? <Notice role="status">{done}</Notice> : null}
@@ -124,15 +167,13 @@ export function MemberActions(props: { memberId: string; name: string; kind: "dm
  * the link that lets anyone in is not on a screen the table can see unless
  * the DM means to show it.
  *
- * `main` makes "Show the player link" the primary button, as on the
- * Members page, where it is what the page is for. In the DM tab it acts
- * on the side of play, so it is secondary there.
- *
- * With `fold` it is the DM panel's Player link group, which folds
- * (docs/design/design-v1-panel-groups.md 6.2) and stays mounted while
- * folded, so a link on screen is hidden with the group, not fetched again.
+ * On the Members page it is what the page is for, so its button is the
+ * Main. In the DM panel it acts on the side of play. With `fold` it is the
+ * DM panel's Player link, which folds (docs/design/design-v1-panel-groups.md
+ * 6.2) and stays mounted while folded, so a link on screen is hidden with it,
+ * not fetched again.
  */
-export function PlayerLinkSection(props: { main?: boolean; fold?: { open: boolean; onToggle(): void } }) {
+export function PlayerLinkSection(props: { fold?: { open: boolean; onToggle(): void } }) {
   const roomId = useRoomView((s) => s.roomId);
   const accessVersion = useRoomView((s) => s.accessVersion);
   const askOnly = useJoinMode() === "ask_only";
@@ -155,10 +196,10 @@ export function PlayerLinkSection(props: { main?: boolean; fold?: { open: boolea
       </Help>
       {state.kind === "shown" ? (
         <>
-          <PlayerLinkShare roomId={roomId} password={state.password} size="sm" />
-          <Button size="sm" onClick={() => loader.hide()} style={{ justifySelf: "start" }}>
-            Hide the player link
-          </Button>
+          <PlayerLinkShare roomId={roomId} password={state.password} />
+          <Line>
+            <Leave onClick={() => loader.hide()}>Hide the player link</Leave>
+          </Line>
         </>
       ) : state.kind === "none" ? (
         <Notice role="status">
@@ -166,29 +207,24 @@ export function PlayerLinkSection(props: { main?: boolean; fold?: { open: boolea
           Change the player password once (Menu, then Members), and the player link can be shown here from then on.
         </Notice>
       ) : (
-        <Button
-          variant={props.main ? "primary" : "secondary"}
-          size="sm"
-          search={props.fold ? "dm.link.show" : undefined}
-          busy={state.kind === "loading"}
-          onClick={() => void loader.show()}
-          style={{ justifySelf: "start" }}
-        >
-          {state.kind === "loading" ? "Loading…" : "Show the player link"}
-        </Button>
+        <Line>
+          <Main solid={!props.fold} search={props.fold ? "dm.link.show" : undefined} busy={state.kind === "loading"} busyWords="Loading" onClick={() => void loader.show()}>
+            Show the player link
+          </Main>
+        </Line>
       )}
       {askOnly ? <Help>{ASK_ONLY_LINK_NOTE}</Help> : null}
       {state.kind === "error" ? <ErrorText>{state.message}</ErrorText> : null}
     </>
   );
   return props.fold ? (
-    <Group label="Player link" {...props.fold} keep wholeSummary search="dm.link">
+    <Fold title="Player link" {...props.fold} keep search="dm.link">
       {body}
-    </Group>
+    </Fold>
   ) : (
-    <Section label="Player link" search="menu.members.player-link">
-      {body}
-    </Section>
+    <div data-search="menu.members.player-link">
+      <Part title="Player link">{body}</Part>
+    </div>
   );
 }
 
@@ -204,72 +240,74 @@ export function PlayerPassword() {
   return (
     <>
       {/* Remounted after a change, so a link shown before it is not left on screen. */}
-      <PlayerLinkSection key={changed ?? ""} main />
-      <Section label="Player password" search="menu.members.password">
-        <Help>
-          Players join with this password, or with a player link that carries it. Changing it signs every player and
-          table display out at once and stops old player links, so use it to keep a kicked player out. DM devices stay
-          signed in.
-        </Help>
-        <Field
-          label="New player password"
-          search="menu.members.password.new"
-          value={password}
-          maxLength={128}
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          error={password.length > 0 ? problem : null}
-          hint="At least 8 characters. Three words are easy to say out loud."
-          onChange={(e) => {
-            setPassword(e.target.value);
-            setError(null);
-          }}
-          trailing={
-            <Button
-              size="sm"
-              onClick={() => {
-                const next = generatePassphrase();
-                setPassword(next);
-                restart(next);
-              }}
-              aria-label="New, suggest another password"
-            >
-              New
-            </Button>
-          }
-        />
-        <ConfirmAction
-          label="Change the password"
-          search="menu.members.password.change"
-          searchOff="menu.members.password.new"
-          busy={busy}
-          danger
-          disabled={problem !== null}
-          warning="Every player is signed out now and must join again with the new password or link. Table displays are signed out too and need a new code. Are you sure?"
-          onConfirm={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await api.changePassword(roomId, password);
-              setChanged(password);
-              restart(password);
-            } catch (err) {
-              setError(errorText(err));
-            } finally {
-              setBusy(false);
+      <PlayerLinkSection key={changed ?? ""} />
+      <div data-search="menu.members.password">
+        <Part title="Player password">
+          <Help>
+            Players join with this password, or with a player link that carries it. Changing it signs every player and
+            table display out at once and stops old player links, so use it to keep a kicked player out. DM devices stay
+            signed in.
+          </Help>
+          <Type
+            label="New player password"
+            search="menu.members.password.new"
+            value={password}
+            maxLength={128}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            error={password.length > 0 ? problem : null}
+            hint="At least 8 characters. Three words are easy to say out loud."
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError(null);
+            }}
+            trailing={
+              <FillIn
+                aria-label="New, suggest another password"
+                onClick={() => {
+                  const next = generatePassphrase();
+                  setPassword(next);
+                  restart(next);
+                }}
+              >
+                New
+              </FillIn>
             }
-          }}
-        />
-        {changed ? (
-          <>
-            <Notice role="status">The player password changed. Old player links stop working now. Send your players this new link.</Notice>
-            <PlayerLinkShare roomId={roomId} password={changed} size="sm" />
-          </>
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-      </Section>
+          />
+          <ConfirmAction
+            label="Change the password"
+            sign="door"
+            search="menu.members.password.change"
+            searchOff="menu.members.password.new"
+            busy={busy}
+            busyWords="Changing the password"
+            disabled={problem !== null}
+            warning="Every player is signed out now and must join again with the new password or link. Table displays are signed out too and need a new code. Are you sure?"
+            onConfirm={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                await api.changePassword(roomId, password);
+                setChanged(password);
+                restart(password);
+              } catch (err) {
+                setError(errorText(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+          {changed ? (
+            <>
+              <Notice role="status">The player password changed. Old player links stop working now. Send your players this new link.</Notice>
+              <PlayerLinkShare roomId={roomId} password={changed} />
+            </>
+          ) : null}
+          <ErrorText>{error}</ErrorText>
+        </Part>
+      </div>
     </>
   );
 }
@@ -291,42 +329,33 @@ function InviteCard(props: { link: string; expiresAt: string; used: boolean; min
   const origin = useShareOrigin();
   const url = absoluteLink(props.link, origin);
   return (
-    <div
-      style={{
-        display: "grid",
-        gap: theme.space(2),
-        padding: theme.space(3),
-        borderRadius: theme.radius.md,
-        border: `${theme.line.border}px solid ${theme.color.border}`,
-        background: theme.color.bg,
-      }}
-    >
+    <div style={{ padding: theme.space(3), borderRadius: theme.radius.md, border: `${theme.line.border}px solid ${theme.color.border}`, background: theme.color.bg, minWidth: 0 }}>
       {props.used ? (
-        <>
+        <Part>
           <Notice role="status">This invite was used: the new device is a DM device now, in the list above.</Notice>
-          <div style={{ display: "flex", gap: theme.space(2) }}>
-            <Button variant="primary" size="sm" onClick={props.onDone}>
-              Done
-            </Button>
-            <Button size="sm" busy={props.minting} onClick={props.onAnother}>
-              {props.minting ? "Making an invite…" : "Another invite"}
-            </Button>
-          </div>
-        </>
+          <ActionRow
+            act={
+              <Act busy={props.minting} busyWords="Making an invite" onClick={props.onAnother}>
+                Another invite
+              </Act>
+            }
+            leave={<Leave onClick={props.onDone}>Done</Leave>}
+          />
+        </Part>
       ) : countdown.expired ? (
-        <>
+        <Part>
           <Notice role="status">This invite expired. Make a new one.</Notice>
-          <div style={{ display: "flex", gap: theme.space(2) }}>
-            <Button variant="primary" size="sm" busy={props.minting} onClick={props.onAnother}>
-              {props.minting ? "Making an invite…" : "New invite"}
-            </Button>
-            <Button size="sm" onClick={props.onDone}>
-              Done
-            </Button>
-          </div>
-        </>
+          <ActionRow
+            main={
+              <Main busy={props.minting} busyWords="Making an invite" onClick={props.onAnother}>
+                New invite
+              </Main>
+            }
+            leave={<Leave onClick={props.onDone}>Done</Leave>}
+          />
+        </Part>
       ) : (
-        <>
+        <Part>
           <div style={{ display: "grid", justifyItems: "center", gap: theme.space(2) }}>
             <QrCode value={url} label="QR code of the DM device invite" />
             <strong aria-live="polite" style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -337,11 +366,11 @@ function InviteCard(props: { link: string; expiresAt: string; used: boolean; min
             Scan this with the new device's camera, or send it the link. It works once, within 10 minutes, and makes that
             device a DM device. In an iPhone Home Screen app, paste the link into DM sign-in on the Home page.
           </Help>
-          <SecretLink value={url} label="DM device invite" noun="invite" size="sm" />
-          <Button size="sm" onClick={props.onDone} style={{ justifySelf: "start" }}>
-            Done
-          </Button>
-        </>
+          <SecretLink value={url} label="DM device invite" noun="invite" />
+          <Line>
+            <Leave onClick={props.onDone}>Done</Leave>
+          </Line>
+        </Part>
       )}
     </div>
   );
@@ -419,26 +448,20 @@ export function DmDevices() {
 
   return (
     <>
-      <Section label="DM devices" search="menu.members.dm-devices">
-        <Help>Every device signed in as a DM in this room, and every table display. Sign out any you do not recognize.</Help>
-        {devices === null && !error ? <Loading text="Loading the devices…" /> : null}
-        {devices?.length === 0 ? <Help>No DM devices.</Help> : null}
-        {devices && devices.length > 0 ? (
-          <RowList label="DM devices">
-            {devices.map((d, i) => (
-              <div key={d.sessionId} style={{ display: "grid", gap: theme.space(1), paddingBottom: theme.space(2) }}>
-                <Row
-                  title={d.display ? "Table display" : d.device}
-                  // Wraps rather than ending in an ellipsis: who it belongs to and when it was last seen is how a DM spots a stranger.
-                  detail={<span style={{ whiteSpace: "normal" }}>{`${d.display ? d.device : (ownerName(d.memberId) ?? "A former member")}. ${deviceSeenText(d, Date.now())}.`}</span>}
-                  trailing={d.current ? <Tag tone="muted">This device</Tag> : undefined}
-                />
-                <div style={{ display: "grid", paddingLeft: theme.space(3) }}>
+      <div data-search="menu.members.dm-devices">
+        <Part title="DM devices" about="Every device signed in as a DM in this room, and every table display. Sign out any you do not recognize.">
+          {devices === null && !error ? <Loading text="Loading the devices…" /> : null}
+          {devices?.length === 0 ? <Help>No DM devices.</Help> : null}
+          {devices && devices.length > 0 ? (
+            <ul aria-label="DM devices" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+              {devices.map((d, i) => (
+                <li key={d.sessionId} style={{ minWidth: 0, paddingBlock: theme.space(2), ...lineAbove(i === 0) }}>
                   <ConfirmAction
                     label="Sign out"
                     name={signOut[i]}
+                    sign="door"
                     busy={busy !== null}
-                    danger
+                    busyWords="Signing out"
                     warning={
                       d.display
                         ? "Sign this table display out? It stops showing the room now. A new code from the Table display section sets it up again."
@@ -452,63 +475,70 @@ export function DmDevices() {
                         await load();
                       })
                     }
-                  />
-                </div>
-              </div>
-            ))}
-          </RowList>
-        ) : null}
-        <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-          {!invite ? (
-            <Button size="sm" search="menu.members.dm-devices.add" busy={busy === "mint"} disabled={busy !== null && busy !== "mint"} onClick={() => void mint()}>
-              {busy === "mint" ? "Making an invite…" : "Add a DM device"}
-            </Button>
+                  >
+                    <span style={{ display: "grid", gap: theme.space(0.5), minWidth: 0 }}>
+                      <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
+                        <span style={{ minWidth: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{d.display ? "Table display" : d.device}</span>
+                        {d.current ? <Tag tone="muted">This device</Tag> : null}
+                      </span>
+                      {/* Whole, never cut: who it belongs to and when it was last seen is how a DM spots a stranger. */}
+                      <span style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere" }}>
+                        {`${d.display ? d.device : (members?.[d.memberId]?.name ?? "A former member")}. ${deviceSeenText(d, Date.now())}.`}
+                      </span>
+                    </span>
+                  </ConfirmAction>
+                </li>
+              ))}
+            </ul>
           ) : null}
-          <Button size="sm" busy={refreshing} disabled={busy !== null} onClick={() => void refresh()}>
-            {refreshing ? "Refreshing…" : "Refresh"}
-          </Button>
-        </div>
-        {invite ? (
-          <InviteCard
-            link={invite.link}
-            expiresAt={invite.expiresAt}
-            used={used}
-            minting={busy === "mint"}
-            onAnother={() => void mint()}
-            onDone={() => {
-              setInvite(null);
-              void load();
-            }}
-          />
-        ) : null}
-        <ErrorText>{error}</ErrorText>
-      </Section>
-      <Section label="DM link" tone="danger" search="menu.members.dm-link">
-        {newLink ? (
-          <>
-            <Notice tone="warning" role="status">
-              This is the new DM link. It is shown only this once. Keep it somewhere safe, like a password manager, and do
-              not share it with players.
-            </Notice>
-            <SecretLink value={newLink} label="New DM link" noun="DM" size="sm" />
-            <div style={{ display: "grid", justifyItems: "center" }}>
-              <QrCode value={newLink} label="QR code of the new DM link" />
-            </div>
-            <Button size="sm" onClick={() => setNewPath(null)} style={{ justifySelf: "start" }}>
-              I saved it
-            </Button>
-          </>
-        ) : (
-          <>
-            <Help>
-              If the DM link leaked, replace it. The old link and every unused invite stop working at once, and every other
-              DM device is signed out, co-DMs included. Only this device stays a DM.
-            </Help>
+          <Acts>
+            {!invite ? (
+              <Act search="menu.members.dm-devices.add" busy={busy === "mint"} busyWords="Making an invite" disabled={busy === "other"} onClick={() => void mint()}>
+                Add a DM device
+              </Act>
+            ) : null}
+            <Act icon="retry" busy={refreshing} busyWords="Refreshing" disabled={busy !== null} onClick={() => void refresh()}>
+              Refresh
+            </Act>
+          </Acts>
+          {invite ? (
+            <InviteCard
+              link={invite.link}
+              expiresAt={invite.expiresAt}
+              used={used}
+              minting={busy === "mint"}
+              onAnother={() => void mint()}
+              onDone={() => {
+                setInvite(null);
+                void load();
+              }}
+            />
+          ) : null}
+          <ErrorText>{error}</ErrorText>
+        </Part>
+      </div>
+      <div data-search="menu.members.dm-link">
+        <Part title="DM link">
+          {newLink ? (
+            <>
+              <Notice tone="warning" role="status">
+                This is the new DM link. It is shown only this once. Keep it somewhere safe, like a password manager, and do
+                not share it with players.
+              </Notice>
+              <SecretLink value={newLink} label="New DM link" noun="DM" />
+              <div style={{ display: "grid", justifyItems: "center" }}>
+                <QrCode value={newLink} label="QR code of the new DM link" />
+              </div>
+              <Line>
+                <Leave onClick={() => setNewPath(null)}>I saved it</Leave>
+              </Line>
+            </>
+          ) : (
             <ConfirmAction
               label="Replace the DM link"
               search="menu.members.dm-link.replace"
-              danger
               busy={busy !== null}
+              busyWords="Replacing the DM link"
               warning="Every other DM device and every co-DM loses DM right now, and the old link stops working. The new link is shown once. Replace it?"
               onConfirm={() =>
                 act(async () => {
@@ -518,10 +548,15 @@ export function DmDevices() {
                   await load();
                 })
               }
-            />
-          </>
-        )}
-      </Section>
+            >
+              <Help>
+                If the DM link leaked, replace it. The old link and every unused invite stop working at once, and every other
+                DM device is signed out, co-DMs included. Only this device stays a DM.
+              </Help>
+            </ConfirmAction>
+          )}
+        </Part>
+      </div>
     </>
   );
 }
@@ -550,46 +585,44 @@ export function DeleteRoom() {
   const name = storedName ?? metaName;
   const matches = typed.trim() !== "" && typed.trim() === name.trim();
   return (
-    <Section label="Delete this room" tone="danger" search="menu.members.delete">
-      <Help>
-        Deletes the room for everyone: every scene, token, character, the log and every image. It cannot be undone.
-        Download a backup first if you might want it back.
-      </Help>
-      <Field
-        label={`Type the room name, ${name}, to confirm`}
-        search="menu.members.delete.name"
-        value={typed}
-        autoComplete="off"
-        onChange={(e) => {
-          setTyped(e.target.value);
-          setError(null);
-        }}
-      />
-      <Button
-        variant="danger"
-        size="sm"
-        // Typing the name is the first tap, so the button is armed once it matches.
-        armed={matches}
-        busy={busy}
-        disabled={!matches}
-        style={{ justifySelf: "start" }}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            await api.deleteRoom(roomId, typed.trim());
-            forgetRoom(roomId);
-            setHomeNotice(`The room ${name.trim()} was deleted for everyone.`);
-            navigate("/");
-          } catch (err) {
-            setError(errorText(err));
-            setBusy(false);
+    <div data-search="menu.members.delete">
+      <Part title="Delete this room" about="Deletes the room for everyone: every scene, token, character, the log and every image. It cannot be undone. Download a backup first if you might want it back.">
+        <Type
+          label={`Type the room name, ${name}, to confirm`}
+          search="menu.members.delete.name"
+          value={typed}
+          autoComplete="off"
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setError(null);
+          }}
+        />
+        <EndRow
+          end={
+            <Remove
+              disabled={!matches}
+              busy={busy}
+              busyWords="Deleting the room"
+              onRemove={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await api.deleteRoom(roomId, typed.trim());
+                  forgetRoom(roomId);
+                  setHomeNotice(`The room ${name.trim()} was deleted for everyone.`);
+                  navigate("/");
+                } catch (err) {
+                  setError(errorText(err));
+                  setBusy(false);
+                }
+              }}
+            >
+              Delete room
+            </Remove>
           }
-        }}
-      >
-        {busy ? "Deleting…" : "Delete room"}
-      </Button>
-      <ErrorText>{error}</ErrorText>
-    </Section>
+        />
+        <ErrorText>{error}</ErrorText>
+      </Part>
+    </div>
   );
 }

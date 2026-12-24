@@ -78,10 +78,9 @@ const button = (state: RoomState, viewer: Viewer, t: Token) => render({ ...state
 
 describe("a token's View as button", () => {
   beforeEach(() => sized());
-  test("one player owner: the eye and View as that player, for the DM", () => {
+  test("one player owner: a person and View as that player, for the DM", () => {
     const markup = button(table(), DM, token("t", { kind: "pc", ownerIds: ["p2"] }));
-    assert.match(markup, /<button[^>]*>.*View as Ben(<\/span>)?<\/button>/);
-    assert.match(markup, /<svg/, "it wears an icon");
+    assert.match(markup, /<button[^>]*data-kind="go"[^>]*>.*<svg.*View as Ben<.*<\/button>/, "it wears an icon");
     assert.doesNotMatch(markup, /aria-haspopup/, "one tap, no list");
   });
 
@@ -90,9 +89,7 @@ describe("a token's View as button", () => {
     const state = table();
     state.members.p2 = { ...state.members.p2!, name: long };
     const markup = button(state, DM, token("t", { kind: "pc", ownerIds: ["p2"] }));
-    const style = /<button[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
-    assert.match(style, /max-width:100%/, "held to its row's width");
-    assert.match(style, /overflow-wrap:anywhere/, "broken anywhere");
+    assert.match(markup, /<button[^>]*data-hang=""[^>]*style="[^"]*overflow-wrap:break-word/, "held to its row's width (globals.css data-hang) and broken there");
     assert.match(markup, new RegExp(`>View as ${long}<`), "the whole name, which the button is named by");
   });
 
@@ -100,7 +97,7 @@ describe("a token's View as button", () => {
     for (const width of [1280, 390]) {
       sized(width);
       const markup = button(table(), DM, token("t", { kind: "pc", ownerIds: ["p1", "p2"] }));
-      assert.match(markup, /<button[^>]*aria-haspopup="menu"[^>]*>.*View as a player<\/button>/, `at ${width} px`);
+      assert.match(markup, /<button[^>]*aria-haspopup="menu"[^>]*>.*View as a player<.*<\/button>/, `at ${width} px`);
       assert.doesNotMatch(markup, /View as Ana|View as Ben/, `at ${width} px`);
     }
   });
@@ -115,7 +112,7 @@ describe("a token's View as button", () => {
     assert.equal(render(table(), P1, createElement(ViewAsEye, { player: { id: "p2", name: "Ben" } })), "");
   });
 
-  test("the Owners group's eye is named for its player", () => {
+  test("the Owners group's person is named for its player", () => {
     assert.match(render(table(), DM, createElement(ViewAsEye, { player: { id: "p2", name: "Ben" } })), /aria-label="View as Ben"/);
   });
 });

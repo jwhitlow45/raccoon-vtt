@@ -1,10 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { Member, RoomState, Token } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
+import { Act, Go, Open } from "../../components/kinds/index.ts";
 import { Menu } from "../../components/Menu.tsx";
-import { menuAction } from "../../components/menuKeys.ts";
 import { Popover, usePopover, type PopoverSide, type Rect } from "../../components/Popover.tsx";
 import { useLayoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
@@ -16,7 +14,7 @@ import { SheetDialog } from "../tokens/SheetDialog.tsx";
 
 /*
  * View as a player from wherever the DM stands (D-261027-09): the DM
- * panel's picker, a token's bar and its panel's header, and the eye beside
+ * panel's picker, a token's bar and its panel's header, and the person beside
  * each player in its Owners group. Every entry opens the one preview this
  * Room holds (PlayerPreview.tsx ViewAsHost), so two entries can never stack two previews, and
  * each names the control focus returns to when the preview ends.
@@ -82,15 +80,6 @@ function useTokenPlayers(token: Pick<Token, "ownerIds" | "actor" | "companion">)
 const VIEW_AS_A_PLAYER = "View as a player";
 
 /**
- * A player's name may run to 80 letters with no space (shared/protocol.ts
- * MAX_NAME). Its button breaks it anywhere rather than run out of its row,
- * and its words keep the whole name, which is the button's accessible name.
- */
-const NAME_FITS: CSSProperties = { maxWidth: "100%", overflowWrap: "anywhere" };
-/** The words inside such a button, one box, so they wrap as one and center as one beside the icon. */
-const NAME_WORDS: CSSProperties = { minWidth: 0 };
-
-/**
  * A token's View as, in its bar and its panel's header: "View as Ana" for
  * one player owner, and with several, "View as a player" opening a list of
  * them, a menu from 900 px up and a bottom sheet on a phone, as Attach's
@@ -98,13 +87,13 @@ const NAME_WORDS: CSSProperties = { minWidth: 0 };
  * whether the menu is open, so the bar can stand over the notices while it
  * is, as it does for Attach (docs/design/design-v1-tool-options.md 7.6).
  */
-export function ViewAsButton(props: { token: Pick<Token, "ownerIds" | "actor" | "companion">; style?: CSSProperties; onOpen?(open: boolean): void }) {
+export function ViewAsButton(props: { token: Pick<Token, "ownerIds" | "actor" | "companion">; onOpen?(open: boolean): void }) {
   const players = useTokenPlayers(props.token);
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
   const only = players.length === 1 ? players[0] : undefined;
-  if (only) return <ViewAsOne player={only} style={props.style} />;
+  if (only) return <ViewAsOne player={only} />;
   if (players.length === 0) return null;
-  return wide ? <ViewAsMenu players={players} style={props.style} onOpen={props.onOpen} /> : <ViewAsSheet players={players} style={props.style} />;
+  return wide ? <ViewAsMenu players={players} onOpen={props.onOpen} /> : <ViewAsSheet players={players} />;
 }
 
 /** The token bar's and panel's list buttons are one action where they offer the same players. */
@@ -112,17 +101,30 @@ function viewAsListAction(players: readonly Member[]): string {
   return `view-as:${players.map((p) => p.id).join("+")}`;
 }
 
-function ViewAsOne(props: { player: Member; style: CSSProperties | undefined }) {
+function ViewAsOne(props: { player: Member }) {
   const viewAs = useScoped(viewAsSlot);
   const { player } = props;
   return (
-    <Button size="sm" icon="viewAs" data-rvtt-action={`view-as:${player.id}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })} style={{ ...NAME_FITS, ...props.style }}>
-      <span style={NAME_WORDS}>View as {player.name}</span>
-    </Button>
+    <Go icon="person" data-rvtt-action={`view-as:${player.id}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })}>
+      {`View as ${player.name}`}
+    </Go>
   );
 }
 
-function ViewAsMenu(props: { players: readonly Member[]; style: CSSProperties | undefined; onOpen: ((open: boolean) => void) | undefined }) {
+function PlayersMenu(props: { players: readonly Member[]; onPick(player: Member): void }) {
+  return (
+    <Menu
+      label={VIEW_AS_A_PLAYER}
+      sections={[{ key: "players", items: props.players.map((p) => ({ id: p.id, title: p.name, kind: "action" as const })) }]}
+      onPick={(id) => {
+        const player = props.players.find((p) => p.id === id);
+        if (player) props.onPick(player);
+      }}
+    />
+  );
+}
+
+function ViewAsMenu(props: { players: readonly Member[]; onOpen: ((open: boolean) => void) | undefined }) {
   const viewAs = useScoped(viewAsSlot);
   const menu = usePopover({ kind: "menu" });
   const { onOpen } = props;
@@ -144,8 +146,10 @@ function ViewAsMenu(props: { players: readonly Member[]; style: CSSProperties | 
   };
   return (
     <>
-      <Button
+      <Open
         {...anchorProps}
+        open={menu.open}
+        icon="person"
         ref={(el: HTMLButtonElement | null) => {
           ref(el);
           anchor.current = el;
@@ -158,84 +162,56 @@ function ViewAsMenu(props: { players: readonly Member[]; style: CSSProperties | 
           if (!menu.open && (e.key === "ArrowDown" || e.key === "ArrowUp")) decideSide();
           onKeyDown(e);
         }}
-        size="sm"
-        icon="viewAs"
         data-rvtt-action={viewAsListAction(props.players)}
-        style={props.style}
       >
         {VIEW_AS_A_PLAYER}
-      </Button>
+      </Open>
       <Popover handle={menu} side={side} bound={viewportBound}>
         {/* Held to a side panel's width, as Attach's list is, so a long name wraps there rather than stretch the list across the screen. */}
         <div style={{ maxWidth: theme.layout.listCap }}>
-          <Menu
-            label={VIEW_AS_A_PLAYER}
-            sections={[{ key: "players", items: props.players.map((p) => ({ id: p.id, title: p.name, kind: "action" as const })) }]}
-            onPick={(id) => {
-              const player = props.players.find((p) => p.id === id);
-              if (player) viewAs.open({ memberId: player.id, name: player.name, returnFocus: anchor.current });
-            }}
-          />
+          <PlayersMenu players={props.players} onPick={(player) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: anchor.current })} />
         </div>
       </Popover>
     </>
   );
 }
 
-/** A phone's list of players, in a bottom sheet. Down and Up move between them and wrap, Home and End go to the ends, as a menu's keys do. */
-function ViewAsSheet(props: { players: readonly Member[]; style: CSSProperties | undefined }) {
+/** A phone's list of players, in a bottom sheet. */
+function ViewAsSheet(props: { players: readonly Member[] }) {
   const viewAs = useScoped(viewAsSlot);
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const items = useRef<(HTMLButtonElement | null)[]>([]);
-  const pick = (player: Member) => {
-    setOpen(false);
-    viewAs.open({ memberId: player.id, name: player.name, returnFocus: opener.current });
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    const index = items.current.findIndex((el) => el === document.activeElement);
-    const action = menuAction({ key: e.key, letter: null, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey }, index, props.players.length, false);
-    if (action.type !== "focus") return;
-    e.preventDefault();
-    items.current[action.index]?.focus();
-  };
   return (
     <>
-      <Button ref={opener} size="sm" icon="viewAs" data-rvtt-action={viewAsListAction(props.players)} aria-haspopup="menu" expanded={open} onClick={() => setOpen(true)} style={props.style}>
+      <Open ref={opener} open={open} menu="menu" icon="person" data-rvtt-action={viewAsListAction(props.players)} onClick={() => setOpen(true)}>
         {VIEW_AS_A_PLAYER}
-      </Button>
+      </Open>
       {open ? (
         <SheetDialog title={VIEW_AS_A_PLAYER} opener={opener} onClose={() => setOpen(false)} width={theme.layout.dialog.sm}>
-          <div role="menu" aria-label={VIEW_AS_A_PLAYER} onKeyDown={onKeyDown} style={{ display: "grid", gap: theme.space(1) }}>
-            {props.players.map((p, i) => (
-              <Button
-                key={p.id}
-                ref={(el: HTMLButtonElement | null) => {
-                  items.current[i] = el;
-                }}
-                role="menuitem"
-                // The first takes focus as the sheet opens, so Down and Up move at once, as in a menu.
-                autoFocus={i === 0}
-                onClick={() => pick(p)}
-                style={{ justifyContent: "flex-start", textAlign: "start", ...NAME_FITS }}
-              >
-                <span style={NAME_WORDS}>{p.name}</span>
-              </Button>
-            ))}
-          </div>
+          <PlayersMenu
+            players={props.players}
+            onPick={(player) => {
+              setOpen(false);
+              viewAs.open({ memberId: player.id, name: player.name, returnFocus: opener.current });
+            }}
+          />
         </SheetDialog>
       ) : null}
     </>
   );
 }
 
-/** The eye beside a player in a token's Owners group: one tap to that player's view. */
+/** The person beside a player in a token's Owners group: one tap to that player's view. */
 export function ViewAsEye(props: { player: Pick<Member, "id" | "name"> }) {
   const viewAs = useScoped(viewAsSlot);
   const dm = useRoomView((s) => s.you?.role === "dm");
   const { player } = props;
   if (!dm) return null;
-  return <IconButton icon="viewAs" data-rvtt-action={`view-as:${player.id}`} label={`View as ${player.name}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })} />;
+  return (
+    <Act alone="bare" icon="person" data-rvtt-action={`view-as:${player.id}`} onClick={(e) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: e.currentTarget })}>
+      {`View as ${player.name}`}
+    </Act>
+  );
 }
 
 function viewportBound(): Rect {
