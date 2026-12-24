@@ -185,10 +185,13 @@ export function stepResync(state: ResyncState, event: ResyncEvent): { state: Res
  * What the page's own reload for an update would lose of the dialog, for
  * useReloadHold: JSON pasted or a link typed for the next read, the ticks
  * of a review with something to apply, and Undo, which only this dialog
- * offers. `opened` is the link the field started with.
+ * offers. What was pasted or typed is still there in a review with nothing
+ * to apply, whose Back brings it up. `opened` is the link the field started
+ * with.
  */
 export function resyncHolds(state: ResyncState, on: { json: string; link: string; opened: string; applies: boolean; undo: boolean }): { held: boolean; until?: string } {
-  if (state.step === "ddb") return { held: state.field && (on.json.trim() !== "" || !["", on.opened.trim()].includes(on.link.trim())) };
-  if (state.step === "review") return { held: on.applies, until: "apply or cancel the re-sync" };
+  const entered = state.field && (on.json.trim() !== "" || !["", on.opened.trim()].includes(on.link.trim()));
+  if (state.step === "ddb") return { held: entered };
+  if (state.step === "review") return on.applies ? { held: true, until: "apply or cancel the re-sync" } : { held: entered, until: "close the re-sync" };
   return { held: state.step === "done" && on.undo, until: "close the re-sync" };
 }

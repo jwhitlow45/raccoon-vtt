@@ -28,7 +28,7 @@ function rng(seed: number): () => number {
 const pick = <T>(r: () => number, list: readonly T[]): T => list[Math.floor(r() * list.length)]!;
 
 describe("the re-sync dialog's steps", () => {
-  test("the page's own reload waits for JSON pasted, a link typed, a review with something to apply and an Undo, and for nothing else", () => {
+  test("the page's own reload waits for JSON pasted and a link typed, also in the review they led to, for a review with something to apply and for an Undo, and for nothing else", () => {
     const at = (state: Partial<ResyncState>, on: Partial<Parameters<typeof resyncHolds>[1]> = {}) => {
       const { held, until } = resyncHolds({ ...openResync(), ...state }, { json: "", link: "a", opened: "a", applies: false, undo: false, ...on });
       return held ? (until ?? "typed") : null;
@@ -39,7 +39,11 @@ describe("the re-sync dialog's steps", () => {
     assert.equal(at({ field: true }, { link: "b" }), "typed");
     assert.equal(at({ field: true }, { link: " " }), null, "cleared");
     assert.equal(at({ step: "review" }, { applies: true }), "apply or cancel the re-sync");
-    assert.equal(at({ step: "review" }, { json: "{}" }), null, "read, with nothing new");
+    assert.equal(at({ step: "review", field: true }, { json: "{}", applies: true }), "apply or cancel the re-sync");
+    assert.equal(at({ step: "review", field: true }, { json: "{}" }), "close the re-sync", "read, with nothing new, and Back still brings it up");
+    assert.equal(at({ step: "review", field: true }, { link: "b" }), "close the re-sync");
+    assert.equal(at({ step: "review", field: true }), null, "the link it opened with, fetched again");
+    assert.equal(at({ step: "review" }), null, "the first fetch, with nothing new");
     assert.equal(at({ step: "done" }, { undo: true, json: "{}" }), "close the re-sync");
     assert.equal(at({ step: "done" }), null);
     assert.equal(at({ step: "undone" }, { undo: true }), null);
