@@ -284,9 +284,20 @@ dialog[data-rvtt-sheet]:not([open]) {
 }
 /* A bin after another control of a line stands as clear of it, and the
    control after a bin of the bin. */
-[data-line] > :not(:first-child)[data-hang][data-kind="removeIcon"],
-[data-line] > [data-kind="removeIcon"] ~ [data-kind]:not(:first-child) {
+[data-line] > :not(:first-child)[data-kind="removeIcon"] {
   margin-inline-start: var(--rvtt-bin-clear);
+}
+/* Of two, the first one's tap area reaches into the gap where it has no box, as
+   a bin's own does. */
+[data-line] > [data-hang] + [data-kind="removeIcon"],
+[data-line] > [data-hang] + [popover] + [data-kind="removeIcon"],
+[data-line] > [data-hang] + [role="status"] + [data-kind="removeIcon"],
+[data-line] > [data-hang] + [popover] + [role="status"] + [data-kind="removeIcon"],
+[data-line] > [data-kind="removeIcon"] + :not([popover], [role="status"]),
+[data-line] > [data-kind="removeIcon"] + [popover] + :not([popover], [role="status"]),
+[data-line] > [data-kind="removeIcon"] + [role="status"] + :not([popover], [role="status"]),
+[data-line] > [data-kind="removeIcon"] + [popover] + [role="status"] + :not([popover], [role="status"]) {
+  margin-inline-start: calc(var(--rvtt-bin-clear) - var(--rvtt-tuck));
 }
 /* The main action is never a sliver, and takes what the others leave in a
    row up to 480 px wide, over the page and in it (fitRows.ts COLUMN). */

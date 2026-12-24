@@ -371,6 +371,10 @@ describe("the controls by kind, on the kit page", { timeout: 240_000 }, () => {
         const step = await box(row("A number and a bin").getByRole("group", { name: "How many" }));
         near(`${where}: a bin stands clear of a number`, (await box(bin)).x - step.x - step.width, 16);
         near(`${where}: a bin's sign ends its line`, (await box(bin.locator("svg"))).x + (await box(bin.locator("svg"))).width, end);
+        const between = row("A bin between words without a box");
+        const [add, middle, go] = [await box(between.getByRole("button", { name: "Note" })), await box(between.getByRole("button", { name: "Delete the list" })), await box(between.getByRole("button", { name: "Journal" }))];
+        near(`${where}: a bin stands clear of words before it`, middle.x - add.x - add.width, 16);
+        near(`${where}: and words after it of the bin`, go.x - middle.x - middle.width, 16);
         const away = await box(row("With a remove").getByRole("button", { name: "Delete" }));
         near(`${where}: a remove stands at the far end`, right ? away.x : away.x + away.width, right ? edges.x : end);
         const deed = row("A question").getByRole("button", { name: "Delete the scene" });

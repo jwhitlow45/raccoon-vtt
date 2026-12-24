@@ -1052,6 +1052,16 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
     </Line>,
   ],
   [
+    "A bin between words without a box",
+    <Line>
+      <Add onClick={nothing}>Note</Add>
+      <Remove onRemove={nothing} alone>
+        Delete the list
+      </Remove>
+      <Go onClick={nothing}>Journal</Go>
+    </Line>,
+  ],
+  [
     "A value and what helps it",
     <Line>
       <span style={{ flex: "1 1 auto", minWidth: 0 }}>Hit Points</span>
