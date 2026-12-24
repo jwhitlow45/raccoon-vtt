@@ -642,9 +642,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             {switches.length > 0 ? <div>{switches.map(button)}</div> : null}
             {rows.deeds.length > 0 ? (
               <Together dense>
-                <div data-bar-row="deeds">
-                  <Line dense>{rows.deeds.map(button)}</Line>
-                </div>
+                <DeedsRow ids={rows.deeds} button={button} />
                 {rows.deeds.includes("detach") ? <DetachNote detach={detach} /> : null}
                 {drawer === "floor" ? <MoveToFloorList tokens={[token]} onMoved={() => setDrawer(null)} reveal /> : null}
               </Together>
@@ -703,6 +701,35 @@ function PlayRow(props: { opens: ReactNode; rest: ReactNode }) {
         {Children.count(props.opens) > 0 ? <Line dense>{props.opens}</Line> : null}
         {Children.count(props.rest) > 0 ? <Line dense>{props.rest}</Line> : null}
       </Line>
+    </div>
+  );
+}
+
+/**
+ * What is done to a token a few times a night, two by two from the last
+ * button back, so a card too narrow for one line never leaves one alone on
+ * its second. What most cards don't have stands on lines of its own under
+ * them: it moves no other button as it comes and goes.
+ */
+function DeedsRow(props: { ids: readonly BarButtonId[]; button(id: BarButtonId): ReactNode }) {
+  const usual = props.ids.filter((id) => id !== "allOfKind" && id !== "snapToGrid");
+  const pairs: BarButtonId[][] = [];
+  for (let end = usual.length; end > 0; end -= 2) pairs.unshift(usual.slice(Math.max(0, end - 2), end));
+  return (
+    <div data-bar-row="deeds">
+      <Together dense>
+        {pairs.length > 0 ? (
+          <Line dense>
+            {pairs.map((pair) => (
+              <Line key={pair.join()} dense>
+                {pair.map(props.button)}
+              </Line>
+            ))}
+          </Line>
+        ) : null}
+        {props.ids.includes("allOfKind") ? <Line dense>{props.button("allOfKind")}</Line> : null}
+        {props.ids.includes("snapToGrid") ? <Line dense>{props.button("snapToGrid")}</Line> : null}
+      </Together>
     </div>
   );
 }

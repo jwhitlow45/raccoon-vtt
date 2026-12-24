@@ -18,7 +18,7 @@ describe("the card's rows", () => {
       passing: ["undoMove"],
       play: ["conditions", "uses", "roll", "hidden"],
       switches: ["multiSelect", "placeFreely", "countLeg", "locked"],
-      deeds: ["snapToGrid", "light", "attach", "moveToFloor", "duplicate", "allOfKind"],
+      deeds: ["light", "attach", "moveToFloor", "duplicate", "allOfKind", "snapToGrid"],
       away: "delete",
     });
   });

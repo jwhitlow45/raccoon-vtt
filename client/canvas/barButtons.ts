@@ -117,13 +117,13 @@ export function barButtons(input: BarButtonInput): BarRows {
   if (plays && input.movedThisTurn) switches.push("countLeg");
   if (dm) switches.push("locked");
   const deeds: BarButtonId[] = [];
-  if (input.snapToGrid) deeds.push("snapToGrid");
   if (plays && input.light) deeds.push("light");
   deeds.push(...input.attach);
   if (dm && input.floors) deeds.push("moveToFloor");
   if (dm) deeds.push("duplicate");
   // The group it selects then has its own Conditions, Roll and Save (docs/design/design-v1-qol.md 3, Q7).
   if (dm && input.allOfKind) deeds.push("allOfKind");
+  if (input.snapToGrid) deeds.push("snapToGrid");
   // The DM keeps Delete and gets no second button.
   return { passing, play, switches, deeds, away: dm ? "delete" : owner && input.companion ? "dismiss" : null };
 }
