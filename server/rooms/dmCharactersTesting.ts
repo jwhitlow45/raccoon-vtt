@@ -1337,6 +1337,13 @@ function untold(state: RoomState, seat: Seat, copy: ProjectedState, pictures: Re
     if (t && e.characterId !== undefined && e.characterId !== refOf(t)) out.push(`the row ${e.id} names ${e.characterId}, whom its token doesn't play`);
     if (!t && e.characterId !== undefined && !copy.characters[e.characterId]) out.push(`the row ${e.id} names ${e.characterId}, whom the copy lacks`);
   }
+  // What a creature is asked to roll reaches its own players alone.
+  for (const roll of Object.values(copy.rolls)) {
+    for (const { tokenId, characterId } of roll.targets) {
+      const [t, c] = [state.tokens[tokenId ?? ""], state.characters[characterId ?? ""]];
+      if (!(t && playsToken(state, who, t)) && !(c && playsCharacter(state, who, c))) out.push(`is asked to roll for ${tokenId ?? characterId}`);
+    }
+  }
   for (const line of copy.log) {
     const d = (line.data ?? {}) as { tokenId?: string; characterId?: string };
     const t = d.tokenId === undefined ? undefined : state.tokens[d.tokenId];
