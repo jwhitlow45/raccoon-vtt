@@ -19,7 +19,7 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, sameReaders, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
+import { addressed, chatComposerSlot, choices, compose, composerOp, ended, goesOn, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -579,13 +579,13 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
     return () => slot.setState({ shown: false });
   }, [slot, shown]);
 
-  // The field of one layer goes as another's comes up. Focus goes along only to one for the same people, so nothing typed next, and no Enter, reaches anyone else.
+  // The field of one layer goes as another's comes up. Focus goes along only to one that reaches nobody else, so nothing typed next, and no Enter, does either.
   const drawn = useRef(layer);
   const passed = useRef(false);
   const along = useRef(false);
   if (layerKey(drawn.current) !== key) {
     passed.current = inputRef.current !== null && inputRef.current === document.activeElement;
-    along.current = sameReaders(drawn.current, layer, members, me);
+    along.current = goesOn(drawn.current, layer, members, me);
   }
   drawn.current = layer;
   useLayoutEffect(() => {

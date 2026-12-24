@@ -39,6 +39,8 @@ export type ReplyLayer = { readonly kind: "reply"; readonly memberId: string; re
 /**
  * Words that went out and did not arrive: `what` they were ("your whisper to
  * Lee"), and what is `said` of it. `answers` names who it was a reply to.
+ * `wentTo` are the readers they went out with, each of whom can be picked by
+ * name, also once Put back has left fewer in `readers`.
  * While it `waits` it is only named, since what is being written stands in
  * the field.
  */
@@ -46,6 +48,7 @@ export type ReturnedLayer = Draft & {
   readonly kind: "returned";
   readonly id: number;
   readonly answers: Pick<ReplyLayer, "memberId" | "name"> | null;
+  readonly wentTo: Draft["readers"];
   readonly what: string;
   readonly said: string;
   readonly waits: boolean;
@@ -131,18 +134,27 @@ export function choices(layer: ComposerLayer, members: Record<string, Member | u
   const kept = [
     ...(layer.to.startsWith("m:") ? [layer.to.slice(2)] : []),
     ...(layer.kind === "returned" && layer.answers ? [layer.answers.memberId] : []),
-    ...(widened(layer, members, me) ? (layer.readers ?? []) : []),
+    ...(widened(layer, members, me) ? [...(layer.readers ?? []), ...((layer.kind === "returned" && layer.wentTo) || [])] : []),
   ];
   const missing = [...new Set(kept)].filter((id) => id !== me && ownEntry(members, id) && !targets.some((t) => targetKey(t.target) === memberKey(id)));
   return [...targets, ...missing.map((memberId) => ({ target: { kind: "member" as const, memberId }, label: `${personName(members, memberId, true)} (whisper)` }))];
 }
 
-/** Whether what is typed next in either layer is for the same people. */
-export function sameReaders(a: ComposerLayer, b: ComposerLayer, members: Members, me: string): boolean {
-  if (b.kind !== "reply" && widened(b, members, me)) return false;
-  const [one, other] = [a, b].map((layer) => peopleFor(sentTo(layer), members, me));
-  if (!one || !other) return one === other;
-  return one.length === other.length && one.every((id) => other.includes(id));
+/** Everybody a layer may reach without a new pick, or null for everyone. */
+function readersOf(layer: ComposerLayer): Draft["readers"] {
+  return layer.kind === "reply" ? [layer.memberId] : layer.readers;
+}
+
+/**
+ * Whether the focus may go on from the field of `from` to that of `next`,
+ * so what is typed without a look goes there: only where everybody `next`
+ * may reach was among those `from` was for. Who "To" names at this moment
+ * is not enough, since somebody `next` was picked for can be a DM again a
+ * moment later.
+ */
+export function goesOn(from: ComposerLayer, next: ComposerLayer, members: Members, me: string): boolean {
+  if (next.kind !== "reply" && widened(next, members, me)) return false;
+  return among(readersOf(next), readersOf(from));
 }
 
 /** Who gets a draft as its picker stands, or why nobody does until someone is picked. It goes to fewer people than were picked without asking, and never to others. */
@@ -203,12 +215,11 @@ export function replying(state: ComposerState, memberId: string, name: string): 
  * reach someone the last pick was not for. There they wait until they are
  * asked for.
  */
-export function givenBack(state: ComposerState, words: Omit<ReturnedLayer, "kind" | "waits">, members: Members): ComposerState {
+export function givenBack(state: ComposerState, words: Omit<ReturnedLayer, "kind" | "wentTo" | "waits">, members: Members): ComposerState {
   const top = topLayer(state);
-  const picked = top.kind === "reply" ? [top.memberId] : top.readers;
-  const same = sentTo(top) === words.to && among(words.readers, picked) && among(picked, words.readers);
+  const same = sentTo(top) === words.to && among(words.readers, readersOf(top)) && among(readersOf(top), words.readers);
   const free = !hasWords(top) && same && !widened(words, members, state.writer ?? "");
-  const layer: ReturnedLayer = { kind: "returned", ...words, waits: !free };
+  const layer: ReturnedLayer = { kind: "returned", ...words, wentTo: words.readers, waits: !free };
   return free ? raised(state, layer) : { ...state, over: [...state.over, layer] };
 }
 

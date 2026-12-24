@@ -6,7 +6,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { AT, chance, member, pick, rng, room } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { DispatchOptions } from "../../state/store.ts";
-import { addressed, chatComposerSlot, choices, compose, ended, layerKey, putBack, replying, topLayer, typed, waiting, type ComposerState } from "./composer.ts";
+import { addressed, chatComposerSlot, choices, compose, ended, goesOn, layerKey, putBack, replying, topLayer, typed, waiting, type ComposerState } from "./composer.ts";
 import { personName, targetKey } from "./format.ts";
 import { sendChat, type SendHost } from "./send.ts";
 
@@ -18,7 +18,9 @@ import { sendChat, type SendHost } from "./send.ts";
  * that one was for. So a whisper that reaches anyone the writer did not
  * choose shows itself, whatever came between: a refusal, words sent again,
  * a new role, or older words brought back as Undo does. And so does a word
- * that is nowhere any more.
+ * that is nowhere any more. It also knows which field the next key goes to,
+ * and whom the writer went to that field for: where the focus goes on to
+ * another by itself, nobody else may read what is typed there.
  */
 
 const ME = "pat";
@@ -49,7 +51,7 @@ type Draft = {
 };
 
 test("any order of picks, refusals, lost answers, leaving, coming back, new roles and names: words reach only those they were written for, or fewer, until someone is picked again, and none vanish", () => {
-  const seen = { refused: 0, lost: 0, blocked: 0, blockedAgain: 0, fewer: 0, again: 0, picked: 0, waited: 0, back: 0, older: 0, taken: 0, kept: 0, undone: 0 };
+  const seen = { refused: 0, lost: 0, blocked: 0, blockedAgain: 0, fewer: 0, again: 0, picked: 0, waited: 0, back: 0, older: 0, taken: 0, kept: 0, undone: 0, on: 0, off: 0 };
   for (let seed = 1; seed <= 3000; seed++) {
     const r = rng(seed);
     let state: RoomState = room({
@@ -74,20 +76,27 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
     const allowed = new Map<string, string[] | null>();
     const words = new Set<string>();
     let word = 0;
+    /** Whether the next key goes to the field on top, and everybody it was for as the writer last went to a field by themselves. */
+    let focus: { aim: string[] | null } | null = null;
 
     for (let step = 0; step < 50; step++) {
       const at = `seed ${seed} step ${step}`;
       const top = topLayer(composer());
       const key = layerKey(top);
       const draft = drafts.get(key);
+      const reach = draft ? draft.meant : [(top as { memberId: string }).memberId];
+      /** The writer went to a field and saw who it is for. */
+      let went = false;
       const blank = top.text.trim() === "";
       // Whispers to the DM, as the DMs change, come up more than anything.
       const come = draft?.to === "dm" ? (blank ? (["type", "type", "type", "undo", "undo", "role", "role"] as const) : (["send", "send", "send", "role", "role", "role", "role", "to", "clear", "clear"] as const)) : top.kind === "returned" ? (["send", "send", "send", "send", "role", "hear"] as const) : waiting(composer()).length > 0 ? (["put back", "put back", "role", "leave", "hear"] as const) : [];
       switch (pick(r, [...come, "type", "type", "clear", "undo", "to", "reply", "send", "send", "answer", "answer", "answer", "put back", "end", "leave", "leave", "join", "join", "role", "rename", "hear", "hear"] as const)) {
         case "type": {
+          if (focus) assert.ok(!wider(reach, focus.aim), `${at}: the focus went on by itself from a field for ${focus.aim} to one for ${reach}`);
+          else focus = { aim: reach };
           const next = `w${seed}.${++word}`;
           words.add(next);
-          allowed.set(next, draft ? draft.meant : [(top as { memberId: string }).memberId]);
+          allowed.set(next, reach);
           change((s) => typed(s, key, `${top.text} ${next}`));
           break;
         }
@@ -110,24 +119,29 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           draft.meant = draft.chosen = people(draft.to, known);
           for (const w of `${top.text} ${draft.cleared}`.split(" ")) if (w) allowed.set(w, both(allowed.get(w) ?? null, draft.meant));
           draft.picks++;
+          // In the picker now, and seen on the way back to the field.
+          focus = null;
           change((s) => addressed(s, key, draft.to, known));
           seen.picked++;
           break;
         }
         case "reply": {
           const id = pick(r, IDS);
-          if (known[id]) change((s) => replying(s, id, personName(known, id)));
+          if (!known[id]) break;
+          change((s) => replying(s, id, personName(known, id)));
+          went = true;
           break;
         }
         case "send": {
           const to = draft ? people(draft.to, known) : [(top as { memberId: string }).memberId];
-          const meant = draft ? draft.meant : to;
+          const meant = reach;
           const someone = to === null || (to.length > 0 && to.every((id) => known[id]));
           const held = wider(to, meant);
-          const went = sendChat(host, ME);
-          assert.equal(went, !blank && someone && !held, `${at}: Send is on where there are words, and for those they were written for or fewer`);
+          const sentIt = sendChat(host, ME);
+          assert.equal(sentIt, !blank && someone && !held, `${at}: Send is on where there are words, and for those they were written for or fewer`);
           if (!blank && someone && held) seen[draft!.picks > 0 ? "blockedAgain" : "blocked"]++;
-          if (!went) break;
+          if (!sentIt) break;
+          if (focus) assert.ok(!wider(to, focus.aim), `${at}: Enter in a field for ${focus.aim} sent to ${to}`);
           if (top.kind === "returned") seen.again++;
           if (to && meant && to.length < meant.length) seen.fewer++;
           const sent = onTheWay.at(-1)!;
@@ -178,7 +192,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           if (!back && !result && state.log.some((e) => e.text === text)) break;
           assert.ok(back, `${at}: they come back`);
           const waits = waiting(composer()).some((l) => !before.has(l));
-          const field = draft ?? { to: targetKey({ kind: "member", memberId: (top as { memberId: string }).memberId }), meant: [(top as { memberId: string }).memberId], chosen: [(top as { memberId: string }).memberId] };
+          const field = draft ?? { to: targetKey({ kind: "member", memberId: reach![0]! }), meant: reach, chosen: reach };
           const same = field.to === sent.to && !wider(field.meant, sent.meant) && !wider(sent.meant, field.meant);
           assert.equal(!waits, blank && same && !wider(people(sent.to, known), sent.meant), `${at}: by themselves they cover nothing, and only where the very same people were picked`);
           // Until it is put back nobody was chosen for one that waits. One that comes up by itself is for whoever was chosen for the field.
@@ -193,6 +207,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           asked.chosen = people(asked.to, known);
           asked.meant = asked.meant && asked.meant.filter((id) => asked.chosen?.includes(id));
           change((s) => putBack(s, layerKey(layer), known));
+          went = true;
           break;
         }
         case "end":
@@ -200,6 +215,7 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
           for (const w of top.text.split(" ")) words.delete(w);
           drafts.delete(key);
           change((s) => ended(s, key));
+          went = true;
           break;
         case "leave": {
           // More often somebody a whisper is on its way to.
@@ -227,6 +243,15 @@ test("any order of picks, refusals, lost answers, leaving, coming back, new role
         case "hear":
           known = state.members;
           break;
+      }
+      const now = topLayer(composer());
+      if (went) focus = { aim: now.kind === "reply" ? [now.memberId] : drafts.get(layerKey(now))!.meant };
+      else if (focus && layerKey(now) !== key) {
+        if (goesOn(top, now, known, ME)) seen.on++;
+        else {
+          focus = null;
+          seen.off++;
+        }
       }
       const { message, over } = composer();
       for (const layer of [message, ...over]) if (layer.kind !== "reply") assert.equal(layer.to, drafts.get(layerKey(layer))!.to, `${at}: no pick but the writer's own changes who ${layerKey(layer)} is for`);

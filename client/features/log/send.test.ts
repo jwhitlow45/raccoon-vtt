@@ -96,7 +96,7 @@ describe("a message the room refuses", () => {
     assert.equal(p.top().text, "");
     p.leaves("lee");
     p.arrive();
-    assert.deepEqual(p.top(), { kind: "returned", id: (p.top() as { id: number }).id, text: "Take the ring", to: "m:lee", readers: ["lee"], answers: { memberId: "lee", name: "Lee" }, what: "your reply to Lee", said: "Your reply to Lee was not sent. They left the room.", waits: false });
+    assert.deepEqual(p.top(), { kind: "returned", id: (p.top() as { id: number }).id, text: "Take the ring", to: "m:lee", readers: ["lee"], wentTo: ["lee"], answers: { memberId: "lee", name: "Lee" }, what: "your reply to Lee", said: "Your reply to Lee was not sent. They left the room.", waits: false });
     assert.deepEqual([p.toasts.length, p.store.store.getState().toasts.length], [0, 0], "Chat says it");
     p.arrive();
     assert.ok(!p.server.state.log.some((e) => e.text === "Take the ring"));

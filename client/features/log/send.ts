@@ -26,7 +26,7 @@ export type SendHost = {
 /** Each page's own, so an answer that comes late can only bring back the words it is about. */
 let lastId = 0;
 
-type Sent = Omit<ReturnedLayer, "kind" | "waits" | "said">;
+type Sent = Omit<ReturnedLayer, "kind" | "wentTo" | "waits" | "said">;
 
 function capital(text: string): string {
   return text[0]!.toUpperCase() + text.slice(1);
