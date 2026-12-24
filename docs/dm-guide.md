@@ -1255,10 +1255,10 @@ A folded group sums up what it holds on its own line, such as "HP 3/7 · 2 condi
 
 **Token settings** holds the options only you can set:
 
-- **Name**, which you can also change by pressing the name at the top of the panel, and **Hide the name from players**, with a **Name players see** in its place ("Unknown creature"). If the token plays a character, your players read that name and the token's picture for the character everywhere, so Count Varo in his hood stays "Hooded figure" in the Log, in the Initiative order and in their Characters panel. When he steps out of their sight, he reads "Unknown creature" until they see him again.
+- **Name**, which you can also change by pressing the name at the top of the panel, and **Hide the name from players**, with a **Name players see** in its place ("Unknown creature"). A token that hides its name reads as a stranger, even one that plays a party member, whose own name stays in The party (see [A party member in disguise](#a-party-member-in-disguise)).
 - **Kind**: Player character, NPC, Monster, or Object or marker. **Ring**: ally, neutral or hostile, shown as the color of the ring around the token.
 - **Layer**: Creatures, or Objects, which sit under creatures.
-- **Players see HP as**: **Nothing**, **Healthy, Bloodied, Dying, Dead**, **A bar** or **Exact numbers**. Monsters start with the labels, so players get a feel for how a fight is going without seeing the numbers.
+- **Players see HP as**: **Nothing**, **Healthy, Bloodied, Dying, Dead**, **A bar** or **Exact numbers**. Monsters start with the labels, so players get a feel for how a fight is going without seeing the numbers. A party member's token follows **Players see the party's HP** instead, for as long as it shows its name. Hide the name, or take the character out of the party, and this setting starts to count, with the labels unless you had chosen **Nothing**.
 - **Hidden from players**, **Locked**, **Always visible, even under fog**, and **Height**, for a creature taller or shorter than its size suggests.
 - **Make a companion**: see [Companions](#companions).
 - **Duplicate**, which puts a copy beside the token and opens the panel on the copy.
@@ -1321,7 +1321,7 @@ For more control over a condition, use **Add** in the **Conditions** section of 
 
 - **Exhaustion level** (1 to 6), or a **Counter** for rounds or charges left, shown on the condition's icon.
 - **Spell**, for Concentrating ("Concentrating: Bless").
-- **Duration**: a number of rounds, until the start or end of a chosen creature's next turn, or, while a clock runs, a length of time such as 8 hours (see [Timed effects](#timed-effects)). A count of turns goes down as Initiative moves, and everyone is told when any duration ends.
+- **Duration**: a number of rounds, until the start or end of a chosen creature's next turn, or, while a clock runs, a length of time such as 8 hours (see [Timed effects](#timed-effects)). A count of turns goes down as Initiative moves, and everyone is told when any duration ends. A player who can't see that creature, or sees it under a hidden name, reads "Until the end of another creature's turn".
 - **A Wisdom save at the end of each of its turns ends it**, with the save and its DC, for conditions such as Hold Person's. See [Alerts during a fight](#alerts-during-a-fight).
 - **Hidden from players**: nobody but you sees the condition, not even the creature's owner, and the log shows it to you alone. Hiding a condition players could see reads to them as its removal, and showing it reads as its add. A save card for a hidden condition says "Poisoned is hidden from players. Asking shows Bree a save against it." and its own roll starts secret.
 - **Custom status**: your own label, an icon of up to 2 characters or an emoji, and a color.
@@ -2230,6 +2230,8 @@ Open the **Menu**, choose **Members**, and look for **Joining** near the top. It
 - **With the password, or by asking** keeps the password and the link working, and adds a way in for anyone who doesn't have them. On the join page, under the usual password card, a card titled **No password?** offers **Ask to join**.
 - **Only by asking** makes every new device ask. The password and the player link no longer let anyone new in, and the player link now opens the join page, where the newcomer asks. Devices that are already in stay in, and a player you kick stays out, which makes this the mode to pick when you want a kick to stick without changing the password. To kick someone, open **Members**, press **Manage** on their row, then **Kick**.
 
+A kicked player keeps their characters for when they come back. **Remove**, beside **Kick**, takes them off the list for good. A character whose last player you remove stays [in the party](#a-character-nobody-plays-yet), so nobody loses Thorn or his lines in the Log. Every player then sees through his eyes, on a **Per player** scene too, and ground shown that way stays on their maps. If you don't want that, hide his token first, or untick **In the party** on his page afterwards.
+
 The choice takes effect at once on every DM device. Switching back to With the password ends any request that is still waiting, and the newcomer's page tells them that requests are off and shows the password card instead.
 
 ### What the newcomer sees
@@ -2303,12 +2305,12 @@ Each player has limits of their own on what they add, so that one player can't f
 
 ## Characters and their stat blocks
 
-The **Characters** panel lists the party. A character belongs to the room rather than to one map, so its HP and conditions follow its tokens to every scene. A monster token is different: each one is its own copy.
+The **Characters** panel lists every character in the room, the party's and the ones you [keep to yourself](#a-character-you-keep-to-yourself). Your players' panels list only the party. A character belongs to the room rather than to one map, so its HP and conditions follow its tokens to every scene. A monster token is different: each one is its own copy.
 
 - **New character** takes a name, size, level (which you can leave empty), max HP, AC, Speed, Initiative bonus, Passive Perception, and who plays it (**Players**). While "Players can create their own characters" is on, each player can also make up to 3 of their own.
 - A new character's page has **First steps** right under its HP: its classes, its stat block, its attacks and its class resources, in the order where each one helps the next. The classes set the level that the stat block starts from, and a weapon takes its attack bonus from the scores in the stat block, so **Attacks** waits until those are in. Each button opens the sheet where you fill that step in, and you can skip any your table does not use. Once the classes, the stat block and one attack are there, the list leaves the page. If the character's numbers live on a sheet elsewhere, give it the link under **Stats** and only its classes are left to add.
 - To put a character on the scene you are viewing, open it, press **Place a token**, and tap the map, or press Enter once the [marker](#monsters) stands where you want them. If the character is one of the party and the players haven't reached the floor on your screen, the tool's options warn you before you place it: "Players haven't reached Attic. Placing Thorn here opens it to them."
-- A character counts as one of the party before anyone plays it if you turn on **In the party** (see [A character nobody plays yet](#a-character-nobody-plays-yet)).
+- A character is one of the party when a player plays it, or when you turn on **In the party** (see [A character nobody plays yet](#a-character-nobody-plays-yet)). Any other is yours alone.
 - Tap a character to open its page, which reads like the Token panel: the picture, name, level and size, the quick numbers and **Place a token**, then the HP with its entry and spell slots, then a new character's **First steps**, then the stat block, then **Combat** and **Companions**, open, and **Notes**, **Image**, **Stats** and **Players**, folded until you need them. Your device remembers which ones you open. Tap the name to rename the character: its tokens on the scene you are viewing take the new name too, except one you gave a name of its own, such as a disguise. At the foot of the page, **Delete Thorn** deletes the character with its tokens, its companions and its place in a fight. The line above it says what will go, and it takes a second tap ("Tap again to delete"). A player can delete a character only they play, even in the middle of a fight, and their delete can't be undone, so the page warns them first and your Log says who deleted what. A character they share with another player stays yours to delete. The chevron before the character's name at the top of the panel (**Back to Characters**) returns to the list. A player who plays a single character goes straight to its page, until they go back to the list, which then stays until they leave the room or reload the page.
 
 ![Thorn's page in the Characters panel: his picture, level and quick numbers, Place a token under them, then his stat block, each ability box with its small mark, Strength and Constitution, his proficient saves, outlined, then his skills and weapons.](dm-guide/pc-stats.webp)
@@ -2336,19 +2338,51 @@ With a **Druid level** picked, the app counts the forms against what that level 
 
 You often build the characters before the players have joined, and sometimes you run one for the group yourself. **In the party** tells the app to treat such a character as one of the group. Players and the table display always see its token, they share its sight and the light it carries, and its turn shows in their Initiative order from the start of the fight. That also makes it a good way to check a dark scene on your own: put Thorn on the map with a torch, and the TV shows the room as the party will find it.
 
-A character you make with **New character** starts in the party. If you'd rather keep one to yourself, such as a villain you built as a character, untick **In the party** under **Players** before you create it. A character from a room you made before the app had this switch starts out of the party, so turn it on for the ones you want in.
+A character you make with **New character** starts in the party. Untick **In the party** there for one you'd rather [keep to yourself](#a-character-you-keep-to-yourself), such as a villain you built as a character. A character from a room you made before the app had this switch starts out of the party, so turn it on for the ones you want in.
 
 You can change your mind in three places while no player plays the character:
 
 - **Its page**, in the **Players** group.
 - **Its token's panel**, in the **Sight** section.
-- **Sight sources**, in the scene's **Fog and vision** settings. Below the party's creatures, it names each character standing on the scene that shares no sight yet. Press **Add to the party** beside the name. The row then says "In the party now", and the character joins the list above the next time you open the panel.
+- **Sight sources**, in the scene's **Fog and vision** settings. Below the party's creatures, it names each character standing on the scene that shares no sight yet. Press **Add to the party** beside the name. The row then says "In the party now", and the character joins the list above the next time you open the panel. Players know the character by name from then on. Where its token goes by another name, the switch and the row say so first: "Players then know Harbor master as Korvath the Spy."
 
 Read the line beside the switch before you turn it on, because some of what it does stays done. Ground the character shows the players stays on their map, even after you take the character out of the party. If its token stands on a floor the players haven't reached, that floor opens to them, and the switch warns you: "Players haven't reached Attic. Thorn stands there, so this opens it to them." **Hide from players** closes a floor you opened by mistake, once nobody in the party stands on it.
 
-The character is still yours to run. Putting it in the party shows your players its real name and portrait. A token with **Hide the name from players** on still keeps them secret while your players see that token, or while they see no token of the character. Players see it as they see each other's characters, so its sheet, notes and secret rolls stay with you, and **Ask the party** leaves it out, since there is no player to ask. When a player takes the character over, tick their name under **Players** and the switch goes away, because a character someone plays is always in the party.
+The character is still yours to run. Putting it in the party tells everyone its real name and picture, whatever its token is called. Players see it as they see each other's characters, so its sheet, notes and secret rolls stay with you, and **Ask the party** leaves it out, since there is no player to ask. When a player takes the character over, tick their name under **Players** and the switch goes away, because a character someone plays is always in the party.
 
 Companions don't join with their character. A prepared wizard's owl is still one of your creatures: players see it only where they can see, its turn stays secret until it comes, a trap set to **Others** goes off for it, and the TV doesn't keep it in view. If the party should see through the owl's eyes, turn on **Shares sight with the party** in its own token's panel. That shows them the owl and what it sees, and leaves the rest as it was.
+
+### A character you keep to yourself
+
+A character you keep out of the party is yours alone. Players don't find it in The party, in search or in their Log. Put a token of it on the map, and they see a creature like any other: the name, picture and HP you set on that token, for as long as they can see it. Korvath the Spy can have a page full of secrets while the table only ever meets the Harbor master.
+
+To set him up, untick **In the party** as you make him. Then press **Place a token** and put him where the party can't see, because a new token carries the character's name until you change it. Under **Token settings**, type "Harbor master" as its **Name**, and give it another picture if his own would give him away. The token starts as an NPC with its HP in words, and **Players see HP as** offers more or less. From then on his page and his token each keep their own name and picture: a change to one leaves the other as it is, and a line under the field says so.
+
+At the table he then behaves as a goblin does:
+
+- His lines in your players' Logs come and go with him. A hit while he stands behind a closed door is a line only you read, and the lines from before are back when the door opens. Your own Log calls him the Harbor master too, so you read what the table hears.
+- He dies at 0 HP while "Monsters die at 0 HP" is on.
+- Two tokens of one character share its HP and conditions, so a hit on one shows on both. Give a body double a stat block of its own.
+- Lend a player only his token, under **Owners** in its panel, and that player alone sees that it is Korvath the Spy. Everyone else still meets the Harbor master.
+
+When the secret is out, tick **In the party**, which first tells you "Players then know Harbor master as Korvath the Spy.", or tick a player under **Players** to hand him over. Everyone knows him by his own name from then on, and the lines from before keep calling him the Harbor master.
+
+A DM who played a character before they became a DM still owns it, so it stays the party's. The character's **Players** list shows their name, marked "(DM)". Untick it to keep the character to yourself.
+
+### A party member in disguise
+
+When Thorn pulls up his hood, turn on **Hide the name from players** on his token, or place a second token that has it on. That token reads as a stranger to everyone but Thorn's player, and Thorn keeps his place in The party, in the Log and on the TV under his own name.
+
+The app never says that the two are the same, but some signs still point at him:
+
+- His HP and conditions leave the party's list while the stranger stands on the players' scene, and come back once you hide it or it leaves the scene.
+- The stranger always shows, even in the dark. It shares its sight, opens the floor it stands on, and at 0 HP it goes down and makes death saves.
+- With **Monsters use Initiative scores** on, a hero in disguise waits for its player's roll, so roll or type a number before the order shows.
+- His player's name stands on the hits and rolls they enter. A roll from Thorn's page says Thorn, so have them roll from the token.
+- An effect that counts his turns follows him from one token to the other.
+- He shares his HP and his sight with any other token of his: when the stranger goes down, that token stops lending its sight and the fight passes over his row. Take his own token off the map while the stranger is on it, or give the stranger a character of its own.
+
+If the table must not guess, use a separate token with its own stat block instead.
 
 ### Class resources and rests
 
