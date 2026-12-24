@@ -1188,19 +1188,19 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 ![The encounter editor: Placement, then the XP budget for the party, with Low outlined for this encounter.](dm-guide/encounters.webp)
 
 1. Press **New encounter** and give it a name ("Ambush at the ford").
-2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster once for each copy you want. It stays under your finger while you tap, and shows how many the encounter holds so far, such as "×2". Each line above has a count you can change, and **Remove**. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
+2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster once for each copy you want. It stays under your finger while you tap, and shows how many the encounter holds so far, such as "×2". Each line above has a count you can change, and a trash can, which asks before it takes the line out. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
 3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, outlines the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, press **Edit the party** and set rows of "Characters" at "Their level".
-4. Press **Save encounter**. When you change it later, the button reads **Save changes**.
+4. Press **Save encounter**. When you change it later, the button reads **Save changes**. **Delete encounter** is in the **⋯** at the top of the panel.
 
 You don't have to finish an encounter in one go. If you switch to another panel, say to set a level on a character's card, or close the sheet on your phone, **Encounters** shows the editor as you left it when you come back. The back button is how you leave the editor, and it asks "Discard changes?" first when you have changes you haven't saved. **Leave room** asks too, but reloading the page loses those changes, so save before you do.
 
 If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save changes** if you want to keep them, because your list replaces theirs.
 
-**Placing an encounter.** Open the encounter, then use **Placement**:
+**Placing an encounter.** Open the encounter, then press **Place on the map** at the foot of the panel and tap the map (or [use the marker](#monsters)). **Placement** holds the ways to do it:
 
 - Tick **Hidden from players** to place the monsters unseen.
 - If a fight is already running, **Add them to the fight** (on to begin with) gives them rows in the Initiative tracker, with identical monsters grouped to share one Initiative.
-- Press **Place where I tap** and tap the map (or [use the marker](#monsters)), or press **Place in the middle of the view** to put the monsters down at once.
+- Press **Place in the middle of the view** to put the monsters down at once.
 
 The monsters go on the scene you are viewing, with average HP and their monsters' images, the biggest closest to where you tapped. One undo takes them all off the map again. An encounter can hold up to 50 creatures of up to 20 kinds.
 
@@ -1351,9 +1351,9 @@ The **Initiative** panel runs the fight: who is in it, the order they act in, an
 
 With no fight running, **New fight** offers you a choice of who is in it:
 
-- **Selected: Goblin**, with the name of the token you have selected: that token alone.
 - **Everyone here (N)**: every creature on the scene you are viewing, hidden ones included (their rows start hidden). Objects, the dead, and companions that act on their character's turn stay out. Companions that take their own turn come in.
 - **Visible to players (N)**: the same, but without hidden tokens or anything under fog or out of the party's sight.
+- **Selected token**, which shows the name of the token you have selected: that token alone.
 - **Nobody yet**: an empty fight to fill in later.
 
 ![The Initiative panel with no fight running and Goblin Warrior 3 selected, its action bar open on the map: New fight offers Goblin Warrior 3, Everyone here (7), Visible to players (3) and Nobody yet, with Roll monsters' Initiative switched on under them.](dm-guide/initiative-start.webp)
@@ -1362,24 +1362,24 @@ On a scene with floors, **Floors** appears above those buttons with **This floor
 
 ![New fight on a scene with floors, with Every floor chosen: the choice above the buttons reads This floor and Every floor, and the buttons read Selected token, Everyone on every floor (5), Visible to players (4) and Nobody yet, with Roll monsters' Initiative switched on under them.](dm-guide/floors-fight-every-floor.webp)
 
-If you have two or more tokens selected on the map, their action bar also has **Start a fight**, or **Add to the fight** once a fight is running. While a fight runs, the panel's **More creatures** section offers the same three choices, so latecomers can join. Players add their own creatures with **Your creatures**.
+If you have two or more tokens selected on the map, their action bar also has **Start a fight**, or **Add to the fight** once a fight is running. While a fight runs, **Add creatures** under the order offers the first three choices, so latecomers can join. Players add their own creatures with **Your creatures**.
 
 **One row a creature.** A creature takes one turn a round, so it gets one row however many tokens show it. A character with a token on two scenes, or two tokens on one, is still one creature: "Everyone here (3)" counts it once, and the token every player can see joins for it, else the first in the list. Once a creature has a row, from any of its tokens on any scene or floor, no button of yours offers it again, and a player's own **Add Shade** goes once their tracker shows that row.
 
 - A second device of yours, or a page left open from an older version, that still offers the creature is refused with "Shade is already in the fight.", or "That creature is already in the fight." for a creature with no character. An add of several that includes it adds no one, "Shade is already in the fight, so no one was added. Press again to add the rest.", and the next press adds the others.
 - A player's own add is refused the same way when their creature has a row on a scene or floor their tracker doesn't show, but never by a row you hid from players, since the refusal would give that row away.
-- A fight started before this rule came in can still hold two rows for one creature. Take the extra one out with **Remove** in its row's **⋯**.
+- A fight started before this rule came in can still hold two rows for one creature. Take the extra one out with **Remove from the fight** in its row's **⋯**.
 
 **Roll monsters' Initiative.** Under the choices sits a switch, on at first, that rolls for the monsters as the fight starts, which saves the trip to **Auto Initiative** when the players are not waiting on a roll of their own. The monsters share rolls as **Auto Initiative** is set to, and a monster that already has a value keeps it. Turn the switch off, on this device, when you want to type the monsters' values yourself.
 
-- The fight shows once the server has taken the start. Until then the button you pressed shows that it is busy, and with the switch on it reads "Rolling…". Another start button pressed meanwhile adds its creatures to the same fight.
+- The fight shows once the server has taken the start. Until then the button you pressed shows a spinner. Another start button pressed meanwhile adds its creatures to the same fight.
 - After a start that rolled, **Auto Initiative** reads (0) and stays off, since every monster has a value. It counts again when a monster joins later.
 - The start is one step for **Undo** however many creatures it brings in, and its rolls are another, so the first press takes back the totals and the second takes back the start.
 - **Start a fight** in a group's action bar never rolls, whatever the switch says, so press **Auto Initiative** after it.
 
 ### Initiative values
 
-Each creature needs an Initiative value before the fight can sort them, and you can fill them in several ways:
+Each creature needs an Initiative value before the fight can sort them. You can fill them in several ways, and the ones for many creatures at once are in **Initiative values** under the order, which is open at first while a creature still needs a value:
 
 - **Type it.** A row's box reads **Set** until it has a value. Tap it, type the number, and press Enter.
 - **Roll one row.** **Roll +2** on a row rolls that creature's Initiative on the server. Players roll for their own rows, and you roll for the rows no player plays. Where a row is too narrow for the button, the roll waits in the row's **⋯** instead. Once a row has a value, its **⋯** offers "Roll again, replaces 17", so a stray tap can never reorder the fight.
@@ -1395,7 +1395,7 @@ The order runs from high to low. When a row's value ties with others, the app sl
 ### Running turns
 
 1. Press **Start**. The first creature's row is tinted, and its token gets a turn marker.
-2. Press **Next** (or `N`) at the end of each turn. If you move on too soon, **Previous** steps back, up to 20 turns.
+2. Press **Next** (or `N`) at the end of each turn. On a phone it stands in the same place at the foot of the panel, whoever acts. If you move on too soon, **Previous** steps back, up to 20 turns.
 3. The round count goes up each time the order wraps around to the top.
 
 Each **Next** clears **Reaction used** for the creature whose turn begins, refills its Legendary Actions and frees the ones it could take only once until this turn, counts down durations, reveals it if it was hidden (while the room setting for that is on), and raises save-ends reminders for the creature whose turn just ended. With "Skip defeated creatures" on, the dead are passed over.
@@ -1431,11 +1431,11 @@ Tap a row to select its token and open its action bar. Each row's **⋯** holds 
 - "Roll again, replaces 22", once the row has a value (see [Initiative values](#initiative-values)).
 - **Row hidden from players**, which keeps the row out of the players' order while its token stays in view, as described above.
 - **In lair**, for a monster with a lair (see [In its lair](#in-its-lair)).
-- The Initiative roll reminder, **Auto**, **Advantage** or **Disadvantage**, and the row's Initiative modifier.
+- The Initiative roll reminder, **Auto**, **Adv** or **Dis**, and the row's Initiative modifier.
 - **Move up** and **Move down**, for a row that ties with others.
-- **Remove**, which takes the creature out of the fight. Its token stays on the map.
+- **Remove from the fight**, which asks once more and then takes the creature out. Its token stays on the map.
 
-**HP changes**, under the order, lists every HP change of the fight ("The DM applied 7 damage to Goblin Warrior 2, 3/10 left."). **Undo** (a curved arrow) on a line takes back that one change, as long as the creature is still as that change left it (see [Undo, Redo and Setup history](#undo-redo-and-setup-history) for how this differs from the top bar's Undo). To damage or heal several creatures from the tracker, turn on **Multi-select** in the **Group HP** section and tap their rows (or their tokens). One HP entry then applies to all of them.
+**HP changes**, under the order, lists every HP change of the fight ("The DM applied 7 damage to Goblin Warrior 2, 3/10 left."). **Undo** (a curved arrow) on a line takes back that one change, as long as the creature is still as that change left it (see [Undo, Redo and Setup history](#undo-redo-and-setup-history) for how this differs from the top bar's Undo). To damage or heal several creatures from the tracker, turn on **Multi-select** under the order and tap their rows (or their tokens). One HP entry then applies to all of them.
 
 ### What players see of the order
 
@@ -1458,7 +1458,7 @@ On a scene where each player sees for themselves, the order also follows each pl
 
 ### Ending it
 
-**Turn timer** (Off, or from 30 seconds to 10 minutes) counts each turn down for everyone, after a stopwatch in the round's header, and nudges whoever is acting. It never ends a turn on its own. To end the fight, press **End the fight**, right under the order, and tap it a second time to confirm. If you end it by mistake, Undo brings it back. While the room has a clock, ending the fight moves it on 6 seconds for each round (see [Fights and Long Rests](#fights-and-long-rests)).
+**Turn timer** in **Fight settings** (Off, or from 30 seconds to 10 minutes) counts each turn down for everyone, after a stopwatch beside the round, and nudges whoever is acting. It never ends a turn on its own. To end the fight, press **End the fight**, under the order at the right, and press it again once it reads "End the fight?". If you end it by mistake, Undo brings it back. While the room has a clock, ending the fight moves it on 6 seconds for each round (see [Fights and Long Rests](#fights-and-long-rests)).
 
 ## Dice
 
@@ -2468,7 +2468,7 @@ A companion is a token that belongs to a character: a familiar, a summoned spiri
 
 - **On Bree's turn, listed under Bree**: it acts on its character's turn and is listed under that character's row in the order, with its own Reaction and Ready. This is the default for a creature.
 - **On Bree's turn, not listed**: it acts on its character's turn and stays out of the order entirely. This is the default for an effect.
-- **Its own turn**: it gets a row of its own, with its own Initiative. If you add it during a fight its character is in, it joins straight away, with its Initiative still to roll. Otherwise its player adds it with **Add Hoot** under **Your creatures**, or you add it with **More creatures**. **Everyone here** also includes it when you start a fight.
+- **Its own turn**: it gets a row of its own, with its own Initiative. If you add it during a fight its character is in, it joins straight away, with its Initiative still to roll. Otherwise its player adds it with **Add Hoot** under **Your creatures**, or you add it with **Add creatures**. **Everyone here** also includes it when you start a fight.
 
 Other players see a companion's token and name, and see its HP as far as "Players see the party's HP" allows. A creature companion lends the party its sight, but an effect doesn't. A companion stays on its scene when the party moves on (see [the travel scenario](#the-party-travels-between-scenes)).
 
@@ -2841,7 +2841,7 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 
 1. In **Scenes**, under **New scene**, pick **Map image**, choose the forest road image, and press **Upload and create**. If its file name has no size in it, **Line up grid** opens: fit the box over 3 by 3 squares and press **Apply**.
 2. In **Encounters**, press **New encounter** and name it "Road ambush". Add Goblin Warrior ×4, Goblin Boss ×1 and Wolf ×2. The XP budget shows how hard the fight is for the party. Press **Save encounter**.
-3. In **Placement**, tick **Hidden from players**, press **Place where I tap**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
+3. In **Placement**, tick **Hidden from players**, press **Place on the map**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
 4. In **Characters**, use **Place a token** to put each character at the west end of the road.
 5. Pick the **Fog** tool with **Clear fog** and **Rectangle**, drag over the road, the party and the trees where the goblins wait, and press **Reveal to players**. Clearing the fog doesn't reveal the goblins, because hidden tokens stay hidden even on open ground. You clear their ground now because a token that is revealed later still can't be seen while it stands under fog.
 6. In **Scenes**, press **Move players** on the forest road.

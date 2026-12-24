@@ -1434,19 +1434,20 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - A creature takes one row. A character shown by two tokens is one creature, so "Everyone here (3)" counts creatures, and the token every player can see joins for it. Of several, one that shows its name comes before one that hides it, then the first in the list. Once it has a row, from any token on any scene or floor, no DM button offers it again, and a player's own "Add Shade" goes once their tracker shows that row.
   - A second DM device or a page from before the update that still offers it is refused, "Shade is already in the fight.", or for a creature with no character "That creature is already in the fight." An add of several with it is refused whole, "Shade is already in the fight, so no one was added. Press again to add the rest.", and the next press adds the rest. A player's own add is refused the same way once their creature has a row on any scene or floor, even one their tracker does not show, but a row the DM hides never refuses it.
   - A fight from before the update keeps a creature's two rows, and the DM removes one with **Remove** in its row's options.
-  - The button for the token selected on the map reads "Selected: Thalia", and a line under the buttons says that Visible to players leaves out hidden creatures and any the players cannot see now.
+  - The button for the token selected on the map shows its name, "Selected: Thalia" to a screen reader. A line under the buttons says that Visible to players leaves out hidden creatures and any the players cannot see now, and while no token is selected that Selected token needs one.
   - A fight shows once the server takes its start, and until then the pressed New fight button is busy.
   - A creature added while the start waits, from another New fight button, the selection's Add to the fight, a saved encounter placed with "Add them to the fight" or a new companion with a turn of its own, joins the fight behind the start.
 - Players type in their own Initiative, or tap Roll in their row's Initiative box.
   - With "Players may type their roll totals" off, they roll it, and the server refuses a typed one, whether set on their row or given as the row joins the fight.
-  - The DM types in the monsters', taps Roll in a row's box, or uses **Auto Initiative**: "One per kind" (identical monsters share a roll), "One each" or "One for all".
-  - **Type several values** opens a box for each row, the first one focused and in view, with identical monsters sharing a box until Split. Save values sends only the boxes the DM changed.
+  - The DM types in the monsters', taps Roll beside a row's box, or uses **Auto Initiative** in the fold Initiative values: "One per kind" (identical monsters share a roll), "One each" or "One for all".
+  - **Type several values**, in the same fold, opens a box for each row, the first one focused and in view, with identical monsters sharing a box until Split. Save values sends only the boxes the DM changed.
   - A row's Roll shows while it has no value and the row has room for it, and otherwise its options hold "Initiative, sets its row". The DM's Roll shows on rows no player plays. Once set, its options hold "Roll again, replaces 17", so a stray tap never reorders the fight.
-  - Each roll is a d20 plus the creature's modifier, with Advantage or Disadvantage from its conditions. Its dice roll on the server and show in the DM's Recent rolls. Players see the totals, never the dice. It sits right after the order, with what it rolled.
+  - Each roll is a d20 plus the creature's modifier, with Advantage or Disadvantage from its conditions. Its dice roll on the server and show in the DM's Recent rolls. Players see the totals, never the dice.
+  - The fold's line says how many rows still have no value, or "All set", and the fold is open at first while one has none.
   - A row's Roll has the one-roll options. Auto Initiative and a monster's Roll Initiative have them too, for Advantage, Disadvantage or Normal, their dice always the DM's alone, and Auto Initiative applies a pick before it groups the monsters.
 - "Use Initiative scores for monsters" in Room settings, or "Monsters use Initiative scores" in the Initiative panel, gives them 10 + their Dexterity modifier instead of a roll.
 - **Roll monsters' Initiative** (DM, Initiative panel): a switch under the New fight buttons, on by default and kept on this device for each room. Help: "Auto Initiative rolls for every monster as the fight starts."
-  - With it on, Everyone here, Visible to players and Selected token start the fight and then roll for the monster rows that have no value, by the tracker's sharing mode. The pressed button reads "Rolling…" until the server takes the start. Then the fight shows, and Auto Initiative reads "Rolling…", with every roll button waiting, until the totals land.
+  - With it on, Everyone here, Visible to players and Selected token start the fight and then roll for the monster rows that have no value, by the tracker's sharing mode. The pressed button keeps its words and shows a spinner until the server takes the start. Then the fight shows, and Auto Initiative shows one, with every roll button waiting, until the totals land.
   - Starting a fight of any size is one Undo step, and its rolls are another, so Undo takes back the totals first, then the start.
   - Another of these buttons pressed while the start waits adds its creatures behind the start, and they roll with the start's monsters.
   - Offline, the start waits with the rest, and the monsters roll once the server takes it.
@@ -1454,7 +1455,8 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
 - The order runs high to low.
   - Dragging rows settles ties.
   - A round counter, Start, Next and Previous run the fight.
-  - The round counter and its buttons, or End turn, stay at the top while the order scrolls under them, and scroll away once the order has passed.
+  - On a phone held upright the round, Previous and Next, or End turn, stand in a foot under everything else in the panel, where a thumb reaches them. They stay in one place whatever turn it is, however long the name of the creature whose turn it is, and while a notice shows.
+  - In the side panel and a short sheet, such as a phone's held sideways, the round counter and its buttons stay at the top while the order scrolls under them, and scroll away once the order has passed.
     - They stay put only while there is room for them and two rows under them, shrinking to one line where the full ones would not leave that much.
     - The one line never cuts the round or its timer short, and only the words after them end in "…": where it has no room for the round and its timer beside the buttons, they show in full and scroll away with the order, and the one line comes back once a shorter timer or round leaves it room, as when Next starts a turn whose time is not yet up.
     - Where a narrow panel has no room for the round or its timer beside its buttons, the buttons go under them.
@@ -1511,7 +1513,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Everyone who sees a creature reads its uses in the log by name ("Adult Red Dragon used Fiery Rays, a Legendary Action."). Only the DM and its owners read the counts and the line for a use restored ("Adult Red Dragon regains a Legendary Resistance (3 of 4 left).").
 - **In lair**, in the row options of a monster whose stat block has a lair (lair counts, lair XP or lair actions), and of no other creature unless its row is already in its lair, gives it its lair's Legendary Action and Legendary Resistance counts and XP, and back to its own when turned off, waiting for the stat block while it loads, and staying off beside a reload where it did not load.
   - What was used stays used.
-  - A monster placed in its lair, or added from a saved encounter's lair line, joins the fight with In lair on, whichever way it joins and however long after it was placed: the tracker's New fight or More creatures, or Start a fight or Add to the fight for a selected group. This holds for a stat block with lair actions alone too, whose counts and XP never change.
+  - A monster placed in its lair, or added from a saved encounter's lair line, joins the fight with In lair on, whichever way it joins and however long after it was placed: the tracker's New fight or Add creatures, or Start a fight or Add to the fight for a selected group. This holds for a stat block with lair actions alone too, whose counts and XP never change.
   - A monster taken out of a fight joins the next one in or out of its lair as In lair last stood. Where its stat block's lair changes its counts or XP, its counts decide, so a monster whose counts the DM set back by hand joins out of its lair.
   - Attaching another stat block, or detaching it, clears the monster's remembered lair tick, and so does a room monster edited to have no lair. Counts that tell a lair still decide the next join, so a red dragon relinked to a blue one keeps 4/4 and joins in its lair until its counts are set back.
   - Those buttons wait while a stat block they need loads, and stay off beside a reload where it did not load.
@@ -1549,7 +1551,8 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - Any other natural 20, HP lines written before change format 72, take-backs and rests read as before. The TV shows no log.
 - An HP change whose take-back record is very large, such as one that removed many effects at once, can't be taken back.
 - An optional turn timer, from 30 seconds to 10 minutes. It never ends a turn.
-- **End the fight** (DM), under the last row of the order, ends it on a second press: "Tap again to end the fight", or "Press again to end the fight" from a keyboard. For a keyboard, focus then goes to New fight's first button, and as a fight starts from there to Start. Where another device ends or starts it, focus goes to the panel's tab instead, so an Enter meant for a number starts no fight.
+- What the DM uses beside the order folds under it, each fold with its state in its line, remembered on this device: Add creatures ("3 not in the fight"), Initiative values, HP changes ("None yet" or "4 this fight") and Fight settings, which holds the turn timer, Turn sound and Camera follows the turn.
+- **End the fight** (DM), red with a flag at the right under the order, ends it on a second press, once it reads "End the fight?". The second tap of a double tap ends nothing. For a keyboard, focus then goes to New fight's first button, and as a fight starts from there to Start. Where another device ends or starts it, focus goes to the panel's tab instead, so an Enter meant for a number starts no fight.
 - When a room has a clock, ending a fight adds 6 seconds to it for each round, the round it ended in counted whole (see Date and time).
 
 ### Encounter builder
@@ -1563,7 +1566,7 @@ A scene can have weather over its map: rain, snow, fog, falling leaves, ash or s
   - The press that adds the 50th creature turns every row off. Focus on its row then moves to "An encounter holds at most 50 creatures."
 - It shows the 2024 XP budgets (Low, Moderate, High) for the party, from each character's level, and which budget the encounter fits. The DM can change the party for one encounter.
 - Saved encounters drop onto any map, hidden from players if the DM asks. In a running fight their creatures can join the tracker. One undo takes it all back.
-  - Place where I tap waits for a tap on the map, or takes the placement marker by keyboard (see Tokens).
+  - Place on the map waits for a tap on the map, or takes the placement marker by keyboard (see Tokens).
   - Place in the middle of the view places at once and ends a placement that still waits, so a later tap on the map does not place the encounter again.
   - An encounter whose monsters were all deleted from the room places nothing and says so, such as "Goblin ambush has no monsters left, so nothing was placed."
 - **Save encounter** saves a new encounter. A saved one reads "Saved", and "Save changes" once the DM changes something in its editor.
