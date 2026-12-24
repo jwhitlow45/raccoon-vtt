@@ -7,10 +7,15 @@ import { PRESS_AGAIN_MS, SteeredPresses } from "./pressAgain.ts";
  * button nobody has read, or a creature on the map behind.
  *
  * So the second tap is refused where the spot under the first one changed
- * hands. A list whose rows change places among themselves has a guard of its
- * own (components/rowsInPlace.ts), since only it can tell them apart. A
- * refused press reaches nothing on the page, so a control that acts as the
- * finger comes down, as the map does, never hears of it.
+ * hands, unless it lands on the control the first pressed or on one that
+ * stood under the second tap's own spot all along. A refused press reaches
+ * nothing on the page, so a control that acts as the finger comes down, as
+ * the map does, never hears of it.
+ *
+ * It knows only what this finger or key pressed. A list that another device
+ * changes, or whose rows change places under the keyboard's focus, has a
+ * guard of its own besides (components/rowsInPlace.ts), and so has a control
+ * that the same press turns on and off again.
  */
 
 /** Names what a place shows, for one that shows something else without going away: a dialog's step or a panel's page. */
@@ -26,11 +31,14 @@ export const GROUND = { "data-press-ground": "" } as const;
 export const ALWAYS_PRESSED = { "data-press-always": "" } as const;
 
 const PLACE = `dialog, [popover], [${SHOWS_ATTR}], [data-press-ground]`;
-const CONTROL = "button, a[href], label, summary, input, select, textarea, [role='button'], [role='tab'], [role='option'], [role^='menuitem']";
+const CONTROL = "button, a[href], label, summary, input, select, textarea, [role='button'], [role='tab'], [role='option'], [role='treeitem'], [role^='menuitem']";
 const TEXT = "textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='range'])";
 
 /** A thumb's second tap lands this close to its first: a button's height. */
 const NEAR_PX = 44;
+
+/** A mouse stays put in a double click. Its next click a little further on is aimed, such as at the first row of a menu it has just opened. */
+const NEAR_MOUSE_PX = 8;
 
 /** What this reads of an element, so a test can stand in for the browser. */
 export type PressEl = {
@@ -39,17 +47,24 @@ export type PressEl = {
   contains(other: PressEl | null): boolean;
   matches(selector: string): boolean;
   getAttribute(name: string): string | null;
+  getBoundingClientRect(): Box;
+  querySelectorAll(selector: string): Iterable<PressEl>;
   readonly isConnected: boolean;
 };
+
+type Box = { left: number; top: number; right: number; bottom: number };
+type Spot = { x: number; y: number };
 
 /** Where a press landed: the place around it, what that showed, and whether it asked something. */
 type Under = { place: PressEl | null; shows: string | null; asks: boolean };
 
 type Press = Under & {
   /** The spot, or null for a press by keys. */
-  spot: { x: number; y: number } | null;
+  spot: Spot | null;
   /** The control pressed, or null on open ground. */
   control: PressEl | null;
+  /** The controls that stood beside it within a finger's reach, and where. */
+  beside: ReadonlyMap<PressEl, Box>;
   /** When it was let go. */
   at: number;
 };
@@ -66,18 +81,39 @@ function underKeys(u: Under): Under {
 
 const samePlace = (a: Under, b: Under) => a.place === b.place && a.shows === b.shows && a.asks === b.asks;
 
-/** Whether the spot a press landed on belongs to something else by now: another place, or what came where its control stood before that moved. */
-export function changedHands(press: Under & { control: PressEl | null }, now: PressEl | null): boolean {
-  if (!samePlace(press, under(now))) return true;
-  // A control that is gone for good says nothing: a chip taken off a row brings up the next on purpose.
-  return press.control !== null && press.control.isConnected && !press.control.contains(now);
+/** How far a spot lies from a box: 0 inside it. */
+const reach = (spot: Spot, box: Box) => Math.hypot(Math.max(box.left - spot.x, 0, spot.x - box.right), Math.max(box.top - spot.y, 0, spot.y - box.bottom));
+
+/** The controls a second tap may land on because they stood there before the first. One the first spot lies in was under what the finger pressed, and nobody aimed at it. */
+function besideOf(control: PressEl | null, place: PressEl | null, spot: Spot, page: PressEl): Map<PressEl, Box> {
+  const beside = new Map<PressEl, Box>();
+  if (control === null) return beside;
+  for (const other of (place ?? page).querySelectorAll(CONTROL)) {
+    if (other === control) continue;
+    const box = other.getBoundingClientRect();
+    const away = reach(spot, box);
+    if (away > 0 && away <= NEAR_PX) beside.set(other, box);
+  }
+  return beside;
 }
 
-type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number };
+/**
+ * Whether a second tap on `pressed`, made at `spot`, is no longer meant for
+ * what stands there. `now` is what stands where the first landed.
+ */
+function changedHands(first: Press, now: PressEl | null, pressed: PressEl | null, spot: Spot): boolean {
+  if (!samePlace(first, under(now))) return true;
+  if (first.control === null || first.control.contains(now) || pressed === first.control) return false;
+  // The control went or moved. The second tap is meant for what stood under itself before the first, and for nothing that came, moved or grew to there. Nor for bare ground, since a phone hands a tap that nearly meets a button on to it.
+  const stood = pressed === null ? undefined : first.beside.get(pressed);
+  return stood === undefined || reach(spot, stood) > 0;
+}
+
+type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number; pointerType: string };
 type KeyLike = Event & { key: string; repeat: boolean; isComposing: boolean };
 
 /** Starts the guard for the page. `elementAt` is what stands at a spot now. */
-export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: number, y: number) => PressEl | null = (x, y) => document.elementFromPoint(x, y) as PressEl | null): void {
+export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: number, y: number) => PressEl | null = (x, y) => document.elementFromPoint(x, y) as PressEl | null, page = document.body as unknown as PressEl): void {
   const presses = new SteeredPresses();
   let last: Press | null = null;
   /** Set while a refused finger's or mouse's press is still sending its events. */
@@ -101,9 +137,12 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
     const target = e.target as PressEl | null;
     const { clientX: x, clientY: y } = e;
     presses.press(1);
-    refusing = !always(target) && soon(e.timeStamp) && last!.spot !== null && Math.hypot(x - last!.spot.x, y - last!.spot.y) <= NEAR_PX && changedHands(last!, elementAt(last!.spot.x, last!.spot.y));
+    const control = target?.closest(CONTROL) ?? null;
+    const near = e.pointerType === "mouse" ? NEAR_MOUSE_PX : NEAR_PX;
+    refusing = !always(target) && soon(e.timeStamp) && last!.spot !== null && Math.hypot(x - last!.spot.x, y - last!.spot.y) <= near && changedHands(last!, elementAt(last!.spot.x, last!.spot.y), control, { x, y });
     if (refusing) return refuse(e);
-    last = { ...under(target), spot: { x, y }, control: target?.closest(CONTROL) ?? null, at: e.timeStamp };
+    const here = under(target);
+    last = { ...here, spot: { x, y }, control, beside: besideOf(control, here.place, { x, y }, page), at: e.timeStamp };
   });
   on("pointerup", (event) => {
     const e = event as PointerLike;
@@ -158,7 +197,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: (x: numb
       refusedKey = e.key;
       return refuse(e);
     }
-    last = { ...here, spot: null, control, at: e.timeStamp };
+    last = { ...here, spot: null, control, beside: new Map(), at: e.timeStamp };
   });
   on("keyup", (event) => {
     const e = event as KeyLike;

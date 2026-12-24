@@ -3,6 +3,9 @@ import { describe, test } from "node:test";
 import { refuseDoubleTaps, type PressEl } from "./doubleTap.ts";
 import { PRESS_AGAIN_MS } from "./pressAgain.ts";
 
+/** Where every first tap lands. */
+const SPOT = { x: 100, y: 200 };
+
 /** An element as the page nests it, with no browser to ask. It knows the few selectors the guard uses by the marks it carries. */
 class Box implements PressEl {
   readonly parent: Box | null;
@@ -10,6 +13,9 @@ class Box implements PressEl {
   readonly marks: Set<string>;
   shows: string | null;
   gone = false;
+  /** How far right and down of the spot it stands: 40 px square, and over the spot unless a test moves it. */
+  at = { x: 0, y: 0 };
+  width = 40;
   constructor(parent: Box | null, marks: string, shows: string | null = null) {
     this.parent = parent;
     this.marks = new Set(marks.split(" "));
@@ -33,6 +39,13 @@ class Box implements PressEl {
     }
     return null;
   }
+  querySelectorAll(selector: string): Box[] {
+    return this.children.flatMap((c) => (c.gone ? [] : [...(c.matches(selector) ? [c] : []), ...c.querySelectorAll(selector)]));
+  }
+  getBoundingClientRect() {
+    const [left, top] = [SPOT.x - 20 + this.at.x, SPOT.y - 20 + this.at.y];
+    return { left, top, right: left + this.width, bottom: top + 40 };
+  }
   contains(other: PressEl | null): boolean {
     for (let box = other as Box | null; box; box = box.parent) if (box === this) return true;
     return false;
@@ -47,19 +60,19 @@ function page() {
   const body = new Box(null, "body");
   const host = new EventTarget();
   const now = { under: body as Box, focus: body as Box };
-  refuseDoubleTaps(host, () => now.under);
+  refuseDoubleTaps(host, () => now.under, body);
   /** Whether anything after the window hears the event. */
   const send = (type: string, at: number, target: Box, more: object): boolean => {
     const e = new Event(type, { cancelable: true, bubbles: true });
     let heard = true;
     Object.defineProperties(e, { target: { value: target }, timeStamp: { value: at } });
-    Object.assign(e, { isPrimary: true, button: 0, clientX: 100, clientY: 200, detail: 1, stopImmediatePropagation: () => (heard = false) }, more);
+    Object.assign(e, { isPrimary: true, button: 0, clientX: SPOT.x, clientY: SPOT.y, detail: 1, stopImmediatePropagation: () => (heard = false) }, more);
     host.dispatchEvent(e);
     return heard;
   };
   /** A tap, 40 ms long. Whether it pressed: every event of it was heard, or none. */
-  const tap = (at: number, off: { x?: number; y?: number } = {}, target = now.under): boolean => {
-    const more = { clientX: 100 + (off.x ?? 0), clientY: 200 + (off.y ?? 0) };
+  const tap = (at: number, off: { x?: number; y?: number } = {}, target = now.under, pointerType = "touch"): boolean => {
+    const more = { clientX: SPOT.x + (off.x ?? 0), clientY: SPOT.y + (off.y ?? 0), pointerType };
     const heard = [
       send("pointerdown", at, target, more),
       send("touchstart", at, target, more),
@@ -156,14 +169,89 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1600, { y: 40 }, item), true);
   });
 
-  test("counts where the control pressed left its row for good, since the row has its own guard", () => {
+  test("presses nothing that came up as the control it pressed went, be it another row's button or a red one", () => {
     const p = page();
-    const chip = new Box(p.body, "button");
-    p.now.under = chip;
+    const list = new Box(p.body, "ul");
+    const [first, next] = [new Box(list, "button"), new Box(list, "button")];
+    next.at.y = 44;
+    p.now.under = first;
     assert.equal(p.tap(1000), true);
-    chip.gone = true;
-    p.now.under = new Box(p.body, "button");
-    assert.equal(p.tap(1250), true);
+    first.gone = true;
+    next.at.y = 0;
+    p.now.under = next;
+    assert.equal(p.tap(1250), false);
+    assert.equal(p.tap(1600), true);
+  });
+
+  test("presses nothing that lay under the control it pressed: the turn band behind End turn", () => {
+    const p = page();
+    const band = new Box(p.body, "button");
+    const end = new Box(p.body, "button");
+    p.now.under = end;
+    assert.equal(p.tap(1000), true);
+    end.gone = true;
+    p.now.under = band;
+    assert.equal(p.tap(1250), false);
+  });
+
+  test("counts on a control that stood beside it all along, though the one it pressed went", () => {
+    const p = page();
+    const [one, two] = [new Box(p.body, "button"), new Box(p.body, "button")];
+    two.at.x = 44;
+    p.now.under = one;
+    assert.equal(p.tap(1000), true);
+    one.gone = true;
+    p.now.under = p.body;
+    assert.equal(p.tap(1250, { x: 40 }, two), true);
+  });
+
+  test("near where its control went presses nothing that moved there, nor bare ground, which a phone hands on to the button beside it", () => {
+    for (const lands of ["moved", "ground"]) {
+      const p = page();
+      const [one, two] = [new Box(p.body, "button"), new Box(p.body, "button")];
+      two.at.x = 84;
+      p.now.under = one;
+      assert.equal(p.tap(1000), true);
+      one.gone = true;
+      two.at.x = 44;
+      p.now.under = p.body;
+      assert.equal(p.tap(1250, { x: lands === "moved" ? 40 : 10 }, lands === "moved" ? two : p.body), false, lands);
+    }
+  });
+
+  test("presses nothing on what a control beside it grew by: a toast's words over the Close that shrank it", () => {
+    for (const [off, counts] of [[0, false], [-42, true]] as const) {
+      const p = page();
+      const [words, close] = [new Box(p.body, "button"), new Box(p.body, "button")];
+      words.at.x = -60;
+      p.now.under = close;
+      assert.equal(p.tap(1000), true);
+      close.gone = true;
+      words.width = 100;
+      p.now.under = words;
+      assert.equal(p.tap(1250, { x: off }, words), counts, `${off} px along`);
+    }
+  });
+
+  test("counts on the control it pressed, though that moved", () => {
+    const p = page();
+    const stepper = new Box(p.body, "button");
+    const other = new Box(p.body, "button");
+    other.at.y = -44;
+    p.now.under = stepper;
+    assert.equal(p.tap(1000), true);
+    stepper.at.y = 30;
+    p.now.under = other;
+    assert.equal(p.tap(1250, { y: 20 }, stepper), true);
+  });
+
+  test("counts on a button that the first just missed", () => {
+    const p = page();
+    p.now.under = new Box(p.body, "dialog");
+    const button = new Box(p.now.under, "button");
+    button.at.x = 30;
+    assert.equal(p.tap(1000), true, "on the dialog's open ground");
+    assert.equal(p.tap(1250, { x: 30 }, button), true);
   });
 
   test("counts anywhere but near the first", () => {
@@ -172,6 +260,16 @@ describe("the second tap of a double tap", () => {
     assert.equal(p.tap(1000), true);
     p.now.under = new Box(new Box(p.body, "dialog"), "button");
     assert.equal(p.tap(1100, { y: 60 }), true);
+  });
+
+  test("with a mouse, which stays put, counts a little further on: the first row of a menu it opened", () => {
+    for (const [by, off, counts] of [["mouse", 4, false], ["mouse", 12, true], ["touch", 12, false]] as const) {
+      const p = page();
+      const opener = new Box(p.body, "button");
+      assert.equal(p.tap(1000, {}, opener, by), true);
+      p.now.under = new Box(new Box(p.body, "[popover]"), "[role^='menuitem']");
+      assert.equal(p.tap(1200, { y: off }, p.now.under, by), counts, `${by}, ${off} px on`);
+    }
   });
 
   test("after a drag counts, since a drag is no tap", () => {
@@ -247,7 +345,7 @@ describe("a second press by keys", () => {
     const p = page();
     p.now.focus = new Box(p.body, "button");
     assert.equal(p.key(1000, "Enter"), true);
-    p.now.focus = new Box(new Box(p.body, "dialog"), "input textarea");
+    p.now.focus = new Box(new Box(p.body, "dialog"), "input [contenteditable='true']");
     assert.equal(p.key(1200, " "), true);
   });
 });
