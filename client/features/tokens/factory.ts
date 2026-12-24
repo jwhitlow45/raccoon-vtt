@@ -236,6 +236,8 @@ export function duplicateToken(
     hpVisibility: source.hpVisibility ?? "label",
     actor: "ref" in source.actor ? { ref: source.actor.ref } : { inline: freshActor(source.actor.inline, input.blocks) },
   };
+  // A kind the DM picked stays theirs on the copy, and one that goes by the character goes on doing so.
+  if ("ref" in source.actor && (source.kindFollows || source.kind === "npc")) copy.kindFollows = source.kindFollows === true;
   if (source.publicName !== undefined) copy.publicName = source.publicName;
   if (source.image) copy.image = copyImage(source.image);
   if (source.w !== undefined) copy.w = source.w;

@@ -3712,6 +3712,7 @@ function companionCheck(c: Check, input: TokenInput, link: NonNullable<TokenInpu
     input.layer !== "token" ||
     input.light !== undefined ||
     input.partyVision !== undefined ||
+    input.kindFollows !== undefined ||
     input.hpVisibility !== undefined;
   if (special) return refuse("forbidden", "players add only a plain companion");
   const bare =
@@ -3770,7 +3771,8 @@ function placeTokenCheck(c: Check, input: Extract<Op, { t: "token.create" }>["to
     (input.hpVisibility ?? "exact") !== "exact" ||
     (input.layer ?? "token") !== "token" ||
     // Party membership is the DM's mark (docs/design/design-v1-maps-vision.md 4.3.5), false included, since it is no plain token's.
-    input.partyVision !== undefined;
+    input.partyVision !== undefined ||
+    input.kindFollows !== undefined;
   if (special) return refuse("forbidden", "players place only a plain token of their own character");
   if (input.size !== character.size || input.w !== undefined || input.h !== undefined) return refuse("forbidden", "the token takes its character's size");
   if (input.ownerIds !== undefined && !sameMembers(input.ownerIds, character.ownerIds)) return refuse("forbidden", "the token belongs to whoever owns its character");

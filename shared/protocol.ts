@@ -657,6 +657,8 @@ const tokenInput = z.strictObject({
   rangeRings: z.array(z.number().int().min(5).max(MAX_RANGE_RING_FT)).max(MAX_RANGE_RINGS).optional(),
   light: tokenLight.optional(),
   partyVision: z.boolean().optional(),
+  // From change format 74, on a copy: whether the kind goes by its character, as the original's does (model.ts Token `kindFollows`).
+  kindFollows: z.boolean().optional(),
   companion: companion.optional(),
 });
 

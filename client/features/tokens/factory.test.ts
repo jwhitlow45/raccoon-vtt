@@ -6,7 +6,7 @@ import { canApply } from "#shared/permissions.ts";
 import { occupiedHexes, placedOnHex, tokenRefHex } from "#shared/rules/footprint.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
 import { hexCenter, hexDistance, hexInScene, hexKey, sceneHexes, type HexGrid } from "#shared/rules/hex.ts";
-import { clientOpSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema } from "#shared/protocol.ts";
+import { clientOpSchema, MAX_LEGENDARY_USES, MAX_NAME, monsterInputSchema, type Op } from "#shared/protocol.ts";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { monsterView } from "#shared/statBlock.ts";
 import { snapPosition } from "../../lib/scene.ts";
@@ -295,6 +295,27 @@ describe("other token sources", () => {
     assert.deepEqual(copy.altImages, source.altImages, "its other images");
     assert.notEqual(copy.image?.model, upload.model);
     assert.notEqual(copy.altImages?.[0]?.model, icon.model);
+  });
+
+  test("a duplicate's kind goes by its character where the original's does, and stays the DM's pick where it does not", () => {
+    const party = (on: boolean): Op => ({ t: "character.update", characterId: "spy", patch: { party: on } });
+    const pick = (kind: Token["kind"]): Op => ({ t: "token.update", tokenId: "t1", patch: { kind } });
+    const cases: [string, Op[], Op[], string[]][] = [
+      ["an NPC the DM picked", [pick("npc")], [party(true)], ["npc", "npc"]],
+      ["one that goes by its character", [], [party(true)], ["pc", "pc"]],
+      ["one of the party's that goes by its character", [party(true)], [party(false)], ["npc", "npc"]],
+      ["a player character the DM picked", [pick("pc")], [party(true), party(false)], ["pc", "pc"]],
+    ];
+    for (const [what, before, after, kinds] of cases) {
+      let state = room({ characters: { spy: character("spy", { ownerIds: [] }) } });
+      const play = (...ops: Op[]) => ops.forEach((op, i) => { state = apply(state, op, DM, i + 1); });
+      play({ t: "token.create", token: characterToken(state, state.characters.spy!, { id: "t1", sceneId: "s1", at: { x: 1, y: 1 } }) }, ...before);
+      const copy = duplicateToken(state.tokens.t1!, { id: "t2", at: { x: 4, y: 3 }, chunks: {} });
+      valid({ t: "token.create", token: copy });
+      play({ t: "token.create", token: copy }, ...after);
+      assert.deepEqual([state.tokens.t1!.kind, state.tokens.t2!.kind], kinds, what);
+    }
+    assert.equal("kindFollows" in duplicateToken(token("g1"), { id: "g2", at: { x: 1, y: 1 }, chunks: {} }), false, "a creature with an actor of its own has none");
   });
 
   test("a duplicate starts with no spent uses, damage types, turn record or unshaped numbers, so the op the bar sends is one the server takes (docs/design/design-v1-combat-controls.md 2.4)", () => {

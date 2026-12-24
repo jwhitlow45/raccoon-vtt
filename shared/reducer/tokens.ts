@@ -131,8 +131,18 @@ export function tokenCreate(tx: Tx, op: OpOf<"token.create">): void {
   checkBlockLink(tx, token);
   const number = input.number ?? (meetsNumbers(tx.env.opVersion) ? undefined : autoNumber(tx, token));
   if (number !== undefined) token.number = number;
-  if (dmCharacters(tx.env.opVersion) && token.kind === "npc" && "ref" in token.actor && !partysCharacter(tx.state, tx.character(token.actor.ref))) token.kindFollows = true;
+  if (dmCharacters(tx.env.opVersion) && startsByCharacter(tx, token, input.kindFollows)) token.kindFollows = true;
   tx.write(keys.token(token.id), token);
+}
+
+/**
+ * Whether a new token's kind goes by whose its character is (model.ts Token
+ * `kindFollows`): an NPC of the DM's own character starts so, and a copy
+ * says what its original did.
+ */
+function startsByCharacter(tx: Tx, token: Token, given: boolean | undefined): boolean {
+  if (!("ref" in token.actor) || (token.kind !== "npc" && token.kind !== "pc")) return false;
+  return given ?? (token.kind === "npc" && !partysCharacter(tx.state, tx.character(token.actor.ref)));
 }
 
 function sameMembers(a: readonly string[], b: readonly string[]): boolean {

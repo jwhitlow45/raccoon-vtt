@@ -1383,7 +1383,8 @@ export type Token = {
    * DM only: the kind goes by whose the token's character is, an NPC's while
    * it is the DM's own and a player character's while it is the party's
    * (shared/reducer/room.ts kindFollows). Set on an NPC made to play the
-   * DM's own character, and gone once the DM picks a kind.
+   * DM's own character and on a copy of one that has it, and gone once the
+   * DM picks a kind.
    */
   kindFollows?: true;
   /**
@@ -3150,8 +3151,9 @@ export type LogEvent =
    * `exact` restricts a check from damage with parts to viewers who can read exact HP, at write time and when read later.
    * `asks` says whose device offers a check from change format 74: a player's who plays the creature ("pc"), or the DM's
    * ("dm"). Settled as it is written, since the DM's copy lacks the tokens of other scenes. Only the DM's copy holds it.
+   * `gone` says there that the room no longer holds the check's token. Never stored: a copy says how the room stands.
    */
-  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm" })
+  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true })
   /**
    * Wave 7: a creature ended its turn with an effect a save ends
    * (docs/design/design-v1-roll-options.md 6.1). The line's id is the occurrence the
