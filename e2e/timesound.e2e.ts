@@ -700,29 +700,32 @@ describe("Time and Sound as panels", { concurrency: false }, () => {
   });
 
   test("sl-4g. a phone's half sheet holds the player's Pause whole at 390 x 844 and 320 x 568, and 130% is recorded", async (t) => {
-    t.after(async () => {
-      await dm.evaluate(() => localStorage.removeItem("rvtt.uiScale"));
-      await dm.setViewportSize(DESK);
-      await reload(dm);
-    });
+    // The DM's own phone, with no mouse: beside one a sheet's header holds the step arrows and is taller (SheetGrabber.tsx useSheetArrows).
+    const context = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    t.after(() => context.close());
+    await context.addCookies(await dmContext.cookies(server.origin));
+    const phone = await context.newPage();
+    dmConsole.attach(phone);
     await playTavern();
+    await phone.goto(`${server.origin}/r/${run.roomId}`);
     for (const size of [PHONE, SMALL]) {
-      await dm.setViewportSize(size);
-      await reload(dm);
-      const box = await sheet(dm, "Sound");
+      await phone.setViewportSize(size);
+      await reload(phone);
+      const box = await sheet(phone, "Sound");
       const pause = box.locator("[data-sound-player]").getByRole("button", { name: "Pause", exact: true });
       await pause.waitFor();
       const at = await inScroller(pause);
       assert.ok(at.bottom >= 0, `Pause's foot ${-at.bottom} px under the half sheet at ${size.width} x ${size.height}`);
       assert.deepEqual(alignmentLines(await measureAlignment(box), `Sound's sheet, ${size.width}x${size.height}`), []);
-      await shots.take(dm, `sl-4g-pause-${size.width}`);
+      await shots.take(phone, `sl-4g-pause-${size.width}`);
+      console.log(`sl-4g: Pause at ${size.width} x ${size.height} sits ${at.bottom} px above the half sheet's foot`);
       await closeSheet(box);
     }
     for (const size of [PHONE, SMALL]) {
-      await dm.setViewportSize(size);
-      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
-      await reload(dm);
-      const box = await sheet(dm, "Sound");
+      await phone.setViewportSize(size);
+      await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
+      await reload(phone);
+      const box = await sheet(phone, "Sound");
       const at = await inScroller(box.locator("[data-sound-player]").getByRole("button", { name: "Pause", exact: true }));
       // Recorded, not asserted (4.6): at 320 x 568 and 130% Pause falls below the half sheet, as it did before.
       console.log(`sl-4g: Pause at ${size.width} x ${size.height} and 130% sits ${at.bottom} px above the half sheet's foot`);
