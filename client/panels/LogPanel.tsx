@@ -11,7 +11,6 @@ import { Input, Select } from "../components/Field.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { stickyPaneFoot } from "../components/Sheet.tsx";
 import {
-  composerTarget,
   mergeLog,
   personName,
   secretRuns,
@@ -20,7 +19,7 @@ import {
   type LogNames,
   type LogRow,
 } from "../features/log/format.ts";
-import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, replying, replyLine, replyName, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
+import { addressed, chatComposerSlot, choices, compose, composerOp, ended, layerKey, putBack, receiver, replying, replyLine, replyName, returnedLine, setAside, topLayer, typed, waiting, writtenBy } from "../features/log/composer.ts";
 import { sendChat } from "../features/log/send.ts";
 import { canUndoLogLine } from "../features/encounter/hpLog.ts";
 import { useConfirmedSeq } from "../features/encounter/hooks.ts";
@@ -565,7 +564,7 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
   const returned = layer.kind === "returned" ? layer : null;
   const to = layer.kind === "reply" ? null : layer.to;
   const targets = useMemo(() => choices(layer, members, me), [layer, members, me]);
-  const chosen = composerTarget(targets, to ?? composer.message.to, members);
+  const chosen = receiver(layer.kind === "reply" ? composer.message : layer, members, me);
   const back = waiting(composer);
   const line = reply ? replyLine(reply, members) : null;
   const gone = line ? line.gone : chosen.gone;
@@ -668,16 +667,17 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; inputRef
           </FieldLine>
         ) : null}
         {returned ? (
-          <FieldLine id={lineId} text={chosen.gone ? `${returned.said} Pick someone else to send it to.` : returned.said} alert aside={aside}>
+          <FieldLine id={lineId} text={returnedLine(returned, chosen)} alert aside={aside}>
             <Button size="sm" variant="quiet" icon="delete" aria-label={`Discard ${returned.what}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
               Discard
             </Button>
           </FieldLine>
         ) : null}
         {to === null ? null : (
-          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value))}>
+          <Select aria-label="Send to" search="log.send-to" error={chosen.gone} value={chosen.gone ? "" : to} onChange={(e) => compose(slot, me, (s) => addressed(s, key, e.target.value))}>
             {chosen.gone ? (
-              <option value={to} disabled>
+              // A value of its own, so that picking the DM anew, once that is other people, is a change.
+              <option value="" disabled>
                 To: {chosen.label}
               </option>
             ) : null}

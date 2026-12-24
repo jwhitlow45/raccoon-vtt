@@ -96,7 +96,7 @@ describe("a message the room refuses", () => {
     assert.equal(p.top().text, "");
     p.leaves("lee");
     p.arrive();
-    assert.deepEqual(p.top(), { kind: "returned", id: (p.top() as { id: number }).id, text: "Take the ring", to: "m:lee", answers: { memberId: "lee", name: "Lee" }, what: "your reply to Lee", said: "Your reply to Lee was not sent. They left the room.", waits: false });
+    assert.deepEqual(p.top(), { kind: "returned", id: (p.top() as { id: number }).id, text: "Take the ring", to: "m:lee", readers: ["lee"], picked: false, answers: { memberId: "lee", name: "Lee" }, what: "your reply to Lee", said: "Your reply to Lee was not sent. They left the room.", waits: false });
     assert.deepEqual([p.toasts.length, p.store.store.getState().toasts.length], [0, 0], "Chat says it");
     p.arrive();
     assert.ok(!p.server.state.log.some((e) => e.text === "Take the ring"));
@@ -117,7 +117,7 @@ describe("a message the room refuses", () => {
     assert.deepEqual(p.opened, ["log"]);
   });
 
-  test("for both DMs, once one has gone, says so, and goes to the one left when sent again", () => {
+  test("for both DMs, once one has gone, says so, and goes to the one left once that is picked", () => {
     const p = pats();
     p.show(true);
     p.to("dm");
@@ -129,6 +129,25 @@ describe("a message the room refuses", () => {
     assert.equal(top.kind === "returned" && top.said, "Your whisper to the DM was not sent. One of them left the room.");
     // The room says who is left in the same answer or the next one. Here a new connection does.
     p.connect();
+    assert.equal(p.send(), false, "for fewer people than it was written for");
+    p.to("dm");
+    p.send();
+    p.arrive();
+    assert.deepEqual(p.server.state.log.at(-1)!.to, ["morgan"]);
+  });
+
+  test("for both DMs, never reaches one named meanwhile by pressing Send again", () => {
+    const p = pats();
+    p.show(true);
+    p.to("dm");
+    p.type("Lee cheats");
+    p.send();
+    p.leaves("jake");
+    p.server.state = { ...p.server.state, members: { ...p.server.state.members, lee: person("lee", "Lee", "dm") } };
+    p.arrive();
+    p.connect();
+    assert.equal(p.send(), false);
+    p.to("m:morgan");
     p.send();
     p.arrive();
     assert.deepEqual(p.server.state.log.at(-1)!.to, ["morgan"]);

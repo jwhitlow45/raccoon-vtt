@@ -396,15 +396,43 @@ describe("words the room did not take", () => {
     await p.members(without);
     await p.gone();
     await pointer(p.button("Put back your reply to Morgan")!);
-    const picker = p.picker() as PageElement & { value: string };
-    picker.value = "m:alex";
-    picker.dispatchEvent(new PageEvent("change"));
-    await settled();
+    await pick(p, "m:alex");
     p.field().focus();
     await p.send();
     assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["alex"], text: "He lies" });
     assert.equal(p.field().value, "Good evening");
     assertFocus(p.home());
+  });
+
+  /** Picks who gets what is in the field, as a browser's own list does. */
+  const pick = async (p: Awaited<ReturnType<typeof pats>>, key: string) => {
+    const picker = p.picker() as PageElement & { value: string };
+    picker.value = key;
+    picker.dispatchEvent(new PageEvent("change"));
+    await settled();
+  };
+
+  test("for the DM, once somebody else is one: To stands empty, with why, until it is picked again", async () => {
+    const p = await pats();
+    await p.open(true);
+    await pick(p, "dm");
+    p.field().focus();
+    await type("Alex cheats");
+    await p.send();
+    assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["morgan", "jake"], text: "Alex cheats" });
+    await p.gone();
+    const { jake: _left, ...rest } = MEMBERS;
+    await p.members({ ...rest, alex: { ...MEMBERS.alex, kind: "dm" } });
+    const offered = () => (p.picker()!.querySelectorAll("option") as PageElement[]).map((o) => o.textContent);
+    assert.deepEqual(offered(), ["To: Pick who gets it", "To: Everyone", "To: The DM (whisper)", "To: Alex 2 (whisper)", "To: Morgan (whisper)"]);
+    assert.ok(p.text().includes("Your whisper to the DM was not sent. One of them left the room. It would reach a new DM now. Pick who to send it to."));
+    assert.equal(p.button("Send")!.disabled, true);
+    await p.send();
+    assert.equal(p.sent.length, 1);
+    await pick(p, "dm");
+    assert.deepEqual([offered()[0], p.button("Send")!.disabled], ["To: Everyone", false]);
+    await p.send();
+    assert.deepEqual(p.sent.at(-1), { t: "log.whisper", to: ["morgan", "alex"], text: "Alex cheats" });
   });
 
   test("are said in a toast while Chat is closed, and a second refusal is counted", async () => {

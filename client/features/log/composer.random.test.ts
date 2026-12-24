@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Member, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { apply, chance, member, pick, rng, room } from "#shared/testutil.ts";
-import { addressed, choices, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, renamed, replying, replyLine, sentFrom, sentTo, setAside, topLayer, typed, waiting, whatOf, writtenBy, type ComposerState, type ReturnedLayer } from "./composer.ts";
-import { composerTarget, personName, targetKey } from "./format.ts";
+import { addressed, choices, composerOp, EMPTY_COMPOSER, ended, givenBack, layerKey, putBack, receiver, renamed, replying, replyLine, sentFrom, sentTo, setAside, topLayer, typed, waiting, whatOf, writtenBy, type ComposerState, type ReturnedLayer } from "./composer.ts";
+import { personName, targetKey } from "./format.ts";
 
 /*
  * Any order of presses, typing and changes of the room, against a model that
@@ -26,7 +26,7 @@ const viewer = (state: RoomState, id: string): Viewer => ({ memberId: id, role: 
 function shown(state: ComposerState, members: Record<string, Member>, me: string): string[] | null {
   const top = topLayer(state);
   if (top.kind === "reply") return replyLine(top, members).gone ? null : [top.memberId];
-  const to = composerTarget(choices(top, members, me), top.to, members);
+  const to = receiver(top, members, me);
   if (to.gone) return null;
   if (to.target.kind === "all") return Object.keys(members).filter((id) => id !== me);
   if (to.target.kind === "dm") return Object.values(members).filter((m) => m.kind === "dm" && m.id !== me).map((m) => m.id);
@@ -48,7 +48,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
     let line = 0;
     let lastId = 0;
     /** Sent, with no answer yet. */
-    let onTheWay: Pick<ReturnedLayer, "id" | "text" | "to" | "answers" | "what">[] = [];
+    let onTheWay: Pick<ReturnedLayer, "id" | "text" | "to" | "readers" | "answers" | "what">[] = [];
     for (let step = 0; step < 40; step++) {
       const at = `seed ${seed} step ${step}`;
       const top = topLayer(composer);
@@ -82,7 +82,7 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
           state = apply(state, out.op, viewer(state, me), step + 1);
           const got = Object.keys(state.members).filter((id) => projectState(state, viewer(state, id), { sceneId: "s1" }).log.some((e) => e.id === state.log.at(-1)!.id));
           assert.deepEqual(got.sort(), [me, ...to!].sort(), `${at}: exactly those on screen`);
-          onTheWay.push({ id: ++lastId, text, to: sentTo(top), answers: top.kind === "reply" ? { memberId: top.memberId, name: top.name } : top.kind === "returned" ? top.answers : null, what: whatOf(top, state.members, me) });
+          onTheWay.push({ id: ++lastId, text, to: sentTo(top), readers: out.op.t === "log.whisper" ? out.op.to : null, answers: top.kind === "reply" ? { memberId: top.memberId, name: top.name } : top.kind === "returned" ? top.answers : null, what: whatOf(top, state.members, me) });
           composer = sentFrom(composer, out.key);
           if (top.kind === "returned") held.delete(key);
           else held.set(key, "");
@@ -96,12 +96,12 @@ test("any order of replies, typing, picks, sends, refusals and a changing room: 
         case "refused": {
           const words = onTheWay.shift();
           if (!words) break;
-          composer = givenBack(composer, { ...words, said: "Not sent." });
+          composer = givenBack(composer, { ...words, said: "Not sent." }, state.members, me);
           held.set(`returned:${words.id}`, words.text);
           const now = topLayer(composer);
           assert.equal(sentTo(now), sentTo(top), `${at}: what is typed next reaches whoever it would have reached`);
           if (top.text.trim() !== "" || sentTo(top) !== words.to) assert.equal(now, top, `${at}: it covers nothing`);
-          else if (top.kind !== "message") held.delete(key);
+          else if (now !== top && top.kind !== "message") held.delete(key);
           assert.ok(now.text === words.text || waiting(composer).some((l) => l.text === words.text), `${at}: it is on screen, or named there`);
           refusals++;
           break;
