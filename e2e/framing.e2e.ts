@@ -5,7 +5,7 @@ import type { Page } from "playwright-core";
 import { MAX_SCALE } from "../client/lib/camera.ts";
 import { isometric, toView } from "../client/lib/view.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
-import { mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, waitFor } from "./harness.ts";
+import { mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { assertNoConsoleErrors, barFrame, browser, closeAll, createRoom, dm, dmSocket, openBrowsers, ops, player, rectOf, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 
@@ -403,6 +403,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
   test("9. Look here lands the DM's spot at the middle of the map a player's own panel leaves", async () => {
     await setUp(dm, { width: 1280, height: 800, scale: 1 });
     await setUp(player, PHONE);
+    const opened = await restingCamera(player);
     await openPanel(player, "Chat");
     await pickTool(dm, "Ping");
     await pressOption(dm, "Ping", "Look here");
@@ -418,13 +419,13 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     // A pause and its end draw the map anew, and repeat no old Look here.
     await closeSheet(player, "Chat");
     await fit(player);
-    const fitted = (await readCamera(player))!;
     await ops.send({ t: "view.blackout", blackout: true });
     await player.getByText("The DM has paused the game.").first().waitFor();
     await ops.send({ t: "view.blackout", blackout: false });
     await player.locator(".konvajs-content").first().waitFor();
     await player.waitForTimeout(500);
-    near((await readCamera(player))!.scale, fitted.scale, 1, "the map as it opens, not the old spot's zoom");
+    const again = await restingCamera(player);
+    for (const k of ["x", "y", "scale"] as const) near(again[k], opened[k], 1, `the map as it opens, not on the old spot: ${k}`);
     await pressOption(dm, "Ping", "Look here");
     await pickTool(dm, "Select");
   });
