@@ -1,4 +1,4 @@
-import { NEAR_PX, PRESS_AGAIN_MS, STAYING_KEYS } from "./pressAgain.ts";
+import { NEAR_PX, PRESS_AGAIN_MS, secondTapReach, STAYING_KEYS } from "./pressAgain.ts";
 
 /**
  * The second half of a double tap, all over the page. The first tap opens a
@@ -191,7 +191,7 @@ function meant(first: Press, target: PressEl | null, spot: Spot, elementAt: Elem
 }
 
 type PointerLike = Event & { clientX: number; clientY: number; isPrimary: boolean; button: number; pointerType: string };
-/** How far from the last press the next one still counts as its second half. */
+/** How far from the last press the next one may still count as its second half. */
 const reach = (e: PointerLike) => (e.pointerType === "mouse" ? NEAR_MOUSE_PX : NEAR_PX);
 type KeyLike = Event & { key: string; repeat: boolean; isComposing: boolean };
 
@@ -238,7 +238,7 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
     const { clientX: x, clientY: y } = e;
     const control = controlOf(target);
     const near = reach(e);
-    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= near && !meant(last!, target, { x, y }, elementAt);
+    const refused = !isAlwaysPressed(target) && soon(e.timeStamp) && last!.spot !== null && apart({ x, y }, last!.spot) <= Math.min(near, secondTapReach(e.timeStamp - last!.at)) && !meant(last!, target, { x, y }, elementAt);
     // A bar of buttons may stand in the map's own element.
     echoing = refused && control === null && under(target).place?.matches("[data-press-ground]") === true;
     refusing = refused && !echoing;

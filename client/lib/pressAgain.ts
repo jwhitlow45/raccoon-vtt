@@ -16,16 +16,25 @@
 /** Two presses closer than this are one: a double tap never counts as a second press. Windows takes two clicks up to half a second apart as a double click, so no less. */
 export const PRESS_AGAIN_MS = 500;
 
-/**
- * A finger's second tap lands this close to its first, in px. Two controls of
- * a finger's size stand 44 px and more from middle to middle, so a pick from
- * what the first tap brought up beside it, such as a tool's option, lands
- * further off, though neither tap hits its middle.
- */
-export const NEAR_PX = 28;
-
 /** Nobody sees what has just been drawn and presses it sooner than this. */
 export const UNSEEN_MS = 250;
+
+/** A finger's second tap lands this close to its first, in px: a button's height. */
+export const NEAR_PX = 44;
+
+/** And this close once what the first brought up may have been seen, since a pick from it, such as a tool's option beside the tool, is aimed. */
+const NEAR_SEEN_PX = 28;
+
+/**
+ * How far from a finger's first tap the next one is still its second half,
+ * `after` ms later. Whoever lands a button's height away sooner than
+ * anybody sees what came up there has slipped. Later that is a pick: two
+ * controls of a finger's size stand 44 px and more from middle to middle, so
+ * it lands more than 28 px off, though neither tap hits its middle.
+ */
+export function secondTapReach(after: number): number {
+  return after < UNSEEN_MS ? NEAR_PX : NEAR_SEEN_PX;
+}
 
 /** One list's guard, or one for each of several places by its key. Times are on the page's clock, as `performance.now()` and an event's `timeStamp` are. */
 export class PressGuard<Key = string> {
