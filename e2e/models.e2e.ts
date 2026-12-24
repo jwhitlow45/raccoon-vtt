@@ -636,7 +636,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await crop.waitFor({ state: "detached" });
     await waitFor("the crop saved", () => ((tokenOf(dmSocket, run.knight)?.rev ?? 0) > rev ? true : null));
     assert.deepEqual(modelOf(dmSocket, run.knight), model, "Crop kept the model");
-    await panel.getByRole("button", { name: "Change image", exact: true }).click();
+    await panel.getByRole("button", { name: "Change image…", exact: true }).click();
     const picker = dm.getByRole("dialog").filter({ has: dm.getByRole("tab", { name: "Icons" }) });
     await picker.getByRole("tab", { name: "Icons", exact: true }).click();
     await picker.getByLabel("Search icons").fill("knight");
@@ -644,7 +644,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await picker.getByRole("button", { name: "Use", exact: true }).click();
     await waitFor("the icon on the knight", () => (tokenOf(dmSocket, run.knight)?.image && "icon" in tokenOf(dmSocket, run.knight)!.image! ? true : null));
     assert.deepEqual(modelOf(dmSocket, run.knight), model, "an icon kept the model");
-    await panel.getByRole("button", { name: "Change image", exact: true }).click();
+    await panel.getByRole("button", { name: "Change image…", exact: true }).click();
     await picker.getByRole("tab", { name: "Library", exact: true }).click();
     await picker.locator(`img[src*="${run.face}"]`).first().click();
     const crop2 = dm.getByRole("dialog", { name: "Crop the image" });
@@ -924,7 +924,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await modelSheet(dm).waitFor({ state: "detached" });
     await hiddenLine(panel).getByRole("button", { name: "Show Isometric view", exact: true }).waitFor();
     assert.equal(await panel.getByRole("button", { name: "3D model", exact: true }).count(), 0, "the knight's 3D model button stayed");
-    assert.equal(await panel.getByRole("button", { name: "Change image", exact: true }).count(), 1, "the picture's own buttons stay");
+    assert.equal(await panel.getByRole("button", { name: "Change image…", exact: true }).count(), 1, "the picture's own buttons stay");
     await shots.take(dm, "md-18-hidden-button");
     // Pat's device keeps every part, so the knight stands there as its model.
     await pickView(pat, "isometric");

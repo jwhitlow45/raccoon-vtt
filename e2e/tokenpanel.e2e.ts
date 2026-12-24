@@ -1418,7 +1418,7 @@ panelFile(null, () => {
     const panel = tokenPanel(dm);
     await panel.getByRole("heading", { name: "Starter wolf" }).waitFor();
     await openGroup(panel, "Image");
-    await panel.getByRole("button", { name: "Add image", exact: true }).click();
+    await panel.getByRole("button", { name: "Add image…", exact: true }).click();
     const picker = dm.getByRole("dialog", { name: "Choose an image" });
     await picker.getByRole("tab", { name: "Starter", exact: true }).click();
     const { packs, works } = starterCounts("token");
@@ -1460,7 +1460,7 @@ panelFile(null, () => {
     await sheet.locator("[data-creature-heading]").filter({ hasText: "Thorn" }).waitFor();
     const imageGroup = foldLine(sheet, "Image");
     if ((await imageGroup.getAttribute("aria-expanded")) !== "true") await imageGroup.click();
-    await sheet.getByRole("button", { name: /^(Add|Change) image$/ }).first().click();
+    await sheet.getByRole("button", { name: /^(Add|Change) image…$/ }).first().click();
     const picker = player.getByRole("dialog", { name: "Choose an image" });
     await picker.getByRole("tab", { name: "Starter", exact: true }).click();
     const { packs, works } = starterCounts("token");

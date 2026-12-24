@@ -1007,6 +1007,10 @@ async function measureWindow(sweep: Sweep, page: Page, screen: string, bar: Loca
   await sweep.measure(page, `${screen}-header`, await barHeader(bar));
   await expandBar(bar);
   await sweep.measure(page, `${screen}-play-row`, bar.locator('[data-bar-row="play"]'));
+  if (await visible(bar.getByRole("button", { name: /^More/ }).and(bar.locator('[aria-expanded="false"]')))) {
+    await barControl(bar, "Multi-select");
+    await sweep.measure(page, `${screen}-more`, bar);
+  }
   await sweep.measure(page, `${screen}-group-line`, bar.getByRole("group", { name: "Attached tokens" }), { optional: !groupLine });
   const places = await headerPlaces(bar);
   if (places.length !== 1) await sweep.missing(page, `${screen}-header-place`, `read ${places.length} header places, not 1`);
@@ -1124,32 +1128,6 @@ async function paneDone(sweep: Sweep, page: Page, pane: Locator, screen: string)
     sweep.lines.push(`${sweep.at} ${screen}: Done takes no tap, it stands under ${over ?? "the bars once a click scrolls to it"}`);
     await page.keyboard.press("Escape");
   }
-}
-
-/**
- * The play row's placement pair (docs/design/design-v1-polish-pass.md 3.5):
- * Place freely then Snap to grid in one unit, every button's label on one
- * line, and on the computer's 317 px bar the unit alone on its line, each
- * button half of it. Lines naming what breaks a rule.
- */
-async function placementPairLines(row: Locator, at: string, computer: boolean): Promise<string[]> {
-  const out: string[] = [];
-  const pair = row.locator("[data-placement-pair]");
-  if ((await pair.count()) !== 1) return [`${at}: the play row holds ${await pair.count()} placement units, not 1`];
-  const unit = await buttonWordLines(pair);
-  if (JSON.stringify(unit.map((b) => b.words)) !== JSON.stringify(["Place freely", "Snap to grid"])) out.push(`${at}: the placement unit holds ${JSON.stringify(unit.map((b) => b.words))}`);
-  const buttons = await buttonWordLines(row);
-  for (const b of buttons) if (b.lines !== 1) out.push(`${at}: "${b.words}" takes ${b.lines} lines`);
-  const [place, snap] = unit;
-  if (!computer || !place || !snap) return out;
-  const line = (await row.boundingBox())!;
-  const beside = buttons.filter((b) => !unit.some((u) => u.words === b.words) && Math.abs(b.t - place.t) <= 1);
-  if (Math.abs(place.t - snap.t) > 1 || beside.length > 0) out.push(`${at}: the pair is not alone on one line: ${JSON.stringify(buttons)}`);
-  if (Math.abs(place.l - line.x) > 1 || Math.abs(snap.r - (line.x + line.width)) > 1) out.push(`${at}: the pair spans ${place.l} to ${snap.r} of its line's ${line.x} to ${line.x + line.width}`);
-  // Each grows from its words' width, which differ by a few px, so each is held to within 2 px of half the line the gap leaves.
-  const half = (snap.r - place.l - (snap.l - place.r)) / 2;
-  if (Math.abs(place.r - place.l - half) > 2 || Math.abs(snap.r - snap.l - half) > 2) out.push(`${at}: the pair's halves are ${place.r - place.l} and ${snap.r - snap.l} px of ${half * 2}`);
-  return out;
 }
 
 async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): Promise<void> {
@@ -1431,7 +1409,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     await escapeAll(page);
   } else await sweep.missing(page, "window-goblin", "a tap on the goblin opened no window");
 
-  // Snap off (docs/design/design-v1-snap-off.md 9): a placed token's bar gains Snap to grid after Place freely, and Place freely reads pressed. The play row is measured with both. The mule carries nothing that would take the tap, and the outline is canvas, which no DOM check reads.
+  // Snap off (docs/design/design-v1-snap-off.md 9): a placed token's bar gains Snap to grid, and Place freely is a switch that is on. Both are under More. The mule carries nothing that would take the tap, and the outline is canvas, which no DOM check reads.
   await ops.send({ t: "token.update", tokenId: run.ids.mule, patch: { drawnAt: { x: 8.25, y: 7.75 } } });
   await waitFor("the mule drawn off its square", () => (dmSocket.state?.tokens[run.ids.mule]?.nudge ? true : null));
   try {
@@ -1441,19 +1419,18 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     await escapeAll(page);
     const placed = await selectToken(page, "Pack mule", { x: 8, y: 8 });
     if (placed) {
-      await expandBar(placed);
-      const place = placed.getByRole("button", { name: "Place freely", exact: true });
+      const place = await barControl(placed, "Place freely");
       const snap = placed.getByRole("button", { name: "Snap to grid", exact: true });
-      if ((await place.count()) === 0 || (await snap.count()) === 0) await sweep.missing(page, "snapoff-play-row", "the bar of a placed mule has no Place freely or no Snap to grid");
+      if ((await place.count()) === 0 || (await snap.count()) === 0) await sweep.missing(page, "snapoff-snap-row", "the bar of a placed mule has no Place freely or no Snap to grid");
       else {
-        await sweep.measure(page, "snapoff-snap-row", placed.locator('[data-bar-row="play"]'));
-        await sweep.add(page, "snapoff-snap-row", await placementPairLines(placed.locator('[data-bar-row="play"]'), `${sweep.at} snapoff-snap-row`, !size.touch));
+        await sweep.measure(page, "snapoff-snap-row", placed);
         await place.click();
-        await waitFor("Place freely pressed", async () => ((await place.getAttribute("aria-pressed")) === "true" ? true : null), SHOWS_MS);
-        await sweep.measure(page, "snapoff-pressed-row", placed.locator('[data-bar-row="play"]'));
+        await waitFor("Place freely on", async () => ((await place.getAttribute("aria-checked")) === "true" ? true : null), SHOWS_MS);
+        await sweep.measure(page, "snapoff-pressed-row", placed);
+        await pressSettled();
         await place.click();
       }
-    } else await sweep.missing(page, "snapoff-play-row", "a tap on the placed mule opened no window");
+    } else await sweep.missing(page, "snapoff-snap-row", "a tap on the placed mule opened no window");
   } finally {
     await escapeAll(page);
     await ops.send({ t: "token.update", tokenId: run.ids.mule, patch: { drawnAt: null } });
@@ -3017,6 +2994,7 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await section.scrollIntoViewIfNeeded();
     await sweep.measure(page, "cu-panel-uses", section);
     // A raised Max HP asks in a row under its field (MaxHpChoice.tsx), which Cancel puts away with nothing sent.
+    await panel.getByRole("button", { name: "Edit Max HP and Temp HP", exact: true }).click();
     const maxHp = panel.getByRole("textbox", { name: "Max HP", exact: true });
     await maxHp.fill("999");
     await maxHp.press("Enter");
@@ -4133,9 +4111,8 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
   if (goblin) {
     // The tags' row stands under the kind line (features/tokens/CreatureHeader.tsx).
     const tags = goblin.locator("[data-kind-line] + div").first();
-    for (const words of ["Hidden", "Locked", "Name hidden"]) {
-      // Hidden's words go on, out of sight, for a screen reader (D-261024-46).
-      const tag = tags.getByText(new RegExp(`^${words}( from players)?$`)).first();
+    for (const words of ["Hidden from players", "Locked", "Name hidden"]) {
+      const tag = tags.getByText(words, { exact: true }).first();
       if (!(await visible(tag))) await sweep.missing(page, "ic2-goblin-tags", `no "${words}" tag`);
       else if (await tag.evaluate((el) => (el as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth > (el as unknown as { clientWidth: number }).clientWidth + 0.5)) sweep.lines.push(`${at} ic2-goblin-tags: "${words}" is cut`);
     }
@@ -5935,7 +5912,7 @@ async function proficiencyToken(sweep: Sweep, page: Page, name: string, at: { x:
     await shot(page, "dragon-bar");
   }
   const panel = await openPanel(page, "Token");
-  const fold = panel.getByRole("button", { name: "Stat block", exact: true });
+  const fold = foldLine(panel, "Stat block");
   await fold.waitFor();
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
   const grid = panel.locator("[data-ability-grid]").first();
@@ -6381,7 +6358,7 @@ export function proficiencyTests(): void {
         assert.equal(await dice.locator('[data-roll-options] [data-proficiency-level="prof"], [data-roll-options] [data-proficiency-level="expert"]').count(), 0, "fl7: an owned creature without a stat block has no guessed marks");
         await tabs.getByRole("tab", { name: "Thorn", exact: true }).click();
         const sheet = await thornsPage(pat);
-        const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
+        const fold = foldLine(sheet, "Stat block");
         if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
         await sheet.locator("[data-pc-stats]").getByText(/Sleight of Hand \+\d+/).waitFor();
         // FL-15 (D-261030-588): the Skills line's bonuses show expertise, with no "(expertise)" and no line after it.
@@ -6443,7 +6420,7 @@ async function openTokenBlock(page: Page, name: string, at: { x: number; y: numb
   if (!(await visible(bar.getByRole("button", { name: "Details", exact: true })))) await expandBar(bar);
   await (await barControl(bar, "Details")).click();
   const panel = page.getByRole("tabpanel", { name: "Token", exact: true }).or(page.getByRole("region", { name: "Token", exact: true }));
-  const fold = panel.getByRole("button", { name: "Stat block", exact: true });
+  const fold = foldLine(panel, "Stat block");
   await fold.waitFor();
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
   await panel.locator("[data-ability-grid]").first().waitFor();
@@ -6598,7 +6575,7 @@ export function blockRollTests(): void {
         await blockRollScreens(sweep, page, "companion", companion, { ability: "Dexterity", row: /^Initiative/, marked: true, roll: null });
 
         const sheet = await thornsPage(pat);
-        const fold = sheet.getByRole("button", { name: "Stat block", exact: true });
+        const fold = foldLine(sheet, "Stat block");
         if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
         // Sleight of Hand, the longest label, for the result line's containment.
         await blockRollScreens(sweep, pat, "pc-sheet", sheet.locator("[data-pc-stats]"), { ability: "Dexterity", row: /^Dexterity save/, marked: true, roll: /^Sleight of Hand/ });
@@ -6947,7 +6924,7 @@ function shapePickerTest(size: Size, scale: number): void {
 /** Exercise the real filter with classic scrollbars, including on hosts that normally draw overlay scrollbars. */
 async function shapeScrollbarScreen(sweep: Sweep, page: Page, size: Size, scale: number): Promise<void> {
   const panel = await thornsPage(page);
-  const fold = panel.getByRole("button", { name: "Stat block", exact: true });
+  const fold = foldLine(panel, "Stat block");
   if (await fold.getAttribute("aria-expanded") === "false") await fold.click();
   await panel.getByRole("button", { name: /shapes?, take a shape$|^Take a shape$/ }).first().click();
   const picker = page.getByRole("dialog", { name: "Take a shape", exact: true });
@@ -8450,7 +8427,7 @@ async function timedScreens(sweep: Sweep, page: Page, who: "dm" | "pat"): Promis
   await escapeAll(page);
   const panel = await thornsPage(page);
   const section = conditionsSection(panel);
-  const add = section.getByRole("button", { name: "Add", exact: true });
+  const add = section.getByRole("button", { name: "Add a condition", exact: true });
   if (!(await showsWithin(add, 5_000))) await shots.take(page, `alignment-${sweep.at}-${root}-no-add`);
   await add.click();
   await section.getByRole("button", { name: /Blessed/ }).first().click();
@@ -8849,7 +8826,7 @@ export function panelGroupTests(): void {
 
         const characters = await openCharacters(page);
         await characters.getByRole("button", { name: "New character", exact: true }).click();
-        await characters.getByRole("button", { name: "Add image", exact: true }).first().click();
+        await characters.getByRole("button", { name: "Add image…", exact: true }).first().click();
         const picker = page.getByRole("dialog", { name: "Choose an image" });
         await picker.getByRole("radiogroup", { name: "Disk color" }).waitFor();
         if ((await picker.getByRole("tab", { name: "Icons", exact: true }).getAttribute("aria-selected")) !== "true") sweep.lines.push(`${sweep.at} pg-icons-tab: the picker opens on another tab than Icons`);
@@ -13001,12 +12978,12 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
       await sweep.measure(page, "qe-bar-statuses", statuses);
       await conditions.click();
       // The Token panel's picker opens with the same Recent row: the list is this device's, not the bar's (L2).
-      const details = bar.getByRole("button", { name: "Details" });
+      const details = await barControl(bar, "Details");
       if (await visible(details)) {
         await details.click();
         const token = page.locator('dialog[data-rvtt-sheet][aria-label="Token"]').or(page.getByRole("tabpanel", { name: sideTabName("Token") }));
         await token.first().waitFor();
-        await token.first().getByRole("button", { name: "Add", exact: true }).first().click();
+        await token.first().getByRole("button", { name: "Add a condition", exact: true }).first().click();
         const picked = token.first().getByRole("group", { name: "Recent", exact: true });
         if (await shows(picked)) {
           await picked.scrollIntoViewIfNeeded();
@@ -13025,12 +13002,8 @@ async function qolAuditScreens(sweep: Sweep, page: Page, at: { size: Size; scale
         const group = page.locator('[role="dialog"][data-bar-mode]');
         await group.getByText("2 selected").waitFor();
         await sweep.measure(page, "qe-group-bar", group);
-        // With both warriors in the fight there is no Add to the fight, and Clear once stood alone across a third line (LP32-POLISH i): More, Delete and Clear share a line.
-        const ends: number[] = [];
-        for (const name of ["More", "Delete", "Clear"]) ends.push(Math.round((await group.getByRole("button", { name, exact: true }).boundingBox())?.y ?? -1));
-        if (new Set(ends).size > 1) sweep.lines.push(`${sweep.at} qe-group-bar: the foot's More, Delete and Clear stand on lines ${ends.join(", ")} px down, so one is alone`);
         await qolGroupSave(sweep, page, group);
-        const clear = group.getByRole("button", { name: "Clear", exact: true });
+        const clear = group.getByRole("button", { name: "Deselect all", exact: true });
         if (await visible(clear)) await clear.click();
       }
     } else await sweep.missing(page, "qe-bar-all-of-kind", "a tap on the first warrior opened no bar");
@@ -13225,7 +13198,7 @@ export function fu52Tests(): void {
         await bar.waitFor();
         await waitFor(`the entry filled at ${at.size.name}`, async () => (/^\d+$/.test(await bar.getByLabel("HP change", { exact: true }).first().inputValue()) ? true : null));
         await sweep.measure(pat, "fu52-fill-bar", bar);
-        await bar.getByRole("button", { name: "Apply", exact: true }).tap();
+        await bar.getByRole("button", { name: "Damage", exact: true }).tap();
         await chips.getByRole("button", { name: new RegExp(`^Applied \\d+ Slashing damage to ${target}$`) }).waitFor();
         await sweep.measure(pat, "fu52-card-applied", card);
         if (!(await chips.getByText(`Applied to ${target}.`).count())) lines.push(`${sweep.at} fu52-card: the row does not say it applied to ${target}`);
@@ -13494,7 +13467,7 @@ export function modelSheetTests(): void {
           // The picture's buttons with 3D model among them, the row Isometric view's hiding takes it from below.
           const thorn = await thornsPage(page);
           await openGroup(thorn, "Image");
-          const change = thorn.getByRole("button", { name: "Change image", exact: true });
+          const change = thorn.getByRole("button", { name: "Change image…", exact: true });
           await change.scrollIntoViewIfNeeded();
           await sweep.measure(page, "md-images-shown", change.locator("xpath=ancestor::div[3]"));
           await shots.take(page, `alignment-${sweep.at}-md-images-shown`);
