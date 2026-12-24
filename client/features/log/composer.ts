@@ -179,7 +179,7 @@ export function ChatHold(): null {
     if (me !== null && composer !== EMPTY_COMPOSER && composer.writer !== me) slot.setState({ composer: EMPTY_COMPOSER, focusNext: false });
     else if (members && renamed(composer, members) !== composer) slot.setState({ composer: renamed(composer, members) });
   }, [slot, me, members, composer]);
-  const waits = useMemo(() => (composer.writer === me ? unsent(composer) : null), [composer, me]);
+  const waits = useMemo(() => unsent(composer), [composer]);
   useReloadHold(waits !== null, COMPOSER_WAITS[waits ?? "words"]);
   return null;
 }
