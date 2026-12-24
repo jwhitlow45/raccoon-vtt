@@ -381,7 +381,7 @@ describe("the shortcut table", () => {
       assert.equal(shortcutFor(press({ key: "1", code: "Digit1" }), e, open, keys)?.id, "tool:ruler");
       assert.equal(shortcutFor(press({ key: "2", code: "Digit2" }), e, open, keys)?.id, "hpDigit");
       const hp = (k: KeyMap) => sheetSections("dm", { mouse: true, android: false }, k)[0]!.rows.find((r) => r.id === "hpDigit");
-      assert.deepEqual(hp(DEFAULT_KEYS), { id: "hpDigit", input: "1 to 9", does: "Start an HP change of the selected tokens with that number. Enter applies it", keys: true });
+      assert.deepEqual(hp(DEFAULT_KEYS), { id: "hpDigit", input: "1 to 9", does: "Start an HP change of the selected tokens with that number. Enter deals it as damage", keys: true });
       assert.equal(hp(keys)?.input, "2 to 9");
       assert.equal(hp(keys)?.when, "1 is Ruler on this device.");
       // A later binding to another digit takes it out at once.

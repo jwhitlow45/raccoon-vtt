@@ -2473,7 +2473,7 @@ On any device with a keyboard. They do nothing while you type in a field or a di
 | H | Hide or show the selected tokens | DM |
 | L | Lock or unlock the selected tokens | DM |
 | Delete, Backspace | Delete the selected tokens. Ctrl+Z brings them back while the room has space | DM |
-| 1 to 9 | Start an HP change of the selected tokens with that number. Enter applies it | DM, and anyone on tokens whose HP they may change |
+| 1 to 9 | Start an HP change of the selected tokens with that number. Enter deals it as damage | DM, and anyone on tokens whose HP they may change |
 | C | Open the Conditions of the selected tokens | DM, and anyone on tokens they may change |
 | N | Next turn, or End turn on your own turn | DM, and players on their turn |
 | +, - | Zoom in, zoom out | everyone |

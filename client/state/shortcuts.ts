@@ -697,7 +697,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "hpDigit",
     keys: "1 to 9",
-    does: "Start an HP change of the selected tokens with that number. Enter applies it",
+    does: "Start an HP change of the selected tokens with that number. Enter deals it as damage",
     roles: ["dm", "player"],
     match: (e, keys) => hpDigits(keys).includes(e.key),
     sheetKeys: (keys) => {
