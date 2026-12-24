@@ -102,6 +102,8 @@ const WARNING = "Deleting Bree also removes its token here, 1 companion and its 
 const PHONE = { width: 390, height: 844, scale: 1 };
 const DESK = { width: 1280, height: 800, scale: 1 };
 const VERY_SHORT = { width: 480, height: 320, scale: 1.3, side: 47, bottom: 21 };
+/** How far a quiet control may hang past its box, so that its words and not its edge stand in line (client/components/kinds/look.ts). */
+const HANGS_PX = 12;
 
 function actor(hp: number) {
   return {
@@ -187,7 +189,7 @@ async function noSideScroll(panel: Locator, where: string): Promise<void> {
     type El = { scrollWidth: number; clientWidth: number; tagName: string; textContent: string | null; ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string } } } };
     const all = [root as unknown as El, ...(Array.from((root as unknown as { querySelectorAll(s: string): ArrayLike<unknown> }).querySelectorAll("*")) as El[])];
     return all
-      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1 && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
+      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + (/auto|scroll/.test(el.ownerDocument.defaultView.getComputedStyle(el).overflowX) ? 1 : HANGS_PX) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
       .filter((el) => el === (root as unknown) || el.ownerDocument.defaultView.getComputedStyle(el).overflowX !== "hidden")
       .map((el) => `${el.tagName} ${(el.textContent ?? "").slice(0, 30)}: ${el.scrollWidth} > ${el.clientWidth}`);
   });
@@ -199,6 +201,29 @@ async function description(cdp: CDPSession, name: string): Promise<string | null
   const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as { nodes: { role?: { value: string }; name?: { value: string }; description?: { value: string } }[] };
   const node = nodes.find((n) => n.role?.value === "button" && n.name?.value === name);
   return node ? (node.description?.value ?? "").replace(/\s+/g, " ").trim() : null;
+}
+
+/** Delete at the foot of a character's page, which stays while it asks. */
+function deleteOf(panel: Locator): Locator {
+  return panel.locator("[data-away-row]").getByRole("button", { name: "Delete", exact: true }).first();
+}
+
+/** What Delete asks: the question, a way out and the red button. */
+function question(panel: Locator, name: string): Locator {
+  return panel.getByRole("group", { name: `Delete ${name}?`, exact: true });
+}
+
+/** Opens the question and presses its red button. */
+async function deleteCharacter(panel: Locator, name: string): Promise<Locator> {
+  await deleteOf(panel).click();
+  const sure = question(panel, name).getByRole("button", { name: "Delete", exact: true });
+  await sure.click();
+  return sure;
+}
+
+/** Waits until the red button says it is at work, by a spinner and to a screen reader. */
+async function atWork(sure: Locator): Promise<void> {
+  await waitFor("Delete at work", async () => ((await sure.getAttribute("aria-busy")) === "true" ? true : null), 5_000);
 }
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
@@ -225,36 +250,34 @@ async function sharedNoteFits(page: Page, panel: Locator, where: string): Promis
 /** A long name's page in a panel this wide: Delete and its line inside the panel, nothing scrolling sideways, the name whole. */
 async function longNameFits(page: Page, panel: Locator, characterId: string, name: string, where: string): Promise<void> {
   await openCard(panel, characterId);
-  const button = panel.getByRole("button", { name: `Delete ${name}`, exact: true });
+  const button = deleteOf(panel);
   await button.scrollIntoViewIfNeeded();
+  await button.click();
+  const asks = question(panel, name);
+  await asks.waitFor();
   const line = panel.getByText(`Deleting ${name} also removes`);
   const frame = await boxOf(panel);
   for (const [what, target] of [
     ["Delete", button],
     ["its line", line],
+    ["its question", asks],
   ] as const) {
     const b = await boxOf(target);
     assert.ok(b.left >= frame.left - 0.5 && b.right <= frame.right + 0.5, `${where}: ${what} runs out of the ${Math.round(frame.width)} px panel (${Math.round(b.left)} to ${Math.round(b.right)})`);
   }
-  // The label wraps inside the button: its text takes more than one line.
-  const lines = await button.evaluate((el) => {
-    const doc = (el as unknown as { ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<{ top: number }> } } }).ownerDocument;
-    const range = doc.createRange();
-    range.selectNodeContents(el);
-    return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
-  });
-  assert.ok(lines > 1, `${where}: the long name wraps inside Delete, ${lines} line`);
   // Content wider than its box: a scroller that scrolls sideways, or a box its content spills out of. A name cut with an
   // ellipsis is neither, and neither is a text field, which scrolls its own text.
   const wide = await panel.evaluate((root) => {
     type El = { scrollWidth: number; clientWidth: number; tagName: string; textContent: string | null; ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string } } } };
     const all = [root as unknown as El, ...(Array.from((root as unknown as { querySelectorAll(s: string): ArrayLike<unknown> }).querySelectorAll("*")) as El[])];
     return all
-      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1 && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
+      .filter((el) => el.clientWidth > 1 && el.scrollWidth > el.clientWidth + (/auto|scroll/.test(el.ownerDocument.defaultView.getComputedStyle(el).overflowX) ? 1 : HANGS_PX) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")
       .filter((el) => el === (root as unknown) || el.ownerDocument.defaultView.getComputedStyle(el).overflowX !== "hidden")
       .map((el) => `${el.tagName} ${(el.textContent ?? "").slice(0, 30)}: ${el.scrollWidth} > ${el.clientWidth}`);
   });
   assert.deepEqual(wide, [], `${where}: content wider than its box`);
+  await asks.getByRole("button", { name: "Cancel", exact: true }).click();
+  await asks.waitFor({ state: "detached" });
   await shots.take(page, `characters-long-name-${where.replace(/[^a-z0-9]+/gi, "-")}`);
   // Its question is far shorter, and a second tap where the first came down must still find it.
   const was = await boxOf(button);
@@ -371,18 +394,19 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     patConsole.allow = [];
   });
 
-  test("2. Bree's page says what goes before Delete, which a screen reader hears as Delete's description in both states; Cyra's says why it has none, and Quin's Dax offers nothing", async () => {
+  test("2. Bree's page says what goes before Delete, which a screen reader hears as Delete's description, and Delete asks before it does; Cyra's says why it has none, and Quin's Dax offers nothing", async () => {
     const sheet = await openCharacters(pat);
     await openCard(sheet, run.bree);
     await sheet.getByText(WARNING, { exact: true }).waitFor();
-    const remove = sheet.getByRole("button", { name: "Delete Bree", exact: true });
-    assert.equal(await description(patCdp, "Delete Bree"), WARNING, "Delete's description");
+    assert.equal(await description(patCdp, "Delete"), WARNING, "Delete's description");
     await shots.take(pat, "characters-player-delete-warning");
-    await remove.tap();
-    await sheet.getByRole("button", { name: await pointerText(sheet, "Tap again to delete"), exact: true }).waitFor();
-    assert.equal(await description(patCdp, "Tap again to delete"), WARNING, "the armed button's description");
-    // Left alone, the button disarms after four seconds.
-    await sheet.getByRole("button", { name: "Delete Bree", exact: true }).waitFor({ timeout: 8_000 });
+    await deleteOf(sheet).tap();
+    const asks = question(sheet, "Bree");
+    await asks.waitFor();
+    await shots.take(pat, "characters-player-delete-asks");
+    await asks.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await asks.waitFor({ state: "detached" });
+    assert.ok(patSocket.state?.characters[run.bree], "Cancel deletes nothing");
 
     await openCard(sheet, run.cyra);
     await sheet.getByText(WARNING, { exact: true }).waitFor({ state: "detached" });
@@ -418,22 +442,14 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
 
     const sheet = await openCharacters(pat);
     await openCard(sheet, run.bree);
-    await sheet.getByRole("button", { name: "Delete Bree", exact: true }).tap();
-    const confirm = sheet.getByRole("button", { name: await pointerText(sheet, "Tap again to delete"), exact: true });
-    await confirm.waitFor();
-    await shots.take(pat, "characters-player-delete-armed");
-
     patConsole.expectSocketFailures = true;
     await patContext.setOffline(true);
-    await confirm.tap();
-    const busy = sheet.getByRole("button", { name: "Deleting…", exact: true });
-    await busy.waitFor();
-    assert.equal(await busy.getAttribute("aria-busy"), "true");
-    assert.equal(await description(patCdp, "Deleting…"), WARNING, "the busy button keeps its description");
+    const busy = await deleteCharacter(sheet, "Bree");
+    await atWork(busy);
     await shots.take(pat, "characters-player-delete-busy");
     // Past lib/handFocus.ts's 10 s wait, which this hand-off must not depend on.
     await sleep(11_000);
-    assert.ok(await busy.isVisible(), "still busy while offline");
+    assert.equal(await busy.getAttribute("aria-busy"), "true", "still busy while offline");
     assert.ok(dmSocket.state!.characters[run.bree], "nothing went while Pat was offline");
     await patContext.setOffline(false);
 
@@ -467,9 +483,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await openCard(sheet, run.wren);
     patConsole.expectSocketFailures = true;
     await patContext.setOffline(true);
-    await sheet.getByRole("button", { name: "Delete Wren", exact: true }).tap();
-    await sheet.getByRole("button", { name: await pointerText(sheet, "Tap again to delete"), exact: true }).tap();
-    await sheet.getByRole("button", { name: "Deleting…", exact: true }).waitFor();
+    await atWork(await deleteCharacter(sheet, "Wren"));
     await ops.send({ t: "character.update", characterId: run.wren, patch: { ownerIds: [run.patId, run.quinId] } });
     await patContext.setOffline(false);
     await pat.locator("[data-toast]").getByText("Someone else plays that character too. Ask the DM to delete it.", { exact: true }).waitFor({ timeout: 30_000 });
@@ -485,9 +499,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await openCard(sheet, run.zed);
     patConsole.expectSocketFailures = true;
     await patContext.setOffline(true);
-    await sheet.getByRole("button", { name: "Delete Zed", exact: true }).tap();
-    await sheet.getByRole("button", { name: await pointerText(sheet, "Tap again to delete"), exact: true }).tap();
-    await sheet.getByRole("button", { name: "Deleting…", exact: true }).waitFor();
+    await atWork(await deleteCharacter(sheet, "Zed"));
     // Zed's row is the last, so the hand-off would go to the one before, Wren's. The tool bar's Panels is outside the sheet.
     const panels = pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ });
     await panels.focus();
@@ -506,17 +518,16 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await longNameFits(dm, panel, run.unbroken, UNBROKEN, "327 px unbroken");
 
     await openCard(panel, run.dax);
-    const remove = panel.getByRole("button", { name: "Delete Dax", exact: true });
-    const said = await description(dmCdp, "Delete Dax");
+    const said = await description(dmCdp, "Delete");
     assert.ok(said?.startsWith("Deleting Dax also removes") && !said.includes("cannot be undone"), `the DM's description: ${said}`);
     dmConsole.expectSocketFailures = true;
     await dmContext.setOffline(true);
-    await remove.focus();
+    await deleteOf(panel).focus();
     await dm.keyboard.press("Enter");
+    const sure = question(panel, "Dax").getByRole("button", { name: "Delete", exact: true });
+    await sure.focus();
     await dm.keyboard.press("Enter");
-    const busy = panel.getByRole("button", { name: "Deleting…", exact: true });
-    await busy.waitFor();
-    assert.equal(await busy.getAttribute("aria-busy"), "true");
+    await atWork(sure);
     await shots.take(dm, "characters-dm-delete-busy");
     await dmContext.setOffline(false);
     await waitFor("Dax gone", () => (dmSocket.state && !dmSocket.state.characters[run.dax] ? true : null), 30_000);
@@ -632,6 +643,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
 
     panel = await openCharacters(dm);
     await openCard(panel, run.cyra);
+    await openGroup(panel, "Companions");
     await panel.getByRole("button", { name: "Add a companion" }).click();
     await dm.getByRole("heading", { name: "Add a companion for Cyra" }).waitFor();
     await panel.getByRole("textbox", { name: "Name", exact: true }).fill("Pip");
