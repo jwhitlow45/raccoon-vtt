@@ -44,7 +44,7 @@ export function meetCandidates(state: RoomState, touched: readonly EntityKey[], 
   const found = new Set<string>();
   const namesMet = new Map<string, number>();
   const judge = (token: Token) => {
-    if (found.has(token.id) || !numberable(state, token)) return;
+    if (found.has(token.id) || !numberable(state, token, env.opVersion)) return;
     const scopeId = numberScope(state, token);
     const names = numbersOf(state, scopeId);
     const entry = ownEntry(names, shownName(token));
@@ -63,7 +63,7 @@ export function meetCandidates(state: RoomState, touched: readonly EntityKey[], 
     return kind === "member" || kind === "character";
   });
   for (const token of Object.values(state.tokens)) {
-    if (token.kind !== "monster" && token.kind !== "npc") continue;
+    if (token.kind === "object") continue;
     if (everyone || (meets && onPlayersScene(state, token.sceneId))) judge(token);
   }
   if (!everyone) {
@@ -135,7 +135,7 @@ export function sysMeet(tx: Tx, op: OpOf<"sys.meet">): void {
  */
 export function meet(tx: Tx, tokenId: string): void {
   const token = ownEntry(tx.state.tokens, tokenId);
-  if (!token || !numberable(tx.state, token)) return;
+  if (!token || !numberable(tx.state, token, tx.env.opVersion)) return;
   const scope = ownEntry(tx.state.scenes, numberScope(tx.state, token));
   if (!scope) return;
   const name = shownName(token);
@@ -177,7 +177,7 @@ function writeEntry(tx: Tx, scope: Scene, name: string, entry: [number, number])
 function firstTakesOne(tx: Tx, scopeId: string, g: number, metId: string): void {
   for (const other of Object.values(tx.state.tokens).sort(byId)) {
     if (other.id === metId || other.met !== g || other.number !== undefined) continue;
-    if (numberScope(tx.state, other) !== scopeId || !memberOf(tx.state, other) || !numberable(tx.state, other)) continue;
+    if (numberScope(tx.state, other) !== scopeId || !memberOf(tx.state, other) || !numberable(tx.state, other, tx.env.opVersion)) continue;
     tx.write(keys.token(other.id), { ...other, number: 1 });
     return;
   }
@@ -230,7 +230,7 @@ export function numberingUpgrade(state: RoomState): RoomState {
   if (state.meta.playerSceneId === null || state.meta.view?.blackout === true) return state;
   const holds = partyHolds(state, { opVersion: NUMBERING_OP_VERSION });
   const order = meetingOrder(state);
-  const held = Object.values(state.tokens).filter((t) => numberable(state, t) && holds(t)).sort(order);
+  const held = Object.values(state.tokens).filter((t) => numberable(state, t, NUMBERING_OP_VERSION) && holds(t)).sort(order);
   if (held.length === 0) return state;
   const tx = new Tx(state, UPGRADE_ACTOR, { seq: 0, at: new Date(0).toISOString(), opVersion: NUMBERING_OP_VERSION, uncounted: true });
   const first = new Map<string, Token>();

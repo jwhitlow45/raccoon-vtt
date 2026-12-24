@@ -130,10 +130,12 @@ test("a move of a token whose setting the DM picked since keeps the pick on its 
   assert.deepEqual([t.state.tokens.hood!.x, seen(t)], [1, "bar"]);
 });
 
-describe("a character of the DM's own that joined the party, its NPC token a player character's since", () => {
-  const npc = (over: Partial<Token> = {}) => hood({ kind: "npc", hpVisibility: "label", ...over });
+describe("a token whose kind goes by its character, and one whose kind the DM picked", () => {
+  const npc = (over: Partial<Token> = {}) => hood({ kind: "npc", kindFollows: true, hpVisibility: "label", ...over });
   const kind = (t: UndoTable) => t.state.tokens.hood?.kind;
   const move: Op = { t: "token.move", tokenId: "hood", x: 4, y: 4 };
+  const picks = (picked: Token["kind"]): Op => ({ t: "token.update", tokenId: "hood", patch: { kind: picked } });
+  const hp = (hpVisibility: Token["hpVisibility"]): Op => ({ t: "token.update", tokenId: "hood", patch: { hpVisibility } });
 
   test("an undo and a redo of the mark change the kind alone, wherever the token went since", () => {
     const t = table({}, [npc({ x: 1, y: 1 })]);
@@ -148,35 +150,69 @@ describe("a character of the DM's own that joined the party, its NPC token a pla
     assert.deepEqual([kind(t), t.state.tokens.hood!.x, t.state.characters.korvath!.party], ["pc", 6, true]);
   });
 
-  test("an undo of the mark goes through where the token is gone, and the token comes back as it was deleted", () => {
+  test("an undo of the mark goes through where the token is gone, and a token put back goes by its character as it is by then", () => {
     const t = table({}, [npc()]);
     play(t, DM, party(true), remove);
     assert.equal(t.undo(DM, setup), "ok");
     assert.equal(t.state.characters.korvath!.party, undefined);
     assert.equal(t.undo(DM), "ok");
+    assert.equal(kind(t), "npc");
+    play(t, DM, remove);
+    play(t, DM2, party(true));
+    assert.equal(t.undo(DM), "ok");
     assert.equal(kind(t), "pc");
   });
 
-  test("a kind the DM picked since stops the undo until that pick is undone", () => {
-    const t = table({}, [npc()]);
-    play(t, DM, party(true), { t: "token.update", tokenId: "hood", patch: { kind: "monster" } });
+  test("a kind the DM picked stays through every change of whose the character is and its undo, whatever its HP setting", () => {
+    for (const hpVisibility of ["label", "exact"] as const) {
+      const t = table({ party: true }, [hood({ hpVisibility })]);
+      play(t, DM, picks("npc"), party(false));
+      assert.equal(t.undo(DM, setup), "ok");
+      assert.deepEqual([kind(t), seen(t), t.state.characters.korvath!.party], ["npc", hpVisibility, true]);
+      assert.equal(t.redo(DM, setup), "ok");
+      assert.equal(kind(t), "npc");
+      assert.equal(t.undo(DM, setup), "ok");
+      assert.equal(t.undo(DM, setup), "ok");
+      assert.equal(kind(t), "pc", "the pick itself undone");
+    }
+    const own = table({}, [npc()]);
+    play(own, DM, party(true));
+    play(own, DM2, picks("monster"));
+    assert.equal(own.undo(DM, setup), "ok");
+    assert.equal(kind(own), "monster");
+    play(own, DM, party(true));
+    assert.equal(own.undo(DM2, setup), "ok");
+    assert.equal(kind(own), "pc", "with the pick undone, by its character again");
+  });
+
+  test("a setting another DM made since stays as the mark, or another setting, is undone", () => {
+    const t = table({}, [npc({ nameHidden: true })]);
+    play(t, DM, party(true));
+    play(t, DM2, hp("exact"));
     assert.equal(t.undo(DM, setup), "ok");
-    assert.equal(kind(t), "pc");
-    play(t, DM2, { t: "token.update", tokenId: "hood", patch: { kind: "monster" } });
-    assert.notEqual(t.undo(DM, setup), "ok");
-    assert.equal(kind(t), "monster");
+    assert.deepEqual([kind(t), seen(t), t.state.characters.korvath!.party], ["npc", "exact", undefined]);
+    play(t, DM, picks("monster"));
+    play(t, DM2, hp("bar"), move);
+    assert.equal(t.undo(DM, setup), "ok");
+    assert.deepEqual([kind(t), seen(t), t.state.tokens.hood!.x], ["npc", "bar", 4]);
   });
 
-  test("a deleted NPC token an undo puts back is a player character's where its character joined since, and an NPC the DM picked stays one", () => {
-    const joined = table({}, [npc()]);
-    play(joined, DM, remove);
-    play(joined, DM2, party(true));
-    assert.equal(joined.undo(DM), "ok");
-    assert.equal(kind(joined), "pc");
-    const picked = table({ party: true }, [npc()]);
-    play(picked, DM, remove);
-    assert.equal(picked.undo(DM), "ok");
-    assert.equal(kind(picked), "npc");
+  test("a setting changed since the step that set it stops its undo, as does a token gone since", () => {
+    const t = table({}, [npc()]);
+    play(t, DM, picks("monster"));
+    play(t, DM2, picks("object"));
+    assert.notEqual(t.undo(DM, setup), "ok");
+    assert.equal(kind(t), "object");
+    play(t, DM, hp("bar"));
+    play(t, DM2, remove);
+    assert.notEqual(t.undo(DM, setup), "ok");
+  });
+
+  test("a deleted NPC the DM picked comes back as one of the party's", () => {
+    const t = table({ party: true }, [npc({ kindFollows: undefined })]);
+    play(t, DM, remove);
+    assert.equal(t.undo(DM), "ok");
+    assert.equal(kind(t), "npc");
   });
 
   test("leaving the party and its undo give back the setting in words, with the token moved since", () => {

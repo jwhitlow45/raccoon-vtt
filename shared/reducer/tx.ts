@@ -750,7 +750,8 @@ export class Tx {
  * undo refuse. A scene's numbers are left out always, and a creature's
  * number and mark from op version 60, the version `opVersion` names, the
  * live one when absent. A stored restore from before hashed a creature's
- * number with it, and replays so.
+ * number with it, and replays so. Nor does a kind that goes by the token's
+ * character (model.ts Token `kindFollows`), which no one set on the token.
  *
  * The meta and the encounter history have none of these fields, so their
  * hash is the plain value hash older stored restores were guarded with, and
@@ -773,6 +774,7 @@ export function guardHash(key: EntityKey, value: unknown, opVersion?: number): s
   if (token) {
     delete rest.number;
     delete rest.met;
+    if (rest.kindFollows === true) delete rest.kind;
   }
   return hashValue(rest);
 }

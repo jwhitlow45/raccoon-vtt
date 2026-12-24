@@ -475,6 +475,8 @@ const token = z.strictObject({
   number: z.number().int().min(1).max(NUMBERS_MOST).optional(),
   // Backups from before creature numbers have none: such a number counts for nothing until its creature is met.
   met: groupId.optional(),
+  // Backups from before change format 74 have none: their kinds stay as they are until the upgrade marks them (shared/dmCharacters.ts).
+  kindFollows: z.literal(true).optional(),
   notes: notes.optional(),
   altImages: z.array(imageRef).min(1).max(MAX_ALT_IMAGES).optional(),
   rangeRings: z.array(z.number().int().min(5).max(MAX_RANGE_RING_FT)).min(1).max(MAX_RANGE_RINGS).optional(),

@@ -1467,21 +1467,25 @@ function storedField(state: RoomState, name: "falls" | "openFloors"): number {
  * never refused, so no measure counts what the numbers hold. Every monster
  * and NPC counts its number and its group at their widest whether it has
  * them or not, and its rev at its widest, since each write bumps it and a
- * meeting can add a digit. Every scene counts its rev at its widest and
+ * meeting can add a digit. So does every token of a character, which can
+ * take a number while it does not say whom it plays. Every scene counts its rev at its widest and
  * its numbers not at all. The room's group count counts nothing. A meeting
  * then moves no measure and no growth bound. The scenes' numbers ride in a
  * DM's snapshot outside the measures, each scene's under the caps that
  * bound it (registerBytesMost).
  */
 
-/** What a monster's or NPC's number and group count as: `,"number":` with the most numbers a name gives and `,"met":` with the widest group id. */
+/** Whether the token can come to carry a number, whoever its character is by then (shared/numbering.ts numberable). */
+const takesNumber = (token: Pick<Token, "kind" | "actor">): boolean => token.kind === "monster" || token.kind === "npc" || (token.kind === "pc" && "ref" in token.actor);
+
+/** What a creature's number and group count as: `,"number":` with the most numbers a name gives and `,"met":` with the widest group id. */
 export const TOKEN_NUMBERING = serializedBytes({ number: NUMBERS_MOST, met: WIDEST_REV }) - 2 + 1;
 
 const WIDEST_REV_BYTES = serializedBytes(WIDEST_REV);
 
-/** What a token adds to a measure beyond its stored bytes. Only a monster or NPC is ever given a number, and every other token counts as it is. */
+/** What a token adds to a measure beyond its stored bytes. Only one that `takesNumber` is ever given a number, and every other token counts as it is. */
 export function tokenNumbering(token: Token): number {
-  if (token.kind !== "monster" && token.kind !== "npc") return 0;
+  if (!takesNumber(token)) return 0;
   const number = token.number === undefined ? 0 : fieldBytes("number") + 1 + serializedBytes(token.number);
   const met = token.met === undefined ? 0 : fieldBytes("met") + 1 + serializedBytes(token.met);
   return TOKEN_NUMBERING - number - met + WIDEST_REV_BYTES - serializedBytes(token.rev);
@@ -2766,9 +2770,9 @@ export const FAR_WIDTHS: Readonly<{ token: readonly WidthField[]; template: read
     atWidth("squeeze", serializedBytes(true)),
     atWidth("nudge", serializedBytes({ x: WIDEST_NUMBER, y: WIDEST_NUMBER })),
     atWidth("attached", ATTACHED_MOST),
-    // Every write moves a rev on. The measure already counts a monster's and an NPC's at its widest (tokenNumbering). An
+    // Every write moves a rev on. The measure already counts it at its widest for a creature that takes a number (tokenNumbering). An
     // exact part counts every creature's rev at its width (OWN_WRITTEN).
-    { key: "rev", width: () => fieldBytes("rev") + DIGITS.rev + 1, on: (token) => token.kind !== "monster" && token.kind !== "npc" },
+    { key: "rev", width: () => fieldBytes("rev") + DIGITS.rev + 1, on: (token) => !takesNumber(token as Pick<Token, "kind" | "actor">) },
     // A creature's own actor, which a player's damage writes where the room lets them apply it, from what the stored
     // actor holds. An exact part counts it from the copy instead (damageWritten). A character's is room level
     // (farWidthsRoomLevel).

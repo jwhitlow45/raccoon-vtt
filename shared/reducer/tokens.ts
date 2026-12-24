@@ -1,5 +1,5 @@
 import { keys } from "../keys.ts";
-import { attaches, floorLinksOps, healRevivesDead, keepsLairTick, meetsNumbers, oneLinkPerActor, opensOps, playerLimitsOps, resizeStop, shapeKeepsOwnNumbers, syncsFromDdb, walksRoutes, walksThatReturn } from "../migrate.ts";
+import { attaches, dmCharacters, floorLinksOps, healRevivesDead, keepsLairTick, meetsNumbers, oneLinkPerActor, opensOps, playerLimitsOps, resizeStop, shapeKeepsOwnNumbers, syncsFromDdb, walksRoutes, walksThatReturn } from "../migrate.ts";
 import type { Actor, AreaTemplate, Character, ClassResource, DdbSync, Drawing, PathStop, RoomState, Token, TokenPath, TurnStart } from "../model.ts";
 import { gridOfToken, inSightOfNonOwners, seatView, seenAtEvery, seenMark } from "../project.ts";
 import { MAX_RULER_STOPS, SYNC_AT_AHEAD, syncAtAhead, syncStamp, type ActorPatch, type CharacterPatch, type DdbSyncPatch, type Op, type OpOf, type TokenPatch } from "../protocol.ts";
@@ -35,6 +35,7 @@ import { resourcesAfter } from "../rules/classResources.ts";
 import { spentWithin } from "../rules/spellSlots.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcStatsTooBig, WILD_SHAPE_ALONE, withPcActorNumbers, withUnshaped } from "../rules/pcStats.ts";
 import { gone, invalid, Refuse, type Env, type ResolvedActor, type Tx } from "./tx.ts";
+import { partysCharacter } from "../players.ts";
 import { ownEntry } from "../records.ts";
 
 function tokenDefaults(kind: Token["kind"]): Pick<Token, "disposition" | "layer" | "hpVisibility"> {
@@ -130,6 +131,7 @@ export function tokenCreate(tx: Tx, op: OpOf<"token.create">): void {
   checkBlockLink(tx, token);
   const number = input.number ?? (meetsNumbers(tx.env.opVersion) ? undefined : autoNumber(tx, token));
   if (number !== undefined) token.number = number;
+  if (dmCharacters(tx.env.opVersion) && token.kind === "npc" && "ref" in token.actor && !partysCharacter(tx.state, tx.character(token.actor.ref))) token.kindFollows = true;
   tx.write(keys.token(token.id), token);
 }
 
@@ -219,7 +221,10 @@ export function tokenUpdate(tx: Tx, op: OpOf<"token.update">): void {
     tx.scene(p.sceneId);
     next.sceneId = p.sceneId;
   }
-  if (p.kind !== undefined) next.kind = p.kind;
+  if (p.kind !== undefined) {
+    next.kind = p.kind;
+    delete next.kindFollows;
+  }
   if (p.name !== undefined) next.name = p.name;
   if (p.nameHidden !== undefined) next.nameHidden = p.nameHidden;
   if (p.size !== undefined) next.size = p.size;

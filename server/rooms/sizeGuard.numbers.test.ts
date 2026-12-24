@@ -7,7 +7,7 @@ import { NUMBER_NAMES_MOST, NUMBERS_MOST, registerBytesMost } from "#shared/numb
 import { projectState } from "#shared/project.ts";
 import { MAX_NAME, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { room, scene, token } from "#shared/testutil.ts";
+import { actor, room, scene, token } from "#shared/testutil.ts";
 import { MEMORY_CAP } from "./memorySize.ts";
 import { Room } from "./numberingTesting.ts";
 import { checkWholeScenes, growthBound, measuredFromStored, measuredStateBytes, numberingAdjust, projectedSceneBytes, projectionNumbering, roomLevelBytes, sceneOwnBytes, scenesOverByNumbering, SizeGuard, TOKEN_NUMBERING } from "./sizeGuard.ts";
@@ -176,6 +176,16 @@ describe("creature numbers in the size guard", () => {
     // An object carrying a number from before its change counts as it is stored, and a meeting never writes one.
     const kept = { ...before, tokens: { ...before.tokens, o1: { ...before.tokens.o1!, number: 3, met: 1 } } };
     assert.equal(measuredStateBytes(kept) - measuredStateBytes(before), serializedBytes(kept) - serializedBytes(before));
+  });
+
+  test("a character's token holds the reserve whatever its kind and whoever its character is, so only the change itself counts as it joins the party", () => {
+    const before = unmet();
+    const plays = (over: Partial<Token>) => ({ ...before, tokens: { ...before.tokens, spy: token("spy", { kind: "npc", actor: { ref: "pc" }, ...over }) } });
+    const reserve = (state: RoomState) => measuredStateBytes(state) - serializedBytes(state) - (measuredStateBytes(before) - serializedBytes(before));
+    assert.equal(reserve(plays({ kind: "pc" })), reserve(plays({})));
+    assert.equal(measuredStateBytes(plays({ kind: "pc", nameHidden: true, number: 12, met: 3 })), measuredStateBytes(plays({ kind: "pc", nameHidden: true })), "a meeting adds nothing");
+    assert.equal(reserve(plays({ kind: "pc", actor: { inline: actor() } })), 0, "one with an actor of its own takes no number");
+    assert.equal(reserve(plays({ kind: "object" })), 0);
   });
 
   test("a scene's numbers at their caps and the room's group count add nothing to any measure", () => {

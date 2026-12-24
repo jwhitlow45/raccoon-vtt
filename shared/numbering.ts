@@ -1,6 +1,7 @@
 import { LIMITS, serializedBytes } from "./limits.ts";
+import { dmCharacters } from "./migrate.ts";
 import type { RoomState, SceneNumbers, Token, TokenId, Viewer } from "./model.ts";
-import { playersToken } from "./players.ts";
+import { coveredToken, playersToken } from "./players.ts";
 import { MAX_NAME } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 import { mainFloorId } from "./rules/floors.ts";
@@ -51,10 +52,18 @@ export function shownName(token: Pick<Token, "name"> & Partial<Pick<Token, "name
  * Whether the creature can carry a number: a monster or an NPC, and not a
  * companion players read as one, which is a party member's companion. A
  * companion of a character no player plays reaches players as a plain
- * creature, so it is numbered as one.
+ * creature, so it is numbered as one. So is a player character's token that
+ * does not say whom it plays (players.ts coveredToken): players read it as
+ * an NPC, so its number does not go or come with its kind. Ops stored
+ * before version 74 numbered monsters and NPCs alone.
  */
-export function numberable(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "kind" | "ownerIds" | "actor"> & Partial<Pick<Token, "companion">>): boolean {
-  if (token.kind !== "monster" && token.kind !== "npc") return false;
+export function numberable(
+  state: Pick<RoomState, "members" | "characters">,
+  token: Pick<Token, "kind" | "ownerIds" | "actor"> & Partial<Pick<Token, "companion" | "nameHidden">>,
+  opVersion?: number,
+): boolean {
+  if (token.kind === "object") return false;
+  if (token.kind === "pc" && !(dmCharacters(opVersion) && coveredToken(state, { actor: token.actor, nameHidden: token.nameHidden === true }))) return false;
   return !(token.companion !== undefined && playersToken(state, token));
 }
 

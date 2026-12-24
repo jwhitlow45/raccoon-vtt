@@ -41,6 +41,21 @@ describe("what can carry a number", () => {
     assert.equal(numberable(state, token("a", { kind: "object" })), false);
   });
 
+  test("a character's token that does not say whom it plays, whatever its kind, and not in an op stored before version 74", () => {
+    const state = room({ characters: { hero: character("hero", { ownerIds: ["p1"] }), spy: character("spy", { ownerIds: [] }) } });
+    const plays = (ref: string, over: Partial<Token> = {}) => token("a", { kind: "pc", actor: { ref }, ...over });
+    for (const [what, over, counts] of [
+      ["one of the party's", plays("hero"), false],
+      ["one of the party's that hides its name", plays("hero", { nameHidden: true }), true],
+      ["the DM's own", plays("spy"), true],
+      ["the DM's own, as an object", plays("spy", { kind: "object" }), false],
+      ["a player character with an actor of its own", token("a", { kind: "pc", nameHidden: true }), false],
+    ] as const) {
+      assert.equal(numberable(state, over), counts, what);
+      assert.equal(numberable(state, over, 73), false, what);
+    }
+  });
+
   test("a party member's companion is not numbered, one of a character no player plays is", () => {
     const state = room({ characters: { hero: character("hero", { ownerIds: ["p1"] }), npc: character("npc", { ownerIds: [] }) } });
     assert.equal(numberable(state, token("owl", { kind: "npc", name: "Owl", companion: { of: "hero", turn: "own" }, ownerIds: ["p1"] })), false);

@@ -1,7 +1,6 @@
 import { givesMoreThanWords, hpSettingIdle } from "../dmCharacters.ts";
 import { keys, parseKey } from "../keys.ts";
 import { discoversMap, dmCharacters, hpSources, playerLimitsOps } from "../migrate.ts";
-import { tableNumber } from "../numbering.ts";
 import { coveredToken, partysCharacter } from "../players.ts";
 import { sourcePruned } from "../project.ts";
 import type { Encounter, GridShape, MemberId, PathStop, RoomSettings, RoomState, Scene, TurnStart } from "../model.ts";
@@ -109,35 +108,27 @@ function restoredKeys(op: Op): ReadonlySet<string> {
 }
 
 /**
- * The NPC tokens of a character that joins the party, by the DM's mark or
- * its first owner, become a player character's, after every op's dispatch.
- * A token of the DM's own character starts as an NPC, so that kind is no
- * pick of the DM's, and a hero's player rolls its Initiative and may rename
- * it. A DM who wants an NPC picks it again, which then stays, and every
- * other kind is a pick already.
+ * The kind of every token whose kind goes by whose its character is
+ * (model.ts Token `kindFollows`), after every op's dispatch: a player
+ * character's while the character is the party's, so its player rolls its
+ * Initiative and may rename it, and an NPC's while it is the DM's own. A
+ * kind the DM picked is never written, whoever the character is given to.
  *
- * One that hides its name keeps its kind while the table numbers it: a
- * player character has no number, and a number that went as the character
- * joined would say whose token it is.
- *
- * A token a restore puts back is the restore's own, as in hpStartsInWords.
+ * A token an undo or a redo puts back goes by its character as the room
+ * holds it then, not as it was at the step.
  */
-export function joinsAsPlayerCharacter(tx: Tx, before: RoomState, op: Op): void {
+export function kindFollows(tx: Tx): void {
   if (!dmCharacters(tx.env.opVersion)) return;
-  const joined = new Set<string>();
-  for (const key of tx.touched()) {
-    const parsed = parseKey(key);
-    if (parsed?.kind !== "character") continue;
-    const was = ownEntry(before.characters, parsed.id);
-    const now = ownEntry(tx.state.characters, parsed.id);
-    if (was && now && !partysCharacter(before, was) && partysCharacter(tx.state, now)) joined.add(parsed.id);
-  }
-  if (joined.size === 0) return;
-  const restored = restoredKeys(op);
-  const npcs = Object.values(tx.state.tokens).filter((t) => t.kind === "npc" && "ref" in t.actor && joined.has(t.actor.ref) && !restored.has(keys.token(t.id)));
-  for (const token of npcs.sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    if (token.nameHidden === true && tableNumber(tx.state, token) !== undefined) continue;
-    tx.write(keys.token(token.id), { ...token, kind: "pc" });
+  const touched = tx.touched().map((key) => parseKey(key));
+  if (!touched.some((key) => key?.kind === "token" || key?.kind === "character")) return;
+  const tokens = new Set(touched.flatMap((key) => (key?.kind === "token" ? [key.id] : [])));
+  const characters = new Set(touched.flatMap((key) => (key?.kind === "character" ? [key.id] : [])));
+  const marked = Object.values(tx.state.tokens).filter((t) => t.kindFollows && "ref" in t.actor && (tokens.has(t.id) || characters.has(t.actor.ref)));
+  for (const token of marked.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const character = "ref" in token.actor ? ownEntry(tx.state.characters, token.actor.ref) : undefined;
+    if (!character) continue;
+    const kind = partysCharacter(tx.state, character) ? "pc" : "npc";
+    if (token.kind !== kind) tx.write(keys.token(token.id), { ...token, kind });
   }
 }
 

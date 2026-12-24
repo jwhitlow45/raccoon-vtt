@@ -139,7 +139,8 @@ describe("a member removed from the room", () => {
 });
 
 describe("a character of the DM's own that joins the party", () => {
-  const npc = (id: string, over: Partial<Token> = {}) => plays(id, { kind: "npc", hpVisibility: "label", ...over });
+  /** As a token of the DM's own character is made: an NPC nobody picked. */
+  const npc = (id: string, over: Partial<Token> = {}) => plays(id, { kind: "npc", kindFollows: true, hpVisibility: "label", ...over });
   const kinds = (state: RoomState) => Object.fromEntries(Object.values(state.tokens).map((t) => [t.id, t.kind]));
   const joins = (patch: object): Op => ({ t: "character.update", characterId: "korvath", patch }) as Op;
   const party = joins({ party: true });
@@ -164,7 +165,7 @@ describe("a character of the DM's own that joins the party", () => {
   });
 
   test("any other kind stays, as do another creature's and one that plays another character", () => {
-    const others = [npc("harbor", { kind: "monster" }), npc("mark", { kind: "object" }), npc("guard", { actor: { inline: actor() } }), npc("thorn", { actor: { ref: "thorn" } })];
+    const others = [plays("harbor", { kind: "monster" }), plays("mark", { kind: "object" }), plays("guard", { kind: "npc", actor: { inline: actor() } }), npc("thorn", { actor: { ref: "thorn" } })];
     const state = table(WHOSE.dm, others);
     state.characters.thorn = character("thorn", { name: "Thorn", ownerIds: [] });
     assert.deepEqual(kinds(apply(state, party)), { harbor: "monster", mark: "object", guard: "npc", thorn: "npc" });
@@ -179,18 +180,40 @@ describe("a character of the DM's own that joins the party", () => {
     }
   });
 
-  test("one that hides its name keeps its kind while the table numbers it, so players read no change", () => {
-    const hooded = (over: Partial<Token>) => npc("hood", { nameHidden: true, publicName: "Hooded figure", ...over });
-    const state = table(WHOSE.dm, [hooded({ met: 1, number: 2 })]);
+  test("one that hides its name keeps its number through joining, so players read no change, and has none once it shows its name", () => {
+    const state = table(WHOSE.dm, [npc("hood", { nameHidden: true, publicName: "Hooded figure", met: 1, number: 2 })]);
     state.scenes.s1 = { ...state.scenes.s1!, numbers: { names: { "Hooded figure": [1, 2] } } };
     // Every player sees one of the party's through the fog, whatever its kind.
     const read = (s: RoomState) => ({ ...projectState(s, { memberId: "p2", role: "player" }, { sceneId: null }).tokens.hood!, aboveFog: true });
     assert.equal(read(state).number, 2);
-    const joined = apply(state, party);
-    assert.equal(joined.tokens.hood!.kind, "npc");
+    const joined = apply(state, joins({ ownerIds: ["p1"] }));
+    assert.equal(joined.tokens.hood!.kind, "pc");
     assert.deepEqual(read(joined), read(state));
-    const plain = table(WHOSE.dm, [hooded({})]);
-    assert.deepEqual(read(apply(plain, party)), read(plain));
+    const rename: Op = { t: "token.update", tokenId: "hood", patch: { name: "Kor" } };
+    assert.deepEqual(canApply(rename, P1, joined, { canUseAsset: () => true }), { ok: true });
+    assert.equal(rollsInitiative(joined, joined.tokens.hood!, "dm1"), true);
+    const named = applyOp(joined, { t: "token.update", tokenId: "hood", patch: { nameHidden: false } }, DM, env(5));
+    assert.ok(named.ok && named.inverse);
+    assert.deepEqual([read(named.state).name, read(named.state).number], ["Harbor master", undefined]);
+    const undone = apply(named.state, { t: "sys.restore", entries: named.inverse, from: "undo" } as Op);
+    assert.deepEqual(read(undone), read(state));
+  });
+
+  test("a kind the DM picks stays, a token of the DM's own made since starts with none picked, and one leaves the party as it came", () => {
+    let state = table(WHOSE.dm, []);
+    const made = (id: string, kind: Token["kind"]): Op => ({ t: "token.create", token: { id, sceneId: "s1", kind, name: "Korvath", size: "medium", x: 1, y: 1, actor: { ref: "korvath" } } });
+    const pick = (tokenId: string, kind: Token["kind"]): Op => ({ t: "token.update", tokenId, patch: { kind } });
+    for (const op of [made("started", "npc"), made("picked", "npc"), pick("picked", "npc"), made("orc", "monster"), made("hero", "pc")]) state = apply(state, op);
+    const first = { started: "npc", picked: "npc", orc: "monster", hero: "pc" };
+    assert.deepEqual(kinds(state), first);
+    for (const [op, started] of [[party, "pc"], [joins({ party: false }), "npc"], [joins({ ownerIds: ["p1"] }), "pc"]] as const) {
+      state = apply(state, op);
+      assert.deepEqual(kinds(state), { ...first, started }, JSON.stringify(op));
+    }
+    // A token of the party's starts as a player character, so an NPC made of it is the DM's pick.
+    state = apply(state, made("ally", "npc"));
+    for (const op of [joins({ ownerIds: [] }), party]) assert.equal((state = apply(state, op)).tokens.ally!.kind, "npc");
+    assert.equal(apply(table(WHOSE.dm, []), made("old", "npc"), 73).tokens.old!.kindFollows, undefined);
   });
 
   test("the op's undo gives the kind back, and an op stored before version 74 leaves it", () => {

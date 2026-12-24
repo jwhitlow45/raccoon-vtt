@@ -1380,6 +1380,13 @@ export type Token = {
   /** DM only: the id of the number group the creature was met in (shared/numbering.ts memberOf). */
   met?: number;
   /**
+   * DM only: the kind goes by whose the token's character is, an NPC's while
+   * it is the DM's own and a player character's while it is the party's
+   * (shared/reducer/room.ts kindFollows). Set on an NPC made to play the
+   * DM's own character, and gone once the DM picks a kind.
+   */
+  kindFollows?: true;
+  /**
    * The token's note for everyone: every player who can see the token reads
    * it. Its note for the DM alone is its actor's `dmNotes`, which never
    * reaches a player (design 7.3).

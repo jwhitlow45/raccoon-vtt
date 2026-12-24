@@ -1679,8 +1679,8 @@ function projectPlayerToken(ctx: Ctx, token: Token): ProjectedToken {
   if (ownsToken(ctx.state, ctx.viewer, token)) {
     const actor = "inline" in token.actor ? { inline: projectActorOwner(ctx, { token }, token.actor.inline) } : token.actor;
     // Owners get their token's light to change it. Party membership is the DM's mark (docs/design/design-v1-maps-vision.md 4.3.5).
-    // A creature's mark is the DM's, and its number the table's, which an owner reads as everyone does.
-    const { partyVision: _partyVision, attached: _attached, met: _met, number: _number, ...own } = token;
+    // A creature's mark is the DM's, and its number the table's, which an owner reads as everyone does. What its kind goes by is the DM's too.
+    const { partyVision: _partyVision, attached: _attached, met: _met, number: _number, kindFollows: _kindFollows, ...own } = token;
     const out: ProjectedToken = { ...own, rev: 0, actor, aboveFog };
     const number = tableNumber(ctx.state, token);
     if (number !== undefined) out.number = number;

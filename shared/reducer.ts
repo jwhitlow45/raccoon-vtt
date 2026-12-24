@@ -99,7 +99,7 @@ import { companionBlockCreate, companionBlockDelete, companionBlockUpdate } from
 import { savedEncounterCreate, savedEncounterDelete, savedEncounterUpdate } from "./reducer/savedEncounters.ts";
 import {
   hpStartsInWords,
-  joinsAsPlayerCharacter,
+  kindFollows,
   markPlayed,
   memberUpdate,
   roomSetPlayerScene,
@@ -231,7 +231,7 @@ function applyOnce(state: RoomState, op: Op, actor: Viewer, env: Env): ApplyResu
     keepMemory(tx, state);
     markPlayed(tx, state);
     hpStartsInWords(tx, state, moved);
-    joinsAsPlayerCharacter(tx, state, moved);
+    kindFollows(tx);
     // The floors players reach, beside the scenes they played (docs/design/design-v1-floors.md 9).
     if (floorsOps(env.opVersion)) {
       markOpened(tx, state);
