@@ -62,6 +62,11 @@ export function samePicture(image: ImageRef, old: ImageRef | undefined): boolean
   return isAssetImage(image) ? isAssetImage(old) && image.assetId === old.assetId : !isAssetImage(old) && image.icon === old.icon;
 }
 
+/** The 3D model an image wears that its source does not, or undefined where it wears none or the source's. */
+export function ownModel(image: ImageRef | null | undefined, source: ImageRef | null | undefined): ModelRef | undefined {
+  return image?.model && !sameModel(image.model, source?.model) ? image.model : undefined;
+}
+
 function sameModel(a: ModelRef | undefined, b: ModelRef | undefined): boolean {
   if (!a || !b) return !a && !b;
   if (a.assetId !== b.assetId || a.side !== b.side || a.anchorY !== b.anchorY || a.boxes.length !== b.boxes.length) return false;
@@ -98,6 +103,11 @@ export function keepModel(next: ImageRef, current: ImageRef | null | undefined):
   const out = copyImage(next);
   if (!out.model && current?.model) out.model = copyModel(current.model);
   return out;
+}
+
+/** A copy of an image that wears `model`, whatever model it had. */
+export function wearing(image: ImageRef, model: ModelRef): ImageRef {
+  return { ...copyImage(image), model: copyModel(model) };
 }
 
 /** A copy of an image without its model: what Remove model leaves. */

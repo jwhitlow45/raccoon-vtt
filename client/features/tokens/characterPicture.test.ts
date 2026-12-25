@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ImageRef, RoomState } from "#shared/model.ts";
+import type { ImageRef, ModelRef, RoomState } from "#shared/model.ts";
 import { character, room, token } from "#shared/testutil.ts";
 import { characterPictureOps, pagePictureNote } from "./characterPicture.ts";
 
@@ -26,6 +26,17 @@ const sent = (state: RoomState, image: ImageRef | null) =>
 test("a page's new picture goes on its tokens that show the old one or none, and on none that hides its name", () => {
   for (const image of [NEW, null]) assert.deepEqual(sent(fixture(true), image), [["hero", image], ["old", image, true], ["bare", image, true]]);
   assert.deepEqual(characterPictureOps(fixture(true), "gone", NEW), []);
+});
+
+test("a token with a 3D model of its own is sent the new picture with it, and nothing where the page's is removed", () => {
+  const model = (assetId: string): ModelRef => ({ assetId, side: 1, anchorY: 0.9, boxes: Array.from({ length: 8 }, () => [20, 10, 80, 95]) });
+  const state = fixture(true, false);
+  state.characters.hero!.defaultImage = { ...OLD, model: model("first") };
+  state.tokens.old!.image = { ...OLD, model: model("own") };
+  state.tokens.bare!.image = { ...OLD, model: model("first") };
+  const next = { ...NEW, model: model("second") };
+  assert.deepEqual(sent(state, next), [["hero", next], ["old", { ...NEW, model: model("own") }, true], ["bare", next, true]]);
+  assert.deepEqual(sent(state, null), [["hero", null], ["bare", null, true]]);
 });
 
 test("one on the page of a character the DM keeps out of the party goes on none of its tokens", () => {

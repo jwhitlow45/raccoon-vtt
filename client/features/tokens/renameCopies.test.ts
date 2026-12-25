@@ -259,3 +259,32 @@ test("a picture another DM just gave a token stays on it when the page gets a ne
   await behind(r, { t: "token.update", tokenId: r.f.pc, patch: { image: disguise } }, (seen) => characterPictureOps(seen, r.f.bree, NEW));
   assert.deepEqual(pictures(r.state(), r.f), [undefined, undefined, NEW, disguise, undefined]);
 });
+
+test("a token with a 3D model of its own keeps it as the page's picture and model change, and one with the page's takes the new", async (t) => {
+  const model = (assetId: string) => ({ assetId, side: 1, anchorY: 0.9, boxes: Array.from({ length: 8 }, () => [20, 10, 80, 95] as [number, number, number, number]) });
+  const [first, second, own] = [model(uuidv7()), model(uuidv7()), model(uuidv7())];
+  for (const sent of ["today's", "an older page's"] as const) {
+    const r = await open(t);
+    const twin = uuidv7();
+    const old = { icon: "lorc/cowled", color: "#ffffff" } as const;
+    const state = r.f.state;
+    state.characters[r.f.bree]!.defaultImage = { ...old, model: first };
+    state.tokens[r.f.pc]!.image = { ...old, model: own };
+    state.tokens[twin] = token(twin, { sceneId: r.f.sceneId, kind: "pc", name: "Bree", x: 14, met: 4, actor: { ref: r.f.bree }, image: { ...old, model: first } });
+    const h = await scopeActor(t, state);
+    h.db.assetRows = [first, second, own].map((m) => ({ id: m.assetId, room_id: "UNDOSCOPE", kind: "model", width: 2048, height: 256, uploaders: [r.f.dm.id] }));
+    const dm = await h.connect(r.f.dm);
+    const now = () => [h.actor.committed.state.characters[r.f.bree]!.defaultImage, h.actor.committed.state.tokens[r.f.pc]!.image, h.actor.committed.state.tokens[twin]!.image];
+    const before = structuredClone(now());
+    const next = { ...NEW, model: second };
+    const ops = characterPictureOps(h.actor.committed.state, r.f.bree, next);
+    const group = uuidv7();
+    for (const op of ops) await dm.apply(sent === "today's" || op.t !== "token.update" ? op : { ...op, patch: { image: next } }, group);
+    assert.deepEqual(now(), [next, { ...NEW, model: own }, next], sent);
+    await dm.restore("setup");
+    assert.deepEqual(now(), before, `${sent}, in one step`);
+    const gone = uuidv7();
+    for (const op of characterPictureOps(h.actor.committed.state, r.f.bree, null)) await dm.apply(op, gone);
+    assert.deepEqual(now(), [undefined, before[1], undefined], `${sent}, the page's removed`);
+  }
+});
