@@ -809,10 +809,10 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     }
   });
 
-  test("12. at 320 x 515 at 130% with the Ruler, a check opened in the column moves over the screen when a turn band arrives and leaves the column too short for it", async () => {
+  test("12. at 320 x 420 at 130% with the Ruler, a check opened in the column moves over the screen when a turn band arrives and leaves the column too short for it", async () => {
     // A height where the check fits whole from the column's place down to the toolbar without the band, and not with it.
-    const label = "320 x 515 at 130% with the Ruler";
-    await setUp({ width: 320, height: 515, scale: 1.3, top: 44, bottom: 34 });
+    const label = "320 x 420 at 130% with the Ruler";
+    await setUp({ width: 320, height: 420, scale: 1.3, top: 44, bottom: 34 });
     await dm.locator('nav[aria-label="Tools"]').getByRole("button", { name: "Ruler" }).tap();
     await dm.getByRole("toolbar", { name: "Ruler options" }).waitFor();
     await hurtHag();
@@ -827,7 +827,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.hag, value: 12 }] });
     await dm.getByRole("button", { name: /^Initiative, round/ }).first().waitFor();
     await dm.waitForTimeout(400);
-    await shots.take(dm, "dmphone-check-band-arrives-320x515");
+    await shots.take(dm, "dmphone-check-band-arrives-320x420");
     assert.equal(await dm.getByRole("dialog", { name: "Alerts" }).count(), 1, `${label}: the check stayed in a column too short for it`);
     for (const name of ["Passed", "Failed"]) {
       assert.ok(await wholeInReach(check.getByRole("button", { name, exact: true })), `${label}: ${name} is cut off once the band arrives`);
@@ -836,10 +836,11 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "encounter.end" });
   });
 
-  test("13. a check for a creature with no stat block: Roll d20 is the card's main button on a line of its own under Passed and Failed, and its tap opens a bonus field beside Adv and Dis that the roll then takes", async () => {
+  test("13. a check for a creature with no stat block: Roll d20 is the main button at the end of their row, and its tap opens a bonus field beside Adv and Dis that the roll then takes", async () => {
+    // At 320 px and 130% the row keeps "d20" alone, so the three still share a line (client/features/encounter/CardRoll.tsx SHORT_UNDER).
     for (const view of [
-      { width: 320, height: 480, scale: 1.3 },
-      { width: 390, height: 844, scale: 1 },
+      { width: 320, height: 480, scale: 1.3, words: "d20" },
+      { width: 390, height: 844, scale: 1, words: "Roll d20" },
     ]) {
       const label = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
       await setUp(view);
@@ -847,11 +848,11 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const check = dm.locator('[data-alert="concentration"]').first();
       await check.waitFor();
       const roll = check.getByRole("button", { name: "Roll d20", exact: true });
-      assert.equal((await roll.innerText()).trim(), "Roll d20", `${label}: Roll d20's words`);
+      assert.equal((await roll.innerText()).trim(), view.words, `${label}: Roll d20's words`);
       assert.equal(await roll.getAttribute("aria-expanded"), "false", `${label}: Roll d20 does not say it opens a field`);
       const passed = await rectOf(check.getByRole("button", { name: "Passed", exact: true }));
       const main = await rectOf(roll);
-      assert.ok(main.top >= passed.bottom && main.left <= passed.left, `${label}: Roll d20 has no line of its own under Passed`);
+      assert.ok(Math.abs(main.top - passed.top) < 1 && main.left > passed.right, `${label}: Roll d20 does not end the row of Passed and Failed`);
       assert.equal(await check.getByRole("textbox").count(), 0, `${label}: the bonus field shows before Roll d20's tap`);
       await shots.take(dm, `dmphone-check-roll-d20-${view.width}`);
       if (view.width === 320) {
