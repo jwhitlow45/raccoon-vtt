@@ -22,7 +22,7 @@ import { requestPan } from "../encounter/pan.ts";
 import { placementSlot } from "../tokens/placement.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
@@ -95,7 +95,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
   useEffect(() => {
     if (place.kind !== "sheet" || height === null || pannedFor.current === pin.id) return;
     pannedFor.current = pin.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
+    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
     if (anchor) requestPan(scope, { sceneId: pin.sceneId, how: "anchor", x: pin.x, y: pin.y, anchor });
   });
 

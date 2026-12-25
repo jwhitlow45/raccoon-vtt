@@ -23,7 +23,7 @@ import { trapScreenBox } from "../traps/paneBox.ts";
 import { boxCenter, zoneBox } from "../traps/rules.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
+import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine, sameRect } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
 
@@ -104,7 +104,7 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
   useEffect(() => {
     if (place.kind !== "sheet" || height === null || pannedFor.current === link.id) return;
     pannedFor.current = link.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
+    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
     const world = zoneBox(grid, trapLike, chunks ?? {});
     if (anchor && world) requestPan(scope, { sceneId: link.sceneId, how: "anchor", ...boxCenter(world), anchor });
   });

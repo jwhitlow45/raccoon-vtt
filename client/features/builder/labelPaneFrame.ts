@@ -11,6 +11,11 @@ import { labelShape } from "./labelShape.ts";
 /** The height the label pane is placed for until it has been laid out and measured. */
 export const PANE_HEIGHT_UNMEASURED = 200;
 
+/** A sheet's height for its one pan. As a card turns into a sheet, when a phone is turned, `measured` still is the taller card's, for which there was no room to show anything over it. */
+export function heightAsSheet(pane: HTMLElement | null, measured: number): number {
+  return pane?.scrollHeight ?? measured;
+}
+
 /**
  * How the board shows a label, for a box on screen: its view, whether the
  * label stands up there, and the drawn ground under its anchor in cells

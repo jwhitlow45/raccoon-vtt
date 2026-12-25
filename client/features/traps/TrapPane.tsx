@@ -27,7 +27,7 @@ import { aimTrapArea } from "../areas/AreaTool.tsx";
 import { draftFromTemplate, newDraft, type AreaDraft, type AreaTokens } from "../areas/placement.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { findDoor } from "../doors/doors.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { requestPan } from "../encounter/pan.ts";
@@ -144,7 +144,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
   useEffect(() => {
     if (place.kind !== "sheet" || height === null || hidden || pannedFor.current === trap.id) return;
     pannedFor.current = trap.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
+    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
     const world = zoneBox(grid, trap, chunks);
     if (anchor && world) requestPan(scope, { sceneId: trap.sceneId, how: "anchor", ...boxCenter(world), anchor });
   });

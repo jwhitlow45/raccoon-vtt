@@ -17,7 +17,7 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
+import { heightAsSheet, labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { ActionRow, FillIn, Leave, Remove, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { NumberInput } from "../scenes/controls.tsx";
@@ -88,7 +88,7 @@ export default function LightPane(props: { light: Light; camera: Camera; viewpor
   useEffect(() => {
     if (place.kind !== "sheet" || height === null || pannedFor.current === light.id) return;
     pannedFor.current = light.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box });
+    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box });
     if (anchor) requestPan(scope, { sceneId: light.sceneId, how: "anchor", x: light.x, y: light.y, anchor });
   });
 

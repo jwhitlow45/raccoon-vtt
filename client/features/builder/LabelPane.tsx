@@ -19,7 +19,7 @@ import { useRoomActions } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { commitDraft, paneEscape, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, type LabelDraft } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { labelPaneFrame, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
+import { heightAsSheet, labelPaneFrame, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
 import { useBuilderStore } from "./store.ts";
 
 /**
@@ -91,7 +91,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
   useEffect(() => {
     if (place.kind !== "sheet" || height === null || pannedFor.current === label.id) return;
     pannedFor.current = label.id;
-    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: height, box: screenBox });
+    const anchor = sheetPanAnchor({ viewport: props.viewport, insets, sheetHeight: heightAsSheet(paneRef.current, height), box: screenBox });
     if (anchor) requestPan(scope, { sceneId: label.sceneId, how: "anchor", x: label.x, y: label.y, anchor });
   });
 

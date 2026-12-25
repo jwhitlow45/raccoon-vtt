@@ -1832,6 +1832,20 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await checkPane(dm.getByRole("dialog", { name: "Edit light" }), 1, "the light pane", "grabber-light-375x667-100");
     await pickTool(dm, "Select");
 
+    // A window made narrow turns the light's card into a sheet, and the light shows above it (features/builder/labelPaneFrame.ts heightAsSheet).
+    await setUp(dm, { width: 1280, height: 800, scale: 1 });
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Lights");
+    await touchTap(dmCdp, dm, await pagePoint(dm, run.bounds, { x: 12.5, y: 6.5 }));
+    const turned = dm.getByRole("dialog", { name: "Edit light" });
+    await steadyRect(turned);
+    await dm.setViewportSize({ width: 390, height: 844 });
+    const sheetTop = (await steadyRect(turned)).top;
+    const lightAt = await pagePoint(dm, run.bounds, { x: 12.5, y: 6.5 });
+    const barBottom = (await rectOf(dm.locator("[data-rvtt-topbar]"))).bottom;
+    assert.ok(lightAt.y > barBottom && lightAt.y < sheetTop, `the light is at ${lightAt.y} px, between the bar's ${barBottom} and the sheet's ${sheetTop}`);
+    await pickTool(dm, "Select");
+
     // Beside the side panel the map is under 600 px, so the label pane is a sheet. On a wide map it is a card by its label.
     for (const view of [
       { width: 940, height: 800, scale: 1, sheet: true },
