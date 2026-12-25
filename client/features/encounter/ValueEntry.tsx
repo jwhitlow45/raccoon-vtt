@@ -10,12 +10,9 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
 import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
+import { rowName, wholeWords } from "./rowBuild.ts";
 import { useLabels } from "../../state/labels.ts";
 
-/** The least room a name keeps beside Split. With less, Split goes under it. */
-const NAME_MIN_PX = 64;
-/** A word too long to ask for a line of its own on the smallest phone, so it may break anywhere. */
-const LONG_WORD = /\S{13,}/;
 /** A number's box, wide enough for "-12". */
 const VALUE_PX = 64;
 
@@ -101,75 +98,75 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
 
   return (
     <form ref={formRef} onSubmit={save}>
-     <Part>
-      <Help>Type each roll as rolled. Leave a box empty to clear it.</Help>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-        {fields.map((field) => (
-          <li key={field.key}>
-            {/* The sign and the box go together and keep the row's right end, so the boxes make one column to type down. Split gives way first, to under the name. The two go under the name only where they would leave it less than its longest word. */}
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
-              {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
-              <span style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: theme.touch }}>
-                <Portrait entry={field.first} size={32} />
-              </span>
-              <div style={{ flex: "1 1 0", minWidth: "min-content" }}>
-                <Line>
-                  <span style={{ flex: "1 1 0", minWidth: field.count > 1 ? NAME_MIN_PX : "min-content" }}>
-                    <span style={{ display: "block", fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: LONG_WORD.test(field.label) ? "anywhere" : "break-word", hyphens: "auto" }}>
-                      {field.label}
-                      {field.count > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.count} share one roll)</span> : null}
-                    </span>
-                    {errors[field.key] ? (
-                      <span role="alert" style={{ display: "block", color: theme.color.dangerText, fontSize: theme.font.small }}>
-                        {errors[field.key]}
+      <Part>
+        <Help>Type each roll as rolled. Leave a box empty to clear it.</Help>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+          {fields.map((field) => (
+            <li key={field.key}>
+              {/* The sign and the box go together and keep the row's right end, so the boxes make one column to type down. Split gives way first, to under the name. The two go under the name only where they would leave it less than its longest word. */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
+                {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
+                <span style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: theme.touch }}>
+                  <Portrait entry={field.first} size={32} />
+                </span>
+                <div style={{ flex: "1 1 0", minWidth: "min-content" }}>
+                  <Line>
+                    <span style={{ flex: "1 1 0", minWidth: "min-content" }}>
+                      <span style={{ display: "block", fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, ...wholeWords(field.label) }}>
+                        {rowName(field.label)}
+                        {field.count > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.count} share one roll)</span> : null}
                       </span>
+                      {errors[field.key] ? (
+                        <span role="alert" style={{ display: "block", color: theme.color.dangerText, fontSize: theme.font.small }}>
+                          {errors[field.key]}
+                        </span>
+                      ) : null}
+                    </span>
+                    {field.count > 1 ? (
+                      <Act onClick={() => setSplit(new Set([...split, field.key]))} aria-label={`Give each ${field.label} its own roll`}>
+                        Split
+                      </Act>
                     ) : null}
+                  </Line>
+                </div>
+                <Line>
+                  <FillIn
+                    aria-label={`Flip the sign for ${field.label}`}
+                    onClick={() => {
+                      const t = field.text.trim();
+                      setTexts({ ...texts, [field.key]: t.startsWith("-") ? t.slice(1) : `-${t}` });
+                    }}
+                  >
+                    ±
+                  </FillIn>
+                  <span style={{ flex: "none", width: VALUE_PX }}>
+                    <TypeAlone
+                      aria-label={`${field.label} Initiative`}
+                      data-number=""
+                      error={!!errors[field.key]}
+                      inputMode="numeric"
+                      enterKeyHint="next"
+                      autoComplete="off"
+                      value={field.text}
+                      onChange={(e) => setTexts({ ...texts, [field.key]: e.target.value })}
+                      onKeyDown={onKeyDown}
+                    />
                   </span>
-                  {field.count > 1 ? (
-                    <Act onClick={() => setSplit(new Set([...split, field.key]))} aria-label={`Give each ${field.label} its own roll`}>
-                      Split
-                    </Act>
-                  ) : null}
                 </Line>
               </div>
-              <Line>
-                <FillIn
-                  aria-label={`Flip the sign for ${field.label}`}
-                  onClick={() => {
-                    const t = field.text.trim();
-                    setTexts({ ...texts, [field.key]: t.startsWith("-") ? t.slice(1) : `-${t}` });
-                  }}
-                >
-                  ±
-                </FillIn>
-                <span style={{ flex: "none", width: VALUE_PX }}>
-                  <TypeAlone
-                    aria-label={`${field.label} Initiative`}
-                    data-number=""
-                    error={!!errors[field.key]}
-                    inputMode="numeric"
-                    enterKeyHint="next"
-                    autoComplete="off"
-                    value={field.text}
-                    onChange={(e) => setTexts({ ...texts, [field.key]: e.target.value })}
-                    onKeyDown={onKeyDown}
-                  />
-                </span>
-              </Line>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <ActionRow
-        leave={<Leave onClick={props.onDone}>Cancel</Leave>}
-        // Not solid: the panel's one solid button is Next, which stays in view over or under this form.
-        main={
-          <Main solid={false} submit>
-            Save values
-          </Main>
-        }
-      />
-     </Part>
+            </li>
+          ))}
+        </ul>
+        <ActionRow
+          leave={<Leave onClick={props.onDone}>Cancel</Leave>}
+          // Not solid: the panel's one solid button is Next, which stays in view over or under this form.
+          main={
+            <Main solid={false} submit>
+              Save values
+            </Main>
+          }
+        />
+      </Part>
     </form>
   );
 }

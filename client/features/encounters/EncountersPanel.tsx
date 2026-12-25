@@ -27,6 +27,7 @@ import { fightAhead } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useFightAhead } from "../encounter/hooks.ts";
+import { wholeWords } from "../encounter/rowBuild.ts";
 import { viewOf } from "../monsters/draft.ts";
 import type { Placed } from "../placing/placers.ts";
 import { clearMiddle, howStarted } from "../placing/start.ts";
@@ -487,8 +488,8 @@ export function MonsterLine(props: {
     <div>
       {/* The number and the bin go under the name together where the name has no room beside them (ENC-LINE-320). */}
       <Line>
-        <div style={{ flex: "1 1 96px", minWidth: 0, lineHeight: theme.leading.tight }}>
-          <div style={{ overflowWrap: "anywhere", fontWeight: theme.weight.strong, color: view ? theme.color.text : theme.color.textMuted }}>{name}</div>
+        <div style={{ flex: "1 1 96px", minWidth: "min-content", lineHeight: theme.leading.tight }}>
+          <div style={{ ...wholeWords(name), fontWeight: theme.weight.strong, color: view ? theme.color.text : theme.color.textMuted }}>{name}</div>
           {detail ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{detail}</div> : null}
         </div>
         <div style={{ marginInlineStart: "auto", minWidth: 0 }}>

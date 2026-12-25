@@ -20,6 +20,7 @@ import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, slee
  * - turnfoot-4: the folds say their state in their line, and a reload finds each as this device left it.
  * - turnfoot-5: at 320 px and 130% nothing in the panel runs out at the side, and Next takes a tap.
  * - turnfoot-5b: a creature's row in every state shows its name with no word broken, clear of its controls, and no taller than its name's lines need, on phones of 320, 360 and 390 px at 100% to 200%.
+ * - turnfoot-5e: Type several values, at a width that left a group's name less than its longest word, breaks it in no word.
  * - turnfoot-5f: at a desk a tied row is as high as another one, with its name on one line.
  * - turnfoot-6: the page logged no error.
  *
@@ -392,6 +393,26 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
       for (const row of rows) await ops.send({ t: "token.delete", tokenId: row.tokenId });
     }
     assert.deepEqual(wrong, [], wrong.join("\n"));
+  });
+
+  test("turnfoot-5e. Type several values breaks a group's name in no word at 360 px and 130%, where Split beside it left it too little (LPL-B4)", async () => {
+    await noFight();
+    const twins = [uuidv7(), uuidv7()];
+    for (const [i, id] of twins.entries()) await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Hobgoblin Warlord", x: 4 + i, y: 9, disposition: "hostile", actor: { inline: actor(20) } } } as never);
+    try {
+      await ops.send({ t: "encounter.start", entries: twins.map((tokenId) => ({ id: uuidv7(), tokenId, value: 9 })) } as never);
+      await openAt({ width: 360, height: 844, scale: 1.3 });
+      await (await trackerFold(sheet(), "Initiative values")).getByRole("button", { name: "Type several values", exact: true }).tap();
+      const name = sheet().locator("form").getByText(/^Hobgoblin Warlord/).first();
+      await name.waitFor();
+      await button("Give each Hobgoblin Warlord its own roll").waitFor();
+      assert.deepEqual(await brokenWords(name), []);
+      await name.scrollIntoViewIfNeeded();
+      await shots.take(dm, "turnfoot-5e-values");
+    } finally {
+      await noFight();
+      for (const tokenId of twins) await ops.send({ t: "token.delete", tokenId });
+    }
   });
 
   /** Four creatures in the DM's side panel, the first one's turn, at 1440 x 900 and at 1280 x 720 at 130%. The second and the third are tied. No earlier step used their names, or the table would put a number after them. */

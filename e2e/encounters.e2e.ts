@@ -9,6 +9,7 @@ import { blockOf, customMonster } from "#shared/testutil.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressKeyFast } from "./helpers/pace.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { brokenWords } from "./helpers/words.ts";
 import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
@@ -302,6 +303,24 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       }
     }
     assert.deepEqual(lines, [], "the encounter's lines");
+  });
+
+  test("enc46-2c. a monster of one long word stays whole in its line at 440 x 932 at 130%, its number and Remove under it where they left it too little beside them (LPL-B4)", async () => {
+    const [monster, encounter] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "monster.create", monster: { id: monster, ...blockOf(customMonster(monster, { name: "Doppelganger" })) } });
+    await ops.send({ t: "savedEncounter.create", encounter: { id: encounter, name: "Two faces", monsters: [{ monsterId: monster, count: 2 }] } });
+    try {
+      await openRoom(dm, { width: 440, height: 932 }, 1.3);
+      const panel = await openEncounters(dm);
+      await panel.getByRole("button", { name: /^Two faces/ }).first().click();
+      const line = lineOf(dm, "Doppelganger");
+      await line.waitFor();
+      assert.deepEqual(await brokenWords(line.getByText("Doppelganger", { exact: true }).first()), []);
+      await shots.take(dm, "enc46-long-word-440x932-130");
+    } finally {
+      await ops.send({ t: "savedEncounter.delete", encounterId: encounter });
+      await ops.send({ t: "monster.delete", monsterId: monster });
+    }
   });
 
   /*
