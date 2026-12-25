@@ -4,7 +4,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { ErrorText } from "../../components/Field.tsx";
 import { headerSections, type HeaderMenuItem } from "../../components/HeaderDots.tsx";
-import { ActionRow, GoRow, Leave, Main, Open, Part, Parts, TickBox, Together, Type } from "../../components/kinds/index.ts";
+import { ActionRow, ChooseCards, Leave, Main, Open, Part, TickBox, Together, Type } from "../../components/kinds/index.ts";
 import { Menu, type MenuPickResult } from "../../components/Menu.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
@@ -186,44 +186,61 @@ function useDuplicate(scene: Scene, close: () => void) {
   return { include, set: (patch: Partial<DuplicateInclude>) => setInclude((i) => ({ ...i, ...patch })), busy, error, start, changed };
 }
 
+/** Where the dialog files a scene: outside every folder, in one that exists, or in one named there. */
+type Place = "none" | "new" | `in:${string}`;
+
 /**
  * The folders that exist, plus a new one by name. A folder is only a name
- * on its scenes, so typing an existing name moves the scene into it.
+ * on its scenes, so typing an existing name moves the scene into it. The
+ * pick moves nothing before Move, so the arrow keys can go through it.
  */
-function FolderDialog(props: { scene: Scene; folders: readonly string[]; opener: RefObject<HTMLElement | null>; onClose(): void }) {
+export function FolderDialog(props: { scene: Scene; folders: readonly string[]; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { scene } = props;
   const actions = useRoomActions();
+  const here: Place = scene.folder === undefined ? "none" : `in:${scene.folder}`;
+  const start: Place = props.folders.length > 0 ? here : "new";
+  const [picked, setPicked] = useState<Place | null>(null);
+  const pick = picked ?? start;
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const move = (folder: string | null) => {
+  const why = pick === here ? HERE_NOW : pick === "new" && draft.trim() === "" ? "Name the new folder first." : undefined;
+  const move = () => {
+    if (why !== undefined) return;
+    const folder = pick === "none" ? null : pick === "new" ? cleanFolderName(draft) : pick.slice("in:".length);
+    if (pick === "new" && folder === null) return setInvalid(true);
     if (folder !== (scene.folder ?? null)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { folder } });
     props.onClose();
   };
-  const create = () => {
-    const name = cleanFolderName(draft);
-    if (name === null) setInvalid(true);
-    else move(name);
-  };
+  const option = (value: Place, label: string, help?: string) => ({ value, label, help: value === here ? HERE_NOW : help });
   return (
-    <SceneSheet title={`Move ${scene.name || "Untitled"} to a folder`} onClose={props.onClose} opener={props.opener}>
-      {/* A new folder's name typed and not yet created keeps the sheet from a swipe's close, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
-      <UnsavedInput unsaved={draft.trim() !== ""} />
-      <Parts>
+    <SceneSheet
+      title={`Move ${scene.name || "Untitled"} to a folder`}
+      onClose={props.onClose}
+      opener={props.opener}
+      footer={
+        <ActionRow
+          main={
+            <Main why={why} onClick={move}>
+              Move
+            </Main>
+          }
+          leave={<Leave onClick={props.onClose}>Cancel</Leave>}
+        />
+      }
+    >
+      {/* A pick or a name that only Move sends keeps the sheet from a swipe's close, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
+      <UnsavedInput unsaved={pick !== start || draft.trim() !== ""} />
+      <Together>
         {props.folders.length > 0 ? (
-          <Together>
-            {props.folders.map((folder) => (
-              <GoRow key={folder} index why={folder === scene.folder ? "This scene is here now." : undefined} onClick={() => move(folder)}>
-                {folder}
-              </GoRow>
-            ))}
-            {scene.folder !== undefined ? (
-              <GoRow index detail="Back to the top of the list." onClick={() => move(null)}>
-                No folder
-              </GoRow>
-            ) : null}
-          </Together>
+          <ChooseCards<Place>
+            legend="Folder"
+            titled
+            value={pick}
+            options={[...props.folders.map((folder) => option(`in:${folder}`, folder)), option("none", "No folder", "At the top of the list, over the folders."), option("new", "New folder")]}
+            onChange={setPicked}
+          />
         ) : null}
-        <Together>
+        {pick === "new" ? (
           <Type
             label="New folder"
             aria-label="New folder name"
@@ -236,21 +253,16 @@ function FolderDialog(props: { scene: Scene; folders: readonly string[]; opener:
               setInvalid(false);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") create();
+              if (e.key === "Enter") move();
             }}
           />
-          <ActionRow
-            main={
-              <Main disabled={draft.trim() === ""} onClick={create}>
-                Move
-              </Main>
-            }
-          />
-        </Together>
-      </Parts>
+        ) : null}
+      </Together>
     </SceneSheet>
   );
 }
+
+const HERE_NOW = "This scene is here now.";
 
 /**
  * "Update thumbnail": a wait the DM asked for, so its line shows it until

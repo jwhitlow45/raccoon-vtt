@@ -545,7 +545,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await duplicate.getByRole("button", { name: "Cancel", exact: true }).click();
         await (await openSceneMenu(page, run.sceneName)).getByRole("menuitem", { name: /^Move to folder/ }).click();
         const folder = page.getByRole("dialog", { name: `Move ${run.sceneName} to a folder` });
-        await checkDialog(folder, `${label}, Move a scene to a folder`, null);
+        await checkDialog(folder, `${label}, Move a scene to a folder`, { name: "Move", in: "footer" });
         await closeDialog(folder);
 
         // SheetDialog: Request a roll, from the party.
