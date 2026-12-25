@@ -13278,6 +13278,8 @@ export function fu52Tests(): void {
         const chips = attacks.locator("[data-card-result]").nth(1).locator("xpath=following-sibling::*[1][@data-apply-to]");
         const chip = chips.getByRole("button", { name: /^Fill \d+ Slashing damage for / }).first();
         const target = /for (.+)$/.exec((await chip.getAttribute("aria-label")) ?? "")?.[1] ?? "";
+        // A chip takes no press for half a second after it came (ApplyTo.tsx), which measuring the card may not fill.
+        await pressSettled();
         await chip.tap();
         const bar = pat.getByRole("dialog", { name: `${target} actions` });
         await bar.waitFor();
