@@ -120,12 +120,12 @@ describe("a number before dice with a space between them", () => {
 
   test("never adds what a save is rolled against to the save, however it is spaced", () => {
     const seen = { alone: 0, refused: 0 };
-    for (const lead of ["1d20", "1d20+3", "d20 - 1", "1 d20", "2d20kh1+3"]) for (const save of ["Dex save against", "save vs", "save vs.", "vs", "vs the", "save or take"]) for (const threat of ["8 d6", "3d 6", "3 d 6", "8d6", "2 d%"]) {
+    for (const lead of ["1d20", "1d20+3", "d20 - 1", "1 d20", "2d20kh1+3"]) for (const save of ["Dex save against", "save vs", "save vs.", "vs", "vs the", "save or take"]) for (const threat of ["8 d6", "3d 6", "3 d 6", "8d6", "2 d%", "2 d %", "d6", "d 6", "d %"]) {
       for (const type of ["", " fire", " cold,"]) for (const join of [" + ", "+", " - ", " minus ", " and ", ", "]) for (const more of ["1d4", "1d 4", "1 d4", "1 d 4", "4"]) for (const end of ["", " fire", " Fireball"]) {
         const text = `${lead} ${save} ${threat}${type}${join}${more}${end}`;
         const rolls = typedRolls(text);
         const alone = typedRolls(lead);
-        const tight = typedRolls(text.replace(/(\d)\s*d\s*(?=\d|%)/g, "$1d"));
+        const tight = typedRolls(text.replace(/(?<=\d)\s+(?=d\s*[\d%])/g, "").replace(/\bd\s+(?=[\d%])/g, "d"));
         // Its tight spelling is the measure: "save vs 8d6 fire, 1d4 cold" is two rolls.
         if (rolls.ok) assert.ok(read(rolls) === read(alone) || read(rolls) === read(tight), `${text}: ${read(rolls)}`);
         seen[rolls.ok ? "alone" : "refused"]++;
@@ -151,6 +151,8 @@ describe("a number before dice with a space between them", () => {
       ["1d20+3 save vs 3 d 6 and 1 d4 Fireball", "save vs 3d6 and 1 d4 Fireball"],
       ["1d20+3 save vs 8 D6 - 1 D 4", "save vs 8d6 - 1 D 4"],
       ["1d20+3 save vs 2d % fire-5 d4", "save vs 2d% fire-5 d4"],
+      ["1d20+3 save vs d 6 fire-5 d4", "save vs d6 fire-5 d4"],
+      ["1d20+3 save vs D % and 1 d 4", "save vs d% and 1 d 4"],
       ["1d20+3 save vs 3D 6 fire-5 d4", "save vs 3d6 fire-5 d4"],
     ] as const) {
       const rolls = typedRolls(text);

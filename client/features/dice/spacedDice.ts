@@ -26,9 +26,14 @@ export const AGAINST = /\b(?:vs?\.?|versus|against)\s+(?:(?:a|an|the)\s+)?$|\bsa
 
 /** Whether words hold dice that a save is rolled against, with or without spaces in them. What follows them is part of what they say. */
 export function holdsThreat(words: string): boolean {
-  const said = words.replace(/(\d)\s*d\s*(?=\d|%)/gi, "$1d");
+  const said = words.replace(/(?<=\d)\s+(?=d\s*[\d%])|(?<=(?<!\p{L})d)\s+(?=[\d%])/giu, "");
   return [...said.matchAll(DICE_AMONG)].some((die) => AGAINST.test(said.slice(0, die.index)));
 }
+
+/** Whether dice behind these words are the ones a save is rolled against. Whoever reads the text finds them only without their spaces. */
+const threatNext = (before: string) => AGAINST.test(before) && !holdsThreat(before);
+/** One threat die without its number, "save against d 6 fire". */
+const ONE_THREAT = /(?<![\p{L}\p{N}.]|\d\s+)d\s+(?=(?:\d+|%)(?![\p{L}\p{N}]))/giu;
 
 /** What the number of spaced dice behind a sign is. */
 type Counts = "dice" | "amount" | "either";
@@ -56,14 +61,13 @@ function counts(typed: string, before: string, n: number, sides: number, spaces:
 
 /** The text with every "4 d6" as 4d6 that is one for certain. `either` is the text with all of them so, and `write` the words that ask which is meant. */
 export function spacedDice(text: string): { text: string; either?: { text: string; write: string } } {
-  const typed = text.trimStart();
+  const typed = text.trimStart().replace(ONE_THREAT, (die: string, at: number, all: string) => (threatNext(all.slice(0, at)) ? "d" : die));
   let write: string | undefined;
   const joined = (all: boolean) =>
     typed.replace(SPACED, (dice: string, sign: string | undefined, space: string | undefined, n: string, spaces: string, _: string, sides: string, keep: string, at: number) => {
       const tight = `${sign ?? ""}${space ?? ""}${n}d${sides}${keep}`;
       const before = typed.slice(0, at);
-      // The dice a save is rolled against, "save vs 8 d6", are found by whoever reads the text only without their spaces.
-      if (sign === undefined) return STARTS.test(typed) || (AGAINST.test(before) && !holdsThreat(before)) ? tight : dice;
+      if (sign === undefined) return STARTS.test(typed) || threatNext(before) ? tight : dice;
       const meant = counts(typed, before, Number(n), Number(sides), spaces, space !== "" && /\s$/.test(before));
       if (meant === "dice" || (all && meant === "either")) return tight;
       if (meant === "amount" || (!STARTS.test(typed) && TABLE_AHEAD.test(typed.slice(at + dice.length)))) return dice;
