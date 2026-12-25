@@ -220,12 +220,18 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       const part = platePart(label, m.hpLine, sizes, boardRoom(boardPx, boardHeightPx));
       if (!part) continue;
       const others: Obstacle[] = [...pillObstacles(pills, scale, boardPx, within), ...fixed];
+      const names: Obstacle[] = [];
       for (const [other, words] of out ?? shown) {
         const box = other === id ? null : wordsBox(words, meta.get(other)!.seat);
-        if (box) others.push({ box, kind: "pill" });
+        if (box) names.push({ box, kind: "pill" });
       }
-      const placed = placeLabels([{ id, ...m.seat, name: label.name, tag: label, hp: m.hpLine, alert: false, rank: 0, sides: true, nameOnly: false, ...part }], others, measureLabel, kept, within);
-      const at = placed.get(id)!;
+      const beside = (what: readonly Obstacle[]) => placeLabels([{ id, ...m.seat, name: label.name, tag: label, hp: m.hpLine, alert: false, rank: 0, sides: true, nameOnly: false, ...part }], what, measureLabel, kept, within).get(id)!;
+      let at = beside([...others, ...names]);
+      // With no side free it lies over names before it lies over creatures, as the plate of a click does, which has the names give way.
+      if (at.covers) {
+        const overNames = beside(others);
+        if (!overNames.covers) at = overNames;
+      }
       hovered.current.set(id, at);
       out ??= new Map(shown);
       out.set(id, { ...text, plate: linesAt(at, m.seat.box) });

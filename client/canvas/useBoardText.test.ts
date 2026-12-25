@@ -316,6 +316,24 @@ describe("words at the edge of the clear board", () => {
     }
   });
 
+  test("a hovered plate with no side free of both lies over names and not over creatures, on the side it takes as they click", () => {
+    const tokens = [3, 4, 5, 6, 7].flatMap((x) => [goblin(`up${x}`, x, 5), goblin(`low${x}`, x, 6)]);
+    const t = tokens.find((x) => x.id === "up5")!;
+    const b = board(tokens, { within: clear() });
+    const before = b.text;
+    assert.ok(tokens.some((x) => x.id.startsWith("up") && x !== t && before.get(x.id)!.label), "names stand over the row");
+    const over = b.set({ plateIds: new Set([t.id]) });
+    const box = words(over, t)!;
+    assert.equal(sideOf(box, t), "above");
+    for (const x of tokens) {
+      if (x === t) continue;
+      assert.ok(!overlaps(box, { x0: x.x * scale, y0: x.y * scale, x1: (x.x + 1) * scale, y1: (x.y + 1) * scale }), x.id);
+      assert.equal(over.get(x.id), before.get(x.id), "no other word moves");
+    }
+    assert.ok(tokens.some((x) => x !== t && words(before, x) && overlaps(box, words(before, x)!)), "it has to cover something here");
+    assert.equal(sideOf(words(b.set({ selectedId: t.id }), t)!, t), "above");
+  });
+
   test("a plate wider than a phone wraps to it, at 200% too", () => {
     try {
       for (const ui of [1, 2]) {
