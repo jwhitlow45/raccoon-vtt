@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import type { EditTarget } from "#shared/edits.ts";
+import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { clientOpSchema, type ClientOp } from "#shared/protocol.ts";
@@ -104,7 +105,7 @@ export class Window implements EditHost {
   }
 
   readonly actions = {
-    newId: () => crypto.randomUUID(),
+    newId: () => uuidv7(),
     dispatch: (op: unknown, opts?: { onAnswer?: OnAnswer }) => {
       const parsed = clientOpSchema.safeParse(op);
       if (!parsed.success) return null;
