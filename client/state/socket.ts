@@ -1,10 +1,10 @@
 import { historyMessageSchema } from "#shared/undoContract.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
-import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type ClientOp, type EphEvent, type GroupFrame, type GroupRoster, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
+import { expandGroup, loneEphSchema, serverMessageSchema, type ClientMessage, type EphEvent, type GroupFrame, type GroupRoster, type PreviewPace, type ServerMessage } from "#shared/protocol.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
 import { shouldReloadForBuild, type BuildReload } from "../lib/buildReload.ts";
-import { mintedOf } from "./ids.ts";
-import type { RoomStore } from "./store.ts";
+import { mintedBy, mintedOf } from "./ids.ts";
+import type { OutgoingMessage, RoomStore } from "./store.ts";
 import { backoffDelay, BACKOFF_CAP_MS, realClock, Timer, type Clock } from "./timing.ts";
 import type { You } from "./types.ts";
 import { unsavedChanges } from "../lib/chunkLoad.ts";
@@ -939,10 +939,15 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   }
 
   /** Sends an op, and right behind the create of the scene the DM waits for, asks for that scene. */
-  function sendOp(msg: ClientMessage): boolean {
+  function sendOp(msg: OutgoingMessage): boolean {
     if (!sendRaw(msg, true)) return false;
-    if (msg.t === "op") for (const id of mintedOf(msg.op as ClientOp)) madeHere.add(id);
-    if (sceneHeld && wantedScene !== null && madeHere.has(wantedScene)) sendScene();
+    // The op is out, and the store has to hear so. A throw instead would leave every op behind it unsent and without an answer timer.
+    try {
+      for (const id of mintedBy(msg)) madeHere.add(id);
+      if (sceneHeld && wantedScene !== null && madeHere.has(wantedScene)) sendScene();
+    } catch (err) {
+      console.error("raccoon: a step after sending an op failed", err);
+    }
     return true;
   }
 

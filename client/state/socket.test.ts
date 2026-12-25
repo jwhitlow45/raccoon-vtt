@@ -32,6 +32,7 @@ import { LocalServer } from "../dev/localServer.ts";
 import { shouldReloadForBuild, type BuildReload } from "../lib/buildReload.ts";
 import { sceneGate } from "../lib/scene.ts";
 import { createRoomActions } from "./actions.ts";
+import { randomTag } from "./ids.ts";
 import { createRoomStore, OP_ANSWER_MS, refusalText } from "./store.ts";
 import { FakeClock } from "./testing.ts";
 import { backoffDelay, BACKOFF_CAP_MS } from "./timing.ts";
@@ -936,6 +937,108 @@ describe("ephemeral sending", () => {
     s.socket.sendEph({ k: "ping", x: 1, y: 1 });
     s.runFrames();
     assert.equal(s.last().take("eph").length, 0);
+  });
+});
+
+describe("an op taken back, from the store to the wire", () => {
+  const said = (id: string, text: string) => ({ id, at: new Date().toISOString(), kind: "chat" as const, from: "dm1", text });
+  const edit = (id: string, text: string): ClientOp => ({ t: "log.revise", id, kind: "chat", text });
+  type Op = Extract<ClientMessage, { t: "op" }>;
+  const ops = (socket: FakeSocket) => (socket.take("op") as Op[]).map((m) => ({ n: m.n, op: m.op as { t: string; text?: string } }));
+  const names = (sent: ReturnType<typeof ops>) => sent.map((m) => [m.n, m.op.t]);
+
+  /** A DM's page on a room that answers only what it is given. */
+  function table() {
+    const state = room({ tokens: { g1: token("g1") }, log: [said("1:0", "One"), said("2:0", "Two")] });
+    const server = new LocalServer(state, { memberId: "dm1", role: "dm" });
+    const s = setup({ state });
+    const meet = () => {
+      s.last().open();
+      const [hello] = s.last().take("hello") as { resumeFrom: number }[];
+      s.last().emit(server.hello({ resumeFrom: hello!.resumeFrom }));
+    };
+    s.socket.start();
+    meet();
+    return {
+      ...s,
+      server,
+      /** The line dies and another comes up. */
+      again: () => {
+        s.last().drop(1006);
+        s.clock.advance(1_000);
+        meet();
+      },
+      takes: (sent: ReturnType<typeof ops>) => server.batch(sent).forEach((msg) => s.last().emit(msg)),
+      texts: () => server.state.log.map((l) => l.text ?? ""),
+    };
+  }
+
+  const behind: Record<string, ClientOp[]> = {
+    "a message, a move and a roll": [{ t: "log.chat", text: "Right behind it" }, { t: "token.move", tokenId: "g1", x: 5, y: 5 }, { t: "dice.roll", tag: randomTag(), to: "all", rolls: [{ formula: "1d20" }] } as ClientOp],
+    "another edit": [edit("2:0", "Two, corrected")],
+  };
+  for (const [what, later] of Object.entries(behind)) {
+    test(`on a line that is dead but looks open leaves ${what} behind it to go out after the reconnect, each once, in order and under its own number`, () => {
+      const p = table();
+      const heard: string[] = [];
+      const gone = p.room.dispatch(edit("1:0", "Never"), { quiet: true })!;
+      p.room.takeBack(gone);
+      const ns = later.map((op) => p.room.dispatch(op, { quiet: true, onAnswer: (a) => heard.push(a) })!);
+      assert.deepEqual(names(ops(p.last())), [[gone, "log.revise"], ...ns.map((n, i) => [n, later[i]!.t])], "out on the dead line");
+      p.again();
+      const expected = [[gone, "none"], ...ns.map((n, i) => [n, later[i]!.t])];
+      const sent = ops(p.last());
+      assert.deepEqual(names(sent), expected);
+      p.clock.advance(OP_ANSWER_MS - 1);
+      assert.deepEqual(ops(p.last()), []);
+      p.clock.advance(1);
+      assert.deepEqual(names(ops(p.last())), expected, "the answer timer runs for them");
+      p.takes(sent);
+      assert.deepEqual([p.room.store.getState().pending, heard], [[], later.map(() => "taken")]);
+      assert.equal(p.texts()[0], "One");
+      p.room.dispatch({ t: "log.chat", text: "And on" });
+      p.takes(ops(p.last()));
+      assert.equal(p.texts().at(-1), "And on");
+    });
+  }
+
+  test("that the room was too busy for goes empty when it asks again, and what is behind it goes too", () => {
+    const p = table();
+    const gone = p.room.dispatch(edit("1:0", "Never"), { quiet: true })!;
+    const next = p.room.dispatch({ t: "log.chat", text: "Right behind it" })!;
+    ops(p.last());
+    p.room.takeBack(gone);
+    p.last().emit({ t: "retry", n: gone, code: "busy" });
+    p.last().emit({ t: "retry", n: next, code: "gap" });
+    p.clock.advance(1_000);
+    const sent = ops(p.last());
+    assert.deepEqual(names(sent), [[gone, "none"], [next, "log.chat"]]);
+    p.takes(sent);
+    assert.deepEqual([p.room.store.getState().pending, p.texts()], [[], ["One", "Two", "Right behind it"]]);
+  });
+
+  test("and a step after a send that fails holds up neither the ops behind it nor their answer timer", (t) => {
+    const p = table();
+    const errors = t.mock.method(console, "error", () => {});
+    p.room.suspend();
+    const made = p.room.newId();
+    const { rev: _rev, fogExemptAuto: _auto, ...fields } = token(made);
+    const ns = [{ t: "token.create", token: fields } as ClientOp, ...behind["a message, a move and a roll"]!].map((op) => p.room.dispatch(op)!);
+    p.last().drop(1006);
+    p.clock.advance(1_000);
+    const broken = p.room.store.getState().pending[0]!.op as { token: { id: string } };
+    // Read once more after it went, the op throws.
+    p.last().onSend = (data) => {
+      if (data.includes(made)) Object.defineProperty(broken, "token", { get: () => assert.fail("read after the send"), configurable: true });
+    };
+    p.last().open();
+    p.last().emit(p.server.hello({ resumeFrom: 1 }));
+    assert.deepEqual(names(ops(p.last())).map(([n]) => n), ns);
+    assert.equal(errors.mock.callCount(), 1);
+    p.last().onSend = null;
+    Object.defineProperty(broken, "token", { value: fields, configurable: true, enumerable: true });
+    p.clock.advance(OP_ANSWER_MS);
+    assert.deepEqual(names(ops(p.last())).map(([n]) => n), ns, "the answer timer runs for them");
   });
 });
 

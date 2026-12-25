@@ -230,14 +230,7 @@ export function rewordedToasts(toasts: readonly Toast[], line: string, text: str
   return toasts.some((t) => t.line === line && t.text !== text) ? toasts.map((t) => (t.line === line ? { ...t, text } : t)) : toasts;
 }
 
-/**
- * What goes out under the number of an op taken back, since the room takes a
- * page's numbers without a gap. No op has this name, so the room refuses it
- * before it reads anything of its own, and that settles the number. An op
- * the schema knows could always meet a state in which it does something: an
- * imported room can hold a line under any id.
- */
-const NO_OP = { t: "none" };
+const NO_OP: NoOp = { t: "none" };
 /** What stands in this page's own queue meanwhile, where every op is a real one: one that is never predicted (shared/reads.ts), and never sent. */
 const TAKEN_BACK: ClientOp = { t: "log.revise", id: "0:0", kind: "chat", text: "-" };
 
@@ -327,7 +320,20 @@ type ForgetAskOp = { n: number; op: ClientOp; group?: string; groupScope?: "setu
  * open. `reminted` hears the fresh ids of queued ops, old to new, before
  * any op goes out under them (OnRemint).
  */
-export type Outbox = { send(msg: ClientMessage): boolean; reminted?: OnRemint };
+export type Outbox = { send(msg: OutgoingMessage): boolean; reminted?: OnRemint };
+
+/**
+ * What goes out under the number of an op taken back, since the room takes a
+ * page's numbers without a gap. No op has this name, so the room refuses it
+ * before it reads anything of its own, and that settles the number. An op
+ * the schema knows could always meet a state in which it does something: an
+ * imported room can hold a line under any id.
+ */
+export type NoOp = { readonly t: "none" };
+
+type OpFrame = Extract<ClientMessage, { t: "op" }>;
+/** A frame on its way out. Whatever reads its op by name meets NoOp too, which the tables by op name (shared/protocol.ts) do not hold. */
+export type OutgoingMessage = Exclude<ClientMessage, OpFrame> | (Omit<OpFrame, "op"> & { readonly op: ClientOp | NoOp });
 
 /** UI state setters for `local` (design section 14.1). They never touch the room. */
 export type RoomUi = {

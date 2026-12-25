@@ -25,6 +25,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-7c: so does an edit, and it ends on what it covered, a reply too.
  * - chat-7b: focus on that button goes to the side panel, or to its button, where the layout gets wide and takes the button away.
  * - chat-9: a message being edited stays in view while lines come in, and Reply in a whisper's notice, which shows the whisper's newest words, opens Chat at it.
+ * - chat-9b: an edit cancelled on a dead line that looks open holds up nothing that was made after it.
  * - chat-10: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
@@ -957,6 +958,63 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await shots.take(page, "chat-9-saved-in-view-upright");
     await ops.send({ t: "log.chat", text: "And back to the end." });
     await newest(page, "And back to the end.");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-9b. an edit cancelled on a line that is dead but looks open leaves the message and the edit after it to go out once the line is back", async () => {
+    const { page } = pat;
+    // While the line is dead nothing gets through either way, and the page's socket still looks open.
+    const line = { dead: false, drop: async () => {} };
+    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
+      const upstream = ws.connectToServer();
+      line.dead = false;
+      let gone = false;
+      ws.onMessage((m) => void (line.dead || gone || upstream.send(m)));
+      upstream.onMessage((m) => void (line.dead || gone || ws.send(m)));
+      line.drop = async () => {
+        gone = true;
+        await upstream.close();
+        await ws.close();
+      };
+    });
+    await reload(pat);
+    await chatButton(page).tap();
+    for (const words of ["The first of two", "The second of two"]) {
+      await field(page).fill(words);
+      await pace(page);
+      await field(page).press("Enter");
+      await editOf(page, words).waitFor();
+    }
+    await pace(page);
+    line.dead = true;
+    await editOf(page, "The first of two").tap();
+    await editField(page).fill("The first, never sent");
+    await pace(page);
+    await editField(page).press("Enter");
+    await editForm(page).getByRole("button", { name: "Cancel editing" }).tap();
+    await field(page).waitFor();
+    await field(page).fill("Right behind it");
+    await pace(page);
+    await field(page).press("Enter");
+    await rowOf(page, "Right behind it").waitFor();
+    await editOf(page, "The second of two").tap();
+    await editField(page).fill("The second, corrected");
+    await pace(page);
+    await editField(page).press("Enter");
+    assert.equal(holds(jake, "Right behind it"), false, "the line was not dead");
+    await line.drop();
+    await editedOf(page, "The second, corrected").waitFor({ timeout: 30_000 });
+    await editOf(page, "Right behind it").waitFor();
+    const texts = await waitFor("both at Jake's", () => {
+      const log = jake.socket.state!.log.map((e) => e.text ?? "");
+      return log.includes("Right behind it") && log.includes("The second, corrected") ? log : null;
+    });
+    for (const words of ["Right behind it", "The second, corrected"]) assert.equal(texts.filter((t) => t === words).length, 1, `"${words}" once`);
+    assert.ok(texts.indexOf("Right behind it") < texts.indexOf("The second, corrected"), "in the order they were made");
+    assert.equal(holds(jake, "The first, never sent"), false, "the cancelled edit was saved");
+    await editOf(page, "The first of two").waitFor();
+    assert.equal(await editedOf(page, "The first of two").count(), 0);
+    await shots.take(page, "chat-9b-after-the-dead-line");
     await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
   });
 

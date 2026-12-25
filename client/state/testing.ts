@@ -1,5 +1,6 @@
 import type { ClientMessage } from "#shared/protocol.ts";
-import type { Outbox } from "./store.ts";
+import { mintedBy } from "./ids.ts";
+import type { Outbox, OutgoingMessage } from "./store.ts";
 import type { Clock } from "./timing.ts";
 
 /**
@@ -69,9 +70,11 @@ export class FakeOutbox implements Outbox {
   sent: ClientMessage[] = [];
   open = true;
 
-  send(msg: ClientMessage): boolean {
+  send(msg: OutgoingMessage): boolean {
     if (!this.open) return false;
     this.sent.push(msg);
+    // The live socket reads each op once it is out (socket.ts sendOp), so a frame that breaks there breaks here.
+    mintedBy(msg);
     return true;
   }
 

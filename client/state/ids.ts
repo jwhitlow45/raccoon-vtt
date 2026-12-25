@@ -2,6 +2,7 @@ import { ID_TIME_REFUSED, idTime, isUuidv7, sealedId, sealedTime, uuidv7, type I
 import { ID_TIME } from "#shared/limits.ts";
 import { mintedIds, newIdsOf, type ClientOp, type NewIds, type RefusalCode } from "#shared/protocol.ts";
 import type { HistoryCommand } from "./history.ts";
+import type { OutgoingMessage } from "./store.ts";
 
 /**
  * The ids a device made for the new things of one op, as the room's id
@@ -10,6 +11,11 @@ import type { HistoryCommand } from "./history.ts";
  */
 export function mintedOf(op: ClientOp | HistoryCommand): string[] {
   return op.t === "undo" || op.t === "redo" ? [] : mintedIds(op);
+}
+
+/** The ids that a frame brings into the room, none for one that is no op or stands for an op taken back. */
+export function mintedBy(msg: OutgoingMessage): readonly string[] {
+  return msg.t === "op" && msg.op.t !== "none" ? mintedOf(msg.op) : [];
 }
 
 const NO_NEW_IDS: NewIds = { minted: [], recorded: [], keys: [], nested: [] };
