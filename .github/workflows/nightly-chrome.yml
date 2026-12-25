@@ -54,7 +54,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     # As in ci.yml's e2e job.
-    timeout-minutes: 55
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +79,7 @@ jobs:
       E2E_SCREENSHOT_DIR: test-results/e2e-screenshots
     steps:
       - name: Deadline for the shard
-        run: echo "E2E_DEADLINE=$(( $(date +%s) + (55 - 5) * 60 ))" >> "$GITHUB_ENV"
+        run: echo "E2E_DEADLINE=$(( $(date +%s) + (65 - 5) * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

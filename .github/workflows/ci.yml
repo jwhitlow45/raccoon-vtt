@@ -259,10 +259,11 @@ jobs:
     # The shard's deadline keeps it inside this limit even when a file hangs.
     # A shard leaves out a file its deadline can't hold at one and a half
     # times the recorded seconds, so the limit is that for a whole shard,
-    # plus the slowest setup seen, 6 minutes. At 45 minutes every shard
-    # left files out. More shards would only wait for a runner.
+    # plus the slowest setup seen, 6 minutes, and room for files to come.
+    # At 45 minutes every shard left files out. More shards would only
+    # wait for a runner, and a higher limit makes no green run slower.
     # A docs-only push gets one shard, which runs the guide's file alone.
-    timeout-minutes: 55
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -290,7 +291,7 @@ jobs:
       # limit: for the service container, which starts before this step,
       # and for keeping the logs after the shard.
       - name: Deadline for the shard
-        run: echo "E2E_DEADLINE=$(( $(date +%s) + (55 - 5) * 60 ))" >> "$GITHUB_ENV"
+        run: echo "E2E_DEADLINE=$(( $(date +%s) + (65 - 5) * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
