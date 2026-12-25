@@ -143,9 +143,9 @@ export function lairHelp(m: StatBlockMonster): string | null {
  * more. A party member's HP follows the party's setting either way.
  *
  * Another DM may change whose the character is before the op arrives, so it
- * names no HP setting, which the server then gives by the room as it stands
- * (shared/reducer/tokens.ts tokenCreate), and an NPC's kind goes by the
- * character.
+ * names no HP setting and not who sees it, which the server then gives by
+ * the room as it stands (shared/reducer/tokens.ts tokenCreate,
+ * shared/players.ts placedToken), and an NPC's kind goes by the character.
  */
 export function characterToken(
   view: Pick<RoomState, "members">,

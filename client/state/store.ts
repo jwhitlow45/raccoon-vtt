@@ -8,6 +8,7 @@ import { parseKey, readEntity } from "#shared/keys.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { ID_RETRY_FAILED, overNotice } from "#shared/limits.ts";
 import { NO_TYPED_TOTALS } from "#shared/permissions.ts";
+import { placedToken } from "#shared/players.ts";
 import { endSentence } from "#shared/logText.ts";
 import { JOIN_CHANGED } from "#shared/rules/wingClear.ts";
 import type { InitEntry, LogEntry, RoomState, SceneId, Viewer } from "#shared/model.ts";
@@ -790,7 +791,8 @@ export function replayPending(input: {
         if (satisfies(reads(p.op, state), state as unknown as ProjectedState, viewer, { sceneId: input.sceneId })) {
           predicted = true;
           const seq = input.seq + 1 + i;
-          const result = applyOp(state, p.op, viewer, { seq, at: new Date(p.at).toISOString() });
+          const op = p.op.t === "token.create" ? { ...p.op, token: placedToken(state, p.op.token) } : p.op;
+          const result = applyOp(state, op, viewer, { seq, at: new Date(p.at).toISOString() });
           if (result.ok) state = predictedLines(result.state, viewer, seq, input.sceneId);
         }
       } catch {

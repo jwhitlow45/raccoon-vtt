@@ -1,6 +1,6 @@
 import { sameImage } from "./imageRef.ts";
 import type { Character, ImageRef, RoomState, Token } from "./model.ts";
-import type { ActorTarget } from "./protocol.ts";
+import type { ActorTarget, TokenInput } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 
 /*
@@ -80,6 +80,19 @@ function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token
 export function coveredToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "actor" | "nameHidden">): boolean {
   const character = playedCharacter(state, token);
   return character !== undefined && (token.nameHidden === true || !partysCharacter(state, character));
+}
+
+/**
+ * A new token as the room takes it: one of a character the DM keeps, sent
+ * without a word on who sees it, is hidden from players. Another DM may
+ * have taken the character out of the party since the sender's page last
+ * heard, and a name shown by mistake cannot be taken back. Asked as an op
+ * arrives and where a page predicts that, never of a stored op, which
+ * replays as it stands.
+ */
+export function placedToken(state: Pick<RoomState, "members" | "characters">, input: TokenInput): TokenInput {
+  const character = input.visibility === undefined ? playedCharacter(state, input) : undefined;
+  return character && !partysCharacter(state, character) ? { ...input, visibility: "dm" } : input;
 }
 
 /**

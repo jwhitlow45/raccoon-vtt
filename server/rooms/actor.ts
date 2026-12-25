@@ -10,6 +10,7 @@ import { DM_CHARACTERS_OP_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION, NUMBERING_SNA
 import { sightPiecesCheck } from "#shared/visionLimits.ts";
 import type { FallRecord, HandoutPage, LogEntry, MapVideo, RoomState, Token, Viewer } from "#shared/model.ts";
 import { canApply, doorReachPassed, touchLanding, MOVE_PLAYERS_FIRST_BACK, type PermissionDeps } from "#shared/permissions.ts";
+import { placedToken } from "#shared/players.ts";
 import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { landedElevation } from "#shared/rules/movement.ts";
@@ -2995,7 +2996,7 @@ export class RoomActor {
         this.#takeIdle(key, wm, n, conn.ackDetails ? { scope: actionScope, changed: false, recorded: false } : null);
         return;
       }
-      op = settled;
+      op = settled.t === "token.create" ? { ...settled, token: placedToken(before, settled.token) } : settled;
     }
     // The DM's builder ops ask before players' remembered map is forgotten, unless sent with the yes (5.3).
     const asks = viewer.role === "dm" && ASK_OPS.has(op.t) && (op as { forget?: true }).forget !== true;

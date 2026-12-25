@@ -82,6 +82,18 @@ describe("a predicted op's log lines are the viewer's own (design 7.4)", () => {
   });
 });
 
+test("a token a DM's page places for a character they keep is hidden ahead of the answer too, unless the op says who sees it", () => {
+  const state = room();
+  state.characters.varo = character("varo", { ownerIds: [] });
+  const ahead = (visibility?: "all") => {
+    const op: ClientOp = { t: "token.create", token: { id: "face", sceneId: "s1", kind: "npc", name: "Varo", size: "medium", x: 1, y: 1, actor: { ref: "varo" }, ...(visibility ? { visibility } : {}) } };
+    return replayPending({ confirmed: projectState(state, DM, { sceneId: "s1" }), seq: 1, pending: [{ n: 1, op, at: 0 }], viewer: DM, sceneId: "s1" }).state.tokens.face?.visibility;
+  };
+  assert.deepEqual([ahead(), ahead("all")], ["dm", "all"]);
+  state.characters.varo.party = true;
+  assert.equal(ahead(), "all");
+});
+
 describe("a predicted shared line keeps only the parts the viewer could read", () => {
   // Through the store's own path: each op replayed on the viewer's projection (replayPending), then the server's answer.
   test("a player's line shows no HP numbers ahead that the server keeps from them, the DM's keeps them, and each line ahead is the confirmed one", () => {

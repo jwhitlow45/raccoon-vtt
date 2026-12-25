@@ -128,7 +128,7 @@ class Table {
 
   async place(over: Record<string, unknown> = {}): Promise<string> {
     const id = uuidv7();
-    await this.apply({ t: "token.create", token: { id, sceneId: this.scene, kind: "pc", name: "Thorn", size: "medium", x: 4, y: 5, actor: { ref: this.thorn }, light: { bright: 10, dim: 10 }, ...over } } as Op, "placed");
+    await this.apply({ t: "token.create", token: { id, sceneId: this.scene, kind: "pc", name: "Thorn", size: "medium", x: 4, y: 5, actor: { ref: this.thorn }, light: { bright: 10, dim: 10 }, visibility: "all", ...over } } as Op, "placed");
     return id;
   }
 

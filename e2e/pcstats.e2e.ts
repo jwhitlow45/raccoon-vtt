@@ -1103,7 +1103,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ops.send({ t: "character.create", character: { id: cal.characterId, name: "Cal", size: "medium", ownerIds: [], actor: actor() } });
     // Cal is this step's alone, so he goes at its end, whether it passes or not, and his token with him (LP22-OPUS-6).
     try {
-      await ops.send({ t: "token.create", token: { id: cal.tokenId, sceneId: run.sceneId, kind: "pc", name: "Cal", size: "medium", x: 9, y: 5, disposition: "ally", actor: { ref: cal.characterId } } });
+      await ops.send({ t: "token.create", token: { id: cal.tokenId, sceneId: run.sceneId, kind: "pc", name: "Cal", size: "medium", x: 9, y: 5, visibility: "all", disposition: "ally", actor: { ref: cal.characterId } } });
       const calOf = () => dmSocket.state?.characters[cal.characterId];
       await waitFor("Cal on the DM's device", () => calOf());
       await reopenRoom(dm);

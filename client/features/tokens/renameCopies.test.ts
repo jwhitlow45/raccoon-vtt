@@ -8,6 +8,7 @@ import { actor as creature, character, token } from "#shared/testutil.ts";
 import { characterPictureOps } from "./characterPicture.ts";
 import { characterRenameOps, tokenRenameOps } from "./characterRename.ts";
 import { characterToken, duplicateToken } from "./factory.ts";
+import { pendingTokens } from "./placeInputs.ts";
 import { scopeActor, scopeFixture, scopeObserver } from "../../../server/rooms/undoScopeTesting.ts";
 
 /**
@@ -207,6 +208,12 @@ for (const how of ["placed", "copied"] as const)
       else await r.rename(make(r.state()));
       if (order === "change last") await r.other.apply(brees(r, into));
       const token = r.state().tokens[id]!;
+      // Placed without a word on who sees it, one of a character the DM keeps by then is hidden from players.
+      assert.equal(token.visibility, how === "placed" && into === (order === "change last") ? "dm" : "all", `into the party: ${into}, ${order}`);
+      if (token.visibility === "dm") {
+        for (const copy of r.copies()) assert.equal(copy.tokens[id], undefined);
+        await r.dm.apply({ t: "token.update", tokenId: id, patch: { visibility: "all" } });
+      }
       const copies = r.copies().map((copy) => {
         const { kind, name, hpVisibility, actor } = copy.tokens[id]!;
         return { kind, name, hpVisibility, actor: "ref" in actor ? "its character" : actor.inline };
@@ -363,4 +370,25 @@ test("a token with a 3D model of its own keeps it as the page's picture and mode
     for (const op of copies) await dm.apply(op, late);
     assert.deepEqual(now(), [next, before[1], next], `${sent}, hidden meanwhile`);
   }
+});
+
+test("a character's token goes by the DM's own choice of who sees it whatever another DM does with the character meanwhile, and Undo and Redo keep what was placed", async (t) => {
+  for (const hidden of [undefined, false, true])
+    for (const into of [false, true]) {
+      const r = await open(t);
+      if (into) await r.dm.apply(brees(r, false));
+      const id = uuidv7();
+      await behind(r, brees(r, into), (seen) =>
+        pendingTokens({ kind: "character", characterId: r.f.bree, name: "Bree", ...(hidden === undefined ? {} : { hidden }) }, { view: seen, scene: seen.scenes[r.f.sceneId]!, world: { x: 2, y: 12 }, newId: () => id }).map((token) => ({ t: "token.create", token })),
+      );
+      const says = `${into ? "into" : "out of"} the party, chose ${hidden}`;
+      const want = hidden === undefined ? (into ? "all" : "dm") : hidden ? "dm" : "all";
+      const kept = () => [r.state().tokens[id]?.visibility, ...r.copies().map((copy) => id in copy.tokens)];
+      const placed = [want, want === "all", want === "all"];
+      assert.deepEqual(kept(), placed, says);
+      await r.dm.restore("play");
+      assert.deepEqual(kept(), [undefined, false, false], says);
+      await r.dm.restore("play", "redo");
+      assert.deepEqual(kept(), placed, says);
+    }
 });

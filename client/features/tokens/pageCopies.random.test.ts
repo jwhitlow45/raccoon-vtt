@@ -11,9 +11,12 @@ import { token } from "#shared/testutil.ts";
 import { scopeActor, scopeFixture, type ScopeClient } from "../../../server/rooms/undoScopeTesting.ts";
 import { characterPictureOps } from "./characterPicture.ts";
 import { characterRenameOps, tokenRenameOps } from "./characterRename.ts";
+import { duplicateToken } from "./factory.ts";
+import { pendingTokens } from "./placeInputs.ts";
 
 /**
  * When a page's name or picture lands on a token (server/rooms/pageCopies.ts),
+ * and who sees a new token of the character (shared/players.ts placedToken),
  * over random orders of what two DMs and the character's player send. Each
  * works from the room as their device last showed it, however old, and the
  * parts of their changes arrive between each other's. A slow model that
@@ -32,11 +35,13 @@ type Act =
   | { k: "send"; who: Who }
   | { k: "page name" | "page picture" | "token name" | "token picture"; who: Who; at: number; to: number }
   | { k: "hide" | "party" | "remove"; who: 0 | 1; at: number }
+  | { k: "place"; who: 0 | 1; hidden: boolean | undefined }
+  | { k: "copy"; who: 0 | 1; at: number }
   | { k: "back"; how: "undo" | "redo"; who: 0 | 1 };
 
 const anyone = fc.constantFrom<Who>(0, 1, 2);
 const dms = fc.constantFrom<0 | 1>(0, 1);
-const at = fc.nat({ max: 2 });
+const at = fc.nat({ max: 4 });
 const change = (k: "page name" | "page picture" | "token name" | "token picture", names: number) => fc.record({ k: fc.constant(k), who: anyone, at, to: fc.nat({ max: names - 1 }) });
 const act: fc.Arbitrary<Act> = fc.oneof(
   { weight: 9, arbitrary: fc.record({ k: fc.constant("send" as const), who: anyone }) },
@@ -46,16 +51,18 @@ const act: fc.Arbitrary<Act> = fc.oneof(
   { weight: 3, arbitrary: change("token name", NAMES.length) },
   { weight: 2, arbitrary: change("token picture", PICTURES.length) },
   { weight: 2, arbitrary: fc.record({ k: fc.constantFrom("hide" as const, "party" as const, "remove" as const), who: dms, at }) },
+  { weight: 2, arbitrary: fc.record({ k: fc.constant("place" as const), who: dms, hidden: fc.constantFrom(undefined, false, true) }) },
+  { weight: 1, arbitrary: fc.record({ k: fc.constant("copy" as const), who: dms, at }) },
   { weight: 1, arbitrary: fc.record({ k: fc.constant("back" as const), how: fc.constantFrom("undo" as const, "redo" as const), who: dms }) },
 );
 
-type Look = { page: { name: string; picture: ImageRef | null; party: boolean } | null; tokens: Record<string, { name: string; picture: ImageRef | null; hidden: boolean }> };
+type Look = { page: { name: string; picture: ImageRef | null; party: boolean } | null; tokens: Record<string, { name: string; picture: ImageRef | null; hidden: boolean; seen: boolean }> };
 
 function look(state: RoomState, characterId: string, ids: readonly string[]): Look {
   const page = state.characters[characterId];
   return {
     page: page ? { name: page.name, picture: page.defaultImage ?? null, party: partysCharacter(state, page) } : null,
-    tokens: Object.fromEntries(ids.flatMap((id) => (state.tokens[id] ? [[id, { name: state.tokens[id].name, picture: state.tokens[id].image ?? null, hidden: state.tokens[id].nameHidden }]] : []))),
+    tokens: Object.fromEntries(ids.flatMap((id) => (state.tokens[id] ? [[id, { name: state.tokens[id].name, picture: state.tokens[id].image ?? null, hidden: state.tokens[id].nameHidden, seen: state.tokens[id].visibility === "all" }]] : []))),
   };
 }
 
@@ -104,6 +111,10 @@ function expected(past: readonly Look[], op: ClientOp, typed: boolean): Look {
     if (op.patch.defaultImage !== undefined) next.page!.picture = op.patch.defaultImage;
     if (op.patch.party !== undefined) next.page!.party = op.patch.party === true;
     return next;
+  }
+  if (op.t === "token.create") {
+    const { id, name, image, nameHidden, visibility } = op.token;
+    next.tokens[id] = { name, picture: image ?? null, hidden: nameHidden === true, seen: visibility === undefined ? now.page!.party : visibility === "all" };
   }
   if (op.t === "token.delete") delete next.tokens[op.tokenId];
   if (op.t !== "token.update") return next;
@@ -171,13 +182,23 @@ test("each part of a page's change that arrives does what the slow model says, i
         }
         const view = views[a.who]!;
         const you = { role: people[a.who]!.kind === "dm" ? ("dm" as const) : ("player" as const), memberId: people[a.who]!.id };
-        const seen = view.tokens[ids[a.at]!];
+        if (a.k === "place") {
+          const [made] = pendingTokens({ kind: "character", characterId: bree, name: "Bree", ...(a.hidden === undefined ? {} : { hidden: a.hidden }) }, { view, scene: view.scenes[f.sceneId]!, world: { x: 6, y: 6 }, newId: () => uuidv7() });
+          if (made) ids.push(made.id);
+          return queue(a.who, made ? [{ t: "token.create", token: made }] : []);
+        }
+        const seen = view.tokens[ids[a.at % ids.length]!];
         if (a.k === "page name") return queue(a.who, characterRenameOps(view, you, bree, NAMES[a.to]!));
         if (a.k === "page picture") return queue(a.who, characterPictureOps(view, bree, PICTURES[a.to]!));
         if (a.k === "party") return queue(a.who, [{ t: "character.update", characterId: bree, patch: view.characters[bree]!.party ? { ownerIds: [], party: false } : { ownerIds: [f.player.id], party: true } }]);
         if (!seen) return;
         if (a.k === "token name") return queue(a.who, tokenRenameOps(view, you, seen.id, NAMES[a.to]!));
         if (a.k === "token picture") return queue(a.who, [{ t: "token.update", tokenId: seen.id, patch: { image: PICTURES[a.to]! } }]);
+        if (a.k === "copy") {
+          const id = uuidv7();
+          ids.push(id);
+          return queue(a.who, [{ t: "token.create", token: duplicateToken(seen, { id, at: { x: 7, y: 7 }, room: view, chunks: {} }) }]);
+        }
         if (a.k === "hide") return queue(a.who, [{ t: "token.update", tokenId: seen.id, patch: { nameHidden: !seen.nameHidden, publicName: "Masked guard" } }]);
         return queue(a.who, [{ t: "token.delete", tokenId: seen.id }]);
       };

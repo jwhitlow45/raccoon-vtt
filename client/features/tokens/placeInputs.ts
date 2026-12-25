@@ -2,7 +2,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { monsterImage, refOf } from "../monsters/images.ts";
 import { blankToken, characterToken, monsterToken, sizeFootprint, type Point } from "./factory.ts";
-import { placesHidden, type Pending } from "./placement.ts";
+import type { Pending } from "./placement.ts";
 import { spotsRound, type SpotsScene } from "./spots.ts";
 
 /**
@@ -23,7 +23,7 @@ export function pendingTokens(
     const character = view.characters[pending.characterId];
     if (!character) return [];
     const [at] = spotsRound(view, scene, { center: world, footprint: sizeFootprint(character.size) });
-    return at ? [{ ...characterToken(view, character, { id: input.newId(), sceneId: scene.id, at }), ...(placesHidden(pending, view) ? { visibility: "dm" as const } : {}) }] : [];
+    return at ? [{ ...characterToken(view, character, { id: input.newId(), sceneId: scene.id, at }), ...(pending.hidden === undefined ? {} : { visibility: pending.hidden ? ("dm" as const) : ("all" as const) }) }] : [];
   }
   const spots = spotsRound(view, scene, { center: world, footprint: sizeFootprint(pending.monster.size), count: pending.count, spill: true });
   // Read now rather than when the DM chose the monster, so an image set from another device in between is the one placed.
