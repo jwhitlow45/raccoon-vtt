@@ -337,6 +337,19 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await again.getByRole("button", { name: "Use yours" }).click();
     await again.waitFor({ state: "detached" });
     await waitFor("the version chosen", () => (texts()?.[0]?.includes("the inn") ? true : null));
+
+    // Written for the DMs alone, on a page that is then shared.
+    await ops.send({ t: "journal.update", pageId: page, patch: { access: "dm" } });
+    await waitFor("the page is the DMs' own", () => (dmSocket.state?.journal[page]?.access === "dm" ? true : null));
+    const last = await editor(beside);
+    await last.getByRole("textbox", { name: "Text 1" }).fill("The innkeeper dug the crypt.");
+    await ops.send({ t: "journal.update", pageId: page, patch: { access: "all" } });
+    await last.getByText("Everyone can read this page now. Saving shows them what you wrote.").waitFor();
+    await shots.take(beside, "lt-page-shared-phone");
+    await last.getByRole("button", { name: "Cancel" }).click();
+    await last.getByRole("button", { name: "Discard", exact: true }).click();
+    await last.waitFor({ state: "detached" });
+    assert.ok(texts()?.[0]?.includes("the inn."), "nothing of it reached the page");
     await beside.close();
   });
 
