@@ -22,6 +22,7 @@ import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, slee
  * - turnfoot-5b: a creature's row in every state shows its name with no word broken, clear of its controls, and no taller than its name's lines need, on phones of 320, 360 and 390 px at 100% to 200%.
  * - turnfoot-5c: the foot's line cuts a name too long for it right before "'s turn", with no gap, and says it whole to a screen reader.
  * - turnfoot-5d: Previous and Next stay where they are as "Reconnecting…" comes into the sheet and as it goes.
+ * - turnfoot-5h: nor on a phone so short that the notice leaves the foot less than its 200 px.
  * - turnfoot-5e: Type several values, at a width that left a group's name less than its longest word, breaks it in no word.
  * - turnfoot-5f: at a desk a tied row is as high as another one, with its name on one line.
  * - turnfoot-5g: at a desk the round's header shows whose turn it is whole.
@@ -115,6 +116,28 @@ async function settled(box: Locator): Promise<{ x: number; y: number; width: num
     if (!same) await sleep(120);
     return same ? now : null;
   });
+}
+
+/** The page's connection from its next load on, for a test to cut until the sheet says "Reconnecting…", and to mend. */
+async function wireOf(): Promise<{ cut(): Promise<Locator>; mend(): void }> {
+  const wire: { down: boolean; page: WebSocketRoute | null; upstream: WebSocketRoute | null } = { down: false, page: null, upstream: null };
+  await dm.routeWebSocket(/\/ws\?room=/, (ws) => {
+    if (wire.down) return void ws.close({ code: 1012 });
+    wire.page = ws;
+    wire.upstream = ws.connectToServer();
+  });
+  return {
+    async cut() {
+      wire.down = true;
+      await wire.page!.close({ code: 1012 });
+      await wire.upstream!.close();
+      const notice = sheet().locator('[data-rvtt-modal-slot="connection"]').getByText(/^Reconnecting/).first();
+      await notice.waitFor();
+      await sleep(400);
+      return notice;
+    },
+    mend: () => void (wire.down = false),
+  };
 }
 
 /** Two quick taps on one spot of the screen, as a finger makes them, whatever stands there by the second. */
@@ -418,30 +441,53 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
   });
 
   test("turnfoot-5d. Previous and Next stay where they are as \"Reconnecting…\" comes into the sheet and as it goes (LPL-B7)", async () => {
-    const wire: { down: boolean; page: WebSocketRoute | null; upstream: WebSocketRoute | null } = { down: false, page: null, upstream: null };
-    await dm.routeWebSocket(/\/ws\?room=/, (ws) => {
-      if (wire.down) return void ws.close({ code: 1012 });
-      wire.page = ws;
-      wire.upstream = ws.connectToServer();
-    });
+    const wire = await wireOf();
     await fight();
     await openAt({ ...PHONE, scale: 1 });
     await foot().waitFor();
     const places = async () => ({ next: await button("Next turn").boundingBox(), previous: await button("Previous turn").boundingBox() });
     await settled(button("Next turn"));
     const at = await places();
-    const notice = sheet().locator('[data-rvtt-modal-slot="connection"]').getByText(/^Reconnecting/).first();
+    const notice = await wire.cut();
     try {
-      wire.down = true;
-      await wire.page!.close({ code: 1012 });
-      await wire.upstream!.close();
-      await notice.waitFor();
-      await sleep(400);
       assert.equal(await foot().count(), 1, "the foot went as the notice came");
       assert.deepEqual(await places(), at, "the buttons moved as the notice came");
       await shots.take(dm, "turnfoot-5d-reconnecting");
     } finally {
-      wire.down = false;
+      wire.mend();
+    }
+    await notice.waitFor({ state: "detached", timeout: 30_000 });
+    await sleep(400);
+    assert.deepEqual(await places(), at, "the buttons moved as the notice went");
+  });
+
+  test("turnfoot-5h. nor on a phone so short that the notice leaves the foot less than its 200 px, over an order that scrolls", async () => {
+    const wire = await wireOf();
+    await fight();
+    await openAt({ ...PHONE, scale: 1 });
+    await foot().waitFor();
+    // The shortest page the foot still stands on.
+    let height = PHONE.height;
+    while ((await foot().count()) === 1) {
+      height -= 8;
+      await dm.setViewportSize({ width: PHONE.width, height });
+      await settled(sheet());
+    }
+    await dm.setViewportSize({ width: PHONE.width, height: height + 8 });
+    await foot().waitFor();
+    await settled(sheet());
+    const pane = () => sheet().locator("[data-pane-body]").evaluate((el) => ({ shown: (el as unknown as { clientHeight: number }).clientHeight, all: (el as unknown as { scrollHeight: number }).scrollHeight }));
+    const { shown, all } = await pane();
+    assert.ok(all > shown + 200, `the order has to scroll: ${all} px in ${shown}`);
+    const places = async () => ({ next: await button("Next turn").boundingBox(), previous: await button("Previous turn").boundingBox() });
+    const at = await places();
+    const notice = await wire.cut();
+    try {
+      assert.ok((await pane()).shown < shown, "the notice takes nothing from the page");
+      assert.deepEqual(await places(), at, "the buttons moved as the notice came");
+      await shots.take(dm, "turnfoot-5h-reconnecting-short");
+    } finally {
+      wire.mend();
     }
     await notice.waitFor({ state: "detached", timeout: 30_000 });
     await sleep(400);

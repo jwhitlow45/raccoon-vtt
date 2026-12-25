@@ -41,10 +41,6 @@ export type ModalSlotName = "preview" | "connection" | "frame" | "quiet" | "turn
 
 const SHOWN: readonly ModalSlotName[] = ["preview", "connection", "frame", "quiet", "turn", "toasts"];
 
-/** The places of notices that go by themselves within seconds. */
-const PASSING: readonly ModalSlotName[] = ["turn", "toasts"];
-/** Those, and the connection's, whose notice goes by itself too, once the room is back. */
-const BRIEF: readonly ModalSlotName[] = [...PASSING, "connection"];
 /** The places an upright sheet beside the map has. */
 const LASTING: readonly ModalSlotName[] = ["preview", "connection", "frame", "quiet"];
 
@@ -56,36 +52,6 @@ export const modalSlotsSlot = scopeSlot(() => createStore<{ slots: Slots }>(() =
 /** This notice's place inside the sheet while one shows that has it, else null: render in place. */
 export function useModalSlot(name: ModalSlotName): HTMLElement | null {
   return useStore(useScoped(modalSlotsSlot), (s) => s.slots[name] ?? null);
-}
-
-/**
- * The room the passing notices ("Your turn" and the toasts) take from the
- * very short sheet's body while they show: each one's height and the gap
- * it brings, the column's gap or the places' foot padding, which
- * globals.css keeps the same. A part that sizes itself from the body, such
- * as the round header (panels/TrackerPanel.tsx), adds it back, so a notice
- * of a few seconds never changes it. A notice that lasts keeps its room
- * taken. 0 outside the very short sheet.
- */
-export function passingNoticesPx(inside: Element): number {
-  return noticesPx(inside, PASSING);
-}
-
-/** The same with the connection's notice, for a part that stays where it is while the page connects again, such as the turn buttons under the order. */
-export function briefNoticesPx(inside: Element): number {
-  return noticesPx(inside, BRIEF);
-}
-
-function noticesPx(inside: Element, names: readonly ModalSlotName[]): number {
-  const notices = inside.closest("dialog")?.querySelector("[data-rvtt-modal-notices]");
-  if (!notices || notices.hasAttribute("data-rvtt-notices-wait")) return 0;
-  const gap = parseFloat(getComputedStyle(notices).rowGap) || 0;
-  let px = 0;
-  for (const name of names) {
-    const place = notices.querySelector<HTMLElement>(`[data-rvtt-modal-slot="${name}"]`);
-    if (place && place.offsetHeight > 0) px += place.offsetHeight + gap;
-  }
-  return px;
 }
 
 /** Renders `node` in its place in the sheet while it has one, else where it stands. */

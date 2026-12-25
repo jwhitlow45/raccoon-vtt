@@ -61,7 +61,7 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { useBoardFontEpoch } from "../canvas/boardFont.ts";
 import { measureWords } from "../canvas/measureText.ts";
 import { cutName } from "../features/encounter/rowBuild.ts";
-import { briefNoticesPx, passingNoticesPx } from "../pages/modalSlot.tsx";
+import { briefNoticesPx, passingNoticesPx } from "../components/briefNotices.ts";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
@@ -280,7 +280,7 @@ const STANDARD_ROW_GUESS = KIND_SIZES.line + 2 * ROW_AIR_PX;
  * showed full, since the compact one cannot measure it. In the very short
  * sheet, "Your turn" and a toast push the body down for a few seconds,
  * which is when End turn or Next is wanted, so the room they take counts
- * as the body's (pages/modalSlot.tsx passingNoticesPx) and the header
+ * as the body's (components/briefNotices.ts passingNoticesPx) and the header
  * keeps its form while they show. The compact row's least width is kept
  * from when it last showed, as the full height is, and measured again
  * whenever its words or buttons change, which resize nothing it observes.

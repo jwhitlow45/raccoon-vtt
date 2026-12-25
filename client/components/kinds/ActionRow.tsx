@@ -2,6 +2,7 @@ import { Fragment, useContext, useLayoutEffect, useRef, useState, type CSSProper
 import { createPortal } from "react-dom";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
+import { briefNoticesPx } from "../briefNotices.ts";
 import { stickyPaneFoot } from "../Sheet.tsx";
 import { refitOn } from "../WholeParts.tsx";
 import { fitGroup, fitRow, inColumn } from "./fitRows.ts";
@@ -151,7 +152,9 @@ const underIt = (el: HTMLElement) => Number.parseFloat(getComputedStyle(el).padd
  * with an optional line over it that says what will happen ("Mara and Bo
  * roll Stealth"). It stays only while 200 px of the page are left above it.
  * On a phone held sideways it stands at the end of the form. On a page
- * shorter than its panel it stands at the panel's end.
+ * shorter than its panel it stands at the panel's end. What a notice that goes
+ * by itself takes from the panel counts as the page's own, so none of them
+ * sends the row to the page's end.
  *
  * While it stays, what takes the focus under it is scrolled clear of it, by
  * the page's own scroll padding.
@@ -181,7 +184,7 @@ export function Foot(props: { line?: ReactNode; children: ReactElement }) {
       setBefore?.(here);
       if (!page) return;
       const height = el.offsetHeight - underIt(el) + FOOT_PAD + underIt(page);
-      const room = page.clientHeight - height >= LEFT_ABOVE;
+      const room = page.clientHeight + briefNoticesPx(page) - height >= LEFT_ABOVE;
       setStays(room);
       clearOf.set(page, el);
       page.style.scrollPaddingBottom = room ? `${height}px` : "";

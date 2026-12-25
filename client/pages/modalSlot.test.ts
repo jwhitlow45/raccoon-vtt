@@ -5,7 +5,8 @@ import { afterEach, test } from "node:test";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
-const { briefNoticesPx, ModalSlots, passingNoticesPx } = await import("./modalSlot.tsx");
+const { briefNoticesPx, passingNoticesPx } = await import("../components/briefNotices.ts");
+const { ModalSlots } = await import("./modalSlot.tsx");
 
 const style = Object.getOwnPropertyDescriptor(globalThis, "getComputedStyle");
 afterEach(() => (style ? Object.defineProperty(globalThis, "getComputedStyle", style) : Reflect.deleteProperty(globalThis, "getComputedStyle")));
