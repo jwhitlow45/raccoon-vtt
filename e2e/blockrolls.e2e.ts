@@ -6,9 +6,8 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Route, type WebSocketRoute } from "playwright-core";
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, type Server, type TouchAt } from "./harness.ts";
-import { previewAs } from "./helpers/groups.ts";
+import { previewAs, foldLine, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { containmentLines } from "./helpers/alignment.ts";
-import { foldLine, openStatBlock } from "./helpers/groups.ts";
 
 /**
  * Rolling from a stat block's ability boxes (docs/design/design-v1-stat-block-rolls.md
@@ -1070,8 +1069,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     await heading.or(opener).first().waitFor();
     if ((await heading.count()) === 0) await opener.click();
     await heading.waitFor();
-    const companions = characters.getByRole("button", { name: "Companions", exact: true });
-    if ((await companions.getAttribute("aria-expanded")) === "false") await companions.click();
+    await openGroup(characters, "Companions");
     await characters.getByRole("button", { name: /^Stat blocks \(/ }).click();
     await characters.getByRole("button", { name: /Moth Spirit/ }).first().click();
     await text(characters, "the companion blocks list");
