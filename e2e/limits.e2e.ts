@@ -11,6 +11,7 @@ import { actor } from "../shared/testutil.ts";
 import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
+import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -606,8 +607,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
           }
           ana_.toServer = null;
           await ana.keyboard.press("Escape");
-          // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
-          await ana.waitForTimeout(PRESS_SETTLED_MS);
+          await pressSettled();
           await editor.getByRole("button", { name: "Discard", exact: true }).click();
           await editor.waitFor({ state: "detached" });
         }
