@@ -35,6 +35,7 @@ function map(pointerType = "touch", local: LocalUi = INITIAL_LOCAL) {
   };
   return {
     now,
+    second,
     send,
     stop,
     ids: () => now.local.selectedIds,
@@ -127,6 +128,16 @@ describe("the second tap on a creature", () => {
     assert.deepEqual([after("touch", 150, 40), after("touch", 150, 50), after("touch", 300, 26), after("touch", 300, 40)], [1, 0, 1, 0]);
     assert.deepEqual([after("pen", 150, 40), after("pen", 300, 40)], [1, 0]);
     assert.deepEqual([after("mouse", 150, 7), after("mouse", 150, 12)], [1, 0]);
+  });
+
+  test("a drag that starts with it is no tap, and the tap after it is one of its own where the first was", () => {
+    const m = picked();
+    assert.equal(m.send("pointerdown", 1060), true, "its own tap would mean nothing");
+    // What the map says as a press on it becomes a drag (Stage.tsx).
+    m.second.forget();
+    m.send("pointerup", 1160, { x: 90 });
+    m.tap(1300, null);
+    assert.deepEqual(m.ids(), []);
   });
 
   test("a second finger that comes down for a pinch is no second tap", () => {

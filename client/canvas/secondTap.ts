@@ -13,7 +13,8 @@ import { PRESS_AGAIN_MS, secondTapReach } from "../lib/pressAgain.ts";
  * it does nothing, and the first tap's pick stands.
  *
  * Only a tap does nothing. A drag or a pinch that starts with the second
- * press moves what it always moves. The slide does not wait for a second
+ * press moves what it always moves, and the tap after a drag is one of its
+ * own, even where the first tap was. The slide does not wait for a second
  * tap, since every single pick would feel slow then.
  */
 
@@ -63,7 +64,7 @@ export class SecondTap {
     if (this.#press) this.#last = { tokenId, press: this.#press, camera, selected };
   }
 
-  /** Something other than a tap on the map came in between. */
+  /** Something other than a tap on the map came in between, such as a drag. */
   forget(): void {
     this.#last = null;
   }

@@ -1829,6 +1829,7 @@ export function MapStage(props: {
       const echo = echoRef.current;
       if (echo?.pointerId === e.pointerId && distance(echo.start, p) > TAP_SLOP_PX) {
         echoRef.current = null;
+        secondTap.forget();
         if (echo.down && handlers) {
           toolPointerRef.current = e.pointerId;
           handlers.down?.(echo.down, toolContextRef.current);
@@ -1981,7 +1982,7 @@ export function MapStage(props: {
     };
     // The listeners read the camera and the tool through refs, so they
     // attach once, when the stage first exists, and again to a remounted one.
-  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed]);
+  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed, secondTap]);
 
   // Safari's own pinch-zoom of the page would fight the canvas pinch. The
   // Room page prevents it for the whole room (Room.tsx useNoPageZoom).
@@ -2241,6 +2242,8 @@ export function MapStage(props: {
       },
       dragStart(node, token) {
         longPressRef.current.cancel();
+        // A mouse drags from a shorter way than a tap may slip, so the press's own move (onMove) may not have said so.
+        secondTap.forget();
         // A hover plate would travel with the drag and cover the squares it crosses.
         setHoveredId(null);
         // Dragging a selected token moves the rest of the selection with it, those this member may move, and everything each of them carries.

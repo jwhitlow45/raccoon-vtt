@@ -46,13 +46,28 @@ import { foldLine, openGroup } from "./helpers/groups.ts";
  *   there does.
  * - DO31: a creature that slides away under the finger as its card opens
  *   stays picked, and neither the ground nor the creature that comes to lie
- *   there takes the second tap.
+ *   there takes the second tap. A drag of the map with the second press ends
+ *   the wait, so the tap after it counts.
  * - DO32: in Multi-select a double tap adds a creature and does not take it
  *   out again, and quick taps on two side by side add both.
+ * - DO33: a creature dragged away with the second press goes, and a tap on the
+ *   spot it left counts.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
  */
+
+/** From the first tap's end to a drag's start, and to the tap after that drag, which is still within the half second. */
+const [DRAG_AFTER_S, TAP_AFTER_S] = [0.1, 0.35];
+
+/** Drags by `by` from a spot of the DM's screen, in a tenth of a second by its own times. */
+async function dragAt(from: Spot, start: number, by: Spot): Promise<void> {
+  const cdp = await sessionOf(dm);
+  await reached(dm, start);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }], timestamp: start });
+  for (const step of [1, 2, 3, 4]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (by.x * step) / 4, y: from.y + (by.y * step) / 4, id: 1 }], timestamp: start + 0.02 * step });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
+}
 
 doubleTapFile("double tap: nothing that came up under the first tap is pressed by the second", () => {
   test("do-1. two taps on End turn end the turn and leave the Initiative panel shut", async () => {
@@ -509,13 +524,10 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     const first = Date.now() / 1000;
     await touch(dm, from, first);
     const slid = await slidFrom(fitted);
-    const cdp = await sessionOf(dm);
-    const start = first + HELD_S + TAPS_APART_S;
-    await reached(dm, start);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }], timestamp: start });
-    for (const step of [1, 2, 3, 4]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x, y: from.y - 20 * step, id: 1 }], timestamp: start + 0.02 * step });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
+    await dragAt(from, first + HELD_S + DRAG_AFTER_S, { x: 0, y: -80 });
     await waitFor("the drag to move the map", async () => ((await readCamera(dm))!.y < slid.y - 40 ? true : null), 3_000);
+    await touch(dm, from, first + HELD_S + TAP_AFTER_S);
+    await waitFor("the tap after the drag to let go of Low", async () => ((await card("Low").count()) === 0 ? true : null), 3_000);
   });
 
   test("do-32. in Multi-select two taps on a creature add it once, and quick taps on two side by side add both", async () => {
@@ -544,5 +556,25 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await touch(dm, dill, first + TAPS_APART_S);
     await selected(4).waitFor({ timeout: 5_000 });
     await shots.take(dm, "do-32-four-selected");
+  });
+
+  test("do-33. a creature dragged away with the second press goes there, and a quick tap on the spot it left lets go of it", async () => {
+    const bounds = { w: 11, h: 20 };
+    const [sceneId, id] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "scene.create", scene: { id: sceneId, name: "Loft", bounds, fogEnabled: false } });
+    await ops.send({ t: "token.create", token: { id, sceneId, kind: "monster", name: "Elm", size: "medium", actor: { inline: { ...actor(7), effects: [] } }, x: 3, y: 4, disposition: "hostile", visibility: "all" } });
+    await ops.send({ t: "room.setPlayerScene", sceneId });
+    await at(dm, TALL, 1);
+    await dm.waitForTimeout(SETTLED_MS);
+    const [from, to] = [await pagePoint(dm, bounds, { x: 3.5, y: 4.5 }), await pagePoint(dm, bounds, { x: 6.5, y: 4.5 })];
+    const card = dm.getByRole("dialog", { name: "Elm actions" }).filter({ visible: true });
+    const first = Date.now() / 1000;
+    await touch(dm, from, first);
+    await card.waitFor();
+    await dragAt(from, first + HELD_S + DRAG_AFTER_S, { x: to.x - from.x, y: 0 });
+    await waitFor("the drag to move Elm", () => (state().tokens[id]?.x === 6 ? true : null), 3_000);
+    assert.equal(await card.count(), 1, "still picked where it went");
+    await touch(dm, from, first + HELD_S + TAP_AFTER_S);
+    await waitFor("the tap on the spot it left to let go of it", async () => ((await card.count()) === 0 ? true : null), 3_000);
   });
 });
