@@ -489,7 +489,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     }
     await key(dm, "v");
 
-    // Setup over the token's bar (7.5): spanning at 390 x 844, docked at 820 x 1180. Escape closes Setup first and leaves the bar, and a press on the docked window's Conditions closes Setup and opens Conditions. The spanning bar's Conditions stands under the menu, and the window's may too where it docks at the foot, so the window first moves up by its grip and its Reset puts it back after.
+    // Setup over the token's bar (7.5): spanning at 390 x 844, docked at 820 x 1180. Escape closes Setup first and leaves the bar, and a press on the docked window's Conditions closes Setup and opens Conditions. The spanning bar's Conditions stands under the menu, and the window's may too where it docks at the foot, so the window first moves up by its grip and its Reset puts it back after. One that docks at the top stays there and has no Reset.
     for (const size of [SIZES[1]!, { width: 820, height: 1180, insets: {} }]) {
       await view(dm, dmCdp, size);
       await selectTool(dm, "v");
@@ -510,8 +510,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
         await menu.waitFor();
         await bar.getByRole("button", { name: "Conditions", exact: true }).click();
         await menu.waitFor({ state: "detached" });
-        await bar.getByRole("button", { name: "Conditions", exact: true, pressed: true }).waitFor();
-        await bar.getByRole("button", { name: "Reset window position and size", exact: true }).click();
+        await bar.getByRole("button", { name: "Conditions", exact: true, expanded: true }).waitFor();
+        const reset = bar.getByRole("button", { name: "Reset window position and size", exact: true });
+        if ((await reset.count()) > 0) await reset.click();
       }
       await dm.keyboard.press("Escape");
       await bar.waitFor({ state: "detached" });
