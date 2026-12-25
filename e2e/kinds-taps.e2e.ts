@@ -127,9 +127,9 @@ kindsFile("the controls by kind, what they do", () => {
       assert.equal(await cleared(), "", `${where}: nothing has to stay clear of it`);
       await fold.click();
       await mine.getByRole("button", { name: "Send" }).waitFor();
-      // The guide's link goes in front of the foot a frame after the part opens.
+      // The guide's link goes in front of the foot a frame after the part opens, and has no box while it moves.
       const guide = mine.getByRole("link", { name: /^Guide/ });
-      await comesTo(async () => (await box(guide)).y < (await box(mine.locator("[data-foot]"))).y, true, `${where}: open, the guide's link stands over the foot`);
+      await comesTo(async () => ((await guide.boundingBox())?.y ?? Infinity) < (await box(mine.locator("[data-foot]"))).y, true, `${where}: open, the guide's link stands over the foot`);
       const [words, foot, edge] = [await box(mine.locator("[data-in-fold]")), await box(mine.locator("[data-foot]")), await box(mine)];
       const last = await box(mine.getByRole("button", { name: "Share", exact: true }));
       assert.ok(foot.y - words.y - words.height > 23, `${where}: open, the free room is over the foot`);
