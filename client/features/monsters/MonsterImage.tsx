@@ -71,9 +71,8 @@ export function MonsterImageField(props: {
   ) : props.fallback ? (
     <Act onClick={gone}>Use the default icon</Act>
   ) : (
-    <Remove asks="undo" onRemove={gone}>
-      Remove image
-    </Remove>
+    // The picture stays in the Library, so nothing is lost and no bin says so.
+    <Act onClick={gone}>Remove image</Act>
   );
 
   return (
