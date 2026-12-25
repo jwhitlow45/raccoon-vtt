@@ -2215,7 +2215,9 @@ function headerInPage(frames: DomElement[], rowPx: number): HeaderPlace[] {
     if (rects.length === 0) continue;
     const lines = { top: Math.min(...rects.map((x) => x.top)), bottom: Math.max(...rects.map((x) => x.bottom)) };
     // The frame's top padding is the padding of the box the header row stands in, the frame or a scroller inside it, which a sticky header takes back with its margin.
-    const holder = row.parentElement ?? frame;
+    let holder = row.parentElement ?? frame;
+    // A holder with no box of its own, as the token card's parts have, stands nowhere.
+    while (holder !== frame && style(holder).display === "contents") holder = holder.parentElement ?? frame;
     const holderZoom = zoomOf(holder);
     const inset = holder.getBoundingClientRect().top - box.top + ((parseFloat(style(holder).getPropertyValue("border-top-width")) || 0) + (parseFloat(style(holder).getPropertyValue("padding-top")) || 0)) * holderZoom;
     const c = close.getBoundingClientRect();

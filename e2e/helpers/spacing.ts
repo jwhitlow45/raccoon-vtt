@@ -146,6 +146,16 @@ function spacingInPage(roots: DomElement[], opts: PageOptions): SpacingFinding[]
     for (let n = el.nextElementSibling; n; n = n.nextElementSibling) if (shown(n)) return n;
     return null;
   };
+  /**
+   * "Hit Points" may head nothing under it. In the quick band the numbers it names share its line, which the
+   * band's own test measures (fe-sheet-band.e2e.ts). In a card too short for a line over the entry it stands under it.
+   */
+  const namesNoneUnder = (label: DomElement) => {
+    if (label.closest("[data-hp-line]")) return true;
+    if (!label.querySelector("[data-dead-or-back]")) return false;
+    const entry = label.closest("[data-bar-scroll]")?.querySelector("[data-hp-rows]");
+    return entry != null && entry.getBoundingClientRect().bottom <= label.getBoundingClientRect().top;
+  };
   const sectionContent = (label: DomElement) => {
     const next = nextShown(label);
     if (next) return next;
@@ -275,6 +285,7 @@ function spacingInPage(roots: DomElement[], opts: PageOptions): SpacingFinding[]
     for (const label of within("[data-section-label]", true)) {
       // FoldLabel intentionally unmounts or hides its content while closed.
       if (label.querySelector('button[aria-expanded="false"]')) continue;
+      if (namesNoneUnder(label)) continue;
       const next = sectionContent(label);
       if (!next) { skip("section-label", label, "no shown content follows"); continue; }
       const box = label.getBoundingClientRect();

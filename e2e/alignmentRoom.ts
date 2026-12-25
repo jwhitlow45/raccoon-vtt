@@ -2939,9 +2939,9 @@ async function dmCombatScreens(sweep: Sweep, page: Page): Promise<void> {
     await renaming.press("Enter");
     await renaming.waitFor({ state: "detached" });
     await openGroup(panel, "Uses and rest");
-    // Thorn at 0 HP: HP's Death Save Roll in the panel, its menu over the Combat group.
+    // Thorn at 0 HP: HP's Death Save Roll in the panel, its menu over the sections under it.
     const deathRoll = panel.getByRole("button", { name: "Roll a Death Save", exact: true }).first();
-    await rollMenuScreen(sweep, page, "dpf1-menu-hp-death", deathRoll, /^Roll options for Death Save$/, deathRoll.locator("xpath=ancestor::*[@data-panel-group][1]"));
+    await rollMenuScreen(sweep, page, "dpf1-menu-hp-death", deathRoll, /^Roll options for Death Save$/, deathRoll.locator("xpath=ancestor::section[1]"));
     const section = resourcesSection(panel);
     await section.getByText(LEVEL_UP, { exact: true }).waitFor();
     await section.scrollIntoViewIfNeeded();
@@ -5439,6 +5439,9 @@ export function helperTest(): void {
             <div class="page" id="fu41-c-hidden-name"><span id="fu41-hidden" hidden>Hidden choices</span><div data-card-group aria-labelledby="fu41-hidden"><button>A choice</button></div></div>
             <div class="page" id="fu41-c-empty-cards"><span id="fu41-empty-name">Empty choices</span><div data-card-group aria-labelledby="fu41-empty-name"></div></div>
             <div class="page" id="fu41-c-no-content"><h4 data-section-label>Stranded label</h4></div>
+            <div class="page" id="hp-line"><div data-hp-line style="display:flex"><span><h4 data-section-label>Hit Points</h4></span><span>21 / 27</span></div></div>
+            <div class="page" id="hp-under"><div data-bar-scroll><div data-hp-rows>Damage</div><div><div data-section-label><h4>Hit Points</h4><span data-dead-or-back>Mark dead</span></div></div></div></div>
+            <div class="page" id="hp-over"><div data-bar-scroll><div style="display:grid;gap:4px"><div data-section-label><h4>Hit Points</h4><span data-dead-or-back>Mark dead</span></div><div data-hp-rows>Damage</div></div></div></div>
             <div class="page" id="fu41-c-missing-field"><div style="display:grid;grid-template-columns:1fr"><label for="fu41-absent">Missing field</label></div></div>
             <div class="page" id="fu41-c-hidden-field"><div style="display:grid;grid-template-columns:1fr"><label for="fu41-hidden-field">Hidden field</label><input id="fu41-hidden-field" hidden></div></div>
             <div class="page" id="fu41-c-beside-label"><div style="display:flex;align-items:start"><h4 data-section-label>Beside content</h4><p>Wrong direction</p></div></div>
@@ -5469,6 +5472,10 @@ export function helperTest(): void {
         }
         // Hidden marked structures have no layout gap. Visible structures with hidden names still fail.
         await passes("#fu41-c-hidden-structures");
+        // "Hit Points" beside its numbers, or under its entry in a short card, heads nothing below. Over its entry it is a label like any other.
+        await passes("#hp-line");
+        await passes("#hp-under");
+        await fails("#hp-over", /section label "Hit Points.*" sits 4 px/);
         await fails("#fu41-c-heading-link", /h4 "Linked heading" sits 12 px/);
         await fails("#fu41-c-heading-column", /h4 "Displaced heading" sits 12 px/);
 
