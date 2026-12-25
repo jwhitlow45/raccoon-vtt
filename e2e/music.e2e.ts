@@ -771,6 +771,8 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await dm.keyboard.press("ArrowUp");
     const stepped = [...harbor.slice(0, 4), ...harbor.slice(5, 9), harbor[4]!, harbor[9]!];
     await win.getByRole("status").filter({ hasText: `${harbor[4]} is now 9 of 10.` }).waitFor();
+    // The rows take no tap for a moment after they changed places.
+    await dm.waitForTimeout(PAST);
     await order.getByRole("button", { name: `Remove ${harbor[9]}`, exact: true }).click();
     await order.getByRole("button", { name: new RegExp(`Remove ${harbor[9]}`) }).click();
     const left = stepped.slice(0, 9);
