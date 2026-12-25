@@ -18,6 +18,7 @@ import { sceneWalls } from "#shared/rules/walls.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 
 /**
  * Map discovery (docs/design/design-v1-map-discovery.md section 10, steps md-1 to
@@ -260,7 +261,7 @@ async function playersTo(sceneId: string): Promise<void> {
 /** Moves the DM's own page to a scene, from the Scenes tab. */
 async function dmTo(name: string, sceneId: string): Promise<void> {
   await openSideTab(dm, "Scenes");
-  await dm.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await pressScene(dm.getByRole("button", { name: new RegExp(`^${name}`) }));
   await waitFor(`the DM on ${name}`, () => sockets.dm.you?.sceneId === sceneId || null, 30_000);
   await dm.locator(".konvajs-content").first().waitFor();
   await pressFit(dm);

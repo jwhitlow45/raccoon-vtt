@@ -11,6 +11,7 @@ import { FALL_CARD_ATTR, LINK_PANE_ATTR, TRAP_INTO_ATTR } from "../client/featur
 import { trapPreset } from "#shared/srd/traps.ts";
 import { ConsoleWatch, dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 
 /**
  * Openings between floors, falls and their cards, Fly up and Fly down, a
@@ -1037,6 +1038,6 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
 async function showScene(page: Page, name: string, id: string): Promise<void> {
   await openSideTab(page, "Scenes");
   const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  await panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first().click();
+  await pressScene(panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first());
   await waitFor(`the DM on ${name}`, () => (dmSocket.you?.sceneId === id ? true : null));
 }

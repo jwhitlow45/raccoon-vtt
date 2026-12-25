@@ -24,3 +24,14 @@ export async function chipsReady(row: Locator): Promise<void> {
   await row.getByRole("group", { name: "Apply to" }).waitFor();
   await pressSettled();
 }
+
+/**
+ * Presses a scene's row in the Scenes panel. The list takes no press for a
+ * moment after the players moved or a scene in it came or went, which a
+ * script does right before (client/features/scenes/SceneList.tsx).
+ */
+export async function pressScene(row: Locator): Promise<void> {
+  await row.waitFor();
+  await pressSettled();
+  await row.click();
+}

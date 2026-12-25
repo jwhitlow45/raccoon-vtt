@@ -9,6 +9,7 @@ import type { RoomState } from "#shared/model.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 import { rowPast } from "./helpers/rowPast.ts";
 
 /**
@@ -175,7 +176,7 @@ async function sightSources(): Promise<Locator> {
 /** Shows the DM a scene from the Scenes panel's list. */
 async function showScene(name: string): Promise<void> {
   const panel = await openPanel("Scenes");
-  await panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first().click();
+  await pressScene(panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first());
   await waitFor(`${name} on screen`, async () => (await panel.getByRole("textbox", { name: "Scene name", exact: true }).inputValue()) === name || null);
 }
 

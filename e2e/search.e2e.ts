@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, OpSocket, readCamera, ROOT, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
 import { pastVoice } from "./helpers/voice.ts";
 
@@ -394,7 +395,7 @@ async function viewScene(page: Page, sceneId: string): Promise<void> {
   const rowButton = page.locator(`[data-search-page="scene:${sceneId}"] button`).first();
   await rowButton.waitFor();
   await spend(page.context());
-  await rowButton.click();
+  await pressScene(rowButton);
   await waitFor(`the DM's camera on ${sceneId}`, async () => ((await viewing(page)) === sceneId ? true : null));
 }
 

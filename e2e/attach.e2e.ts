@@ -12,6 +12,7 @@ import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
 import { barControl, ConsoleWatch, dragCells, dragWorld, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, showCells, sleep, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart } from "./helpers/groups.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
@@ -1307,7 +1308,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
   async function dmViews(sceneId: string): Promise<void> {
     const name = dmSocket.state!.scenes[sceneId]!.name;
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+    await pressScene(dm.getByRole("button", { name: new RegExp(`^${name}`) }).first());
     await waitFor(`the DM on ${name}`, () => dmSocket.you?.sceneId === sceneId || null, 30_000);
     await dm.keyboard.press("Escape");
   }

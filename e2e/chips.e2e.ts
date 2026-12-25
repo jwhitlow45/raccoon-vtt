@@ -10,6 +10,7 @@ import { NO_ROOM_TO_EXPLORE } from "#shared/limits.ts";
 import type { RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 
 /**
  * The top bar's chips and their menus (docs/design/design-v1-qol.md 4 and 8,
@@ -334,7 +335,7 @@ async function dmViews(sceneId: string): Promise<void> {
   assert.ok(name, `no scene ${sceneId} in the DM's copy`);
   await openSideTab(dm, "Scenes");
   const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  await panel.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
+  await pressScene(panel.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first());
   await waitFor(`the DM on ${name}`, () => dmSocket.you?.sceneId === sceneId || null, 20_000);
 }
 

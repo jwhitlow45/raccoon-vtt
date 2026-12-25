@@ -12,9 +12,9 @@ import { CHUNK_CELLS, type BuildChunk, type FreeWall, type RoomState } from "../
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import { hexAt, type HexGrid } from "../shared/rules/hex.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
-import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, leaveNewScene, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 
 /**
  * The dungeon generator end to end (docs/design/design-v1-dungeon-generator.md
@@ -786,7 +786,8 @@ describe("dungeon generator", { concurrency: false }, () => {
       await watchLongTasks(dm);
       // scene.create is predicted, so the panel lists the scene while its build waits in the queue.
       const panel = await scenesPanel(dm);
-      await panel.getByRole("button", { name: /^Second dungeon/ }).first().click();
+      await leaveNewScene(panel);
+      await pressScene(panel.getByRole("button", { name: /^Second dungeon/ }).first());
       await dmContext.setOffline(false);
       await waitFor("the second dungeon on the DM's page", () => {
         const id = Object.values(state(dmSocket)?.scenes ?? {}).find((s) => s?.name === "Second dungeon")?.id;

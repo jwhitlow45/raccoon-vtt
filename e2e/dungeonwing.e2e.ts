@@ -10,6 +10,7 @@ import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid }
 import type { RoomState } from "../shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 
 /**
  * Add a wing in the Map builder (docs/design: dungeon generator phase 3,
@@ -116,7 +117,7 @@ async function lineIs(want: string, page: Page = dm): Promise<void> {
 async function showScene(page: Page, name: string, id: string): Promise<void> {
   await openSideTab(page, "Scenes");
   const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  await panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first().click();
+  await pressScene(panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first());
   await waitFor(`the DM on ${name}`, () => (dmSocket.you?.sceneId === id ? true : null));
   await pressFit(page);
 }

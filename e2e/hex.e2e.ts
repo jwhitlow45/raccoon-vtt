@@ -22,6 +22,7 @@ import { drawMap } from "../client/features/grid/synthetic.ts";
 import { assertCanvasAt, barControl, ConsoleWatch, dragWorld, openSceneGroup, openSideTab, sceneGroup, OpSocket, pagePoint, pickOption, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { foldLine, foldPart } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
 
@@ -421,7 +422,7 @@ async function viewScene(page: Page, panel: Locator, sceneId: string): Promise<v
   const name = dmSocket.state?.scenes[sceneId]?.name ?? "";
   const socket = page === dm ? dmSocket : dmPageSockets.get(page);
   assert.ok(socket, "viewScene waits on the page's own socket");
-  await panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first().click();
+  await pressScene(panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first());
   await waitFor(`the DM on ${name}`, () => socket.you?.sceneId === sceneId || null);
   const field = panel.getByRole("textbox", { name: "Scene name" }).last();
   await waitFor(`${name}'s settings`, async () => ((await field.inputValue()) === name ? true : null));

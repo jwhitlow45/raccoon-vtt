@@ -11,6 +11,7 @@ import { floorRoot } from "../client/features/floors/ids.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressScene } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -97,7 +98,7 @@ async function scenesPanel(page: Page): Promise<Locator> {
 
 /** Shows the DM a scene from the Scenes panel's list, as a new page opens on the room's own scene. */
 async function showScene(page: Page, name: string): Promise<void> {
-  await (await scenesPanel(page)).getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first().click();
+  await pressScene((await scenesPanel(page)).getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first());
   try {
     await waitFor(`${name} on screen`, async () => ((await (await scenesPanel(page)).getByRole("textbox", { name: "Scene name", exact: true }).inputValue()) === name ? true : null));
   } catch (err) {
