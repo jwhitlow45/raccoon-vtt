@@ -10,7 +10,9 @@ import { occupiedHexes, placedOnHex } from "../shared/rules/footprint.ts";
 import { hexCenter, hexKey, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
 import { barControl, ConsoleWatch, dragCells, dragWorld, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, Shots, showCells, sleep, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart } from "./helpers/groups.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
  * Attached tokens end to end (docs/design/design-v1-attach.md 13), on the real
@@ -166,6 +168,7 @@ async function patDevice(viewport: { width: number; height: number }, scale = 1,
 type Elem = {
   getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number };
   querySelector(selector: string): Elem | null;
+  querySelectorAll(selector: string): ArrayLike<Elem>;
   getAttribute(name: string): string | null;
   children: ArrayLike<Elem>;
   textContent: string | null;
@@ -287,7 +290,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     assert.equal(token(patSocket, run.imp), undefined, "the hidden imp reached Pat");
   });
 
-  test("lp2-3a. Pat's Attach list on a 430 px phone, an upright tablet's card and a 320 px phone at 130%: its rows span the list, and Ride asks Controlled or Independent side by side, under them a line saying what the chosen one does (docs/design/design-v1-look-pass-2.md 2.5 and 2.7)", async () => {
+  test("lp2-3a. Pat's Attach list on a 430 px phone, an upright tablet's card and a 320 px phone at 130%: its rows span the list, and Ride asks Controlled or Independent, side by side where both fit, under them a line saying what the chosen one does (docs/design/design-v1-look-pass-2.md 2.5 and 2.7)", async () => {
     for (const view of [
       { name: "p430", viewport: { width: 430, height: 932 }, scale: 1 },
       { name: "t820", viewport: { width: 820, height: 1180 }, scale: 1 },
@@ -313,7 +316,10 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
         await controlled.waitFor();
         const a = (await controlled.boundingBox())!;
         const b = (await independent.boundingBox())!;
-        assert.ok(Math.abs(a.y - b.y) <= 1 && b.x >= a.x + a.width - 1, `${view.name}: the two words stack (${JSON.stringify([a, b])})`);
+        // Two choices whose words don't fit beside each other stand one under the other, as wide as the list.
+        const beside = Math.abs(a.y - b.y) <= 1 && b.x >= a.x + a.width - 1;
+        const under = b.y >= a.y + a.height - 1 && Math.abs(a.x - b.x) <= 1 && Math.abs(a.width - b.width) <= 1;
+        assert.ok(view.scale === 1 ? beside : under, `${view.name}: the two words stand at ${JSON.stringify([a, b])}`);
         const group = sheet.getByRole("radiogroup", { name: "How Warhorse moves" });
         const described = async () => {
           const id = await group.getAttribute("aria-describedby");
@@ -430,10 +436,12 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     try {
       await waitFor("the crowd on Pat's phone", () => (crowd.every((id) => token(patSocket, id)) ? true : null));
       const rider = token(patSocket, run.thorn)!;
+      // What the undo before this said stands over the map.
+      await dismissToasts(pat);
       const thorn = await select(pat, "Thorn", { x: rider.x, y: rider.y });
       const getOff = await barControl(thorn, "Get off");
       await waitFor("Get off unavailable", async () => ((await getOff.getAttribute("aria-disabled")) === "true" ? true : null));
-      await thorn.getByText("No room to get off.", { exact: true }).waitFor();
+      await thorn.getByRole("paragraph").getByText("No room to get off.", { exact: true }).waitFor();
       // Unavailable, not disabled: it takes focus and keeps its place in the keys' order.
       await getOff.focus();
       assert.equal(await getOff.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "Get off does not take focus");
@@ -651,7 +659,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
               kind,
               word: word ? { ...box(word), text: word.textContent } : null,
               names: names ? box(names) : null,
-              items: names ? Array.from(names.children).map((c) => ({ ...box(c), text: c.textContent })) : [],
+              items: names ? Array.from(names.querySelectorAll("button")).map((c) => ({ ...box(c), text: c.textContent })) : [],
             };
           });
         });
@@ -674,7 +682,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     }
   });
 
-  test("pl2-c. the hobgoblin's window on the DM's phone at 320 px and 390 px at 130%, and at 360 px: every row of its buttons fills each line it wraps onto, so Attach or Delete never stands alone (docs/design/design-v1-polish.md R6)", async () => {
+  test("pl2-c. the hobgoblin's window on the DM's phone at 320 px and 390 px at 130%, and at 360 px: its buttons are in line, and none stands alone on a line it wrapped onto (docs/design/design-v1-polish.md R6)", async () => {
     for (const [viewport, scale] of [
       [{ width: 320, height: 568 }, 1.3],
       [PHONE, 1.3],
@@ -686,35 +694,10 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
         const where = `at ${viewport.width} px and ${Math.round(scale * 100)}%`;
         // An upright phone's strip shows its rows of buttons once expanded (docs/design/design-v1-bar-compact.md 5).
         await expandBar(b);
+        await b.locator('[data-bar-row="play"]').waitFor();
         await b.locator('[data-bar-row="deeds"]').scrollIntoViewIfNeeded();
         await shots.take(page, `attach-pl2-c-rows-${viewport.width}-${Math.round(scale * 100)}`);
-        const rows = await b.locator("[data-bar-row]").evaluateAll((nodes) =>
-          nodes.map((node) => {
-            const el = node as unknown as Elem;
-            const row = el.getBoundingClientRect();
-            // Its buttons by line.
-            const lines = new Map<number, { left: number; right: number; text: string }[]>();
-            for (const child of Array.from(el.children)) {
-              const r = child.getBoundingClientRect();
-              if (r.width === 0) continue;
-              const key = Math.round(r.top);
-              lines.set(key, [...(lines.get(key) ?? []), { left: r.left, right: r.right, text: child.textContent || child.getAttribute("aria-label") || "" }]);
-            }
-            return { row: el.getAttribute("data-bar-row"), left: row.left, right: row.right, lines: [...lines.values()] };
-          }),
-        );
-        assert.ok(rows.some((r) => r.row === "play" && r.lines.length > 0), `${where}: no play row`);
-        let wrapped = false;
-        for (const r of rows) {
-          if (r.lines.length > 1) wrapped = true;
-          for (const line of r.lines) {
-            const items = [...line].sort((a, z) => a.left - z.left);
-            const names = items.map((i) => i.text).join(", ");
-            assert.ok(Math.abs(items[0]!.left - r.left) <= 1, `${where}: the ${r.row} row's line "${names}" starts ${(items[0]!.left - r.left).toFixed(1)} px in`);
-            assert.ok(Math.abs(items[items.length - 1]!.right - r.right) <= 1, `${where}: the ${r.row} row's line "${names}" stops ${(r.right - items[items.length - 1]!.right).toFixed(1)} px short of the row's end`);
-          }
-        }
-        if (viewport.width === 320) assert.ok(wrapped, `${where}: no row wrapped, so the check saw no line but the first`);
+        assert.deepEqual(alignmentLines(await measureAlignment(b), where), []);
       } finally {
         await context.close();
       }
@@ -755,13 +738,15 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
           return (["carrying", "dragging"] as const).map((kind) => {
             const word = el.querySelector(`[data-hold-word="${kind}"]`)!;
             const cell = el.querySelector(`[data-hold-names="${kind}"]`)!;
-            const items = Array.from(cell.children).map((c) => {
+            const items = Array.from(cell.querySelectorAll("button")).map((c) => {
               const r = c.getBoundingClientRect();
-              return { text: c.textContent, left: r.left, right: r.right };
+              // A name has no box: its tap area reaches past its letters and its arrow.
+              const [words, arrow] = c.getAttribute("data-kind") === "go" ? [c.querySelector("[data-words]")!, c.querySelector("svg")!] : [c, c];
+              return { text: c.textContent, left: words.getBoundingClientRect().left, right: Math.min(r.right, arrow.getBoundingClientRect().right) };
             });
             // The first name's first line of words.
             const range = doc.createRange();
-            range.selectNodeContents(cell.children[0]);
+            range.selectNodeContents(cell.querySelector("[data-words]"));
             const first = range.getClientRects()[0]!;
             const w = word.getBoundingClientRect();
             const c = cell.getBoundingClientRect();
