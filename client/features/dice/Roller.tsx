@@ -21,7 +21,7 @@ import { ADV_NAME, DIS_NAME } from "./modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
-import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, typedRolls, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
+import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, TYPED_CHARS, typedRolls, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeOverride } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
 import { critical } from "./options.ts";
@@ -585,7 +585,7 @@ export function Roller() {
             autoCapitalize="off"
             spellCheck={false}
             enterKeyHint="go"
-            maxLength={200}
+            maxLength={TYPED_CHARS}
             onChange={(e) => change(e.target.value)}
             onKeyDown={onKeyDown}
             style={{ width: "100%", paddingRight: text ? theme.touch : undefined }}

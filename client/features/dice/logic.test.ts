@@ -275,6 +275,12 @@ describe("the field", () => {
     for (const [text, from] of [
       ["2d6 fire damage plus (1d4 cold)", "plus (1d4 cold)"],
       ["2d6 fire damage plus (a d4 cold)", "plus (a d4 cold)"],
+      ["2d6 fire + (3 bonus)", "+ (3 bonus)"],
+      ["2d6 longsword + (3 magic)", "longsword + (3 …"],
+      ["1d8 Longsword + (2 handed)", "Longsword + (2 …"],
+      ["2d6 fire - (3 penalty)", "- (3 penalty)"],
+      ["1d20+5 Stealth - (2 cover)", "- (2 cover)"],
+      ["1d20+5 Stealth minus (2 cover)", "minus (2 cover)"],
       ["2d6 fire + (the 1d4)", "+ (the 1d4)"],
       ["2d6 fire damage add (another 2d4 cold)", "add (another 2d…"],
       ["4d6 stats, add 3", "add 3"],
@@ -295,7 +301,7 @@ describe("the field", () => {
       ["1d20+5 attack + (1d4 bless)", "attack + (1d4 b\u2026"],
       ["1d20+3 save vs 8d6 + (1d4)", "save vs 8d6 + (\u2026"],
     ] as const) assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${from}` }, text);
-    for (const text of ["1d8 Longsword + (magic)", "1d8 Longsword + (2 handed)", "1d8 Longsword - (2nd try)", "1d20+5 Longsword (1d8+3 slashing)", "1d8 Longsword, (1d4 each)", "1d8 Longsword (+1)"]) {
+    for (const text of ["1d8 Longsword + (magic)", "1d8 Longsword - (2nd try)", "1d20+5 Longsword (1d8+3 slashing)", "1d8 Longsword, (1d4 each)", "1d8 Longsword (+1)"]) {
       const [formula] = text.split(" ");
       assert.deepEqual(sentFor(text), { formula, label: text.slice(formula!.length + 1), sources: [] }, text);
     }
@@ -318,6 +324,16 @@ describe("the field", () => {
       "1d8+3 longsword + 1d20 attack",
       "1d20+5 and 1d8",
     ]) assert.deepEqual(typedRolls(text), { ok: false, error: "Two rolls. Roll the d20 first." }, text);
+    for (const text of ["2d20 keep highest, 2d6 fire", "2d20 best, 2d6 fire", "2d20 drop lowest, 2d6 fire", "2d20 kh1, 2d6 fire", "2d20kh1 2d6 fire", "2d20kl1+5 to hit, 2d6+3 slashing", "3d20kh1 2d6 fire"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Two rolls. Roll the d20 first." }, text);
+    assert.deepEqual(typedRolls("2d20 best + 1d4 bless"), { ok: true, rolls: [{ formula: "2d20kh1+1d4", sources: [], label: "bless" }] });
+    // Whatever stands beside it, two d20 of which one is kept are read as one d20 is. A long refusal is cut at another letter.
+    const said = (text: string) => { const typed = typedRolls(text); return typed.ok ? JSON.stringify(typed.rolls) : typed.error.replace(/^(Not understood: \S+).*$/, "$1"); };
+    const names = ["", " to hit", " longsword damage", " fire", " healing", " Stealth", " save vs 4d6 fire", " for 2 minutes"];
+    for (const name of names) for (const join of [" + ", ", ", " ", " and ", " - "]) for (const other of ["1d4 bless", "2d6+3 slashing", "2d6 damage", "1d8 healing", "1d20 Stealth", "3 fire", "1d4", "1d10 minutes"]) {
+      for (const text of [`1d20${name}${join}${other}`, `1d20+5${name}${join}${other}`, ...(other.startsWith("3") ? [] : [`${other}${join}1d20${name}`])]) {
+        assert.equal(said(text.replaceAll("1d20", "2d20kh1")).replaceAll("2d20kh1", "1d20"), said(text), text);
+      }
+    }
     for (const text of ["1d6 goblins, 1d4 wolves", "1d20+5, 1d20+7", "1d20+5 Longsword and 1d20+5 Shortsword", "1d20+5 Longsword 1d20+5 Shortsword", "2d6 1d8", "1d20 fire + 1d20 cold", "1d20+5, 1d20+5, 2d6 fire"])
       assert.deepEqual(typedRolls(text), { ok: false, error: "Roll these one at a time." }, text);
     // Not two rolls: a number of a type, dice that may belong to the save, and how long the first part lasts.
@@ -668,7 +684,8 @@ describe("the field", () => {
         const slips = ["dQ", "d", "2dd8", "1dx", "3d", "ld8", "dl0", `${count}${letter}d${sides}`, `${count}d${letter}${sides}`];
         // With no type anywhere, only a slip that holds a digit and stands after an operator is told from a name.
         const slip = n > 0 && !text.endsWith("D") && (!plain || operator !== undefined) && oneIn(16) ? pick(plain ? slips.filter((word) => /[\d%]/.test(word)) : slips) : undefined;
-        const keep = count === "2" || count === "3" ? pick(["", "", "", "kh1", "kl1", "kh", "dh1", "dl1", "dl"]) : "";
+        // A d20 of which one is kept is a test as well.
+        const keep = (count === "2" || count === "3") && !(n === 0 && sides === 20 && !plain) ? pick(["", "", "", "kh1", "kl1", "kh", "dh1", "dl1", "dl"]) : "";
         const die = slip ?? `${count}d${sides}${keep}`;
         const [head, ...tail] = pick([[die], [flat, `+${die}`], [die, `+${flat}`], [die, `-${flat}`], [die, `+${flat}`, "-1d4"], [flat, `+${die}`, "+2d6"], ...(n > 0 ? [[flat]] : [])]);
         const number = tail.length === 0 && head === flat;
@@ -738,7 +755,7 @@ describe("the field", () => {
         const own = leads ? tail : [first, ...tail];
         if (slip !== undefined && !number) refused = true;
         // Another lone d20 is a test of its own.
-        if ((n > 0 || !plain) && [first, ...tail].some((term) => /^\+?1?d20$/.test(term))) refused = true;
+        if ((n > 0 || !plain) && [first, ...tail].some((term) => /^\+?(?:1?d20|2d20[kd][hl]1?|3d20k[hl]1?)$/.test(term))) refused = true;
         // What is taken away has no type of its own.
         if (ownType !== undefined && own[0]!.startsWith("-") && (head !== flat || number)) refused = true;
         type = ownType ?? type;

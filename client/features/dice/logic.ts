@@ -326,8 +326,11 @@ function signedText(text: string): string {
   }
 }
 
-/** Words in quotes. A single one opens after a space and closes before one, since "d'oh" and "DM's" hold apostrophes. */
-const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018[^\u2019]+\u2019(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'[^']+'(?![\p{L}\p{N}])/gu;
+/** The longest text the Dice field takes, and so the longest one read for the room search. */
+export const TYPED_CHARS = 200;
+
+/** Words in quotes. A single one opens after a space and closes before one, since "d'oh" and "O'Brien" hold apostrophes. */
+const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u2019]|(?<=\p{L})\u2019(?=\p{L}))+\u2019(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'(?:[^']|(?<=\p{L})'(?=\p{L}))+'(?![\p{L}\p{N}])/gu;
 /** The first of a run of letters nobody types here, each standing for one quoted name (typedText). */
 const QUOTE_LETTER = 0xa000;
 const QUOTE_LETTERS = /([\ua000-\ua0ff])\1*/g;
@@ -360,8 +363,8 @@ function signedWords(words: string): string {
   });
 }
 
-/** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3)". */
-const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:(?:[+\\-\\u2212]|${SUM_WORD}\\b)\\s*)?(?:(?:an?|the|my|another)\\s+)?(?:\\d*d(?:\\d|%)|\\d+\\s*(?:[)+\\-\\u2212]|(?:${TYPES})\\b))`, "i");
+/** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3 bonus)". */
+const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:(?:[+\\-\\u2212]|${SUM_WORD}\\b)\\s*)?(?:(?:an?|the|my|another)\\s+)?(?:\\d*d(?:\\d|%)|\\d+(?![\\p{L}\\d]))`, "iu");
 const OPERATOR_BEFORE = new RegExp(`(?:\\+|${DASH}|\\b${SUM_WORD})\\s*$`, "i");
 /** Words with their remarks in parentheses blanked, so every place in them stays. */
 function noRemarks(words: string): string {
@@ -407,7 +410,7 @@ function holdsMore(words: string, rolled: Formula): boolean {
   const type = TYPE_AHEAD.exec(left);
   const less = /(?:^|(\d*)\s|[,;&])[-\u2212]\s*(\d+)\s*$/.exec(left);
   if (NEAR_DICE.test(left) || (type && AMOUNT_AHEAD.test(left.slice(type[0].length)))) return true;
-  if (!acceptsRollMode(formatFormula(rolled)) && AMOUNT_LATER.test(left)) return true;
+  if (!isTest(rolled) && AMOUNT_LATER.test(left)) return true;
   if (less && (!less[1] || Number(less[2]) <= Number(less[1]))) return true;
   return [...left.matchAll(/\+(\s*)(?!\d+(?:st|nd|rd|th)\b)(\d+)/gi)].some(([, space, n]) => space !== "" || Number(n) > 3);
 }
@@ -420,7 +423,8 @@ function holdsMore(words: string, rolled: Formula): boolean {
  * ("AC 15 - 17"), a magic item's "+1", the numbers of dice that only say
  * what the roll is for, and all that follows the dice a save is against.
  * Where the name is `alone`, with no part added to the roll, it also keeps
- * one dash inside a word or between two ("ra-1", "Stealth - 2 goblins").
+ * one dash inside a word or between two ("ra-1", "Stealth - 2 goblins"),
+ * but none before parentheses: "Stealth - (2 cover)" is an amount.
  */
 function signLeft(words: string, end: number, alone: boolean): number {
   const said = noRemarks(words);
@@ -434,7 +438,7 @@ function signLeft(words: string, end: number, alone: boolean): number {
   const left = [...said.matchAll(SIGN_LEFT)].map((sign) => sign.index).filter((at) => at < Math.min(end, against) && !kept.has(at));
   const [at] = left;
   if (at === undefined) return -1;
-  const joins = /\p{L}-\d$/u.test(said.slice(0, at + 2)) || (/\p{L}/u.test(said.slice(0, at)) && COUNTED.test(said.slice(at)));
+  const joins = /\p{L}-\d$/u.test(said.slice(0, at + 2)) || (/\p{L}/u.test(said.slice(0, at)) && COUNTED.test(said.slice(at)) && !/^(?:[a-z]+|\S)\s*\(/i.test(words.slice(at)));
   return alone && left.length === 1 && joins ? -1 : at;
 }
 
@@ -506,7 +510,7 @@ function madeOf(part: TypedPart): "time" | "healing" | "damage" | undefined {
 /** The type that the words after a part's dice name, undefined for none, the one that a slip is `near`, or null where they cannot be told: two types or more dice. A d20 is a test, so its words name none ("Fire Bolt"). */
 function nameType(words: string, part: TypedPart): DamageType | { near: DamageType } | undefined | null {
   if (holdsMore(words, part.terms)) return null;
-  if (acceptsRollMode(formatFormula(part.terms))) return undefined;
+  if (isTest(part.terms)) return undefined;
   const said = (words.match(/[\p{L}-]+/gu) ?? []).filter((word) => !DAMAGE_WORD.test(word));
   const types = new Set([...(part.type ? [part.type] : []), ...said.flatMap((word) => typeWord(word) ?? [])]);
   if (types.size > 1) return null;
@@ -521,6 +525,11 @@ function refused(why: string, from: string): TypedRolls & { ok: false } {
 }
 const unread = (from: string) => refused("Not understood", from);
 
+/** Whether dice are a d20 test, also as "2d20 keep highest", where the words say the advantage. */
+function isTest(terms: Formula): boolean {
+  return acceptsRollMode(formatFormula(terms.map((term) => (term.kind === "dice" && term.sides === 20 && term.keep?.n === 1 ? { ...term, count: 1, keep: undefined } : term))));
+}
+
 /** An attack and its damage in one text, "1d20+5 to hit, 2d6+3 slashing": they are two rolls, and a damage takes no d20. */
 const D20_FIRST = { ok: false, error: "Two rolls. Roll the d20 first." } as const;
 /** Rolls in a list, "1d6 goblins, 1d4 wolves". */
@@ -529,7 +538,7 @@ const ONE_AT_A_TIME = { ok: false, error: "Roll these one at a time." } as const
 /** What to say of parts that are rolls of their own, or null where something else keeps them from being one roll. */
 function rollsApart(parts: readonly TypedPart[]): TypedRolls | null {
   const dice = parts.filter((part) => diceCount(part.terms) > 0);
-  const tests = dice.filter((part) => acceptsRollMode(formatFormula(part.terms)));
+  const tests = dice.filter((part) => isTest(part.terms));
   if (tests.length > 1) return ONE_AT_A_TIME;
   // Dice added to a d20 are its bonus unless they are damage or healing.
   const apart = dice.some((part) => part !== tests[0] && (!part.added || part.type !== undefined || ["damage", "healing"].includes(madeOf(part) ?? "")));
@@ -548,7 +557,7 @@ function rollsApart(parts: readonly TypedPart[]): TypedRolls | null {
  */
 function severalRolls(first: Formula, words: string): TypedRolls {
   const parts: TypedPart[] = [{ terms: first }];
-  const test = acceptsRollMode(formatFormula(first));
+  const test = isTest(first);
   // The scan takes a comma glued to a term for a typo.
   let rest = signedWords(words.replace(/(?<=[\d%](?:[kd][hl])?)[,;&]/gi, " $&"));
   for (;;) {
@@ -572,7 +581,8 @@ function severalRolls(first: Formula, words: string): TypedRolls {
       if (type === null) {
         // "1d20+5 to hit 2d6+3 slashing", with nothing between the two. In parentheses, "+ (1d4 bless)", they are meant for the d20.
         const dice = test && part === parts[0] ? [...name.matchAll(DICE_AMONG)].find((other) => !AGAINST.test(name.slice(0, other.index)) && !/\(\s*[+\-\u2212]?\s*$/.test(name.slice(0, other.index))) : undefined;
-        return !dice ? unread(rest) : /^1?d20$/i.test(`${dice[1]}d${dice[2]}`) ? ONE_AT_A_TIME : D20_FIRST;
+        const other = parseFormula(dice?.[0] ?? "");
+        return !dice ? unread(rest) : other.ok && isTest(other.formula) ? ONE_AT_A_TIME : D20_FIRST;
       }
       if (typeof type === "object") return { ok: false, error: meant(type.near), asks: meant(type.near) };
       const left = signLeft(rest, name.length, false);
@@ -596,7 +606,7 @@ function severalRolls(first: Formula, words: string): TypedRolls {
   }
   let type = parts.find((part) => part.type)?.type;
   if (!type) return addedRolls(parts) ?? rollsApart(parts) ?? unread(words);
-  if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return rollsApart(parts) ?? unread(words);
+  if (parts.some((part) => isTest(part.terms))) return rollsApart(parts) ?? unread(words);
   const other = parts.find((part) => madeOf(part) === "time" || madeOf(part) === "healing");
   if (other) return unread(other.name!);
   // The first dice have no type before them to go with.
@@ -631,13 +641,13 @@ function severalRolls(first: Formula, words: string): TypedRolls {
  */
 function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
   const [first, ...more] = parts as readonly [TypedPart, ...TypedPart[]];
-  const test = acceptsRollMode(formatFormula(first.terms));
+  const test = isTest(first.terms);
   const kind = test ? undefined : madeOf(first);
   let before = first;
   for (const part of more) {
     const made = madeOf(part);
     const name = before.name ?? "";
-    if (!part.added || acceptsRollMode(formatFormula(part.terms))) return null;
+    if (!part.added || isTest(part.terms)) return null;
     if (name.search(DICE_AMONG) >= 0 || (part.flat && /(?<!\+)\b\d+$/.test(name))) return null;
     if (made !== undefined && made !== kind && (made !== "damage" || test || kind !== undefined)) return null;
     before = part;
@@ -689,9 +699,10 @@ function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
   if (!label) return { ok: true, rolls: [roll] };
   roll.label = label;
   // "1d20+5 save vs fire" is no damage, nor is one "vs 8d6 fire damage", and a roll with a type takes no Advantage when it is repeated (modeRepeat).
-  const type = acceptsRollMode(roll.formula) && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(label);
+  const test = isTest(parsed.formula);
+  const type = test && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(label);
   if (type) roll.type = type;
-  const near = type || (acceptsRollMode(roll.formula) && !DAMAGE_WORD.test(label)) ? undefined : askedType(label);
+  const near = type || (test && !DAMAGE_WORD.test(label)) ? undefined : askedType(label);
   return { ok: true, rolls: [roll], ...(near ? { asks: meant(near) } : {}) };
 }
 

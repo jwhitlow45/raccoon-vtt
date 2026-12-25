@@ -2709,13 +2709,15 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       assert.equal(playerSocket.everSaw(qe.lurker), false, "the hidden Lurker reached Pat's phone");
       const sent = playerSocket.sent.length;
       const before = hpOf(qe.goblinA);
+      await js(player, `globalThis.focused = []; document.addEventListener("focusin", ({ target }) => focused.push(target.getAttribute("aria-label") || target.id || target.textContent.slice(0, 40) || target.tagName), true);`);
       await last.getByRole("button", { name: `Fill ${total} Slashing damage for Goblin A`, exact: true }).tap();
       await sheet.waitFor({ state: "hidden" });
       const entry = player.getByLabel("HP change", { exact: true }).first();
       await waitFor("the entry filled", async () => ((await entry.inputValue()) === String(total) ? true : null));
       await player.getByText(`${total} Slashing damage`).first().waitFor();
       // A phone keeps the keyboard down.
-      assert.equal(await entry.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), false, "the filled field took focus on a phone");
+      const focus = await js<string>(player, `return \`focus went to \${focused.join(", then ") || "nothing"}, with a \${matchMedia("(pointer: coarse)").matches ? "coarse" : "fine"} pointer\`;`);
+      assert.equal(await entry.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), false, `the filled field took focus on a phone: ${focus}`);
       await player.waitForTimeout(400);
       assert.equal(sentOps(playerSocket.sent.slice(sent), "actor.hp"), 0, "the chip sent the damage before Apply");
       await shots.take(player, "qe-5-pat-chip-filled");

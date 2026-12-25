@@ -7,6 +7,7 @@ import type { RoomView } from "../../state/types.ts";
 import { PANELS, panelsFor } from "../panels.ts";
 import { EVERYONE } from "./catalog/everyone.ts";
 import type { Catalog } from "./catalog/types.ts";
+import { TYPED_CHARS } from "../dice/logic.ts";
 import type { DmCatalogState } from "./dmCatalog.ts";
 import { buildIndex, catalogsFor, diceRow, OPEN_HANDOUT_ANCHOR, PLACE_MONSTER_ANCHOR, PLAY_PLAYLIST_ANCHOR, PLAYLIST_ANCHOR, searchResults, TRACK_ANCHOR, VIEW_ANCHORS } from "./index.ts";
 import { DM_VIEW, EVERYONE_FIXTURE, indexOf, keysOf, PAT_VIEW, rowsOf, seededRoom, towerRoom, towerView, viewOf } from "./search.testutil.ts";
@@ -265,6 +266,12 @@ describe("recent picks on an empty field (design-v1-qol.md 5, Players)", () => {
 describe("a typed dice formula", () => {
   test("rolls from the Dice panel, written as an op carries it", () => {
     assert.deepEqual(diceRow(" 2d6 + 3 "), { id: "dice:2d6+3", kind: "dice", title: "Roll 2d6+3", where: "Dice", icon: "dice", act: { t: "roll", text: "2d6+3" } });
+  });
+
+  test("a text longer than the Dice field takes is no roll", () => {
+    const spaced = (chars: number) => `2d6${" ".repeat(chars - 7)}fire`;
+    assert.equal(diceRow(spaced(TYPED_CHARS))?.title, "Roll 2d6 fire");
+    assert.equal(diceRow(spaced(TYPED_CHARS + 1)), null);
   });
 
   test("words after the formula are the roll's label and adv or dis its typed advantage, as the Dice field reads them (LP32-POLISH c)", () => {

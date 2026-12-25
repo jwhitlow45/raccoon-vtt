@@ -8,27 +8,34 @@ import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
  *
  * What is read is a closed grammar: a verb, "the", a number, a side, a
  * number and a word for dice, most of them optional, or a short form with
- * spaces in it. Every other text in which such a word could mean dice is
- * refused, since it would roll and add dice its writer meant to leave out.
- * `write` then holds the refusal's words.
+ * spaces in it. The words take dice away only where they stand as a part of
+ * their own, up to the next comma, parenthesis or operator, or where "keep"
+ * or "drop" says it. Anywhere else they are a name, "Highest Bidder", or
+ * the text is refused where they could be either: it would roll dice its
+ * writer meant to leave out, or leave out dice under a name. `write` then
+ * holds the refusal's words.
  */
 type Side = "h" | "l";
 type Verb = "k" | "d";
 
 const listed = (words: string) => words.split(" ");
-const HIGH = listed("highest best high higher top largest biggest");
-const LOW = listed("lowest worst low lower bottom smallest");
-/** Sides that hardly start a name. The others do, "best friend", "worst case", "high ground". */
-const PLAIN_SIDES = new Set(listed("highest largest biggest lowest smallest"));
+const HIGH = listed("highest best high higher better top largest biggest greater larger bigger");
+const LOW = listed("lowest worst low lower worse bottom smallest smaller");
 const SIDES = new Map<string, Side>([...HIGH.map((word) => [word, "h"] as const), ...LOW.map((word) => [word, "l"] as const)]);
+/** Sides that hardly end a name, as "aim high" and "second best" do. */
+const PLAIN_SIDES = new Set(listed("highest largest biggest lowest smallest"));
 const KEEPS = listed("keep keeps keeping take takes taking use uses using pick picks picking choose chooses choosing select selects selecting");
-const DROPS = listed("drop drops dropping remove removes removing lose loses losing ignore ignores ignoring discard discards discarding exclude excludes excluding without w/o");
+const DROPS = listed("drop drops dropping toss tosses tossing remove removes removing lose loses losing ignore ignores ignoring discard discards discarding exclude excludes excluding without w/o");
 const VERBS = new Map<string, Verb>([...KEEPS.map((word) => [word, "k"] as const), ...DROPS.map((word) => [word, "d"] as const)]);
-/** Verbs that say nothing else beside dice and a number: "keep 3". "lose 2 turns" is a name. */
+/** Verbs that mean dice also with a name around them, "Strength drop lowest", and with a number alone, "keep 3". "use highest slot" and "lose 2 turns" are names. */
 const PLAIN_VERBS = /^(?:keep|drop)/;
+/** Words before a verb that turn it around: "do not drop lowest". */
+const NEGATIONS = new Set(listed("not don't don\u2019t dont never no without cannot can't can\u2019t"));
 const NUMBERS = listed("one two three four five six seven eight nine ten");
 export const NUMBER_WORD = `(?:${NUMBERS.join("|")})`;
-const DICE_WORDS = new Set(listed("dice die roll rolls result results one ones"));
+/** A number before one of these counts rolls and no dice: "drop lowest, 6 times". */
+const REPEATS = /^(?:times?|sets?)$/;
+const DICE_WORDS = new Set(listed("dice die roll rolls result results number numbers value values score scores one ones"));
 /** After a side these say what becomes of it: "lowest dropped". */
 const DONE = new Set(listed("dropped kept removed discarded ignored excluded lost taken used counts count only"));
 const TYPES = new Set<string>(DAMAGE_TYPES);
@@ -39,7 +46,8 @@ const LINKS = new Set([...listed("of for and or to in on at with from is are was
 /** After the words these change how many dice they mean: "keep the highest half". */
 const AMOUNTS = new Set(listed("of half all both couple pair few each every other others rest"));
 /** What may stand between the dice, or a comma, and a side that means them. */
-const LIGHT = new Set([...listed("the a an my your only just very and or then but with of no not minus less except plus add"), ...VERBS.keys(), ...NUMBERS, ...DICE_WORDS, ...DONE, ...AMOUNTS]);
+const LIGHT = new Set([...listed("the a an my your do only just very and or then but with of x \u00d7 minus less except plus add"), ...NEGATIONS, ...VERBS.keys(), ...NUMBERS, ...DICE_WORDS, ...DONE, ...AMOUNTS]);
+const TIMES = /^[x\u00d7]$/;
 const SHORT = /^[kd][hl]?$/;
 const OPENS = /^[([]$/;
 const CLOSES = /^[)\]]$/;
@@ -53,7 +61,7 @@ const JOINT = "[+\\-\\u2212]|(?<=\\s)(?:plus|minus)(?:\\s+an?)?(?=\\s)";
 const CHAIN = new RegExp(`(?<![\\p{L}\\p{N}])${TERM}(?:\\s*(?:${JOINT}|(?:&|(?<=\\s)(?:and|with)(?:\\s+an?)?(?=\\s))(?:\\s*(?:${JOINT}))?)\\s*${TERM})*(?![\\p{L}\\p{N}])`, "giu");
 const DICE = /(\d*)d(\d+|%)((?:[kd][hl]\d*)?)/gi;
 
-type Dice = { end: number; typed: string; count: number; sides: string; form: string };
+type Dice = { end: number; count: number; sides: string; form: string };
 type Chain = { at: number; end: number; dice: Dice[] };
 type Token = { at: number; end: number; word: string; n?: number };
 
@@ -62,14 +70,14 @@ function chainsOf(text: string): Chain[] {
     .map((chain) => ({
       at: chain.index,
       end: chain.index + chain[0].length,
-      dice: [...chain[0].matchAll(DICE)].map((dice) => ({ end: chain.index + dice.index + dice[0].length, typed: dice[0], count: Number(dice[1] || 1), sides: dice[2]!, form: dice[3]!.toLowerCase() })),
+      dice: [...chain[0].matchAll(DICE)].map((dice) => ({ end: chain.index + dice.index + dice[0].length, count: Number(dice[1] || 1), sides: dice[2]!, form: dice[3]!.toLowerCase() })),
     }))
     .filter((chain) => chain.dice.length > 0);
 }
 
 /** Words, numbers and signs from `from` to `to`. A number tight to letters before it is one, "best3", and before them is none, "3rd". "K7QH" is one word. */
 function tokensOf(text: string, from: number, to: number): Token[] {
-  return [...text.slice(from, to).matchAll(/w\/o\b|\p{L}+\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\p{L}[\p{L}'\u2019]*|\d+\p{L}[\p{L}\p{N}]*|\d+|\S/giu)].map((token) => {
+  return [...text.slice(from, to).matchAll(/w\/o\b|\p{L}+\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\p{L}[\p{L}'\u2019]*|\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\d+|\S/giu)].map((token) => {
     const word = token[0].toLowerCase();
     const n = /^\d+$/.test(word) ? Number(word) : NUMBERS.includes(word) ? NUMBERS.indexOf(word) + 1 : undefined;
     return { at: from + token.index, end: from + token.index + token[0].length, word, ...(n !== undefined ? { n } : {}) };
@@ -82,9 +90,16 @@ function keptOf(count: number, form: string): string {
   return `${/^(?:kh|dl)/.test(form) ? "highest" : "lowest"} ${form.startsWith("k") ? n : count - n}`;
 }
 
-type Said = { verb?: Verb; side: Side; n?: number; plain: boolean; sure: boolean; dice: boolean; short: boolean; next: number };
+type Said = { verb?: Verb; side: Side; n?: number; firm: boolean; whole: boolean; sure: boolean; short: boolean; next: number };
 
-/** The words of the grammar from token `i` on, or null. `plain` words start no name, and `sure` ones mean the one die they name with no verb and no number. */
+const repeats = (tokens: readonly Token[], i: number) => tokens[i]?.n !== undefined && REPEATS.test(tokens[i + 1]?.word ?? "");
+
+/**
+ * The words of the grammar from token `i` on, or null. `firm` ones mean dice
+ * whatever stands around them (a letter only where a clause starts), `whole`
+ * ones say more than a side a name could start with, "high", and `sure` ones
+ * mean one die with no verb and no number.
+ */
 function saidAt(tokens: readonly Token[], i: number): Said | null {
   let at = i;
   const take = <T,>(read: (token: Token) => T | undefined): T | undefined => {
@@ -92,29 +107,31 @@ function saidAt(tokens: readonly Token[], i: number): Said | null {
     if (got !== undefined) at++;
     return got;
   };
-  const number = () => take((token) => token.n);
+  const number = () => (repeats(tokens, at) ? undefined : take((token) => token.n));
   const short = take((token) => (SHORT.test(token.word) ? token.word : undefined));
   if (short !== undefined) {
+    const tight = tokens[at]?.at === tokens[at - 1]!.end;
     const n = number();
+    // A letter alone is a name: goblin D.
+    if (n === 0 || (n === undefined && short.length === 1)) return null;
     const [verb, side] = [short[0] as Verb, (short[1] ?? (short[0] === "k" ? "h" : "l")) as Side];
-    return { verb, side, ...(n !== undefined ? { n } : {}), plain: short.length === 2 || n !== undefined, sure: true, dice: false, short: true, next: at };
+    return { verb, side, ...(n !== undefined ? { n } : {}), firm: tight && n !== undefined, whole: true, sure: true, short: true, next: at };
   }
   const verb = take((token) => VERBS.get(token.word));
   // "drop-lowest"
   if (verb && tokens[at]?.word === "-" && tokens[at]!.at === tokens[at - 1]!.end) at++;
   take((token) => (token.word === "the" ? true : undefined));
   const before = number();
-  const word = tokens[at]?.word;
+  const word = tokens[at]?.word ?? "";
   const side = take((token) => SIDES.get(token.word));
   if (side === undefined) return null;
   const n = before ?? number();
   const dice = take((token) => (DICE_WORDS.has(token.word) ? true : undefined)) ?? false;
-  return { ...(verb ? { verb } : {}), side, ...(n !== undefined ? { n } : {}), plain: PLAIN_SIDES.has(word!), sure: /^(?:highest|best)$/.test(word!), dice, short: false, next: at };
+  return { ...(verb ? { verb } : {}), side, ...(n !== undefined ? { n } : {}), firm: PLAIN_VERBS.test(tokens[i]!.word), whole: PLAIN_SIDES.has(word) || n !== undefined || dice, sure: /^(?:highest|best)$/.test(word), short: false, next: at };
 }
 
 /** A word a name goes on with: "best friend". */
 const inName = (token: Token | undefined) => token !== undefined && token.n === undefined && /^\p{L}/u.test(token.word) && !SIDES.has(token.word) && !LINKS.has(token.word) && !LIGHT.has(token.word) && !SHORT.test(token.word);
-
 const counts = (token: Token) => token.n !== undefined || AMOUNTS.has(token.word);
 const adds = (token: Token | undefined) => token !== undefined && (SUMS.includes(token.word) || SIGN.test(token.word));
 const about = (token: Token) => LINKS.has(token.word) || LIGHT.has(token.word) || CLAUSE_STARTS.test(token.word) || SIGN.test(token.word);
@@ -131,16 +148,13 @@ function countsOn(tokens: readonly Token[], i: number): boolean {
   return !added || countsOn(tokens, at + 1);
 }
 
-/** "Keep: 4d6kh3. Drop: 4d6dl1.": both short forms where the words do not say which. The line under the field holds about 32 letters. */
-function eitherForm(dice: Dice, side?: Side, n?: number): string {
-  const count = Math.max(2, dice.count);
-  const many = n !== undefined && n > 0 && n < count ? n : undefined;
-  // "lowest" with no verb may keep it or drop it.
-  const [keep, drop] = side === "l" ? [`kl${many ?? 1}`, `dl${many ?? 1}`] : [`kh${count - 1}`, "dl1"];
-  const typed = `${count}d${dice.sides}`;
-  const words = `Keep: ${typed}${keep}. Drop: ${typed}${drop}.`;
-  return words.length > 30 ? `Keep with ${keep}, drop with ${drop}.` : words;
+/** The words before token `i` in its clause, which starts at a comma or a parenthesis. */
+function leadOf(tokens: readonly Token[], i: number): Token[] {
+  let from = i;
+  while (from > 0 && !CLAUSE_STARTS.test(tokens[from - 1]!.word)) from--;
+  return tokens.slice(from, i);
 }
+const startsClause = (lead: readonly Token[]) => lead.every((word) => /^(?:and|then|but)$/.test(word.word));
 
 /** A formula, what stands between it and the next one, and the dice there that words could mean. */
 type Place = {
@@ -148,6 +162,8 @@ type Place = {
   chain: Chain;
   next: Chain | undefined;
   tokens: readonly Token[];
+  /** Whether more dice follow the tokens with no operator between, "drop lowest 2d6". */
+  goesOn: boolean;
   /** Null where the words may mean one or another of its dice. */
   meant: Dice | null;
   several: boolean;
@@ -155,6 +171,8 @@ type Place = {
   most: Dice;
   /** Whether dice of two or more stand further left. */
   others: boolean;
+  /** The amount right after the dice. It may count them and be no part of the sum: "4d6 - 1 highest". */
+  amount: number | undefined;
 };
 /** The text with the words read, or the words of a refusal. */
 type Step = { text: string } | { write: string };
@@ -163,78 +181,120 @@ function placeOf(text: string, chain: Chain, next: Chain | undefined, many: Dice
   const open = chain.dice.filter((dice) => dice.form === "");
   const meant = chain.dice.length === 1 || open.length === 0 ? chain.dice.at(-1)! : open.length === 1 ? open[0]! : null;
   const more = chain.dice.filter((dice) => dice.count > 1);
-  return { text, chain, next, tokens: tokensOf(text, chain.end, next?.at ?? text.length), meant, several: more.length > 0, most: more.find((dice) => dice.form === "") ?? more[0] ?? many ?? chain.dice[0]!, others: many !== undefined };
+  let tokens = tokensOf(text, chain.end, next?.at ?? text.length);
+  // "highest 3 + 1d4": the 3 counts dice and is no part of the next sum.
+  const led = next && (SIDES.has(tokens.at(-1)?.word ?? "") || SHORT.test(tokens.at(-1)?.word ?? "")) ? /^\d+(?=\s*(?:[+\-\u2212]|plus|minus))/i.exec(text.slice(next.at, next.end)) : null;
+  if (led) tokens = tokensOf(text, chain.end, next!.at + led[0].length);
+  const amount = /(?<![\p{L}\p{N}])\d+$/u.exec(text.slice(chain.at, chain.end))?.[0];
+  return {
+    text, chain, next, meant, tokens,
+    goesOn: next !== undefined && led === null,
+    several: more.length > 0,
+    most: more.find((dice) => dice.form === "") ?? more[0] ?? many ?? chain.dice[0]!,
+    others: many !== undefined,
+    amount: amount === undefined ? undefined : Number(amount),
+  };
 }
 
-const refusal = (place: Place, said?: Said | null): Step => ({ write: eitherForm(place.most, said && !said.verb ? said.side : undefined, said?.n) });
+/** A refusal of words that are a name more likely than not. */
+const NAME: Step = { write: "For a name, use quotes." };
 
-/** The text with `form` right after its dice, in place of the words from `from` to `to`. */
-function written(place: Place, dice: Dice, form: string, from: number, to: number): Step {
+/**
+ * A refusal that shows the short forms, "Keep: 5d6kh3. Drop: 5d6dl2.". Both
+ * leave the dice the words name: "keep 3" of five is kh3 and dl2. Only
+ * "lowest 2" with no verb may be kept or dropped, so there the two differ.
+ * Where no number is known, `n` undefined, they drop the lowest die. The
+ * line under the field holds about 32 letters.
+ */
+function bothForms(dice: Dice, verb: Verb | undefined, side: Side, n: number | undefined): Step {
+  const count = Math.max(2, dice.count);
+  const other = side === "h" ? "l" : "h";
+  const [keep, drop] =
+    n === undefined || n < 1 || n >= count ? [`kh${count - 1}`, "dl1"]
+    : verb === undefined && side === "l" ? [`kl${n}`, `dl${n}`]
+    : verb === "d" ? [`k${other}${count - n}`, `d${side}${n}`]
+    : [`k${side}${n}`, `d${other}${count - n}`];
+  const typed = `${count}d${dice.sides}`;
+  const words = `Keep: ${typed}${keep}. Drop: ${typed}${drop}.`;
+  return { write: words.length > 30 ? `Keep with ${keep}, drop with ${drop}.` : words };
+}
+
+/** The refusal for the words at token `i`, whose forms say as much as they do. */
+function refusal({ tokens, most, amount }: Place, i: number): Step {
+  const token = tokens[i]!;
+  const said = saidAt(tokens, i);
+  // "except the lowest" drops it.
+  const verb = said?.verb ?? [...leadOf(tokens, i), token].flatMap((word) => VERBS.get(word.word) ?? (/^(?:minus|less|except|not)$/.test(word.word) ? "d" : [])).at(-1);
+  const side = said?.side ?? (verb === "d" ? "l" : "h");
+  const numbers = tokens.flatMap((word, at) => (word.n === undefined || repeats(tokens, at) || adds(tokens[at - 1]) || TIMES.test(tokens[at - 1]?.word ?? "") ? [] : [word.n]));
+  // "2 highest one": the first number counts, and "one" stands for a die.
+  const own = (SIDES.has(token.word) ? leadOf(tokens, i).at(-1)?.n : undefined) ?? (verb || i > 0 ? undefined : amount) ?? said?.n ?? (VERBS.has(token.word) ? tokens.slice(i + 1).find((word) => word.word !== "the")?.n : undefined);
+  // "the lowest and the highest", "keep the highest half"
+  const unclear = most.form !== "" || tokens.filter((word) => SIDES.has(word.word)).length > 1 || tokens.some((word) => word.word !== "of" && AMOUNTS.has(word.word));
+  return bothForms(most, verb, side, unclear ? undefined : (own ?? (numbers.length === 0 ? 1 : numbers.length === 1 ? numbers[0] : undefined)));
+}
+
+/** The text with `form` right after its dice, in place of the words from `from` to `to`, or null where the dice have another form. */
+function written({ text }: Place, dice: Dice, form: string, from: number, to: number): Step | null {
   const same = dice.form !== "" && keptOf(dice.count, dice.form) === keptOf(dice.count, form);
-  if (dice.form !== "" && !same) return refusal(place);
+  if (dice.form !== "" && !same) return null;
   // The comma, the "and" or the dash that led to the words goes with them.
-  const between = place.text.slice(dice.end, from).replace(/(?:\s*(?:[,;([]|(?<=\s)(?:[-\u2212\u2013\u2014]|and|then|but)))*\s*$/iu, "");
+  const between = text.slice(dice.end, from).replace(/(?:\s*(?:[,;([]|(?<=\s)(?:[-\u2212\u2013\u2014]|and|then|but)))*\s*$/iu, "");
   // Right after dice a comma is a typo, so a space keeps the one after the words apart from them.
-  return { text: `${place.text.slice(0, dice.end)}${same ? "" : form}${between}${place.text.slice(to).replace(/^(?=[^\s])/u, " ")}` };
+  return { text: `${text.slice(0, dice.end)}${same ? "" : form}${between}${text.slice(to).replace(/^(?=[^\s])/u, " ")}` };
 }
+
+/** Whether a letter with a number is a short form for certain: "4d6 k3". After an amount, "2d6+3 D1", or as a capital after a small d, "2d6 D1", it may be a goblin's name. */
+const plainLetter = ({ text, chain, amount }: Place, letter: string) => amount === undefined && (letter === letter.toLowerCase() || !text.slice(chain.at, chain.end).includes("d"));
 
 /** "4d6 d1", whose short form reads as the next formula. It is no die, and the d2 of "4d6 d2" may be one. */
 function shortDie(place: Place): Step | null {
   const { text, next, tokens, meant, most, several } = place;
-  const die = next && /^d(\d+)/i.exec(text.slice(next.at, next.end));
+  const die = next && /^(d)(\d+)/i.exec(text.slice(next.at, next.end));
   if (!die || !several || !tokens.every((token) => BREAKS.test(token.word) || OPENS.test(token.word))) return null;
-  const end = next.at + die[0].length;
+  const [end, n] = [next.at + die[0].length, Number(die[2])];
   const close = tokens.some((token) => OPENS.test(token.word)) ? /^\s*[)\]]/.exec(text.slice(end))?.[0].length : 0;
-  if (die[1] === "1" && meant && meant.count > 1 && close !== undefined) return written(place, meant, "dl1", tokens[0]?.at ?? next.at, end + close);
-  return Number(die[1]) < most.count ? refusal(place) : null;
+  const read = n === 1 && meant && meant.count > 1 && close !== undefined && plainLetter(place, die[1]!) ? written(place, meant, "dl1", tokens[0]?.at ?? next.at, end + close) : null;
+  return read ?? (n < most.count ? bothForms(most, "d", "l", n) : null);
 }
 
-/** The words before token `i` in its clause, which starts at a comma or a parenthesis. */
-function leadOf(tokens: readonly Token[], i: number): Token[] {
-  let from = i;
-  while (from > 0 && !CLAUSE_STARTS.test(tokens[from - 1]!.word)) from--;
-  return tokens.slice(from, i);
-}
-const startsClause = (lead: readonly Token[]) => lead.every((word) => /^(?:and|then|but)$/.test(word.word));
 /** "high-backed chair", "top-down" */
 const inCompound = (tokens: readonly Token[], i: number) => SIDES.has(tokens[i]!.word) && !PLAIN_SIDES.has(tokens[i]!.word) && tokens[i + 1]?.word === "-" && tokens[i + 1]!.at === tokens[i]!.end && tokens[i + 2]?.at === tokens[i + 1]!.end && inName(tokens[i + 2]);
 
 /** Whether what stands around the words leaves open how many dice they mean, or whether they mean dice at all. `last` is the token after them. */
-function leftOpen({ text, chain, next, tokens, most }: Place, said: Said, i: number, last: number, closed: boolean): boolean {
+function leftOpen({ text, chain, goesOn, tokens, most }: Place, said: Said, i: number, last: number, closed: boolean): boolean {
   const tail = tokens[last];
-  const before = tokens.slice(0, i);
-  // "drop lowest 2d6"
-  if (!tail && next) return true;
+  const [before, lead] = [tokens.slice(0, i), leadOf(tokens, i)];
+  if (!tail && goesOn) return true;
+  if (lead.some((word) => NEGATIONS.has(word.word))) return true;
   // "4d6 and 3 drop lowest", "half but discard 2 lowest", "3, drop the lowest"
   if (/(?:&|\b(?:and|with))\s*\d+$/i.test(text.slice(chain.at, chain.end))) return true;
   if (before.some(counts) && before.every((word) => counts(word) || about(word))) return true;
-  if (countsOn(tokens, last)) return true;
-  // "fog (K)"
-  if (said.short && !said.plain && (tail || before.some(inName))) return true;
-  if (!tail) return false;
-  // "drop 2 lowest 1", "keep highest half", "keep highest 3 of 4", "lowest dropped"
-  if (counts(tail) || /^\d+(?:dice|die)$|^[:x*/=)\]]$/.test(tail.word) || (DONE.has(tail.word) && tail.word !== "only")) return true;
+  // "drop lowest x6" says how often, and "x2" may say how many.
+  const often = TIMES.test(tail?.word ?? "") && (tokens[last + 1]?.n ?? 0) >= most.count;
+  if (!often && countsOn(tokens, last)) return true;
+  // "Strength take highest", "use highest slot"
+  const dashed = said.verb !== undefined && lead.length === 1 && /^[-\u2212\u2013\u2014]$/.test(lead[0]!.word);
+  const firm = said.firm && (tokens[i]!.word.length > 1 || startsClause(lead));
+  if (!firm && !((startsClause(lead) || dashed) && (!tail || often || repeats(tokens, last) || closed || BREAKS.test(tail.word) || OPENS.test(tail.word) || adds(tail)))) return true;
+  if (!tail || often || repeats(tokens, last)) return false;
+  // "drop 2 lowest 1", "keep highest half", "keep highest 3 of 4", "drop 1 lowest kept"
+  if (counts(tail) || /^[:*/=)\]]$/.test(tail.word) || (DONE.has(tail.word) && tail.word !== "only")) return true;
   if (closed) return false;
-  // "keep highest-3"
-  if (tail.word === "-" && tail.at === tokens[last - 1]!.end && said.n === undefined && !said.dice && (tokens[last + 1]?.n ?? Infinity) <= most.count) return true;
-  if (!inName(tail)) return false;
-  // "the first one takes the lowest card", "highest bidder", "keep best man"
-  if (leadOf(tokens, i).some(inName)) return true;
-  return said.n === undefined && (said.verb === undefined || !(said.plain || said.dice));
+  // "keep highest-3", "keeps top-down"
+  const tied = tail.word === "-" && tail.at === tokens[last - 1]!.end && said.n === undefined && !DICE_WORDS.has(tokens[last - 1]!.word);
+  if (tied && (inName(tokens[last + 1]) || (tokens[last + 1]?.n ?? Infinity) <= most.count)) return true;
+  // "the rogue drops the lowest card", "keep best man"
+  return inName(tail) && (lead.some(inName) || !said.whole);
 }
 
 /** The words of the grammar at token `i`, read into the text, or null where there are none for certain. */
 function readAt(place: Place, i: number): Step | null {
-  const { text, chain, tokens, meant } = place;
+  const { tokens, meant, amount } = place;
   const said = saidAt(tokens, i);
   if (!said || !meant) return null;
-  const starts = startsClause(leadOf(tokens, i));
-  if (said.short && !starts) return null;
-  if (!said.verb) {
-    // "4d6 - 1 highest": the number may count dice and be no part of the sum.
-    const counted = i === 0 && /(?<![\p{L}\p{N}])\d+$/u.test(text.slice(chain.at, chain.end));
-    if (!starts || counted || said.side === "l" || (said.n === undefined && !said.sure)) return null;
-  }
+  if (!said.verb && ((i === 0 && amount !== undefined) || said.side === "l" || (said.n === undefined && !said.sure))) return null;
+  if (said.short && tokens[i]!.word.length === 1 && !plainLetter(place, place.text[tokens[i]!.at]!)) return null;
   const opened = i > 0 && OPENS.test(tokens[i - 1]!.word);
   const closed = opened && CLOSES.test(tokens[said.next]?.word ?? "");
   const last = said.next + (closed ? 1 : 0);
@@ -243,37 +303,44 @@ function readAt(place: Place, i: number): Step | null {
   if (meant.count < 2) {
     // One die has none to drop. Words with no verb are its name, and so are initials, "1d20 DH".
     if (!said.verb || (said.short && said.n === undefined)) return null;
-    if (place.others) return refusal(place);
+    if (place.others) return refusal(place, i);
     if (!said.short && n === 1) return { write: `Write 2d${meant.sides}${said.verb}${said.side}1.` };
   }
   return written(place, meant, `${said.verb ?? "k"}${said.side}${n}`, tokens[i]!.at, tokens[last - 1]!.end);
 }
 
-/** Whether the word at token `i`, which was not read, could still mean dice. Then they must not all be rolled under it. */
-function couldMeanDice({ tokens, most }: Place, i: number): boolean {
+/** The refusal where the word at token `i`, which was not read, could still mean dice, or null where it is a name. */
+function doubtAt(place: Place, i: number): Step | null {
+  const { tokens, most } = place;
   const { word, end } = tokens[i]!;
   const [lead, after] = [leadOf(tokens, i), tokens[i + 1]];
-  const few = (token: Token | undefined) => token?.n !== undefined && token.n <= most.count;
+  const few = (token: Token | undefined) => token?.n !== undefined && token.n > 0 && token.n <= most.count;
   const light = lead.every((token) => LIGHT.has(token.word) || token.n !== undefined || SIGN.test(token.word) || /^[&:]$/.test(token.word));
   if (SIDES.has(word)) {
     const verbAt = lead.findLastIndex((token) => VERBS.has(token.word));
-    if (PLAIN_SIDES.has(word)) return light || verbAt >= 0 || !inName(after);
-    if (inName(after)) return lead.some(few) ? light || verbAt >= 0 : verbAt >= 0 && lead.slice(verbAt).every((token) => LIGHT.has(token.word) || token.n !== undefined || token.word === "-");
-    // "toss the worst", "sum of best 2". "aim high" is a name.
-    const before = lead.at(-1);
-    return light || verbAt >= 0 || few(before) || /^(?:the|of)$/.test(before?.word ?? "") || (after !== undefined && (DONE.has(after.word) || DICE_WORDS.has(after.word) || few(after)));
+    const counted = few(lead.at(-1)) || few(after);
+    if (inName(after)) {
+      if (counted && light) return refusal(place, i);
+      // "use highest slot", "keep high ground". With no verb it is a name, "Highest Bidder".
+      return verbAt >= 0 && lead.slice(verbAt).every((token) => LIGHT.has(token.word) || token.n !== undefined || token.word === "-") ? NAME : null;
+    }
+    const meansDice = light || verbAt >= 0 || counted || lead.at(-1)?.word === "of" || (after !== undefined && (DONE.has(after.word) || DICE_WORDS.has(after.word)));
+    if (meansDice) return refusal(place, i);
+    // "fall to the bottom" may be a name, and "aim high" is one.
+    return PLAIN_SIDES.has(word) || lead.at(-1)?.word === "the" ? NAME : null;
   }
-  const tight = after !== undefined && after.at === end;
   if (SHORT.test(word) || /^[hl]$/.test(word)) {
-    // A "d" that lost its number, "fire; d + 2 cold", stands before an operator, and in "D. Smith" and "D&D" a sign is tight to it.
-    if ((i > 0 && word.length === 1 && adds(after)) || (tight && /^[.&\-\u2019']$/.test(after.word))) return false;
-    return light && (/^[hl]$/.test(word) ? tight && few(after) : word.length === 2 || startsClause(lead) || few(after));
+    const tight = after !== undefined && after.at === end;
+    const means = word.length === 2 ? light || few(after) : few(after) && (/^[hl]$/.test(word) ? light && tight : startsClause(lead) || (tight && (light || plainLetter(place, place.text[tokens[i]!.at]!))));
+    return means ? refusal(place, i) : null;
   }
-  if (!VERBS.has(word)) return false;
+  if (!VERBS.has(word)) return null;
   const at = after?.word === "the" ? i + 2 : i + 1;
-  if (tokens[at]?.n === undefined) return false;
+  if (tokens[at]?.n === undefined) return null;
   const plain = PLAIN_VERBS.test(word);
-  return inName(tokens[at + 1]) ? startsClause(lead) && plain && few(tokens[at]) : plain || few(tokens[at]);
+  // "keep 3 Strength" is about dice, and "drop 5 ft" is not.
+  if (inName(tokens[at + 1])) return startsClause(lead) && plain && few(tokens[at]) ? (VERBS.get(word) === "k" ? refusal(place, i) : NAME) : null;
+  return plain || few(tokens[at]) ? refusal(place, i) : null;
 }
 
 /** One set of such words after a formula, read or refused, or null where only names stand there. */
@@ -283,16 +350,15 @@ function stepAfter(place: Place): Step | null {
   if (die) return die;
   for (let i = 0; i < tokens.length; i++) {
     if (inCompound(tokens, i)) continue;
-    const read = readAt(place, i);
-    if (read) return read;
-    if (several && couldMeanDice(place, i)) return refusal(place, leadOf(tokens, i).some((token) => VERBS.has(token.word)) ? null : saidAt(tokens, i));
+    const step = readAt(place, i) ?? (several ? doubtAt(place, i) : null);
+    if (step) return step;
   }
   return null;
 }
 
 const TIGHT = /(?<![\p{L}\p{N}])(\d*d(?:\d+|%))([kd])([hl]?)(\d*)(?![\p{L}\p{N}])/giu;
 /** A number a space away from its short form: "4d6kh 3". */
-const NUMBER_APART = new RegExp(`(?<![\\p{L}\\p{N}])(\\d*d(?:\\d+|%)[kd][hl])\\s+(\\d+|${NUMBER_WORD})(?![\\p{L}\\p{N}])`, "giu");
+const NUMBER_APART = new RegExp(`(?<![\\p{L}\\p{N}])(\\d*d(?:\\d+|%)[kd][hl])\\s+(\\d+|${NUMBER_WORD})(?![\\p{L}\\p{N}]|\\s+(?:times?|sets?)\\b)`, "giu");
 
 /** The text with every set of such words as a short form, or the words of its refusal. */
 export function keepWords(typed: string): { text: string; write?: string } {
