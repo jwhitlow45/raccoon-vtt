@@ -43,7 +43,8 @@ const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
  * each question says what it is `about` (kinds/asking.ts aboutOf). Once that
  * changes, one asked in a button's own place is gone, and one that stands
  * open takes no answer until its new words could be read. Where its words
- * would not show the change, the place that asked closes it (AwayRow.tsx).
+ * would not show the change it ends (kinds/Remove.tsx useEndsUnseen), and
+ * the last line of a creature's card ends it at any change (AwayRow.tsx).
  */
 
 // The test page has no layout, so nothing scrolls.
