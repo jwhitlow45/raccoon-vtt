@@ -16,6 +16,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const Kinds = await import("./kinds/index.ts");
 const { useAsking } = await import("./kinds/useAsking.ts");
+const { ROSE_ATTR } = await import("./rowsInPlace.ts");
 const Scenes = await import("../features/scenes/controls.tsx");
 const Tools = await import("../features/measure/controls.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
@@ -298,6 +299,8 @@ describe("the room changes under a question", () => {
     const r = await drawn(createElement(ArrivalNotice), at(false));
     sceneMade(r.scope, "s1");
     await settled();
+    // It takes no press for its first half second (rowsInPlace.ts rises), which is over here.
+    for (const card of document.querySelectorAll(`[${ROSE_ATTR}]`)) card.setAttribute(ROSE_ATTR, "-Infinity");
     await press(r.button(/^Move players here/), 0);
     assert.ok(r.root.textContent.includes("Fog is off here"));
     const asked = performance.now();
