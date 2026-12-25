@@ -388,17 +388,16 @@ export function namedRoll(formula: string, label: string, creature?: ActorTarget
  * line since the turn began (`after`, a room seq) that this viewer rolled
  * for the row's creature under the row's name, as the row's Attack or
  * Damage labels it (D20Cell, damageRolls). Its tag reads the result again
- * as the row read it. Null for none.
+ * as the row read it. Null for none, and where the newest could be of one
+ * of the creature's `others`, the names of its other rows of that kind.
  */
-export function loggedRowTag(log: readonly LogEntry[], row: { by: string; creature: ActorTarget; name: string; kind: "attack" | "damage"; after: number }): string | null {
-  const attack = cutLabel(row.name);
-  const damage = [`${row.name} damage`, `${row.name} critical damage`];
-  const named = (label: string | undefined): boolean => {
+export function loggedRowTag(log: readonly LogEntry[], row: { by: string; creature: ActorTarget; name: string; others: readonly string[]; kind: "attack" | "damage"; after: number }): string | null {
+  const isOfName = (label: string | undefined, name: string): boolean => {
     if (label === undefined) return false;
-    if (row.kind === "attack") return label === attack;
+    if (row.kind === "attack") return label === cutLabel(name);
     // A label cut to fit ends in "…", so its words are the start of what the row sent.
     const cut = label.endsWith("…") ? label.slice(0, -1) : null;
-    return damage.some((head) => label === head || label.startsWith(`${head} `) || label.startsWith(`${head},`) || (cut !== null && head.startsWith(cut)));
+    return [`${name} damage`, `${name} critical damage`].some((head) => label === head || label.startsWith(`${head} `) || label.startsWith(`${head},`) || (cut !== null && head.startsWith(cut)));
   };
   // A damage label ends in its type or a rider, so a whole label tells damage from an attack by its words, and a die like 1d20 in the formula proves nothing. Only a cut label is ambiguous, since an attack named like the row also starts it: the line's own damage type, or no kept d20, says it is damage.
   const isDamage = (roll: DiceRoll): boolean => {
@@ -414,7 +413,8 @@ export function loggedRowTag(log: readonly LogEntry[], row: { by: string; creatu
     const data = line.data;
     if (line.kind !== "event" || data?.type !== "dice" || data.tag === undefined || data.by !== row.by || (data.part ?? 0) !== 0) continue;
     const first = data.rolls[0];
-    if (first && own(first) && named(first.label) && (row.kind === "attack" ? keptD20(first) !== null : isDamage(first))) return data.tag;
+    if (!first || !own(first) || !isOfName(first.label, row.name) || !(row.kind === "attack" ? keptD20(first) !== null : isDamage(first))) continue;
+    return row.others.some((name) => isOfName(first.label, name)) ? null : data.tag;
   }
   return null;
 }

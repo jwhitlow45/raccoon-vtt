@@ -1288,7 +1288,7 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
           {rowUse.status.text}
         </p>
       ) : null}
-      {ctx.card ? <CardResults attackRow={named.attack !== undefined ? `${ctx.key}|${props.named.key}|attack` : null} damageRow={hasDamage ? damageRow : null} after={ctx.card.after} creature={ctx.creature} name={named.name} critical={crit} /> : null}
+      {ctx.card ? <CardResults attackRow={named.attack !== undefined ? `${ctx.key}|${props.named.key}|attack` : null} damageRow={hasDamage ? damageRow : null} after={ctx.card.after} creature={ctx.creature} name={named.name} others={ctx.rolls.named.filter((r) => r.key !== props.named.key)} critical={crit} /> : null}
       {player ? (
         <RowCast
           dice={ctx.dice}
@@ -1421,14 +1421,14 @@ function CardAttacks(props: Shown) {
  * still hides the row's result, as it did. A roll read back is said by
  * nobody and toasts nowhere, since it was said as it landed.
  */
-function useCardResult(row: string | null, after: number | undefined, of: { creature: ActorTarget; name: string; kind: "attack" | "damage" }) {
+function useCardResult(row: string | null, after: number | undefined, of: { creature: ActorTarget; name: string; others: readonly string[]; kind: "attack" | "damage" }) {
   const result = useRowResult(row ?? "", after);
   const live = row === null ? null : result.tag;
   const shown = usePanelShown();
   const me = useRoomView((s) => s.you?.memberId ?? null);
-  const { creature, name, kind } = of;
+  const { creature, name, others, kind } = of;
   const sent = useOption((s) => row !== null && s.tags[row] !== undefined);
-  const logged = useRoomView((s) => (row === null || sent || !shown || after === undefined || me === null ? null : loggedRowTag(s.view?.log ?? [], { by: me, creature, name, kind, after })));
+  const logged = useRoomView((s) => (row === null || sent || !shown || after === undefined || me === null ? null : loggedRowTag(s.view?.log ?? [], { by: me, creature, name, others, kind, after })));
   const log = useRoomView((s) => s.view?.log);
   const loggedReceipt = useMemo<ReceiptState | null>(() => {
     const lines = logged === null ? [] : findRolls(log ?? [], logged);
@@ -1481,9 +1481,9 @@ function resultLine(kind: "attack" | "damage", result: CardResult, critical: boo
  * regions stay mounted, so each result is said once as it lands, the
  * attack's with its line.
  */
-function CardResults(props: { attackRow: string | null; damageRow: string | null; after: number | undefined; creature: ActorTarget; name: string; critical: boolean }) {
-  const attack = useCardResult(props.attackRow, props.after, { creature: props.creature, name: props.name, kind: "attack" });
-  const damage = useCardResult(props.damageRow, props.after, { creature: props.creature, name: props.name, kind: "damage" });
+function CardResults(props: { attackRow: string | null; damageRow: string | null; after: number | undefined; creature: ActorTarget; name: string; others: readonly NamedRoll[]; critical: boolean }) {
+  const attack = useCardResult(props.attackRow, props.after, { creature: props.creature, name: props.name, others: props.others.filter((r) => r.attack !== undefined).map((r) => r.name), kind: "attack" });
+  const damage = useCardResult(props.damageRow, props.after, { creature: props.creature, name: props.name, others: props.others.filter((r) => r.damage.length > 0).map((r) => r.name), kind: "damage" });
   const attackLine = resultLine("attack", attack, props.critical);
   const damageLine = resultLine("damage", damage, props.critical);
   const against = useAttackLine("card", attack.receipt?.state === "committed" ? attack.receipt.lines : null);

@@ -832,7 +832,7 @@ describe("a turn card's results after a reload (LP32-B-CARD-2)", () => {
     ({ id: `${seq}:0`, at: "2026-11-07T20:00:00.000Z", kind: "event", data: { type: "dice", by: "pat", to: "all", ...data } }) as LogEntry;
   const attack = (total: number, over: Partial<DiceRoll> = {}): DiceRoll => ({ formula: "1d20+6", faces: [total - 6], total, label: "Longsword", characterId: "thorn", ...over });
   const damage = (total: number, label = "Longsword damage, Slashing", over: Partial<DiceRoll> = {}): DiceRoll => ({ formula: "1d8+3", faces: [total - 3], total, label, characterId: "thorn", type: "slashing", ...over });
-  const row = (kind: "attack" | "damage", after = 10) => ({ by: "pat", creature: THORN, name: "Longsword", kind, after });
+  const row = (kind: "attack" | "damage", after = 10) => ({ by: "pat", creature: THORN, name: "Longsword", others: ["Handaxe"], kind, after });
 
   test("the newest line this viewer rolled for the row's creature and name since the turn began, by its tag", () => {
     const log = [
@@ -848,8 +848,22 @@ describe("a turn card's results after a reload (LP32-B-CARD-2)", () => {
     assert.equal(loggedRowTag(log.slice(0, 1), row("damage")), null, "last turn's damage is not this turn's");
   });
 
+  test("none where the newest could be of another row of the creature, by the label the roll keeps", () => {
+    const log = [line(11, { tag: "hit", rolls: [attack(17)] }), line(12, { tag: "cut", rolls: [damage(6)] })];
+    for (const kind of ["attack", "damage"] as const) {
+      assert.equal(loggedRowTag(log, { ...row(kind), others: ["Handaxe", "Longsword"] }), null, `two Longswords' ${kind}`);
+      assert.equal(loggedRowTag(log, { ...row(kind), others: ["Longsword (two-handed)", "Long"] }), kind === "attack" ? "hit" : "cut", "other names");
+    }
+    // Their attacks keep the whole names, and their damage is cut to one label.
+    const name = "Longsword of the Seventh Lantern, bound to the drowned";
+    const twin = { ...row("damage"), name, others: [`${name} king`] };
+    assert.equal(loggedRowTag([line(11, { tag: "cut", rolls: [damage(6, cutLabel(`${name} damage, Slashing`))] })], twin), null);
+    assert.equal(loggedRowTag([line(11, { tag: "hit", rolls: [attack(17, { label: cutLabel(name) })] })], { ...twin, kind: "attack" }), "hit");
+    assert.equal(loggedRowTag([...log.slice(0, 1), line(9, { tag: "old", rolls: [attack(9)] })], { ...row("attack"), others: ["Handaxe"] }), null, "a line from before the turn ends the search");
+  });
+
   test("damage with one kept d20 is still damage, and an attack's cut label is not damage", () => {
-    const blade = { by: "pat", creature: THORN, name: "Arcane Blade", kind: "damage" as const, after: 10 };
+    const blade = { by: "pat", creature: THORN, name: "Arcane Blade", others: [], kind: "damage" as const, after: 10 };
     const d20damage = { formula: "1d20+3", faces: [9], total: 12, label: "Arcane Blade damage, Force", characterId: "thorn", type: "force" } as DiceRoll;
     assert.equal(loggedRowTag([line(11, { tag: "blade", rolls: [d20damage] })], blade), "blade");
     const long = "A".repeat(30) + " " + "B".repeat(40);

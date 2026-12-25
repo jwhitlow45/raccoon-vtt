@@ -169,8 +169,8 @@ describe("AttackRows", () => {
   const rows = { attack: `t:m1|${bite.key}|attack`, damage: `t:m1|${bite.key}|damage` };
   const line = (id: string, tag: string, rolls: object[], by = "dm1"): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by, to: "dm", rolls } as never });
 
-  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` once its damage was rolled. */
-  function render(since: number | null, opts: { view?: RoomState; face?: number; over?: true; you?: typeof DM; said?: string } = {}): string {
+  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` once its damage was rolled. `reloaded`, this page knows them from the log alone. */
+  function render(since: number | null, opts: { view?: RoomState; face?: number; over?: true; reloaded?: true; you?: typeof DM; said?: string } = {}): string {
     const view = opts.view ?? table();
     const face = opts.face ?? 13;
     const scope = new RoomScope();
@@ -178,6 +178,8 @@ describe("AttackRows", () => {
     if (since !== null) {
       log.push(line("12:0", "tag-a", [{ formula: "1d20+4", faces: [face], total: face + 4, label: "Bite", tokenId: "m1" }], opts.you?.memberId));
       log.push(line("13:0", "tag-d", [{ formula: "1d10+2", faces: [5], total: 7, label: "Bite damage, Piercing", type: "piercing", tokenId: "m1" }], opts.you?.memberId));
+    }
+    if (since !== null && !opts.reloaded) {
       const tracker = scope.get(receiptsSlot);
       tracker.env = { lookup: async () => ({ parts: [] }), log: () => log };
       for (const tag of ["tag-a", "tag-d"]) {
@@ -223,6 +225,24 @@ describe("AttackRows", () => {
     assert.match(result, />7<\/span><span[^>]*>Piercing damage, Secret</);
     assert.match(html, /role="group" aria-label="Apply to"/);
     assert.match(html, /aria-label="Apply 7 Piercing damage to Thorn"/);
+  });
+
+  test("after a reload the turn's results come back from the log, and on neither of two attacks with one name", () => {
+    const { text } = customMonster("lurker").actions[0]!;
+    const after = (name: string, other = text) => render(12, { reloaded: true, view: { ...table(), monsters: { lurker: customMonster("lurker", { actions: [{ name: "Bite", text }, { name, text: other }] }) } } });
+    const one = after("Claw");
+    assert.equal([...one.matchAll(/data-card-result/g)].length, 1, "the Bite's row alone");
+    assert.match(one, />17<\/span><span[^>]*>to hit/);
+    assert.match(one, />7<\/span><span[^>]*>Piercing damage/);
+    const two = after("Bite");
+    assert.equal([...two.matchAll(/aria-label="Attack, Bite[^"]*"/g)].length, 2, "both rows show");
+    assert.doesNotMatch(two, /data-card-result/);
+    const saved = after("Bite", "Constitution Saving Throw: DC 13, one creature. Failure: 7 (2d6) Poison damage.");
+    assert.match(saved, /to hit, Secret</, "a Bite that is a save makes no attack");
+    assert.doesNotMatch(saved, /Piercing damage, Secret</, "but may have dealt the damage");
+    const held = after("Bite", "Melee Attack Roll: +4, reach 5 ft. Hit: The target has the Grappled condition.");
+    assert.match(held, /Piercing damage, Secret</, "a Bite with no damage dealt none");
+    assert.doesNotMatch(held, /to hit, Secret</, "but may have made the attack");
   });
 
   /** The table with Thorn's AC at `ac`. */
