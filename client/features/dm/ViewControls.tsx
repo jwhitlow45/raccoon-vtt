@@ -65,7 +65,7 @@ export function TableNow(props: { showButton: RefObject<HTMLButtonElement | null
         {notice ? <Notice role="status">{notice}</Notice> : null}
         <div style={{ display: "grid", gap: GAPS.label }}>
           {/* One under the other at every width, both as wide as the wider: beside or under both, the line would seem to explain both. */}
-          <div data-search="dm.handouts" style={{ display: "grid", gridTemplateColumns: "fit-content(100%)", gap: GAPS.group }}>
+          <div style={{ display: "grid", gridTemplateColumns: "fit-content(100%)", gap: GAPS.group }}>
             <Act ref={props.showButton} search="dm.handouts.show" aria-haspopup="dialog" onClick={(e) => dialogs.setState({ open: { what: { t: "handout" }, returnFocus: e.currentTarget } })}>
               {CHIP_WORDS.showHandout}
             </Act>
@@ -85,26 +85,24 @@ export function TableNow(props: { showButton: RefObject<HTMLButtonElement | null
           </div>
           <SteadyLine other={sent ? BRING : BROUGHT}>{sent ? BROUGHT : BRING}</SteadyLine>
         </div>
-        <div data-search="dm.screens">
-          <Together>
-            <TurnOn
-              search="dm.screens.follow"
-              help="Players' maps follow yours as you pan and zoom, until you turn this off."
-              on={view.follow}
-              onChange={(follow) => sendFollow(actions, (text, tone) => ui.notify(text, tone), follow, () => followAtOf(store.getState()))}
-            >
-              Follow me
-            </TurnOn>
-            <TurnOn
-              search="dm.screens.blackout"
-              help={'Players see only black and "The DM has paused the game." Use it for a break or before a reveal.'}
-              on={view.blackout}
-              onChange={(blackout) => actions.dispatch({ t: "view.blackout", blackout })}
-            >
-              Black out players' screens
-            </TurnOn>
-          </Together>
-        </div>
+        <Together>
+          <TurnOn
+            search="dm.screens.follow"
+            help="Players' maps follow yours as you pan and zoom, until you turn this off."
+            on={view.follow}
+            onChange={(follow) => sendFollow(actions, (text, tone) => ui.notify(text, tone), follow, () => followAtOf(store.getState()))}
+          >
+            Follow me
+          </TurnOn>
+          <TurnOn
+            search="dm.screens.blackout"
+            help={'Players see only black and "The DM has paused the game." Use it for a break or before a reveal.'}
+            on={view.blackout}
+            onChange={(blackout) => actions.dispatch({ t: "view.blackout", blackout })}
+          >
+            Black out players' screens
+          </TurnOn>
+        </Together>
       </Part>
     </div>
   );

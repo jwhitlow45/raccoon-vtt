@@ -73,13 +73,13 @@ const ITEM_WORDS: Readonly<Record<SearchedItemKind, { icon: IconName; names?: re
   blackout: { icon: "hidden", names: ["pause the game"], bets: ["pause", "blackout"], suggest: SUGGEST.blackout },
   endBlackout: { icon: "shown", names: ["resume", "unpause"], bets: ["blackout"], suggest: SUGGEST.blackout },
   showPlayers: { icon: "shown", names: ["reveal the scene"] },
-  follow: { icon: "dm", names: ["follow the dm"] },
+  follow: { icon: "dm", names: ["follow the dm", "players' maps", "players' screens"] },
   bringEveryone: { icon: "dm", names: ["move players' maps"] },
   movePlayers: { icon: "scenes", names: ["send players here", "change scene"] },
   phase: { icon: "scenes", names: ["map phase"] },
   hideHandout: { icon: "hidden", names: ["close handout"] },
   showRecent: { icon: "library", names: ["show again"] },
-  showHandout: { icon: "library", names: ["picture", "image", "pdf", "letter"], suggest: SUGGEST.showHandout },
+  showHandout: { icon: "library", names: ["handouts", "picture", "image", "pdf", "letter"], suggest: SUGGEST.showHandout },
   viewAs: { icon: "viewAs", names: ["preview"] },
 };
 

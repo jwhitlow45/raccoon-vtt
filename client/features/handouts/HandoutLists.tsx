@@ -26,6 +26,9 @@ export type HandoutLook = { kind: "handout"; id: string } | { kind: "doc"; id: s
 /** A row while its show is on its way, or the words of what went wrong. */
 type RowState = { busy: true } | { busy: false; problem: string };
 
+/** Where the room search goes for Hide. */
+const HIDE = { search: "dm.handouts.hide" };
+
 const SHOW_FACES = [
   { words: "Show", players: "show" },
   { words: "Hide", players: "hide" },
@@ -146,9 +149,14 @@ export function HandoutLists(props: {
     actions.dispatch({ t: "handout.close", handoutId: id });
   };
 
-  /** A twin of the DM menu's item stands on one button, so the search's Shift+Enter comes to that (features/search/catalog/dm.ts). */
-  const firstShown = nowKeys.find((key) => shownAt(hidden, key) !== null) ?? recentKeys.find((key) => shownAt(again, key) !== null);
-  const firstRecent = recentKeys.find((key) => shownAt(again, key) === null);
+  /**
+   * Where the search's Shift+Enter comes to for Hide and for Show again
+   * (features/search/catalog/dm.ts): the list's title. On one row's button an
+   * Enter would hide, or show the players, another handout than the one that
+   * was looked for. One shown again from the list below stays there, and with
+   * none showing above, Hide comes to its button.
+   */
+  const shownBelow = nowKeys.length === 0 ? recentKeys.find((key) => shownAt(again, key) !== null) : undefined;
   const list = (label: string, rows: HeldRows<HeldShow>, keys: readonly string[]) => (
     <ul aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       {keys.map((key, i) => {
@@ -168,21 +176,23 @@ export function HandoutLists(props: {
             <EndRow
               end={
                 // One button in both states, so a press by keys keeps the focus here and never lands on the next row's.
-                <Act
-                  players={h ? "hide" : "show"}
-                  faces={SHOW_FACES}
-                  aria-label={h ? words.hide : words.show}
-                  search={key === firstShown ? "dm.handouts.hide" : key === firstRecent && rows === again ? "dm.handouts.recent" : undefined}
-                  busy={!h && state?.busy === true}
-                  busyWords="Showing"
-                  onClick={(e) => {
-                    const row = e.currentTarget.closest("li");
-                    if (h) hide(rows, key, h.id, entry, row);
-                    else if (entry) show(rows, key, entry, row);
-                  }}
-                >
-                  {h ? "Hide" : "Show"}
-                </Act>
+                <SwapGuard now={h ? "hide" : "show"}>
+                  <Act
+                    players={h ? "hide" : "show"}
+                    faces={SHOW_FACES}
+                    aria-label={h ? words.hide : words.show}
+                    {...(key === shownBelow ? HIDE : null)}
+                    busy={!h && state?.busy === true}
+                    busyWords="Showing"
+                    onClick={(e) => {
+                      const row = e.currentTarget.closest("li");
+                      if (h) hide(rows, key, h.id, entry, row);
+                      else if (entry) show(rows, key, entry, row);
+                    }}
+                  >
+                    {h ? "Hide" : "Show"}
+                  </Act>
+                </SwapGuard>
               }
             >
               <span style={{ display: "flex", alignItems: "center", gap: theme.space(3) }}>
@@ -214,8 +224,8 @@ export function HandoutLists(props: {
     <div {...guard}>
       {library}
       <Parts>
-        {nowKeys.length > 0 ? <Part title="Showing now">{list("Handouts showing", hidden, nowKeys)}</Part> : null}
-        {recentKeys.length > 0 ? <Part title="Recent handouts">{list("Recent handouts", again, recentKeys)}</Part> : null}
+        {nowKeys.length > 0 ? <Part title="Showing now" {...HIDE}>{list("Handouts showing", hidden, nowKeys)}</Part> : null}
+        {recentKeys.length > 0 ? <Part title="Recent handouts" search="dm.handouts.recent">{list("Recent handouts", again, recentKeys)}</Part> : null}
       </Parts>
     </div>
   );

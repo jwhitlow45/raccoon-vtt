@@ -186,8 +186,7 @@ export function JoiningSetting() {
   };
 
   return (
-    <div data-search="menu.members.joining">
-      <Part title="Joining">
+    <Part search="menu.members.joining" title="Joining">
       {state.kind === "loading" ? (
         <Loading text="Loading…" />
       ) : mode === null ? (
@@ -214,8 +213,7 @@ export function JoiningSetting() {
           onChange={(next) => void choose(next)}
         />
       )}
-      </Part>
-    </div>
+    </Part>
   );
 }
 

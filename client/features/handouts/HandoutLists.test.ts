@@ -69,7 +69,10 @@ async function mount(handouts: Record<string, Handout>, recent: string[] = []) {
     clock += after;
     await pointer(on, { focuses: false, at: clock });
   };
-  return { draw, rows, tap, sent, wait: (ms: number) => void (clock += ms), names: (list: string) => rows(list).map((b) => b.getAttribute("aria-label")) };
+  /** Where the room search lands for an anchor: a list's title, or a button by its name. */
+  const lands = (anchor: string) =>
+    [...at.root.querySelectorAll("h3"), ...at.root.querySelectorAll("button")].filter((el) => el.getAttribute("data-search") === anchor).map((el) => el.getAttribute("aria-label") ?? el.textContent);
+  return { draw, rows, tap, sent, lands, wait: (ms: number) => void (clock += ms), names: (list: string) => rows(list).map((b) => b.getAttribute("aria-label")) };
 }
 
 describe("the DM panel's handouts under a finger", () => {
@@ -106,6 +109,21 @@ describe("the DM panel's handouts under a finger", () => {
     assert.ok(t.rows("Recent handouts")[1] === second, "the button was drawn anew");
     await t.tap(second, 250);
     assert.equal(t.sent.length, 1, "the second tap of a double tap hid it again");
+  });
+
+  test("the search's Shift+Enter on Hide or on Show again comes to the list's title, never to one handout's button", async () => {
+    const t = await mount({ h1: shown("h1", "d1", "Map", "2026-11-03T00:02:00Z"), h2: shown("h2", "d2", "Letter", "2026-11-03T00:01:00Z") }, ["d3"]);
+    assert.deepEqual(t.lands("dm.handouts.hide"), ["Showing now"]);
+    assert.deepEqual(t.lands("dm.handouts.recent"), ["Recent handouts"]);
+  });
+
+  test("Hide lands on the row itself where the one handout showing was shown again from the list below", async () => {
+    const t = await mount({}, ["d1", "d2"]);
+    await t.tap(t.rows("Recent handouts")[1], 1_000);
+    const op = t.sent[0]!.op as { handout: { id: string } };
+    t.sent[0]!.answer?.("taken", null as never);
+    await t.draw({ [op.handout.id]: shown(op.handout.id, "d2", "Letter", "2026-11-03T00:01:00Z") });
+    assert.deepEqual(t.lands("dm.handouts.hide"), ["Hide Letter"]);
   });
 
   test("a row that another device's showing moved takes no tap for a moment", async () => {

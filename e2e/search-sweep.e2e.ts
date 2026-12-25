@@ -392,7 +392,7 @@ function itemCases(state: "rest" | "fight"): Case[] {
       { id: "item:blackout", typed: "Black out players' screens", title: "Black out players' screens", anchor: "dm.screens.blackout", panel: "dm", only: true },
       follow,
       { id: "item:bringEveryone", typed: "Bring everyone here", title: "Bring everyone here", anchor: "dm.screens.bring", panel: "dm", only: true },
-      { id: `item:hide:${shown}`, typed: "Hide Belak's letter", title: "Hide Belak's letter", anchor: "dm.handouts", panel: "dm", only: true },
+      { id: `item:hide:${shown}`, typed: "Hide Belak's letter", title: "Hide Belak's letter", anchor: "dm.handouts.hide", panel: "dm", only: true },
       { id: `item:phase:${run.night}`, typed: "Moonlit", title: "Moonlit", anchor: "scenes.map.phases", panel: "scenes", only: true },
       handout,
       viewAs,
