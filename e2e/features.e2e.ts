@@ -9,7 +9,8 @@ import type { Character } from "#shared/model.ts";
 import { modulesFor, type ModuleId } from "../client/features/modules/registry.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { foldLine, foldPart } from "./helpers/groups.ts";
+import { foldLine, foldPart, openGroup as openFold } from "./helpers/groups.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
  * Parts of the app hidden on this device (docs/design/design-v1-features.md):
@@ -121,7 +122,7 @@ async function openThisDevice(page: Page, phone: boolean): Promise<Locator> {
   const menu = await openMenu(page, phone);
   await menuTop(page, menu);
   await menu.getByRole("button", { name: /^This device/ }).click();
-  await menu.getByRole("button", { name: "Interface size", exact: true }).waitFor();
+  await foldLine(menu, "Interface size").waitFor();
   return menu;
 }
 
@@ -216,7 +217,7 @@ function section(scope: Locator, title: string): Locator {
   return scope.locator(`xpath=.//section[*[self::h3 or self::h4][normalize-space()="${title}"]]`);
 }
 
-/** A group of a page, unfolded. */
+/** A group of a sheet's page, unfolded. */
 async function openGroup(scope: Locator, name: string): Promise<Locator> {
   const group = scope.locator("[data-panel-group]").filter({ has: scope.page().locator("[data-group-name]", { hasText: new RegExp(`^${name}$`) }) }).last();
   const fold = group.locator("[data-group-fold]").first();
@@ -656,8 +657,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     await (await partSwitch(menu, "Visuals", "Weather")).click();
     await (await partSwitch(menu, "Visuals", "Isometric view")).click();
     await dm.getByRole("button", { name: /^Back to This device/ }).click();
-    const mapFold = foldLine(menu, "Map");
-    if ((await mapFold.getAttribute("aria-expanded")) === "false") await mapFold.click();
+    await openFold(menu, "Map");
     const weather = foldPart(menu, "Map");
     const weatherLine = weather.getByRole("group", { name: "Hidden on this device" });
     await weatherLine.getByRole("button", { name: "Show Weather" }).waitFor();
@@ -1236,7 +1236,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       })()`)) === true;
     const menu = await openThisDevice(player, true);
     try {
-      await openGroup(menu, "Rolls");
+      await openFold(menu, "Rolls");
       const tiles = menu.locator("[data-dice-set]");
       await tiles.first().scrollIntoViewIfNeeded();
       await waitFor("the previews drawn", async () => ((await painted()) ? true : null), 20_000);
@@ -1275,7 +1275,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     try {
       const menu = await openThisDevice(player, true);
-      await openGroup(menu, "Rolls");
+      await openFold(menu, "Rolls");
       const roll = menu.getByRole("switch", { name: "Roll animation", exact: true });
       assert.equal(await roll.getAttribute("aria-checked"), "true");
       await roll.click();

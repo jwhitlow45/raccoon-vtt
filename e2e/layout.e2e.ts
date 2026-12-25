@@ -2221,7 +2221,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await waitFor("the line for 200% again", async () => ((await fitLine(radios, status)).words === TOO_SMALL("200%", "150%") ? true : null));
       await backToMenu(phone).click();
       await menu.getByRole("button", { name: /^This device/ }).click();
-      await menu.getByRole("button", { name: "Interface size", exact: true }).waitFor();
+      await foldLine(menu, "Interface size").waitFor();
       await phone.waitForTimeout(300);
       assert.equal(await focusedRadio(phone), null, "This device opened again moved focus to a size radio");
     } finally {
@@ -2338,7 +2338,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await desk.evaluate(() => new Promise<void>((done) => (globalThis as unknown as Dom).requestAnimationFrame(() => (globalThis as unknown as Dom).requestAnimationFrame(() => done()))));
       await backToMenu(desk).click();
       await menu.getByRole("button", { name: /^This device/ }).click();
-      await menu.getByRole("button", { name: "Interface size", exact: true }).waitFor();
+      await foldLine(menu, "Interface size").waitFor();
       await desk.waitForTimeout(300);
       assert.equal(await focusedRadio(desk), null, "a crossing left a flag that This device opened again took");
 
