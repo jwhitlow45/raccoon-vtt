@@ -223,6 +223,8 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
   });
 
   test("fe11prep-3. in the journal's editor, keys on an arrow go with the block, and an arrow at the end of its way keeps the focus", async () => {
+    // Add the date stands in the editor while a clock runs.
+    await ops.send({ t: "clock.start", id: uuidv7(), at: 2 * 86_400 + 20 * 3_600, shown: false, calendar: { kind: "days" } });
     const panel = await reopenAt("Journal", WIDE);
     await panel.getByRole("button", { name: /^Rumors/ }).click();
     await button(panel, "Edit").click();
@@ -242,18 +244,19 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       await dm.keyboard.press("Enter");
       await focusIs(after, "after a block is gone");
     }
-    // What is typed right after goes into the new box. On the button, each space would add one more.
-    for (const [add, label] of [["Add a secret", "Secret 1"], ["Add text", "Text 2"]] as const) {
+    // What is typed right after goes into the new box, for the date under its heading. On the button, each space would add one more.
+    for (const [add, label, over] of [["Add a secret", "Secret 1", ""], ["Add text", "Text 2", ""], ["Add the date", "Text 3", "### Day 3, 8:00 PM\n"]] as const) {
       await button(editor, add).focus();
       await dm.keyboard.press("Enter");
       await dm.keyboard.type("Under the old mill");
-      assert.equal(await editor.getByRole("textbox", { name: label, exact: true }).inputValue(), "Under the old mill");
+      assert.equal(await editor.getByRole("textbox", { name: label, exact: true }).inputValue(), `${over}Under the old mill`);
     }
-    assert.equal(await editor.getByRole("textbox", { name: /^(Secret|Text) \d$/ }).count(), 2);
+    assert.equal(await editor.getByRole("textbox", { name: /^(Secret|Text) \d$/ }).count(), 3);
     await dm.keyboard.press("Escape");
     await dm.waitForTimeout(PAST);
     await button(editor, "Discard").click();
     await editor.waitFor({ state: "detached" });
+    await ops.send({ t: "clock.stop" });
   });
 
   /** The playlist maker's window, by its title. */

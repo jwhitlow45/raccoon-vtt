@@ -326,7 +326,8 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                       onClick={() => {
                         const view = store.getState().view;
                         if (!view?.clock) return;
-                        addBlock(dateHeading(view.clock, view.encounter), false);
+                        // The heading ends its line, so what is typed next stands under it and not in it.
+                        addBlock(`${dateHeading(view.clock, view.encounter)}\n`, false);
                       }}
                     >
                       Add the date
@@ -351,6 +352,9 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     </Dialog>
   );
 }
+
+/** The browser puts the caret before the words that a box comes with, such as the date, and what is typed would break its heading. */
+const caretAtEnd = (box: HTMLTextAreaElement | null) => box?.setSelectionRange(box.value.length, box.value.length);
 
 function BlockEditor(props: {
   id: string;
@@ -400,6 +404,7 @@ function BlockEditor(props: {
         value={props.text}
         maxLength={LIMITS.journalBlockChars}
         rows={5}
+        ref={props.added ? caretAtEnd : undefined}
         autoFocus={props.added}
         placeholder={props.secret ? "What players learn when you reveal it" : "What the page says"}
         onChange={(e) => props.onText(e.target.value)}

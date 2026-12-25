@@ -2709,7 +2709,7 @@ Players with the clock shared see when an effect ends, and can pick a length of 
 
 Each change to the clock writes a line to the log with the date as it read then, such as "8 hours pass. It is now Day 4, 6:00 AM.", "8 hours pass in a Long Rest. It is now Day 4, 6:00 AM." or "The DM sets the date and time: Thursday, Deepwinter 4, 1204 AF, 6:00 AM." A fight's seconds, the switch and **Stop the clock** write none. Your own **Undo** and **Redo** of a clock change write one, "The DM undid a clock change. It is now Day 3, 10:00 PM.", unless it took back the end of a fight. Undoing something that never moved the clock's time, such as **Next** in a fight or a month's new name, writes none, even when the time shown changes with it.
 
-In the **Journal**, **Add the date**, beside **Add a secret**, adds a heading such as "Day 4, 6:00 AM" to the page while a clock runs, which suits a session's notes.
+In the **Journal**, **Add the date**, beside **Add a secret**, adds a heading such as "Day 4, 6:00 AM" to the page while a clock runs, which suits a session's notes. What you type next goes under it.
 
 ### Stopping the clock
 
