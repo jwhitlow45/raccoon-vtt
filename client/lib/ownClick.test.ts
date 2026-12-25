@@ -111,8 +111,17 @@ describe("a click counts for the control its press began on", () => {
   test("a press that became a scroll is forgotten, so a later click with no press of its own counts", () => {
     const { place, cancel, down, click, canceled } = row();
     down(place);
-    canceled();
+    canceled({ isPrimary: true });
     assert.equal(click(cancel, 98), true);
+  });
+
+  test("a second finger's cancel leaves the first one's press, whose click still goes to its own control", () => {
+    const { place, cancel, down, click, canceled } = row();
+    down(place);
+    canceled({ isPrimary: false });
+    [place.left, cancel.left] = [-60, 8];
+    assert.equal(click(cancel, 30), false);
+    assert.deepEqual([place.clicks, cancel.clicks], [[1], []]);
   });
 
   test("a checkbox and its own label are one control", () => {

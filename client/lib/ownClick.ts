@@ -37,8 +37,8 @@ type Click = { nativeEvent: MouseEvent; preventDefault(): void; stopPropagation(
 export type OwnClick = {
   /** `row` is the element that hears it. */
   down(e: Pick<PointerEvent, "target" | "isPrimary" | "button">, row: Element): void;
-  /** The press became a scroll or a drag of the browser's own, so no click of it comes. */
-  cancel(): void;
+  /** The press became a scroll or a drag of the browser's own, so no click of it comes. Another finger's leaves the first one's press. */
+  cancel(e: Pick<PointerEvent, "isPrimary">): void;
   click(e: Click): void;
 };
 
@@ -55,8 +55,8 @@ export function ownClick(): OwnClick {
         press = { on, stood: new Map(controls.map((el) => [el, el.getBoundingClientRect()])) };
       }
     },
-    cancel() {
-      press = null;
+    cancel(e) {
+      if (e.isPrimary) press = null;
     },
     click(event) {
       const e = event.nativeEvent;
