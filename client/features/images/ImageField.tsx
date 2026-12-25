@@ -130,9 +130,11 @@ export function ImageField(props: {
   /*
    * The preview and the first line of buttons share a line as tall as the
    * taller of the two, each centered in it: a 48 px picture stood 2 px below
-   * the middle of its 44 px pair (LP22-ALIGN-1). A custom footprint's taller
-   * preview would push the buttons down by half its height, so beyond 64 px
-   * they sit at its top (FU31 review F5, D-261025-1).
+   * the middle of its 44 px pair (LP22-ALIGN-1). The buttons get that as room
+   * over and under them, which holds where they wrap onto two lines, as a
+   * smallest height does not. A custom footprint's taller preview would push
+   * the buttons down by half its height, so beyond 64 px they sit at its top
+   * (FU31 review F5, D-261025-1).
    */
   const tall = width / props.aspect;
   const firstLine = tall <= FIRST_LINE_MAX ? Math.max(theme.touch, tall) : theme.touch;
@@ -144,7 +146,7 @@ export function ImageField(props: {
         <span style={{ display: "flex", alignItems: "center", minHeight: firstLine, flex: "none" }}>{preview}</span>
         {props.canEdit ? (
           <div style={{ flex: "1 1 0", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.group }}>
-            <div data-image-pair="" style={{ ...PAIR_ROW, alignItems: "center", minHeight: firstLine }}>
+            <div data-image-pair="" style={{ ...PAIR_ROW, alignItems: "center", paddingBlock: (firstLine - theme.touch) / 2 }}>
               {change}
               {crop}
             </div>
