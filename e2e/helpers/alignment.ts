@@ -52,7 +52,8 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  * What the checks leave out, each for a reason, each with a drawn case
  * in e2e/alignmentRoom.ts (pl3-0):
  * - A row set on its baseline means its words to share a baseline, not a
- *   middle (hit points).
+ *   middle (hit points). In a control the words of such a row are centered
+ *   as one (a shut part's name and its value).
  * - A row set at its start means each part to meet the first line beside
  *   it, so its parts are compared by their first lines: a checkbox's box
  *   against its label's first line, a remove against its fields' first
@@ -1289,6 +1290,21 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
     return out.map((s) => ({ box: union(s.items), items: s.items }));
   }
 
+  /** Stacks of words that a flex row sets on one baseline are one: smaller words beside larger ones have a lower middle on purpose. */
+  function onBaseline(stacks: { box: Box; items: Atom[] }[]): { box: Box; items: Atom[] }[] {
+    const out: { box: Box; items: Atom[]; row: DomElement | null }[] = [];
+    for (const s of stacks) {
+      const row = s.items[0]!.wrap ?? null;
+      const shared = row !== null && s.items.every((a) => a.kind === "text" && a.wrap === row) && style(row).alignItems === "baseline" ? row : null;
+      const beside = shared && out.find((o) => o.row === shared);
+      if (beside) {
+        beside.items = [...beside.items, ...s.items];
+        beside.box = union([beside.box, s.box]);
+      } else out.push({ ...s, row: shared });
+    }
+    return out;
+  }
+
   /** Whether an element is one box in a row: a picture, a field, what takes a tap, or something that paints. What a control holds is the centering check's business. */
   const oneBox = (el: DomElement) => !headingWords(el) && (isPicture(el) || FIELD.includes(tag(el)) || el.matches(INTERACTIVE) || paints(el));
 
@@ -1504,7 +1520,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
         const flowing = atomsOf(el, false, true);
         const atoms = flowing.length ? flowing : atomsOf(el, true, true);
         if (atoms.length) {
-          const stacks = stacksOf(atoms);
+          const stacks = onBaseline(stacksOf(atoms));
           // Where a stack runs over several lines, the stacks beside it are placed against it by the row check, so the content is centered as one.
           // So is content whose stacks a wrap put on lines of their own, as a group header's short summary wrapped under its name at the row's end:
           // each later line holds something that wrapped in the same flex row as something on a line above. An icon wholly above or below the

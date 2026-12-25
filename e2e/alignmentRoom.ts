@@ -4695,6 +4695,12 @@ const CASES = `
     <span style="display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-width: 0"><span style="flex: none; width: 150px; overflow: hidden; white-space: nowrap; font-size: 16px; font-weight: 700; line-height: 1.2">Save</span><span style="flex: none; width: 40px; margin-left: auto; overflow: hidden; white-space: nowrap; text-align: right; font-size: 13px; line-height: 1.4">None</span></span>
   </button>
 </div>
+<div data-case="value-on-baseline" style="width: 260px">
+  <button style="display: flex; align-items: center; width: 260px; min-height: 64px; padding: 0; border: none; border-radius: 0; background: none; text-align: left"><span style="flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px"><span style="font-size: 28px; font-weight: 700; line-height: 1.2">Uses</span><span style="font-size: 14px; line-height: 1.27">None yet</span></span></button>
+</div>
+<div data-case="value-on-baseline-high" style="width: 260px">
+  <button style="display: flex; align-items: center; width: 260px; min-height: 64px; padding: 0 0 8px; border: none; border-radius: 0; background: none; text-align: left"><span style="flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px"><span style="font-size: 28px; font-weight: 700; line-height: 1.2">Uses</span><span style="font-size: 14px; line-height: 1.27">None yet</span></span></button>
+</div>
 <div data-case="icon-over-words">
   <button style="display: flex; align-items: flex-start; column-gap: 8px; height: 44px; padding: 0 12px; border: none; box-sizing: border-box"><svg width="16" height="16" viewBox="0 0 16 16" style="flex: none; margin-top: 4px"><rect width="16" height="16" fill="#aaa"/></svg><span style="margin-top: 22px; font-size: 13px; line-height: 18px; white-space: nowrap">Attach</span></button>
 </div>
@@ -5095,6 +5101,9 @@ export function helperTest(): void {
       // A group header whose short summary wrapped under its name at the row's end, beside the name across but on a line of its own: one block of two lines, centered as one (DPFIX-MEASURE). Set high, it is caught.
       await passes("summary-under");
       await caught("summary-under-high", "center");
+      // A shut part's name and its smaller value share a baseline, so the two are centered as one. Set high, they are caught.
+      await passes("value-on-baseline");
+      await caught("value-on-baseline-high", "center");
       // FU40-C: cross the 8 px gap transition one CSS pixel at a time, keeping DP34's displaced-icon control.
       for (const zoom of [1, 1.3]) for (let width = 204; width <= 232; width++) {
         const root = page.locator('[data-case="summary-under"]');
