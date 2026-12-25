@@ -168,8 +168,13 @@ const CANNOT = "(?:(?:I|he|she|they|we)\\s+)?can(?:['\\u2019]?t|\\s?not)\\s+(?:s
 const ASIDE_AHEAD = new RegExp(`(?<=[([{,;]\\s*)${CANNOT}(?:\\s+(?:me|him|her|them|it|the\\s+\\p{L}+))?\\s+but\\s*$`, "iu");
 const ASIDE_BEHIND = new RegExp(`(?<=^(?:\\s+from\\s+help)?,?\\s+)but\\s+${CANNOT}(?=\\s*(?:$|[)\\]}]))`, "iu");
 
-/** Whether nothing in the parentheses refuses the mode once such an aside is left out. */
+/**
+ * Whether nothing in the parentheses refuses the mode once such an aside is
+ * left out. Beside another mode an aside gives neither back, as it would
+ * tilt the roll: "(can't see but adv from help and dis from fog)".
+ */
 function onlyAside(text: string, at: number, end: number): boolean {
+  if (ANY_MODE.test(`${text.slice(0, at).split(/[([{,;]/).at(-1)}|${text.slice(end).split(/[)\]},;]/)[0]}`)) return false;
   const before = text.slice(0, at).replace(ASIDE_AHEAD, "");
   const mode = text.slice(at, end);
   return !refusedInside(before + mode + text.slice(end).replace(ASIDE_BEHIND, ""), before.length, before.length + mode.length);

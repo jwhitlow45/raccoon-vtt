@@ -203,6 +203,12 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     }
     for (const whom of ["me", "him", "her", "them", "it", "the goblin"]) assert.equal(modes(`(can't see ${whom} but adv)`), "adv", whom);
     for (const words of ["[can't see but adv]", "(no cover, can't see but adv)", "(no cover; can't see but adv)", "(adv but can't see", "(can't see but adv but can't hide)", "( can't see but adv)", "(adv but can't see )"]) assert.equal(modes(words), "adv", words);
+    // Two modes in one part of them are both gone, as one alone would tilt the roll. A comma parts them.
+    for (const both of ["can't see but adv from help and dis from fog", "can't see but dis from fog and adv from help", "can't see but adv from help but dis from fog", "can't see but adv from help / dis from fog", "can't see but adv from help or with dis from fog", "dis from poison and adv but can't see", "adv from help and dis but can't see"]) assert.equal(modes(`(${both})`), "", both);
+    assert.equal(modes("(can't see but adv from help, dis from fog)"), "adv dis");
+    assert.equal(modes("(dis from fog, adv but can't see)"), "dis adv");
+    assert.equal(modes("(dis from fog; can't see but adv; dis)"), "dis adv dis");
+    assert.equal(modes("(can't see the disk but adv)"), "adv", "a disk is no Disadvantage");
     // Two modes, and only one stands beside it.
     assert.equal(modes("(can't see but dis) adv"), "dis adv");
   });
