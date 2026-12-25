@@ -252,6 +252,9 @@ describe("the room clock's Time panel", () => {
     // Cancel with changes asks first.
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await dialog.getByRole("button", { name: "Keep editing", exact: true }).waitFor();
+    // Another edit takes the question back.
+    await dialog.getByLabel("Time", { exact: true }).fill("22:30");
+    await dialog.getByRole("button", { name: "Keep editing", exact: true }).waitFor({ state: "detached" });
     await dialog.getByLabel("Time", { exact: true }).fill("22:00");
     await dialog.getByRole("button", { name: "Set", exact: true }).click();
     await dialog.waitFor({ state: "detached" });

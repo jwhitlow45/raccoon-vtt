@@ -136,7 +136,7 @@ async function timePanel(): Promise<Locator> {
 
 async function step(label: string): Promise<void> {
   const panel = await timePanel();
-  await panel.getByRole("group", { name: "Move the clock on" }).getByRole("button", { name: `Move the clock on ${label}`, exact: true }).click();
+  await panel.getByRole("region", { name: "Move the clock on" }).getByRole("button", { name: `Move the clock on ${label}`, exact: true }).click();
 }
 
 describe("time spans on effects", () => {

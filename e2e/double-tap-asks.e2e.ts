@@ -27,8 +27,8 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } 
  * - DO27: a trash can that asks in the Journal still stands under the finger,
  *   however little room its line has, so a second tap a moment later answers.
  *   The question that Delete page opens has its red button clear of the finger.
- * - DO28: so does Cancel in a dialog and in New character, where Set or Create
- *   came to stand under it. In Add a companion the row turns into the
+ * - DO28: so does Cancel in New character, where Create came to stand under
+ *   it. In the clock's dialogs and in Add a companion the row turns into the
  *   question's own two buttons, and a double tap on Cancel answers neither.
  * - DO30: nor does End the fight or a menu's Delete encounter from two quick
  *   presses of Enter, and a press a moment later answers each.
