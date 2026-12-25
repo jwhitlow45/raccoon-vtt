@@ -276,6 +276,8 @@ describe("a typed dice formula", () => {
     assert.equal(diceRow("1d20+5 attack + 1d4 bless")?.title, "Roll 1d20+5 attack + 1d4 bless");
     assert.equal(diceRow("1d8+3 minus 2 slashing")?.title, "Roll 1d8+3-2 slashing");
     assert.equal(diceRow("1d20+5 minus 2 adv")?.title, "Roll 1d20+5-2 adv");
+    assert.equal(diceRow("4d6 drop lowest")?.title, "Roll 4d6kh3");
+    assert.equal(diceRow("4d6 drop lowest, Strength")?.title, "Roll 4d6kh3 Strength");
   });
 
   test("its row comes first, above the entries the words match", () => {
@@ -287,7 +289,7 @@ describe("a typed dice formula", () => {
   });
 
   test("anything else is no row", () => {
-    for (const text of ["dmg", "d", "2", "3d", "dex save", "2d0", "2d6+ fire", "1d20+5 attack, 1d4", "1d20 ".concat("x".repeat(200))]) assert.equal(diceRow(text), null, text);
+    for (const text of ["dmg", "d", "2", "3d", "dex save", "2d0", "2d6+ fire", "1d20+5 attack, 1d4", "4d6 best 3", "1d20 ".concat("x".repeat(200))]) assert.equal(diceRow(text), null, text);
   });
 });
 

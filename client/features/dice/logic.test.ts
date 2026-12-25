@@ -282,6 +282,96 @@ describe("the field", () => {
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
   });
 
+  test("words that say which dice to drop or keep read as the short form, with the dice before them", () => {
+    for (const [text, formula, label] of [
+      ["4d6 drop lowest", "4d6kh3"],
+      ["4d6 drop the lowest", "4d6kh3"],
+      ["4d6, drop lowest", "4d6kh3"],
+      ["4d6 drop lowest 1", "4d6kh3"],
+      ["4d6 drop-lowest", "4d6kh3"],
+      ["4d6 Drop Low", "4d6kh3"],
+      ["4d6 (drop lowest)", "4d6kh3"],
+      ["4d6 dropping the two lowest dice", "4d6kh2"],
+      ["4d6 drop highest", "4d6kl3"],
+      ["4d6 keep highest 3", "4d6kh3"],
+      ["4d6 keep the best three", "4d6kh3"],
+      ["2d20 keep lowest", "2d20kl1"],
+      ["2d% keep highest", "2d100kh1"],
+      ["4d6 dl1", "4d6kh3"],
+      ["4d6 dl", "4d6kh3"],
+      ["1d20 DH", "1d20", "DH"],
+      // A name between or after, a number, more parts.
+      ["4d6 Strength, drop lowest", "4d6kh3", "Strength"],
+      ["4d6 drop lowest, Strength", "4d6kh3", "Strength"],
+      ["4d6 drop lowest STR, then DEX", "4d6kh3", "STR, then DEX"],
+      ["2d20+5 attack keep highest", "2d20kh1+5", "attack"],
+      ["4d6+2 drop lowest", "4d6kh3+2"],
+      ["4d6 drop lowest + 2", "4d6kh3+2"],
+      ["4d6 drop lowest plus 2", "4d6kh3+2"],
+      ["4d6 drop lowest + 4d6 drop lowest", "4d6kh3+4d6kh3"],
+      ["1d8+3 longsword + 2d6 drop lowest sneak attack", "1d8+3+2d6kh1", "longsword, sneak attack"],
+      // Words beside the short form that says the same.
+      ["4d6dl1 drop lowest", "4d6kh3"],
+      ["4d6kh3 (drop the lowest)", "4d6kh3"],
+      ["4d6dl1 best 3", "4d6kh3", "best 3"],
+      // No dice are dropped or kept here.
+      ["2d6 keep high ground", "2d6", "keep high ground"],
+      ["2d6 drop 10 feet", "2d6", "drop 10 feet"],
+      ["2d6 take the best shot", "2d6", "take the best shot"],
+      ["1d20+5 highest bidder", "1d20+5", "highest bidder"],
+      ["1d20 lowest", "1d20", "lowest"],
+    ] as const) assert.deepEqual(sentFor(text), { formula, sources: [], ...(label ? { label } : {}) }, text);
+    assert.deepEqual(sentFor("4d6 drop lowest fire"), { formula: "4d6kh3", label: "fire", type: "fire", sources: [] });
+    const two = typedRolls("2d6 fire + 4d6 drop lowest, 1d8 cold");
+    assert.deepEqual(two.ok && two.rolls.map((r) => [r.formula, r.type]), [["2d6+4d6kh3", "fire"], ["1d8", "cold"]]);
+    const read = readingOf("4d6, drop lowest");
+    assert.equal(read?.ok && read.text, "4d6kh3: 3 to 18");
+  });
+
+  test("words that say to drop or keep dice, but not for certain which, never roll them all: the refusal names the short form", () => {
+    for (const [text, short] of [
+      ["4d6 keep 3", "4d6kh3"],
+      ["4d6 drop 1", "4d6dl1"],
+      ["4d6 drop two dice", "4d6dl2"],
+      ["4d6 k3", "4d6kh3"],
+      ["4d6k3", "4d6kh3"],
+      ["4d6 best 3", "4d6kh3"],
+      ["4d6, best three of four", "4d6kh3"],
+      ["2d20 highest", "2d20kh1"],
+      ["2d20 (lowest)", "2d20kl1"],
+      ["2d20+5 take the highest", "2d20kh1"],
+      ["4d6 discard lowest", "4d6dl1"],
+      ["4d6 lowest dropped", "4d6dl1"],
+      ["4d6 without the lowest", "4d6dl1"],
+      ["4d6 w/o the highest", "4d6dh1"],
+      ["4d6 minus the lowest", "4d6dl1"],
+      ["4d6 - lowest", "4d6dl1"],
+      ["4d6 \u2013 the lowest", "4d6dl1"],
+      ["4d6 drop 2 lowest 1", "4d6dl2"],
+      ["4d6 (drop lowest", "4d6dl1"],
+      ["4d6 drop lowest and highest", "4d6dl1"],
+      ["4d6 drop lowest of 4d6", "4d6dl1"],
+      ["4d6+1d4 drop lowest", "4d6dl1"],
+      ["1d8+2d6 drop lowest", "2d6dl1"],
+      ["4d6kh3 drop highest", "4d6dh1"],
+      ["4d6kh3 keep highest 2", "4d6kh2"],
+      ["1d8+4d6kh3 drop highest", "4d6dh1"],
+      ["4d6 fire, best three of four", "4d6kh3"],
+      ["2d6 keep 3 dice", "2d6kh1"],
+      ["2d6, keep 3", "2d6kh1"],
+      ["4d6 best 5", "4d6kh1"],
+      ["1d20 highest bidder, 4d6 keep 3", "4d6kh3"],
+      ["2d6 fire + 4d6 best 3 cold", "4d6kh3"],
+      ["4d6 highest 3 for STR", "4d6kh3"],
+      ["4d6 keep 3 for STR", "4d6kh3"],
+      ["4d6 drop 1 die for STR", "4d6dl1"],
+      // One die is asked for as two.
+      ["1d20 keep highest", "2d20kh1"],
+      ["d20 drop lowest", "2d20dl1"],
+    ] as const) assert.deepEqual(typedRolls(text), { ok: false, error: `Write ${short}.` }, text);
+    assert.deepEqual(typedRolls("4d6 drop lowest 4"), { ok: false, error: "Keep 1 to all of the dice." });
+  });
+
   test("an operator left in a name before a number, dice or another operator refuses the whole text, and says from where", () => {
     for (const [text, from] of [
       // Two operators in a row.
@@ -329,7 +419,7 @@ describe("the field", () => {
       ["1d20+5 longbow - 120' range", "1d20+5", "longbow - 120' range"],
       ["1d20 ra-1", "1d20", "ra-1"],
       ["1d20+5 plus-size armor", "1d20+5", "plus-size armor"],
-      ["1d8 , +1 longsword", "1d8", ", +1 longsword"],
+      ["1d8 , +1 longsword", "1d8", "+1 longsword"],
       ["1d20 AC 15\u201317", "1d20", "AC 15\u201317"],
       ["1d20+5 attack + 1d4 bless AC 15-17", "1d20+5+1d4", "attack, bless AC 15-17"],
       ["1d8+3 Longsword +1 + 1d6 hex", "1d8+3+1d6", "Longsword +1, hex"],
@@ -544,7 +634,7 @@ describe("the field", () => {
       return from[seed % from.length]!;
     };
     const oneIn = (n: number) => pick(Array.from({ length: n }, (_, k) => k)) === 0;
-    const tally = { sums: 0, refusals: 0 };
+    const tally = { sums: 0, worded: 0, refusals: 0 };
     for (let i = 0; i < 20000; i++) {
       let text = "";
       let refused = false;
@@ -553,6 +643,10 @@ describe("the field", () => {
       let bare = false;
       let firstNamed = false;
       let before = "";
+      // Dice before the end with no word after them, which words such as "drop lowest" may mean as well.
+      let open = false;
+      let said = false;
+      let anyInWords = false;
       // Where no part names a type, only an operator or a sign adds, and the sum has no type.
       const plain = i % 4 === 0;
       let plainRefused = false;
@@ -588,6 +682,17 @@ describe("the field", () => {
         // A number before a name may count it: "- 2 goblins", "+1 longsword".
         const name = !number && oneIn(3) ? pick([...NAMES, ...MIXED_NAMES]) : "";
 
+        // What is dropped or kept can be said in words: right after its die, after the numbers and dice joined to it, or after the names.
+        const inWords = slip === undefined && !number && keep !== "" && oneIn(2) ? pick(["die", "sum", "names"] as const) : undefined;
+        const keepWords = () => {
+          const [verb, which] = [keep[0] === "k" ? pick(["keep", "keeping"]) : pick(["drop", "drops", "dropping"]), keep[1] === "h" ? pick(["highest", "best"]) : pick(["lowest", "worst"])];
+          const words = `${verb} ${pick(["", "the ", "1 ", "the one "])}${which}${pick(["", " die", " roll"])}`;
+          return pick([` ${words}`, `, ${words}`, ` (${words})`]);
+        };
+        anyInWords ||= inWords !== undefined;
+        const typedDie = inWords ? die.slice(0, -keep.length) : die;
+        const asTyped = (term: string) => (inWords && term.endsWith(die) ? `${typedDie}${inWords === "die" ? keepWords() : ""}` : term);
+
         const gap = pick(["", " "]);
         // A tight "+3" after a name is a magic item's, and "3 targets" after a comma counts them.
         if (join === "+" && named) join = " + ";
@@ -597,17 +702,23 @@ describe("the field", () => {
         const written = operator !== undefined || join.endsWith("a ") ? "" : word && sign !== "" ? (sign === "-" ? "minus " : "plus ") : number && sign !== "-" ? "+ " : sign;
         text += join + written;
         // A comma glued to the first formula is a typo.
-        if (n === 1 && bare && /^[,;]/.test(join)) refused = true;
+        if (n === 1 && bare && !said && /^[,;]/.test(join)) refused = true;
         if (n > 0) {
           // After a comma, dice with no sign may be another roll.
           if (operator === undefined && written === "") plainRefused = true;
           // "DC 15 - 2" may take the 2 off the DC.
           if (head === flat && before === "DC 15") plainRefused = true;
         }
-        text += [head, ...tail.map((term) => `${word ? (term[0] === "-" ? " minus " : " plus ") : `${gap}${term[0]}${gap}`}${term.slice(1)}`)].join("");
+        text += [asTyped(head!), ...tail.map((term) => `${word ? (term[0] === "-" ? " minus " : " plus ") : `${gap}${term[0]}${gap}`}${asTyped(term.slice(1))}`)].join("");
+        // Words after several dice do not say which of them they mean.
+        const joined: boolean = open && !/[,;]/.test(join);
+        const others = tail.some((term) => /d/.test(term) && !term.endsWith(die));
+        if (inWords && (joined || (inWords !== "die" && others))) refused = true;
+        if (inWords === "sum") text += keepWords();
         const words = [ownType && `${ownType}${pick(["", "", " damage", " dmg"])}`, name && oneIn(5) ? `(${name})` : name];
         if (slip === undefined && oneIn(4)) words.reverse();
         text += words.filter(Boolean).map((word) => ` ${word}`).join("");
+        if (inWords === "names") text += keepWords();
         if (oneIn(8)) text = text.toUpperCase();
         // A number taken off before a word counts for nothing beside parts that are added.
         if (name !== "" && slip === undefined && oneIn(16)) {
@@ -618,6 +729,8 @@ describe("the field", () => {
         if (n === 0) firstNamed = named;
         bare = !named && ownType === undefined;
         before = name;
+        said = inWords === "sum" || inWords === "names" || (inWords === "die" && [head, ...tail].at(-1)!.endsWith(die));
+        open = bare && !said && (others || (joined && inWords !== "die") || (!number && slip === undefined && keep === ""));
 
         const first = `${sign === "-" ? "-" : ""}${head}`;
         // An operator adds a number that leads to the part before it.
@@ -653,8 +766,9 @@ describe("the field", () => {
       }
       assert.deepEqual(typed.ok ? typed.rolls.map((roll) => [roll.type ?? "", sum(roll.formula)]) : typed.error, [...sums].map(([of, terms]) => [of, sum(terms.join(" ").replace(/ (?=[^-+])/g, "+"))]), text);
       tally.sums++;
+      if (anyInWords) tally.worded++;
     }
-    assert.ok(tally.sums > 7000 && tally.refusals > 7000, JSON.stringify(tally));
+    assert.ok(tally.sums > 6000 && tally.worded > 500 && tally.refusals > 7000, JSON.stringify(tally));
   });
 
   test("a name takes nothing from its roll, and refuses it only where an operator adds a word that could be a die", () => {

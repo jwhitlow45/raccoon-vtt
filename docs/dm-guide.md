@@ -1462,7 +1462,7 @@ Every roll in the app happens on the server, so everyone sees the same result an
 - `1d20+5`, a plain roll.
 - `2d6+3 fire`: any words after the formula become its label. When they name damage and its type, as in `4d6 slashing damage`, the damage you apply from the roll counts the creature's resistances. `dmg` works as well as `damage`. A roll with no words shows its dice where the label would be, so a name such as "Stealth" helps everyone reading the log.
 - `2d6 fire + 1d8 cold` rolls two damage types at once and keeps them apart, so a creature that resists cold halves only the cold. Dice without a type take the one before them, and a name may follow any of them, as in `2d6+4 piercing + 2d6 sneak attack`.
-- `4d6kh3` keeps the three highest dice, and `4d6dl1` drops the lowest.
+- `4d6 drop lowest` rolls four dice and leaves out the lowest, and `4d6 keep highest 3` does the same. The short forms are `4d6dl1` and `4d6kh3`. If you put it in words the field is not sure about, such as `4d6 best 3`, nothing rolls and the line under the field gives you the short form to type.
 - `d%` rolls percentile dice.
 - `1d20+5 Stealth adv` rolls with Advantage.
 

@@ -306,14 +306,94 @@ const SIGN_WORD_IN_FORMULA = new RegExp(`^(\\s*(?:[+\\-\\u2212]\\s*)?(?:${TERM}(
 /**
  * A typed text with "plus" and "minus" in its first formula as the signs
  * they are, so the formula takes in what they join: "1d8+3 minus 2
- * slashing" is 1d8+3-2. Whoever splits a typed text reads this.
+ * slashing" is 1d8+3-2.
  */
-export function signedText(text: string): string {
+function signedText(text: string): string {
   let signed = text;
   for (;;) {
     const next = signed.replace(SIGN_WORD_IN_FORMULA, (_, before: string, word: string) => before + signOf(word));
     if (next === signed) return signed;
     signed = next;
+  }
+}
+
+const NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const MANY = `(\\d{1,3}|${NUMBERS.join("|")})\\b`;
+const JOINT = "[+\\-\\u2212]|(?<=\\s)(?:plus|minus)(?:\\s+an?)?(?=\\s)";
+/** Dice, and numbers and more dice added to them with no name between. */
+const CHAIN = new RegExp(`(?<![\\p{L}\\p{N}])${TERM}(?:\\s*(?:${JOINT}|(?:&|(?<=\\s)(?:and|with)(?:\\s+an?)?(?=\\s))(?:\\s*(?:${JOINT}))?)\\s*${TERM})*(?![\\p{L}\\p{N}])`, "giu");
+const DICE_TERM = /(\d*)d(\d+|%)((?:[kd][hl]\d*)?)/gi;
+/** A short form a space away from its dice, "4d6 dl1". On one die it needs its number, since "1d20 DH" may be somebody's initials. */
+const SHORT_APART = /(?<![\p{L}\p{N}])(?:(\d*d(?:\d+|%))\s+(?=[kd][hl]\d)|((?!1?d)\d+d(?:\d+|%))\s+(?=[kd][hl](?![\p{L}\p{N}])))/giu;
+/** Dice to drop or keep, in words that leave no doubt: "drop lowest", "keep the highest 3", "(dropping the two lowest dice)". "keep high ground" is a name. */
+const KEEP = new RegExp(
+  `(\\()?\\b(drop|keep)(?:s|p?ing)?[\\s-]+(?:the\\s+)?(?:${MANY}\\s+)?(lowest|highest|worst|best|(?:low|high)(?=\\s*(?:\\d+\\s*)?(?:$|[^\\s\\p{L}\\p{N}])))\\b(?:\\s+${MANY})?(?:\\s+(?:dice|die|rolls?|results?)\\b)?(\\))?`,
+  "iu",
+);
+const MOST = "(?:lowest|highest|smallest|biggest|largest)";
+const CLAUSE_END = "(?=\\s*(?:$|[+\\-\\u2212,;&)]))";
+/** Words that say to drop or keep some of the dice, but not for certain which: "keep 3", "take the highest", "lowest dropped", "best 3", "- lowest". Right after the dice a number they have is enough (`few`), "4d6 best 3 fire", while "2d6 drop 10 feet" is a name. */
+const KEEP_UNSURE = new RegExp(
+  [
+    `\\b(?:drop|keep|discard|remov|ignor|exclud|tak|los|us|count)(?:e|es|s|p?ed|d|p?ing)?\\s[^+,;&]*?\\b${MOST}\\b`,
+    `\\b(?:without|w/o|minus|less|except)\\s[^+,;&]*?\\b${MOST}\\b`,
+    `\\b(?:${MOST}|best|worst)\\b[^+,;&]*?\\b(?:dropped|kept|removed|discarded|ignored|excluded|only|counts?)\\b`,
+    `[,;(]?\\s*\\b(?:drop|keep)(?:s|p?ing)?\\s+(?:the\\s+)?${MANY}(?:\\s+(?:dice|die)\\b)?${CLAUSE_END}`,
+    `(?:(?<=[\\d%])|[,;&(\\-\\u2212\\u2013\\u2014]|\\b(?:and|or|of)\\b)\\s*(?:the\\s+)?(?:${MOST}|best|worst|top|bottom)\\b(?:\\s+${MANY})?(?:\\s+of\\s+${MANY})?(?:\\s+(?:dice|die)\\b)?${CLAUSE_END}`,
+    `(?<=[\\d%])\\s*[,;(]?\\s*(?:(?:drop|keep)(?:s|p?ing)?\\s+(?:the\\s+)?|(?:the\\s+)?(?:${MOST}|best|worst|top|bottom)\\s+|k)(?<few>\\d{1,3}|${NUMBERS.join("|")})\\b`,
+  ].join("|"),
+  "giu",
+);
+const DROPS = /drop|discard|remov|ignor|exclud|los|without|w\/o|minus|less|except|^\s*[-\u2212\u2013\u2014]/i;
+
+/** The last formula with dice before `at`, or null. */
+function chainBefore(text: string, at: number): { from: number; dice: RegExpExecArray[] } | null {
+  const chains = [...text.slice(0, at).matchAll(CHAIN)].map((chain) => ({ from: chain.index, dice: [...chain[0].matchAll(DICE_TERM)] }));
+  return chains.findLast((chain) => chain.dice.length > 0) ?? null;
+}
+
+/** Which dice a short form keeps: "dl1" and "kh3" of four are the same. */
+function keptOf(count: number, form: string): string {
+  const [, how, n] = /([kd][hl])(\d*)/i.exec(form)!;
+  const kept = how![0]!.toLowerCase() === "k" ? Number(n || 1) : count - Number(n || 1);
+  return `${/^(?:kh|dl)$/i.test(how!) ? "highest" : "lowest"} ${kept}`;
+}
+
+const manyOf = (said: string | undefined) => (said === undefined ? undefined : NUMBERS.includes(said.toLowerCase()) ? NUMBERS.indexOf(said.toLowerCase()) + 1 : Number(said));
+
+/**
+ * A typed text in the short forms the formula reader knows: "plus" and
+ * "minus" as signs, and the words for dice that are dropped or kept as "dl",
+ * "dh", "kh" and "kl", so "4d6 drop lowest" is 4d6dl1. The words go with the
+ * dice before them, a name between or not. Where they say to drop or keep
+ * dice but not for certain which, `write` is the short form to ask for:
+ * such a text once rolled and added every die under its own words. Whoever
+ * splits a typed text reads this.
+ */
+export function shortText(typed: string): { text: string; write?: string } {
+  let text = signedText(typed).replace(SHORT_APART, "$1$2");
+  for (let read = false; ; read = true) {
+    const keep = KEEP.exec(text);
+    // One die has none to drop, and dice in the short form say it already, so other words there are a name.
+    const said = keep ?? [...text.matchAll(KEEP_UNSURE)].find((words) => chainBefore(text, words.index)?.dice.some((dice) => Number(dice[1] || 1) > Math.max(1, (manyOf(words.groups?.few) ?? 0) - 1) && (read || dice[3] === "")));
+    const chain = said && chainBefore(text, said.index);
+    if (!said || !chain) return { text: signedText(text) };
+    const open = chain.dice.filter((term) => term[3] === "");
+    const dice = [...open, ...chain.dice].find((term) => Number(term[1] || 1) > 1) ?? chain.dice[0]!;
+    const count = Math.max(2, Number(dice[1] || 1));
+    const drop = keep ? keep[2]!.toLowerCase() === "drop" : DROPS.test(said[0]);
+    const low = /low|worst|small|bottom/i.test(said[0]) || (drop && !/high|best|big|larg|top/i.test(said[0]));
+    const n = manyOf(keep ? (keep[3] ?? keep[5]) : new RegExp(`(?:\\b|k)${MANY}`, "i").exec(said[0])?.[1]) ?? 1;
+    const short = `${drop ? "d" : "k"}${low ? "l" : "h"}`;
+    const after = text.slice(said.index + said[0].length);
+    const same = dice[3] !== "" && keptOf(count, dice[3]!) === keptOf(count, `${short}${n}`);
+    const sure = keep !== null && (same || (open.length === 1 && open[0] === dice && Number(dice[1] || 1) > 1)) && (keep[3] === undefined || keep[5] === undefined) && (keep[1] === undefined) === (keep[6] === undefined) && !/^\s*(?:of\s+)?\d*d[\d%]/i.test(after);
+    if (!sure) return { text, write: `${count}d${dice[2]}${read && dice[3] ? dice[3] : `${short}${n < count || (!drop && n === count) ? n : 1}`}` };
+    const at = chain.from + dice.index + dice[0].length;
+    const between = text.slice(at, said.index).replace(/\s*[,;]?\s*$/, "");
+    // Right after dice a comma is a typo, so a space keeps the one after the words apart from them.
+    const rest = after.replace(/^(?=[,;\p{L}\p{N}])/u, " ");
+    text = `${text.slice(0, at)}${same ? "" : `${short}${n}`}${between}${rest}`;
   }
 }
 
@@ -556,7 +636,8 @@ function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
  * Force damage" says nothing of its type.
  */
 export function typedRolls(typed: string): TypedRolls {
-  const text = signedText(typed);
+  const { text, write } = shortText(typed);
+  if (write !== undefined) return { ok: false, error: `Write ${write}.` };
   const read = splitRollText(text);
   if (!read.ok) return read;
   if (holdsMore(read.words, read.formula)) {
@@ -570,10 +651,12 @@ export function typedRolls(typed: string): TypedRolls {
   const parsed = parseRollText(text);
   if (!parsed.ok) return parsed;
   const roll: PanelRoll = { formula: formatFormula(parsed.formula), sources: parsed.sources };
-  if (parsed.label === undefined) return { ok: true, rolls: [roll] };
-  roll.label = parsed.label;
+  // "4d6 drop lowest, Strength" has the comma before its name.
+  const label = parsed.label?.replace(/^[,;]\s*/, "");
+  if (!label) return { ok: true, rolls: [roll] };
+  roll.label = label;
   // "1d20+5 save vs fire" is no damage, nor is one "vs 8d6 fire damage", and a roll with a type takes no Advantage when it is repeated (modeRepeat).
-  const type = acceptsRollMode(roll.formula) && (parsed.label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(parsed.label)) ? undefined : wordsType(parsed.label);
+  const type = acceptsRollMode(roll.formula) && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(label);
   if (type) roll.type = type;
   return { ok: true, rolls: [roll] };
 }
