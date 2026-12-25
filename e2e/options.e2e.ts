@@ -521,7 +521,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await view(dm, dmCdp, SIZES[2]!);
     await key(dm, "r");
     assert.equal(await options(dm).getAttribute("data-rvtt-arrangement"), "stacked");
-    assert.equal(await tools(dm).locator("button[data-active]").count(), 8, "seven tools and Panels");
+    assert.equal(await tools(dm).locator("button[data-active]").count(), 9, "seven tools, Chat and Panels");
     assert.equal(await tools(dm).getByRole("button", { name: "Setup tools" }).isVisible(), true, "Setup tools stays on the toolbar");
     await key(dm, "v");
 
