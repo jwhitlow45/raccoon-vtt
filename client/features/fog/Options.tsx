@@ -6,7 +6,8 @@ import { useShallow } from "zustand/react/shallow";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
-import { ChoiceTiles, ConfirmButton, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip } from "../measure/controls.tsx";
+import { ChoiceTiles, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
+import { OptAct, OptChoose, OptMain, OptRemove } from "../measure/optionKinds.tsx";
 import { brushLabel, lastEditIds, publishLabel, publishShort, type FogMode } from "./shapes.ts";
 import { BRUSH_WIDTHS, FOG_MODES, fogGround, fogReceipt, pickFogMode, pressOps, saidOn, useFogStore, type FogPress, type FogSaid, type FogShapeKind } from "./store.ts";
 import { closeFogPolygon } from "./tool.tsx";
@@ -147,9 +148,9 @@ export default function FogOptions() {
             id: "fogOn",
             priority: 1,
             control: (
-              <OptButton tone="primary" ends onClick={() => actions.dispatch({ t: "scene.update", sceneId, patch: { fogEnabled: true } })}>
+              <OptMain ends onClick={() => actions.dispatch({ t: "scene.update", sceneId, patch: { fogEnabled: true } })}>
                 Turn fog on
-              </OptButton>
+              </OptMain>
             ),
           },
         ]}
@@ -173,14 +174,7 @@ export default function FogOptions() {
           id: "mode",
           priority: 1 + drop,
           compact: true,
-          control: (
-            <OptSegmented<FogMode>
-              label="Clear or add fog"
-              value={s.mode}
-              onChange={(mode) => pickFogMode(scope, mode)}
-              options={FOG_MODES.map((m) => ({ ...m, title: m.label }))}
-            />
-          ),
+          control: <OptChoose<FogMode> label="Clear or add fog" value={s.mode} onChange={(mode) => pickFogMode(scope, mode)} choices={FOG_MODES} />,
         },
         {
           id: "shape",
@@ -193,8 +187,6 @@ export default function FogOptions() {
                 <ChoiceTiles<FogShapeKind>
                   label="Shape"
                   value={s.shape}
-                  // Even rows: Builder room takes two lines on a phone, and uneven tiles stood 6 px apart in height at 320 px and 130%.
-                  even
                   options={SHAPES.map((o) => ({ value: o.value, label: o.label, glyph: <Icon name={o.glyph} /> }))}
                   onChange={(shape) => set({ shape, poly: [], rect: null, stroke: [], note: null })}
                 />
@@ -207,11 +199,11 @@ export default function FogOptions() {
           priority: 3,
           compact: true,
           control: (
-            <OptSegmented<number>
+            <OptChoose<number>
               label="Brush width"
               value={s.width}
               onChange={(width) => set({ width })}
-              options={BRUSH_WIDTHS.map((w) => ({ value: w, label: brushLabel(w, feetPerCell), title: brushTitle(w, grid) }))}
+              choices={BRUSH_WIDTHS.map((w) => ({ value: w, label: brushLabel(w, feetPerCell), title: brushTitle(w, grid) }))}
             />
           ),
         },
@@ -219,36 +211,36 @@ export default function FogOptions() {
           id: "closeShape",
           priority: 1,
           control: (
-            // One main action in the row: closing the shape, unless a draft waits to be revealed.
-            <OptButton tone={drafted > 0 ? undefined : "primary"} disabled={s.poly.length < 3} ends onClick={() => closeFogPolygon({ scene, actions, getState: store.getState, scope })}>
+            // One solid action in the row: closing the shape, unless a draft waits to be revealed.
+            <OptMain solid={drafted === 0} disabled={s.poly.length < 3} ends onClick={() => closeFogPolygon({ scene, actions, getState: store.getState, scope })}>
               Close shape
-            </OptButton>
+            </OptMain>
           ),
         },
         s.shape === "poly" && {
           id: "undoCorner",
           priority: 2,
           control: (
-            <OptButton icon="undo" disabled={s.poly.length === 0} onClick={() => set({ poly: s.poly.slice(0, -1) })}>
+            <OptAct icon="undo" disabled={s.poly.length === 0} onClick={() => set({ poly: s.poly.slice(0, -1) })}>
               Undo corner
-            </OptButton>
+            </OptAct>
           ),
         },
         drafted > 0 && {
           id: "undo",
           priority: 3,
           control: (
-            <OptButton
-              label="Take back the last draft edit"
+            <OptAct
+              title="Take back the last draft edit"
               // The top bar's Undo stands beside it and takes back something else.
-              name="Undo draft edit"
+              aria-label="Undo draft edit"
               onClick={() => {
                 const ids = lastEditIds(draft?.ops ?? []);
                 if (ids.length > 0) actions.dispatch({ t: "fog.draft", sceneId, remove: ids });
               }}
             >
               Undo
-            </OptButton>
+            </OptAct>
           ),
         },
         drafted > 0 && {
@@ -256,9 +248,9 @@ export default function FogOptions() {
           priority: 1,
           compact: true,
           control: (
-            <OptButton tone="primary" short={publishShort(ops)} ends onClick={() => actions.dispatch({ t: "fog.publish", sceneId }, answered("publish"))}>
+            <OptMain short={publishShort(ops)} ends onClick={() => actions.dispatch({ t: "fog.publish", sceneId }, answered("publish"))}>
               {publishLabel(ops)}
-            </OptButton>
+            </OptMain>
           ),
         },
         {
@@ -266,11 +258,11 @@ export default function FogOptions() {
           priority: 4 + drop,
           compact: true,
           control: (
-            <OptSegmented<"draft" | "live">
+            <OptChoose<"draft" | "live">
               label="When players see edits"
               value={s.live ? "live" : "draft"}
               onChange={(v) => set({ live: v === "live" })}
-              options={[
+              choices={[
                 { value: "draft", label: "Draft", title: "Edit privately, then reveal" },
                 { value: "live", label: "Live", title: "Players see each edit at once" },
               ]}
@@ -280,23 +272,32 @@ export default function FogOptions() {
         drafted > 0 && {
           id: "discard",
           priority: 5,
+          compact: true,
           control: (
-            <OptButton tone="danger" label="Throw the draft away" ends onClick={() => actions.dispatch({ t: "fog.discard", sceneId })}>
+            <OptRemove asks="undo" title="Throw the draft away" ends onRemove={() => actions.dispatch({ t: "fog.discard", sceneId })}>
               Discard
-            </OptButton>
+            </OptRemove>
           ),
         },
         {
           id: "fogAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton about={sceneId} label="Fog all" confirm="Tap again: fog all" title="Cover the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "hidden" }, answered("hide"))} />,
+          control: (
+            <OptRemove about={sceneId} sign="unseen" title="Cover the whole scene for the players now" ends onRemove={() => actions.dispatch({ t: "fog.reset", sceneId, to: "hidden" }, answered("hide"))}>
+              Fog all
+            </OptRemove>
+          ),
         },
         {
           id: "revealAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton about={sceneId} label="Reveal all" confirm="Tap again: reveal all" title="Clear the whole scene for the players now" onConfirm={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))} />,
+          control: (
+            <OptRemove about={sceneId} sign="seen" title="Clear the whole scene for the players now" ends onRemove={() => actions.dispatch({ t: "fog.reset", sceneId, to: "revealed" }, answered("reveal"))}>
+              Reveal all
+            </OptRemove>
+          ),
         },
       ]}
     />

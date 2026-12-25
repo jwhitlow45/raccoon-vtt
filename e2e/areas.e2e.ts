@@ -128,13 +128,13 @@ async function fromIs(page: Page, name: string | null, state: "on" | "off" | "ch
       seen = "no control";
       return state === "none";
     }
-    const [label, pressed, popup, disabled] = await Promise.all([
+    const [label, checked, popup, disabled] = await Promise.all([
       button.getAttribute("aria-label"),
-      button.getAttribute("aria-pressed"),
+      button.getAttribute("aria-checked"),
       button.getAttribute("aria-haspopup"),
       button.getAttribute("aria-disabled"),
     ]);
-    const now = disabled === "true" ? "disabled" : popup === "dialog" ? "chip" : pressed === "true" ? "on" : "off";
+    const now = disabled === "true" ? "disabled" : popup === "dialog" ? "chip" : checked === "true" ? "on" : "off";
     seen = `${label} ${now}`;
     return label === name && now === state;
   }).catch((err: Error) => {
@@ -470,13 +470,13 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
 
   test("6 and 12. the DM adds Pip: the chip, with pictures, focus kept on it, Pip picked, and a reload", async () => {
     await from(pat).focus();
-    assert.equal(await from(pat).getAttribute("aria-pressed"), "true");
+    assert.equal(await from(pat).getAttribute("aria-checked"), "true");
     assert.equal(await from(pat).getAttribute("title"), "Cast areas from Thorn");
     await ops.send(tokenOp(run.pip, run.sceneId, { kind: "npc", name: "Pip", size: "tiny", x: 1, y: 5, disposition: "ally", companion: { of: run.thornChar, turn: "shared" }, actor: { inline: actor() } }));
     await fromIs(pat, "From Thorn", "chip");
     const focused = await from(pat).evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement);
     assert.ok(focused, "focus stays on the control as the toggle turns into the chip");
-    assert.equal(await from(pat).getAttribute("aria-pressed"), null);
+    assert.equal(await from(pat).getAttribute("aria-checked"), null);
     await from(pat).click();
     const dialog = pat.getByRole("dialog", { name: "Cast from" });
     const group = dialog.getByRole("radiogroup", { name: "Cast from" });
@@ -540,7 +540,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await tapCellOf(pat, { x: 3, y: 1 });
     await ops.send({ t: "token.delete", tokenId: second });
     await fromIs(pat, "From Thorn", "disabled");
-    assert.equal(await from(pat).getAttribute("aria-pressed"), "false");
+    assert.equal(await from(pat).getAttribute("aria-checked"), "false");
     await waitFor("the cone waits for a tap", async () => /Tap the caster, or a point on the map\./.test(await line(pat)));
     await pressSlot(pat, "cancel");
 
@@ -625,9 +625,9 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     const previewFrom = preview.getByRole("toolbar", { name: "Area options" }).locator('[data-options-row] > [data-rvtt-slot="from"] button').first();
     await previewFrom.waitFor();
     assert.equal(await previewFrom.getAttribute("aria-label"), "From Thorn");
-    assert.equal(await previewFrom.getAttribute("aria-pressed"), "true");
+    assert.equal(await previewFrom.getAttribute("aria-checked"), "true");
     await previewFrom.click();
-    assert.equal(await previewFrom.getAttribute("aria-pressed"), "false");
+    assert.equal(await previewFrom.getAttribute("aria-checked"), "false");
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
     await preview.waitFor({ state: "detached" });
     await pickTool(dm, "Area");

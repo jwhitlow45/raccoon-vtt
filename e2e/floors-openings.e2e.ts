@@ -10,6 +10,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { FALL_CARD_ATTR, LINK_PANE_ATTR, TRAP_INTO_ATTR } from "../client/features/floors/ids.ts";
 import { trapPreset } from "#shared/srd/traps.ts";
 import { ConsoleWatch, dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { foldLine } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 
@@ -757,7 +758,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
       await pickTool(dm, "Trap");
       await tapCell(dm, BOUNDS, { x: TRAPDOOR.x, y: TRAPDOOR.y });
       await trapPane.waitFor();
-      const fold = trapPane.getByRole("button", { name: "Aftermath", exact: true });
+      const fold = foldLine(trapPane, "Aftermath");
       if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     };
     await openPane();

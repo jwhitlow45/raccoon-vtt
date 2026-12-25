@@ -459,8 +459,7 @@ export function SmallButton(props: {
    * Disabled to the eye and to a screen reader (`aria-disabled`), where a
    * press does nothing, but still focusable: for a button that turns
    * unavailable as it is pressed, such as the known form just taken, whose
-   * native `disabled` would drop the keyboard's focus to the page
-   * (features/measure/controls.tsx OptButton).
+   * native `disabled` would drop the keyboard's focus to the page.
    */
   unavailable?: boolean;
   grow?: boolean;

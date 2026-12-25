@@ -18,7 +18,7 @@ const Kinds = await import("./kinds/index.ts");
 const { useAsking } = await import("./kinds/useAsking.ts");
 const { ROSE_ATTR } = await import("./rowsInPlace.ts");
 const Scenes = await import("../features/scenes/controls.tsx");
-const Tools = await import("../features/measure/controls.tsx");
+const Tools = await import("../features/measure/optionKinds.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
 const { DeletePart } = await import("./DeletePart.tsx");
 const { ConfirmAction } = await import("../features/dm/controls.tsx");
@@ -117,7 +117,7 @@ describe("a question in a button's own place", () => {
     "a Remove that is a sign": (about, onRemove, words = "Delete") => createElement(Kinds.Remove, { about, alone: true, onRemove, children: words }),
     "a menu's line": (about, onPick, words = "Delete") => createElement(Line, { about: Kinds.aboutOf(about, words), onPick }),
     "the scenes' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Scenes.ConfirmButton, { about, label: words, confirm: "Tap again", onConfirm }),
-    "the tools' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Tools.ConfirmButton, { about, label: words, confirm: "Tap again", onConfirm }),
+    "a tool's OptRemove": (about, onRemove, words = "Delete") => createElement(Tools.OptRemove, { about, onRemove, children: words }),
     "the tokens' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Tokens.ConfirmButton, { about, confirm: "Tap again", onConfirm, children: words }),
   };
   for (const [name, asker] of Object.entries(ASKERS)) {
@@ -450,7 +450,7 @@ describe("the room changes under a question", () => {
 });
 
 /** What asks, by a tag. The two last say whose image their Remove would take. */
-const TAGS = /<(Remove|RemoveStep|RemoveDialog|AskRow|DeletePart|ConfirmAction|AwayRow|ConfirmButton|TwoTapDelete|RemoveModel|PhaseRow|ImageField|MonsterImageField)(?=[\s>/])/g;
+const TAGS = /<(Remove|OptRemove|RemoveStep|RemoveDialog|AskRow|DeletePart|ConfirmAction|AwayRow|ConfirmButton|TwoTapDelete|RemoveModel|PhaseRow|ImageField|MonsterImageField)(?=[\s>/])/g;
 /** What asks, by a hook, with what it is about as its first argument. */
 const HOOKS = /(?<!function )\b(?:useArmed|useAsk|useAsked|useAnswersOnceRead)(?:<[^()]*>)?\(/g;
 

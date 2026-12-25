@@ -4,8 +4,8 @@
  * the app as it is:
  *
  * - armed-confirm.webp: Fog's More options pop-up on a narrow window used
- *   with a mouse, after the first press of Fog all, so its whole question
- *   reads "Click again: fog all".
+ *   with a mouse, after the first press of Fog all, so the button asks
+ *   "Fog all?" in red.
  * - map-edge.webp: a player's phone after Thorn, a Large creature, was
  *   dropped past the map's right edge and stands against it.
  * - x-card.webp: the card a player's phone shows when anyone sends the X-card.
@@ -134,7 +134,7 @@ try {
   await bar.getByRole("button", { name: "More options" }).click();
   const more = narrow.getByRole("dialog", { name: "More Fog options" });
   await more.getByRole("button", { name: "Fog all", exact: true }).click();
-  await more.getByRole("button", { name: "Click again: fog all" }).waitFor();
+  await more.getByRole("button", { name: "Fog all?", exact: true }).waitFor();
   await picture(narrow, "armed-confirm");
   await narrow.keyboard.press("Escape");
   await mouseContext.close();

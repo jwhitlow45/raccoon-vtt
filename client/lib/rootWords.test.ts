@@ -7,14 +7,14 @@ import { describe, test } from "node:test";
  * The shared components that word "Tap" for the device's main pointer
  * (client/lib/pointerWords.ts): a mouse reads "Click", a touch screen keeps
  * "Tap", and a name from the room is never reworded, whatever it is called.
- * Server rendering never presses a button, so the three ConfirmButtons are
+ * Server rendering never presses a button, so the two ConfirmButtons are
  * loaded already armed, as the display hold's test runs its effects.
  */
 
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
-    if (!/\/(scenes\/controls|tokens\/ui|measure\/controls)\.tsx$/.test(url)) return result;
+    if (!/\/(scenes\/controls|tokens\/ui)\.tsx$/.test(url)) return result;
     const source = String(result.source);
     const armed = source.replaceAll("const [armed, setArmed] = useArmed(", "const [armed, setArmed] = ((_about) => [true, () => {}])(");
     assert.notEqual(source, armed, "each ConfirmButton file has its armed state to start on");
@@ -29,7 +29,6 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ConfirmButton: SceneConfirm } = await import("../features/scenes/controls.tsx");
 const { ConfirmButton: TokenConfirm } = await import("../features/tokens/ui.tsx");
-const { ConfirmButton: OptionsConfirm } = await import("../features/measure/controls.tsx");
 const { Help, Note } = await import("../components/Panel.tsx");
 const { Note: TokenNote } = await import("../features/tokens/ui.tsx");
 const { outcomeWords } = await import("../features/builder/WingPane.tsx");
@@ -58,11 +57,10 @@ function kids(parts: string[]): string | string[] {
   return parts.length === 1 ? parts[0]! : parts;
 }
 
-describe("the three ConfirmButtons word their second press for the pointer", () => {
+describe("the two ConfirmButtons word their second press for the pointer", () => {
   const buttons = {
     "the scenes one": (confirm: string, worded?: true) => createElement(SceneConfirm, { about: "it", label: "Remove", confirm, ...(worded ? { worded } : null), onConfirm: NOOP }),
     "the token panel's": (confirm: string, worded?: true) => createElement(TokenConfirm, { about: "it", confirm, ...(worded ? { worded } : null), onConfirm: NOOP, children: "Delete" }),
-    "the options kit's": (confirm: string, worded?: true) => createElement(OptionsConfirm, { about: "it", label: "Remove", confirm, ...(worded ? { worded } : null), onConfirm: NOOP }),
   };
   for (const [name, button] of Object.entries(buttons)) {
     test(`${name} reads Click on a mouse and Tap on a touch screen`, () => {

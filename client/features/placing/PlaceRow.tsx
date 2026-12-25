@@ -1,7 +1,8 @@
 import { useId, useRef } from "react";
 import { useStore } from "zustand";
 import { useScoped } from "../../state/scope.ts";
-import { OptButton, type Slot, type StripLine } from "../measure/controls.tsx";
+import type { Slot, StripLine } from "../measure/controls.tsx";
+import { OptAct } from "../measure/optionKinds.tsx";
 import { placementSlot } from "../tokens/placement.ts";
 
 /**
@@ -39,9 +40,9 @@ function PlaceHereButton(props: { warns: string | null; hidden: boolean }) {
   const warnsId = useId();
   return (
     <>
-      <OptButton
+      <OptAct
         ends
-        describedBy={props.warns === null ? undefined : warnsId}
+        aria-describedby={props.warns === null ? undefined : warnsId}
         onPress={() => void (saidHidden.current = props.hidden)}
         onClick={() => {
           slot.host?.commit(saidHidden.current);
@@ -49,7 +50,7 @@ function PlaceHereButton(props: { warns: string | null; hidden: boolean }) {
         }}
       >
         {marked ? "Place at the marker" : "Place in the middle"}
-      </OptButton>
+      </OptAct>
       {props.warns === null ? null : (
         <span id={warnsId} hidden>
           {props.warns}

@@ -1341,7 +1341,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await pickOption(dm, "Map builder", "Builder mode", "Walls and doors");
     const bar = buildBar(dm);
     await bar.locator("[data-options-line]").filter({ hasText: "Click points for a wall line, then Done, or drag for a straight wall." }).waitFor();
-    assert.equal(await bar.getByRole("button", { name: "Snap to hex corners" }).getAttribute("aria-pressed"), "true", "Snap to hex corners is on");
+    assert.equal(await bar.getByRole("switch", { name: "Snap to hex corners" }).getAttribute("aria-checked"), "true", "Snap to hex corners is on");
 
     // Each tap a little off its corner: 10 cells along row 4's north points, then down to row 8's.
     const a = corner(4, 4, 0);
@@ -1680,7 +1680,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     assert.equal(made.grid, "hexRows");
     const editor = dm.getByRole("dialog", { name: "Edit trap" });
     await editor.waitFor();
-    await editor.getByRole("button", { name: "Aftermath", exact: true }).click();
+    await foldLine(editor, "Aftermath").click();
     const pit = editor.getByRole("switch", { name: "Opens a pit" });
     assert.equal(await pit.isDisabled(), false, "from H3 a pit opens on hexes too (HX-8)");
     await shots.take(dm, "hx7-trap-pane");
@@ -1758,7 +1758,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           await tap({ col: 10, row: 16 });
           const editor = page.getByRole("dialog", { name: "Edit trap" });
           await editor.waitFor();
-          await editor.getByRole("button", { name: "Aftermath", exact: true }).click();
+          await foldLine(editor, "Aftermath").click();
           await editor.getByRole("switch", { name: "Opens a pit" }).scrollIntoViewIfNeeded();
           off.push(...alignmentLines(await measureAlignment(editor), `the trap's pane on hexes at ${at}`));
           await shots.take(page, `hx7-trap-pane-${size.name}-${scale * 100}`);

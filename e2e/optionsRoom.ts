@@ -385,7 +385,7 @@ export const STATES: State[] = [
       await selectTool(p, "a");
       const goblin = dmSocket.state!.tokens[run.goblins[0]!]!;
       await tapCellAt(p, { x: goblin.x, y: goblin.y });
-      await options(p).locator('[data-rvtt-slot="from"] button[aria-pressed="true"]').first().waitFor({ state: "attached" });
+      await options(p).locator('[data-rvtt-slot="from"] button[aria-checked="true"]').first().waitFor({ state: "attached" });
     },
     async leave(p) {
       await key(p, "v");
@@ -848,6 +848,72 @@ export async function controlsInReach(frame: Locator): Promise<boolean> {
   return true;
 }
 
+/**
+ * What stands in the line itself at 100%, by tool state: on a phone upright
+ * (390 x 844) and sideways (844 x 390). The sweep's other checks are content
+ * with a control behind the ⋯, one tap further away. A control that grew by
+ * a few pixels sends one of these there without a word, in a line that is
+ * used all through a fight.
+ */
+const IN_LINE: Record<Role, Record<string, readonly [upright: string, sideways: string]>> = {
+  dm: {
+    "Ruler, ten kept rulers": ["shared measure keep clear kept", "shared measure keep clear kept help"],
+    "Area idle": ["shape spell", "shape spell"],
+    "Area placing": ["shape place cancel", "shape size place shared cancel spell"],
+    "Area placing, from a goblin": ["from shape place", "from shape size place shared cancel"],
+    "Area picked": ["size copy done", "size hidden damage copy delete done"],
+    "Draw": ["mode color stroke undo", "mode color stroke fill undo redo dmOnly clearMine"],
+    "Draw, text entry": ["text add textCancel mode", "text add textCancel mode color stroke fill undo redo"],
+    "Draw, polygon": ["finish undoCorner shapeCancel", "finish undoCorner shapeCancel mode color stroke undo redo"],
+    "Ping": ["lookHere sound", "lookHere sound"],
+    "Fog off": ["fogOn", "fogOn"],
+    "Fog, rectangle": ["mode shape", "mode shape live"],
+    "Fog, polygon with corners": ["shape closeShape undoCorner", "mode shape closeShape undoCorner live"],
+    "Fog, brush": ["mode shape", "mode shape brushWidth live"],
+    "Fog with a draft": ["mode publish", "mode shape undo publish live"],
+    "Builder, Brush": ["mode undo terrain", "mode undo redo terrain brush"],
+    "Builder, Rectangle room": ["mode undo terrain", "mode undo redo terrain"],
+    "Builder, Shape room": ["mode undo terrain", "mode undo redo terrain closeRoom undoCorner"],
+    "Builder, Erase": ["mode undo redo", "mode undo redo brush"],
+    "Builder, Erase area": ["mode undo redo", "mode undo redo"],
+    "Builder, Walls and doors": ["mode undo edge", "mode undo redo edge"],
+    "Builder, Heights and stairs": ["mode undo height", "mode undo redo paint heightBrush height"],
+    "Builder, Difficult ground": ["mode undo rough", "mode undo redo rough heightBrush"],
+    "Builder, Label": ["mode undo redo labelText", "mode undo redo labelText labelSize"],
+    "Builder, Lights": ["mode undo redo light", "mode undo redo light"],
+    "Builder, Stamp": ["mode undo chooser", "mode undo redo chooser snap"],
+    "Builder, a stamp selected": ["tint delete stampDone", "mode undo tint flip stampDmOnly delete stampDone"],
+    "Line up grid, no box": ["apply find nudge", "apply find nudge scale"],
+    "Line up grid, a box": ["apply find nudge", "apply find nudge scale"],
+    "Add token": ["kind monster", "kind monster character here"],
+    "Add token, a character chosen": ["here cancel", "here cancel"],
+    "Pin": ["color dmOnly here", "color dmOnly here"],
+    "Pin, pinning a journal page": ["here cancel", "here cancel"],
+    "Multi-select": ["words actions done", "words actions done"],
+  },
+  player: {
+    "Ruler, ten kept rulers": ["measure keep clear kept", "measure keep clear kept"],
+    "Area idle": ["from shape spell", "from shape spell"],
+    "Area idle, two creatures": ["from shape spell", "from shape spell"],
+    "Area idle, no creature": ["from shape spell", "from shape spell"],
+    "Area placing": ["from shape place", "from shape place"],
+    "Area picked": ["size copy done", "copy delete done"],
+    "Draw": ["mode color stroke undo", "mode color stroke"],
+    "Draw, text entry": ["text add textCancel mode", "text add textCancel"],
+    "Draw, polygon": ["finish undoCorner shapeCancel", "finish undoCorner"],
+    "Ping": ["sound", "sound"],
+    "Multi-select": ["words actions done", "words actions done"],
+  },
+};
+
+/** The controls of IN_LINE that `seen` holds anywhere but in the line. */
+function leftTheLine(role: Role, state: State, size: Size, scale: number, seen: Seen): string[] {
+  const line = scale === 1 ? IN_LINE[role][state.name] : undefined;
+  const at = `${size.width}x${size.height}`;
+  const ids = at === "390x844" ? line?.[0] : at === "844x390" ? line?.[1] : undefined;
+  return (ids?.split(" ") ?? []).filter((id) => seen.where.get(id) !== "row");
+}
+
 export async function sweep(page: Page, cdp: CDPSession, role: Role, scale: number, at: readonly Size[] = sizes()): Promise<number> {
   let steps = 0;
   for (const state of STATES.filter((s) => s.roles.includes(role) && (!ONLY_STATES || ONLY_STATES.some((o) => s.name.startsWith(o))))) {
@@ -866,6 +932,8 @@ export async function sweep(page: Page, cdp: CDPSession, role: Role, scale: numb
       const seen = await checkState(page, role, size, scale, state, label);
       steps += 1;
       if (!seen) continue;
+      const left = leftTheLine(role, state, size, scale, seen);
+      if (left.length > 0) await miss(`${label}: no longer in the line: ${left.map((id) => `${id} (${seen.where.get(id) ?? "nowhere"})`).join(", ")}`);
       // Every control drawn in exactly one place, and the same ones at every size.
       if (!reference) reference = seen;
       else {

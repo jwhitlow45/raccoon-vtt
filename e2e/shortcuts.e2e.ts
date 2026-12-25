@@ -786,7 +786,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await clickCell(dm, { x: 4, y: 4 });
     const pane = dm.getByRole("dialog", { name: "Edit trap" });
     await pane.waitFor();
-    const fold = pane.getByRole("button", { name: "Targets", exact: true });
+    const fold = foldLine(pane, "Targets");
     if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     await pane.getByRole("radiogroup", { name: "Targets" }).getByRole("radio", { name: "Everyone in an area" }).click();
     await pane.getByRole("button", { name: "Place the area", exact: true }).click();

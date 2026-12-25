@@ -10,7 +10,6 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Button } = await import("./Button.tsx");
 const { IconButton } = await import("./IconButton.tsx");
 const { ICON_NAMES, Icon } = await import("./Icon.tsx");
-const { OptButton } = await import("../features/measure/controls.tsx");
 
 const VARIANTS: ButtonVariant[] = ["primary", "secondary", "quiet", "danger"];
 
@@ -116,23 +115,16 @@ describe("choices and icon buttons", () => {
       assert.match(bare, /role="tooltip"[^>]*>Delete Goblin</);
       assert.match(bare, /min-width:44px/);
     }
-    // A tool row's button passes its words beside a check that shows only when pressed in ⋯ (measure/controls.tsx OptButton).
+    // A caller may pass its words beside what shows only at times, such as a check.
     const rowed = html(createElement(Button, { icon: "duplicate", iconOnly: "fine" }, "Duplicate", null));
     assert.match(rowed, /aria-label="Duplicate"/, "words beside nothing still name an icon alone");
-    // Nothing drawn beside the icon is an icon alone too: a tool row's Undo passes `[undefined, null]`.
+    // Nothing drawn beside the icon is an icon alone too, as `[undefined, null]`.
     const empty = html(createElement(Button, { icon: "undo", "aria-label": "Undo", title: "Undo" }, undefined, null));
     assert.match(empty, /role="tooltip"[^>]*>Undo</, "an icon with empty children shows its name");
     assert.doesNotMatch(empty, / title=/, "and no native title");
     const worded = html(createElement(Button, { icon: "copy", title: "Copies the link" }, "Copy link"));
     assert.match(worded, / title="Copies the link"/, "words beside an icon keep the native title");
     assert.doesNotMatch(worded, /role="tooltip"/);
-  });
-
-  test("a tool row's icon with no words (OptButton, as the nudge arrows and Draw's Undo) shows its name as a tooltip, not a native title", () => {
-    const nudge = html(createElement(OptButton, { icon: "arrowLeft", label: "Nudge the box left", onClick: () => {} }));
-    assert.match(nudge, /aria-label="Nudge the box left"/);
-    assert.match(nudge, /role="tooltip"[^>]*>Nudge the box left</);
-    assert.doesNotMatch(nudge, / title=/);
   });
 
   test("a caller's own description is kept beside the tip's, and a tip that only repeats words of the name describes nothing", () => {

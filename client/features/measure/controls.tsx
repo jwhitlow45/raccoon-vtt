@@ -16,29 +16,24 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Input, Select } from "../../components/Field.tsx";
+import { Input } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { Icon, type IconName } from "../../components/Icon.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { Icon } from "../../components/Icon.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { buttonLook, choiceLook } from "../../components/looks.ts";
+import { Open } from "../../components/kinds/index.ts";
+import { framed, wear } from "../../components/kinds/look.ts";
+import { SIGNS } from "../../components/kinds/signs.ts";
 import { MeasuringContext } from "../../components/measuring.ts";
 import { sectionLabelLook } from "../../components/Panel.tsx";
 import { inPopoverBox, Popover, usePopover, type PopoverHandle } from "../../components/Popover.tsx";
 import type { Rect } from "../../components/popoverPlace.ts";
-import { Segmented, type SegmentedOption } from "../../components/Segmented.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
-import { useArmed } from "../../components/useArmed.ts";
 import { accessibleName, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { KEY_REPEATS } from "../../lib/heldKey.ts";
-import { HoldRepeat, type RepeatValue } from "../../lib/holdRepeat.ts";
 import { ownClick } from "../../lib/ownClick.ts";
 import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
 import { linesIn } from "../../pages/lineReserve.ts";
 import { fitRow, heldFit, pinHolds, POPOVER_MIN, SLOT_GAP, type Arrangement, type FitInput, type FitSlot, type RowFit, type SlotForm } from "../../pages/optionsLayout.ts";
-import { useKeyHints, withKey } from "../../state/shortcuts.ts";
 import { uiScale } from "../device/settings.ts";
 
 /**
@@ -79,7 +74,7 @@ export function useSlotPlace(): SlotPlace | null {
 }
 
 /** In ⋯'s popover or a chip's, where a control takes the popover's width. */
-function inPopover(place: SlotPlace | null): boolean {
+export function inPopover(place: SlotPlace | null): boolean {
   return place?.at === "more" || place?.at === "popover";
 }
 
@@ -190,7 +185,7 @@ export type Slot = {
   priority: number;
   /** A kit control, which draws by where it stands (SlotPlace). */
   control: ReactNode;
-  /** It has a compact form: a chip's glyph or swatch alone, short words, a choice of two as a chip, or an icon alone (OptButton `compactIcon`). */
+  /** It has a compact form: a chip's glyph or swatch alone, short words, a choice of two as a chip, or an icon alone (optionKinds.tsx `compactAlone`). */
   compact?: boolean;
   /** A value chip whose options all have glyphs: glyph and words where the row has room (6.2). */
   glyph?: boolean;
@@ -204,6 +199,8 @@ export type Slot = {
   compactHome?: string;
   /** Flexible: it fits at this width and grows into what the row leaves, up to its own width. */
   flex?: number;
+  /** How much of its full form is room it gives up before another control leaves the row, such as part of what keeps a bin clear of its neighbor. */
+  gives?: number;
   /** Always in ⋯: the tool's fixed ⋯ content, such as Clear all. */
   always?: boolean;
   /** Its heading in ⋯ ("More area options"). */
@@ -445,7 +442,7 @@ export function OptionsStrip(props: {
             return (
               <Fragment key={slot.id}>
                 {divided ? <OptionsDivider /> : null}
-                <SlotFrame slot={slot} holds={homes[slot.id]} place={{ at: "row", form: placed.form, id: slot.id, width: slot.flex !== undefined ? placed.width : undefined }} />
+                <SlotFrame slot={slot} holds={homes[slot.id]} place={{ at: "row", form: placed.form, id: slot.id, width: isFlexible(slot) ? placed.width : undefined }} />
               </Fragment>
             );
           })}
@@ -474,6 +471,11 @@ function formsOf(slot: Slot): SlotForm[] {
   return forms;
 }
 
+/** Its width in the row is the fit's to say. */
+function isFlexible(slot: Slot): boolean {
+  return slot.flex !== undefined || slot.gives !== undefined;
+}
+
 /** A slot with its measured widths, or null until they are read. */
 function fitSlotOf(slot: Slot, widths: Readonly<Record<string, number>>): FitSlot | null {
   const w = (form: SlotForm) => widths[`${slot.id}:${form}`];
@@ -482,8 +484,8 @@ function fitSlotOf(slot: Slot, widths: Readonly<Record<string, number>>): FitSlo
   return {
     id: slot.id,
     priority: slot.priority,
-    full: slot.flex !== undefined ? Math.min(slot.flex, full) : full,
-    ...(slot.flex !== undefined ? { max: full } : {}),
+    full: slot.flex !== undefined ? Math.min(slot.flex, full) : full - (slot.gives ?? 0),
+    ...(isFlexible(slot) ? { max: full } : {}),
     ...(slot.compact ? { compact: w("compact") ?? full } : {}),
     ...(slot.glyph ? { glyph: w("glyph") ?? full } : {}),
     ...(slot.hosts ? { hosts: { id: slot.hosts, words: w("hosts") ?? full, ...(slot.glyph ? { glyph: w("hostsGlyph") ?? full } : {}) } } : {}),
@@ -662,17 +664,9 @@ function MoreButton(props: { handle: PopoverHandle; tool: string; buttonRef: { c
   );
   return (
     <div data-rvtt-more="" style={{ flex: "none", display: "flex" }}>
-      <Button
-        size="sm"
-        {...handle.anchorProps}
-        ref={ref}
-        expanded={handle.open}
-        aria-label="More options"
-        title="More options"
-        style={{ width: theme.touch, padding: 0 }}
-      >
-        <Icon name="more" />
-      </Button>
+      <Open {...handle.anchorProps} ref={ref} open={handle.open} sign="dots">
+        More options
+      </Open>
       <Popover handle={handle} side="above" bound={props.popover.bound} rise={props.popover.rise} gap={props.popover.gap} minHeight={POPOVER_MIN} title="More" label={`More ${props.tool} options`}>
         <CloseContext.Provider value={closers}>
           <div style={{ display: "grid", gap: theme.space(2) }}>
@@ -959,7 +953,7 @@ export type ValueChipProps = {
 export function ValueChip(props: ValueChipProps) {
   const place = useSlotPlace();
   const disabled = useHeld(props.disabled);
-  if (place?.at === "measure") return <span style={chipLook(false, disabled)}>{chipFace(props, place.form)}</span>;
+  if (place?.at === "measure") return <span {...chipLook(false, disabled)}>{chipFace(props, place.form, false)}</span>;
   if (inPopover(place)) return <ChipInline {...props} id={place!.id} />;
   return <LiveChip {...props} disabled={disabled} place={place} />;
 }
@@ -981,9 +975,9 @@ function LiveChip(props: ValueChipProps & { place: SlotPlace | null }) {
         disabled={props.disabled}
         aria-label={chipName(props, form)}
         title={props.title ?? (props.plain ? textOf(props.options.find((o) => o.key === props.value)?.words) : undefined)}
-        style={chipLook(handle.open, props.disabled === true)}
+        {...chipLook(handle.open, props.disabled === true)}
       >
-        {chipFace(props, form)}
+        {chipFace(props, form, handle.open)}
       </button>
       <Popover handle={handle} side="above" bound={frame.bound} rise={frame.rise} gap={frame.gap} minHeight={POPOVER_MIN} title={props.heading ?? props.label}>
         <CloseContext.Provider value={closers}>
@@ -1025,8 +1019,8 @@ function textOf(node: ReactNode): string | undefined {
   return typeof node === "string" || typeof node === "number" ? String(node) : undefined;
 }
 
-/** What a chip shows in a form (6.2): glyph and words, words, the glyph or swatch alone, or short words, then its caret. */
-function chipFace(props: ValueChipProps, form: SlotForm): ReactNode {
+/** What a chip shows in a form (6.2): glyph and words, words, the glyph or swatch alone, or short words, then an Open's arrow. */
+function chipFace(props: ValueChipProps, form: SlotForm, open: boolean): ReactNode {
   const current = props.options.find((o) => o.key === props.value) ?? props.options[0];
   const compact = form === "compact";
   const glyph = current?.glyph && (compact || form === "glyph" || form === "hostsGlyph") ? current.glyph : null;
@@ -1047,7 +1041,7 @@ function chipFace(props: ValueChipProps, form: SlotForm): ReactNode {
       {props.disk !== undefined ? <ChipSwatch color={props.disk} size={theme.layout.options.disk} round /> : null}
       {props.preview}
       {words}
-      <Icon name="caret" size="sm" />
+      <Icon name={open ? SIGNS.opened : SIGNS.opens} size="sm" />
     </>
   );
 }
@@ -1070,25 +1064,18 @@ function ChipSwatch(props: { color: string; size?: number; round?: boolean }) {
   );
 }
 
-function chipLook(open: boolean, disabled: boolean): CSSProperties {
-  return {
-    flex: "none",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: theme.space(1),
-    boxSizing: "border-box",
-    minHeight: theme.touch,
-    minWidth: theme.touch,
-    padding: `0 ${theme.space(1.5)}px 0 ${theme.space(3)}px`,
-    borderRadius: theme.radius.md,
-    fontFamily: theme.font.body,
-    fontSize: theme.font.body14,
-    fontWeight: theme.weight.strong,
-    whiteSpace: "nowrap",
-    cursor: disabled ? "default" : "pointer",
-    ...buttonLook("secondary", { pressed: open, disabled }),
-  };
+/**
+ * The look of an Open (components/kinds/Open.tsx), drawn here since a chip's
+ * face is a color, a stroke or a glyph as often as words. Its sides are
+ * tighter than an Open's: each pixel of the row is room for an option that
+ * would wait behind ⋯. FromControl's chip wears it too.
+ */
+export function chipLook(open: boolean, disabled: boolean) {
+  const { style, ...marks } = wear("open", disabled ? "off" : open ? "chosen" : "rest");
+  return { ...marks, style: { ...style, ...CHIP } };
 }
+
+const CHIP: CSSProperties = { flex: "none", display: "inline-flex", alignItems: "center", gap: theme.space(1), boxSizing: "border-box", paddingInline: `${theme.space(3)}px ${theme.space(1.5)}px`, whiteSpace: "nowrap" };
 
 /**
  * Words drawn at the width of the widest of `all`, every one stacked in
@@ -1139,10 +1126,18 @@ function isRadio(target: EventTarget): target is HTMLInputElement {
   return target instanceof HTMLInputElement && target.type === "radio";
 }
 
-/** A tile or row that is off does not invite a press, as Segmented and Chip do not. */
-const DEFAULT_CURSOR: CSSProperties = { cursor: "default" };
+/**
+ * A tile or a row looks as a choice of a ChooseOne does (components/kinds/
+ * Choices.tsx): one frame around all, since one always holds, and a ring on
+ * the picked one. It is drawn here for the glyph, the color or the picture
+ * it has, and for its layout.
+ */
+function optionLook(chosen: boolean, off: boolean, layout: CSSProperties) {
+  const { style, ...marks } = wear("choose", off ? (chosen ? "offChosen" : "off") : chosen ? "chosen" : "rest");
+  return { ...marks, style: { ...style, backgroundClip: "padding-box", ...layout } };
+}
 
-/** An option the whole of its tile or row, as in Segmented: a tap anywhere on it hits the radio. */
+/** An option the whole of its tile or row, as in a ChooseOne: a tap anywhere on it hits the radio. */
 const RADIO_COVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", margin: 0, opacity: 0, cursor: "inherit" };
 
 /** `spoken` names the tile for a screen reader where its words would read badly, as "Walls/doors" reads "Walls slash doors", and stands for its words beside a title as they would. */
@@ -1151,40 +1146,38 @@ export type TileOption<T extends string> = { value: T; label: string; spoken?: s
 
 /**
  * Tiles (7.2): a choice as 60 px tiles, words with a glyph or swatch above
- * where one exists, each a native radio over its whole tile, as Segmented
+ * where one exists, each a native radio over its whole tile, as ChooseOne
  * builds its options: one Tab stop, and the arrows move the choice. Wrap
  * it in PickCloses so a pick closes its popover.
+ *
+ * Every tile has one width and one height, in a grid of as many columns as
+ * fit, in one frame. Tiles that each took their own width stood ragged, and
+ * a long name ran out of its tile (D-261026-3), or its row was 6 px higher
+ * than the next. A name may break after a slash ("Heights/" over
+ * "stairs").
  */
 export function ChoiceTiles<T extends string>(props: {
   label: string;
   value: T;
   options: readonly TileOption<T>[];
   onChange(value: NoInfer<T>): void;
-  /**
-   * Every tile one width and one height, in a grid of as many columns as
-   * fit, for names of uneven length such as the builder's modes, where
-   * tiles that each took their own width stood ragged and a long name ran
-   * out of its tile (D-261026-3). A name may break after a slash there
-   * ("Heights/" over "stairs").
-   */
-  even?: boolean;
 }) {
   const name = useId();
   const held = useHeld();
   return (
-    <div role="radiogroup" aria-label={props.label} style={props.even ? EVEN_TILES : { display: "flex", flexWrap: "wrap", gap: theme.space(1), maxWidth: TILES_MAX }}>
+    <div role="radiogroup" aria-label={props.label} data-kind-frame="" style={{ ...framed(held), ...TILES }}>
       {props.options.map((o) => {
         const chosen = o.value === props.value;
         const off = held || o.disabled === true;
         return (
-          <label key={o.value} className="rvtt-choice" title={o.title} style={{ ...TILE, ...(props.even ? EVEN_TILE : null), ...choiceLook(chosen, off), ...(off ? DEFAULT_CURSOR : null) }}>
+          <label key={o.value} className="rvtt-choice" title={o.title} {...optionLook(chosen, off, TILE)}>
             <input type="radio" name={name} value={o.value} checked={chosen} disabled={off} aria-label={accessibleName(o.spoken ?? o.label, o.title) ?? o.spoken} onChange={() => props.onChange(o.value)} style={RADIO_COVER} />
             {o.glyph ? (
               <span aria-hidden style={{ display: "grid", placeItems: "center" }}>
                 {o.glyph}
               </span>
             ) : null}
-            <span>{props.even ? breaksAfterSlashes(o.label) : o.label}</span>
+            <span>{breaksAfterSlashes(o.label)}</span>
           </label>
         );
       })}
@@ -1198,21 +1191,17 @@ function breaksAfterSlashes(label: string): ReactNode {
   return parts.flatMap((part, i) => (i < parts.length - 1 ? [part, "/", <wbr key={i} />] : [part]));
 }
 
-/** Four tiles to a row, so a choice of eight or ten reads as a grid on any screen. */
-const TILES_MAX = 4 * (theme.layout.popover.tile + 36) + 3 * theme.space(1);
-
-/** An even grid: as many columns as fit, each at least 24 px wider than a tile and all sharing the width left over, and every row as tall as the tallest. */
-const EVEN_TILES: CSSProperties = {
+/** As many columns as fit, each at least 24 px wider than a tile is high and all sharing the width left over, and every row as tall as the tallest. */
+const TILES: CSSProperties = {
   display: "grid",
   gridTemplateColumns: `repeat(auto-fill, minmax(${theme.layout.popover.tile + 24}px, 1fr))`,
   gridAutoRows: "1fr",
-  gap: theme.space(1),
   // The window's width, not four columns at the least, decides how many fit, so a narrow window takes fewer.
   width: "100%",
   minWidth: 0,
-  maxWidth: TILES_MAX,
+  // Four tiles to a row, so a choice of eight or ten reads as a grid on any screen.
+  maxWidth: 4 * (theme.layout.popover.tile + 36),
 };
-const EVEN_TILE: CSSProperties = { minWidth: 0, maxWidth: "none" };
 
 const TILE: CSSProperties = {
   position: "relative",
@@ -1221,23 +1210,19 @@ const TILE: CSSProperties = {
   alignContent: "center",
   gap: theme.space(1),
   boxSizing: "border-box",
-  minWidth: theme.layout.popover.tile,
-  maxWidth: theme.layout.popover.tile + 36,
+  minWidth: 0,
   minHeight: theme.layout.popover.tile,
-  padding: `${theme.space(1)}px ${theme.space(2)}px`,
-  borderRadius: theme.radius.md,
+  paddingInline: theme.space(2),
   fontSize: theme.font.small,
-  fontWeight: theme.weight.strong,
   lineHeight: theme.leading.tight,
   textAlign: "center",
-  cursor: "pointer",
 };
 
 /** `picture` stands before the words as a swatch does, and `detail` follows them in muted words ("Pip companion"). */
 export type RowOption<T extends string> = { value: T; label: string; title?: string; swatch?: string; picture?: ReactNode; detail?: string };
 
 /**
- * Rows (7.2): a choice as 44 px rows with a check mark on the chosen one,
+ * Rows (7.2): a choice as 44 px rows with a ring around the chosen one,
  * for values with longer names (a blank token kind, an edge, a light, a
  * creature an area is cast from). Native radios, as ChoiceTiles. Wrap it
  * in PickCloses. `wrap` lets a long name break onto a second line, for
@@ -1248,11 +1233,11 @@ export function ChoiceRows<T extends string>(props: { label: string; value: T; o
   const name = useId();
   const held = useHeld();
   return (
-    <div role="radiogroup" aria-label={props.label} style={{ display: "grid", gap: theme.space(0.5) }}>
+    <div role="radiogroup" aria-label={props.label} data-kind-frame="" style={{ ...framed(held), display: "grid" }}>
       {props.options.map((o) => {
         const chosen = o.value === props.value;
         return (
-          <label key={o.value} className="rvtt-choice" title={o.title} style={{ ...CHOICE_ROW, ...(props.wrap ? CHOICE_ROW_WRAP : null), ...buttonLook("quiet", { pressed: chosen, disabled: held }), ...(held ? DEFAULT_CURSOR : null) }}>
+          <label key={o.value} className="rvtt-choice" title={o.title} {...optionLook(chosen, held, props.wrap ? { ...CHOICE_ROW, ...CHOICE_ROW_WRAP } : CHOICE_ROW)}>
             <input type="radio" name={name} value={o.value} checked={chosen} disabled={held} aria-label={accessibleName(o.label, o.title)} onChange={() => props.onChange(o.value)} style={RADIO_COVER} />
             {o.swatch !== undefined ? <ChipSwatch color={o.swatch} /> : null}
             {o.picture !== undefined ? (
@@ -1264,7 +1249,6 @@ export function ChoiceRows<T extends string>(props: { label: string; value: T; o
               {o.label}
               {o.detail !== undefined ? <span style={{ fontWeight: theme.weight.regular, color: held ? theme.color.textDisabled : theme.color.textMuted }}> {o.detail}</span> : null}
             </span>
-            {chosen ? <Icon name="check" size="sm" style={props.wrap ? { flex: "none" } : undefined} /> : null}
           </label>
         );
       })}
@@ -1277,16 +1261,10 @@ const CHOICE_ROW: CSSProperties = {
   display: "flex",
   alignItems: "center",
   gap: theme.space(2),
-  minHeight: theme.touch,
-  padding: `0 ${theme.space(3)}px`,
-  borderRadius: theme.radius.md,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
   whiteSpace: "nowrap",
-  cursor: "pointer",
 };
 
-const CHOICE_ROW_WRAP: CSSProperties = { whiteSpace: "normal", paddingTop: theme.space(1), paddingBottom: theme.space(1) };
+const CHOICE_ROW_WRAP: CSSProperties = { whiteSpace: "normal" };
 
 /**
  * The parts of a control made of kit controls, such as a stepper's − and
@@ -1306,47 +1284,6 @@ export function Labelled(props: { label: string; children: ReactNode }) {
       {props.children}
     </div>
   );
-}
-
-/**
- * A segmented choice in a slot (components/Segmented.tsx). Its compact
- * form is a chip showing the chosen option's words, or its `short` words
- * where it has them, whose popover holds the choice ("Clear fog" with a
- * caret, 6.2). The chip's name keeps the option's own words and holds the
- * words it shows, so a voice user who says them finds it (WCAG 2.5.3):
- * "Measure: Walking" for "Walk", "Measure: Line (Straight)" for "Line". In
- * ⋯ it is a labelled group.
- */
-export function OptSegmented<T extends string | number>(props: { label: string; value: T | null; options: readonly (SegmentedOption<T> & { short?: string })[]; onChange(value: NoInfer<T>): void; disabled?: boolean }) {
-  const place = useSlotPlace();
-  const choice = <Segmented label={props.label} value={props.value} options={props.options} onChange={props.onChange} disabled={props.disabled} />;
-  if (inPopover(place)) return <Labelled label={props.label}>{choice}</Labelled>;
-  if (place?.form !== "compact") return choice;
-  return (
-    <ValueChip
-      label={props.label}
-      kind="choice"
-      disabled={props.disabled}
-      value={String(props.value)}
-      options={props.options.map((o) => ({ key: String(o.value), words: o.short ?? o.label }))}
-      valueName={shortName(props.options.find((o) => o.value === props.value))}
-    >
-      <PickCloses>{choice}</PickCloses>
-    </ValueChip>
-  );
-}
-
-/** A compact chip's value as its name says it: the option's own words, with the short words it shows first where they are not part of them. */
-export function shortName(option: (SegmentedOption<string | number> & { short?: string }) | undefined): string | undefined {
-  const name = nameOf(option);
-  const short = option?.short;
-  if (short === undefined || name === undefined || name.toLowerCase().includes(short.toLowerCase())) return name;
-  return `${short} (${name})`;
-}
-
-function nameOf(option: SegmentedOption<string | number> | undefined): string | undefined {
-  if (!option) return undefined;
-  return typeof option.label === "string" && /\p{L}|\d/u.test(option.label) ? option.label : (option.title ?? textOf(option.label));
 }
 
 /** Swatches in a slot (components/Swatches.tsx): a labelled group in ⋯, as Area's color is. */
@@ -1399,456 +1336,12 @@ export function StripText(props: { children: ReactNode; title?: string; tabular?
   );
 }
 
-// ------------------------------------------------------------ the older bars, until every tool has slots
-
-/** The options bar's content: the hint line, then the rows of controls, filling the bar's width. */
-export function OptionsColumn(props: { children: ReactNode }) {
-  return <div style={{ display: "flex", flexDirection: "column", gap: theme.space(1), width: "100%", minWidth: 0 }}>{props.children}</div>;
-}
-
-/**
- * A wrapping row of controls. A control made of parts (a Segmented, a
- * stepper, a row of swatches) keeps its parts `space(1)` or closer, and
- * the row puts `space(2)` between controls, so the groups read apart.
- * Wrapped lines stay `space(1)` apart, since every pixel of the bar's
- * height is map that a phone does not show.
- */
-export function OptionsRow(props: { children: ReactNode; label?: string }) {
-  return (
-    <div
-      role="group"
-      aria-label={props.label}
-      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", rowGap: theme.space(1), columnGap: theme.space(2), minWidth: 0 }}
-    >
-      {props.children}
-    </div>
-  );
-}
-
-/**
- * The line above the controls. `muted` is a hint, what a tap or a drag
- * does now: 13 px muted, as every hint in the app, or in the warning tone
- * for what went wrong. Without a tone the line is a reading the tool gives
- * (the ruler's distance, what an area catches), at body size in text
- * color, since that is what the person came for. It wraps, and only a
- * very long "In area" list scrolls, past four lines.
- */
-export function InfoLine(props: { children: ReactNode; tone?: "muted" | "warning" }) {
-  const hint = props.tone !== undefined;
-  return (
-    <div
-      aria-live="polite"
-      // A reading or a warning is what the person came for, so the alerts' summary row never stands over it, as over a control (pages/Room.tsx useOptionsHeights). A muted hint it may cover.
-      data-options-reading={props.tone === "muted" ? undefined : ""}
-      style={{
-        fontSize: hint ? theme.font.small : theme.font.body14,
-        lineHeight: theme.leading.body,
-        color: props.tone === "warning" ? theme.color.warning : hint ? theme.color.textMuted : theme.color.text,
-        maxHeight: "5.4em",
-        overflowY: "auto",
-      }}
-    >
-      {props.children}
-    </div>
-  );
-}
-
 /** A thin line between the tool's own controls and those of the thing it has selected, such as a stamp. */
-export function OptionsDivider() {
+function OptionsDivider() {
   return <span aria-hidden style={{ flex: "none", width: theme.line.border, alignSelf: "stretch", margin: `${theme.space(1)}px 0`, background: theme.color.border }} />;
 }
 
-// ------------------------------------------------------------ buttons, steppers and fields
-
-/**
- * A small button in a bar (components/Button.tsx, size `sm`). `label` is
- * the tooltip, and the name too when the visible words say less than it
- * (lib/a11y.ts accessibleName), so "Undo" is still called "Undo" and an
- * arrow is called by what it does. `pressed` is an option that applies at
- * once, named by what pressed means ("DM only", "Shared"). A danger
- * button that is pressed is armed: it waits for its second tap.
- *
- * `repeat` makes it repeat while held, as a stepper's − and + do
- * (lib/holdRepeat.ts): `onClick` then runs on the press, again 400 ms into
- * the hold and every 80 ms after, until it returns false at a limit.
- * `onHold` hears when a pointer press starts and ends. `repeatValue` is
- * the value it steps, which a press the browser cancels before its first
- * repeat, a scroll that began on the button, puts back.
- *
- * A repeat button that is `disabled`, at its limit, is `aria-disabled`
- * instead, with the disabled look, and does nothing when pressed or
- * clicked. A truly disabled button loses the keyboard's focus to the page,
- * and moving the focus to the other button instead sent the rest of a held
- * Enter's key repeat back the other way. So the focus stays, and a held
- * Enter stops at the limit.
- *
- * In a slot (6.2, 6.5): `short` is its compact form's words ("Reveal
- * (4)"), whose name is then those words, with the full words as the
- * tooltip. `compactIcon` makes its compact form its icon alone, named by
- * its words with their tooltip, for a row that cannot hold the words
- * (docs/design/design-v1-look-pass.md 3.4). In a popover it is a row as wide as
- * the popover, a pressed toggle with a check mark, and `ends` closes the
- * popover after it acts, for a button that ends the tool's task.
- */
-export function OptButton(props: {
-  ref?: Ref<HTMLButtonElement>;
-  /** With `repeat`, a return of false says a limit is reached, which ends the repeat. */
-  onClick(event?: { detail: number }): unknown;
-  /** As a pointer, Enter or Space goes down on it, before the click it ends in. Not with `repeat`. */
-  onPress?(): void;
-  children?: ReactNode;
-  label?: string;
-  /** The accessible name where the words would name another control on the screen too. It begins with the words. */
-  name?: string;
-  /** Marks one action that stands in several places (`data-rvtt-action`), so a check of control names counts them as one. */
-  action?: string;
-  pressed?: boolean;
-  disabled?: boolean;
-  tone?: "primary" | "danger";
-  icon?: IconName;
-  repeat?: boolean;
-  onHold?(holding: boolean): void;
-  repeatValue?: RepeatValue;
-  /** Its compact form's words. */
-  short?: ReactNode;
-  /** Its compact form is its icon alone, as `iconOnly="always"` draws it. */
-  compactIcon?: boolean;
-  /** It ends the tool's task: in a popover, the popover closes after it acts (7.2). */
-  ends?: boolean;
-  /** Its words in ⋯, where an icon alone would not read as a row ("Undo"). */
-  rowWords?: string;
-  /**
-   * Its icon alone in the row, its words its name and tooltip (Button's
-   * `iconOnly`, docs/design/design-v1-icons.md 3.1). In ⋯ it is a row with its
-   * words, as every row there is.
-   */
-  iconOnly?: "always" | "fine";
-  /**
-   * A row as wide as its popover with its icon and words at the left, as
-   * ⋯'s rows are, where it stands in a chip's own content rather than in a
-   * slot: a kept ruler's remove in the Kept rulers popover.
-   */
-  row?: boolean;
-  /** The shortcut it does (state/shortcuts.ts keyHint), whose key its tooltip adds and `aria-keyshortcuts` holds, never its name: Undo's Ctrl+Z. */
-  shortcut?: string;
-  /** The id of the element that holds its description, as `aria-describedby`. */
-  describedBy?: string;
-}) {
-  const place = useSlotPlace();
-  if (place?.at === "measure") return <OptButtonFace {...props} form={place.form} />;
-  return <LiveOptButton {...props} place={place} />;
-}
-
-/** A measuring copy: the same look and words, nothing live. */
-function OptButtonFace(props: Parameters<typeof OptButton>[0] & { form: SlotForm }) {
-  const variant = props.tone ?? "secondary";
-  const short = props.form === "compact" && props.short !== undefined;
-  const iconAlone = props.form === "compact" && props.compactIcon === true;
-  return (
-    <Button size="sm" variant={variant} pressed={props.pressed} icon={props.icon} iconOnly={short ? undefined : iconAlone ? "always" : props.iconOnly} disabled={props.disabled} tabIndex={-1} style={{ flex: "none", whiteSpace: "nowrap" }}>
-      {short ? props.short : props.children}
-    </Button>
-  );
-}
-
-function LiveOptButton(props: Parameters<typeof OptButton>[0] & { place: SlotPlace | null }) {
-  const { pressed, tone, place } = props;
-  const atLimit = props.repeat === true && props.disabled === true;
-  const hold = useHoldRepeat(props.onClick, props.onHold, props.repeatValue, atLimit);
-  const { task } = usePopoverClose();
-  const variant = tone ?? "secondary";
-  const short = place?.at === "row" && place.form === "compact" && props.short !== undefined;
-  const iconAlone = place?.at === "row" && place.form === "compact" && props.compactIcon === true;
-  const row = inPopover(place) || props.row === true;
-  const children = short ? props.short : row && props.children === undefined && props.rowWords ? props.rowWords : props.children;
-  const full = props.label ?? textOf(props.children);
-  const hints = useKeyHints();
-  const keys = props.shortcut === undefined ? null : hints(props.shortcut);
-  const tip = short ? full : props.label;
-  const act = (event: { detail: number }) => {
-    const result = props.onClick(event);
-    if (props.ends) task?.();
-    return result;
-  };
-  return (
-    <Button
-      ref={props.ref}
-      size="sm"
-      variant={variant}
-      pressed={pressed}
-      armed={tone === "danger" && pressed === true}
-      icon={props.icon}
-      iconOnly={short || row ? undefined : iconAlone ? "always" : props.iconOnly}
-      disabled={props.disabled && !atLimit}
-      aria-disabled={atLimit || undefined}
-      aria-label={props.name ?? (short ? (hasWords(props.short) ? undefined : props.label) : children === undefined ? props.label : accessibleName(children, props.label))}
-      aria-describedby={props.describedBy}
-      data-rvtt-action={props.action}
-      aria-keyshortcuts={keys?.aria}
-      title={tip === undefined ? undefined : withKey(tip, keys)}
-      onClick={(e) => (props.repeat ? hold.click(e.detail === 0) : act(e))}
-      onPointerDown={props.repeat ? hold.pointerDown : props.onPress}
-      onKeyDown={props.onPress && ((e) => (!e.repeat && (e.key === "Enter" || e.key === " ") ? props.onPress?.() : undefined))}
-      onContextMenu={props.repeat ? (e) => e.preventDefault() : undefined}
-      style={{
-        flex: "none",
-        whiteSpace: "nowrap",
-        ...(row ? { width: "100%", justifyContent: "flex-start" } : null),
-        ...(props.repeat ? NO_CALLOUT : null),
-        ...(atLimit ? { ...buttonLook(variant, { pressed, disabled: true }), cursor: "default" } : null),
-      }}
-    >
-      {children}
-      {row && pressed && tone !== "danger" ? <Icon name="check" size="sm" style={{ marginLeft: "auto" }} /> : null}
-    </Button>
-  );
-}
-
-/** Whether a form's content has words of its own to name it, rather than a thumbnail or an icon. */
-function hasWords(node: ReactNode): boolean {
-  return typeof node === "string" && /\p{L}/u.test(node);
-}
-
-/** A held button opens no callout or text selection on a phone, which would end the hold. */
-const NO_CALLOUT: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
-
-/**
- * The hold repeat's wiring to the DOM. The lift is heard on `window`, in
- * case a browser never gives a button at its limit its own `pointerup`,
- * and also as the button's `lostpointercapture`, the last word a touch's
- * implicit capture gives. A finger sliding off the button ends
- * the hold, which that capture would otherwise hide. A `pointercancel` is
- * the browser taking the gesture for a scroll, which `cancel` answers.
- */
-function useHoldRepeat(onClick: () => unknown, onHold: ((holding: boolean) => void) | undefined, value: RepeatValue | undefined, atLimit: boolean) {
-  const clickRef = useRef(onClick);
-  clickRef.current = onClick;
-  const limitRef = useRef(atLimit);
-  limitRef.current = atLimit;
-  const holdRef = useRef(onHold);
-  holdRef.current = onHold;
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const [repeat] = useState(
-    () =>
-      new HoldRepeat({
-        step: () => clickRef.current() !== false,
-        atLimit: () => limitRef.current,
-        onHold: (h) => holdRef.current?.(h),
-        value: { read: () => valueRef.current?.read() ?? 0, write: (v) => valueRef.current?.write(v) },
-      }),
-  );
-  const endRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => endRef.current?.(), []);
-  return {
-    click: (fromKeyboard: boolean) => repeat.click(fromKeyboard),
-    pointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
-      if (!e.isPrimary || e.button !== 0 || limitRef.current) return;
-      endRef.current?.();
-      const button = e.currentTarget;
-      const id = e.pointerId;
-      const end = (cancelled = false) => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-        button.removeEventListener("lostpointercapture", onUp);
-        endRef.current = null;
-        if (cancelled) repeat.cancel();
-        else repeat.release();
-      };
-      const onMove = (m: PointerEvent) => {
-        if (m.pointerId !== id) return;
-        const r = button.getBoundingClientRect();
-        if (m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom) return;
-        window.removeEventListener("pointermove", onMove);
-        repeat.stop();
-      };
-      const onUp = (u: PointerEvent) => {
-        if (u.pointerId === id) end(u.type === "pointercancel");
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
-      button.addEventListener("lostpointercapture", onUp);
-      endRef.current = () => end();
-      repeat.press();
-    },
-  };
-}
-
-/** How long a destructive button stays armed for its second tap. */
-const ARMED_MS = 4000;
-
-/**
- * A danger button that asks for a second tap before it acts, for what
- * wipes something out (fog everything, clear the build, delete a light).
- * No dialog, so it works the same with a thumb and a mouse. Its words
- * change to the question once armed, and so does its name, so a screen
- * reader hears what the next tap does.
- *
- * In a slot it draws at the width of its armed words, so the first tap
- * never moves what stands beside it (6.2), and a row in a pop-up does the
- * same so the pop-up takes the armed width and the question reads whole.
- * `short` is its compact form's armed words ("Delete?"), and its second
- * press closes the popover it stands in (7.2).
- *
- * A mouse reads "Click" for the "Tap" in `confirm` and `short`. `worded` says
- * the caller did that with pointerWords(template, names) because the words
- * hold a name.
- */
-export function ConfirmButton(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; short?: string; armedMs?: number; icon?: IconName; iconOnly?: boolean }) {
-  const place = useSlotPlace();
-  if (place?.at === "measure") return <ConfirmFace {...props} armed={false} form={place.form} />;
-  return <LiveConfirm {...props} place={place} />;
-}
-
-function confirmWords(props: { label: string; confirm: string; short?: string; worded?: true }, form: SlotForm, armed: boolean): string {
-  if (!armed) return props.label;
-  const words = form === "compact" && props.short !== undefined ? props.short : props.confirm;
-  return passWords(words, props.worded);
-}
-
-function ConfirmFace(props: { label: string; confirm: string; short?: string; worded?: true; disabled?: boolean; armed: boolean; form: SlotForm; icon?: IconName }) {
-  const all = [props.label, confirmWords(props, props.form, true)];
-  return (
-    <Button size="sm" variant="danger" armed={props.armed} icon={props.icon} disabled={props.disabled} tabIndex={-1} style={{ flex: "none", whiteSpace: "nowrap" }}>
-      <StableWords current={confirmWords(props, props.form, props.armed)} all={all} align="center" />
-    </Button>
-  );
-}
-
-function LiveConfirm(props: { about: string; label: string; confirm: string; worded?: true; title?: string; onConfirm(): void; disabled?: boolean; short?: string; armedMs?: number; icon?: IconName; iconOnly?: boolean; place: SlotPlace | null }) {
-  const [armed, setArmed] = useArmed(aboutOf(props.about, props.label, props.confirm, props.title));
-  const { task } = usePopoverClose();
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), props.armedMs ?? ARMED_MS);
-    return () => clearTimeout(timer);
-  }, [armed, props.armedMs]);
-  const form = props.place?.form ?? "full";
-  const words = confirmWords(props, form, armed);
-  const row = inPopover(props.place);
-  const slotted = props.place !== null && !row;
-  return (
-    <Button
-      size="sm"
-      variant="danger"
-      armed={armed}
-      icon={props.icon}
-      // The icon alone until armed, then its words (docs/design/design-v1-icons.md 3.1 rule 6). A slot keeps its words: it holds its widest anyway, so a row never moves.
-      iconOnly={props.iconOnly && !armed && !slotted && !row ? "always" : undefined}
-      disabled={props.disabled}
-      aria-label={accessibleName(words, props.title)}
-      title={props.title}
-      onClick={() => {
-        if (!armed) {
-          setArmed(true);
-          return;
-        }
-        setArmed(false);
-        props.onConfirm();
-        task?.();
-      }}
-      style={{ flex: "none", whiteSpace: "nowrap", ...(row ? { width: "100%", justifyContent: "flex-start" } : null) }}
-    >
-      {slotted || row ? <StableWords current={words} all={[props.label, confirmWords(props, form, true)]} align={row ? "start" : "center"} /> : words}
-    </Button>
-  );
-}
-
-/**
- * A number in steps, with buttons rather than a text field, so a phone
- * needs no keyboard. In a slot the value draws at its widest (`widest`,
- * and the values at both ends), so a step never moves what stands beside
- * it (6.2), and in a popover it is a labelled group. `repeat` steps while
- * a button is held, and `live` speaks the value, once a hold ends.
- */
-export function Stepper(props: {
-  label: string;
-  value: number;
-  step: number;
-  min: number;
-  max: number;
-  unit?: string;
-  onChange(v: number): void;
-  /** How the value reads, where it is not the number and its unit ("Ground (clears)"). */
-  format?(v: number): string;
-  /** Words at least as wide as any value, beside those at both ends. */
-  widest?: readonly string[];
-  /** The buttons' names, where "Less size" and "More size" would not say what they do ("5 ft lower"). */
-  less?: string;
-  more?: string;
-  /** The buttons' icons, where − and + would not say which way they go (an aim's down and up). */
-  icons?: readonly [IconName, IconName];
-  /** Steps while held (lib/holdRepeat.ts), through `onStep`, which returns false at a limit. */
-  repeat?: boolean;
-  onStep?(direction: -1 | 1): unknown;
-  repeatValue?: RepeatValue;
-  live?: boolean;
-  /** The value's least width outside a slot. */
-  valueWidth?: number;
-}) {
-  const place = useSlotPlace();
-  const [holding, setHolding] = useState(false);
-  const { value, step, min, max } = props;
-  const format = props.format ?? ((v: number) => `${v.toLocaleString("en-US")}${props.unit ? ` ${props.unit}` : ""}`);
-  const set = (v: number) => props.onChange(Math.min(max, Math.max(min, v)));
-  const stepBy = (direction: -1 | 1) => (props.onStep ? props.onStep(direction) : set(value + direction * step));
-  const measuring = place?.at === "measure";
-  const slotted = place !== null;
-  const shown = format(value);
-  const all = slotted ? [format(min), format(max), ...(props.widest ?? []), shown] : undefined;
-  const lower = props.less ?? `Less ${props.label.toLowerCase()}`;
-  const higher = props.more ?? `More ${props.label.toLowerCase()}`;
-  const group = (
-    <div role={measuring ? undefined : "group"} {...KEY_REPEATS} aria-label={measuring ? undefined : props.label} style={{ display: "flex", flex: "none", alignItems: "center", gap: theme.space(1) }}>
-      <Parts place={place}>
-      <OptButton icon={props.icons?.[0] ?? "minus"} label={lower} disabled={value <= min} repeat={props.repeat} repeatValue={props.repeatValue} onHold={props.repeat ? setHolding : undefined} onClick={() => stepBy(-1)} />
-      <StepValue live={props.live && !measuring} hushed={holding} minWidth={slotted ? 0 : props.valueWidth}>
-        {all ? <StableWords current={shown} all={all} align="center" /> : shown}
-      </StepValue>
-      <OptButton icon={props.icons?.[1] ?? "plus"} label={higher} disabled={value >= max} repeat={props.repeat} repeatValue={props.repeatValue} onHold={props.repeat ? setHolding : undefined} onClick={() => stepBy(1)} />
-      </Parts>
-    </div>
-  );
-  return inPopover(place) ? <Labelled label={props.label}>{group}</Labelled> : group;
-}
-
-/**
- * The value between a stepper's buttons, in figures of one width, so it does
- * not jitter as it changes. `live` speaks each new value. `hushed` keeps it
- * quiet while a button is held, so a hold through eighteen steps is not
- * eighteen announcements, and the value is spoken once when it ends: the
- * text is put in again, which a screen reader hears as new.
- */
-export function StepValue(props: { children: ReactNode; minWidth?: number; live?: boolean; hushed?: boolean }) {
-  const [spoken, setSpoken] = useState(0);
-  const wasHushed = useRef(props.hushed === true);
-  useEffect(() => {
-    const was = wasHushed.current;
-    wasHushed.current = props.hushed === true;
-    if (!was || props.hushed) return;
-    // A frame later, so the region is polite again before its text changes.
-    const frame = requestAnimationFrame(() => setSpoken((n) => n + 1));
-    return () => cancelAnimationFrame(frame);
-  }, [props.hushed]);
-  return (
-    <span
-      aria-live={props.live ? (props.hushed ? "off" : "polite") : undefined}
-      aria-atomic={props.live ? true : undefined}
-      style={{
-        minWidth: props.minWidth ?? 56,
-        textAlign: "center",
-        fontSize: theme.font.body14,
-        fontWeight: theme.weight.bold,
-        fontVariantNumeric: "tabular-nums",
-        whiteSpace: "nowrap",
-      }}
-    >
-      <span key={spoken}>{props.children}</span>
-    </span>
-  );
-}
+// ------------------------------------------------------------ fields
 
 /**
  * A 16 px text input in the field look (iOS zooms the page on anything
@@ -1900,31 +1393,4 @@ export function OptInput(props: {
     />
   );
   return inPopover(place) ? <Labelled label={props.label}>{field}</Labelled> : field;
-}
-
-/**
- * A native select in the field look, for a choice of more than a
- * Segmented holds (the builder's ten modes, the draw tool's eight). It is
- * the best picker on a phone, and `color-scheme` draws its menu dark.
- *
- * Its side padding is a step under a form field's: the select's own arrow
- * pads its right side already, and the builder's widest mode name with
- * Undo, Redo and the stamp button just fill a 390 px phone's first row,
- * so the selected stamp's buttons keep to one more row (StampOptions.tsx).
- */
-export function OptSelect<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void }) {
-  return (
-    <Select
-      aria-label={props.label}
-      value={props.value}
-      onChange={(e) => props.onChange(e.target.value as T)}
-      style={{ flex: "none", maxWidth: "100%", padding: `0 ${theme.space(2)}px` }}
-    >
-      {props.options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </Select>
-  );
 }

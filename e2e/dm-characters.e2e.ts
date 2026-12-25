@@ -361,9 +361,9 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await panel.getByRole("button", { name: "Place a token", exact: true }).click();
     // Placed where players look, it would show them its own name, so it goes down hidden unless the DM turns that off.
     const bar = dm.getByRole("toolbar", { name: "Add token options" });
-    const hidden = bar.getByRole("button", { name: "Hidden from players", exact: true });
+    const hidden = bar.getByRole("switch", { name: "Hidden from players", exact: true });
     await bar.getByText(`Click the map to place ${SPY}, hidden.`).first().waitFor();
-    assert.equal(await hidden.getAttribute("aria-pressed"), "true");
+    assert.equal(await hidden.getAttribute("aria-checked"), "true");
     assert.equal(await bar.getByText("Players will see this name.").count(), 0);
     await tapCell(dm, BOUNDS, BESIDE);
     const unseen = await waitFor("the hidden token", () => Object.values(state().tokens).find((t) => t !== undefined && "ref" in t.actor && t.actor.ref === run.spy));
@@ -372,10 +372,10 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await ops.send({ t: "token.delete", tokenId: unseen.id });
     await characterPage(dm, SPY);
     await panel.getByRole("button", { name: "Place a token", exact: true }).click();
-    assert.equal(await hidden.getAttribute("aria-pressed"), "true");
+    assert.equal(await hidden.getAttribute("aria-checked"), "true");
     await hidden.click();
     await bar.getByText("Players will see this name.").first().waitFor();
-    assert.equal(await hidden.getAttribute("aria-pressed"), "false");
+    assert.equal(await hidden.getAttribute("aria-checked"), "false");
     await tapCell(dm, BOUNDS, THERE);
     const token = await waitFor("the token", () => Object.values(state().tokens).find((t) => t !== undefined && "ref" in t.actor && t.actor.ref === run.spy));
     run.spyToken = token.id;

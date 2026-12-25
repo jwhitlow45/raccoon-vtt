@@ -3,7 +3,8 @@ import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { barDockSlot } from "../../canvas/barDock.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
-import { OptButton, OptionsStrip, StripText } from "../measure/controls.tsx";
+import { OptionsStrip, StripText } from "../measure/controls.tsx";
+import { OptAct, OptLeave } from "../measure/optionKinds.tsx";
 
 const SENTENCE = "Tap tokens to add or remove them, or drag a box on the map.";
 
@@ -43,23 +44,23 @@ export function SelectOptions() {
           id: "actions",
           priority: 1,
           control: (
-            <OptButton
+            <OptAct
               onClick={() => {
                 dock.setState({ focusFrame: true });
                 ui.showActions(true);
               }}
             >
               Actions
-            </OptButton>
+            </OptAct>
           ),
         },
         {
           id: "done",
           priority: 1,
           control: (
-            <OptButton tone="primary" onClick={() => ui.doneSelecting()}>
+            <OptLeave onClick={() => ui.doneSelecting()}>
               Done
-            </OptButton>
+            </OptLeave>
           ),
         },
       ]}

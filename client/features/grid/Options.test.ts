@@ -93,7 +93,7 @@ describe("Line up grid's Done", () => {
   const map = { assetId: "a1", widthPx: 1500, heightPx: 1000, cellPx: 50, originPx: { x: 0, y: 0 } };
   const linedUp = { x: 0, y: 0, size: 150 };
 
-  type Primary = { ref?: (el: unknown) => (() => void) | undefined; disabled?: boolean; onClick(): void };
+  type Primary = { children: string; disabled?: boolean; "aria-describedby"?: string; onKeyDown?(e: unknown): void; onClick(): void };
 
   function options(input: { box?: typeof linedUp; bounds?: { w: number; h: number }; finding?: string; found?: FoundNote; fitScene?: boolean } = {}) {
     const scope = new RoomScope();
@@ -112,7 +112,7 @@ describe("Line up grid's Done", () => {
     const tree = rendered(GridOptions, {}, around) as unknown as { props: { children: { props: { slots: { id: string; control: { props: Primary } }[] } }[] } };
     const primary = (tree.props.children[0]!.props.slots.find((s) => s.id === "apply")!.control.props as unknown as { children: { props: Primary } }).children.props;
     const html = renderToStaticMarkup(around(createElement(GridOptions)));
-    const word = />Done</.test(html) ? "Done" : "Apply";
+    const word = primary.children;
     const wrapper = tree.props.children[0]!.props.slots.find((s) => s.id === "apply")!.control as unknown as ReactElement<{ done: boolean }>;
     const around_ = rendered(wrapper.type as (props: { done: boolean }) => ReactElement, wrapper.props) as ReactElement<{ onClickCapture?: unknown }>;
     return { primary, html, word, did, guarded: around_.props.onClickCapture !== undefined };
@@ -155,30 +155,19 @@ describe("Line up grid's Done", () => {
 
   test("Done's element is described by its sentence and refuses a held Enter, until it is Apply again", () => {
     const { primary, html } = options();
-    const attrs = new Map<string, string>();
-    const listeners = new Set<(e: unknown) => void>();
-    const release = primary.ref!({
-      setAttribute: (name: string, value: string) => attrs.set(name, value),
-      removeAttribute: (name: string) => attrs.delete(name),
-      addEventListener: (_: string, fn: (e: unknown) => void) => listeners.add(fn),
-      removeEventListener: (_: string, fn: (e: unknown) => void) => listeners.delete(fn),
-    });
-    const id = attrs.get("aria-describedby");
+    const id = primary["aria-describedby"];
     assert.ok(id, "described");
-    assert.ok(html.includes("Leaves Line up grid. The grid stays as it is.</span>"));
-    assert.match(html, /<span id="[^"]+" hidden="">Leaves Line up grid\./);
+    assert.ok(html.includes(`<span id="${id}" hidden="">Leaves Line up grid. The grid stays as it is.</span>`));
     const refused = (key: string, repeat: boolean) => {
       let stopped = false;
-      for (const fn of listeners) fn({ key, repeat, preventDefault: () => (stopped = true) });
+      primary.onKeyDown!({ key, repeat, preventDefault: () => (stopped = true) });
       return stopped;
     };
     assert.equal(refused("Enter", true), true);
     assert.equal(refused("Enter", false), false);
     assert.equal(refused("Tab", true), false);
-    release!();
-    assert.equal(attrs.size, 0);
-    assert.equal(listeners.size, 0);
-    assert.equal(options({ box: { ...linedUp, x: 20 } }).primary.ref, undefined);
+    const apply = options({ box: { ...linedUp, x: 20 } }).primary;
+    assert.deepEqual([apply["aria-describedby"], apply.onKeyDown], [undefined, undefined]);
   });
 });
 
@@ -311,9 +300,9 @@ describe("Line up grid's nudges at the image's edge", () => {
     for (const label of labels) {
       const tree = rendered(GridOptions, {}, (child: ReactElement) =>
         createElement(RoomProvider, { store: room_ as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }),
-      ) as unknown as { props: { children: { props: { slots: { id: string; control: { props: { children: { props: { children: { props: { label: string; onClick(): void } }[] } }[] } } }[] } }[] } };
+      ) as unknown as { props: { children: { props: { slots: { id: string; control: { props: { children: { props: { children: { props: { children: string; onClick(): void } }[] } }[] } } }[] } }[] } };
       const rows = tree.props.children[0]!.props.slots.find((s) => s && s.id === "nudge")!.control.props.children;
-      rows.flatMap((row) => row.props.children).find((b) => b.props.label === label)!.props.onClick();
+      rows.flatMap((row) => row.props.children).find((b) => b.props.children === label)!.props.onClick();
     }
     last = { store, room_, scope };
     return boxCalibration(store.getState().box!, null, "s1", grid);

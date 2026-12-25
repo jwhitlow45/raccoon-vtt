@@ -4,7 +4,8 @@ import { dispatchGesture } from "../../state/actions.ts";
 import { theme } from "../../lib/theme.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { OptButton, ValueChip } from "./controls.tsx";
+import { Remove } from "../../components/kinds/index.ts";
+import { ValueChip } from "./controls.tsx";
 import { gridOfShape } from "#shared/rules/grid.ts";
 import { formatFeet, keptRulerOrder, keptStops, measureStops } from "./ruler.ts";
 
@@ -72,14 +73,14 @@ export function KeptRulersChip(props: { kept: readonly KeptRuler[] }) {
     >
       <div {...guard} role="group" aria-label="Kept rulers" style={{ display: "grid", gap: theme.space(1) }}>
         {kept.map((d) => (
-          <OptButton key={d.id} tone="danger" icon="eraser" row label={`Remove the kept ruler: ${d.text}`} onClick={() => actions.dispatch({ t: "drawing.delete", drawingId: d.id })}>
+          <Remove key={d.id} line asks="undo" title={`Remove the kept ruler: ${d.text}`} aria-label={`Remove the kept ruler: ${d.text}`} onRemove={() => actions.dispatch({ t: "drawing.delete", drawingId: d.id })}>
             {d.text}
-          </OptButton>
+          </Remove>
         ))}
         {count > 1 ? (
-          <OptButton tone="danger" icon="eraser" row onClick={() => dispatchGesture(actions, kept.map((d) => ({ t: "drawing.delete" as const, drawingId: d.id })))}>
+          <Remove line asks="undo" onRemove={() => dispatchGesture(actions, kept.map((d) => ({ t: "drawing.delete" as const, drawingId: d.id })))}>
             Remove all
-          </OptButton>
+          </Remove>
         ) : null}
       </div>
     </ValueChip>

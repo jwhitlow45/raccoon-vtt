@@ -117,7 +117,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Fog/ }));
     await tap(dm.getByRole("toolbar", { name: "Fog options" }).getByRole("button", { name: "More options" }));
     const covered = JSON.stringify(state().fogTiles);
-    await asksTwice(dm, dm.getByRole("dialog", { name: "More Fog options" }).getByRole("button", { name: "Reveal all", exact: true }), /Tap again: reveal all.* @ More Fog options/);
+    await asksTwice(dm, dm.getByRole("dialog", { name: "More Fog options" }).getByRole("button", { name: "Reveal all", exact: true }), /^Reveal all\? @ More Fog options/);
     assert.equal(JSON.stringify(state().fogTiles), covered, "the fog lies as it did");
     await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: false } });
 

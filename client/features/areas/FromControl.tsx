@@ -1,18 +1,20 @@
 import { useEffect, useId, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Icon } from "../../components/Icon.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { wear } from "../../components/kinds/look.ts";
+import { SIGNS } from "../../components/kinds/signs.ts";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
 import { POPOVER_MIN } from "../../pages/optionsLayout.ts";
 import { Portrait } from "../encounter/parts.tsx";
-import { ChoiceRows, Labelled, OptButton, StableWords, useOpenInSlot, usePopoverFrame, useSlotPlace, type RowOption, type SlotForm } from "../measure/controls.tsx";
+import { ChoiceRows, chipLook, Labelled, StableWords, useOpenInSlot, usePopoverFrame, useSlotPlace, type RowOption, type SlotForm } from "../measure/controls.tsx";
+import { OptTurnOn } from "../measure/optionKinds.tsx";
 import type { AreaCreature, FromControl as FromState } from "./caster.ts";
 
 /**
  * The area tool's From control (docs/design/design-v1-area-from-character.md
  * 3.2): who the area comes from, first in its row.
  *
- * - One creature: a pressed toggle, "From Thorn", with a fixed name.
+ * - One creature: a switch, "From Thorn", with a fixed name.
  * - Two or more: a choice chip whose words are the value, "From Pip" or
  *   "No caster", drawn at the widest of them, whose "Cast from" popover
  *   lists them with their pictures, and No caster last.
@@ -36,7 +38,7 @@ const NONE = "";
 
 export function FromControl(props: { control: ShownFrom; onPick(offer: AreaCreature | null): void }) {
   const place = useSlotPlace();
-  if (place?.at === "measure") return <span style={look(props.control, place.form, false)}>{face(props.control, place.form)}</span>;
+  if (place?.at === "measure") return <span {...look(props.control, place.form, false)}>{face(props.control, place.form, false)}</span>;
   if (place?.at === "more" || place?.at === "popover") return <FromInMore {...props} />;
   return <LiveFrom {...props} form={place?.form ?? "full"} />;
 }
@@ -61,7 +63,8 @@ function LiveFrom(props: { control: ShownFrom; onPick(offer: AreaCreature | null
         type="button"
         ref={handle.anchorProps.ref}
         aria-label={words}
-        aria-pressed={chip ? undefined : control.form === "toggle" && control.on}
+        role={chip ? undefined : "switch"}
+        aria-checked={chip ? undefined : control.form === "toggle" && control.on}
         aria-haspopup={chip ? "dialog" : undefined}
         aria-expanded={chip ? open : undefined}
         aria-controls={chip ? handle.anchorProps["aria-controls"] : undefined}
@@ -72,9 +75,9 @@ function LiveFrom(props: { control: ShownFrom; onPick(offer: AreaCreature | null
           if (control.form === "chip") handle.anchorProps.onClick(e);
           else if (control.form === "toggle") onPick(control.on ? null : control.offer);
         }}
-        style={look(control, props.form, open)}
+        {...look(control, props.form, open)}
       >
-        {face(control, props.form)}
+        {face(control, props.form, open)}
       </button>
       {disabled ? (
         <span id={reasonId} hidden>
@@ -130,11 +133,17 @@ function FromInMore(props: { control: ShownFrom; onPick(offer: AreaCreature | nu
       </Labelled>
     );
   }
-  if (control.form === "disabled") return <OptButton disabled onClick={() => undefined}>{wordsOf(control)}</OptButton>;
+  if (control.form === "disabled") {
+    return (
+      <OptTurnOn on={false} why={NO_CREATURE} onChange={() => undefined}>
+        {wordsOf(control)}
+      </OptTurnOn>
+    );
+  }
   return (
-    <OptButton pressed={control.on} onClick={() => onPick(control.on ? null : control.offer)}>
+    <OptTurnOn on={control.on} onChange={(on) => onPick(on ? control.offer : null)}>
       {wordsOf(control)}
-    </OptButton>
+    </OptTurnOn>
   );
 }
 
@@ -159,7 +168,7 @@ function FromWords(props: { name: string | null }) {
   );
 }
 
-function face(control: ShownFrom, form: SlotForm): ReactNode {
+function face(control: ShownFrom, form: SlotForm, open: boolean): ReactNode {
   const chip = control.form === "chip";
   if (form === "compact") {
     return (
@@ -168,7 +177,7 @@ function face(control: ShownFrom, form: SlotForm): ReactNode {
         {chip ? (
           // As the toolbar's menu buttons carry it (docs/design/design-v1-tool-options.md 5.1).
           <span aria-hidden style={{ position: "absolute", top: theme.space(0.5), right: theme.space(0.5), display: "grid" }}>
-            <Icon name="caret" size={theme.icon.sm - 4} />
+            <Icon name={open ? SIGNS.opened : SIGNS.opens} size={theme.icon.sm - 4} />
           </span>
         ) : null}
       </>
@@ -180,7 +189,7 @@ function face(control: ShownFrom, form: SlotForm): ReactNode {
   return (
     <>
       <StableWords current={current ? <FromWords name={current.name} /> : "No caster"} all={[...control.offers.map((o) => <FromWords key={o.tokenId} name={o.name} />), "No caster"]} />
-      <Icon name="caret" size="sm" />
+      <Icon name={open ? SIGNS.opened : SIGNS.opens} size="sm" />
     </>
   );
 }
@@ -239,28 +248,20 @@ function Picture(props: { creature: AreaCreature }) {
 }
 
 /**
- * The button's look in each form: a small button's for the toggle, a value
- * chip's for the chip (components/Button.tsx `sm`, controls.tsx chipLook),
- * and a 44 px square for the compact form.
+ * The look of what a tap does: the toggle's box fills while it is on, as a
+ * tool's other options do (components/kinds/TurnOn.tsx TurnOnInBar), and
+ * the chip is a value chip (controls.tsx chipLook). Both are a 44 px square
+ * in the compact form.
  */
-function look(control: ShownFrom, form: SlotForm, open: boolean): CSSProperties {
-  const disabled = control.form === "disabled";
-  const chip = control.form === "chip";
-  const state = { pressed: chip ? open : control.form === "toggle" && control.on, disabled };
-  const base: CSSProperties = {
-    flex: "none",
-    boxSizing: "border-box",
-    minHeight: theme.touch,
-    minWidth: theme.touch,
-    borderRadius: theme.radius.md,
-    fontFamily: theme.font.body,
-    fontSize: theme.font.body14,
-    fontWeight: theme.weight.strong,
-    whiteSpace: "nowrap",
-    cursor: disabled ? "default" : "pointer",
-    ...buttonLook("secondary", state),
-  };
-  if (form === "compact") return { ...base, position: "relative", display: "grid", placeItems: "center", width: theme.touch, height: theme.touch, padding: 0 };
-  if (chip) return { ...base, display: "inline-flex", alignItems: "center", gap: theme.space(1), padding: `0 ${theme.space(1.5)}px 0 ${theme.space(3)}px` };
-  return { ...base, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2), padding: `0 ${theme.space(3)}px` };
+function look(control: ShownFrom, form: SlotForm, open: boolean) {
+  const square = form === "compact";
+  if (control.form === "chip") {
+    const { style, ...marks } = chipLook(open, false);
+    return { ...marks, style: square ? { ...style, ...SQUARE } : style };
+  }
+  const { style, ...marks } = wear("turnOnBar", control.form === "disabled" ? "off" : control.on ? "chosen" : "rest");
+  return { ...marks, style: { ...style, ...(square ? SQUARE : TOGGLE) } };
 }
+
+const TOGGLE: CSSProperties = { flex: "none", boxSizing: "border-box", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center" };
+const SQUARE: CSSProperties = { flex: "none", boxSizing: "border-box", position: "relative", display: "grid", placeItems: "center", width: theme.touch, height: theme.touch, padding: 0 };

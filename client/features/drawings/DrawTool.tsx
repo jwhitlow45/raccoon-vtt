@@ -8,13 +8,14 @@ import { TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { boardPickOf, pressGap } from "../../canvas/boardPick.ts";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
-import { Segmented } from "../../components/Segmented.tsx";
+import { ChooseOne } from "../../components/kinds/index.ts";
 import { memberColorName } from "../../components/Swatches.tsx";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
-import { ChoiceTiles, ConfirmButton, Labelled, OptButton, OptInput, OptionsStrip, PickCloses, PopoverSwatches, ValueChip, type Slot } from "../measure/controls.tsx";
+import { ChoiceTiles, Labelled, OptInput, OptionsStrip, PickCloses, PopoverSwatches, ValueChip, type Slot } from "../measure/controls.tsx";
+import { HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from "../measure/optionKinds.tsx";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
 import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, type DrawMode, type DrawToolState } from "./store.ts";
@@ -268,9 +269,6 @@ export function drawHint(mode: DrawMode, role: string, touch: boolean): string {
 
 const ERASE_OTHERS = "You can only erase your own drawings.";
 
-/** How long Clear all waits for its second tap. */
-const CLEAR_ALL_ARMED_MS = 3000;
-
 /** The stroke as it will draw: a bar 2, 4 or 8 px tall in the color, at the opacity. */
 function StrokeBar(props: { width: number; color: string; opacity: number }) {
   return (
@@ -321,9 +319,9 @@ function DrawOptions(props: { role: "dm" | "player" }) {
   const color = st.color ?? memberColor;
 
   const clearMine = (
-    <OptButton tone="danger" icon="eraser" disabled={!sceneId} onClick={() => sceneId && actions.dispatch({ t: "drawing.clear", sceneId, scope: "own" })}>
+    <OptRemove asks="undo" disabled={!sceneId} onRemove={() => sceneId && actions.dispatch({ t: "drawing.clear", sceneId, scope: "own" })}>
       Clear mine
-    </OptButton>
+    </OptRemove>
   );
 
   if (access !== "draw") {
@@ -336,10 +334,10 @@ function DrawOptions(props: { role: "dm" | "player" }) {
             id: "undo",
             priority: 1,
             control: (
-              <OptButton icon="undo" label="Undo your last play or board change" rowWords="Undo" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e?.detail })} />
+              <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e.detail })}>Undo</OptAct>
             ),
           },
-          { id: "clearMine", priority: 1, control: clearMine },
+          { id: "clearMine", priority: 1, compact: true, control: clearMine },
         ]}
       />
     );
@@ -350,6 +348,8 @@ function DrawOptions(props: { role: "dm" | "player" }) {
   const task = typing || polygonVertices > 0;
   // While a task is under way its controls lead, and the tool's standing settings drop by 3 (9, "The task rule").
   const drop = task ? 3 : 0;
+  // While text is typed Undo comes before them, as the row has room for one or the other on a short phone at 130%.
+  const look = typing ? 3 + drop : 1 + drop;
   const widthName = WIDTHS.find((w) => w.value === String(st.width))?.label ?? "Mid";
   const opacityName = OPACITIES.find((o) => o.value === String(st.opacity))?.label ?? "Solid";
   const taskSlots: Slot[] = typing
@@ -364,18 +364,18 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           id: "add",
           priority: 1,
           control: (
-            <OptButton tone="primary" disabled={!st.text.trim()} ends onClick={() => withTool(addText)}>
+            <OptMain disabled={!st.text.trim()} ends onClick={() => withTool(addText)}>
               Add
-            </OptButton>
+            </OptMain>
           ),
         },
         {
           id: "textCancel",
           priority: 2,
           control: (
-            <OptButton ends onClick={() => drawStore.setState({ textAt: null, text: "" })}>
+            <OptLeave ends onClick={() => drawStore.setState({ textAt: null, text: "" })}>
               Cancel
-            </OptButton>
+            </OptLeave>
           ),
         },
       ]
@@ -385,9 +385,9 @@ function DrawOptions(props: { role: "dm" | "player" }) {
             id: "finish",
             priority: 1,
             control: (
-              <OptButton tone="primary" disabled={polygonVertices < 3} ends onClick={() => withTool(finishPolygon)}>
+              <OptMain disabled={polygonVertices < 3} ends onClick={() => withTool(finishPolygon)}>
                 Finish
-              </OptButton>
+              </OptMain>
             ),
           },
           {
@@ -395,18 +395,18 @@ function DrawOptions(props: { role: "dm" | "player" }) {
             priority: 1,
             // Its words stay beside the arrow: Undo's arrow alone stands in the same row (docs/design/design-v1-icons.md 4).
             control: (
-              <OptButton icon="undo" onClick={() => drawStore.setState({ draft: { kind: "polygon", points: st.draft!.points.slice(0, -2) } })}>
+              <OptAct icon="undo" onClick={() => drawStore.setState({ draft: { kind: "polygon", points: st.draft!.points.slice(0, -2) } })}>
                 Undo corner
-              </OptButton>
+              </OptAct>
             ),
           },
           {
             id: "shapeCancel",
             priority: 2,
             control: (
-              <OptButton ends onClick={() => drawStore.setState({ draft: null })}>
+              <OptLeave ends onClick={() => drawStore.setState({ draft: null })}>
                 Cancel
-              </OptButton>
+              </OptLeave>
             ),
           },
         ]
@@ -440,7 +440,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
         },
         {
           id: "color",
-          priority: 1 + drop,
+          priority: look,
           control: (
             <ValueChip label="Color" kind="choice" value={color} valueName={memberColorName(color) ?? color} disk={color} options={MEMBER_COLORS.map((c) => ({ key: c, words: memberColorName(c) ?? c }))}>
               <PopoverSwatches label="Color" value={color} options={MEMBER_COLORS} onChange={(c) => drawStore.setState({ color: c })} />
@@ -449,7 +449,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
         },
         {
           id: "stroke",
-          priority: 1 + drop,
+          priority: look,
           compact: true,
           control: (
             <ValueChip
@@ -461,10 +461,10 @@ function DrawOptions(props: { role: "dm" | "player" }) {
               preview={<StrokeBar width={st.width} color={color} opacity={st.opacity} />}
             >
               <Labelled label="Width">
-                <Segmented label="Width" value={String(st.width)} options={WIDTHS} onChange={(w) => drawStore.setState({ width: Number(w) })} />
+                <ChooseOne label="Width" value={String(st.width)} choices={WIDTHS} onChange={(w) => drawStore.setState({ width: Number(w) })} />
               </Labelled>
               <Labelled label="Opacity">
-                <Segmented label="Opacity" value={String(st.opacity)} options={OPACITIES} onChange={(o) => drawStore.setState({ opacity: Number(o) })} />
+                <ChooseOne label="Opacity" value={String(st.opacity)} choices={OPACITIES} onChange={(o) => drawStore.setState({ opacity: Number(o) })} />
               </Labelled>
             </ValueChip>
           ),
@@ -473,28 +473,32 @@ function DrawOptions(props: { role: "dm" | "player" }) {
           id: "fill",
           priority: 4 + drop,
           control: (
-            <OptButton pressed={st.fill} onClick={() => drawStore.setState({ fill: !st.fill })}>
+            <OptTurnOn on={st.fill} onChange={(fill) => drawStore.setState({ fill })}>
               Fill
-            </OptButton>
+            </OptTurnOn>
           ),
         },
-        { id: "undo", priority: 2 + drop, control: <OptButton icon="undo" label="Undo your last play or board change" rowWords="Undo" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e?.detail })} /> },
-        { id: "redo", priority: 3 + drop, control: <OptButton icon="redo" label="Redo" rowWords="Redo" action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "draw-redo", detail: e?.detail })} /> },
+        { id: "undo", priority: 2 + drop, control: <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e.detail })}>Undo</OptAct> },
+        { id: "redo", priority: 3 + drop, control: <OptAct icon="redo" alone="always" title="Redo" data-rvtt-action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "draw-redo", detail: e.detail })}>Redo</OptAct> },
         props.role === "dm" && {
           id: "dmOnly",
           priority: 5 + drop,
           control: (
-            <OptButton pressed={st.dmOnly} icon="hidden" label="Only the DM sees new drawings" onClick={() => drawStore.setState({ dmOnly: !st.dmOnly })}>
+            <OptTurnOn icons={HIDES} on={st.dmOnly} title="Only the DM sees new drawings" onChange={(dmOnly) => drawStore.setState({ dmOnly })}>
               DM only
-            </OptButton>
+            </OptTurnOn>
           ),
         },
-        { id: "clearMine", priority: 6 + drop, control: clearMine },
+        { id: "clearMine", priority: 6 + drop, compact: true, control: clearMine },
         props.role === "dm" && {
           id: "clearAll",
           priority: 9,
           always: true,
-          control: <ConfirmButton about={aboutOf(sceneId)} icon="eraser" label="Clear all" confirm="Tap again to clear all" armedMs={CLEAR_ALL_ARMED_MS} disabled={!sceneId} onConfirm={() => sceneId && actions.dispatch({ t: "drawing.clear", sceneId, scope: "all" })} />,
+          control: (
+            <OptRemove about={aboutOf(sceneId)} disabled={!sceneId} ends onRemove={() => sceneId && actions.dispatch({ t: "drawing.clear", sceneId, scope: "all" })}>
+              Clear all
+            </OptRemove>
+          ),
         },
       ]}
     />

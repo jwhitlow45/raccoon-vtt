@@ -172,73 +172,71 @@
     "button \"Generate a dungeon…\"": "dungeon"
   },
   "Builder options / mode paint / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder",
-    "button \"\" #3": "builder",
-    "button \"\" #4": "builder"
-  },
-  "Builder options / mode rect / dm": {
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
     "button \"\"": "builder",
     "button \"\" #2": "builder"
   },
+  "Builder options / mode rect / dm": {
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
+  },
   "Builder options / mode poly / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder",
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
     "button \"Close room\"": "builder",
     "button \"Undo corner\"": "builder"
   },
   "Builder options / mode erase / dm": {
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
     "button \"\"": "builder",
-    "button \"\" #2": "builder",
-    "button \"\" #3": "builder",
-    "button \"\" #4": "builder"
+    "button \"\" #2": "builder"
   },
   "Builder options / mode eraseRect / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
   },
   "Builder options / mode edge / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
   },
   "Builder options / mode height / dm": {
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
     "button \"\"": "builder",
-    "button \"\" #2": "builder",
-    "button \"\" #3": "builder",
-    "button \"\" #4": "builder"
+    "button \"\" #2": "builder"
   },
   "Builder options / mode rough / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
   },
   "Builder options / mode label / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
   },
   "Builder options / mode light / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
   },
   "Builder options / mode stamp / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder",
-    "button \"Choose a stamp\"": "builder",
-    "button \"\" #3": "builder",
-    "button \"Snap\"": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
+    "button[role=switch] \"Snap\"": "builder"
   },
   "Builder options / mode wing / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder",
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
     "button \"Generate a dungeon\"": "dungeon"
   },
   "Builder options / mode wing, on a scene with a room / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder",
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder",
     "button \"Generate a wing\"": "dungeon"
   },
   "Builder options / mode link, on a floored scene / dm": {
-    "button \"\"": "builder",
-    "button \"\" #2": "builder"
+    "button \"Undo\"": "builder",
+    "button \"Redo\"": "builder"
   },
   "Time, Sound, Initiative, Log, Members / Time with a clock running / dm": {
     "button \"Move the clock on 10 minutes\"": "time",

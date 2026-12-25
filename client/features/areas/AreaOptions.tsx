@@ -7,6 +7,7 @@ import { pointerWords } from "../../lib/pointerWords.ts";
 import { displayName } from "../../lib/scene.ts";
 import { useViewerFog } from "../../canvas/viewerFog.ts";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { Act } from "../../components/kinds/index.ts";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { dismissedBy } from "../../components/popoverRules.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
@@ -17,13 +18,10 @@ import { trapSlot } from "../traps/store.ts";
 import { toolShown } from "../modules/gate.ts";
 import {
   ChoiceTiles,
-  OptButton,
   OptInput,
   OptionsStrip,
-  OptSegmented,
   OptSwatches,
   PickCloses,
-  Stepper,
   useOpenInSlot,
   usePopoverFrame,
   useSlotPlace,
@@ -31,6 +29,7 @@ import {
   type Slot,
   type StripLine,
 } from "../measure/controls.tsx";
+import { HIDES, OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, SHOWS, Stepper } from "../measure/optionKinds.tsx";
 import { POPOVER_MIN } from "../../pages/optionsLayout.ts";
 import { castFrom, choiceOf, draftCaster, fromOffers, idleHint, withoutDeparted, type AreaCreature } from "./caster.ts";
 import { caughtTokens, contextFrom, inAreaEntries, inAreaText } from "./coverage.ts";
@@ -260,13 +259,9 @@ function SpellResults(props: { query: string; onPick(name: string): void }) {
     <div role="group" aria-label="Spells" style={{ display: "grid", gap: theme.space(1) }}>
       {results.length === 0 ? <span style={{ color: theme.color.textMuted, fontSize: theme.font.body14 }}>No area spell by that name.</span> : null}
       {results.map((s) => (
-        <OptButton key={s.srdId} onClick={() => props.onPick(s.name)}>
-          {s.name}
-          <span style={{ fontWeight: theme.weight.regular, color: theme.color.textMuted }}>
-            {" "}
-            {s.size} ft {shapeName(s.shape)}
-          </span>
-        </OptButton>
+        <Act key={s.srdId} line onClick={() => props.onPick(s.name)}>
+          {`${s.name}, ${s.size} ft ${shapeName(s.shape)}`}
+        </Act>
       ))}
     </div>
   );
@@ -350,9 +345,9 @@ function triggerSlots(props: {
         group,
         sub,
         control: (
-          <OptButton pressed={on.includes(t)} label={TRIGGER_BUTTONS[t].hint} onClick={() => props.onChange(on.includes(t) ? on.filter((x) => x !== t) : normalizeTriggers([...on, t]))}>
+          <OptTurnOn on={on.includes(t)} title={TRIGGER_BUTTONS[t].hint} onChange={(next) => props.onChange(next ? normalizeTriggers([...on, t]) : on.filter((x) => x !== t))}>
             {TRIGGER_BUTTONS[t].label}
-          </OptButton>
+          </OptTurnOn>
         ),
       }),
     ),
@@ -365,9 +360,9 @@ function triggerSlots(props: {
             group,
             sub,
             control: (
-              <OptButton pressed={props.once} label="Remind about a creature once a turn, whichever comes first" onClick={() => props.onOnce(!props.once)}>
+              <OptTurnOn on={props.once} title="Remind about a creature once a turn, whichever comes first" onChange={props.onOnce}>
                 Once a turn
-              </OptButton>
+              </OptTurnOn>
             ),
           },
         ]
@@ -396,14 +391,14 @@ function slowSlots(props: { value: AreaSlows | undefined; caster: boolean; onCha
   const v = props.value;
   const kind = (next: SlowsChoice) => props.onChange(next === "normal" ? null : { kind: next, ...(v?.foes ? { foes: true as const } : {}) });
   return [
-    more("slows", <OptSegmented label="Movement inside" value={v?.kind ?? "normal"} options={SLOWS} onChange={kind} />),
+    more("slows", <OptChoose label="Movement inside" value={v?.kind ?? "normal"} choices={SLOWS} onChange={kind} />),
     ...(v && props.caster
       ? [
           more(
             "slowsFoes",
-            <OptButton pressed={v.foes === true} label="Leave out the caster and creatures on its side" onClick={() => props.onChange({ kind: v.kind, ...(v.foes ? {} : { foes: true as const }) })}>
+            <OptTurnOn on={v.foes === true} title="Leave out the caster and creatures on its side" onChange={(foes) => props.onChange({ kind: v.kind, ...(foes ? { foes: true as const } : {}) })}>
               Only the caster's enemies
-            </OptButton>,
+            </OptTurnOn>,
           ),
         ]
       : []),
@@ -517,9 +512,9 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           id: "place",
           priority: 1,
           control: (
-            <OptButton tone="primary" disabled={!t} ends onClick={() => placeDraft(env)}>
+            <OptMain disabled={!t} ends onClick={() => placeDraft(env)}>
               Place
-            </OptButton>
+            </OptMain>
           ),
         },
         {
@@ -527,32 +522,32 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           priority: 4,
           control: (
             // A fixed name that says what pressed means (docs/design/design-v1-visual.md 3.7).
-            <OptButton pressed={st.shared} icon="shown" disabled={!t} label="Everyone sees this preview" onClick={() => setShared(env, !st.shared)}>
+            <OptTurnOn icons={SHOWS} on={st.shared} disabled={!t} title="Everyone sees this preview" onChange={(shared) => setShared(env, shared)}>
               Shared
-            </OptButton>
+            </OptTurnOn>
           ),
         },
         {
           id: "cancel",
           priority: 2,
           control: (
-            <OptButton ends onClick={() => cancelDraft(env)}>
+            <OptLeave ends onClick={() => cancelDraft(env)}>
               Cancel
-            </OptButton>
+            </OptLeave>
           ),
         },
         { id: "spell", priority: 5, flex: theme.layout.options.field, home: "shape", control: <SpellField env={env} st={st} base={() => d} /> },
-        more("snap", <OptSegmented label="Rotation snap" value={st.snap} options={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
+        more("snap", <OptChoose label="Rotation snap" value={st.snap} choices={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
         canPitch(d.shape) && more("aim", <AimControl pitch={clampPitch(d.pitch)} onChange={(pitch) => set({ pitch })} />),
         d.shape === "line" && more("width", <Stepper label="Width" unit="ft" value={d.width} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(width) => set({ width })} />),
         d.shape === "cylinder" && more("height", <Stepper label="Height" unit="ft" value={d.height} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(height) => set({ height })} />),
         d.shape === "cylinder" &&
           more(
             "pointOn",
-            <OptSegmented
+            <OptChoose
               label="Point on"
               value={d.anchor}
-              options={[
+              choices={[
                 { value: "bottom", label: "Bottom" },
                 { value: "top", label: "Top" },
               ]}
@@ -563,10 +558,10 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           d.fromId &&
           more(
             "cubeReaches",
-            <OptSegmented
+            <OptChoose
               label="Cube reaches"
               value={d.faceU > 0 ? "left" : d.faceU < 0 ? "right" : "center"}
-              options={[
+              choices={[
                 { value: "left", label: "Left" },
                 { value: "center", label: "Center" },
                 { value: "right", label: "Right" },
@@ -579,24 +574,28 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           d.shape !== "cylinder" &&
           more(
             "includes",
-            <OptButton pressed={d.includeOrigin} onClick={() => set({ includeOrigin: !d.includeOrigin })}>
+            <OptTurnOn on={d.includeOrigin} onChange={(includeOrigin) => set({ includeOrigin })}>
               {d.targetsOther ? `Includes ${d.targetName ?? "target"}` : "Includes caster"}
-            </OptButton>,
+            </OptTurnOn>,
           ),
         d.shape === "emanation" &&
           d.fromId &&
           !d.targetsOther &&
           more(
             "attached",
-            <OptButton pressed={d.attached} onClick={() => set({ attached: !d.attached })}>
+            <OptTurnOn on={d.attached} onChange={(attached) => set({ attached })}>
               Moves with token
-            </OptButton>,
+            </OptTurnOn>,
           ),
         more(
           "caster",
-          <OptButton pressed={st.pickCaster} onClick={() => env.area.store.setState({ pickCaster: !st.pickCaster })}>
-            {caster ? `Caster: ${displayName(caster, labels)}` : "Set caster"}
-          </OptButton>,
+          st.pickCaster ? (
+            <OptLeave onClick={() => env.area.store.setState({ pickCaster: false })}>Cancel setting the caster</OptLeave>
+          ) : (
+            <OptAct ends onClick={() => env.area.store.setState({ pickCaster: true })}>
+              {caster ? `Caster: ${displayName(caster, labels)}…` : "Set caster…"}
+            </OptAct>
+          ),
         ),
         ...triggerSlots({ value: d.triggers, once: d.oncePerTurn, onChange: (triggers) => set({ triggers }), onOnce: (oncePerTurn) => set({ oncePerTurn }) }),
         ...slowSlots({ value: d.slows, caster: !!casterId, onChange: (slows) => setDraft(env, withSlows(d, slows)) }),
@@ -604,9 +603,9 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
         env.role === "dm" &&
           more(
             "dmOnly",
-            <OptButton pressed={d.visibility === "dm"} icon="hidden" onClick={() => set({ visibility: d.visibility === "dm" ? "all" : "dm" })}>
+            <OptTurnOn icons={HIDES} on={d.visibility === "dm"} onChange={(hidden) => set({ visibility: hidden ? "dm" : "all" })}>
               DM only
-            </OptButton>,
+            </OptTurnOn>,
           ),
       ]}
     />
@@ -656,21 +655,21 @@ function TrapAreaOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDr
           id: "save",
           priority: 1,
           control: (
-            <OptButton tone="primary" disabled={!t} ends onClick={save}>
+            <OptMain disabled={!t} ends onClick={save}>
               Save to trap
-            </OptButton>
+            </OptMain>
           ),
         },
         {
           id: "cancel",
           priority: 2,
           control: (
-            <OptButton ends onClick={back}>
+            <OptLeave ends onClick={back}>
               Cancel
-            </OptButton>
+            </OptLeave>
           ),
         },
-        more("snap", <OptSegmented label="Rotation snap" value={st.snap} options={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
+        more("snap", <OptChoose label="Rotation snap" value={st.snap} choices={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
         canPitch(d.shape) && more("aim", <AimControl pitch={clampPitch(d.pitch)} onChange={(pitch) => set({ pitch })} />),
         d.shape === "line" && more("width", <Stepper label="Width" unit="ft" value={d.width} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(width) => set({ width })} />),
         d.shape === "cylinder" && more("height", <Stepper label="Height" unit="ft" value={d.height} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(height) => set({ height })} />),
@@ -712,18 +711,18 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
             priority: 4,
             control: (
               // A fixed name that says what pressed means (docs/design/design-v1-visual.md 3.7).
-              <OptButton pressed={t.visibility === "dm"} icon="hidden" label="Hide it from players" onClick={() => update({ visibility: t.visibility === "dm" ? "all" : "dm" })}>
+              <OptTurnOn icons={HIDES} on={t.visibility === "dm"} title="Hide it from players" onChange={(hidden) => update({ visibility: hidden ? "dm" : "all" })}>
                 Hidden
-              </OptButton>
+              </OptTurnOn>
             ),
           },
         env.role === "dm" && {
           id: "damage",
           priority: 3,
           control: (
-            <OptButton ends onClick={() => openDamage(env.area, ui, template.id)}>
+            <OptAct ends onClick={() => openDamage(env.area, ui, template.id)}>
               Save and damage
-            </OptButton>
+            </OptAct>
           ),
         },
         // A player's own area asks the DM for its saves in the DM's slot, so the row never holds more than the DM's (docs/design/design-v1-player-save-spell.md 6).
@@ -732,39 +731,40 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
             id: "damage",
             priority: 3,
             control: (
-              <OptButton ends label={ask.name} disabled={ask.disabled !== null} onClick={ask.open}>
+              <OptAct ends title={ask.name} why={ask.disabled ?? undefined} onClick={ask.open}>
                 {ask.words}
-              </OptButton>
+              </OptAct>
             ),
           },
         {
           id: "copy",
           priority: 2,
           control: (
-            <OptButton ends icon="duplicate" iconOnly="fine" onClick={copy}>
+            <OptAct ends icon="duplicate" alone="mouse" onClick={copy}>
               Copy
-            </OptButton>
+            </OptAct>
           ),
         },
         editable && {
           id: "delete",
           priority: 3,
+          compact: true,
           control: (
-            <OptButton tone="danger" ends icon="delete" iconOnly="always" onClick={() => deleteTemplate(env, template.id)}>
+            <OptRemove asks="undo" alone ends onRemove={() => deleteTemplate(env, template.id)}>
               Delete
-            </OptButton>
+            </OptRemove>
           ),
         },
         {
           id: "done",
           priority: 1,
           control: (
-            <OptButton ends onClick={() => select(env.area, null)}>
+            <OptLeave ends onClick={() => select(env.area, null)}>
               Done
-            </OptButton>
+            </OptLeave>
           ),
         },
-        editable && more("snap", <OptSegmented label="Rotation snap" value={st.snap} options={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
+        editable && more("snap", <OptChoose label="Rotation snap" value={st.snap} choices={snapsFor(env)} onChange={(snap) => env.area.store.setState({ snap })} />),
         editable && canPitch(t.shape) && more("aim", <AimControl pitch={pitchOf(t)} onChange={(pitch) => update({ pitch: pitch === 0 ? null : pitch })} />),
         editable && t.shape === "line" && more("width", <Stepper label="Width" unit="ft" value={t.width ?? 5} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(width) => update({ width })} />),
         editable && t.shape === "cylinder" && more("height", <Stepper label="Height" unit="ft" value={t.height ?? 40} step={5} min={AREA_MIN_FT} max={AREA_MAX_FT} onChange={(height) => update({ height })} />),
@@ -773,18 +773,18 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
           t.shape !== "cylinder" &&
           more(
             "includes",
-            <OptButton pressed={t.includeOrigin} onClick={() => update({ includeOrigin: !t.includeOrigin })}>
+            <OptTurnOn on={t.includeOrigin} onChange={(includeOrigin) => update({ includeOrigin })}>
               Includes caster
-            </OptButton>,
+            </OptTurnOn>,
           ),
         editable &&
           t.shape === "emanation" &&
           (t.attachedTo || caster) &&
           more(
             "attached",
-            <OptButton
-              pressed={!!t.attachedTo}
-              onClick={() => {
+            <OptTurnOn
+              on={!!t.attachedTo}
+              onChange={() => {
                 if (t.attachedTo) {
                   // Let go where it stands now, so it does not jump back to
                   // where it was first cast, and keep the token's footprint there.
@@ -797,7 +797,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
               }}
             >
               Moves with token
-            </OptButton>,
+            </OptTurnOn>,
           ),
         ...(editable
           ? triggerSlots({

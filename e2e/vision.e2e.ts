@@ -725,7 +725,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     // The DM's shared ruler stands on the closet's floor, 10 ft down, and the player reads the DM's numbers.
     const playerFrom = playerSocket.received.length;
     await dm.getByRole("button", { name: "Ruler", exact: true }).click();
-    await dm.getByRole("toolbar", { name: "Ruler options" }).getByRole("button", { name: "Shared" }).click();
+    await dm.getByRole("toolbar", { name: "Ruler options" }).getByRole("switch", { name: "Shared" }).click();
     await dragCells(dm, BOUNDS, { x: 12, y: 19 }, CLOSET);
     const shared = await waitFor("the DM's shared ruler at the player", () =>
       rulerFrames(playerSocket, playerFrom).find((e) => e.points?.at(-1)?.x === CLOSET.x + 0.5 && e.points.at(-1)?.y === CLOSET.y + 0.5),

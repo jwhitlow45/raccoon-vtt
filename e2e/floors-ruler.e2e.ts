@@ -122,7 +122,7 @@ const rulerBar = (page: Page) => page.getByRole("toolbar", { name: "Ruler option
 const rulerLine = (page: Page) => rulerBar(page).locator("[data-options-line]");
 const stairsButton = (page: Page, name: string) => rulerBar(page).getByRole("button", { name, exact: true });
 /** The DM's Shared, by its words in the row or its name as an icon alone. */
-const sharedButton = (page: Page) => rulerBar(page).getByRole("button", { name: /^(Shared|Players see this ruler|Share it before it takes the stairs\.)$/ }).first();
+const sharedButton = (page: Page) => rulerBar(page).getByRole("switch", { name: /^(Shared|Players see this ruler|Share it before it takes the stairs\.)$/ }).first();
 
 /** The floor a page shows, by its Floor button's name. */
 async function showsFloor(page: Page, floor: string, what = `${floor} shown`): Promise<void> {
@@ -352,7 +352,7 @@ describe("the walking ruler over stairs", { concurrency: false }, () => {
     await showsFloor(dm, "Upper floor", "the DM's shared carry on Upper");
     await waitFor("Bree reads the DM's shared carry", async () => ((await boardSays(bree, "Walking 35 ft")) ? true : null));
     const toggle = sharedButton(dm);
-    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    assert.equal(await toggle.getAttribute("aria-checked"), "true");
     await toggle.click();
     await waitFor("the DM's ruler off Bree's map", async () => ((await boardSays(bree, "Walking 35 ft")) ? null : true));
     await toggle.click();

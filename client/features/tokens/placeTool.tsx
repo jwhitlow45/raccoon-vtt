@@ -5,7 +5,8 @@ import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView, type RoomView } from "../../state/view.ts";
-import { ChoiceRows, OptButton, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
+import { ChoiceRows, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
+import { HIDES, OptAct, OptLeave, OptTurnOn } from "../measure/optionKinds.tsx";
 import { placeOnGround } from "../movement/ground.ts";
 import { placingOpens, placingShows } from "../party/markOpens.ts";
 import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
@@ -152,9 +153,9 @@ function PlaceOptions() {
             priority: 1,
             compact: true,
             control: (
-              <OptButton pressed={hidden} icon="hidden" short="Hidden" onClick={() => setPending(scope, { ...pending, hidden: !hidden })}>
+              <OptTurnOn icons={HIDES} on={hidden} short="Hidden" onChange={(on) => setPending(scope, { ...pending, hidden: on })}>
                 Hidden from players
-              </OptButton>
+              </OptTurnOn>
             ),
           },
           placeHere(2, warns, hidden),
@@ -162,9 +163,9 @@ function PlaceOptions() {
             id: "cancel",
             priority: 1,
             control: (
-              <OptButton ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
+              <OptLeave ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
                 Cancel
-              </OptButton>
+              </OptLeave>
             ),
           },
         ]}
@@ -189,8 +190,8 @@ function PlaceOptions() {
             </ValueChip>
           ),
         },
-        { id: "monster", priority: 2, control: <OptButton onClick={() => ui.openPanel("monsters")}>Monster…</OptButton> },
-        { id: "character", priority: 3, control: <OptButton onClick={() => ui.openPanel("characters")}>Character…</OptButton> },
+        { id: "monster", priority: 2, control: <OptAct onClick={() => ui.openPanel("monsters")}>Monster…</OptAct> },
+        { id: "character", priority: 3, control: <OptAct onClick={() => ui.openPanel("characters")}>Character…</OptAct> },
         // Last to stay in the row, so on a phone it waits in ⋯ and the row looks as it did.
         placeHere(4),
       ]}

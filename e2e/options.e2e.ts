@@ -1,5 +1,4 @@
 import { previewAs } from "./helpers/groups.ts";
-import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { after, before, describe, test } from "node:test";
@@ -34,6 +33,7 @@ import {
   selectTool,
   shots,
   SIZES,
+  STATES,
   tapCellAt,
   tools,
   view,
@@ -159,7 +159,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     const clearBuild = dm.getByRole("dialog", { name: "More Map builder options" }).getByRole("button", { name: "Clear build" });
     const clearBuildAt = await clearBuild.boundingBox();
     await clearBuild.tap();
-    const armed = dm.getByRole("dialog", { name: "More Map builder options" }).getByRole("button", { name: new RegExp(`${await pointerText(dm.getByRole("dialog", { name: "More Map builder options" }), "Tap again to clear")}`) });
+    const armed = dm.getByRole("dialog", { name: "More Map builder options" }).getByRole("button", { name: "Clear build?", exact: true });
     assert.deepEqual(await armed.boundingBox(), clearBuildAt, "the armed Clear build keeps its box");
     await closePopover(dm);
     await pick(dm, "Map builder", "Builder mode", "Brush");
@@ -169,7 +169,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await tapCellAt(dm, { x: 20, y: 12 });
     await options(dm).locator("[data-rvtt-more] button").first().tap();
     const more = dm.getByRole("dialog", { name: "More Area options" });
-    const enters = more.getByRole("button", { name: /Remind when a creature enters/ });
+    const enters = more.getByRole("switch", { name: "Enters", exact: true });
     const boxBefore = await more.boundingBox();
     const entersAt = await enters.boundingBox();
     await enters.tap();
@@ -958,7 +958,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     }
   });
 
-  test("lp2-2d. a kept ruler's remove is a row at the left with the eraser before its words", async () => {
+  test("lp2-2d. a kept ruler's remove is a line across the popover, with its bin on the edge the heading starts on", async () => {
     await reloadAt(player, 1);
     await view(player, playerCdp, DESK);
     await selectTool(player, "r");
@@ -967,16 +967,40 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await kept.waitFor();
     const removes = kept.getByRole("button", { name: /^Remove the kept ruler: / });
     const group = (await kept.getByRole("group", { name: "Kept rulers" }).boundingBox())!;
+    const frame = (await kept.boundingBox())!;
     assert.ok((await removes.count()) > 0);
     for (const row of [...(await removes.all()), kept.getByRole("button", { name: "Remove all" })]) {
       const box = (await row.boundingBox())!;
       const icon = (await row.locator("svg").first().boundingBox())!;
-      assert.ok(Math.abs(box.width - group.width) < 1, `the row spans the popover: ${box.width} of ${group.width}`);
-      assert.ok(icon.x - box.x < 20, `the eraser stands at the row's left, ${icon.x - box.x} px in`);
+      assert.ok(box.x >= frame.x && box.x + box.width <= frame.x + frame.width && box.width >= group.width, `the line spans the popover: ${box.width} of ${group.width}`);
+      assert.ok(Math.abs(icon.x - group.x) < 1, `the bin stands ${icon.x - group.x} px off the edge`);
     }
     await shots.take(player, "lp2-2d-kept-rulers");
     await closePopover(player);
     await key(player, "v");
+  });
+
+  test("lp2-2e. at 130% a phone's row keeps the player's Measure, Keep, Clear and ten kept rulers, and Undo while text is typed", async () => {
+    const slotsOf = (row: Locator) => row.locator("> [data-rvtt-slot]").evaluateAll((els) => els.map((e) => e.getAttribute("data-rvtt-slot")!));
+    try {
+      await reloadAt(player, 1.3);
+      const row = options(player).locator("[data-options-row]");
+      await selectTool(player, "r");
+      await view(player, playerCdp, { width: 390, height: 844, insets: { top: 47, bottom: 34 } });
+      assert.deepEqual(await slotsOf(row), ["measure", "keep", "clear", "kept"]);
+
+      const typing = STATES.find((s) => s.name === "Draw, text entry")!;
+      await view(player, playerCdp, DESK);
+      await typing.enter(player);
+      await view(player, playerCdp, { width: 844, height: 390, insets: { side: 47, bottom: 21 } });
+      assert.deepEqual(await slotsOf(row), ["text", "add", "textCancel", "undo"]);
+      await view(player, playerCdp, DESK);
+      await typing.leave!(player);
+    } finally {
+      await reloadAt(player, 1);
+      await view(player, playerCdp, DESK);
+      await key(player, "v");
+    }
   });
 
   test("lp2-2c. a creature's label keeps off the name of a trap beside it", async () => {

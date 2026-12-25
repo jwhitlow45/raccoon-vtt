@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { RoomState, Scene } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
@@ -10,7 +10,9 @@ import { theme } from "../../lib/theme.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
-import { OptButton, OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
+import { Act } from "../../components/kinds/index.ts";
+import { OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
+import { OptAct, OptMain, OptTurnOn } from "../measure/optionKinds.tsx";
 import { calibrationFromBox, fitBounds, nearestLines, renumberedBox, sameCalibration, standingBox, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
 import { boxToApply, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
@@ -159,24 +161,6 @@ export default function GridOptions() {
   const ui = useRoomUi();
   const mapFocus = useScoped(mapFocusSlot);
   const doneHintId = useId();
-  // OptButton passes neither a description nor a key handler on, so Done's own element takes both.
-  const doneRef = useCallback(
-    (el: HTMLButtonElement | null) => {
-      if (!el) return;
-      // Apply turns into Done on the same element, so an Enter held past Apply would go on to leave the tool.
-      const once = (e: KeyboardEvent) => {
-        if (e.key === "Enter" && e.repeat) e.preventDefault();
-      };
-      el.setAttribute("aria-describedby", doneHintId);
-      el.addEventListener("keydown", once);
-      return () => {
-        el.removeAttribute("aria-describedby");
-        el.removeEventListener("keydown", once);
-      };
-    },
-    [doneHintId],
-  );
-
   if (!scene || !sceneId) return null;
   const map = scene.map;
   if (!map) return <OptionsStrip tool="Line up grid" line={{ tone: "hint", content: "This scene has no map image. Add one in the Scenes panel." }} slots={[]} />;
@@ -246,21 +230,18 @@ export default function GridOptions() {
           priority: 1,
           control: (
             <PrimaryPress done={done}>
-              {done ? (
-                <OptButton ref={doneRef} tone="primary" ends onClick={leave}>
-                  {/* Apply's unseen words hold Apply's width, so the row stays put as one becomes the other. */}
-                  <span style={{ display: "grid" }}>
-                    <span style={{ gridArea: "1 / 1" }}>Done</span>
-                    <span aria-hidden style={{ gridArea: "1 / 1", visibility: "hidden" }}>
-                      Apply
-                    </span>
-                  </span>
-                </OptButton>
-              ) : (
-                <OptButton tone="primary" disabled={!waiting} ends onClick={apply}>
-                  Apply
-                </OptButton>
-              )}
+              <OptMain
+                faces={["Apply", "Done"]}
+                solid={!done}
+                disabled={!done && !waiting}
+                aria-describedby={done ? doneHintId : undefined}
+                // Apply turns into Done on the same element, so an Enter held past Apply would go on to leave the tool.
+                onKeyDown={done ? (e) => (e.key === "Enter" && e.repeat ? e.preventDefault() : undefined) : undefined}
+                ends
+                onClick={done ? leave : apply}
+              >
+                {done ? "Done" : "Apply"}
+              </OptMain>
             </PrimaryPress>
           ),
         },
@@ -268,18 +249,18 @@ export default function GridOptions() {
           id: "useDefault",
           priority: 2,
           control: (
-            <OptButton label="Put back the grid the scene started with" onClick={() => restoreDefault(fallback)}>
+            <OptAct title="Put back the grid the scene started with" onClick={() => restoreDefault(fallback)}>
               Use default
-            </OptButton>
+            </OptAct>
           ),
         },
         {
           id: "find",
           priority: 3,
           control: (
-            <OptButton label="Look for a grid drawn on the map and line up with it" onClick={() => findGrid(sceneId)}>
+            <OptAct faces={["Find the grid", "Finding…"]} title="Look for a grid drawn on the map and line up with it" onClick={() => findGrid(sceneId)}>
               {searching ? "Finding…" : "Find the grid"}
-            </OptButton>
+            </OptAct>
           ),
         },
         {
@@ -289,14 +270,14 @@ export default function GridOptions() {
             <ValueChip label="Nudge" kind="setting" plain heading="Nudge the box" value="nudge" options={[{ key: "nudge", words: "Nudge" }]} title="Move or size the box a pixel at a time">
               <div {...KEY_REPEATS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
                 {/* The same arrows as a list's Move up and Move down: each moves the box one step its way. The size steps zoom, never add (docs/design/design-v1-icons.md 2.3). */}
-                <OptButton icon="arrowLeft" label="Nudge the box left" onClick={() => nudge(-STEP, 0, 0)} />
-                <OptButton icon="arrowRight" label="Nudge the box right" onClick={() => nudge(STEP, 0, 0)} />
-                <OptButton icon="arrowUp" label="Nudge the box up" onClick={() => nudge(0, -STEP, 0)} />
-                <OptButton icon="arrowDown" label="Nudge the box down" onClick={() => nudge(0, STEP, 0)} />
+                <Act alone="boxed" icon="arrowLeft" onClick={() => nudge(-STEP, 0, 0)}>Nudge the box left</Act>
+                <Act alone="boxed" icon="arrowRight" onClick={() => nudge(STEP, 0, 0)}>Nudge the box right</Act>
+                <Act alone="boxed" icon="arrowUp" onClick={() => nudge(0, -STEP, 0)}>Nudge the box up</Act>
+                <Act alone="boxed" icon="arrowDown" onClick={() => nudge(0, STEP, 0)}>Nudge the box down</Act>
               </div>
               <div {...KEY_REPEATS} style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-                <OptButton icon="zoomOut" label={`Make the ${cellWord(grid, true)} smaller`} onClick={() => nudge(0, 0, -STEP)} />
-                <OptButton icon="zoomIn" label={`Make the ${cellWord(grid, true)} larger`} onClick={() => nudge(0, 0, STEP)} />
+                <Act alone="boxed" icon="zoomOut" onClick={() => nudge(0, 0, -STEP)}>{`Make the ${cellWord(grid, true)} smaller`}</Act>
+                <Act alone="boxed" icon="zoomIn" onClick={() => nudge(0, 0, STEP)}>{`Make the ${cellWord(grid, true)} larger`}</Act>
               </div>
             </ValueChip>
           ),
@@ -316,9 +297,9 @@ export default function GridOptions() {
           priority: 9,
           always: true,
           control: (
-            <OptButton label={`Also resize the scene to the ${cellWord(grid, true)} the map covers`} pressed={fitScene} onClick={() => gridState.setState({ fitScene: !fitScene })}>
+            <OptTurnOn title={`Also resize the scene to the ${cellWord(grid, true)} the map covers`} on={fitScene} onChange={(fit) => gridState.setState({ fitScene: fit })}>
               {`Resize scene${resize ? ` to ${resize.w} × ${resize.h}` : ""}`}
-            </OptButton>
+            </OptTurnOn>
           ),
         },
         { id: "gridLines", priority: 9, always: true, control: <GridLinesToggle scene={scene} /> },
@@ -353,19 +334,19 @@ function PrimaryPress(props: { done: boolean; children: ReactNode }) {
 /**
  * Whether the app draws its grid. Off for art with a grid of its own. The
  * same setting as the Scenes panel's "Grid lines" switch, with the same
- * fixed name, and pressed while the lines show (docs/design/design-v1-visual.md 3.7).
+ * fixed name, and on while the lines show (docs/design/design-v1-visual.md 3.7).
  */
 function GridLinesToggle(props: { scene: Scene }) {
   const actions = useRoomActions();
   const { grid } = props.scene;
   return (
-    <OptButton
-      label="Draw the app's own lines over the map. Off for art with its own."
-      pressed={grid.show}
-      onClick={() => actions.dispatch({ t: "scene.update", sceneId: props.scene.id, patch: { grid: { ...grid, show: !grid.show } } })}
+    <OptTurnOn
+      title="Draw the app's own lines over the map. Off for art with its own."
+      on={grid.show}
+      onChange={(show) => actions.dispatch({ t: "scene.update", sceneId: props.scene.id, patch: { grid: { ...grid, show } } })}
     >
       Grid lines
-    </OptButton>
+    </OptTurnOn>
   );
 }
 

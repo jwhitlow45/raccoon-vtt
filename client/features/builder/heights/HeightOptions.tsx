@@ -1,10 +1,10 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { AutoWalls } from "#shared/model.ts";
 import { isHex, SQUARES, type Grid } from "#shared/rules/grid.ts";
-import { Icon } from "../../../components/Icon.tsx";
-import { OptSegmented, Stepper, type Slot } from "../../measure/controls.tsx";
+import type { Slot } from "../../measure/controls.tsx";
+import { OptChoose, Stepper, type OptChoice } from "../../measure/optionKinds.tsx";
 import { HEX_FACING_ARROWS, stairChoiceOn } from "./facings.ts";
 import { heightHint, roughHint } from "./hint.ts";
 import { HEIGHT_MAX_FT, HEIGHT_MIN_FT, HEIGHT_STEP_FT, heightName, stepHeight, useHeightStore, type HeightPaint, type HeightShape, type RoughChoice, type StairChoice } from "./store.ts";
@@ -29,17 +29,17 @@ export const HEX_SHAPES: readonly { value: HeightShape; label: string; title: st
  * a button to take marks away. The arrows are directions, so they stay
  * text. Each is named by its title.
  */
-const STAIR_CHOICES: readonly { value: StairChoice; label: ReactNode; title: string }[] = [
+const STAIR_CHOICES: readonly OptChoice<StairChoice>[] = [
   { value: "a", label: "Auto", title: "Point each stair toward its one higher neighbor" },
   { value: "n", label: "↑", title: "Up to the north" },
   { value: "e", label: "→", title: "Up to the east" },
   { value: "s", label: "↓", title: "Up to the south" },
   { value: "w", label: "←", title: "Up to the west" },
-  { value: "remove", label: <Icon name="close" size="sm" />, title: "Remove stairs" },
+  { value: "remove", label: "Remove stairs", icon: "eraser", alone: true },
 ];
 
 /** The Stairs point choices on a grid: the compass arrows on squares, the six facings on hexes, each with Auto first and Remove last. */
-function stairChoices(g: Grid): readonly { value: StairChoice; label: ReactNode; title: string }[] {
+function stairChoices(g: Grid): readonly OptChoice<StairChoice>[] {
   if (!isHex(g)) return STAIR_CHOICES;
   return [
     STAIR_CHOICES[0]!,
@@ -65,7 +65,7 @@ export function useHeightSlots(rough = false, grid: Grid = SQUARES): Slot[] {
     useShallow((h) => ({ paint: h.paint, shape: h.shape, height: h.height, stairs: h.stairs, rough: h.rough })),
   );
   const set = store.setState;
-  // What a press the browser cancels puts back (OptButton `repeatValue`).
+  // What a press the browser cancels puts back (Stepper `repeatValue`).
   const height = useMemo(() => ({ read: () => store.getState().height, write: (v: number) => store.setState({ height: v }) }), [store]);
   const shapes = isHex(grid) ? HEX_SHAPES : SHAPES;
   // Difficult ground mode (docs/design/design-v1-movement.md 3.4): the same brush and area, marking or clearing.
@@ -76,18 +76,18 @@ export function useHeightSlots(rough = false, grid: Grid = SQUARES): Slot[] {
         priority: 1,
         compact: true,
         control: (
-          <OptSegmented<RoughChoice>
+          <OptChoose<RoughChoice>
             label="Difficult ground"
             value={s.rough}
             onChange={(choice) => set({ rough: choice })}
-            options={[
+            choices={[
               { value: "mark", label: "Mark", title: "Mark difficult ground" },
               { value: "clear", label: "Clear", title: "Clear difficult ground" },
             ]}
           />
         ),
       },
-      { id: "heightBrush", priority: 3, compact: true, control: <OptSegmented<HeightShape> label="Brush" value={s.shape} onChange={(shape) => set({ shape })} options={shapes} /> },
+      { id: "heightBrush", priority: 3, compact: true, control: <OptChoose<HeightShape> label="Brush" value={s.shape} onChange={(shape) => set({ shape })} choices={shapes} /> },
     ];
   }
   return [
@@ -96,18 +96,18 @@ export function useHeightSlots(rough = false, grid: Grid = SQUARES): Slot[] {
       priority: 2,
       compact: true,
       control: (
-        <OptSegmented<HeightPaint>
+        <OptChoose<HeightPaint>
           label="Paint"
           value={s.paint}
           onChange={(paint) => set({ paint })}
-          options={[
+          choices={[
             { value: "height", label: "Height", title: "Paint a height" },
             { value: "stairs", label: "Stairs", title: "Mark stairs" },
           ]}
         />
       ),
     },
-    { id: "heightBrush", priority: 3, compact: true, control: <OptSegmented<HeightShape> label="Brush" value={s.shape} onChange={(shape) => set({ shape })} options={shapes} /> },
+    { id: "heightBrush", priority: 3, compact: true, control: <OptChoose<HeightShape> label="Brush" value={s.shape} onChange={(shape) => set({ shape })} choices={shapes} /> },
     s.paint === "height"
       ? {
           id: "height",
@@ -136,7 +136,7 @@ export function useHeightSlots(rough = false, grid: Grid = SQUARES): Slot[] {
           id: "stairs",
           priority: 1,
           compact: true,
-          control: <OptSegmented<StairChoice> label="Stairs point" value={stairChoiceOn(grid, s.stairs)} onChange={(stairs) => set({ stairs })} options={stairChoices(grid)} />,
+          control: <OptChoose<StairChoice> label="Stairs point" value={stairChoiceOn(grid, s.stairs)} onChange={(stairs) => set({ stairs })} choices={stairChoices(grid)} />,
         },
   ];
 }

@@ -604,15 +604,18 @@ export class LoadWatch {
  */
 export async function pickOption(page: Page, tool: string, group: string, option: string): Promise<void> {
   const bar = page.getByRole("toolbar", { name: `${tool} options` });
-  const chip = bar.getByRole("button", { name: new RegExp(`^${group.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:`) });
-  const inRow = bar.locator("[data-options-row]").getByRole("radiogroup", { name: group }).getByRole("radio", { name: option, exact: true });
+  // An option whose title says more is named by both: "Live, Players see each edit at once".
+  const escaped = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const named = new RegExp(`^${escaped(option)}(, |$)`);
+  const chip = bar.getByRole("button", { name: new RegExp(`^${escaped(group)}:`) });
+  const inRow = bar.locator("[data-options-row]").getByRole("radiogroup", { name: group }).getByRole("radio", { name: named });
   // A tool that loads its options on first use draws its row a moment after it is picked, and the row settles once measured.
   const deadline = Date.now() + 5_000;
   for (;;) {
     if ((await chip.count()) > 0 && (await chip.first().isVisible())) {
       await chip.first().click();
       const popover = page.getByRole("dialog", { name: group });
-      await popover.getByRole("radio", { name: option, exact: true }).click();
+      await popover.getByRole("radio", { name: named }).click();
       await popover.waitFor({ state: "detached" });
       return;
     }
@@ -625,7 +628,7 @@ export async function pickOption(page: Page, tool: string, group: string, option
   }
   await bar.getByRole("button", { name: "More options" }).click();
   const more = page.getByRole("dialog", { name: `More ${tool} options` });
-  await more.getByRole("radiogroup", { name: group }).getByRole("radio", { name: option, exact: true }).click();
+  await more.getByRole("radiogroup", { name: group }).getByRole("radio", { name: named }).click();
   await page.keyboard.press("Escape");
   await more.waitFor({ state: "detached" });
 }
@@ -633,7 +636,8 @@ export async function pickOption(page: Page, tool: string, group: string, option
 /** Presses a button among a tool's options, in the row where it fits, else behind ⋯, which it then closes. */
 export async function pressOption(page: Page, tool: string, name: string): Promise<void> {
   const bar = page.getByRole("toolbar", { name: `${tool} options` });
-  const own = bar.locator("[data-options-row]").getByRole("button", { name, exact: true });
+  const named = (within: Locator) => within.getByRole("button", { name, exact: true }).or(within.getByRole("switch", { name, exact: true }));
+  const own = named(bar.locator("[data-options-row]"));
   // A row that just changed, as when a tap selects a stamp, settles once measured.
   const deadline = Date.now() + 2_000;
   for (;;) {
@@ -646,7 +650,7 @@ export async function pressOption(page: Page, tool: string, name: string): Promi
   }
   await bar.getByRole("button", { name: "More options" }).click();
   const more = page.getByRole("dialog", { name: `More ${tool} options` });
-  await more.getByRole("button", { name, exact: true }).click();
+  await named(more).click();
   if (await more.isVisible()) await page.keyboard.press("Escape");
   await more.waitFor({ state: "detached" });
 }

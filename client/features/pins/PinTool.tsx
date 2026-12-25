@@ -8,7 +8,8 @@ import { memberColorName } from "../../components/Swatches.tsx";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
-import { OptButton, OptionsStrip, PopoverSwatches, ValueChip, type StripLine } from "../measure/controls.tsx";
+import { OptionsStrip, PopoverSwatches, ValueChip, type StripLine } from "../measure/controls.tsx";
+import { HIDES, OptLeave, OptTurnOn } from "../measure/optionKinds.tsx";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { boardPickOf, pressAt, viewGround } from "../../canvas/boardPick.ts";
 import { viewToScreen, type Point } from "../../lib/camera.ts";
@@ -175,9 +176,9 @@ function PinOptions() {
             id: "cancel",
             priority: 1,
             control: (
-              <OptButton ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
+              <OptLeave ends onClick={() => stopPlacing(scope, ui, { restore: true })}>
                 Cancel
-              </OptButton>
+              </OptLeave>
             ),
           },
         ]}
@@ -205,9 +206,9 @@ function PinOptions() {
           id: "dmOnly",
           priority: 1,
           control: (
-            <OptButton pressed={dmOnly} icon="hidden" label="New pins start DM only" onClick={() => store.setState({ dmOnly: !dmOnly })}>
+            <OptTurnOn icons={HIDES} on={dmOnly} title="New pins start DM only" onChange={(on) => store.setState({ dmOnly: on })}>
               DM only
-            </OptButton>
+            </OptTurnOn>
           ),
         },
         placeHere(2),

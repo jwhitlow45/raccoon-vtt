@@ -73,7 +73,7 @@ describe("Add token's second line", () => {
       const on = { sceneId: "g", scope: holding(pending, "g") };
       const drawn = elements(view, on, () => (placeTool.Options as FunctionComponent)({}) as ReactNode)[0]!.props.slots as (false | undefined | { id: string; control: ReactNode })[];
       const hidden = drawn.flatMap((s) => (s && s.id === "hidden" ? [s] : []))[0];
-      return { on, html: hidden ? markup(view, on, createElement(Fragment, null, hidden.control)) : null, press: () => (hidden!.control as { props: { onClick(): void } }).props.onClick() };
+      return { on, html: hidden ? markup(view, on, createElement(Fragment, null, hidden.control)) : null, press: () => (hidden!.control as { props: { on: boolean; onChange(on: boolean): void } }).props.onChange(false) };
     };
     const floors = ["g", "a", "camp"];
     for (const at of floors) {
@@ -82,12 +82,12 @@ describe("Add token's second line", () => {
       assert.match(hid.line, /the map to place Thorn, hidden\./);
     }
     const start = slots(kept(true), THORN);
-    assert.match(start.html!, /aria-pressed="true"/);
+    assert.match(start.html!, /aria-checked="true"/);
     assert.match(words(start.html!), /Hidden from players/);
     start.press();
     const open = { ...THORN, hidden: false } as Pending;
     assert.deepEqual(start.on.scope.get(placementSlot).store.getState().pending, open);
-    assert.match(slots(kept(true), open).html!, /aria-pressed="false"/);
+    assert.match(slots(kept(true), open).html!, /aria-checked="false"/);
     for (const at of floors) {
       const got = row(kept(true), open, at);
       assert.deepEqual([got.under, got.button], [SEEN, SEEN], at);
@@ -97,7 +97,7 @@ describe("Add token's second line", () => {
     assert.equal(slots(marked(), THORN).html, null);
     assert.equal(slots(tower(), BREE).html, null);
     const on = { ...THORN, hidden: true } as Pending;
-    assert.match(slots(marked(), on).html!, /aria-pressed="true"/);
+    assert.match(slots(marked(), on).html!, /aria-checked="true"/);
     assert.equal(row(marked(), on, "a").under, null, "placed hidden, it opens no floor");
   });
 

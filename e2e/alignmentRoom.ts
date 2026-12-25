@@ -9660,29 +9660,20 @@ function floorLinkBuildTests(): void {
             await escapeAll(page);
           }
 
-          // An end's pane, and with Remove armed, whose words wrap rather than run past the pane.
+          // An end's pane, and with Remove armed, which asks in its own box.
           await tapCell(page, BOUNDS, { x: 6, y: 6 });
           const pane = page.locator(`[${LINK_PANE_ATTR}]`);
           if (!(await shows(pane))) await sweep.missing(page, "flrk-pane", "a tap on an end opened no pane");
           else {
             await sweep.measure(page, "flrk-pane", pane);
             await shots.take(page, `alignment-${sweep.at}-flrk-pane`);
-            const remove = (await pane.getByRole("button", { name: "Remove stairs" }).elementHandle())!;
+            const remove = pane.getByRole("button", { name: /^Remove both ends\??$/ });
             await remove.scrollIntoViewIfNeeded();
             const was = (await remove.boundingBox())!;
             await remove.click();
-            await pane.getByRole("button", { name: "Remove both ends" }).waitFor();
-            // At 320 x 568 at 100% the row has no room for the question, and the pane ends at the row.
-            const line = pane.locator("[data-asking-line]");
-            const words = await remove.textContent();
-            if ((await line.count()) > 0) {
-              const now = (await remove.boundingBox())!;
-              const [asks, frame] = [(await line.boundingBox())!, (await pane.boundingBox())!];
-              if (words !== "Again?") lines.push(`${sweep.at} flrk-pane-armed: Remove says ${words}`);
-              if ([now.x - was.x, now.y - was.y, now.width - was.width, now.height - was.height].some((d) => Math.abs(d) > 1)) lines.push(`${sweep.at} flrk-pane-armed: Remove goes from ${JSON.stringify(was)} to ${JSON.stringify(now)}`);
-              if (asks.y < frame.y || asks.y + asks.height > frame.y + frame.height) lines.push(`${sweep.at} flrk-pane-armed: the question at ${asks.y} lies outside the pane, ${frame.y} to ${frame.y + frame.height}`);
-            } else if (words !== "Remove both ends") lines.push(`${sweep.at} flrk-pane-armed: Remove says ${words}, and no line asks`);
-            else if (atName(at) === "320x568") lines.push(`${sweep.at} flrk-pane-armed: the question has room here, so no size shows its line`);
+            await pane.getByRole("button", { name: "Remove both ends?", exact: true }).waitFor();
+            const now = (await remove.boundingBox())!;
+            if ([now.x - was.x, now.y - was.y, now.width - was.width, now.height - was.height].some((d) => Math.abs(d) > 1)) lines.push(`${sweep.at} flrk-pane-armed: Remove goes from ${JSON.stringify(was)} to ${JSON.stringify(now)}`);
             await sweep.measure(page, "flrk-pane-armed", pane);
             await shots.take(page, `alignment-${sweep.at}-flrk-pane-armed`);
           }
@@ -10228,7 +10219,7 @@ export function md4Tests(): void {
         await page.getByRole("toolbar", { name: "Map builder options" }).getByRole("button", { name: "More options" }).click();
         const more = page.getByRole("dialog", { name: "More Map builder options" });
         await more.getByRole("button", { name: "Clear build", exact: true }).click();
-        await more.getByRole("button", { name: await pointerText(more, "Tap again to clear") }).click();
+        await more.getByRole("button", { name: "Clear build?", exact: true }).click();
         if (await more.isVisible()) await page.keyboard.press("Escape");
         const ask = page.getByRole("dialog", { name: "Remembered map" });
         if (await shows(ask)) {
@@ -10257,7 +10248,7 @@ export function md4Tests(): void {
  * returns the lines for what is wrong with it: the armed words cut off by
  * the button or its pop-up, or the armed pop-up out of line (LP49-CONFIRM-1).
  */
-async function armedConfirmLines(page: Page, sweep: Sweep, tool: string, label: string, armedWords: string, pressName = label): Promise<string[]> {
+async function armedConfirmLines(page: Page, sweep: Sweep, tool: string, label: string, pressName = label): Promise<string[]> {
   // A phone's tool strip is still scrolling when the page opens, so a first tap can miss.
   await pickTool(page, tool);
   const bar = page.getByRole("toolbar", { name: `${tool} options` });
@@ -10272,7 +10263,7 @@ async function armedConfirmLines(page: Page, sweep: Sweep, tool: string, label: 
     scope = page.getByRole("dialog", { name: `More ${tool} options` });
   }
   await scope.getByRole("button", { name: pressName, exact: true }).click();
-  const armed = scope.getByRole("button", { name: await pointerText(scope, armedWords) });
+  const armed = scope.getByRole("button", { name: `${pressName}?`, exact: true });
   await armed.waitFor();
   const out: string[] = [];
   const cut = await armed.evaluate((el) => {
@@ -10311,14 +10302,14 @@ export function confirmMoreTests(): void {
         await openAt(page, one.size, one.scale);
         await waitFor("the DM's snapshot", () => dmSocket.state);
         await dmOnScene(page, fogged);
-        lines.push(...(await armedConfirmLines(page, sweep, "Draw", "Clear all", "Tap again to clear all")));
-        lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Fog all", "Tap again: fog all")));
-        lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Reveal all", "Tap again: reveal all")));
-        lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Clear build", "Tap again to clear")));
+        lines.push(...(await armedConfirmLines(page, sweep, "Draw", "Clear all")));
+        lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Fog all")));
+        lines.push(...(await armedConfirmLines(page, sweep, "Fog", "Reveal all")));
+        lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Clear build")));
         // A stamp's Delete stands in the row or behind ⋯ by the room it has, and asks the same way.
         await pickOption(page, "Map builder", "Builder mode", "Stamp");
         await tapCell(page, { w: 12, h: 8 }, { x: 2, y: 2 });
-        lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Delete", "Tap again to delete", "Delete this stamp")));
+        lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Delete", "Delete this stamp")));
         await pickOption(page, "Map builder", "Builder mode", "Brush").catch(() => {});
         await pickTool(page, "Select");
         lines.push(...sweep.lines);

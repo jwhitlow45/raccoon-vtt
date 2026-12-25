@@ -11,7 +11,8 @@ import { lightAt, LIGHT_REACH_PX } from "../builder/lightTap.ts";
 import { sceneStamps, stampAt } from "../builder/stamps/rules.ts";
 import { doorUnder, sameDoor } from "../doors/doors.ts";
 import { DOOR_SLOP_PX } from "../doors/tap.ts";
-import { ChoiceRows, OptButton, OptionsStrip, OptSegmented, PickCloses, ValueChip, type StripLine } from "../measure/controls.tsx";
+import { ChoiceRows, OptionsStrip, PickCloses, ValueChip, type StripLine } from "../measure/controls.tsx";
+import { OptChoose, OptLeave } from "../measure/optionKinds.tsx";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { trapCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
@@ -258,9 +259,9 @@ function TrapOptions() {
             id: "done",
             priority: 1,
             control: (
-              <OptButton ends tone="primary" onClick={() => store.setState({ picking: null })}>
+              <OptLeave ends onClick={() => store.setState({ picking: null })}>
                 Done
-              </OptButton>
+              </OptLeave>
             ),
           },
         ]}
@@ -308,7 +309,7 @@ function TrapOptions() {
             </ValueChip>
           ),
         },
-        { id: "kind", priority: 1, compact: true, control: <OptSegmented<ZoneKind> label="Zone" value={kind} options={zoneKinds(g)} onChange={(next) => pickZone(scope, next)} /> },
+        { id: "kind", priority: 1, compact: true, control: <OptChoose<ZoneKind> label="Zone" value={kind} choices={zoneKinds(g)} onChange={(next) => pickZone(scope, next)} /> },
       ]}
     />
   );

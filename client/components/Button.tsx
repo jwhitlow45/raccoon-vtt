@@ -118,7 +118,7 @@ export function Button(props: ButtonProps) {
   const bare = icon !== undefined && (iconOnly === "always" || (iconOnly === "fine" && !isCoarsePointer()));
   const name = rest["aria-label"] ?? wordsOf(children);
   // An icon alone shows its name on hover, keyboard focus and a long press (Tooltip.tsx), never the native title, which a keyboard never shows.
-  // Nothing drawn counts as alone, such as a tool row's `[undefined, null]` beside its icon (OptButton).
+  // Nothing drawn counts as alone, such as `[undefined, null]` beside an icon.
   const tipped = icon !== undefined && (bare || Children.toArray(children).length === 0);
   const tooltip = useTooltip(title ?? name ?? "", { describes: addsWords(title, name) });
   const handlers = { onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur };

@@ -15,8 +15,9 @@ import { actorOfToken, priorOut, shareLocked, stairsPlan, stillCarried, type Car
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import type { TermId } from "../help/terms.ts";
 import { WhatTheseDoChip } from "../help/WhatTheseDo.tsx";
-import { OptButton, OptionsStrip, OptSegmented, StripWait } from "./controls.tsx";
+import { OptionsStrip, StripWait } from "./controls.tsx";
 import { KeptRulersChip, useKeptRulers } from "./KeptRulers.tsx";
+import { CLEAR_GIVES, OptAct, OptChoose, OptRemove, OptTurnOn, SHOWS } from "./optionKinds.tsx";
 import {
   allStops,
   beginGesture,
@@ -249,21 +250,21 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           // Its eye alone where the row cannot hold its word, so a DM's row with Measure and kept rulers still fits a 375 px phone.
           compact: true,
           control: (
-            // A fixed name that says what pressed means (docs/design/design-v1-visual.md 3.7), or why it is off.
-            <OptButton
-              pressed={share}
-              icon="shown"
-              label={shareOff ? SHARE_BEFORE_STAIRS : "Players see this ruler"}
-              compactIcon
+            // A fixed name that says what on means (docs/design/design-v1-visual.md 3.7), or why it is off.
+            <OptTurnOn
+              icons={SHOWS}
+              on={share}
+              title={shareOff ? SHARE_BEFORE_STAIRS : "Players see this ruler"}
+              compactAlone
               disabled={shareOff}
-              onClick={() => {
+              onChange={(next) => {
                 const ctx = tool.activeCtx;
                 if (ctx) toggleShare(ctx);
-                else rulerStore.setState({ share: !share });
+                else rulerStore.setState({ share: next });
               }}
             >
               Shared
-            </OptButton>
+            </OptTurnOn>
           ),
         },
         stairs && {
@@ -272,11 +273,11 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           // Its stairwell alone where the row is short (docs/design/design-v1-floors.md phase 3, 7).
           compact: true,
           control: (
-            <OptButton
+            <OptAct
               ref={stairsRef}
               icon="stairwell"
-              compactIcon
-              label={rulerStairsName(stairs.offer.dir, stairs.offer.kind, stairs.offer.floor)}
+              compactAlone
+              title={rulerStairsName(stairs.offer.dir, stairs.offer.kind, stairs.offer.floor)}
               onClick={() => {
                 const ctx = tool.activeCtx;
                 if (!ctx || !takeStairs(ctx, stairs.plan)) return;
@@ -285,7 +286,7 @@ function RulerOptions(props: { role: "dm" | "player" }) {
               }}
             >
               {rulerStairsWords(stairs.offer.dir, stairs.offer.kind)}
-            </OptButton>
+            </OptAct>
           ),
         },
         {
@@ -294,10 +295,10 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           priority: 4,
           compact: true,
           control: (
-            <OptSegmented
+            <OptChoose
               label="Measure"
               value={walk ? "walking" : "straight"}
-              options={carried ? CARRIED_MEASURES : MEASURES}
+              choices={carried ? CARRIED_MEASURES : MEASURES}
               onChange={(v) => pickMeasure(scope, v)}
             />
           ),
@@ -306,20 +307,22 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           id: "keep",
           priority: 2,
           control: (
-            <OptButton disabled={!ruler || ruler.stops.length < 2} label="Keep this ruler on the map" onClick={() => tool.activeCtx && keep(tool.activeCtx, rulerStore.getState().ruler)}>
+            <OptAct disabled={!ruler || ruler.stops.length < 2} title="Keep this ruler on the map" onClick={() => tool.activeCtx && keep(tool.activeCtx, rulerStore.getState().ruler)}>
               Keep
-            </OptButton>
+            </OptAct>
           ),
         },
         {
           id: "clear",
           priority: 2,
-          // Its eraser alone where the row cannot hold its words, such as a DM's with kept rulers on a 360 px phone, so the kept rulers' chip never waits behind ⋯ for it.
+          // Its bin alone where the row cannot hold its words, such as a DM's with kept rulers on a 360 px phone, so the kept rulers' chip never waits behind ⋯ for it.
           compact: true,
+          // At 130% on a phone Measure would leave the row for the whole of it.
+          gives: CLEAR_GIVES,
           control: (
-            <OptButton ref={clearRef} tone="danger" icon="eraser" compactIcon disabled={!ruler} onClick={() => tool.activeCtx && publish(tool.activeCtx, null)}>
+            <OptRemove ref={clearRef} asks="undo" clear="before" compactAlone disabled={!ruler} onRemove={() => tool.activeCtx && publish(tool.activeCtx, null)}>
               Clear
-            </OptButton>
+            </OptRemove>
           ),
         },
         kept.length > 0 && { id: "kept", priority: 3, compact: true, control: <KeptRulersChip kept={kept} /> },

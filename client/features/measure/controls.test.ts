@@ -9,7 +9,8 @@ const { MeasuringContext } = await import("../../components/measuring.ts");
 const { Segmented } = await import("../../components/Segmented.tsx");
 const { Swatches } = await import("../../components/Swatches.tsx");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { ChoiceRows, ChoiceTiles, ConfirmButton, OptButton, OptionsStrip, shortName, StableWords, ValueChip } = await import("./controls.tsx");
+const { ChoiceRows, ChoiceTiles, OptionsStrip, StableWords, ValueChip } = await import("./controls.tsx");
+const { shortName } = await import("./optionKinds.tsx");
 const { Held } = await import("../../components/Held.tsx");
 const { theme } = await import("../../lib/theme.ts");
 
@@ -50,18 +51,14 @@ describe("stable widths (6.2)", () => {
     assert.equal((markup.match(/visibility:hidden/g) ?? []).length, 3);
     assert.match(markup, /white-space:nowrap">Mid<\/span><\/span>$/, "the shown one last, unhidden");
   });
-
-  test("a confirm button outside a slot shows only its words, as in a pane on the map", () => {
-    const markup = html(createElement(ConfirmButton, { about: "light", label: "Delete", confirm: "Tap again to delete", onConfirm: () => {} }));
-    assert.doesNotMatch(markup, /Tap again/);
-  });
 });
 
 describe("a compact choice's name (FU20B-OP-1)", () => {
   test("holds the short words it shows, before the option's own where they are not part of them", () => {
-    assert.equal(shortName({ value: "straight", label: "Straight", short: "Line" }), "Line (Straight)");
-    assert.equal(shortName({ value: "walking", label: "Walking", short: "Walk" }), "Walking", "Walk is part of Walking");
-    assert.equal(shortName({ value: "a", label: "Clear fog" }), "Clear fog", "no short words, the option's own");
+    assert.equal(shortName({ label: "Straight", short: "Line" }), "Line (Straight)");
+    assert.equal(shortName({ label: "Walking", short: "Walk" }), "Walking", "Walk is part of Walking");
+    assert.equal(shortName({ label: "Clear fog" }), "Clear fog", "no short words, the option's own");
+    assert.equal(shortName({ label: "↑", title: "Up to the north" }), "Up to the north", "an arrow says nothing by itself");
     assert.equal(shortName(undefined), undefined);
   });
 });
@@ -118,23 +115,6 @@ describe("a value chip (11)", () => {
     const markup = inRoom(createElement(ValueChip, { label: "Nudge", kind: "setting", plain: true, value: "nudge", options: [{ key: "nudge", words: "Nudge" }], title: "Move or size the box a pixel at a time", children: "arrows" }));
     assert.doesNotMatch(markup, /aria-label=/);
     assert.match(markup, /title="Move or size the box a pixel at a time"/);
-  });
-});
-
-describe("a kept ruler's remove (docs/design/design-v1-look-pass-2.md D17)", () => {
-  const remove = (row: boolean) =>
-    inRoom(createElement(OptButton, { tone: "danger", icon: "eraser", row, label: "Remove the kept ruler: Pat · 30 ft", onClick: () => undefined, children: "Pat · 30 ft" }));
-
-  test("is a danger row as wide as its popover, the eraser and its words at the left, as ⋯'s rows are", () => {
-    const markup = remove(true);
-    assert.match(markup, /justify-content:flex-start/);
-    assert.match(markup, /width:100%/);
-    assert.match(markup, /<svg[\s\S]*<\/svg>[\s\S]*Pat · 30 ft<\/button>/, "the eraser stands before the words");
-    assert.match(markup, /aria-label="Remove the kept ruler: Pat · 30 ft"/, "its name is kept");
-  });
-
-  test("outside a popover's rows a kit button keeps the centered look", () => {
-    assert.doesNotMatch(remove(false), /justify-content:flex-start/);
   });
 });
 

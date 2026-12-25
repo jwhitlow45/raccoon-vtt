@@ -7,7 +7,8 @@ import type { FloorLink, TerrainId } from "#shared/model.ts";
 import { cellWord, isHex, sceneGrid, SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
-import { ChoiceRows, ChoiceTiles, ConfirmButton, OptButton, OptInput, OptionsStrip, OptSegmented, PickCloses, Stepper, StripWait, ValueChip, type Slot, type StripLine } from "../measure/controls.tsx";
+import { ChoiceRows, ChoiceTiles, OptInput, OptionsStrip, PickCloses, StripWait, ValueChip, type Slot, type StripLine } from "../measure/controls.tsx";
+import { OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
 import { useDelayed } from "../../components/Loading.tsx";
@@ -288,7 +289,6 @@ export default function BuilderOptions() {
           <PickCloses>
             <ChoiceTiles<BuildMode>
               label="Builder mode"
-              even
               value={s.mode}
               options={modes.map((m) => ({ value: m.value, label: m.label, ...(m.spoken ? { spoken: m.spoken } : null), glyph: <Icon name={m.icon} /> }))}
               onChange={(mode) => pickBuildMode(scope, mode, choices)}
@@ -297,8 +297,9 @@ export default function BuilderOptions() {
         </ValueChip>
       ),
     },
-    { id: "undo", priority: 2 + drop, control: <OptButton icon="undo" label="Undo your last play or board change" rowWords="Undo" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "builder-undo", detail: e?.detail })} /> },
-    { id: "redo", priority: 4 + drop, control: <OptButton icon="redo" label="Redo" rowWords="Redo" action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "builder-redo", detail: e?.detail })} /> },
+    // With a stamp selected it comes before the mode, which waits in ⋯ then: each change to the stamp is one step to take back.
+    { id: "undo", priority: stamped ? 3 : 2 + drop, control: <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "builder-undo", detail: e.detail })}>Undo</OptAct> },
+    { id: "redo", priority: 4 + drop, control: <OptAct icon="redo" alone="always" title="Redo" data-rvtt-action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "builder-redo", detail: e.detail })}>Redo</OptAct> },
   ];
   if (s.mode === "paint") slots.push(terrain(1), brush(3));
   if (s.mode === "rect") slots.push(terrain(1));
@@ -311,27 +312,27 @@ export default function BuilderOptions() {
         // The room's own control while it has corners. Before the first corner it does nothing yet, so it waits behind the mode and the terrain.
         priority: corners ? 1 : 2,
         control: (
-          <OptButton tone="primary" disabled={s.poly.length < 3 || s.asking} ends onClick={() => closePolygon({ scene, actions, ui, scope })}>
+          <OptMain disabled={s.poly.length < 3 || s.asking} ends onClick={() => closePolygon({ scene, actions, ui, scope })}>
             Close room
-          </OptButton>
+          </OptMain>
         ),
       },
       {
         id: "undoCorner",
         priority: 2,
         control: (
-          <OptButton icon="undo" disabled={s.poly.length === 0} onClick={() => set({ poly: s.poly.slice(0, -1) })}>
+          <OptAct icon="undo" disabled={s.poly.length === 0} onClick={() => set({ poly: s.poly.slice(0, -1) })}>
             Undo corner
-          </OptButton>
+          </OptAct>
         ),
       },
       corners && {
         id: "roomCancel",
         priority: 2,
         control: (
-          <OptButton ends onClick={() => set({ poly: [] })}>
+          <OptLeave ends onClick={() => set({ poly: [] })}>
             Cancel
-          </OptButton>
+          </OptLeave>
         ),
       },
     );
@@ -356,36 +357,36 @@ export default function BuilderOptions() {
         id: "snapCorners",
         priority: lining ? 5 : 2,
         control: (
-          <OptButton label="Snap to hex corners" pressed={s.snapCorners} onClick={() => set({ snapCorners: !s.snapCorners })}>
+          <OptTurnOn title="Snap to hex corners" on={s.snapCorners} onChange={(snapCorners) => set({ snapCorners })}>
             Snap
-          </OptButton>
+          </OptTurnOn>
         ),
       },
       lining && {
         id: "lineDone",
         priority: 1,
         control: (
-          <OptButton tone="primary" disabled={s.line.length < 2 || s.asking} ends onClick={() => finishWallLine({ scene, actions, ui, scope })}>
+          <OptMain disabled={s.line.length < 2 || s.asking} ends onClick={() => finishWallLine({ scene, actions, ui, scope })}>
             Done
-          </OptButton>
+          </OptMain>
         ),
       },
       lining && {
         id: "undoPoint",
         priority: 2,
         control: (
-          <OptButton icon="undo" onClick={() => set(s.line.length > 1 ? { line: s.line.slice(0, -1) } : { line: [], lineScene: null, lineAt: null })}>
+          <OptAct icon="undo" onClick={() => set(s.line.length > 1 ? { line: s.line.slice(0, -1) } : { line: [], lineScene: null, lineAt: null })}>
             Undo point
-          </OptButton>
+          </OptAct>
         ),
       },
       lining && {
         id: "lineCancel",
         priority: 2,
         control: (
-          <OptButton ends onClick={() => set({ line: [], lineScene: null, lineAt: null })}>
+          <OptLeave ends onClick={() => set({ line: [], lineScene: null, lineAt: null })}>
             Cancel
-          </OptButton>
+          </OptLeave>
         ),
       },
       s.edge === "secret" && {
@@ -393,11 +394,11 @@ export default function BuilderOptions() {
         priority: 2,
         compact: true,
         control: (
-          <OptSegmented<"hidden" | "found">
+          <OptChoose<"hidden" | "found">
             label="Secret door"
             value={s.secretFound ? "found" : "hidden"}
             onChange={(v) => set({ secretFound: v === "found", note: null })}
-            options={[
+            choices={[
               { value: "hidden", label: "Hidden", title: "Players see a wall" },
               { value: "found", label: "Found", title: "Players see a door" },
             ]}
@@ -416,10 +417,10 @@ export default function BuilderOptions() {
         priority: 2,
         compact: true,
         control: (
-          <OptSegmented<number>
+          <OptChoose<number>
             label="Label size"
             value={s.labelSize}
-            options={LABEL_SIZES.map((o) => ({ value: o.value, label: o.label, title: `Size ${o.label}` }))}
+            choices={LABEL_SIZES.map((o) => ({ value: o.value, label: o.label, title: `Size ${o.label}` }))}
             onChange={(labelSize) => set({ labelSize })}
           />
         ),
@@ -467,9 +468,9 @@ export default function BuilderOptions() {
             priority: 1,
             control: (
               <Module id="dungeon">
-                <OptButton ref={dungeonButton} tone="primary" ends disabled={scenesFull || s.asking || s.wingMaking} onClick={() => set({ wingGenerate: true })}>
+                <OptMain ref={dungeonButton} ends disabled={scenesFull || s.asking || s.wingMaking} onClick={() => set({ wingGenerate: true })}>
                   Generate a dungeon
-                </OptButton>
+                </OptMain>
               </Module>
             ),
           }
@@ -478,9 +479,9 @@ export default function BuilderOptions() {
             priority: 1,
             control: (
               <Module id="dungeon">
-                <OptButton tone="primary" ends disabled={!ready || s.asking || s.wingOpen} onClick={() => set({ wingOpen: true, note: null })}>
+                <OptMain ends disabled={!ready || s.asking || s.wingOpen} onClick={() => set({ wingOpen: true, note: null })}>
                   Generate a wing
-                </OptButton>
+                </OptMain>
               </Module>
             ),
           },
@@ -491,15 +492,16 @@ export default function BuilderOptions() {
     priority: 9,
     always: true,
     control: (
-      <ConfirmButton
+      <OptRemove
         about={aboutOf(sceneId)}
-        label="Clear build"
-        confirm="Tap again to clear"
         title="Remove every floor, wall, door, height, stair, difficult ground mark, label, light and stamp on this scene"
         // No builder edit goes while a gesture waits on its asks (ask.ts, D-261027-07).
         disabled={s.asking}
-        onConfirm={() => actions.dispatch({ t: "build.clear", sceneId })}
-      />
+        ends
+        onRemove={() => actions.dispatch({ t: "build.clear", sceneId })}
+      >
+        Clear build
+      </OptRemove>
     ),
   });
 
@@ -556,18 +558,18 @@ function useHexRoughSlots(): Slot[] {
       priority: 1,
       compact: true,
       control: (
-        <OptSegmented<RoughChoice>
+        <OptChoose<RoughChoice>
           label="Difficult ground"
           value={h.rough}
           onChange={(rough) => set({ rough })}
-          options={[
+          choices={[
             { value: "mark", label: "Mark", title: "Mark difficult ground" },
             { value: "clear", label: "Clear", title: "Clear difficult ground" },
           ]}
         />
       ),
     },
-    { id: "heightBrush", priority: 3, compact: true, control: <OptSegmented<HeightShape> label="Brush" value={h.shape} onChange={(shape) => set({ shape })} options={HEX_SHAPES} /> },
+    { id: "heightBrush", priority: 3, compact: true, control: <OptChoose<HeightShape> label="Brush" value={h.shape} onChange={(shape) => set({ shape })} choices={HEX_SHAPES} /> },
   ];
 }
 

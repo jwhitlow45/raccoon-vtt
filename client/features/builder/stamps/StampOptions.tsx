@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { Icon } from "../../../components/Icon.tsx";
 import { useAssets, useRoomActions, useRoomView } from "../../../state/view.ts";
-import { ConfirmButton, OptButton, PopoverSwatches, ValueChip, type Slot } from "../../measure/controls.tsx";
+import { PopoverSwatches, ValueChip, type Slot } from "../../measure/controls.tsx";
+import { HIDES, OptAct, OptLeave, OptOpen, OptRemove, OptTurnOn } from "../../measure/optionKinds.tsx";
 import { stampUrl } from "./draw.ts";
 import { duplicateOf, sceneStamps, TINTS, toInput, topZ, type ChosenArt } from "./rules.ts";
 import { StampPicker } from "./StampPicker.tsx";
@@ -17,9 +17,6 @@ import { useStampStore } from "./store.ts";
 const NO_TINT = "transparent";
 
 const TINT_OPTIONS = [{ color: NO_TINT, name: "None" }, ...TINTS.map((t) => ({ color: t.color, name: t.name }))];
-
-/** The chooser's name, cut past this width so a long stamp name never crowds the row. */
-const CHOOSER_NAME_MAX = 160;
 
 /**
  * Stamp mode's slots in the builder's row (design 3.5,
@@ -85,20 +82,18 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
       priority: task ? 4 : 1,
       compact: true,
       control: (
-        // Choosing a stamp is the first thing to do here, so it is the row's main action until one is chosen.
-        <OptButton ref={chooser} label={chooserTitle} tone={chosen ? undefined : "primary"} short={thumbImg ?? <Icon name="plus" size="sm" />} onClick={() => store.setState({ pickerOpen: true })}>
-          {thumbImg}
-          <span style={{ display: "block", maxWidth: CHOOSER_NAME_MAX, overflow: "hidden", textOverflow: "ellipsis" }}>{chosen ? chosen.name : "Choose a stamp"}</span>
-        </OptButton>
+        <OptOpen ref={chooser} title={chooserTitle} open={pickerOpen} picture={thumbImg} icon="stamp" onClick={() => store.setState({ pickerOpen: true })}>
+          {chosen ? chosen.name : "Choose a stamp"}
+        </OptOpen>
       ),
     },
     {
       id: "snap",
       priority: task ? 5 : 2,
       control: (
-        <OptButton label="Turn in 15 degree steps and move in half cells" pressed={snap} onClick={() => store.setState({ snap: !snap })}>
+        <OptTurnOn title="Turn in 15 degree steps and move in half cells" on={snap} onChange={(next) => store.setState({ snap: next })}>
           Snap
-        </OptButton>
+        </OptTurnOn>
       ),
     },
   ];
@@ -121,9 +116,9 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 3,
         part,
         control: (
-          <OptButton label="Mirror it" pressed={!!selected.flip} onClick={() => put({ ...selected, flip: !selected.flip })}>
+          <OptTurnOn title="Mirror it" on={!!selected.flip} onChange={(flip) => put({ ...selected, flip })}>
             Flip
-          </OptButton>
+          </OptTurnOn>
         ),
       },
       {
@@ -131,9 +126,9 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 5,
         part,
         control: (
-          <OptButton disabled={onTop} onClick={() => put({ ...selected, z: topZ(others) })}>
+          <OptAct disabled={onTop} onClick={() => put({ ...selected, z: topZ(others) })}>
             Bring to front
-          </OptButton>
+          </OptAct>
         ),
       },
       {
@@ -141,9 +136,9 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 4,
         part,
         control: (
-          <OptButton
+          <OptAct
             icon="duplicate"
-            iconOnly="fine"
+            alone="mouse"
             onClick={() => {
               const id = actions.newId();
               actions.dispatch({ t: "build.stamps", sceneId: selected.sceneId, put: [duplicateOf(selected, id, topZ([...others, selected]), bounds)] });
@@ -151,7 +146,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
             }}
           >
             Duplicate
-          </OptButton>
+          </OptAct>
         ),
       },
       {
@@ -159,9 +154,9 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 3,
         part,
         control: (
-          <OptButton label="Hide it from players" icon="hidden" pressed={selected.visibility === "dm"} onClick={() => put({ ...selected, visibility: selected.visibility === "dm" ? "all" : "dm" })}>
+          <OptTurnOn icons={HIDES} title="Hide it from players" on={selected.visibility === "dm"} onChange={(hidden) => put({ ...selected, visibility: hidden ? "dm" : "all" })}>
             DM only
-          </OptButton>
+          </OptTurnOn>
         ),
       },
       {
@@ -170,18 +165,17 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         part,
         compact: true,
         control: (
-          <ConfirmButton
+          <OptRemove
             about={selected.id}
-            icon="delete"
-            label="Delete"
-            confirm="Tap again to delete"
-            short="Delete?"
             title="Delete this stamp"
-            onConfirm={() => {
+            ends
+            onRemove={() => {
               actions.dispatch({ t: "build.stamps", sceneId: selected.sceneId, remove: [selected.id] });
               store.setState({ selectedId: null });
             }}
-          />
+          >
+            Delete
+          </OptRemove>
         ),
       },
       {
@@ -189,9 +183,9 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 1,
         part,
         control: (
-          <OptButton label="Let go of this stamp" ends onClick={() => store.setState({ selectedId: null })}>
+          <OptLeave title="Let go of this stamp" ends onClick={() => store.setState({ selectedId: null })}>
             Done
-          </OptButton>
+          </OptLeave>
         ),
       },
     );

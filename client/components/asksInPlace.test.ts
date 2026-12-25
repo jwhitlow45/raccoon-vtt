@@ -15,7 +15,6 @@ const { createElement, useState } = await import("react");
 const { live, LiveNode: Node } = await import("./testing/live.ts");
 const { Button } = await import("./Button.tsx");
 const Scenes = await import("../features/scenes/controls.tsx");
-const Tools = await import("../features/measure/controls.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
 const { ArrivalBox } = await import("../features/scenes/ArrivalNotice.tsx");
 const { SceneList } = await import("../features/scenes/SceneList.tsx");
@@ -46,7 +45,6 @@ function Own(props: { deed(): void }) {
 const ASKERS: Record<string, Asker> = {
   "a Button": (deed) => createElement(Own, { deed }),
   "the scenes' ConfirmButton": (deed) => createElement(Scenes.ConfirmButton, { about: "hall", label: "Fog all", confirm: "Tap again", onConfirm: deed }),
-  "the tools' ConfirmButton": (deed) => createElement(Tools.ConfirmButton, { about: "hall", label: "Clear all", confirm: "Tap again", onConfirm: deed }),
   "the tokens' ConfirmButton": (deed) => createElement(Tokens.ConfirmButton, { about: "goblin", confirm: "Tap again", onConfirm: deed, children: "Delete" }),
 };
 
@@ -274,11 +272,7 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
     asks: /<(?:ConfirmButton|TwoTapDelete)\b/,
     files: [
       "client/features/builder/LinkPane.tsx",
-      "client/features/builder/Options.tsx",
-      "client/features/builder/stamps/StampOptions.tsx",
       "client/features/device/ShortcutSheet.tsx",
-      "client/features/drawings/DrawTool.tsx",
-      "client/features/fog/Options.tsx",
       "client/features/images/LibraryGrid.tsx",
       "client/features/journal/JournalEditor.tsx",
       "client/features/journal/JournalPanel.tsx",
@@ -351,7 +345,7 @@ describe("every question asked in place", () => {
     // Press is what a Remove draws itself with, and keeps its own time.
     const around = new Set(files.flatMap((f) => [...f.text.matchAll(/<([A-Z]\w*)\b(?:[^<>]|=>|<[^<>]*>)*?\sarmed(?=[\s=>/])/g)].map((m) => m[1]!)));
     for (const name of ["Button", "Press", "SheetDialog"]) around.delete(name);
-    assert.deepEqual([...around].sort(), ["ConfirmFace", "MenuButton"]);
+    assert.deepEqual([...around].sort(), ["MenuButton"]);
     for (const name of around) {
       const own = files.map((f) => f.text.split(new RegExp(`\\nfunction ${name}\\(|\\nexport function ${name}\\(`))[1]?.split("\n}\n")[0]).find((body) => body !== undefined);
       assert.match(own ?? "", /<Button\b[^]*?\sarmed=\{props\.armed\}|useAnswers\(props\.armed === true\)/, name);

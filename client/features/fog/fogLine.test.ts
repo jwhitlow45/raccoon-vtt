@@ -237,11 +237,11 @@ describe("a receipt", () => {
     };
     /** Reveal all, Fog all or the draft's Reveal, by the button's own handler. */
     const press = (op: FogPress) => {
-      const strip = drawn(FogOptions, {}, around) as ReactElement<{ slots: ({ id: string; control: ReactElement<{ onConfirm?: () => void; onClick?: () => void }> } | false)[] }>;
+      const strip = drawn(FogOptions, {}, around) as ReactElement<{ slots: ({ id: string; control: ReactElement<{ onRemove?: () => void; onClick?: () => void }> } | false)[] }>;
       const slot = strip.props.slots.find((x) => x && x.id === { reveal: "revealAll", hide: "fogAll", publish: "publish" }[op]);
       assert.ok(slot, `${op} is on the row`);
-      const { onConfirm, onClick } = slot.control.props;
-      (onConfirm ?? onClick)!();
+      const { onRemove, onClick } = slot.control.props;
+      (onRemove ?? onClick)!();
     };
     /** The line as the options draw it now. */
     const line = () => {
