@@ -291,6 +291,15 @@ dialog[data-rvtt-sheet]:not([open]) {
   margin-inline-start: -8px;
   padding-inline-start: 7px !important;
 }
+/* Such words in a group of boxes (Acts), as a Done that ends a pane. The
+   group is as narrow as its margins make it, so without their share the
+   words would break. */
+[data-acts] > [data-hang] {
+  max-width: calc(100% + var(--rvtt-hang-start) + var(--rvtt-hang-end));
+}
+[data-actions] > [data-acts]:first-child > [data-hang]:first-child {
+  margin-inline-start: calc(-1 * var(--rvtt-hang-start));
+}
 /* The bin of a row that goes somewhere (components/kinds/Go.tsx) stands
    clear of the row and of the control after it, since both are tapped often. */
 [data-beside] > [data-kind="removeIcon"],

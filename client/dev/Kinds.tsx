@@ -1260,6 +1260,17 @@ const ROWS: readonly (readonly [string, ReactNode])[] = [
       }
     />,
   ],
+  [
+    "A way out and a remove",
+    <ActionRow
+      act={<Leave onClick={nothing}>Done</Leave>}
+      away={
+        <Remove about="the light" onRemove={nothing}>
+          Delete
+        </Remove>
+      }
+    />,
+  ],
   ["Only a way out", <ActionRow leave={<Leave onClick={nothing}>Done</Leave>} />],
   [
     "A question",
