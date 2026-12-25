@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, busyButton, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { disabledLookLines } from "./helpers/alignment.ts";
-import { foldLine, openGroup } from "./helpers/groups.ts";
+import { foldLine, foldValue, openGroup } from "./helpers/groups.ts";
 
 /**
  * Stat blocks for player characters end to end (docs/design/design-v1-pc-stats.md
@@ -198,11 +198,12 @@ function conditionsIn(scope: Locator): Locator {
   return scope.locator('xpath=.//section[*[self::h3 or self::h4][normalize-space()="Conditions"] or *[not(self::section)]/*[self::h3 or self::h4][normalize-space()="Conditions"]]');
 }
 
-/** What has the keyboard's focus: "the page", or the control's text, after "fold " for a group's fold. */
+/** What has the keyboard's focus: "the page", or the control's name or text, after "fold " for a group's fold. */
 function focusedOn(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; textContent: string | null; hasAttribute(n: string): boolean } | null } }).document.activeElement;
-    return !a || a.tagName === "BODY" ? "the page" : `${a.hasAttribute("data-group-fold") ? "fold " : ""}${(a.textContent ?? "").trim()}`;
+    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; textContent: string | null; hasAttribute(n: string): boolean; getAttribute(n: string): string | null } | null } }).document.activeElement;
+    const folds = a?.hasAttribute("data-group-fold") || a?.getAttribute("data-kind") === "openLine";
+    return !a || a.tagName === "BODY" ? "the page" : `${folds ? "fold " : ""}${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim()}`;
   });
 }
 
@@ -363,7 +364,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     assert.equal(anaSocket.state!.characters[run.bree.characterId]!.level, 5);
     assert.equal(anaSocket.state!.characters[run.bree.characterId]!.actor.initBonus, 3, "initiative follows the block");
     const view = panel.locator("[data-pc-stats]");
-    await view.getByText("Stealth +9").waitFor();
+    await view.getByText("Stealth +9").filter({ visible: true }).waitFor();
     // FL-15 (D-261030-588): the Dex box is outlined whole, no line lists proficiencies, and Stealth's +9 shows its expertise.
     await view.locator("[data-ability-grid] > [data-save-proficient]").first().waitFor();
     assert.deepEqual(await view.locator("[data-ability-grid] > [data-save-proficient]").locator("dt, [data-ability-abbr]").allTextContents(), ["DEX"]);
@@ -414,7 +415,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
 
   test("2. the DM's device shows the totals, and Cy's has none of the block", async () => {
     const panel = await showBree(dm);
-    await panel.locator("[data-pc-stats]").getByText("Stealth +9").waitFor();
+    await panel.locator("[data-pc-stats]").getByText("Stealth +9").filter({ visible: true }).waitFor();
     assert.match(await savesLine(dm), /DEX \+6/);
     await shots.take(dm, "pcstats-dm-panel");
     await waitFor("Cy's view of Bree", () => cySocket.state?.characters[run.bree.characterId] ?? null);
@@ -447,8 +448,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     const fold = foldLine(sheet, "Stat block");
     const wasOpen = (await fold.getAttribute("aria-expanded")) === "true";
     if (wasOpen) await fold.click();
-    // First steps, above it, says the same of the finished Stat block step.
-    await sheet.getByRole("button", { name: "Stat block", exact: true, description: "Level 5, PB +3" }).waitFor();
+    await waitFor("the folded line's Level 5, PB +3", async () => ((await foldValue(fold)) === "Level 5, PB +3" ? true : null));
     const blockX = await labelX(sheet, "Stat block");
     assert.ok(Math.abs(blockX - (await labelX(sheet, "Uses and rest"))) <= 1, "the page's Stat block lines up with its Uses and rest");
     assert.ok(Math.abs(blockX - tokenX) <= 1, `the page's Stat block lines up with the token panel's: ${blockX} and ${tokenX}`);
@@ -498,7 +498,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await sheet.getByLabel("Level", { exact: true }).fill("9");
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await sheet.waitFor({ state: "detached" });
-    await panel.locator("[data-pc-stats]").getByText("Stealth +11").waitFor();
+    await panel.locator("[data-pc-stats]").getByText("Stealth +11").filter({ visible: true }).waitFor();
     assert.match(await savesLine(ana), /DEX \+7/);
     assert.match(await savesLine(dm), /DEX \+7/);
   });
@@ -516,7 +516,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await sheet.getByLabel("Level", { exact: true }).fill("10");
       ana2.route.holdAll = true;
       await sheet.getByRole("button", { name: "Save", exact: true }).click();
-      await sheet.getByRole("button", { name: "Saving…" }).waitFor();
+      await busyButton(sheet, "Save").waitFor();
       const looks = await sheet.evaluate((root) => {
         const win = root.ownerDocument.defaultView!;
         // The dialog's own Close and footer stay live, so only the held group is read.
@@ -1039,7 +1039,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await pressKey(row);
       await pressKey(conditions.getByRole("button", { name: "It fired: Reaction used", exact: true }));
       await waitFor("Readied off Bree", () => (readied() ? null : true));
-      await focusLands(ana, /^Add$/, "It fired");
+      await focusLands(ana, /^Add a condition$/, "It fired");
     } finally {
       // Sent whatever the DM's copy holds, which hears an op's change a moment after its answer: a refusal says it was gone already (FU32-OPUS-1).
       await ops.send({ t: "actor.effect.remove", target: { characterId }, effectId }).catch(() => {});
