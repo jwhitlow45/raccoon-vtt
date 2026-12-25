@@ -173,7 +173,7 @@ test("newer rows that come in under a reader leave them there, and no change of 
   await end();
 });
 
-test("apart from the live log, a message further back shows the words of an edit just made, and nobody's place moves", async () => {
+test("apart from the live log, a message further back shows the words of an edit just made and keeps them, and nobody's place moves", async () => {
   const { at, view, store, draw, box, scrolled, end } = mounted();
   await draw(true);
   const body = box();
@@ -189,6 +189,12 @@ test("apart from the live log, a message further back shows the words of an edit
   const rows = at.root.querySelectorAll("li[data-log-id]");
   assert.deepEqual(rows.map((row) => row.getAttribute("data-log-id")), ["8:0", "9:0", "10:0", "11:0", "12:0", "13:0"]);
   assert.match(rows[4]!.textContent, /Line 12, corrected$/);
+  assert.equal(body.scrollTop, 100);
+  store.setState({ view: view([200, 201].map(line)) } as never);
+  await settled();
+  const later = at.root.querySelectorAll("li[data-log-id]");
+  assert.equal(later.length, 6);
+  assert.match(later[4]!.textContent, /Line 12, corrected$/, "the live log has dropped the edit since");
   assert.equal(body.scrollTop, 100);
   await end();
 });

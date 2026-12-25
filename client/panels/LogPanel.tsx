@@ -158,10 +158,12 @@ export default function LogPanel(props: PanelProps) {
   const mine = history.key === key;
   const apart = mine && history.mode === "history";
   const held = mine ? history.rows : EMPTY_LOG;
+  // The live log's edits as they come, and the ones it has dropped since.
+  const heldEdits = mine ? history.edits : EMPTY_LOG;
 
   // Cached revert records may outlive retention. Check the live undo ids,
   // and include loaded take-backs even when they are outside the live tail.
-  const allEntries = useMemo(() => (apart ? withLiveEdits(held, log) : held.length > 0 ? mergeLog(held, log) : log), [apart, held, log]);
+  const allEntries = useMemo(() => (apart ? withLiveEdits(held, mergeLog(heldEdits, log)) : held.length > 0 ? mergeLog(held, log) : log), [apart, held, heldEdits, log]);
   const undoable = (entry: LogEntry): boolean => canUndoLogLine(names, allEntries, entry, retainedIds, confirmedSeq);
 
   const seams = mine ? history.seams : undefined;

@@ -355,6 +355,67 @@ describe("the Log panel's history window", () => {
     );
   });
 
+  test("an edit stays with its message once the live log has dropped it, until a page brings it, and no page is asked from it", async () => {
+    const edit = (id: string, of: string, over: Partial<LogEntry> = {}): LogEntry => ({ ...line(id), revises: of, ...over });
+    const archive = [...Array.from({ length: 20 }, (_, i) => line(`${i + 1}:0`)), edit("21:0", "15:0"), line("22:0")];
+    const asked: PageAsk[] = [];
+    const win = new HistoryWindow({ key: "k", fetch: async (ask) => (asked.push(ask), serve(archive, ask, 5)) });
+    const ids = () => [win.state.rows.map((e) => e.id).join(" "), win.state.edits.map((e) => e.id).join(" ")];
+    win.sync("k", archive.slice(10, 15), 5);
+    win.older();
+    await flush();
+    // The live log jumps past what the window holds, so the two part.
+    win.sync("k", [line("90:0")], 1);
+    assert.equal(win.state.mode, "history");
+    const held = "6:0 7:0 8:0 9:0 10:0 11:0 12:0 13:0 14:0 15:0";
+    assert.deepEqual(ids(), [held, ""]);
+    // Of its own message alone: not of one the window lacks, nor another sender's or one for other readers.
+    win.sync("k", [archive[20]!, edit("91:0", "3:0"), edit("92:0", "15:0", { from: "m2" }), edit("93:0", "15:0", { kind: "whisper", to: ["m2"] })], 4);
+    assert.deepEqual(ids(), [held, "21:0"]);
+    win.sync("k", [line("200:0")], 1);
+    assert.deepEqual(ids(), [held, "21:0"], "the live log has dropped it");
+    assert.deepEqual([win.state.before, win.state.after], ["6:0", "15:0"]);
+    win.newer();
+    await flush();
+    assert.deepEqual(ids(), [`${held} 16:0 17:0 18:0 19:0 20:0`, "21:0"]);
+    win.newer();
+    await flush();
+    assert.deepEqual(ids(), [`${held} 16:0 17:0 18:0 19:0 20:0 21:0 22:0`, ""], "the page brought it");
+    assert.deepEqual(asked, [{ before: "11:0" }, { after: "15:0" }, { after: "20:0" }]);
+    win.latest();
+    assert.deepEqual(ids(), ["", ""]);
+  });
+
+  test("an edit an older page pushes out at the newer end stays with its message, and goes with another viewer", async () => {
+    const archive = Array.from({ length: 700 }, (_, i): LogEntry => ({ ...line(`${i + 1}:0`), ...(i === 599 ? { revises: "590:0" } : {}) }));
+    const win = new HistoryWindow({ key: "k", fetch: async (ask) => serve(archive, ask, 5) });
+    win.sync("k", archive.slice(-450), 450);
+    // The window parts from the live log at 500 rows, then each page of 5 pushes out 5 at the newer end.
+    const has = (id: string) => win.state.rows.some((e) => e.id === id);
+    const met = { row: 0, beside: 0, gone: 0 };
+    while (!win.state.start) {
+      win.older();
+      await flush();
+      if (win.state.mode === "live") continue;
+      // From here the live log has moved on past the edit.
+      win.sync("k", [line("900:0")], 1);
+      const beside = has("590:0") && !has("600:0");
+      assert.deepEqual(win.state.edits.map((e) => e.id), beside ? ["600:0"] : [], `rows to ${win.state.after}`);
+      met[has("600:0") ? "row" : beside ? "beside" : "gone"]++;
+      if (met.gone > 0) break;
+    }
+    assert.ok(met.row > 0 && met.beside > 0 && met.gone > 0, JSON.stringify(met));
+    const other = new HistoryWindow({ key: "k", fetch: async (ask) => serve(archive, ask, 200) });
+    other.sync("k", archive.slice(-450), 450);
+    other.older();
+    await flush();
+    assert.equal(other.state.mode, "history");
+    other.sync("k", [{ ...line("901:0"), revises: other.state.rows[0]!.id }], 1);
+    assert.equal(other.state.edits.length, 1);
+    other.sync("player", [line("902:0")], 1);
+    assert.deepEqual([other.state.rows, other.state.edits], [[], []]);
+  });
+
   test("an empty newer page keeps the window, and the start goes once newer rows push the oldest out", async () => {
     const archive = Array.from({ length: 700 }, (_, i) => line(`${i + 1}:0`));
     const win = new HistoryWindow({ key: "k", fetch: async (ask) => serve(archive, ask, 100) });

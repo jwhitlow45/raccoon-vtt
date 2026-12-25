@@ -128,20 +128,20 @@ export function foldEdits(lines: readonly LogEntry[], seams: readonly string[] =
   return { lines: out, edited, into, seams: moved };
 }
 
-/**
- * Lines read apart from the live log (panels/historyWindow.ts), with the live
- * log's edits of the messages among them, so an edit just saved shows on a
- * message further back too. No other live line comes in, nor an edit that
- * would stand on its own.
- */
-export function withLiveEdits(held: readonly LogEntry[], live: readonly LogEntry[]): readonly LogEntry[] {
-  const edits = live.filter((line) => line.revises !== undefined);
-  if (edits.length === 0) return held;
+/** The edits among `lines` of messages among `held` that `held` lacks. No other line comes with them, nor an edit that would stand on its own. */
+export function editsBeside(held: readonly LogEntry[], lines: readonly LogEntry[]): LogEntry[] {
+  const edits = lines.filter((line) => line.revises !== undefined);
+  if (edits.length === 0) return [];
   const byId = new Map(held.map((line) => [line.id, line]));
-  const missing = edits.filter((line) => {
+  return edits.filter((line) => {
     const message = byId.get(line.revises!);
-    return message !== undefined && editMatches(line, message);
+    return message !== undefined && !byId.has(line.id) && editMatches(line, message);
   });
+}
+
+/** Lines read apart from the live log (panels/historyWindow.ts), with the live log's edits of the messages among them, so an edit just saved shows on a message further back too. */
+export function withLiveEdits(held: readonly LogEntry[], live: readonly LogEntry[]): readonly LogEntry[] {
+  const missing = editsBeside(held, live);
   return missing.length === 0 ? held : mergeLog(held, missing);
 }
 

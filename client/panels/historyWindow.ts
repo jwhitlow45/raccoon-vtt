@@ -1,6 +1,7 @@
 import { compareLogIds } from "#shared/keys.ts";
 import { mergeLog, trimmedOff } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
+import { editsBeside } from "../features/log/edits.ts";
 import { ApiError } from "../lib/api.ts";
 
 /**
@@ -43,6 +44,13 @@ export type HistoryState = {
   readonly mode: "live" | "history";
   /** Oldest first. In "live" mode never a line the live log holds. */
   readonly rows: readonly LogEntry[];
+  /**
+   * "history" mode: the edits of messages among `rows` that are no rows
+   * themselves: the live log brought them, and drops them in time, or an
+   * older page pushed them out. Their messages keep the new words, and the
+   * ids the next pages read from never move by them.
+   */
+  readonly edits: readonly LogEntry[];
   /**
    * The id the next older page reads before. In "live" mode null means the
    * live log's oldest line, or the newest page when the live log is empty.
@@ -90,7 +98,7 @@ export function historyKey(viewer: { roomId: string; memberId: string; role: str
 }
 
 export function freshHistory(key: string): HistoryState {
-  return { key, mode: "live", rows: [], before: null, seams: [], start: false, after: null, end: false, loading: null, failed: null, unavailable: false, said: "" };
+  return { key, mode: "live", rows: [], edits: [], before: null, seams: [], start: false, after: null, end: false, loading: null, failed: null, unavailable: false, said: "" };
 }
 
 /** Where the next older page starts, as a request records it and its answer checks it. */
@@ -173,8 +181,13 @@ export class HistoryWindow {
       return;
     }
     const s = this.#state;
+    // Apart from the live log only its edits count, which it may drop again.
+    if (s.mode === "history") {
+      if (prev !== main && this.#editsOf(s) !== s.edits) this.#set(s);
+      return;
+    }
     // Nothing older held or asked for: the live view alone, as the room sends it.
-    if (s.mode !== "live" || (s.rows.length === 0 && s.before === null)) return;
+    if (s.rows.length === 0 && s.before === null) return;
     // The live log jumped past every line the panel held, as after a long time offline, or came back
     // from empty beside held rows. Lines may lie between that no page ever read, and a first live line
     // looks the same whether it follows the held rows or not, so the window parts from the live log,
@@ -309,8 +322,14 @@ export class HistoryWindow {
     });
   }
 
+  /** The edits `next` keeps beside its rows, out of those it had, the live log's and the ones an older page just pushed out at the other end. */
+  #editsOf(next: HistoryState): readonly LogEntry[] {
+    const edits = next.mode === "live" ? [] : editsBeside(next.rows, [next.edits, this.#state.rows, this.#main].reduce<LogEntry[]>((all, lines) => mergeLog(all, lines.filter((e) => e.revises !== undefined)), []));
+    return edits.length === next.edits.length && edits.every((e, i) => e === next.edits[i]) ? next.edits : edits;
+  }
+
   #set(next: HistoryState): void {
-    this.#state = next;
+    this.#state = { ...next, edits: this.#editsOf(next) };
     for (const listener of this.#listeners) listener();
   }
 }
