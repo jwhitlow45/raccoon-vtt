@@ -8,7 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, sceneGroup } from "./harness.ts";
+import { namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, leaveNewScene, sceneGroup } from "./harness.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 
@@ -394,6 +394,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
   });
 
   test("6. what a scene's menu opens takes the focus, and gives it back to the scene's three dots", async () => {
+    await leaveNewScene(dm.getByRole("tabpanel"));
     const more = dm.getByRole("tabpanel").getByRole("button", { name: /^More for / });
     await more.focus();
     await dm.keyboard.press("Enter");

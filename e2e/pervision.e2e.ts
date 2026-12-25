@@ -1822,7 +1822,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await form.locator('input[type="file"]').first().setInputFiles({ name: "cave.png", mimeType: "image/png", buffer: map });
       const known = new Set(Object.keys(sockets.dm.state?.scenes ?? {}));
       await form.getByRole("button", { name: "Upload and create", exact: true }).click();
-      await form.getByRole("button", { name: "Uploading…", exact: true }).waitFor();
+      await form.getByText("Uploading…", { exact: true }).waitFor();
       own.updated = true;
       own.close();
       await waitFor("the page told of the update", () => own.told > 0 || null);

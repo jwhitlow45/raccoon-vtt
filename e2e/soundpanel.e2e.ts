@@ -581,7 +581,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     await panel.getByRole("button", { name: "Stop all sound", exact: true }).click();
     await until("silence", () => playing() === null || (playing()?.music === null && Object.keys(playing()?.loops ?? {}).length === 0));
     // Nothing plays: Use what's playing is off and says why.
-    await table.getByText("Play something first.", { exact: true }).waitFor();
+    await table.getByRole("paragraph").filter({ hasText: /^Play something first\.$/ }).waitFor();
     assert.equal(await use.isDisabled(), true, "nothing to use");
     assert.deepEqual(alignmentLines(await measureAlignment(table), "Table sound with nothing playing, 1440x900"), []);
 

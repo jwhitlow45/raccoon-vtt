@@ -734,6 +734,8 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     await name.fill("Harbor nights");
     const search = win.getByRole("searchbox", { name: "Search music" });
     await search.fill("harbor");
+    // The list takes no tap for a moment after a search has drawn other rows.
+    await dm.waitForTimeout(PAST);
     const harbor = run.names.filter((n) => n.startsWith("Harbor"));
     assert.equal(harbor.length, 10);
     for (const n of harbor) {
@@ -1041,6 +1043,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     const win = maker("New playlist");
     await win.getByRole("textbox", { name: "Name" }).fill("Across the line");
     await win.getByRole("searchbox", { name: "Search music" }).fill("crypt at dusk");
+    await dm.waitForTimeout(PAST);
     await win.getByRole("button", { name: "Add Crypt at dusk", exact: true }).click();
     for (const size of [{ width: 860, height: 900 }, DESK]) {
       await dm.setViewportSize(size);

@@ -277,7 +277,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     });
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await scenes.getByRole("button", { name: "Upload and create" }).click();
-    await scenes.getByRole("button", { name: "Uploading" }).waitFor();
+    await scenes.getByText("Uploading…", { exact: true }).waitFor();
     assert.equal(await paste(dm, { files: [await swatch([200, 40, 40], "second.png")] }), true, "a paste during the upload passed to another entry");
     assert.equal(await scenes.getByText("second.png").count(), 0, "a second paste replaced the picked map");
     release();
