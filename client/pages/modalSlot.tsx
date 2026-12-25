@@ -97,8 +97,11 @@ const COLUMN: CSSProperties = { display: "flex", flexDirection: "column", alignI
  * One opened with More takes more yet, so its buttons show with its words.
  *
  * With the on-screen keyboard up (`keyboard`) and no room for a notice over
- * the field, they wait unseen, still on the page for a screen reader, and
- * show as it closes (sheetCap.ts sheetNoticesRoom).
+ * the field, they wait unseen, their words still on the page for a screen
+ * reader, and show as it closes (sheetCap.ts sheetNoticesRoom). Nothing in
+ * them takes focus meanwhile (globals.css), or Tab from the field would go
+ * to a button nobody sees. `inert` would take the words too, and the
+ * connection banner speaks in its own place here.
  */
 export function ModalSlots(props: { beside?: { cap: number; rows: number }; keyboard: boolean }) {
   const store = useScoped(modalSlotsSlot);
@@ -135,7 +138,8 @@ export function ModalSlots(props: { beside?: { cap: number; rows: number }; keyb
         ...COLUMN,
         flex: "none",
         paddingInline: theme.space(4),
-        ...(fit.cap === null ? null : { [CAP]: `${fit.cap}px`, overflowY: "auto" }),
+        // `overflow` as VISUALLY_HIDDEN sets it, never `overflowY`: as the wait ends React clears `overflow`, both ways, and leaves an `overflowY` that did not change unwritten.
+        ...(fit.cap === null ? null : { [CAP]: `${fit.cap}px`, overflow: "auto" }),
         ...(rows === null ? null : { [CAP_ROWS]: `${rows}px` }),
         ...(fit.opened === null ? null : { [CAP_OPENED]: `${fit.opened}px`, [NOTICE_ROOM]: `${fit.opened - theme.space(2)}px` }),
         ...(fit.waits ? VISUALLY_HIDDEN : null),

@@ -1496,6 +1496,24 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     });
   }
 
+  /** Whether a finger on its middle meets it. */
+  const onTop = (button: Locator) => button.evaluate((el) => {
+    const b = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
+    const hit = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return (el as unknown as { contains(o: unknown): boolean }).contains(hit);
+  });
+  /** What in a sheet's waiting notices takes the focus, by its words. The control that has it now is given it back. */
+  const waitingFocus = (sheet: Locator) => sheet.locator("[data-rvtt-notices-wait]").evaluate((box) => {
+    type El = { focus(): void; textContent: string; tagName: string };
+    const page = (globalThis as unknown as { document: { activeElement: El } }).document;
+    const had = page.activeElement;
+    const parts = [...(box as unknown as { querySelectorAll(q: string): Iterable<El> }).querySelectorAll("*")];
+    if (!parts.some((el) => el.tagName === "BUTTON")) return ["no button waits"];
+    const took = parts.filter((el) => (el.focus(), page.activeElement === el)).map((el) => `${el.tagName} ${el.textContent}`);
+    had.focus();
+    return took;
+  });
+
   test("fe-notices-1. at 568 x 320 at 130% over a 150 px keyboard, a notice that comes while Pat types in Chat waits unseen, so Message stays in view, and shows whole once the keyboard closes (LP95-NOTICE-2)", async () => {
     const view: View = { width: 568, height: 320, scale: 1.3, keyboard: 150 };
     const moss = uuidv7();
@@ -1507,12 +1525,6 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const controls = { Message: sheet.getByLabel("Message", { exact: true }) };
     const notice = sheet.locator("[data-rvtt-life-notice]");
     const ok = notice.getByRole("button", { name: /^OK/ });
-    /** What a finger on OK's middle meets. */
-    const onTop = () => ok.evaluate((el) => {
-      const b = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
-      const hit = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-      return (el as unknown as { contains(o: unknown): boolean }).contains(hit);
-    });
     try {
       await controls.Message.tap();
       await openKeys(pat, view);
@@ -1523,14 +1535,71 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await wholeInView(sheet, controls, "with the notice waiting");
       assert.equal(await isFocused(controls.Message), true, "the field lost focus to the notice");
       assert.equal(await sheet.locator("[data-rvtt-notices-wait]").count(), 1, "the notice waits");
-      assert.equal(await onTop(), false, "nothing of it shows or takes a tap");
+      assert.deepEqual(await waitingFocus(sheet), [], "a part of a notice nobody sees takes focus");
       await shotWithKeyboard(pat, "fe-notices-waits-568-130", view.keyboard);
     } finally {
       await closeKeys(pat, view);
     }
-    await waitFor("the notice to show", async () => ((await sheet.locator("[data-rvtt-notices-wait]").count()) === 0 && (await onTop())) || null);
+    await waitFor("the notice to show", async () => ((await sheet.locator("[data-rvtt-notices-wait]").count()) === 0 && (await onTop(ok))) || null);
     await shots.take(pat, "fe-notices-shows-568-130");
     await ok.tap();
+    await notice.waitFor({ state: "detached" });
+    await ops.send({ t: "character.delete", characterId: moss });
+  });
+
+  test("fe-notices-2. upright at 320 x 568 at 130% with Chat open, over a 360 px keyboard, two notices that waited scroll again once it closes, so the last button is in reach and they never spill over the panel (NOTE-OPUS-01)", async () => {
+    // Upright a notice waits only over a keyboard this tall at 130%. A lower one leaves it a line.
+    const view: View = { width: 320, height: 568, scale: 1.3, keyboard: 360 };
+    const moss = uuidv7();
+    await ops.send({ t: "character.create", character: { id: moss, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(9), level: 1 } });
+    await setUp(pat, view);
+    await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+    await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+    const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
+    const message = sheet.getByLabel("Message", { exact: true });
+    const places = sheet.locator("[data-rvtt-modal-notices]");
+    const waiting = sheet.locator("[data-rvtt-notices-wait]");
+    const notice = places.locator("[data-rvtt-life-notice]");
+    const banner = places.locator('[data-rvtt-modal-slot="connection"]');
+    const offline = banner.getByText(/^(Reconnecting|You are offline)/);
+    const last = notice.getByRole("button", { name: /^OK/ });
+    const scrolls = () => places.evaluate((el) => {
+      const e = el as unknown as { clientHeight: number; scrollHeight: number };
+      const style = (globalThis as unknown as { getComputedStyle(e: unknown): { overflowX: string; overflowY: string } }).getComputedStyle(el);
+      return { overflow: [style.overflowX, style.overflowY], more: e.scrollHeight > e.clientHeight + 1 };
+    });
+    await message.waitFor();
+    await ops.send({ t: "actor.hp", target: { characterId: moss }, change: { kind: "damage", amount: 9 } });
+    await notice.getByRole("button", { name: "More", exact: true }).tap();
+    patConsole.expectSocketFailures = true;
+    await pat.context().setOffline(true);
+    try {
+      await offline.waitFor();
+      assert.deepEqual(await scrolls(), { overflow: ["auto", "auto"], more: true }, "before the keyboard");
+      await message.tap();
+      await openKeys(pat, view);
+      await waiting.waitFor({ state: "attached" });
+      assert.deepEqual(await waitingFocus(sheet), [], "a part of a notice nobody sees takes focus");
+      assert.equal(await isFocused(message), true, "the field lost focus to the notices");
+      // Their words stay for a screen reader, the banner's in a live region of its own.
+      for (const words of [offline, notice.getByText("Moss is dying.")]) assert.equal(await words.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { visibility: string } }).getComputedStyle(el).visibility), "visible");
+      await shotWithKeyboard(pat, "fe-notices-waits-320-130", view.keyboard);
+      await closeKeys(pat, view);
+      await waiting.waitFor({ state: "detached" });
+      await pat.waitForTimeout(300);
+      await shots.take(pat, "fe-notices-after-keyboard-320-130");
+      assert.deepEqual(await scrolls(), { overflow: ["auto", "auto"], more: true }, "after the keyboard they scroll in their room");
+      await last.scrollIntoViewIfNeeded();
+      await pat.waitForTimeout(200);
+      await shots.take(pat, "fe-notices-after-keyboard-320-130-end");
+      assert.equal(await onTop(last), true, "the last button is in reach");
+    } finally {
+      await closeKeys(pat, view);
+      await pat.context().setOffline(false);
+    }
+    await offline.waitFor({ state: "detached" });
+    patConsole.expectSocketFailures = false;
+    await last.tap();
     await notice.waitFor({ state: "detached" });
     await ops.send({ t: "character.delete", characterId: moss });
   });

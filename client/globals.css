@@ -141,8 +141,8 @@ dialog[data-rvtt-sheet]:not([open]) {
 /* The most those notices take of the sheet: more while the buttons of one
    have a row of their own (components/Notice.tsx), so that row shows, and
    more yet while one is opened with More, so its buttons show with its
-   words (components/sheetCap.ts sheetNoticesRoom). A full sheet sets no
-   cap. */
+   words (components/sheetCap.ts sheetNoticesRoom). A full sheet sets a
+   cap only while the on-screen keyboard is up. */
 [data-rvtt-modal-notices] {
   max-height: var(--rvtt-notices-cap, none);
 }
@@ -151,6 +151,18 @@ dialog[data-rvtt-sheet]:not([open]) {
 }
 [data-rvtt-modal-notices]:has([data-rvtt-notice-opened]) {
   max-height: var(--rvtt-notices-cap-opened, none);
+}
+
+/* While those notices wait unseen for the on-screen keyboard to close
+   (pages/modalSlot.tsx), nothing in them takes focus or a screen reader's
+   press: no button, and no notice opened with More, whose words scroll,
+   since a browser lets Tab into what scrolls. Their words stay, and their
+   live regions go on speaking. */
+[data-rvtt-notices-wait] :is(button, a, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])) {
+  visibility: hidden;
+}
+[data-rvtt-notices-wait] * {
+  overflow: hidden !important;
 }
 
 /* What a control of a kind changes under a mouse and under a press
