@@ -33,7 +33,7 @@ export function SceneMenuButton(props: { scene: Scene; viewing: boolean; scenes:
   const [step, setStep] = useState<Step | null>(null);
   const popover = usePopover({ kind: "menu" });
   const deletion = useSceneDelete(scene, props.scenes, viewing);
-  const thumbnail = useThumbnail(scene, viewing);
+  const thumbnail = useThumbnail(scene, viewing, popover.open);
   const more = `More for ${scene.name || "Untitled"}`;
   const close = () => setStep(null);
   const items: HeaderMenuItem[] = [
@@ -256,15 +256,17 @@ function FolderDialog(props: { scene: Scene; folders: readonly string[]; opener:
  * "Update thumbnail": a wait the DM asked for, so its line shows it until
  * done and says so if it fails (docs/design/design-v1-maps-vision.md section 3.3).
  * Only the scene on screen can be drawn, since the DM's view holds no other
- * scene's build. It goes on while the menu is shut.
+ * scene's build. It goes on while the menu is shut, whose close ends the
+ * word that it is done: the next menu opened offers the update again.
  */
-function useThumbnail(scene: Scene, viewing: boolean): { busy: boolean; done: boolean; run(): Promise<void> } {
+export function useThumbnail(scene: Scene, viewing: boolean, open: boolean): { busy: boolean; done: boolean; run(): Promise<void> } {
   const store = useRoomStore();
   const actions = useRoomActions();
   const ui = useRoomUi();
   const assets = useAssets();
   const scope = useRoomScope();
   const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  if (status === "done" && !open) setStatus("idle");
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
