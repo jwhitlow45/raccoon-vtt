@@ -14,6 +14,7 @@ import {
   browser,
   chrome,
   closeAll,
+  countDmSnapshots,
   createRoom,
   damageGoblins,
   DESK,
@@ -39,6 +40,7 @@ import {
   SPOT_KEY,
   work,
   WINDOW_STATUS,
+  underSnapshotBudget,
 } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { UNSEEN_MS } from "../client/lib/pressAgain.ts";
@@ -945,6 +947,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     try {
       await big.addCookies(await dmContext.cookies(server.origin));
       const page = big.pages()[0] ?? (await big.newPage());
+      countDmSnapshots(page);
+      await underSnapshotBudget(page);
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
@@ -1079,6 +1083,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await drawer.waitFor({ state: "detached" });
 
     // A reload, another token's window and the group window open at 400 wide.
+    await underSnapshotBudget(dm);
     await dm.reload();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await dm.locator(".konvajs-content").first().waitFor();

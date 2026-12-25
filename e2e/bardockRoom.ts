@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, forgetChecks, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 
 /**
  * The room, the browsers and the computer's reach sweep of the docked
@@ -88,6 +89,34 @@ export function actor(hp = 20) {
   };
 }
 
+/** When each room socket of the DM's session opened, `ops` too: each takes a snapshot from the session's budget (server/rooms/budgets.ts). */
+const dmSnapshots: number[] = [];
+/** The test notes a socket a little before the server counts its snapshot, so an entry leaves the server's window this much later. */
+const SNAPSHOT_SLACK_MS = 2_000;
+
+/** Counts the room sockets a page of the DM's session opens, a preview's as well. */
+export function countDmSnapshots(page: Page): void {
+  page.on("websocket", (ws) => {
+    if (new URL(ws.url()).pathname === "/ws") dmSnapshots.push(Date.now());
+  });
+}
+
+/**
+ * Waits until one more of the DM's loads fits their session's snapshot
+ * budget, 20 a minute. The loads of steps 17 and 18 kept it over that budget
+ * for 24 to 27 s, and at 30 s the server takes it for abuse and closes every
+ * socket of the session, `ops` among them. The server holds a load over the
+ * budget back about as long, so the wait here adds little to a run.
+ */
+export async function underSnapshotBudget(page: Page): Promise<void> {
+  const { windowMs, sessionCount } = DEFAULT_SNAPSHOT_BUDGET;
+  for (;;) {
+    const live = dmSnapshots.filter((t) => t > Date.now() - windowMs - SNAPSHOT_SLACK_MS);
+    if (live.length < sessionCount) return;
+    await page.waitForTimeout(live[0]! + windowMs + SNAPSHOT_SLACK_MS - Date.now());
+  }
+}
+
 /** Sets the window, the interface size, the spot and the window's size, then loads the room again. */
 export async function setUp(page: Page, view: { width: number; height: number; scale: number }, spot: string | null = null, size: string | null = null): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
@@ -110,6 +139,7 @@ export async function setUp(page: Page, view: { width: number; height: number; s
    * the window open steps off the window's Back entry (lib/backClose.ts).
    */
   for (let attempt = 1; ; attempt++) {
+    if (page === dm) await underSnapshotBudget(page);
     try {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       break;
@@ -189,6 +219,7 @@ export async function openBrowsers(): Promise<void> {
   dmContext = await browser.newContext({ viewport: DESK });
   dm = await dmContext.newPage();
   dmConsole.attach(dm);
+  countDmSnapshots(dm);
   await dmSocket.attach(dmContext, dm);
   dmCdp = await dmContext.newCDPSession(dm);
   // Pat on a tablet: a touch screen, for the touch drag and Find my token.
@@ -246,6 +277,7 @@ export async function createRoom(): Promise<void> {
   const patId = ((await done.json()) as { member: { id: string } }).member.id;
 
   const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  dmSnapshots.push(Date.now());
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [patId], actor: actor(24) } });
   const token = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...extra } });
