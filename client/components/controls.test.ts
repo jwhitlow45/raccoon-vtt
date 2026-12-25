@@ -421,6 +421,25 @@ describe("radio cards (docs/design/design-v1-design-pass.md 4.2)", () => {
     }
   });
 
+  test("under a title that says it, both forms keep their name for a screen reader, draw none, and start where the title leaves off", () => {
+    for (const radiogroup of [false, true]) {
+      const markup = cards({ radiogroup, titled: true });
+      assert.match(markup, radiogroup ? /<span id="[^"]+" style="position:absolute;[^"]*clip:[^"]*">Map images<\/span>/ : /<legend style="position:absolute;[^"]*clip:[^"]*">Map images<\/legend>/);
+      if (radiogroup) assert.equal(textOf(markup, /role="radiogroup" aria-labelledby="([^"]+)"/.exec(markup)?.[1]), "Map images");
+      assert.match(markup, /<div[^>]*data-card-group=""[^>]*margin-top:0/, "no room for a name that is not drawn");
+      const helped = cards({ radiogroup, titled: true, help: "For this device only." });
+      assert.match(helped, /<p[^>]*margin-top:0/);
+      assert.match(helped, new RegExp(`<div[^>]*data-card-group=""[^>]*margin-top:${theme.space(2)}px`), "the help keeps its distance to the cards");
+    }
+  });
+
+  test("the name over the cards has the look of a field's label, under the size of a section's title", () => {
+    for (const radiogroup of [false, true]) {
+      const [, style] = (radiogroup ? /<span id="[^"]+" style="([^"]*)">Map images</ : /<legend style="([^"]*)">Map images</).exec(cards({ radiogroup })) ?? [];
+      assert.ok(style?.includes(`font-size:${theme.font.body14}px`) && theme.font.body14 < theme.font.input, style);
+    }
+  });
+
   test("with nothing chosen the group is described by the none line, in the warning tone", () => {
     const markup = html(createElement(PlayersSeeChoice, { value: null, none: "Custom: this scene's own settings.", onChange() {} }));
     const id = /<div role="radiogroup"[^>]* aria-describedby="([^"]+)"/.exec(markup)?.[1];

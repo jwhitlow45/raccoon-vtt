@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
+import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { theme } from "../lib/theme.ts";
 import { useHeld } from "./Held.tsx";
 import { ACCENT_EDGE } from "./looks.ts";
@@ -9,7 +10,8 @@ export type RadioCardOption<V extends string> = { value: V; label: string; help?
 /** The radio's circle, larger than the browser's own so a card's mark reads at a glance. */
 const RADIO = 20;
 
-const NAME: CSSProperties = { padding: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight };
+/** The name over the cards, in the look of a field's label. It often stands right under a section's title, and in the title's look the two would read as two titles. */
+export const CARDS_NAME: CSSProperties = { padding: 0, fontSize: theme.font.body14, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight };
 
 /**
  * One choice of a few, each option a full-width card with its own
@@ -44,6 +46,8 @@ const NAME: CSSProperties = { padding: 0, fontSize: theme.font.input, fontWeight
  */
 export function RadioCards<V extends string>(props: {
   legend: string;
+  /** The title over the cards says what they are for, so the legend is said to a screen reader and not drawn. */
+  titled?: boolean;
   help?: ReactNode;
   value: V | null;
   options: readonly RadioCardOption<V>[];
@@ -66,7 +70,7 @@ export function RadioCards<V extends string>(props: {
   const chosen = props.options.findIndex((o) => o.value === props.value);
   const chosenHelp = chosen >= 0 && props.options[chosen]?.help ? `${optionId}-help-${chosen}` : null;
   const describedBy = [props.help ? helpId : null, chosen >= 0 ? chosenHelp : props.none ? noneId : null].filter(Boolean).join(" ") || undefined;
-  const nameStyle: CSSProperties = { ...NAME, color: disabled ? theme.color.textDisabled : theme.color.text };
+  const nameStyle: CSSProperties = props.titled ? VISUALLY_HIDDEN : { ...CARDS_NAME, color: disabled ? theme.color.textDisabled : theme.color.text };
   const lined = props.status !== undefined || props.none !== undefined;
   const status = lined ? (
     <div role="status" style={{ display: "grid", minWidth: 0, ...(props.status || (chosen < 0 && props.none) ? { marginTop: theme.space(1) } : null) }}>
@@ -135,14 +139,15 @@ export function RadioCards<V extends string>(props: {
    * than the cards stand from each other, so the first card never reads as
    * part of the name (docs/design/design-v1-spacing-pass.md S1). Margins, not a
    * gap: a fieldset's gap never reaches its rendered legend, which is no
-   * grid item, and left the cards on it.
+   * grid item, and left the cards on it. With no name drawn, what comes
+   * first has no margin, since the title over it keeps its own distance.
    */
   const help = props.help ? (
-    <Help id={helpId} style={{ marginTop: theme.space(1) }}>
+    <Help id={helpId} style={{ marginTop: props.titled ? 0 : theme.space(1) }}>
       {props.help}
     </Help>
   ) : null;
-  const column: CSSProperties = { display: "grid", gap: theme.space(1), marginTop: theme.space(2), minWidth: 0 };
+  const column: CSSProperties = { display: "grid", gap: theme.space(1), marginTop: props.titled && !props.help ? 0 : theme.space(2), minWidth: 0 };
 
   if (props.radiogroup) {
     return (

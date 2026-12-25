@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { idle } from "../../lib/idle.ts";
 import { ACCENT_FILL } from "../../components/looks.ts";
+import { CARDS_NAME } from "../../components/RadioCards.tsx";
 import { theme } from "../../lib/theme.ts";
 import { D20Icon } from "../dice/throw/D20Icon.tsx";
 import { DICE_SETS } from "../dice/throw/sets.ts";
@@ -105,7 +106,7 @@ function DiceSetTiles(props: { store: ThrowStore }) {
   const previews = drawn && !lowPower;
   return (
     <fieldset {...partMark("diceAnimation")} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-      <legend style={{ padding: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, color: theme.color.text }}>Dice</legend>
+      <legend style={{ ...CARDS_NAME, color: theme.color.text }}>Dice</legend>
       {/*
        * One column under the legend, as RadioCards stands its cards (docs/design/design-v1-spacing-pass.md S2): the tiles space(2) under it,
        * further than the tiles stand from each other. A margin, since a fieldset's gap never reaches its legend.

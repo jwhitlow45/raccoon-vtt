@@ -340,11 +340,12 @@ function LiveSize() {
   return <Step label="Size" value={value} min={0} max={SIZES.length - 1} words={(v) => SIZES[v]!} onChange={setValue} />;
 }
 
-function LiveCards() {
+function LiveCards(props: { titled?: boolean }) {
   const [value, setValue] = useState<"fog" | "open">("fog");
   return (
     <ChooseCards<"fog" | "open">
       legend="Players start with"
+      titled={props.titled}
       value={value}
       options={[
         { value: "fog", label: "Fog", help: "They see what you clear." },
@@ -922,6 +923,12 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
       ],
       ["Six", <ChooseOne label="Ability" fill value="STR" onChange={nothing} choices={["STR", "DEX", "CON", "INT", "WIS", "CHA"].map((a) => ({ value: a, label: a }))} />],
       ["Each explained", <LiveCards />],
+      [
+        "Each explained, named by the title",
+        <Part title="Players start with" level={4}>
+          <LiveCards titled />
+        </Part>,
+      ],
       [
         "A long list",
         <ChooseLong label="Skill" defaultValue="stealth">

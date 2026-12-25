@@ -24,7 +24,8 @@ import { LIMIT_PX } from "./alignment.ts";
  *    first card. A legend is read by its own box, since its fieldset's
  *    `gap` never reaches it. Also a `label[for]` that is the first child
  *    of a one-column grid and names a field (not a checkbox or a radio):
- *    `space(1)` over that field.
+ *    `space(1)` over that field. A name that is only said, cut to nothing
+ *    (client/lib/a11y.ts VISUALLY_HIDDEN), stands over nothing.
  * 2. A section label to its content: a `[data-section-label]` (the
  *    heading where it stands alone, the row that holds it otherwise) to
  *    the next shown box under it, from the label's box less its bottom
@@ -232,6 +233,7 @@ function spacingInPage(roots: DomElement[], opts: PageOptions): SpacingFinding[]
       const first = kids(group).find(shown);
       if (!name) { skip("card-name", group, "no name found"); continue; }
       if (!shown(name)) { skip("card-name", name, "its name is hidden"); continue; }
+      if (style(name).getPropertyValue("clip") === "rect(0px, 0px, 0px, 0px)") continue;
       if (!first) { skip("card-name", name, "no shown card"); continue; }
       let box: DomElement | null = name;
       while (box && !box.contains(group)) box = box.parentElement;

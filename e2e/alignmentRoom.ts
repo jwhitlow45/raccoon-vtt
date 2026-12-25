@@ -5485,6 +5485,7 @@ export function helperTest(): void {
             <div class="page" id="fu41-c-hidden-field"><div style="display:grid;grid-template-columns:1fr"><label for="fu41-hidden-field">Hidden field</label><input id="fu41-hidden-field" hidden></div></div>
             <div class="page" id="fu41-c-beside-label"><div style="display:flex;align-items:start"><h4 data-section-label>Beside content</h4><p>Wrong direction</p></div></div>
             <div class="page" id="fu41-c-hidden-structures"><div hidden><div data-card-group>No name</div><h4 data-section-label>No content</h4></div><h4 data-section-label hidden>Closed section</h4><div data-section-label><h4><button aria-expanded="false">Folded section</button></h4></div><div hidden>Kept content</div></div>
+            <div class="page" id="cards-titled"><h4>Joining</h4><fieldset><legend style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">How new players join</legend><div data-card-group><button>A choice</button></div></fieldset></div>
             <div class="page" id="fu41-c-heading-link"><div class="column" style="gap:4px"><h4 class="plain">Usual heading</h4><p>Usual content.</p></div><div class="column" style="gap:12px"><h4 class="plain"><a href="#credits">Linked heading</a></h4><p>Displaced content.</p></div></div>
             <div class="page" id="fu41-c-heading-column"><div class="column" style="gap:4px"><h4 class="plain">Usual heading</h4><p>Usual content.</p></div><div class="column" style="gap:12px;position:relative"><h4 class="plain">Displaced heading</h4><p>Displaced content.</p><div style="position:absolute;left:220px;top:0"><button>Other column</button></div></div></div>
           `);
@@ -5526,6 +5527,9 @@ export function helperTest(): void {
         await fails("#cards-radiogroup", /"Players see" sits 4 px over its first card, wants 8$/);
         await passes("#cards-radiogroup-fixed");
         pair(await found("#cards-radiogroup-fixed"), "card-name", "Players see");
+        // A legend that is only said, under a title that is drawn, has no distance to its cards.
+        assert.ok(!(await found("#cards-titled")).some((f) => f.rule === "card-name"));
+        await passes("#cards-titled");
         // Rule 1: a field's label first in its one-column grid, as the pairing page's code.
         await fails("#field-far", /label "Code from the DM's screen" sits 12 px over its field, wants 4$/);
         await passes("#field-near");
