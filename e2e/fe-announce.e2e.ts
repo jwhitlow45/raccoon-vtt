@@ -5,6 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
+import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, forgetChecks, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -177,11 +178,32 @@ async function alertInside(what: string): Promise<void> {
   assert.equal(spoken(await heard(pat), "alert").length, 1, `${what}: the alert spoke twice`);
 }
 
+/** When each of Pat's room sockets opened: each takes a snapshot from their session's budget (server/rooms/budgets.ts). */
+const patSnapshots: number[] = [];
+/** The test notes a socket a little before the server counts its snapshot, so an entry leaves the server's window this much later. */
+const SNAPSHOT_SLACK_MS = 2_000;
+
+/**
+ * Waits until one more of Pat's loads fits their session's snapshot budget,
+ * 20 a minute. The steps that load the room for each size kept it over that
+ * budget for 27 s, and at 30 s the server takes it for abuse and closes every
+ * socket of the session.
+ */
+async function underSnapshotBudget(): Promise<void> {
+  const { windowMs, sessionCount } = DEFAULT_SNAPSHOT_BUDGET;
+  for (;;) {
+    const live = patSnapshots.filter((t) => t > Date.now() - windowMs - SNAPSHOT_SLACK_MS);
+    if (live.length < sessionCount) return;
+    await sleep(live[0]! + windowMs + SNAPSHOT_SLACK_MS - Date.now());
+  }
+}
+
 /** Pat's page at a size and interface size, loaded afresh. */
 async function patAt(size: { width: number; height: number }, scale: number): Promise<void> {
   await pat.setViewportSize(size);
   await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await forgetChecks(pat);
+  await underSnapshotBudget();
   await pat.reload();
   await pat.getByRole("status", { name: "Connected" }).first().waitFor();
   await pat.locator(".konvajs-content").first().waitFor();
@@ -261,6 +283,9 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     dm = await dmContext.newPage();
     sam = await samContext.newPage();
     pat = await patContext.newPage();
+    pat.on("websocket", (ws) => {
+      if (new URL(ws.url()).pathname === "/ws") patSnapshots.push(Date.now());
+    });
     dmConsole.attach(dm);
     patConsole.attach(pat);
     await dmSocket.attach(dmContext, dm);
