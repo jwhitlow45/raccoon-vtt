@@ -8,9 +8,11 @@ import { acceptsRollMode } from "./rollMode.ts";
  * start the text and end at a space. So they are written its way first, and
  * no text it reads changes.
  *
- * ">" is Advantage and "<" Disadvantage in three places only, where each is
- * written as its word: in front, right behind the formula and as the last
- * mark of the text. Anywhere else they are part of a name.
+ * ">" is Advantage and "<" Disadvantage in three places only, where each
+ * counts as its word: as the first mark of the text, as its last, and
+ * between the formula and a signed number, since nobody compares with "+5".
+ * Anywhere else they say what a roll has to beat, "> goblin AC", or are part
+ * of a name in some other way.
  */
 
 const DASH = "[\\-\\u2212\\u2013\\u2014]";
@@ -26,17 +28,18 @@ const AHEAD = new RegExp(`^\\s*(${SAID}(?:\\s*[,;]\\s*${SAID})*)\\s*(?:[.,;:/|]|
 const MEANT = new RegExp(`^(?:$|${BONUS})`, "iu");
 /** Stuck to the dice behind it: "adv1d20". */
 const STUCK = new RegExp(`^\\s*${MODES}(?=\\d*d[\\d%])`, "iu");
-/** A name in angle brackets. */
-const NAMED = "<[^\\s<>][^<>]*>";
+/** A name in angle brackets. In "<1d20 > goblin AC" the space tells it from one. */
+const NAMED = "<[^\\s<>][^<>]*[^\\s<>]>";
 const SIGNS = { ">": "adv", "<": "dis" } as const;
 const ADDED = "[+\\-\\u2212]\\s*\\d+(?![\\p{L}\\p{N}]|\\s*d\\s*\\d)";
-/** A sign alone, "1d20>+5", and none in "->", ">=" or "<fire>", nor before what a roll has to beat: "> 15", "< AC", "> d20". */
-const SIGN = `(?!${NAMED})([<>])(?=$|[\\s\\p{L}+]|[,;:](?:\\s|$))(?![\\s<>,;:]*(?:=|\\d|d\\s*[\\d%]|(?:the\\s+)?[AD]C(?!\\p{L})))`;
 const SIGN_AHEAD = new RegExp(`^\\s*(?!${NAMED})([<>])(?!${DASH})(?=\\s*(?:$|[\\p{L}\\p{N}+]|${DASH}\\s*\\d))`, "iu");
-const SIGN_NEXT = new RegExp(`^\\s*${SIGN}`, "iu");
-const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]}])(?<!<[^\s<>][^<>]*)([<>])\s*$/u;
+/** In "<- 15" it is half an arrow. */
+const SIGN_ADDED = `([<>])(?!${DASH}\\s)(?=\\s*${ADDED})`;
+const SIGN_NEXT = new RegExp(`^\\s*${SIGN_ADDED}`, "iu");
+/** None in a longer mark, "->", ":>" or "> <", nor as the end of a name in angle brackets. */
+const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]},.!?'"\u2019\u201d])(?<![<>]\s*)(<|(?<!<[^<>]*)>)\s*$/u;
 /** Right behind the formula: "1d20adv", "1d20+5(dis)", "1d20>", or a word with a mark between, "1d20+5, dis". */
-const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|${SIGN})`, "iu");
+const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|([<>])(?=\\s*$)|${SIGN_ADDED})`, "iu");
 const listed = (mode: string) => `${mode}(?:\\s*[,;]\\s*${mode})*`;
 /** A number right behind such a mode or a list of them, "1d20 adv +3 Stealth". */
 const BONUS_NEXT = new RegExp(`^\\s*(?:[,;:/|&]\\s*)?${listed(`(?:[([{]\\s*${listed(MODES_JOINED.source)}\\s*[)\\]}]|${MODES_JOINED.source})`)}\\s*${ADDED}`, "iu");
@@ -58,15 +61,23 @@ export function modesApart(text: string): string {
   const next = NEXT.exec(rest);
   const formula = text.slice(0, text.length - rest.length).replace(/[+\-\u2212]\s*$/, "");
   // The scan has read the dash of "->" too.
-  if (!next || (next[1] && formula.length + rest.length < text.length)) return text;
-  return `${formula} ${next[1] ? wordOf("", next[1]) : ""}${rest.slice(next[0].length)}`;
+  const sign = next?.[1] ?? next?.[2];
+  if (!next || (sign && formula.length + rest.length < text.length)) return text;
+  return `${formula} ${sign ? wordOf("", sign) : ""}${rest.slice(next[0].length)}`;
 }
 
-/** A text with its signs as words. Behind dice that take no mode, "2d6 >", they are part of the name. */
-export function signsRead(text: string): string {
+/**
+ * A text with a sign right behind its dice as the word, and without one at
+ * the end, which is `last`: as a word there, "no dis >" would be "no dis
+ * adv", and "no" refuse both. Behind dice that take no mode, "2d6 >", signs
+ * are part of the name.
+ */
+export function signsRead(text: string): { text: string; last?: AdvantageSource } {
   const { terms, rest } = scan(text);
-  if (!acceptsRollMode(formatFormula(terms))) return text;
-  return text.slice(0, text.length - rest.length) + rest.replace(SIGN_NEXT, wordOf).replace(SIGN_LAST, wordOf);
+  if (!acceptsRollMode(formatFormula(terms))) return { text };
+  const said = text.slice(0, text.length - rest.length) + rest.replace(SIGN_NEXT, wordOf);
+  const last = SIGN_LAST.exec(said);
+  return last ? { text: said.slice(0, last.index).replace(/[\s,;:]+$/, ""), last: { kind: SIGNS[last[1] as keyof typeof SIGNS], from: "typed" } } : { text: said };
 }
 
 /**

@@ -1396,7 +1396,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const [signsBox, signsLine] = [(await signs.boundingBox())!, (await player.locator("[data-dice-note]").boundingBox())!];
       assert.ok(signsBox.x + signsBox.width <= signsLine.x + signsLine.width + 1 && signsBox.y + signsBox.height <= signsLine.y + signsLine.height + 1, `${label}: the empty field's line names both signs whole`);
       await shots.take(player, `dice-readline-empty-${width}-${Math.round(scale * 100)}`);
-      await field(player).fill("1d20+5 > Stealth");
+      await field(player).fill("1d20+5 Stealth >");
       await player.getByText("1d20+5 with Advantage, Stealth", { exact: true }).waitFor();
       assert.equal(await top(), empty, `${label}: a sign's reading holds the quick dice`);
       await field(player).fill("4d20+2d4");

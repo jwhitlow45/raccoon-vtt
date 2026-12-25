@@ -332,7 +332,7 @@ const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u201
 const QUOTE_LETTER = 0xa000;
 const QUOTE_LETTERS = /([\ua000-\ua0ff])\1*/g;
 
-type ReadText = { text: string; write?: string; ahead?: ReturnType<typeof modesSaid> };
+type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesSaid> };
 
 /**
  * A typed text as the reader takes it: "plus" and "minus" as signs, and the
@@ -341,9 +341,10 @@ type ReadText = { text: string; write?: string; ahead?: ReturnType<typeof modesS
  * not say for certain which dice they mean. What stands in quotes is a
  * name, whatever words it holds, so letters stand in for it until `shown`
  * puts it back. A damage type alone in quotes stays one. Whoever splits a
- * typed text reads this. `ahead` holds the modes in front of the dice, which
- * are no part of `text`: beside a mode behind the dice one would take the
- * other's words, as in "no adv 1d20+5 dis". One alone is said of 1d20.
+ * typed text reads this. `apart` holds the modes in front of the dice and
+ * the sign at the end, which are no part of `text`: beside a mode behind the
+ * dice one would take the other's words, as in "no adv 1d20+5 dis". One
+ * alone is said of 1d20.
  * `either` is the other reading of dice with a space in them
  * (spacedDice.ts), and `ask` the words that ask which is meant.
  */
@@ -354,11 +355,12 @@ export function typedText(typed: string): ReadText & { either?: ReadText & { ask
     return String.fromCharCode(QUOTE_LETTER + quotes.push(quote) - 1).repeat(quote.length);
   });
   const front = modesAhead(masked);
-  const ahead = front && modesSaid(front.said);
+  const ahead = front ? modesSaid(front.said) : { sources: [], words: "" };
   const { text, either } = spacedDice(signedText(front?.rest ?? masked));
   const read = (spaced: string): ReadText => {
-    const kept = keepWords(signsRead(modesApart(spaced)));
-    return { ...kept, text: signedText(kept.text), ...(ahead ? { ahead } : {}) };
+    const { text, last } = signsRead(modesApart(spaced));
+    const kept = keepWords(text);
+    return { ...kept, text: signedText(kept.text), ...(front || last ? { apart: { ...ahead, sources: [...ahead.sources, ...(last ? [last] : [])] } } : {}) };
   };
   return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}), shown: (words) => (quotes.length === 0 ? words : words.replace(QUOTE_LETTERS, (run, letter: string) => quotes[letter.charCodeAt(0) - QUOTE_LETTER]?.slice(0, run.length) ?? run)) };
 }
@@ -716,18 +718,18 @@ function rollsAsTyped(typed: string): TypedRolls {
   return either && !sameDice(read, rollsFrom(either, shown)) ? { ok: false, error: either.ask } : read;
 }
 
-/** A reading with what stood ahead of its dice: the modes of both count, and a refused one leads the label. */
-function withAhead(read: TypedRolls, { sources, words }: NonNullable<ReadText["ahead"]>): TypedRolls {
+/** A reading with the modes that were read apart from it: all of them count, and a refused one in front leads the label. */
+function withApart(read: TypedRolls, { sources, words }: NonNullable<ReadText["apart"]>): TypedRolls {
   if (!read.ok) return read;
   if (sources.length > 0 && !read.rolls.every((roll) => acceptsRollMode(roll.formula))) return { ok: false, error: FORMULA_ERRORS.mode };
   const rolls = read.rolls.map((roll) => ({ ...roll, sources: [...sources, ...(roll.sources ?? [])], ...(words ? { label: roll.label === undefined ? words : `${words} ${roll.label}` } : {}) }));
   return rolls.some((roll) => (roll.label?.length ?? 0) > LIMITS.diceLabelChars) ? { ok: false, error: FORMULA_ERRORS.label } : { ...read, rolls };
 }
 
-function rollsFrom({ text, write, ahead }: ReadText, shown: (words: string) => string): TypedRolls {
+function rollsFrom({ text, write, apart }: ReadText, shown: (words: string) => string): TypedRolls {
   if (write !== undefined) return { ok: false, error: write };
-  const behind = rollsIn(text, shown);
-  const read = ahead ? withAhead(behind, ahead) : behind;
+  const alone = rollsIn(text, shown);
+  const read = apart ? withApart(alone, apart) : alone;
   if (!read.ok) return { ...read, error: shown(read.error) };
   return { ...read, rolls: read.rolls.map((roll) => (roll.label === undefined ? roll : { ...roll, label: shown(roll.label) })) };
 }

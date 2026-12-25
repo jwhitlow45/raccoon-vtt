@@ -193,53 +193,75 @@ describe("a mode counts wherever it stands", () => {
 });
 
 describe("> is Advantage and < Disadvantage in three places", () => {
-  test("right behind the formula, in front of it or alone, and at the very end", () => {
+  test("first in the text or alone, last in it, and between the formula and a signed number", () => {
     same([
-      ["1d20+5>", "1d20+5 with Advantage"],
-      ["1d20+5 >", "1d20+5 with Advantage"],
-      ["1d20+5 > Stealth", "1d20+5 with Advantage, Stealth"],
-      ["1d20+5 >Stealth", "1d20+5 with Advantage, Stealth"],
-      ["1d20+5 <, Stealth", "1d20+5 with Disadvantage, Stealth"],
-      ["1d20> +5", "1d20+5 with Advantage"],
-      ["1d20>+5", "1d20+5 with Advantage"],
-      ["1d20 < + 1d4", "1d20+1d4 with Disadvantage"],
-      ["1d20+5 > Acrobatics", "1d20+5 with Advantage, Acrobatics"],
-      ["1d20+5 trap 2>", "1d20+5 with Advantage, trap 2"],
-      ["1 d20 > - 1", "1d20-1 with Advantage"],
       [">1d20+5", "1d20+5 with Advantage"],
       ["> d20", "1d20 with Advantage"],
+      ["> 1d20+5 Stealth", "1d20+5 with Advantage, Stealth"],
       [">", "1d20 with Advantage"],
       [" < ", "1d20 with Disadvantage"],
       ["> +5", "1d20+5 with Advantage"],
       ["< - 1d20", "1d20 with Disadvantage"],
       ["< -1", "1d20-1 with Disadvantage"],
+      ["1d20+5>", "1d20+5 with Advantage"],
+      ["1d20+5 >", "1d20+5 with Advantage"],
+      ["1d20+5, >", "1d20+5 with Advantage"],
+      ["1d20+5,>", "1d20+5 with Advantage"],
+      ["1d20+5 Stealth!<", "1d20+5 with Disadvantage, Stealth!"],
+      ["1d20+5 \"Stealth\">", "1d20+5 with Advantage, \"Stealth\""],
+      ["1d20 > ", "1d20 with Advantage"],
+      ["1d20+5 < goblin <", "1d20+5 with Disadvantage, < goblin"],
       ["1d20+5 Stealth >", "1d20+5 with Advantage, Stealth"],
       ["1d20+5 Stealth<", "1d20+5 with Disadvantage, Stealth"],
+      ["1d20+5 trap 2>", "1d20+5 with Advantage, trap 2"],
       ["1d20+5 \"Lost\" >", "1d20+5 with Advantage, \"Lost\""],
       ["1d20+5 save DC 15 >", "1d20+5 with Advantage, save DC 15"],
       ["1d20+5 attack + 1d4 bless >", "1d20+5+1d4 with Advantage, attack, bless"],
+      ["1d20>+5", "1d20+5 with Advantage"],
+      ["1d20> +5", "1d20+5 with Advantage"],
+      ["1d20>+3 Persuasion", "1d20+3 with Advantage, Persuasion"],
+      ["1d20 < +1 Dex save", "1d20+1 with Disadvantage, Dex save"],
+      ["1 d20 > - 1", "1d20-1 with Advantage"],
+      ["1d20<-1 Dex save", "1d20-1 with Disadvantage, Dex save"],
+      ["1d20 > +5 + 1d4 bless", "1d20+5+1d4 with Advantage, bless"],
+      ["1d20+7 > +1 longsword", "1d20+7 with Advantage, +1 longsword"],
     ]);
   });
 
   test("with a word or a sign of the same kind it is one, with the other kind they cancel", () => {
     same([
-      ["1d20+5 > adv", "1d20+5 with Advantage"],
       ["1d20+5 adv >", "1d20+5 with Advantage"],
       ["> 1d20+5 Stealth >", "1d20+5 with Advantage, Stealth"],
       ["> adv 1d20", "1d20 with Advantage"],
-      ["1d20+5 < Stealth >", "1d20+5, Stealth"],
-      ["1d20+5 > dis", "1d20+5"],
+      ["< 1d20+5 Stealth >", "1d20+5, Stealth"],
       ["dis 1d20+5 Stealth >", "1d20+5, Stealth"],
-      ["1d20+5 > <", "1d20+5"],
+      ["1d20 < +5 >", "1d20+5"],
+      ["< 1d20+5>", "1d20+5"],
+      ["1d20+5 no dis >", "1d20+5 with Advantage, no dis"],
+      ["1d20+5 dis canceled >", "1d20+5 with Advantage, dis canceled"],
+      ["1d20+5 Stealth, no adv, <", "1d20+5 with Disadvantage, Stealth, no adv"],
     ]);
   });
 
-  test("before what a roll has to beat, in a longer mark, in brackets or between words it is part of the name", () => {
-    for (const words of ["> 15", ">15", ">= 15", "> = 15", "<3", "> AC 15", "< the DC", "> d20", "> < d20", ">: d20", "=> Stealth", ">> Stealth", "<- Stealth", "<> Stealth", "Stealth ->", "Stealth =>", "Stealth >>", ">:(", "poison > fire", "HP < half", "<Stealth>", "<fire> damage", "(>)", "\"Stealth >\""]) {
-      assert.equal(read(`1d20+5 ${words}`), `1d20+5, ${words}`, words);
+  test("anywhere else it says what the roll has to beat or is part of the name", () => {
+    const names = ["15", "AC 15", "= 15", "the DC", "goblin AC", "Goblin's AC", "his AC", "my DC", "spell save DC", "armor class", "passive 14", "passive Perception 14", "their passive", "(15)", "(goblin AC)", "fifteen", "or = 15", "Goblin", "Stealth", "d20", "+3rd", "+ goblin AC"];
+    for (const sign of [">", "<", ">>", "<>", ">=", "=>", "<-", "> <"]) for (const name of names) for (const words of [`${sign} ${name}`, `${sign}${name}`, `Stealth ${sign} ${name}`]) {
+      // "<-15" is a signed number.
+      if (words.startsWith("<-") && /^<-\d/.test(words)) continue;
+      const rolls = typedRolls(`1d20+5 ${words}`);
+      assert.ok(!rolls.ok || rolls.rolls.every((roll) => roll.sources?.length === 0), words);
     }
-    for (const text of ["> 15", ">15", ">= 1d20", ">> 1d20", "<> 1d20", ">= dis 1d20", "> < adv 1d20", "> - > dis", "<-1", "<1d20>", "1d20+5>15", "1d20+5, >", "> Stealth"]) assert.equal(read(text), OTHER, text);
-    for (const text of ["-> 1d20", "1d20+5 -> Stealth", "1d20+5 ->"]) assert.equal(read(text), "End with dice or a number.", text);
+    for (const words of ["> 15", "> goblin AC", "> (15)", "> Goblin", "HP < half", "poison > fire", "Stealth ->", "Stealth =>", "Stealth >>", "> <", "< Stealth >", "<fire> damage", "(>)", ">:(", "\"Stealth >\"", "> +3rd", "Stealth :>", "Stealth > +2 AC"]) assert.equal(read(`1d20+5 ${words}`), `1d20+5, ${words}`, words);
+    same([
+      ["1d20 > +1d4 bless", "1d20+1d4, >, bless"],
+      ["1d20 > +12th level", "1d20, > +12th level"],
+      ["1d20+5 > adv", "1d20+5 with Advantage, >"],
+      ["> 1d20+5 > goblin AC", "1d20+5 with Advantage, > goblin AC"],
+      ["<1d20+5 > goblin AC", "1d20+5 with Disadvantage, > goblin AC"],
+      ["1d20+5 > goblin AC <", "1d20+5 with Disadvantage, > goblin AC"],
+    ]);
+    for (const text of ["> 15", ">15", ">= 1d20", ">> 1d20", "<> 1d20", ">= dis 1d20", "> < adv 1d20", "> - > dis", "<-1", "<1d20>", "1d20+5>15", "1d20+5> Stealth", "1d20>+1d4", "> Stealth"]) assert.equal(read(text), OTHER, text);
+    for (const text of ["-> 1d20", "1d20+5 -> Stealth", "1d20+5 ->", "1d20 -> +3"]) assert.equal(read(text), "End with dice or a number.", text);
   });
 
   test("behind dice that take no mode it is part of the name, and stuck to them it says so", () => {
@@ -260,6 +282,8 @@ test("a quick die leaves a mode in front and loses none stuck to the dice", () =
     ["1d20+5 - dis", 4, "1d20+5+1d4 dis"],
     ["1d20adv", 4, "1d20+1d4 adv"],
     ["1d20+5 > Stealth", 4, "1d20+5+1d4 > Stealth"],
+    ["1d20>+5 Stealth", 4, "1d20+1d4 adv +5 Stealth"],
+    ["1d20+5> ", 4, "1d20+5+1d4 adv"],
     [">", 20, "adv 1d20"],
     ["", 20, "1d20"],
   ] as const) assert.equal(addTypedDie(text, sides), next, text);
