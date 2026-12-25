@@ -65,7 +65,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   const typed = JSON.stringify(rows.map(({ key, ...r }) => ({ ...r, level: levels.typed[key] })));
   const dirty = !sending && typed !== opened;
   // By what the rows say, so a level that commits once the question was asked leaves it standing.
-  const { armed, leave, stay } = useDiscard(dirty, props.onClose, typed);
+  const { armed, leave, onClose, stay } = useDiscard(dirty, props.onClose, typed);
   // An added row takes focus on its Class, and a removed one hands it to the next row's Class, else Add a class.
   useEffect(() => {
     const key = focusNext.current;
@@ -136,7 +136,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
   return (
     <SheetDialog
       title="Classes"
-      onClose={leave}
+      onClose={onClose}
       opener={props.opener}
       width={theme.layout.dialog.md}
       statusGrow

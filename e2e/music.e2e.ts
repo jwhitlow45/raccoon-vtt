@@ -194,13 +194,16 @@ function openMaker(page: Page = dm): Locator {
   return page.locator("dialog[open]").filter({ has: page.locator("[data-music-maker]") });
 }
 
-/** Closes the maker if it is open, discarding its changes on the second press. */
+/** Closes the maker if it is open, discarding its changes. */
 async function closeMaker(page: Page = dm): Promise<void> {
   const win = openMaker(page);
   if ((await win.count()) === 0) return;
   await win.getByRole("button", { name: /^Close/ }).last().click();
   const asked = await win.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor({ timeout: 1_000 }).then(() => true, () => false);
-  if (asked) await win.getByRole("button", { name: /^Close/ }).last().click();
+  if (asked) {
+    await pressSettled();
+    await win.locator("footer").getByRole("button", { name: "Discard", exact: true }).click();
+  }
   await win.waitFor({ state: "detached" });
 }
 
@@ -822,7 +825,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     const updates = sentOps(saving, "playlist.update");
     assert.deepEqual(updates, [{ t: "playlist.update", id, name: "Harbor at night" }], "Save sends the changed name alone");
 
-    // Leaving with changes asks first, by Cancel, the close button, Escape and the browser's Back (Android's), and the last three pressed again discard (D-261106-020). Cancel's place then holds Discard.
+    // Leaving with changes asks first, by Cancel, the close button, Escape and the browser's Back (Android's), and the last three pressed again mean no (D-261225-367). Only Discard throws them away.
     for (const leave of ["cancel", "close", "escape", "back"] as const) {
       win = await editPlaylist(panel, "Harbor at night");
       await win.getByRole("switch", { name: "Shuffle", exact: true }).click();
@@ -839,8 +842,15 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
       assert.equal(await win.count(), 1, `${leave}: the maker stays`);
       if (leave === "close") await shots.take(dm, "mu-5-maker-discard");
       await dm.waitForTimeout(PAST);
-      if (leave === "cancel") await win.locator("footer").getByRole("button", { name: "Discard", exact: true }).click();
-      else await press();
+      if (leave !== "cancel") {
+        await press();
+        await win.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor({ state: "detached" });
+        assert.equal(await win.getByRole("switch", { name: "Shuffle", exact: true }).isVisible(), true, `${leave}: pressed again means no`);
+        await press();
+        await win.locator("footer").getByRole("button", { name: "Discard", exact: true }).waitFor();
+        await dm.waitForTimeout(PAST);
+      }
+      await win.locator("footer").getByRole("button", { name: "Discard", exact: true }).click();
       await win.waitFor({ state: "detached" });
       assert.equal(sentOps(sent, "playlist.update").length, 0, `${leave}: nothing saved`);
       await waitFor(`${leave}: focus back on the playlist's row`, async () => ((await focused()).opener === `playlist-${id}` ? true : null), 3_000);
@@ -1059,7 +1069,8 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     const sent = dmSocket.sent.length;
     await win.getByRole("button", { name: /^Close/ }).last().click();
     await win.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
-    await win.getByRole("button", { name: /^Close/ }).last().click();
+    await pressSettled();
+    await win.locator("footer").getByRole("button", { name: "Discard", exact: true }).click();
     await win.waitFor({ state: "detached" });
     assert.equal(sentOps(sent, "playlist.create").length, 0);
     // The turn drew Library afresh twice, so the button that opened the maker is gone: focus goes to the one drawn now, found by its mark (MakerDialog.tsx).

@@ -382,11 +382,10 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
         await sheet.getByText("Throw away your changes?").waitFor();
         assert.ok(await characters.isVisible(), `${editor.step}: the first Back closed the page under the editor`);
         if (editor.step === "classes") await shots.take(dm, "cs-10-back-asks-820");
-        // A second Back in the first one's tail is taken for the same press.
         await pressSettled();
-        await dm.goBack();
-        await gone(sheet, `${editor.step}: the editor after the second Back`);
-        assert.ok(await characters.isVisible(), `${editor.step}: the second Back closed the page as well`);
+        await sheet.getByRole("button", { name: /^Discard( changes\?)?$/ }).click();
+        await gone(sheet, `${editor.step}: the editor after its Discard`);
+        assert.ok(await characters.isVisible(), `${editor.step}: Discard closed the page as well`);
         await step(danasPanel(), editor.step).getByRole("button").waitFor();
       } finally {
         await dm.setViewportSize(DESK);

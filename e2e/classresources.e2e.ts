@@ -1,5 +1,6 @@
 import { openGroup } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -357,7 +358,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await shots.take(pat, "cr-c-section-rage");
   });
 
-  test("cr-c-2b. Back on Pat's phone with a resource typed asks first, the next Back discards it, and Thorn's page stays open under it", async () => {
+  test("cr-c-2b. Back on Pat's phone with a resource typed asks first, the next Back means no, and Discard leaves Thorn's page open under it", async () => {
     const page = await thornsPage(pat);
     const url = pat.url();
     const add = await openAdd(page);
@@ -367,7 +368,14 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await pat.goBack();
     await add.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
     assert.equal(await name.inputValue(), "Luck Points", "what was typed is still there");
+    await pressSettled();
     await pat.goBack();
+    await add.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor({ state: "detached" });
+    assert.equal(await name.inputValue(), "Luck Points", "and after the second Back too");
+    await pat.goBack();
+    await add.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await pressSettled();
+    await add.getByRole("button", { name: "Discard changes?", exact: true }).click();
     await add.waitFor({ state: "detached" });
     assert.ok(await section(page).isVisible(), "Thorn's page is still open");
     assert.equal(pat.url(), url, "Back left the room");

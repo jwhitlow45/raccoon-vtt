@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useUiScale } from "../features/device/settings.ts";
+import { isComposing } from "./composing.ts";
 import { focusThere, openerNow, openerOf, pageHome, rememberLayerOpener, useLayerOpener } from "./opener.ts";
 import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
 
@@ -144,19 +145,40 @@ export function useModalDialog(
       e.preventDefault();
       latest.current.onClose();
     };
+    /** Where the focus last was in the dialog, as the browser moves it out while it closes one. */
+    let inside: HTMLElement | null = null;
+    const onFocus = (e: FocusEvent) => {
+      if (e.target instanceof HTMLElement) inside = e.target;
+    };
     // Chrome closes without a cancel event when Escape repeats with no tap or click in between.
     // A close event left over from an earlier cleanup, such as React's development double mount, finds the dialog open again and is ignored.
-    const onNativeClose = () => nativeClose(el, latest.current.keepOpen?.current ?? null, latest.current.onClose);
-    const onKey = (e: KeyboardEvent) => containTab(el, e);
+    const onNativeClose = () => {
+      if (nativeClose(el, latest.current.keepOpen?.current ?? null, latest.current.onClose) !== "closed") return;
+      // An owner that asks about changes first, or answers no to that, has kept a dialog that is out of sight by now.
+      setTimeout(() => {
+        if (!el.isConnected || el.open) return;
+        el.showModal();
+        (inside?.isConnected ? inside : el).focus({ preventScroll: true });
+      });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      containTab(el, e);
+      // Answered here, as Chrome would close the dialog by itself at the second Escape in a row, with no `cancel` to say no to.
+      if (e.key !== "Escape" || e.defaultPrevented || isComposing(e) || el.querySelector("[data-asks]") === null) return;
+      e.preventDefault();
+      latest.current.onClose();
+    };
     el.addEventListener("cancel", onCancel);
     el.addEventListener("close", onNativeClose);
     el.addEventListener("keydown", onKey);
+    el.addEventListener("focusin", onFocus);
     const unspeak = speaks ? speech?.add(el) : undefined;
     return () => {
       unspeak?.();
       el.removeEventListener("cancel", onCancel);
       el.removeEventListener("close", onNativeClose);
       el.removeEventListener("keydown", onKey);
+      el.removeEventListener("focusin", onFocus);
       // Closed before focus moves: the control to focus is inert while the dialog is modal.
       if (el.open) el.close();
       // A caller that read what had focus as it opened, as the shortcut sheet and the search do, may hold the page itself, which is no place to go back to.

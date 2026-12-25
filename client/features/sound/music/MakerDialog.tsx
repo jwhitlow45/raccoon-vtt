@@ -25,8 +25,8 @@ export const WIDE_LAYOUT_PX = 912;
  *
  * Leaving it, as D-261106-020 settled: Save and Create playlist close once
  * answered. Cancel, the close button, Escape and Android's Back close at
- * once with no changes, and with changes ask "Throw away your changes?"
- * and close on a second press. A swipe down and Put away sheet never ask:
+ * once with no changes, and with changes ask "Throw away your changes?",
+ * which the foot's Discard alone answers with yes. A swipe down and Put away sheet never ask:
  * with changes the sheet springs back and keeps the draft (MakerBody's
  * useUnsavedInput), and with none they close as the close button does.
  * It loads on its own (MakerHost.tsx), the DM's alone.
@@ -48,13 +48,12 @@ export default function MakerDialog() {
     return { playlists: playlistsOf(view), sounds: soundsOf(view) };
   };
   const maker = useMakerControl({ draft, stored, sounds, playingIt: draft !== null && playingId === draft.playlistId, actions, room, setDraft: (next) => setMakerDraft(slot, next), onSaved: close });
-  const leave = () => maker.leave(close);
-  useBackClose(draft !== null, leave, "dialog");
+  useBackClose(draft !== null, maker.leave, "dialog");
   if (!draft) return null;
   return (
     <Dialog
       title={makerTitle(stored?.name, draft.base?.name)}
-      onClose={leave}
+      onClose={maker.leave}
       width="xl"
       phone="tall"
       opener={makerOpener(opener)}

@@ -238,7 +238,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await dialog.getByLabel("Day", { exact: true }).fill("9");
     await activateTwice(dialog.getByRole("button", { name: /^Close/ }));
     assert.ok(await dialog.getByText("Throw away your changes?").isVisible(), "the change stays");
-    await tap(dialog.getByRole("button", { name: /^Close/ }));
+    await tap(dialog.getByRole("button", { name: "Discard changes?", exact: true }));
     await dialog.waitFor({ state: "detached" });
   });
 

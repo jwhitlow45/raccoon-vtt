@@ -106,7 +106,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   const block = blockModifiers(character.stats);
   const draft: PickDraft = { ...pick, modifiers: { wis: modifierOf(modText.wis), cha: modifierOf(modText.cha) } };
   const unsaved = !sending && (JSON.stringify({ pick, own }) !== opened || Object.values(modText).some((t) => t?.trim()));
-  const { armed, leave, stay } = useDiscard(unsaved, props.onClose, tab, pick, own, modText);
+  const { armed, leave, onClose, stay } = useDiscard(unsaved, props.onClose, tab, pick, own, modText);
   const pickMode = mode.kind === "update" ? "update" : "add";
   const rows = pickRows(draft, resources, block);
 
@@ -168,7 +168,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
     <Module id="classResources">
       <SheetDialog
         title={title}
-        onClose={leave}
+        onClose={onClose}
         opener={props.opener}
         width={theme.layout.dialog.md}
         statusGrow

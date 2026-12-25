@@ -10,6 +10,7 @@ import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useAskedClose } from "../../components/useAskedClose.ts";
 import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
@@ -104,14 +105,14 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   }, [problems, failure]);
 
   // A pending save was sent as it is and still lands, so closing then discards nothing: no question, and a word on where the save stands.
+  const askedClose = useAskedClose({ dirty, asking: leaving, ask: () => setLeaving(true), stay: () => setLeaving(false), close: props.onClose });
   const close = () => {
     if (saving) {
       ui.notify(pendingCloseText("page", connected));
       props.onClose();
       return;
     }
-    if (dirty && !leaving) setLeaving(true);
-    else props.onClose();
+    askedClose();
   };
 
   /**

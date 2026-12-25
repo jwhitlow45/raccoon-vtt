@@ -1,4 +1,5 @@
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -571,11 +572,19 @@ describe("the room clock's Time panel", () => {
     await calendar.getByRole("button", { name: "Save", exact: true }).click();
     await monthError(today, "Pick a month.");
     await shots.take(dm, "cf-2-month-error");
-    // Escape asks aloud before it discards, and a second Escape leaves.
+    // Escape asks aloud, a second Escape means no, and only the button that asks discards.
+    const asks = calendar.getByRole("alert").filter({ hasText: "Throw away your changes?" });
     await dm.keyboard.press("Escape");
-    await calendar.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
+    await asks.waitFor();
     await shots.take(dm, "cf-2-discard-question");
+    await pressSettled();
     await dm.keyboard.press("Escape");
+    await asks.waitFor({ state: "detached" });
+    assert.equal(await today.getByLabel("Time", { exact: true }).inputValue(), "09:00", "what was typed stays");
+    await dm.keyboard.press("Escape");
+    await asks.waitFor();
+    await pressSettled();
+    await calendar.getByRole("button", { name: "Discard changes?", exact: true }).click();
     await calendar.waitFor({ state: "detached" });
     assert.equal(dmSocket.state!.clock!.t, t, "nothing was sent");
     assert.equal(dmSocket.state!.clock!.calendar.kind === "months" && dmSocket.state!.clock!.calendar.months.length, 2);
@@ -599,7 +608,9 @@ describe("the room clock's Time panel", () => {
     await dm.keyboard.press("Escape");
     await set.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
     await shots.take(dm, "cf-3-set-discard-question");
-    await dm.keyboard.press("Escape");
+    await set.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await pressSettled();
+    await set.getByRole("button", { name: "Discard changes?", exact: true }).click();
     await set.waitFor({ state: "detached" });
     await ops.send({ t: "clock.update", calendar: clock.calendar });
   });
@@ -624,7 +635,9 @@ describe("the room clock's Time panel", () => {
     await monthError(set, "Pick a month.");
     assert.equal(dmSocket.state!.clock!.t, t, "nothing was sent");
     await dm.keyboard.press("Escape");
-    await dm.keyboard.press("Escape");
+    await set.getByRole("button", { name: "Discard changes?", exact: true }).waitFor();
+    await pressSettled();
+    await set.getByRole("button", { name: "Discard changes?", exact: true }).click();
     await set.waitFor({ state: "detached" });
     await ops.send({ t: "clock.update", calendar: before });
   });

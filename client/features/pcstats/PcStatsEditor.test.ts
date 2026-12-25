@@ -191,7 +191,10 @@ describe("closing with nothing changed but the D&D Beyond link", () => {
       assert.equal(e.closed(), 0, `${at.name}: a second one at once is no answer`);
       later();
       await press("Escape");
-      assert.equal(e.closed(), 1, at.name);
+      assert.deepEqual([asks(), e.closed()], [false, 0], `${at.name}: a later one means no, and all that was typed stays`);
+      await press("Escape");
+      await pressed("Discard");
+      assert.equal(e.closed(), 1, `${at.name}: only Discard throws it away`);
       await leave();
     }
   });

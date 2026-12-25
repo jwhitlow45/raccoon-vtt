@@ -119,7 +119,7 @@ function OpenSheet(props: SheetProps) {
   const pending = state.file !== null || state.reuse !== null;
   const close = () => session.close();
   // Once a file was read or a room model picked, the first Cancel asks before it throws that away.
-  const { armed, leave, stay } = useDiscard((state.drawn !== null || state.reuse !== null) && !state.saving, close, state.file, state.reuse, state.options);
+  const { armed, leave, onClose: askClose, stay } = useDiscard((state.drawn !== null || state.reuse !== null) && !state.saving, close, state.file, state.reuse, state.options);
   const save = () => {
     stay();
     session.save();
@@ -266,7 +266,7 @@ function OpenSheet(props: SheetProps) {
   return (
     <SheetDialog
       title="3D model"
-      onClose={state.saving ? close : leave}
+      onClose={state.saving ? close : askClose}
       opener={props.opener}
       width={theme.layout.dialog.sm}
       statusGrow

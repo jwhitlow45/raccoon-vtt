@@ -13,6 +13,7 @@ Object.assign(globalThis, { document: { body: {}, activeElement: null } });
 const { DiscardQuestion, Dialog } = await import("../../components/Dialog.tsx");
 const { elementsIn } = await import("../../components/testing/hooks.ts");
 const { useBackClose } = await import("../../lib/backClose.ts");
+const { DISCARD } = await import("../clock/useDiscard.ts");
 const { floating } = await import("../../lib/backClose.testing.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { ResourceSheet, OwnFields } = await import("../resources/ResourceSheet.tsx");
@@ -23,6 +24,11 @@ const { useState } = await import("react");
 
 const RAGE = { id: "rage", name: "Rage", max: 3, used: 1, reset: "long" as const };
 const bree = character("bree", { name: "Bree", level: 5, classes: [{ id: "fighter", level: 5 }], resources: [RAGE] }) as Character;
+// A question takes no answer for its first half second.
+const now = performance.now.bind(performance);
+let ahead = 0;
+performance.now = () => now() + ahead;
+const later = () => void (ahead += 1_000);
 /** What the status line says while a sheet asks (DiscardQuestion). */
 const ASKS = "Throw away your changes?";
 type Element = ReactElement<Record<string, unknown>>;
@@ -75,6 +81,7 @@ function sheetOver(draw: (onClose: () => void) => ReactNode, sends: "taken" | "n
       return status?.type === DiscardQuestion ? ASKS : ((status?.props.children as string | undefined) ?? null);
     },
     cancel: () => act(dialog().onClose as () => void),
+    discard: () => act(all().find((e) => e.props["aria-label"] === DISCARD)!.props.onClick as () => void),
     submit: () => act(() => (all().find((e) => e.type === "form")!.props.onSubmit as (e: unknown) => void)({ preventDefault() {} })),
     end() {
       sheet.unmount();
@@ -105,23 +112,35 @@ const typed = {
 
 for (const [name, open, type] of [["the Classes sheet", classes, typed.classes], ["the class resource sheet", resource, typed.resource]] as const) {
   describe(name, () => {
-    test("two Backs with something typed: the first asks and the second discards, with the panel under it left open", () => {
+    test("two Backs with something typed: the first asks and the second means no, and Discard alone closes it, with the panel under it left open", () => {
       const sheet = open();
       type(sheet);
       sheet.room.back();
       assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen()], [true, ASKS, true]);
       sheet.room.back();
+      assert.equal(sheet.status(), ASKS, "a second one at once is no answer yet");
+      later();
+      sheet.room.back();
+      assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen(), sheet.room.inRoom], [true, null, true, true]);
+      sheet.room.back();
+      sheet.discard();
       assert.deepEqual([sheet.isOpen(), sheet.panelOpen(), sheet.room.inRoom], [false, true, true]);
       sheet.end();
     });
 
-    test("on a tablet turned with it open, the first Back still asks and the second closes only it", () => {
+    test("on a tablet turned with it open, Back still asks, the next means no, and Discard closes only it", () => {
       const sheet = open();
       type(sheet);
       sheet.turn();
       sheet.room.back();
       assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen()], [true, ASKS, true]);
       sheet.room.back();
+      assert.equal(sheet.status(), ASKS, "a second one at once is no answer yet");
+      later();
+      sheet.room.back();
+      assert.deepEqual([sheet.isOpen(), sheet.status(), sheet.panelOpen(), sheet.room.inRoom], [true, null, true, true]);
+      sheet.room.back();
+      sheet.discard();
       assert.deepEqual([sheet.isOpen(), sheet.panelOpen(), sheet.room.inRoom], [false, true, true]);
       sheet.end();
     });

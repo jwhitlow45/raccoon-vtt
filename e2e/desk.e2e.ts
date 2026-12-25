@@ -1,4 +1,5 @@
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { uuidv7 } from "#shared/ids.ts";
@@ -411,16 +412,28 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     assert.match((await focused(dm)).name, /^More for /, "Escape gives focus back to the scene's more button");
   });
 
-  test("7. the monster editor's question before it throws away a paste is read out, so a second Escape never discards unheard (LPD-DESK-8)", async () => {
+  test("7. the monster editor's question before it throws away a paste is read out, and Escape means no to it, however often it is pressed (LPD-DESK-8, D-261225-367)", async () => {
     await openSideTab(dm, "Monsters");
     await dm.getByRole("tabpanel").getByRole("button", { name: "Paste a stat block" }).click();
     const editor = dm.getByRole("dialog", { name: "New monster" });
     await editor.waitFor();
     await waitFor("the paste box focused", async () => (await focused(dm)).tag === "textarea");
     await dm.keyboard.type("Goblin");
+    const asks = editor.getByRole("alert").filter({ hasText: "Throw away your changes?" });
     await dm.keyboard.press("Escape");
-    await editor.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor();
-    await dm.keyboard.press("Escape");
+    await asks.waitFor();
+    // The browser closes a dialog by itself at an Escape that follows another with no press between, from the second on.
+    for (let i = 0; i < 2; i++) {
+      await pressSettled();
+      await dm.keyboard.press("Escape");
+      await asks.waitFor({ state: "detached" });
+      assert.deepEqual([await editor.isVisible(), (await focused(dm)).tag], [true, "textarea"], "the editor stays, with the focus where it was");
+      await dm.keyboard.press("Escape");
+      await asks.waitFor();
+    }
+    assert.equal(await editor.locator("textarea").first().inputValue(), "Goblin");
+    await pressSettled();
+    await editor.getByRole("button", { name: "Discard", exact: true }).click();
     await editor.waitFor({ state: "detached" });
   });
 

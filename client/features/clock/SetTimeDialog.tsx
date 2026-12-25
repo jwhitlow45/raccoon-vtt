@@ -48,7 +48,7 @@ export function SetTimeDialog(props: { clock: RoomClock; opener: RefObject<HTMLE
   const draft = reconcileDate(edited, clock.calendar);
   const dirty = JSON.stringify(draft) !== JSON.stringify(start);
   const composed = composeDraft(draft, clock.calendar, keptSeconds(draft, now));
-  const { armed, leave, stay } = useDiscard(dirty, props.onClose, kept);
+  const { armed, leave, onClose, stay } = useDiscard(dirty, props.onClose, kept);
 
   const set = () => {
     stay();
@@ -62,7 +62,7 @@ export function SetTimeDialog(props: { clock: RoomClock; opener: RefObject<HTMLE
   return (
     <Dialog
       title="Set the date and time"
-      onClose={leave}
+      onClose={onClose}
       opener={props.opener}
       width="sm"
       phone="sheet"

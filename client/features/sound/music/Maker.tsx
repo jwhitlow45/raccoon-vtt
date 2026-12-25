@@ -7,6 +7,7 @@ import { useGoneFocus } from "../../../components/movedFocus.ts";
 import { Help } from "../../../components/Panel.tsx";
 import { RowList } from "../../../components/Row.tsx";
 import { usePressGuard } from "../../../components/rowsInPlace.ts";
+import { useAskedClose } from "../../../components/useAskedClose.ts";
 import { useUnsavedInput } from "../../../lib/sheetSwipe.ts";
 import { theme } from "../../../lib/theme.ts";
 import type { RoomActions } from "../../../state/types.ts";
@@ -142,7 +143,8 @@ export type MakerControl = {
   dirty: boolean;
   busy: "save" | "play" | null;
   /** Leaving by Cancel, Back, the close button, Escape or Android's Back: asks first while the draft has changes, and `go` on the next press. */
-  leave(go: () => void): void;
+  /** The dialog's own close: it asks first with changes, and means no while that question stands. */
+  leave(): void;
   play(): void;
 };
 
@@ -207,12 +209,9 @@ export function useMakerControl(input: {
     if (!dirty && draft.base !== null && input.stored !== undefined) start({ playlistId: draft.playlistId });
     else save("play", start);
   };
-  const leave = (go: () => void) => {
-    if (dirty && !asking) setAsking(true);
-    else go();
-  };
+  const leave = useAskedClose({ dirty, asking, ask: () => setAsking(true), stay: () => setAsking(false), close: input.onSaved });
 
-  if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave: (go) => go(), play };
+  if (draft === null) return { footer: null, status: null, asking: false, dirty: false, busy: null, leave, play };
   const creates = draft.base === null || input.stored === undefined;
   const line = makerStatus({ draft, stored: input.stored, sounds, playingIt: input.playingIt });
   return {
@@ -230,7 +229,7 @@ export function useMakerControl(input: {
           </AskRow>
         ) : (
           <ActionRow
-            leave={<Leave onClick={() => leave(input.onSaved)}>{CANCEL}</Leave>}
+            leave={<Leave onClick={leave}>{CANCEL}</Leave>}
             main={
               <Main busy={busy === "save"} busyWords="Saving" onClick={() => save("save", () => latest.current.onSaved())}>
                 {creates ? CREATE_PLAYLIST : SAVE}

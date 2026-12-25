@@ -12,6 +12,7 @@ import { namedId, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, Shots, si
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { addSound, soundView, viewShows } from "./soundRoom.ts";
 
@@ -228,9 +229,12 @@ async function closeMaker(page: Page = dm): Promise<void> {
   const open = page.locator("dialog[open]").filter({ has: page.locator("[data-music-maker]") });
   if ((await open.count()) === 0) return;
   await open.getByRole("button", { name: /^Close/ }).last().click();
-  // With changes it asks first, and the same press again discards.
+  // With changes it asks first, and only Discard answers with yes.
   const asked = await open.getByRole("alert").filter({ hasText: "Throw away your changes?" }).waitFor({ timeout: 1_000 }).then(() => true, () => false);
-  if (asked) await open.getByRole("button", { name: /^Close/ }).last().click();
+  if (asked) {
+    await pressSettled();
+    await open.locator("footer").getByRole("button", { name: "Discard", exact: true }).click();
+  }
   await open.waitFor({ state: "detached" });
 }
 

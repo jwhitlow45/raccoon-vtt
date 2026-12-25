@@ -375,9 +375,8 @@ function OverThePage(props: { children: ReactNode }) {
 /**
  * "Throw away your changes?", in an editor's status line once its close
  * asks before it discards (the journal's and the monster's editors). It is
- * an alert, so a screen reader hears the question as it appears: an
- * Escape asks it, and a second Escape discards, which must never happen
- * unheard.
+ * an alert, so a screen reader hears the question as it appears, as an
+ * Escape may ask it. The next Escape means no (useAskedClose.ts).
  */
 export function DiscardQuestion() {
   return (

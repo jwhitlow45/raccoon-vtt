@@ -60,7 +60,7 @@ export function CalendarDialog(props: {
   const composed = result.ok && dateValue ? composeDraft(dateValue, result.calendar, keptSeconds(dateValue, now)) : null;
 
   const dirty = !sameDraft(draft, start) || dateEdit !== null;
-  const { armed, leave, stay } = useDiscard(dirty, props.onClose, draft, dateEdit);
+  const { armed, leave, onClose, stay } = useDiscard(dirty, props.onClose, draft, dateEdit);
   // Today follows the calendar as it is edited (ASTRA-04): a new kind starts it again from the first day, and a date the DM typed keeps its month by its row.
   const edit = (next: CalendarDraft) => {
     setDraft(next);
@@ -104,7 +104,7 @@ export function CalendarDialog(props: {
   return (
     <Dialog
       title="Calendar"
-      onClose={leave}
+      onClose={onClose}
       opener={props.opener}
       width="md"
       phone="fill"

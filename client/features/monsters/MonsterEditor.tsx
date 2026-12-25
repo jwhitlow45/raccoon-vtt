@@ -26,6 +26,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useAskedClose } from "../../components/useAskedClose.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -281,12 +282,16 @@ export function MonsterEditor(props: {
     // Only a new snapshot can settle it, so the snapshot count alone runs this.
   }, [snapshots]);
 
-  const close = () => {
-    if (dirty && !leaving) {
+  const close = useAskedClose({
+    dirty,
+    asking: leaving,
+    ask: () => {
       dropReading();
       setLeaving(true);
-    } else props.onClose();
-  };
+    },
+    stay: () => setLeaving(false),
+    close: props.onClose,
+  });
 
   const read = () => {
     const parsed = parseStatBlockText(pasted);

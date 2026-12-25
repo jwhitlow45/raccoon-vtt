@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { describe, test } from "node:test";
 import type { ReactElement, ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
 (createRequire(import.meta.url)("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
 Object.assign(globalThis, { document: { body: {}, activeElement: null } });
@@ -17,6 +18,7 @@ const { useMakerControl } = await import("../sound/music/Maker.tsx");
 const { CalendarDialog, STARTING_MONTHS } = await import("./CalendarDialog.tsx");
 const { DateFieldsEditor } = await import("./DateFieldsEditor.tsx");
 const { SetTimeDialog } = await import("./SetTimeDialog.tsx");
+const { useDiscard } = await import("./useDiscard.ts");
 
 type Element = ReactElement<Record<string, unknown>>;
 
@@ -72,10 +74,10 @@ describe("the main button answers the question Cancel asked, so what it says sho
     let left = 0;
     const page = hookPage();
     const draft = { base: null, playlistId: "p", name: "Harbor", sounds: [], shuffle: false, repeat: "all", fade: 0, tab: "tracks" };
-    const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), setDraft() {}, onSaved() {} }));
+    const maker = page.mount(() => useMakerControl({ draft: draft as never, stored: undefined, sounds: {}, playingIt: false, actions: { newId: () => "p", dispatch: () => null }, room: () => ({ playlists: {}, sounds: {} }), setDraft() {}, onSaved: () => (left += 1) }));
     const foot = (type: unknown) => elementsIn(maker.now.footer).find((e) => e.type === type);
     const leave = () => {
-      maker.now.leave(() => (left += 1));
+      maker.now.leave();
       page.settle();
     };
     leave();
@@ -86,6 +88,8 @@ describe("the main button answers the question Cancel asked, so what it says sho
     assert.deepEqual([maker.now.asking, foot(Main) !== undefined], [false, true]);
     leave();
     assert.deepEqual([maker.now.asking, left], [true, 0]);
+    (foot(AskRow)!.props.onRemove as () => void)();
+    assert.equal(left, 1);
   });
 });
 
@@ -94,4 +98,43 @@ test("every form that asks through useDiscard lets its main button answer", () =
   const asking = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && /= useDiscard\(/.test(readFileSync(new URL(f, root), "utf8")));
   assert.ok(asking.length >= 5, asking.join(", "));
   for (const file of asking) assert.match(readFileSync(new URL(file, root), "utf8"), /\bstay\(\);/, file);
+});
+
+test("every editor that asks closes by Discard alone: Escape, the cross and Back go through useAskedClose, which means no while the question stands", () => {
+  const root = new URL("../../", import.meta.url);
+  const asking = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx") && !f.endsWith("components/Dialog.tsx") && /<DiscardQuestion \/>/.test(readFileSync(new URL(f, root), "utf8")));
+  assert.ok(asking.length >= 10, asking.join(", "));
+  for (const file of asking) {
+    const text = readFileSync(new URL(file, root), "utf8");
+    // A form in a panel is no dialog: its question takes Escape through its AskRow (useEscapeStep).
+    if (file.endsWith("LeaveRow.tsx")) continue;
+    assert.match(text, /useAskedClose\(|= useDiscard\(/, file);
+    assert.doesNotMatch(text, /onClose=\{leave\}/, file);
+  }
+});
+
+describe("closing an editor other than by its buttons", () => {
+  test("asks with changes, means no from half a second later, and leaves only by the button that asks", async () => {
+    let left = 0;
+    const page = hookPage(RoomProvider({ store: {} as never, actions: {} as never, ui: { holdReload() {} } as never, children: null }) as ReactElement);
+    const form = page.mount(() => useDiscard(true, () => (left += 1)));
+    const press = (what: "onClose" | "leave") => {
+      form.now[what]();
+      page.settle();
+      return [form.now.armed, left];
+    };
+    assert.deepEqual(press("onClose"), [true, 0]);
+    assert.deepEqual(press("onClose"), [true, 0], "the second half of a double press leaves the question to be read");
+    await new Promise((then) => setTimeout(then, PRESS_AGAIN_MS + 20));
+    assert.deepEqual(press("onClose"), [false, 0], "no");
+    assert.deepEqual(press("onClose"), [true, 0], "and the next one asks again");
+    assert.deepEqual(press("leave"), [true, 1]);
+  });
+
+  test("closes at once with no changes", () => {
+    let left = 0;
+    const page = hookPage(RoomProvider({ store: {} as never, actions: {} as never, ui: { holdReload() {} } as never, children: null }) as ReactElement);
+    page.mount(() => useDiscard(false, () => (left += 1))).now.onClose();
+    assert.equal(left, 1);
+  });
 });

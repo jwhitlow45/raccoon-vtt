@@ -18,10 +18,10 @@ import { Notice } from "../../components/Notice.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
+import { useAskedClose } from "../../components/useAskedClose.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useHandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
-import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
@@ -301,15 +301,8 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
   const setDraft = (update: (d: PcDraft) => PcDraft) => send({ t: "edit", update });
   const setStats = (update: (stats: PcStats) => PcStats) => setDraft((d) => ({ ...d, stats: update(d.stats) }));
 
-  const askedAt = useRef(0);
-  const close = () => {
-    // A save in flight lands whatever the editor does, and a late refusal is a toast, so closing never waits on it.
-    if (dirty && !leaving && !held) {
-      askedAt.current = performance.now();
-      setLeaving(true);
-    } else if (!leaving || performance.now() - askedAt.current >= PRESS_AGAIN_MS) send({ t: "close" });
-    // Else the second tap of a double tap on the cross, or beside the dialog, which only asked.
-  };
+  // A save in flight lands whatever the editor does, and a late refusal is a toast, so closing never waits on it.
+  const close = useAskedClose({ dirty: dirty && !held, asking: leaving, ask: () => setLeaving(true), stay: () => setLeaving(false), close: () => send({ t: "close" }) });
 
   const save = () => {
     if (held || gone || retryAt !== null || problems.length > 0) return;
