@@ -557,7 +557,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await view(player, playerCdp, SIZES[2]!);
     await key(player, "r");
     assert.equal(await options(player).getAttribute("data-rvtt-arrangement"), "merged");
-    assert.equal(await tools(player).locator("button[data-active]").count(), 6, "five tools and Panels");
+    assert.equal(await tools(player).locator("button[data-active]").count(), 7, "five tools, Chat and Panels");
     await reloadAt(player, 1.3);
     await view(player, playerCdp, SIZES[2]!);
     await key(player, "r");
