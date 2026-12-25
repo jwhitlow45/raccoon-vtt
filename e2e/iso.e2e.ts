@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { isometric, toView, toWorld, type Turn, type ViewPoint } from "../client/lib/view.ts";
 import type { Op } from "../shared/protocol.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
@@ -1432,7 +1432,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     // The DM drags in Top-down, as any DM may while a player shows Isometric.
     await dm.bringToFront();
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The hall/ }).first().click();
+    await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The hall/ }).first());
     await waitFor("the goblin on the DM's board", () =>
       dm.evaluate((id) => !!(globalThis as unknown as { Konva: { stages: { width(): number; findOne(s: string): unknown }[] } }).Konva.stages.find((s) => s.width() > 0 && s.findOne(`#${id}`)) || null, hall.goblin),
     );
@@ -1676,17 +1676,21 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await dm.keyboard.press("Escape");
     await dm.waitForTimeout(400);
     // At turn 0 the front one's art rises over the ring of the one behind: a press there hits both.
-    const both = await isoPoint(dm, { x: 12.5 + 0.1, y: 8.5 + 0.1 }, 0);
+    // The map may slide as a card opens, so that the creature stays clear of it, and the spot is read before each press.
+    const pressBoth = async () => {
+      const both = await isoPoint(dm, { x: 12.5 + 0.1, y: 8.5 + 0.1 }, 0);
+      await dm.mouse.click(both.x, both.y);
+    };
     const bar = (name: string) => dm.getByRole("dialog", { name: `${name} actions` });
-    await dm.mouse.click(both.x, both.y);
+    await pressBoth();
     await bar("Front").waitFor();
     // The other half of a double click means nothing on the map while a card opens or changes under it.
     await pressSettled();
-    await dm.mouse.click(both.x, both.y);
+    await pressBoth();
     await bar("Behind").waitFor();
     await shots.take(dm, "iso-41-dm-tap-again-behind");
     await pressSettled();
-    await dm.mouse.click(both.x, both.y);
+    await pressBoth();
     await bar("Front").waitFor();
     await dm.keyboard.press("Escape");
   });
@@ -2143,7 +2147,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await waitFor("Pat on the cavern", () => (patSocket.state?.meta.playerSceneId === cavern.sceneId ? true : null));
     await dm.bringToFront();
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The cavern/ }).first().click();
+    await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The cavern/ }).first());
     await waitFor("the bat on the DM's board", () =>
       dm.evaluate((id) => !!(globalThis as unknown as { Konva: { stages: { width(): number; findOne(s: string): unknown }[] } }).Konva.stages.find((s) => s.width() > 0 && s.findOne(`#${id}`)) || null, cavern.bat),
     );
@@ -2317,7 +2321,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     }
     await dm.bringToFront();
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The field/ }).first().click();
+    await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The field/ }).first());
     await isoOn(dm, 0);
     // Slowed as a phone is, and reopened, so the areas build from nothing while the test watches.
     const cdp = await dmContext.newCDPSession(dm);
@@ -2326,7 +2330,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await reopenRoom(dm);
       // A reload opens the players' scene again.
       await openSideTab(dm, "Scenes");
-      await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The field/ }).first().click();
+      await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The field/ }).first());
       await isoOn(dm, 0);
       // The field's areas only: until the field's board lays out, the cavern's may still be the last layout.
       const fieldIds = new Set(ids.map((a) => a.id));
@@ -2351,7 +2355,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await layoutWhen(dm, "every area standing", (x) => !x.waiting && x.standing.length >= 40, 60_000);
     await dm.getByRole("status").filter({ hasText: "Building area shapes…" }).waitFor({ state: "detached" });
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The cavern/ }).first().click();
+    await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^The cavern/ }).first());
   });
 
   test("HXREL-1. raised hexes stand in Isometric on hex rows and hex columns: a terrace, a stair, a wall on its ground, a connected pit showing each floor's own pixels with one shade, an area at a ledge, fogged hexes flat and remembered ground past a scout's darkvision, every turn, phone and desktop at 100% and 130%", async () => {
@@ -2399,7 +2403,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await reopenRoom(pat);
       await dm.bringToFront();
       await openSideTab(dm, "Scenes");
-      await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: new RegExp(`^HXREL ${shape}`) }).first().click();
+      await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: new RegExp(`^HXREL ${shape}`) }).first());
 
       // The pixel case, on Pat's phone at turn 0: a floor far in the pit shows through a nearer hex's opening in its own color, darkened once.
       await pat.bringToFront();
@@ -2449,7 +2453,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
           await reopenRoom(page);
           if (page === dm) {
             await openSideTab(dm, "Scenes");
-            await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: new RegExp(`^HXREL ${shape}`) }).first().click();
+            await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: new RegExp(`^HXREL ${shape}`) }).first());
           }
           for (const turn of [0, 1, 2, 3] as const) {
             await isoOn(page, turn);
@@ -2469,7 +2473,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
         // The DM guide's picture of it, on a computer's 1280 by 800 window (client/features/guide/guide.ts).
         await reopenRoom(dm);
         await openSideTab(dm, "Scenes");
-        await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^HXREL hexRows/ }).first().click();
+        await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^HXREL hexRows/ }).first());
         await isoOn(dm, 0);
         await layoutWhen(dm, "the DM's board for the guide", (x) => x.order.some((e) => e.kind === "standee" && e.id === goblin) && !x.waiting);
         await shots.take(dm, "hxrel-guide-hexRows-dm-1280x800");
@@ -2825,7 +2829,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
           // The scene is picked in the Scenes panel on a wide window, then the window narrows to the phone's size again.
           await dmMouse.setViewportSize({ width: 1280, height: 800 });
           await openSideTab(dmMouse, "Scenes");
-          await dmMouse.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: new RegExp(`^HXPERF2 ${shape}`) }).first().click();
+          await pressScene(dmMouse.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: new RegExp(`^HXPERF2 ${shape}`) }).first());
           // Hidden before the window narrows, where it would show as a sheet over the map.
           const hide = dmMouse.getByRole("button", { name: "Hide panels" });
           if (await hide.isVisible()) await hide.click();
@@ -2874,7 +2878,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
           await dm.evaluate((v) => localStorage.setItem("rvtt.uiScale", String(v)), scale);
           await reopenRoom(dm);
           await openSideTab(dm, "Scenes");
-          await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^HXPERF2 hexRows/ }).first().click();
+          await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^HXPERF2 hexRows/ }).first());
           await isoOn(dm, 0);
           await nextFrames(dm, 6);
           const board = await isoCamera(dm);
@@ -2991,7 +2995,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       const panels = page.getByRole("button", { name: "Panels", exact: true });
       if (!(await page.getByRole("tablist", { name: "Panels" }).isVisible()) && (await panels.isVisible())) await panels.click();
       await openSideTab(page, "Scenes");
-      await page.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^HXPERF2 chrome/ }).first().click();
+      await pressScene(page.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^HXPERF2 chrome/ }).first());
       const hide = page.getByRole("button", { name: "Hide panels" });
       if (await hide.isVisible()) await hide.click();
       await isoOn(page, 0);
@@ -3157,7 +3161,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.create", token: { id: marker, sceneId, kind: "monster", name: "Marker", size: "medium", x: 8, y: 7, disposition: "hostile", visibility: "all", actor: { inline: actor } } });
     await dm.bringToFront();
     await openSideTab(dm, "Scenes");
-    await dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^Snap off/ }).first().click();
+    await pressScene(dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^Snap off/ }).first());
     await waitFor("the marker on the DM's board", () =>
       dm.evaluate((id) => !!(globalThis as unknown as { Konva: { stages: { width(): number; findOne(s: string): unknown }[] } }).Konva.stages.find((s) => s.width() > 0 && s.findOne(`#${id}`)) || null, marker),
     );
@@ -3250,7 +3254,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     const openSteps = async () => {
       await openSideTab(dm, "Scenes");
       const row = dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^ISOD steps/ }).first();
-      await row.click();
+      await pressScene(row);
       await waitFor("ISOD: the steps scene shown", async () => ((await row.textContent())?.includes("you are here") ? true : null));
     };
     await dm.bringToFront();
@@ -3309,7 +3313,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await dm.bringToFront();
     await openSideTab(dm, "Scenes");
     const row = dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^ISOD doors/ }).first();
-    await row.click();
+    await pressScene(row);
     // Its board, not the last scene's while this one still loads.
     await waitFor("ISOD: the doors scene shown", async () => ((await row.textContent())?.includes("you are here") ? true : null));
     await isoOn(dm, 0);
@@ -3418,7 +3422,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await dm.bringToFront();
       await openSideTab(dm, "Scenes");
       const row = dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^ISOD walls/ }).first();
-      await row.click();
+      await pressScene(row);
       await waitFor("ISOD: the walls scene shown", async () => ((await row.textContent())?.includes("you are here") ? true : null));
       await isoOn(dm, 0);
       // The layout lists standees and bands only, and this scene has none: the board settles.
@@ -3521,7 +3525,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await dm.bringToFront();
     await openSideTab(dm, "Scenes");
     const row = dm.getByRole("tabpanel", { name: "Scenes" }).getByRole("button", { name: /^DG2M secret door/ }).first();
-    await row.click();
+    await pressScene(row);
     await waitFor("DG2M: the DM's board on the dungeon", async () => ((await row.textContent())?.includes("you are here") ? true : null));
     await isoOn(dm, 0);
     let dmWalls: StandingWall[] | null = null;
