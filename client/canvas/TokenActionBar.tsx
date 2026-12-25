@@ -1134,11 +1134,8 @@ function GroupSteps(props: { now: number | null; keys: { down: Keyed; up: Keyed 
 /**
  * A bar's Roll (docs/design/design-v1-roll-options.md 4.1): the Dice panel, asked
  * to scroll to the roll options. A bar shows only for a selection, so the
- * options already name its tokens. A player's earlier pick of another of
- * their creatures gives way, so the options are this token's.
- */
-/**
- * A bar's Roll: the Dice panel's options for the token or group (4.1). A
+ * options already name its tokens or group. A player's earlier pick of
+ * another of their creatures gives way, so the options are this token's. A
  * group save shown in the panel steps back to the first page, where its
  * row still opens it, so the Roll never lands on another page.
  */
@@ -1616,9 +1613,8 @@ type Drag = { kind: "move" | ResizePart; pointerId: number; el: HTMLElement; x: 
  * 3.2.1): the frame takes the `hidden` attribute, which the global
  * `[hidden]` rule keeps over the body's inline `display: grid`, so its
  * controls leave the focus order and the accessibility tree while the body
- * stays mounted. A half-typed HP entry, the chosen HP mode, an open
- * Conditions drawer and an armed Delete all survive the fold. Meanwhile the
- * dock on the sheet's edge shows the bar's name with Show and Close
+ * stays mounted. A half-typed HP entry, an open Conditions drawer and an
+ * armed Delete all survive the fold. Meanwhile the dock on the sheet's edge shows the bar's name with Show and Close
  * (`dock`), and once the sheet closes the frame is where focus returns,
  * after a roll card the sheet was hiding (components/sheetFocus.ts).
  */

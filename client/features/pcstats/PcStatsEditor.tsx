@@ -1037,35 +1037,35 @@ function Defenses(props: Pick<StatsProps, "stats" | "setStats">) {
   const count = Object.keys(stats.defenses).length + (stats.evasion ? 1 : 0);
   return (
     <Fold title="Defenses" open={open} onToggle={() => setOpen((o) => !o)} value={count > 0 ? `${count} set` : "None"}>
-          <TickBox label="Evasion" help="A Dexterity save for half the damage takes none on a pass and half on a fail" checked={stats.evasion === true} onChange={(on) => setStats((s) => withFlag(s, "evasion", on))} />
-          {DAMAGE_TYPES.map((type) => (
-            <NumberRow
-              key={type}
-              name={capital(type)}
-              controls={
-                <Select
-                  aria-label={`${capital(type)} damage`}
-                  value={stats.defenses[type] ?? ""}
-                  onChange={(e) =>
-                    setStats((s) => {
-                      const defenses = { ...s.defenses };
-                      const value = e.target.value as "" | "resistant" | "immune" | "vulnerable";
-                      if (value === "") delete defenses[type];
-                      else defenses[type] = value;
-                      return { ...s, defenses };
-                    })
-                  }
-                  style={{ width: 136 }}
-                >
-                  {DEFENSE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </Select>
+      <TickBox label="Evasion" help="A Dexterity save for half the damage takes none on a pass and half on a fail" checked={stats.evasion === true} onChange={(on) => setStats((s) => withFlag(s, "evasion", on))} />
+      {DAMAGE_TYPES.map((type) => (
+        <NumberRow
+          key={type}
+          name={capital(type)}
+          controls={
+            <Select
+              aria-label={`${capital(type)} damage`}
+              value={stats.defenses[type] ?? ""}
+              onChange={(e) =>
+                setStats((s) => {
+                  const defenses = { ...s.defenses };
+                  const value = e.target.value as "" | "resistant" | "immune" | "vulnerable";
+                  if (value === "") delete defenses[type];
+                  else defenses[type] = value;
+                  return { ...s, defenses };
+                })
               }
-            />
-          ))}
+              style={{ width: 136 }}
+            >
+              {DEFENSE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          }
+        />
+      ))}
     </Fold>
   );
 }
@@ -1176,142 +1176,142 @@ function RollRow(props: { ref?: Ref<HTMLDivElement>; roll: PcRoll; stats: PcStat
   return (
     <div ref={props.ref} style={{ minWidth: 0 }}>
       <Fold title={title} level={4} open={props.open} onToggle={props.onToggle} value={[reading, roll.ddb ? "from D&D Beyond" : ""].filter(Boolean).join(", ") || undefined}>
-          <Labeled label="Name">
-            {(id) => <Input id={id} type="text" value={roll.name} maxLength={60} autoFocus={roll.name === ""} onChange={(e) => set({ name: e.target.value })} style={{ width: "100%" }} />}
+        <Labeled label="Name">
+          {(id) => <Input id={id} type="text" value={roll.name} maxLength={60} autoFocus={roll.name === ""} onChange={(e) => set({ name: e.target.value })} style={{ width: "100%" }} />}
+        </Labeled>
+        <FieldsRow>
+          <Labeled label="Kind">
+            {(id) => (
+              <Select
+                id={id}
+                value={roll.kind}
+                onChange={(e) => {
+                  const kind = e.target.value as PcRoll["kind"];
+                  const next: PcRoll = { ...roll, kind };
+                  if (kind !== "spell") delete next.level;
+                  else if (next.level === undefined) next.level = 1;
+                  onChange(next);
+                }}
+                style={{ width: 136 }}
+              >
+                {KIND_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            )}
           </Labeled>
+          <Labeled label="Ability">
+            {(id) => (
+              <Select
+                id={id}
+                value={roll.ability ?? ""}
+                onChange={(e) => {
+                  const value = e.target.value as AbilityKey | "spell" | "";
+                  onChange(value === "" ? without("ability") : { ...roll, ability: value });
+                }}
+                style={{ width: 196 }}
+              >
+                {ROLL_ABILITY_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Labeled>
+          {spell ? (
+            <Labeled label="Spell level">
+              {(id) => (
+                <Select id={id} value={String(roll.level ?? 0)} onChange={(e) => set({ level: Number(e.target.value) })} style={{ width: 120 }}>
+                  {Array.from({ length: 10 }, (_, n) => (
+                    <option key={n} value={n}>
+                      {n === 0 ? "Cantrip" : `Level ${n}`}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Labeled>
+          ) : null}
+        </FieldsRow>
+        <TickBox label="Attack roll" checked={roll.attack !== undefined} onChange={(on) => onChange(on ? { ...roll, attack: { prof: true, bonus: 0 } } : without("attack"))} />
+        {roll.attack ? (
           <FieldsRow>
-            <Labeled label="Kind">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={roll.kind}
-                  onChange={(e) => {
-                    const kind = e.target.value as PcRoll["kind"];
-                    const next: PcRoll = { ...roll, kind };
-                    if (kind !== "spell") delete next.level;
-                    else if (next.level === undefined) next.level = 1;
-                    onChange(next);
-                  }}
-                  style={{ width: 136 }}
-                >
-                  {KIND_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Labeled>
-            <Labeled label="Ability">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={roll.ability ?? ""}
-                  onChange={(e) => {
-                    const value = e.target.value as AbilityKey | "spell" | "";
-                    onChange(value === "" ? without("ability") : { ...roll, ability: value });
-                  }}
-                  style={{ width: 196 }}
-                >
-                  {ROLL_ABILITY_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Labeled>
-            {spell ? (
-              <Labeled label="Spell level">
-                {(id) => (
-                  <Select id={id} value={String(roll.level ?? 0)} onChange={(e) => set({ level: Number(e.target.value) })} style={{ width: 120 }}>
-                    {Array.from({ length: 10 }, (_, n) => (
-                      <option key={n} value={n}>
-                        {n === 0 ? "Cantrip" : `Level ${n}`}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Labeled>
-            ) : null}
+            {spell ? null : <TickBox label="Proficient" checked={roll.attack.prof} onChange={(prof) => set({ attack: { ...roll.attack!, prof } })} />}
+            <Labeled label="Other bonus">{(id) => <IntInput id={id} value={roll.attack!.bonus} min={-20} max={20} nullable sign onChange={(n) => set({ attack: { ...roll.attack!, bonus: n ?? 0 } })} />}</Labeled>
           </FieldsRow>
-          <TickBox label="Attack roll" checked={roll.attack !== undefined} onChange={(on) => onChange(on ? { ...roll, attack: { prof: true, bonus: 0 } } : without("attack"))} />
-          {roll.attack ? (
-            <FieldsRow>
-              {spell ? null : <TickBox label="Proficient" checked={roll.attack.prof} onChange={(prof) => set({ attack: { ...roll.attack!, prof } })} />}
-              <Labeled label="Other bonus">{(id) => <IntInput id={id} value={roll.attack!.bonus} min={-20} max={20} nullable sign onChange={(n) => set({ attack: { ...roll.attack!, bonus: n ?? 0 } })} />}</Labeled>
-            </FieldsRow>
-          ) : null}
-          <TickBox label="Save" help="A saving throw it forces" checked={roll.save !== undefined} onChange={(on) => onChange(on ? { ...roll, save: { ability: "dex" } } : without("save"))} />
-          {roll.save ? (
-            <FieldsRow>
-              <Labeled label="Save ability">
-                {(id) => (
-                  <Select id={id} value={roll.save!.ability} onChange={(e) => set({ save: { ...roll.save!, ability: e.target.value as AbilityKey } })} style={{ width: 160 }}>
-                    {ABILITY_KEYS.map((a) => (
-                      <option key={a} value={a}>
-                        {ABILITY_NAMES[a]}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Labeled>
-              <Labeled label="Fixed DC">
-                {(id) => (
-                  <IntInput
-                    id={id}
-                    value={roll.save!.dc}
-                    min={1}
-                    max={50}
-                    nullable
-                    placeholder="Worked out"
-                    onChange={(dc) => {
-                      // A typed DC stands for the whole number, so a worked-out DC's bonus goes with it.
-                      const { dc: _dc, bonus, ...rest } = roll.save!;
-                      set({ save: dc === null ? { ...rest, ...(bonus !== undefined ? { bonus } : {}) } : { ...rest, dc } });
-                    }}
-                    width={112}
-                  />
-                )}
-              </Labeled>
-              <Labeled label="On a pass">
-                {(id) => (
-                  <Select
-                    id={id}
-                    value={roll.save!.onPass ?? ""}
-                    onChange={(e) => {
-                      const { onPass: _onPass, ...rest } = roll.save!;
-                      const value = e.target.value;
-                      set({ save: value === "half" || value === "none" ? { ...rest, onPass: value } : rest });
-                    }}
-                    style={{ width: 120 }}
-                  >
-                    <option value="">Not set</option>
-                    <option value="half">Half</option>
-                    <option value="none">None</option>
-                  </Select>
-                )}
-              </Labeled>
-            </FieldsRow>
-          ) : null}
-          {roll.save && roll.save.onPass === undefined ? (
-            <Help>{onPassHint(roll)}</Help>
-          ) : null}
-          {roll.dice.map((part, i) => (
-            <PartFields key={i} roll={roll} part={part} index={i} onChange={(next) => setPart(i, next)} onRemove={() => onChange({ ...roll, dice: roll.dice.filter((_, k) => k !== i) })} />
-          ))}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), justifyContent: "space-between" }}>
-            <Line>
-              <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
-                Add dice
-              </Add>
-            </Line>
-            <Line>
-              <Remove about={roll.id} aria-label={`Remove ${title}`} onRemove={props.onRemove}>
-                Remove
-              </Remove>
-            </Line>
-          </div>
+        ) : null}
+        <TickBox label="Save" help="A saving throw it forces" checked={roll.save !== undefined} onChange={(on) => onChange(on ? { ...roll, save: { ability: "dex" } } : without("save"))} />
+        {roll.save ? (
+          <FieldsRow>
+            <Labeled label="Save ability">
+              {(id) => (
+                <Select id={id} value={roll.save!.ability} onChange={(e) => set({ save: { ...roll.save!, ability: e.target.value as AbilityKey } })} style={{ width: 160 }}>
+                  {ABILITY_KEYS.map((a) => (
+                    <option key={a} value={a}>
+                      {ABILITY_NAMES[a]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Labeled>
+            <Labeled label="Fixed DC">
+              {(id) => (
+                <IntInput
+                  id={id}
+                  value={roll.save!.dc}
+                  min={1}
+                  max={50}
+                  nullable
+                  placeholder="Worked out"
+                  onChange={(dc) => {
+                    // A typed DC stands for the whole number, so a worked-out DC's bonus goes with it.
+                    const { dc: _dc, bonus, ...rest } = roll.save!;
+                    set({ save: dc === null ? { ...rest, ...(bonus !== undefined ? { bonus } : {}) } : { ...rest, dc } });
+                  }}
+                  width={112}
+                />
+              )}
+            </Labeled>
+            <Labeled label="On a pass">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={roll.save!.onPass ?? ""}
+                  onChange={(e) => {
+                    const { onPass: _onPass, ...rest } = roll.save!;
+                    const value = e.target.value;
+                    set({ save: value === "half" || value === "none" ? { ...rest, onPass: value } : rest });
+                  }}
+                  style={{ width: 120 }}
+                >
+                  <option value="">Not set</option>
+                  <option value="half">Half</option>
+                  <option value="none">None</option>
+                </Select>
+              )}
+            </Labeled>
+          </FieldsRow>
+        ) : null}
+        {roll.save && roll.save.onPass === undefined ? (
+          <Help>{onPassHint(roll)}</Help>
+        ) : null}
+        {roll.dice.map((part, i) => (
+          <PartFields key={i} roll={roll} part={part} index={i} onChange={(next) => setPart(i, next)} onRemove={() => onChange({ ...roll, dice: roll.dice.filter((_, k) => k !== i) })} />
+        ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2), justifyContent: "space-between" }}>
+          <Line>
+            <Add disabled={roll.dice.length >= MAX_PC_DICE_PARTS} onClick={() => set({ dice: [...roll.dice, { formula: "" }] })}>
+              Add dice
+            </Add>
+          </Line>
+          <Line>
+            <Remove about={roll.id} aria-label={`Remove ${title}`} onRemove={props.onRemove}>
+              Remove
+            </Remove>
+          </Line>
+        </div>
       </Fold>
     </div>
   );

@@ -146,21 +146,21 @@ export function GroupLine(props: { token: Token; focusTo?: AttachFocus; nameFocu
           </span>
           <div data-hold-names={h.key} style={{ minWidth: 0 }}>
             <Line dense>
-            {h.tokens.map((c) => {
-              const action = holderAction(c.token, labels);
-              return (
-                <Fragment key={c.id}>
-                  <Go aria-label={`${HOLDS[h.key]} ${c.name}`} onClick={(e) => press(e.currentTarget, () => ui.select(c.id, { opens: true }), nameFocusTo)}>
-                    {c.name}
-                  </Go>
-                  {action && detachAllowed(view, viewer, c.token) ? (
-                    <Act aria-label={action.words} onClick={(e) => press(e.currentTarget, () => actions.dispatch(detachOp(c.id, null)))}>
-                      {DETACH_WORDS[action.choice]}
-                    </Act>
-                  ) : null}
-                </Fragment>
-              );
-            })}
+              {h.tokens.map((c) => {
+                const action = holderAction(c.token, labels);
+                return (
+                  <Fragment key={c.id}>
+                    <Go aria-label={`${HOLDS[h.key]} ${c.name}`} onClick={(e) => press(e.currentTarget, () => ui.select(c.id, { opens: true }), nameFocusTo)}>
+                      {c.name}
+                    </Go>
+                    {action && detachAllowed(view, viewer, c.token) ? (
+                      <Act aria-label={action.words} onClick={(e) => press(e.currentTarget, () => actions.dispatch(detachOp(c.id, null)))}>
+                        {DETACH_WORDS[action.choice]}
+                      </Act>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </Line>
           </div>
         </Fragment>

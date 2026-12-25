@@ -5,10 +5,10 @@ import { handFocusOn } from "../../lib/handFocus.ts";
 import { useRoomActions } from "../../state/view.ts";
 
 /**
- * The DM's Revive where a tap lands (docs/design/design-v1-combat-flow.md 3.5): in
- * a dead creature's action bar beside its Dead tag, and first in its
- * tracker row's options. The token panel keeps its own beside Stabilize and
- * Mark dead.
+ * The DM's Revive first in a dead creature's tracker row's options
+ * (docs/design/design-v1-combat-flow.md 3.5), and which creatures offer one
+ * anywhere. The action bar and the token panel draw their own, in the HP
+ * entry (HpSection.tsx).
  */
 
 /** The visible line under Revive that is its description, so nothing depends on a tooltip. */
