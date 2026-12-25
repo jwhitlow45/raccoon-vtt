@@ -31,9 +31,10 @@ const CLOSED_MIN = 76;
  * its place and the open one lies over the lines, so nothing moves, and the
  * X starts below where the finger was. The pause screen (pages/RoomChrome.tsx),
  * with nothing under it, opens the card in the button's place, since a phone
- * held sideways has no room below. `onTurn` hears each opening and closing.
+ * held sideways has no room below. The lines that a closing card bares take
+ * no second tap of its Cancel (lib/doubleTap.ts).
  */
-export function XCardButton(props: { over?: boolean; onTurn?(open: boolean): void }) {
+export function XCardButton(props: { over?: boolean }) {
   const ui = useRoomUi();
   const [open, setOpen] = useState(false);
   // "View as a player" is the DM's own device: a card sent from it would come from the DM's grant, not the player shown.
@@ -41,13 +42,8 @@ export function XCardButton(props: { over?: boolean; onTurn?(open: boolean): voi
   const opener = useRef<HTMLButtonElement>(null);
   const words = useRef<HTMLParagraphElement>(null);
   useExpansionFocus(open, { inside: words, opener });
-  const { onTurn } = props;
-  const turn = (to: boolean) => {
-    setOpen(to);
-    onTurn?.(to);
-  };
 
-  const card = open ? <XCardCard words={words} onCancel={() => turn(false)} onSent={() => turn(false)} closeSheet={() => ui.closePanel()} framed /> : null;
+  const card = open ? <XCardCard words={words} onCancel={() => setOpen(false)} onSent={() => setOpen(false)} closeSheet={() => ui.closePanel()} framed /> : null;
   if (open && !props.over) return card;
 
   const quiet = preview ? theme.color.textDisabled : theme.color.textMuted;
@@ -59,7 +55,7 @@ export function XCardButton(props: { over?: boolean; onTurn?(open: boolean): voi
       data-search="menu.xcard"
       disabled={preview !== null}
       aria-expanded={open}
-      onClick={() => turn(true)}
+      onClick={() => setOpen(true)}
       style={{
         display: "flex",
         alignItems: "center",

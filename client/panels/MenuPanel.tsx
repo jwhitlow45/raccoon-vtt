@@ -108,9 +108,6 @@ export default function MenuPanel(props: PanelProps) {
   useLayoutEffect(() => () => hold.unmount(), [hold]);
   // Around the whole Menu, since the lines above come down to where Stay stood.
   const guard = usePressGuard([asking === null ? "leave" : "asks"]);
-  const [xcard, setXcard] = useState(false);
-  // The open X-card bares the lines it lay over as it closes, right under the finger.
-  const bared = usePressGuard([xcard ? "covered" : "clear"]);
   const shareOrigin = useShareOrigin();
   const playerLink = useDmPlayerLink(roomId, role === "dm" && preview === null, page === null);
   // "Copied" would vouch for a link the server has since replaced.
@@ -136,87 +133,82 @@ export default function MenuPanel(props: PanelProps) {
   return (
     <nav ref={nav} {...guard} aria-label="Room menu">
       <Parts>
-        <XCardButton over onTurn={setXcard} />
-        {/* This guard leaves the X-card out: its X sends at once, whenever it is pressed. */}
-        <div {...bared}>
-          <Parts>
-            <Part title="You">
-              <GoRow line leading={lineIcon("device")} detail="Size, theme, sounds, shortcuts" opener="menu-device" onClick={() => setPage("device")}>
-                This device
-              </GoRow>
-            </Part>
-            <Part title="This room">
-              <Lines>
-                <div style={{ paddingBottom: theme.space(1) }}>
-                  <div style={{ display: "grid", color: theme.color.textMuted, fontSize: theme.font.body14 }}>
-                    <span>
-                      Room ID <strong style={{ fontFamily: theme.font.mono, color: theme.color.text }}>{formatRoomId(roomId)}</strong>
-                    </span>
-                    {/* Said before the tap: this link lets in whoever holds it. */}
-                    {share.withPassword ? <span style={{ fontSize: theme.font.small }}>The link holds the password</span> : null}
-                  </div>
-                  <Line>
-                    <Act quiet icon="copy" faces={COPY_FACES} onClick={() => void copyText(share.url).then((result) => setCopied(result === "copied"))}>
-                      {copied ? "Copied" : share.label}
-                    </Act>
-                  </Line>
-                </div>
-                <FloorRow />
-                <ViewRow />
-                <GoRow line leading={lineIcon("group")} detail={role === "dm" ? "Who is here, password, DM devices" : "Who is here"} opener="menu-members" onClick={() => setPage("members")}>
-                  Members
-                </GoRow>
-                {role === "dm" ? (
-                  <GoRow line leading={lineIcon("settings")} detail="Movement, HP, combat, backups" opener="menu-settings" onClick={() => setPage("settings")}>
-                    Room settings
-                  </GoRow>
-                ) : null}
-                {role === "dm" && !preview ? (
-                  <GoRow line leading={lineIcon("undo")} detail="Undo and redo of saved settings" onClick={() => ui.openHistory?.({ scope: "setup" })}>
-                    Setup history
-                  </GoRow>
-                ) : null}
-              </Lines>
-            </Part>
-            <Part title="Help">
-              <Lines>
-                {/* A new tab, so the room stays connected and where it was. */}
-                <GoRow line out leading={lineIcon("guide")} detail="Maps and fights, step by step" onClick={() => window.open(GUIDE_PATH, "_blank", "noopener")}>
-                  DM guide
-                </GoRow>
-                <GoRow line leading={lineIcon("about")} detail="Credits and licenses" opener="menu-about" onClick={() => setPage("about")}>
-                  About
-                </GoRow>
-              </Lines>
-            </Part>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
-              {/* Above the row, which stays under the finger (`turn`), so the question shows with both its buttons and a second tap finds neither. */}
-              {asking ? (
-                <div ref={question}>
-                  <RemoveStep sign="door" lost={asking} leave="Stay" onLeave={() => turn(null)} onRemove={leave}>
-                    Leave anyway
-                  </RemoveStep>
-                </div>
-              ) : null}
-              <GoRow
-                line
-                index
-                leading={<Icon name="leave" style={{ color: preview ? theme.color.textDisabled : theme.color.textMuted }} />}
-                detail="This device stays signed in"
-                why={preview ? "Not available while viewing as a player." : undefined}
-                opener="menu-leave"
-                // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
-                onClick={() => {
-                  if (asking) return showQuestion();
-                  const words = wouldAsk();
-                  if (words) turn(words);
-                  else leave();
-                }}
-              >
-                Leave room
-              </GoRow>
+        <XCardButton over />
+        <Part title="You">
+          <GoRow line leading={lineIcon("device")} detail="Size, theme, sounds, shortcuts" opener="menu-device" onClick={() => setPage("device")}>
+            This device
+          </GoRow>
+        </Part>
+        <Part title="This room">
+          <Lines>
+            <div style={{ paddingBottom: theme.space(1) }}>
+              <div style={{ display: "grid", color: theme.color.textMuted, fontSize: theme.font.body14 }}>
+                <span>
+                  Room ID <strong style={{ fontFamily: theme.font.mono, color: theme.color.text }}>{formatRoomId(roomId)}</strong>
+                </span>
+                {/* Said before the tap: this link lets in whoever holds it. */}
+                {share.withPassword ? <span style={{ fontSize: theme.font.small }}>The link holds the password</span> : null}
+              </div>
+              <Line>
+                <Act quiet icon="copy" faces={COPY_FACES} onClick={() => void copyText(share.url).then((result) => setCopied(result === "copied"))}>
+                  {copied ? "Copied" : share.label}
+                </Act>
+              </Line>
             </div>
-          </Parts>
+            <FloorRow />
+            <ViewRow />
+            <GoRow line leading={lineIcon("group")} detail={role === "dm" ? "Who is here, password, DM devices" : "Who is here"} opener="menu-members" onClick={() => setPage("members")}>
+              Members
+            </GoRow>
+            {role === "dm" ? (
+              <GoRow line leading={lineIcon("settings")} detail="Movement, HP, combat, backups" opener="menu-settings" onClick={() => setPage("settings")}>
+                Room settings
+              </GoRow>
+            ) : null}
+            {role === "dm" && !preview ? (
+              <GoRow line leading={lineIcon("undo")} detail="Undo and redo of saved settings" onClick={() => ui.openHistory?.({ scope: "setup" })}>
+                Setup history
+              </GoRow>
+            ) : null}
+          </Lines>
+        </Part>
+        <Part title="Help">
+          <Lines>
+            {/* A new tab, so the room stays connected and where it was. */}
+            <GoRow line out leading={lineIcon("guide")} detail="Maps and fights, step by step" onClick={() => window.open(GUIDE_PATH, "_blank", "noopener")}>
+              DM guide
+            </GoRow>
+            <GoRow line leading={lineIcon("about")} detail="Credits and licenses" opener="menu-about" onClick={() => setPage("about")}>
+              About
+            </GoRow>
+          </Lines>
+        </Part>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingTop: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+          {/* Above the row, which stays under the finger (`turn`), so the question shows with both its buttons and a second tap finds neither. */}
+          {asking ? (
+            <div ref={question}>
+              <RemoveStep sign="door" lost={asking} leave="Stay" onLeave={() => turn(null)} onRemove={leave}>
+                Leave anyway
+              </RemoveStep>
+            </div>
+          ) : null}
+          <GoRow
+            line
+            index
+            leading={<Icon name="leave" style={{ color: preview ? theme.color.textDisabled : theme.color.textMuted }} />}
+            detail="This device stays signed in"
+            why={preview ? "Not available while viewing as a player." : undefined}
+            opener="menu-leave"
+            // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
+            onClick={() => {
+              if (asking) return showQuestion();
+              const words = wouldAsk();
+              if (words) turn(words);
+              else leave();
+            }}
+          >
+            Leave room
+          </GoRow>
         </div>
       </Parts>
       {/* Room for the scroll that keeps Leave room still where the Menu is too short to scroll (features/encounters/holdStill.ts). Its height is set there, never by React. */}

@@ -26,7 +26,6 @@ async function mount(over: boolean) {
   const at = place();
   const root = createRoot(at.root as never);
   const closed = { sheets: 0 };
-  const turns: boolean[] = [];
   const store = createStore(() => ({ view: room(), roomId: "r1", you: DM, sceneId: "s1", connection: "open", pending: [], local: {} }));
   root.render(
     createElement(RoomProvider, {
@@ -34,7 +33,7 @@ async function mount(over: boolean) {
       actions: {} as never,
       ui: { closePanel: () => void closed.sheets++ } as never,
       assets: {} as never,
-      children: createElement(XCardButton, { over, onTurn: (open: boolean) => turns.push(open) }),
+      children: createElement(XCardButton, { over }),
     }),
   );
   await settled();
@@ -44,7 +43,7 @@ async function mount(over: boolean) {
     at.remove();
   });
   const button = (name: string) => at.root.querySelectorAll("button").find((b) => (b.getAttribute("aria-label") ?? b.textContent).startsWith(name)) ?? null;
-  return { button, closed, turns, words: () => at.root.querySelector("p") };
+  return { button, closed, words: () => at.root.querySelector("p") };
 }
 
 describe("the X-card's button", () => {
@@ -54,10 +53,8 @@ describe("the X-card's button", () => {
     await pointer(closed, { focuses: false });
     assert.ok(t.button("X-card") === closed, "the closed card is still there, so nothing under it moves");
     assert.equal(closed.style.visibility, "hidden");
-    assert.deepEqual(t.turns, [true]);
     await pointer(t.button("Cancel")!, { focuses: false });
     assert.notEqual(closed.style.visibility, "hidden");
-    assert.deepEqual(t.turns, [true, false]);
   });
 
   test("on the pause screen the card stands in the button's place", async () => {
