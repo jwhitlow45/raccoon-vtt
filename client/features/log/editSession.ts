@@ -124,6 +124,15 @@ export function saveEdit(host: SaveHost, me: string): void {
   const { session, message } = edit;
   const words = edit.text.trim();
   const settle = (patch: Partial<EditLayer>) => compose(host.slot, me, (state) => patched(state, session, patch));
+  /** Chat with this edit on top of whatever covers it, where it is still open. Another member's page by then keeps what it writes. */
+  const show = () => {
+    const onTop = (state: ComposerState) => {
+      const open = openEdit(state);
+      return open?.session === session ? raised(state, open) : state;
+    };
+    if (host.now().me === me) compose(host.slot, me, onTop);
+    host.openChat(CHAT_PANEL);
+  };
   settle({ state: "saving", sent: words, said: null });
   const op: ClientOp = { t: "log.revise", id: message.id, kind: message.kind, ...(message.to ? { to: [...message.to] } : {}), text: words };
   const n = host.dispatch(op, {
@@ -144,7 +153,7 @@ export function saveEdit(host: SaveHost, me: string): void {
       if (said === null) return endEdit(host.slot, me, mine, true);
       const onScreen = shown && topLayer(written) === mine;
       settle({ state: answer === "unknown" ? "unsure" : "open", said });
-      if (!onScreen) host.notify(said, { label: "Show", name: "Show your edit", run: () => host.openChat(CHAT_PANEL) });
+      if (!onScreen) host.notify(said, { label: "Show", name: "Show your edit", run: show });
     },
   });
   if (n === null) settle({ state: "open", said: SEND_FAILED });

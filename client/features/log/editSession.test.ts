@@ -215,6 +215,32 @@ describe("an answer changes its own edit alone", () => {
       assert.deepEqual([q.open()!.said, q.toasts.map((t) => [t.text, t.action?.name])], ["Not saved. The room is full.", [["Not saved. The room is full.", "Show your edit"]]]);
       q.toasts[0]!.action!.run();
       assert.deepEqual(q.opened, ["log"]);
+      const shown = q.top();
+      assert.deepEqual([shown.kind, shown.text], ["edit", "I rolled a 15"], "what Show opened on");
+    }
+  });
+
+  test("Show in that toast changes nothing written since: not for an edit cancelled or begun anew, nor on another member's page", () => {
+    const later: ((p: ReturnType<typeof begun>) => void)[] = [
+      (p) => p.change((s) => ended(s, layerKey(p.open()!))),
+      (p) => {
+        p.change((s) => ended(s, layerKey(p.open()!)));
+        p.edit(p.id);
+        p.change((s) => replying(s, "lee", "Lee"));
+      },
+      (p) => p.becomes("morgan"),
+    ];
+    for (const then of later) {
+      const p = begun();
+      p.type("I rolled a 15");
+      p.save();
+      p.change((s) => replying(s, "lee", "Lee"));
+      p.refuses("the room is full");
+      then(p);
+      const { composer } = p.slot.getState();
+      p.toasts[0]!.action!.run();
+      assert.deepEqual(p.slot.getState().composer, composer);
+      assert.deepEqual(p.opened, ["log"]);
     }
   });
 
