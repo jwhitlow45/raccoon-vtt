@@ -9,6 +9,7 @@ import { useModalDialog } from "../lib/modalDialog.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.ts";
 import { statusBand, theme } from "../lib/theme.ts";
+import { Notice } from "./Notice.tsx";
 import { RowHintScope } from "./Field.tsx";
 import { HeldScope } from "./Held.tsx";
 import { StandContext } from "./kinds/stand.ts";
@@ -38,6 +39,14 @@ export type DialogProps = {
   children: ReactNode;
   /** The buttons at the foot: Cancel (secondary) then the main action (primary), at the right. */
   footer?: ReactNode;
+  /**
+   * What happened to the thing it edits while it is open, such as a save of
+   * someone else's: a line under the header, in view wherever the body
+   * stands. The body scrolls by the line's height as it comes and goes, so
+   * nothing in it moves under the finger. Pass null while there is none, and
+   * its place is there for a screen reader to hear the first one.
+   */
+  news?: ReactNode;
   /** A short line at the footer's left: what the main button will do, or why it cannot yet. */
   status?: ReactNode;
   /**
@@ -329,6 +338,7 @@ export function Dialog(props: DialogProps) {
           }}
         >
           {header && !tight ? <SheetHeader title={props.title} back={props.back} actions={props.headerActions} detail={props.headerDetail} detailId={detailId} onClose={props.question ? undefined : closePressed} wrapTitle={props.question} divider grab={bottom} controls={swipe.controls} /> : null}
+          {props.news !== undefined && !tight ? <News body={body}>{props.news}</News> : null}
           <div ref={body} id={props.question ? bodyId : undefined} style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: BODY_PAD, ...props.bodyStyle, ...(headlessSheet ? { position: "relative" } : null) }}>
             {/* With no header to hold it, the X-card's grabber sits at the top of its body, all it has to swipe by, in the 20 px its content keeps above its first line. */}
             {headlessSheet ? <SheetGrabber /> : null}
@@ -359,6 +369,25 @@ export function Dialog(props: DialogProps) {
       </dialog>
     </OverThePage>,
     document.body,
+  );
+}
+
+function News(props: { body: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef(0);
+  useLayoutEffect(() => {
+    const now = box.current?.offsetHeight ?? 0;
+    if (props.body.current && now !== was.current) props.body.current.scrollTop += now - was.current;
+    was.current = now;
+  }, [props.body, props.children]);
+  return (
+    <div ref={box} role="status" style={{ flex: "none" }}>
+      {props.children ? (
+        <Notice tone="warning" style={{ borderRadius: 0, borderWidth: `0 0 ${theme.line.border}px`, paddingInline: BODY_PAD }}>
+          {props.children}
+        </Notice>
+      ) : null}
+    </div>
   );
 }
 

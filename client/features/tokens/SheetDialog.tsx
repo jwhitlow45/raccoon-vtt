@@ -19,6 +19,7 @@ export function SheetDialog(props: {
   width?: number;
   children: ReactNode;
   footer?: ReactNode;
+  news?: DialogProps["news"];
   status?: DialogProps["status"];
   statusGrow?: DialogProps["statusGrow"];
   statusAbove?: DialogProps["statusAbove"];
@@ -32,6 +33,7 @@ export function SheetDialog(props: {
       phone="sheet"
       backClose
       footer={props.footer}
+      news={props.news}
       status={props.status}
       statusGrow={props.statusGrow}
       statusAbove={props.statusAbove}

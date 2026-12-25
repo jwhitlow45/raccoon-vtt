@@ -133,6 +133,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
       onClose={onClose}
       opener={props.opener}
       width={theme.layout.dialog.md}
+      news={news?.text ?? null}
       statusGrow
       statusAbove={armed}
       status={
@@ -177,11 +178,6 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
             {props.gone ? (
               <Notice tone="warning" role="alert">
                 {CHARACTER_GONE}
-              </Notice>
-            ) : null}
-            {news ? (
-              <Notice tone="warning" role="status">
-                {news.text}
               </Notice>
             ) : null}
             {rows.length === 0 ? <Help>No classes. Saving with none removes them and every spent slot and die, and keeps the level.</Help> : null}

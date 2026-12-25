@@ -156,6 +156,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
         onClose={onClose}
         opener={props.opener}
         width={theme.layout.dialog.md}
+        news={news?.text ?? null}
         statusGrow
         statusAbove={armed}
         status={
@@ -198,11 +199,6 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
               {gone ? (
                 <Notice tone="warning" role="alert">
                   {CHARACTER_GONE}
-                </Notice>
-              ) : null}
-              {news ? (
-                <Notice tone="warning" role="status">
-                  {news.text}
                 </Notice>
               ) : null}
               {mode.kind === "add" ? <ChooseOne<Tab> label="Add from" value={tab} choices={TABS} onChange={change(setTab)} fill /> : null}
