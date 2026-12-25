@@ -9,6 +9,7 @@ import { creatureKey } from "#shared/rules/initiative.ts";
 import { alreadyFighting } from "#shared/permissions.ts";
 import { refusalText } from "../../state/store.ts";
 import { actor, apply, character, DM, effect, entry, P1, reveal, room, token } from "#shared/testutil.ts";
+import { rowsMoved } from "../../lib/pressAgain.ts";
 import { ATTIC, CAVE, tower, TOWER, UPPER } from "../floors/testing.ts";
 import { fightCandidates, fightOps } from "../tokens/groupEdit.ts";
 import {
@@ -32,6 +33,9 @@ import {
   playersSee,
   playerOwnedEntry,
   reorderTie,
+  lineTarget,
+  openChecks,
+  type HeldRoom,
   roundHeaderForm,
   rowAc,
   turnFootFits,
@@ -51,6 +55,7 @@ import {
   valueChanges,
   trackerWords,
   whoseTurn,
+  trackerRowKeys,
 } from "./logic.ts";
 
 const ids = (entries: readonly InitEntry[]) => entries.map((e) => e.id);
@@ -1046,5 +1051,22 @@ describe("the turn chip's words", () => {
       name: "Initiative, round 3. Vex's turn on Attic. Open the tracker.",
       hint: undefined,
     });
+  });
+});
+
+describe("which changes of the tracker's rows hold back a press", () => {
+  const moved = (was: string[], now: string[]) => rowsMoved(was, now);
+
+  test("a creature that joins at the end holds none back", () => {
+    assert.equal(moved(trackerRowKeys(["a", "b"], 0), trackerRowKeys(["a", "b", "c"], 0)), false);
+  });
+
+  test("nor does a new order of the same creatures", () => {
+    assert.equal(moved(trackerRowKeys(["a", "b"], 2), trackerRowKeys(["b", "a"], 2)), false);
+  });
+
+  test("a creature that leaves does, and so does a row pulled up as options over it shut", () => {
+    assert.equal(moved(trackerRowKeys(["a", "b"], 0), trackerRowKeys(["b"], 0)), true);
+    assert.equal(moved(trackerRowKeys(["a", "b"], 0), trackerRowKeys(["a", "b"], 1)), true);
   });
 });

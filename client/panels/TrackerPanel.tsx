@@ -35,6 +35,7 @@ import {
   whoseTurn,
   type AddMode,
   type RoundHeaderForm,
+  trackerRowKeys,
 } from "../features/encounter/logic.ts";
 import { sendJoin } from "../features/encounter/joinAway.ts";
 import { requestPan } from "../features/encounter/pan.ts";
@@ -687,8 +688,7 @@ function EntryList(props: { close(): void }) {
     if (expanded !== null && expanded !== id && entries.findIndex((e) => e.id === expanded) < entries.findIndex((e) => e.id === id)) setPulledUp((n) => n + 1);
     setExpanded(expanded === id ? null : id);
   };
-  // Remove brings another creature's row under the finger. Sorted, since Move up and Move down pressed several times in a row by keys follow their creature.
-  const guard = usePressGuard([...entries.map((e) => e.id).sort(), `pulled up ${pulledUp}`]);
+  const guard = usePressGuard(trackerRowKeys(entries.map((e) => e.id), pulledUp));
 
   if (entries.length === 0) {
     return <Empty>{dm ? "Nobody is in the fight yet. Add tokens below." : "Nobody you can see is in the fight yet."}</Empty>;

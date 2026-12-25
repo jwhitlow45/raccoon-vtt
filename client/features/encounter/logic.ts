@@ -817,3 +817,16 @@ export function expiryNotice(entry: LogEntry): ExpiryNotice | null {
   const about = aboutOf(data);
   return about ? { logId: entry.id, about, key: data.key, ...(data.spell !== undefined ? { spell: data.spell } : {}) } : null;
 }
+
+/**
+ * What the tracker's guard over its rows reads (components/rowsInPlace.ts
+ * `usePressGuard`), `pulledUp` counting the rows that moved up as the
+ * options over them shut. Remove brings another creature's row under the
+ * finger. A new order of the same creatures starts nothing, since Move up
+ * and Move down pressed several times in a row by keys follow their
+ * creature. The count stands first: after the rows, each one that joins at
+ * the end would push it on, and the guard would take that for a move.
+ */
+export function trackerRowKeys(ids: readonly string[], pulledUp: number): string[] {
+  return [`pulled up ${pulledUp}`, ...[...ids].sort()];
+}
