@@ -568,8 +568,9 @@ const HIDE_PASTE = "Hide the paste box";
 const PASTE_FACES = [{ words: PASTE }, { words: HIDE_PASTE }];
 
 /** Fields side by side where they fit, one per row on a narrow phone. */
+/** Fields side by side. A line under one never spreads the label and the box of the one beside it. */
 function Row(props: { children: ReactNode; min?: number }) {
-  return <div style={{ display: "grid", gap: theme.space(2), gridTemplateColumns: `repeat(auto-fit, minmax(${props.min ?? 130}px, 1fr))` }}>{props.children}</div>;
+  return <div style={{ display: "grid", alignItems: "start", gap: theme.space(2), gridTemplateColumns: `repeat(auto-fit, minmax(${props.min ?? 130}px, 1fr))` }}>{props.children}</div>;
 }
 
 function Text(props: { label: string; value: string; onChange(value: string): void; placeholder?: string; hint?: ReactNode; maxLength?: number }) {

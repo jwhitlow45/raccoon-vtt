@@ -244,6 +244,8 @@ function MonsterDetail(props: {
             <Help tapWords>{placeHelp(count, keyboard)}</Help>
           </div>
           <MonsterImageSection target={target} name={m.name} image={image} fallback={fallback} onChange={setImage} />
+        </Together>
+        <Together>
           {listed.source === "room" ? (
             <>
               <Line>
@@ -258,8 +260,8 @@ function MonsterDetail(props: {
               <Act onClick={() => props.onCopy(listed.srd)}>Copy to this room's monsters and edit…</Act>
             </Line>
           )}
+          <StatBlockView view={m} source={listed.source} />
         </Together>
-        <StatBlockView view={m} source={listed.source} />
         {listed.source === "room" ? (
           <DeletePart
             lost="Tokens made from it stay on the map."
