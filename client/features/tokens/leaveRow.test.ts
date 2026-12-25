@@ -89,5 +89,10 @@ describe("the last row of a form in a panel", () => {
     assert.ok(page.activeElement === was);
     await r.draw("Wolfie");
     assert.deepEqual([...r.names()].sort(), ["Add and place", "Cancel"]);
+    await r.draw("Wolf");
+    assert.deepEqual([...r.names()].sort(), ["Add and place", "Cancel"], "for good, though the words are the old ones again");
+    back();
+    await settled();
+    assert.deepEqual(r.left, [], "so Back asks anew");
   });
 });

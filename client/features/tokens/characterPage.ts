@@ -259,6 +259,10 @@ export function useLeaveForm(formId: string, draft: unknown, changed: boolean, l
   const now = JSON.stringify(draft);
   const [asked, setAsked] = useState<{ at: string; to: LeaveFor } | null>(null);
   const asking = changed && asked?.at === now;
+  // Ended, not only hidden, or a letter typed and taken back would bring it up again with nobody asking.
+  useEffect(() => {
+    if (asked !== null && !asking) setAsked(null);
+  }, [asked, asking]);
   const press = (to: LeaveFor, answers: boolean) => {
     if (changed && !asking) setAsked({ at: now, to });
     else leave(asking && answers && asked ? asked.to : to);
