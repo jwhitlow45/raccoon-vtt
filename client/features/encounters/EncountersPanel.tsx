@@ -511,7 +511,7 @@ export function MonsterLine(props: {
   const { line, view } = props;
   const name = view ? view.name : props.loading ? "Loading…" : "A monster deleted from this room";
   const lair = view ? lairHelp(view) : null;
-  const detail = [view ? `CR ${view.cr} · ${xpText(lineXp(line, view))}` : null, props.room ? "This room" : null].filter(Boolean).join(" · ");
+  const detail = [view ? `CR ${view.cr} · ${xpText(lineXp(line, view))} each` : null, props.room ? "This room" : null].filter(Boolean).join(" · ");
   return (
     <div>
       {/* The number and the bin go under the name together where the name has no room beside them (ENC-LINE-320). */}

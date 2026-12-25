@@ -45,6 +45,11 @@ describe("an encounter's line offers In its lair where its block has a lair, as 
     assert.ok(html.includes("Uses the lair&#x27;s legendary uses and XP."));
   });
 
+  test("the XP says it is each creature's, whatever their number", () => {
+    assert.match(line(tyrant), /CR [^<]* XP each · /);
+    assert.match(line(tyrant, true), / · 10,000 XP each · /);
+  });
+
   test("a block with no lair offers none, and a line ticked before it lost its lair keeps the box that takes it out", () => {
     assert.ok(!line(lurker).includes("In its lair"));
     assert.ok(line(lurker, true).includes("Its stat block changes nothing in its lair."));
