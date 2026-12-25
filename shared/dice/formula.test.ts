@@ -176,13 +176,13 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
         assert.deepEqual(parseRollText(`1d20+5 ${label}`), { ok: true, formula: formula("1d20+5"), sources: [], label }, label);
       }
     }
-    for (const inside of ["advantage doesn't apply here", "adv does not count", "ignore adv", "adv expired", "adv no longer applies", "adv canceled by dis", "dis cancels adv", "adv from help doesn't apply", "adv from help expired", "dis due to fog is gone", "dis thanks to fog used up", "adv by the light no longer counts", "adv has no use", "adv assassin lost here", "left) or right) (ignore the adv", ...["canceled", "cancelled", "cancels", "lost", "gone", "removed", "negated", "ignored", "dropped", "expired", "ended", "over", "used up"].map((gone) => `adv from help ${gone}`)]) {
+    for (const inside of ["advantage doesn't apply here", "adv does not count", "ignore adv", "adv expired", "adv no longer applies", "adv canceled by dis", "dis cancels adv", "adv from help doesn't apply", "adv from help expired", "adv against him doesn't apply", "adv on Stealth no longer counts", "adv vs undead expired", "adv is over", "adv over now", "adv but no longer", "adv but not here", "adv in fog doesn't count", "adv and dis canceled", "adv but it doesn't count", "dis due to fog is gone", "dis thanks to fog used up", "adv by the light no longer counts", "adv has no use", "adv assassin lost here", "left) or right) (ignore the adv", ...["canceled", "cancelled", "cancels", "lost", "gone", "removed", "negated", "ignored", "dropped", "expired", "ended", "over", "used up"].map((gone) => `adv from help ${gone}`)]) {
       assert.deepEqual(parseRollText(`1d20+5 (${inside})`), { ok: true, formula: formula("1d20+5"), sources: [], label: `(${inside})` }, inside);
     }
   });
 
   test("a mode in parentheses keeps to its own part of them and not to its reason", () => {
-    const reasons = ["because", "since", "if", "when", "as", "from", "for", "by", "due to", "thanks to"];
+    const reasons = ["because", "since", "if", "unless", "when", "whenever", "while", "whilst", "whereas", "until", "till", "where", "as", "after", "before", "once", "although", "though", "so", "given", "from", "for", "by", "due to", "thanks to", "on", "against", "vs", "versus", "to", "of", "in", "inside", "outside", "at", "with", "near", "beside", "behind", "between", "around", "under", "below", "above", "through", "via", "using", "during", "except", "but"];
     for (const [inside, label] of [
       ["adv", ""],
       ["with advantage", ""],
@@ -204,6 +204,13 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       ["adv on the hunt", "(on the hunt)"],
       ["adv vs overlord", "(vs overlord)"],
       ["adv in Nome", "(in Nome)"],
+      ["with advantage while they can't see me", "(while they can't see me)"],
+      ["with adv unless he isn't there", "(unless he isn't there)"],
+      ["with adv on the goblin that isn't prone", "(on the goblin that isn't prone)"],
+      ["with adv against those who aren't awake", "(against those who aren't awake)"],
+      ["I have adv over them", "(I have over them)"],
+      ["has adv but no cover", "(has but no cover)"],
+      ["with adv and no cover", "(no cover)"],
       ["adv vs notable foe", "(vs notable foe)"],
       ...reasons.map((reason) => [`adv ${reason} no cover`, `(${reason} no cover)`] as const),
       ...reasons.map((reason) => [`adv ${reason} lost map`, `(${reason} lost map)`] as const),
