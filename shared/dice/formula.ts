@@ -65,11 +65,24 @@ export const MODES = "(?:adv(?:antage)?|dis(?:-?adv(?:antage)?)?)";
 /**
  * Adv or dis among the words, with the word that leads to it, "with adv".
  * It is a part of another word or of the name in "dis-ease", "adv's" and
- * quotes, and "no adv or dis" asks for neither.
+ * quotes.
  */
-const MODE_WORD = new RegExp(
-  `(?<![\\p{L}\\p{N}'"\\u2018\\u201c]|\\bnon-|(?<![\\p{L}\\p{N}])(?:no|not|never|without|w/o)\\s+(?:(?:with|at)\\s+)?(?:${MODES}(?:\\s*/\\s*|\\s+(?:or|nor|and)\\s+))?)(?:(?:with|at|w)\\s+|w/\\s*)?(${MODES})(?![\\p{L}\\p{N}'"\\u2019\\u201d]|(?<=\\bdis)-\\p{L})`,
-  "giu",
+const MODE = `(?<![\\p{L}\\p{N}'"\\u2018\\u201c])(?:(?:with|at|w)\\s+|w/\\s*)?${MODES}(?![\\p{L}\\p{N}'"\\u2019\\u201d]|(?<=\\bdis)-\\p{L})`;
+const MODE_WORD = new RegExp(MODE, "giu");
+/** Modes that one word can refuse together, "no adv or dis". A comma parts them: "no adv, dis". */
+const MODES_JOINED = new RegExp(`${MODE}(?:[\\s()[\\]{}*_]*(?:[/&+]|\\b(?:and|or|nor)\\b)[\\s()[\\]{}*_]*${MODE})*`, "giu");
+/** Marks between a mode and the words about it. */
+const OPENED = "[\\s([{*_~<>|#=]";
+/** What stands before a mode that is refused: "no", "without any (", "no longer at a". In "no, adv" and "No Man's Land adv" nothing refuses it. */
+const REFUSED = new RegExp(`(?<![\\p{L}\\p{N}])(?:non?|not|never|without|w/o|(?:is|do|does|did|has|had|have|ca)n['\\u2019]?t)(?:${OPENED}+(?:any|longer|more|an?|the|my|had|has|have|with|at)){0,3}(?:${OPENED}|(?<=\\p{L})-)*$`, "iu");
+/**
+ * What stands behind a mode that is gone: "canceled", ") is lost", "doesn't
+ * apply". The words have to end there or give their reason, since "adv Lost
+ * Mine check" is a name. In "adv cancels dis" both count, which gives none.
+ */
+const UNDONE = new RegExp(
+  `^[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|used\\s+up|do(?:es)?(?:n['\\u2019]?t|\\s+not)\\s+apply|not\\s+applied)(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014]|-(?!\\p{L})|(?:by|from|due|because|since|for|now|out|each|this)\\b))`,
+  "iu",
 );
 
 type Scan = {
@@ -172,7 +185,7 @@ export function parseFormula(text: string): Parsed {
 const GAP = "\0";
 
 /** Marks around one or more of them: "*adv*.", "adv/dis" and "(adv)". */
-const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, /\0(?:(?:[\s,;:&/]|\b(?:and|or)\b)*\0)+/gi, /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
+const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, /\0(?:(?:[\s,;:&/+]|\b(?:and|or)\b)*\0)+/gi, /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
 
 /** Words with the marks that only stood around a mode taken away: "Stealth (adv)", "Stealth, adv", "Stealth - adv, hurried". */
 function closeGaps(words: string): string {
@@ -192,7 +205,8 @@ function closeGaps(words: string): string {
  * and `disadvantage`, in any case, wherever they stand among the words and
  * whatever marks stand around them, are advantage sources ("typed"). Typing
  * both gives both, which the cancel rule resolves with every other source
- * (3.3). The other words, joined by single spaces, are the label.
+ * (3.3). One that the words refuse or cancel, "no adv", "adv lost", is none.
+ * The other words, joined by single spaces, are the label.
  */
 export function parseRollText(text: string): ParsedRollText {
   const read = splitRollText(text);
@@ -210,9 +224,15 @@ export function splitRollText(text: string): { ok: true; formula: Formula; sourc
   const whole = checkWhole(s.terms, true);
   if (!whole.ok) return whole;
   const sources: AdvantageSource[] = [];
-  const rest = s.rest.replace(MODE_WORD, (_, mode: string) => {
-    sources.push({ kind: /^a/i.test(mode) ? "adv" : "dis", from: "typed" });
-    return GAP;
+  const rest = s.rest.replace(MODES_JOINED, (said: string, at: number, all: string) => {
+    const kinds = said.match(MODE_WORD)!.map((mode): AdvantageMode => (/dis/i.test(mode) ? "dis" : "adv"));
+    if (REFUSED.test(all.slice(0, at))) return said;
+    const undone = UNDONE.exec(all.slice(at + said.length))?.[0];
+    // "adv and dis canceled", "adv and Restrained's dis cancel": the two together give none.
+    const together = new Set(kinds).size > 1 || (/cancels?$/i.test(undone ?? "") && sources.some((source) => source.kind !== kinds[0]));
+    if (undone && !together) return said;
+    for (const kind of kinds) sources.push({ kind, from: "typed" });
+    return said.replace(MODE_WORD, GAP);
   });
   const words = closeGaps(rest).split(/[ \t]+/).filter(Boolean).join(" ");
   return { ok: true, formula: whole.formula, sources, words };

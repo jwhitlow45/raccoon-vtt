@@ -149,6 +149,78 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     }
   });
 
+  test("a mode refused before it or canceled behind it gives none, whatever marks stand between, and the words stay as typed", () => {
+    const plain = (label: string) => assert.deepEqual(parseRollText(`1d20+5 ${label}`), { ok: true, formula: formula("1d20+5"), sources: [], label }, label);
+    const modes = ["adv", "Advantage", "dis", "disadvantage", "disadv", "with adv", "at disadvantage", "adv or dis", "adv/dis"];
+    const small = ["", "any ", "longer ", "more ", "a ", "an ", "the ", "my ", "had ", "has ", "have ", "at ", "with the ", "longer has ", "longer at a ", "longer have the "];
+    for (const no of ["no", "No", "not", "never", "without", "w/o", "isn't", "don't", "doesn\u2019t", "doesnt", "didn't", "hasn't", "hadn't", "haven't", "can't"]) for (const between of small) for (const mode of modes) for (const [open, close] of [["", ""], ["(", ")"], ["[", "]"], ["{", "}"], ["*", "*"], ["_(", ")_"]]) {
+      plain(`${no} ${between}${open}${mode}${close}`);
+      plain(`Stealth, ${no} ${between}${open}${mode}${close} hurried`);
+      plain(`Stealth (${no} ${between}${open}${mode}${close})`);
+      plain(`Stealth ${open}${no} ${between}${mode}${close}, hurried`);
+    }
+    for (const mode of ["adv", "Advantage", "dis", "disadvantage", "disadv", "with adv", "at disadvantage"]) for (const gone of ["canceled", "cancelled", "Canceled", "cancels", "cancel", "removed", "lost", "gone", "negated", "ignored", "used up", "doesn't apply", "doesn\u2019t apply", "doesnt apply", "does not apply", "don't apply", "not applied", "is canceled", "was lost", "are gone", "were removed", "has been canceled", "is now gone", "already used up"]) {
+      for (const text of [`${mode} ${gone}`, `(${mode} ${gone})`, `(${mode}) ${gone}`, `${mode} (${gone})`, `*${mode}* ${gone}`, `[${mode}: ${gone}]`, `${mode}, ${gone}`, `${mode} - ${gone}`, `${mode} \u2013 ${gone}`, `${mode}. ${gone}`]) {
+        for (const end of ["", ".", "!", ", hurried", " (fog)", " by fog", " from fog", " due to fog", " because of fog", " since dawn", " for now", " now", " this turn", " each turn", " - fog", " \u2013 fog", " + 1d4 bless"]) plain(`Stealth ${text}${end}`);
+      }
+    }
+    for (const label of ["no-adv", "non-advantage", "non adv", "Stealth, no (with adv)", "adv canceled out", "no adv, no dis", "adv lost, dis lost", "no adv and (dis)", "no adv & dis", "no adv, dis canceled"]) plain(label);
+  });
+
+  test("a mode beside a refused one, two that cancel, and a name with such words keep theirs", () => {
+    for (const [text, kinds, label] of [
+      ["adv, no dis", "adv", "no dis"],
+      ["no dis, adv", "adv", "no dis"],
+      ["no adv, dis", "dis", "no adv"],
+      ["adv, dis canceled", "adv", "dis canceled"],
+      ["adv canceled, dis", "dis", "adv canceled"],
+      ["adv but dis canceled", "adv", "but dis canceled"],
+      ["adv gone now dis", "dis", "adv gone now"],
+      ["adv cancels dis", "adv dis", "cancels"],
+      ["dis canceled by adv", "dis adv", "canceled by"],
+      ["adv canceled by my dis", "adv dis", "canceled by my"],
+      ["adv canceled by the dis", "adv dis", "canceled by the"],
+      ["adv canceled (dis)", "adv dis", "canceled"],
+      ["adv and dis cancel", "adv dis", "cancel"],
+      ["(adv) and (dis) cancel", "adv dis", "cancel"],
+      ["adv/dis cancelled", "adv dis", "cancelled"],
+      ["adv and Restrained's dis cancel", "adv dis", "Restrained's cancel"],
+      ["any dis and the adv cancels", "dis adv", "any and the cancels"],
+      ["adv and my dis canceled", "adv", "my dis canceled"],
+      ["adv, more adv cancel", "adv", "more adv cancel"],
+      ["adv + dis canceled", "adv dis", "canceled"],
+      ["(adv) and (dis) canceled", "adv dis", "canceled"],
+      ["adv cancels the dis", "adv dis", "cancels the"],
+      ["no - adv", "adv", "no"],
+      ["adv + dis cancel each other", "adv dis", "cancel each other"],
+      ["Lost Mine check adv", "adv", "Lost Mine check"],
+      ["Lost Mine check (adv)", "adv", "Lost Mine check"],
+      ["No Man's Land survival adv", "adv", "No Man's Land survival"],
+      ["Never Winter lore (adv)", "adv", "Never Winter lore"],
+      ["Cancel spell check, adv", "adv", "Cancel spell check"],
+      ["Lost (adv)", "adv", "Lost"],
+      ["casino adv", "adv", "casino"],
+      ["Piano, adv", "adv", "Piano"],
+      ["no, adv", "adv", "no"],
+      ["no cover, adv", "adv", "no cover"],
+      ["no longer hidden adv", "adv", "no longer hidden"],
+      ["adv Lost Mine check", "adv", "Lost Mine check"],
+      ["adv, Lost Mine check", "adv", "Lost Mine check"],
+      ["adv Lost-Mine check", "adv", "Lost-Mine check"],
+      ["adv Cancel spell check", "adv", "Cancel spell check"],
+      ["(adv) Gone Girl trivia", "adv", "Gone Girl trivia"],
+      ["adv Lost and Found", "adv", "Lost and Found"],
+      ["adv ignoring cover", "adv", "ignoring cover"],
+      ["adv cancellation check", "adv", "cancellation check"],
+      ["adv is good", "adv", "is good"],
+      ["adv Stealth, lost", "adv", "Stealth, lost"],
+    ] as const) {
+      const typed = parseRollText(`1d20+5 ${text}`);
+      assert.ok(typed.ok);
+      assert.deepEqual([typed.sources.map((source) => source.kind).join(" "), typed.label], [kinds, label], text);
+    }
+  });
+
   test("an extra needs no die, and a bare first term adds", () => {
     const plus = parseExtra("1d4");
     assert.ok(plus.ok);

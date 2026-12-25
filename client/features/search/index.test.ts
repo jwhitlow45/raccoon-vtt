@@ -289,7 +289,7 @@ describe("a typed dice formula", () => {
 
   test("its row rolls what the typed text rolls, with a mode in any marks", () => {
     assert.equal(diceRow("1d20+5 Stealth (advantage)")?.title, "Roll 1d20+5 adv Stealth");
-    for (const mode of ["(adv)", "[dis]", ", advantage.", "with adv", "w/ disadv", "- dis, hurried", "(adv and dis)", "no adv", "without advantage", "\"adv\""]) for (const text of [`1d20+5 Stealth ${mode}`, `1d20+5 attack (left) ${mode} + 1d4 bless`, `d20 ${mode} "with adv"`]) {
+    for (const mode of ["(adv)", "[dis]", ", advantage.", "with adv", "w/ disadv", "- dis, hurried", "(adv and dis)", "no adv", "without advantage", "\"adv\"", "without any (adv)", "(adv canceled)", "dis lost, adv", "no dis, adv"]) for (const text of [`d20 Lost ${mode}`, `1d20+5 Stealth ${mode}`, `1d20+5 attack (left) ${mode} + 1d4 bless`, `d20 ${mode} "with adv"`]) {
       const row = diceRow(text);
       const typed = typedRolls(text);
       assert.equal(row !== null, typed.ok, text);

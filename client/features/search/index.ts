@@ -470,7 +470,8 @@ export function diceRow(text: string): SearchEntry | null {
   if (typed.length > TYPED_CHARS || !/d\d/i.test(typed)) return null;
   const { text: read, shown } = typedText(typed);
   const parsed = splitRollText(read);
-  if (!parsed.ok || !typedRolls(typed).ok) return null;
+  const rolls = typedRolls(typed);
+  if (!parsed.ok || !rolls.ok) return null;
   const said = [formatFormula(parsed.formula), ...new Set(parsed.sources.map((s) => (s.kind === "adv" ? "adv" : "dis"))), shown(parsed.words.replace(/^[,;]\s*(?=\D*$)/, ""))].filter(Boolean).join(" ");
   return {
     id: `dice:${said.toLowerCase()}`,
@@ -478,7 +479,8 @@ export function diceRow(text: string): SearchEntry | null {
     title: ROW_WORDS.roll(said),
     where: ROW_WORDS.dice,
     icon: "dice",
-    act: { t: "roll", text: said },
+    // "Lost (adv)" has Advantage, and "adv Lost" has none.
+    act: { t: "roll", text: JSON.stringify(typedRolls(said)) === JSON.stringify(rolls) ? said : typed },
   };
 }
 
