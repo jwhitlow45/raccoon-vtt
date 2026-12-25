@@ -4,16 +4,12 @@ import { useShallow } from "zustand/react/shallow";
 import { clockNow } from "#shared/calendar.ts";
 import type { Character, CreatureSize, Member } from "#shared/model.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
-import { Button } from "../../components/Button.tsx";
-import { Checkbox } from "../../components/Checkbox.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { ErrorText, FieldRow, Input, Select } from "../../components/Field.tsx";
-import { Icon } from "../../components/Icon.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { ErrorText, FieldRow } from "../../components/Field.tsx";
+import { aboutOf, Act, ActionRow, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Help, Note, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
-import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { SHOWS_ATTR } from "../../lib/doubleTap.ts";
 import { handFocusNow, pressedControl } from "../../lib/handFocus.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
@@ -45,7 +41,8 @@ import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
 import { offersParty } from "./panelDraws.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
-import { NumberField } from "./ui.tsx";
+import { LeaveRow } from "./LeaveRow.tsx";
+import { NumberField, Select } from "./ui.tsx";
 
 /**
  * Player characters (features section 15). The DM creates them, picks who
@@ -168,9 +165,13 @@ export default function CharactersPanel(props: PanelProps) {
   return (
     <div ref={root} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14 }}>
       {dm || own?.allowed ? (
-        <Button variant="primary" size="sm" block icon="plus" onClick={() => openForm(pageStore, { kind: "new" })} data-opener="new-character">
-          New character
-        </Button>
+        <ActionRow
+          main={
+            <Main onClick={() => openForm(pageStore, { kind: "new" })} data-opener="new-character">
+              New character
+            </Main>
+          }
+        />
       ) : null}
       {own && !own.allowed && own.reason === "full" ? <Help>You have as many characters as a player can make. Ask the DM for another.</Help> : null}
       {mine.length === 0 ? (
@@ -330,9 +331,11 @@ export function PartyLongRest() {
   if (!asking) {
     return (
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-        <Button size="sm" search="characters.party-long-rest" disabled={off !== null} aria-describedby={off !== null ? offId : undefined} onClick={() => setAsked({ who, count: resting.length })}>
-          Long Rest for the party
-        </Button>
+        <Line>
+          <Open open={false} search="characters.party-long-rest" disabled={off !== null} aria-describedby={off !== null ? offId : undefined} onClick={() => setAsked({ who, count: resting.length })}>
+            Long Rest for the party
+          </Open>
+        </Line>
         {off !== null ? <Help id={offId}>{off}</Help> : null}
       </div>
     );
@@ -354,29 +357,26 @@ export function PartyLongRest() {
       }}
     >
       <Help>{rests}</Help>
-      {clock ? <Checkbox label="Move the clock on 8 hours" checked={moves} onChange={setMoves} /> : null}
+      {clock ? <TickBox label="Move the clock on 8 hours" checked={moves} onChange={setMoves} /> : null}
       {/* Keyed by the first character of each group: two of one name who rested apart read alike (CALB-O-11). */}
       {notes.map(({ id, note }) => (
         <Help key={id}>{note}</Help>
       ))}
-      <div style={{ display: "flex", gap: theme.space(2) }}>
-        <Button
-          ref={finish}
-          variant="primary"
-          size="sm"
-          style={{ flex: 1 }}
-          onClick={(e) => {
-            if (!answers(e.timeStamp)) return;
-            dispatchGesture(actions, partyRestOps(resting.map((c) => c.id), moveClock, randomTag()));
-            close();
-          }}
-        >
-          Finish the Long Rest
-        </Button>
-        <Button size="sm" onClick={close}>
-          Cancel
-        </Button>
-      </div>
+      <ActionRow
+        main={
+          <Main
+            ref={finish}
+            onClick={(e) => {
+              if (!answers(e.timeStamp)) return;
+              dispatchGesture(actions, partyRestOps(resting.map((c) => c.id), moveClock, randomTag()));
+              close();
+            }}
+          >
+            Finish the Long Rest
+          </Main>
+        }
+        leave={<Leave onClick={close}>Cancel</Leave>}
+      />
     </div>
   );
 }
@@ -387,7 +387,7 @@ export function Portrait(props: { character: Pick<Character, "name" | "defaultIm
   return <ImagePreview image={character.defaultImage} shape="circle" aspect={1} width={size} ring={theme.color.ally} initials={initials(character.name)} />;
 }
 
-/** A character's row: it opens the character's page, so it ends in a chevron right. */
+/** A character's row, which opens the character's page. */
 function CharacterRow(props: { character: Character; onOpen(): void }) {
   const { character } = props;
   const members = useRoomView((s) => s.view?.members);
@@ -399,19 +399,11 @@ function CharacterRow(props: { character: Character; onOpen(): void }) {
   // Only a DM is told that no player plays a character, and whether it is in the party without one.
   const plays = !unplayed ? `played by ${players}` : role !== "dm" ? null : character.party ? "no player yet · in the party" : "no player yet";
   return (
-    <Row
-      onClick={props.onOpen}
-      opener={`character:${character.id}`}
-      leading={<Portrait character={character} size={32} />}
-      title={character.name}
-      detail={[hpText(hp) ? `HP ${hpText(hp)}` : null, plays].filter(Boolean).join(" · ")}
-      // One line of a side panel cuts "in the party" off.
-      wrapDetail
-      trailing={<Icon name="chevronRight" style={{ color: theme.color.textMuted }} />}
-    />
+    <GoRow onClick={props.onOpen} opener={`character:${character.id}`} leading={<Portrait character={character} size={32} />} detail={[hpText(hp) ? `HP ${hpText(hp)}` : null, plays].filter(Boolean).join(" · ")}>
+      {character.name}
+    </GoRow>
   );
 }
-
 
 /** Another player's character, as far as this player's projection shows it. */
 function PartyRow(props: { character: Character }) {
@@ -489,7 +481,6 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   useUnsavedSince(typed);
   useKeepDraft(props.formId, typed, start);
   const leave = useLeaveForm(props.formId, typed, JSON.stringify(typed) !== start, (to) => props.onDone(null, to), props.opened, props.since);
-  const cancel = useAskingPlace(leave.asking);
   usePanelHeader({ title: "New character", parent: "Characters", id: "new-character", onBack: leave.press, armed: leave.asking ? DISCARD : null, backTo: ["new-character"] });
 
   /** `place` is the click that asked to place the character too, or null for Create alone. */
@@ -533,16 +524,10 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14 }}>
       <ImageField about={props.formId} value={image ?? undefined} onChange={setImage} shape="circle" aspect={1} canEdit ring={theme.color.ally} />
       <FieldRow label="Name" fill>
-        <Input aria-label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} error={error !== null} style={{ flex: 1 }} />
+        <TypeAlone aria-label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} error={error !== null} />
       </FieldRow>
       <FieldRow label="Size" fill>
-        <Select aria-label="Size" value={size} onChange={(e) => setSize(e.target.value as CreatureSize)} style={{ flex: 1, maxWidth: "100%" }}>
-          {SIZE_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </Select>
+        <Select<CreatureSize> label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
       </FieldRow>
       <FieldRow label="Level" hint="Sets the Proficiency Bonus. Your classes can set it later.">
         <NumberField label="Level" value={level ?? undefined} min={1} max={20} nullable placeholder="Not set" onCommit={setLevel} onPending={pending("level")} />
@@ -570,42 +555,16 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
           {players.length === 0 ? <Help>No players have joined yet. You can pick one later.</Help> : null}
           <div>
             {players.map((m) => (
-              <Checkbox
-                key={m.id}
-                checked={owners.includes(m.id)}
-                onChange={(on) => setOwners((o) => (on ? [...o, m.id] : o.filter((id) => id !== m.id)))}
-                label={m.name}
-              />
+              <TickBox key={m.id} checked={owners.includes(m.id)} onChange={(on) => setOwners((o) => (on ? [...o, m.id] : o.filter((id) => id !== m.id)))} label={m.name} />
             ))}
           </div>
           {players.some((m) => owners.includes(m.id)) ? null : (
-            <Checkbox label="In the party" help="Players know it by this name, even before a player plays it. Unticked, players know only its token, which starts with this name and picture." checked={party} onChange={setParty} />
+            <TickBox label="In the party" help="Players know it by this name, even before a player plays it. Unticked, players know only its token, which starts with this name and picture." checked={party} onChange={setParty} />
           )}
         </Section>
       )}
       <ErrorText>{error}</ErrorText>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
-        <Button variant="primary" size="sm" style={{ flex: "1 1 auto" }} onClick={create}>
-          Create and place
-        </Button>
-        <Button size="sm" style={{ flex: "1 1 auto" }} onClick={() => create(null)}>
-          Create
-        </Button>
-        <Button
-          ref={cancel.button}
-          size="sm"
-          armed={leave.asking}
-          aria-label={cancel.name(DISCARD, "Cancel")}
-          style={{ flex: "1 1 auto", ...cancel.box }}
-          onClick={() => {
-            cancel.note();
-            leave.press();
-          }}
-        >
-          {cancel.says(DISCARD, "Cancel")}
-        </Button>
-        {cancel.line ? <AskingLine side={cancel.line}>{DISCARD}</AskingLine> : null}
-      </div>
+      <LeaveRow leave={leave} main={<Main onClick={create}>Create and place</Main>} act={<Act onClick={() => create(null)}>Create</Act>} />
     </div>
   );
 }

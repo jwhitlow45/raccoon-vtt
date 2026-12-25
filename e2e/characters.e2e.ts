@@ -587,16 +587,17 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     // A click sent to the button alone takes no focus, as a press may not: the field keeps it, and its number is not yet committed.
     await hp.fill("20");
     await back.dispatchEvent("click");
-    await asks.first().waitFor();
-    assert.equal(await asks.count(), 2, "Back and Cancel both ask");
+    await asks.waitFor();
+    const discard = panel.getByRole("button", { name: "Discard", exact: true });
+    assert.deepEqual([await asks.count(), await discard.count()], [1, 1], "Back asks, and so does the form's own row");
     await focusStartsWith(dm, "input [] Max HP", "the field kept focus");
     await hp.fill("30");
     await back.waitFor();
-    assert.equal(await asks.count(), 0, "a number changed after the question takes it back");
+    assert.deepEqual([await asks.count(), await discard.count()], [0, 0], "a number changed after the question takes it back");
     await panel.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
-    await asks.first().waitFor();
+    await asks.waitFor();
     await dm.waitForTimeout(APART_MS);
-    await asks.first().dispatchEvent("click");
+    await discard.dispatchEvent("click");
     await panel.locator('[data-opener="new-character"]').waitFor();
     assert.equal(await dm.getByRole("heading", { name: "New character" }).count(), 0, "the second press left");
   });

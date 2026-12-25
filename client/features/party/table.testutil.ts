@@ -86,7 +86,8 @@ export function elements(view: RoomState, on: On, run: () => ReactNode, inside: 
     if (el === null || typeof el !== "object" || el.$$typeof === undefined) return;
     out.push({ type: el.type, props: el.props });
     if (typeof el.type === "function" && inside.includes(el.type.name)) walk((el.type as (props: unknown) => unknown)(el.props));
-    walk(el.props.children);
+    // An ActionRow is handed its buttons by what each one does.
+    for (const held of ["children", "main", "leave", "act"]) walk(el.props[held]);
   };
   function Probe() {
     walk(run());

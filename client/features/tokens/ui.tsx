@@ -6,6 +6,7 @@ import { buttonLook } from "../../components/looks.ts";
 import { FieldRow as PanelFieldRow, fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { aboutOf, wordsOf } from "../../components/kinds/index.ts";
+import { marks } from "../../components/kinds/Type.tsx";
 import { Help, Section as PanelSection } from "../../components/Panel.tsx";
 import { useArmed } from "../../components/useArmed.ts";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
@@ -185,7 +186,9 @@ export function TextField(props: {
   leave.current = commit;
   const describedBy = useRowHint();
   const disabled = useHeld(props.disabled);
+  const look = marks(disabled, false);
   const common = {
+    ...look,
     ref: box,
     id: props.id,
     "data-search": props.search,
@@ -212,7 +215,7 @@ export function TextField(props: {
         }}
         // Enter adds a line here, so only Escape is ours. It drops the edit as a one-line field's does, since the blur would save it.
         onKeyDown={focus.onKeyDown}
-        style={{ ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body, ...props.style }}
+        style={{ ...look.style, ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body, ...props.style }}
       />
     );
   }
@@ -230,7 +233,7 @@ export function TextField(props: {
         if (e.key === "Enter" && !isComposing(e.nativeEvent)) e.currentTarget.blur();
         focus.onKeyDown(e);
       }}
-      style={{ ...fieldStyle({ disabled }), flex: 1, width: "100%", ...props.style }}
+      style={{ ...look.style, ...fieldStyle({ disabled }), flex: 1, width: "100%", ...props.style }}
     />
   );
 }
@@ -355,8 +358,11 @@ export function DraftNumber(props: NumberFieldProps & { align: "right" | "center
   );
   const describedBy = useRowHint(props.describedBy);
   const disabled = useHeld(props.disabled);
+  // In a Step the one frame around all three has the edge.
+  const look = props.joined ? null : marks(disabled || props.unavailable === true, false);
   return (
     <input
+      {...look}
       ref={box}
       id={props.id}
       data-search={props.search}
@@ -402,7 +408,7 @@ export function DraftNumber(props: NumberFieldProps & { align: "right" | "center
       onKeyUp={() => {
         byKey.current = false;
       }}
-      style={{ ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums", ...props.joined }}
+      style={{ ...look?.style, ...fieldStyle({ disabled: disabled || props.unavailable }), width: props.width ?? NUMBER_FIELD_WIDTH, textAlign: props.align, fontVariantNumeric: "tabular-nums", ...props.joined }}
     />
   );
 }
@@ -414,18 +420,22 @@ export function Select<T extends string>(props: {
   label: string;
   id?: string;
   disabled?: boolean;
+  autoFocus?: boolean;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
   search?: string;
 }) {
+  const look = marks(useHeld(props.disabled), false);
   return (
     <FieldSelect
+      {...look}
       id={props.id}
       search={props.search}
       aria-label={props.label}
       value={props.value}
       disabled={props.disabled}
+      autoFocus={props.autoFocus}
       onChange={(e) => props.onChange(e.target.value as T)}
-      style={{ flex: 1, minWidth: 0, width: "100%", maxWidth: "100%" }}
+      style={{ ...look.style, flex: 1, minWidth: 0, width: "100%", maxWidth: "100%" }}
     >
       {props.options.map((o) => (
         <option key={o.value} value={o.value}>

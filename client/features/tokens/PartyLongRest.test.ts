@@ -35,14 +35,14 @@ function table(over: (characters: Record<string, Character>) => void = () => {},
   });
 }
 
-type Props = { children?: unknown; onClick?(e?: { timeStamp: number }): void };
+type Props = { children?: unknown; main?: unknown; leave?: unknown; onClick?(e?: { timeStamp: number }): void };
 
 /** The button under `node` that reads `name`. */
 function button(node: unknown, name: string): Props | null {
   if (Array.isArray(node)) return node.reduce<Props | null>((found, child) => found ?? button(child, name), null);
   if (!isValidElement(node)) return null;
   const props = node.props as Props;
-  return props.children === name && props.onClick ? props : button(props.children, name);
+  return props.children === name && props.onClick ? props : button([props.children, props.main, props.leave], name);
 }
 
 /** Its words after each of `presses` in turn, and the ops they send. */

@@ -315,7 +315,7 @@ describe("every question asked in place", () => {
 
   test("and a Cancel that turns into its question is armed", () => {
     const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{(?:!?[\w.]+ \? (?:DISCARD|"Cancel")|\w+\.says\(DISCARD, "Cancel")/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
-    assert.ok(turning.length >= 3, "Cancel in the forms and the dialogs that still ask so");
+    assert.ok(turning.length >= 2, "Cancel in the forms and the dialogs that still ask so");
     assert.deepEqual(turning.filter((b) => !b.armed), []);
   });
 

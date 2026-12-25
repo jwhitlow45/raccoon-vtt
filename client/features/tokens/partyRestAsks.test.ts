@@ -85,7 +85,7 @@ describe("the party's Long Rest, asked in a panel that has stood a while", () =>
     assert.ok(page.activeElement === r.button(FINISH), "Finish has the focus, where a held or doubled Enter lands");
     await pointer(r.button(FINISH), { at: asked + 20 });
     assert.deepEqual(r.sent, []);
-    assert.deepEqual(r.names(), [FINISH, "Cancel"], "the card still waits for its answer");
+    assert.deepEqual(r.names(), ["Cancel", FINISH], "the card still waits for its answer");
     await pointer(r.button(FINISH), { at: asked + PRESS_AGAIN_MS + 50 });
     assert.deepEqual(r.rested().sort(), ["bree", "thorn"]);
   });
@@ -142,7 +142,7 @@ describe("the party's Long Rest, asked in a panel that has stood a while", () =>
     const asked = performance.now();
     await later(60);
     await r.room(party({ bree: 4, moss: 0, thorn: 7 }, DAY + 16 * HOUR));
-    assert.deepEqual(r.names(), [FINISH, "Cancel"]);
+    assert.deepEqual(r.names(), ["Cancel", FINISH]);
     await pointer(r.button(FINISH), { at: asked + PRESS_AGAIN_MS + 50 });
     assert.deepEqual(r.sent, []);
     await pointer(r.button(FINISH), { at: performance.now() + PRESS_AGAIN_MS + 50 });

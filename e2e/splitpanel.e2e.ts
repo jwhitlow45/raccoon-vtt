@@ -1,5 +1,6 @@
 import { previewAs } from "./helpers/groups.ts";
 import { pointerText } from "./helpers/pointerText.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { uuidv7 } from "#shared/ids.ts";
@@ -1186,7 +1187,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await oneOnly(dm);
   });
 
-  test("lp1-split-a. Companion of Thorn pressed in the Token panel above leaves a Characters form below for Thorn's page: at once with nothing typed, after Discard changes? with something typed, and Back where it came from once a change takes the question back", async () => {
+  test("lp1-split-a. Companion of Thorn pressed in the Token panel above leaves a Characters form below for Thorn's page: at once with nothing typed, after Discard with something typed, and Back where it came from once a change takes the question back", async () => {
     const PIP_AT = { x: 6, y: 9 };
     await ops.send({ t: "token.create", token: { id: run.pip, sceneId: run.sceneId, kind: "npc", name: "Pip", size: "small", ...PIP_AT, visibility: "all", disposition: "ally", companion: { of: run.thornChar, turn: "none" }, actor: { inline: actor(4) } } });
     await waitFor("Pip in the DM's view", () => dmSocket.state?.tokens[run.pip] ?? null);
@@ -1224,15 +1225,17 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await link.click();
     await thornsPage.waitFor();
 
-    // Typed into, the form asks first, and its Discard changes? goes on to Thorn's page.
+    // Typed into, the form asks first, and its Discard goes on to Thorn's page.
     await newCharacter();
     await characters.getByRole("textbox", { name: "Name", exact: true }).fill("Zed");
     await link.click();
     await asks.first().waitFor();
-    assert.equal(await asks.count(), 2, "Back and Cancel ask");
+    const discard = characters.getByRole("button", { name: "Discard", exact: true });
+    assert.deepEqual([await asks.count(), await discard.count()], [1, 1], "Back asks, and so does the form's own row");
     await shots.take(dm, "splitpanel-lp1-link-asks");
-    await asks.last().click();
-    await lands("Discard changes? went on to Thorn's page");
+    await pressSettled();
+    await discard.click();
+    await lands("Discard went on to Thorn's page");
     // A second press of the link answers its own question.
     await newCharacter();
     await characters.getByRole("textbox", { name: "Name", exact: true }).fill("Zed");

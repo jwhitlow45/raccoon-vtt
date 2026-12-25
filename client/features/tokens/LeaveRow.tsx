@@ -7,7 +7,8 @@ import { theme } from "../../lib/theme.ts";
 import type { useLeaveForm } from "./characterPage.ts";
 
 /**
- * The last row of a form in a panel: its main button and Cancel. With
+ * The last row of a form in a panel: its main button and Cancel, and `act`,
+ * the other way to finish, such as Create beside Create and place. With
  * something typed Cancel asks first, and the row turns into the question's
  * two buttons, as the stat block editor's does. "Discard" never stands in
  * Cancel's own place, where its longer words would wrap the row away from
@@ -17,7 +18,7 @@ import type { useLeaveForm } from "./characterPage.ts";
  * question then too, and leaves the focus and the scrolling alone, since the
  * press was somewhere else.
  */
-export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: ReactElement }) {
+export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: ReactElement; act?: ReactElement }) {
   const { asking, about, press, stay } = props.leave;
   const [here, setHere] = useState(false);
   const row = useRef<HTMLDivElement>(null);
@@ -59,6 +60,7 @@ export function LeaveRow(props: { leave: ReturnType<typeof useLeaveForm>; main: 
       ) : (
         <ActionRow
           main={props.main}
+          act={props.act}
           leave={
             <Leave
               onClick={() => {
