@@ -1649,7 +1649,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await openSideTab(page, "DM");
-      await page.getByRole("button", { name: "Show a handout", exact: true }).click();
+      await page.getByRole("button", { name: "Show a handout…", exact: true }).click();
       const form = page.getByRole("dialog", { name: "Show a handout", exact: true });
       const picture = await sharp({ create: { width: 320, height: 200, channels: 3, background: "#7a5230" } }).png().toBuffer();
       await form.getByLabel("Upload a file").setInputFiles({ name: "The old map.png", mimeType: "image/png", buffer: picture });
@@ -1669,7 +1669,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       assert.equal(loads, 1, "the page reloaded over the upload");
       // A form that opens again meanwhile is still busy with it.
       await openSideTab(page, "DM");
-      await page.getByRole("button", { name: "Show a handout", exact: true }).click();
+      await page.getByRole("button", { name: "Show a handout…", exact: true }).click();
       await form.getByText("Uploading…", { exact: true }).waitFor();
       assert.equal(await form.getByRole("button", { name: "Show", exact: true }).isDisabled(), true);
       send();

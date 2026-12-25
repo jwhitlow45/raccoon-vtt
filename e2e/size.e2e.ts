@@ -789,6 +789,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
       await useAtFoot(handouts, `${label}, Starter handouts`);
       await shots.take(page, `size-lp8fix-b-${view.width}x${view.height}-handouts`);
       await closeDialog(handouts);
+      await closeDialog(form);
       await closeSheet(phone);
     }
   });
