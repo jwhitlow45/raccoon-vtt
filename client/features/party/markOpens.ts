@@ -102,7 +102,7 @@ export function placingOpens(view: RoomState, pending: Pending, sceneId: string 
     const character = ownEntry(view.characters, id);
     return character !== undefined && counts(character);
   });
-  return opens ? `Players haven't reached ${nameOf(floor)}. Placing ${describePending(pending)} here opens it to them.` : null;
+  return opens ? `Players haven't reached ${nameOf(floor)}. Placing ${describePending(pending, view)} here opens it to them.` : null;
 }
 
 /** The character Add token holds, where the DM keeps it out of the party, or null. */

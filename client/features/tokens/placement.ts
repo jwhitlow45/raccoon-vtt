@@ -9,6 +9,7 @@ import type { RoomUi } from "../../state/store.ts";
 import { sayTool } from "../../state/toolbar.ts";
 import type { RoomState, TokenKind } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
+import { ownEntry } from "#shared/records.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
 import type { Marker } from "../placing/marker.ts";
 import type { Placed } from "../placing/placers.ts";
@@ -28,7 +29,11 @@ import type { MonsterDrop, Point } from "./factory.ts";
  */
 export type Pending =
   | { kind: "blank"; tokenKind: TokenKind }
-  /** `hidden` places it hidden from players, which the options row offers for a character the DM keeps out of the party. */
+  /**
+   * `name` is the character's as the placing started, said only once it is
+   * gone (describePending). `hidden` places it hidden from players, which the
+   * options row offers for a character the DM keeps out of the party.
+   */
   | { kind: "character"; characterId: string; name: string; hidden?: boolean }
   /** `monsterId` names one of the room's own monsters. An SRD one is known by its view's `srdId`. */
   | ({ kind: "monster"; monster: StatBlockMonster; monsterId?: string; count: number } & MonsterDrop)
@@ -39,11 +44,12 @@ export type Pending =
    * call would send, for the placement marker's ghosts, and sends nothing.
    * `party` gives the ids of the characters the call would place now, which
    * only the warning before a floor opens reads (features/party/markOpens.ts
-   * placingOpens). A batch that places no characters leaves it out.
+   * placingOpens). A batch that places no characters leaves it out. `what`
+   * reads the room for one whose creatures may be renamed while it waits.
    */
   | {
       kind: "batch";
-      what: string;
+      what: string | ((view: RoomState | null) => string);
       place(world: Point, ctx: ToolContext): Placed;
       preview(world: Point, ctx: ToolContext): readonly TokenInput[];
       party?(view: RoomState): readonly string[];
@@ -214,17 +220,25 @@ export function focusPlaced(scope: RoomScope): void {
   }, 0);
 }
 
-export function describePending(p: Pending): string {
+/**
+ * What waits, in the words of the options row, the marker and the warnings.
+ * A character goes by its name now, which its token takes, so another DM's
+ * rename shows before the tap. A monster's name and stats were both read
+ * as the DM chose it, and its tokens take those.
+ */
+export function describePending(p: Pending, view: RoomState | null): string {
   switch (p.kind) {
     case "blank":
       return `a blank ${p.tokenKind === "npc" ? "NPC" : p.tokenKind === "pc" ? "player character" : p.tokenKind}`;
-    case "character":
-      return p.hidden ? `${p.name}, hidden` : p.name;
+    case "character": {
+      const name = (view ? ownEntry(view.characters, p.characterId)?.name : undefined) ?? p.name;
+      return p.hidden ? `${name}, hidden` : name;
+    }
     case "monster": {
       const what = p.count === 1 ? p.monster.name : `${p.count} × ${p.monster.name}`;
       return p.hidden ? `${what}, hidden` : what;
     }
     case "batch":
-      return p.what;
+      return typeof p.what === "string" ? p.what : p.what(view);
   }
 }

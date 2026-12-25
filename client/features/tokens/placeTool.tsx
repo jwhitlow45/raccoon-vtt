@@ -45,7 +45,7 @@ type OwnPending = Exclude<Pending, { kind: "batch" }>;
 function placeTokens(pending: OwnPending, view: RoomState, world: Point, ctx: ToolContext): Placed {
   if (pending.kind === "character" && !view.characters[pending.characterId]) return { placed: null, why: `${pending.name} was deleted, so nothing was placed.` };
   const tokens = plannedTokens(pending, view, world, ctx, ctx.actions.newId);
-  if (tokens.length === 0) return { placed: null, why: noRoomFor(describePending(pending)) };
+  if (tokens.length === 0) return { placed: null, why: noRoomFor(describePending(pending, view)) };
   let last: string | null = null;
   for (const token of tokens) if (ctx.actions.dispatch({ t: "token.create", token }) !== null) last = token.id;
   return last === null ? { placed: null, why: null } : { placed: last };
@@ -68,7 +68,7 @@ const tokenPlacer: Placer = {
     return tokens.map((token) => ({ kind: "token", token }));
   },
   commit: placeAt,
-  what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending),
+  what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending, ctx.getState().view),
   warns: (ctx) => warnsNow(ctx.getState(), ctx.scope.get(placementSlot).store.getState().pending),
 };
 
@@ -125,7 +125,7 @@ function PlaceOptions() {
   const pending = useStore(scope.get(placementSlot).store, (s) => s.pending);
   const ui = useRoomUi();
   const marked = useMarkerShown();
-  const what = describePending(pending);
+  const what = useRoomView((s) => describePending(pending, s.view));
   const warns = useRoomView((s) => warnsNow(s, pending));
   const kept = useRoomView((s) => s.view !== null && placesKept(s.view, pending) !== null);
   if (pending.kind !== "blank") {

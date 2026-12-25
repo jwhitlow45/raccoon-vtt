@@ -11,6 +11,7 @@ import { raised, world } from "../movement/testing.ts";
 import { placingOpens } from "../party/markOpens.ts";
 import { tower } from "../party/table.testutil.ts";
 import { routeSlot, type RouteRequest } from "../search/route.ts";
+import { describePending } from "../tokens/placement.ts";
 import type { ToolContext } from "../tools.ts";
 import {
   arrivalLine,
@@ -499,7 +500,10 @@ describe("placing the party", () => {
     const view = table();
     const { ctx: c, sent } = ctx(view);
     const pending = partyPending(ids, ["Thistle", "Bree", "Pip"]);
-    assert.equal(pending.what, "Thistle, Bree and Pip");
+    const what = (now: RoomState | null) => describePending(pending, now);
+    assert.equal(what(view), "Thistle, Bree and Pip");
+    assert.equal(what({ ...view, characters: { ...view.characters, bree: { ...view.characters.bree!, name: "Rose" } } }), "Thistle, Rose and Pip", "by the names they have now");
+    assert.equal(what(null), "Thistle, Bree and Pip");
     const spots = (tokens: readonly { x: number; y: number }[]) => tokens.map((t) => [t.x, t.y]);
     const ghosts = pending.preview({ x: 10, y: 10 }, c);
     assert.equal(sent.length, 0, "a preview sends nothing");

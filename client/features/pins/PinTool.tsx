@@ -1,6 +1,7 @@
 import { useStore } from "zustand";
 import { LIMITS } from "#shared/limits.ts";
-import type { Pin } from "#shared/model.ts";
+import type { Pin, RoomState } from "#shared/model.ts";
+import { ownEntry } from "#shared/records.ts";
 import { TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { memberColorName } from "../../components/Swatches.tsx";
@@ -67,14 +68,17 @@ function place(ctx: ToolContext, world: Point, pageId: string | null): Placed {
 }
 
 /** What waits for its spot, in the words of the options row and of the marker's name. */
-const placedWhat = (placing: PinToolState["placing"]) => (placing ? `the pin for ${placing.title}` : "a pin");
+const placedWhat = (title: string | null) => (title === null ? "a pin" : `the pin for ${title}`);
+
+/** The page a pin waits for, by its title now, or as the placing started where it is gone. */
+const waitingTitle = (placing: PinToolState["placing"], view: RoomState | null) => (placing ? ((view ? ownEntry(view.journal, placing.pageId)?.title : undefined) ?? placing.title) : null);
 
 /** What the placement marker draws and places for this tool. */
 const pinPlacer: Placer = {
   tool: "pin",
   ghosts: (world) => [{ kind: "point", at: { x: round(world.x), y: round(world.y) } }],
   commit: (world, ctx) => place(ctx, world, ctx.scope.get(pinSlot).store.getState().placing?.pageId ?? null),
-  what: (ctx) => placedWhat(ctx.scope.get(pinSlot).store.getState().placing),
+  what: (ctx) => placedWhat(waitingTitle(ctx.scope.get(pinSlot).store.getState().placing, ctx.getState().view)),
 };
 
 function onDown(p: ToolPointer, ctx: ToolContext): void {
@@ -153,17 +157,18 @@ function PinOptions() {
   const ui = useRoomUi();
   const marked = useMarkerShown();
   const placing = useStore(store, (s) => s.placing);
+  const title = useRoomView((s) => waitingTitle(placing, s.view));
   const color = useStore(store, (s) => s.color);
   const dmOnly = useStore(store, (s) => s.dmOnly);
   const editing = useStore(store, (s) => s.paneId !== null);
   const mine = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId]?.color : undefined)) ?? theme.color.crest;
 
-  if (placing) {
+  if (title !== null) {
     return (
       <OptionsStrip
         tool="Pin"
         task
-        line={placeLine(marked, placedWhat(placing), placingHint(placing.title))}
+        line={placeLine(marked, placedWhat(title), placingHint(title))}
         slots={[
           placeHere(2),
           {

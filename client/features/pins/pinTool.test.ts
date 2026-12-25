@@ -107,6 +107,10 @@ test("a pin placed at the marker is the pin a tap at the same point places, plai
     const placer = placerOf(keyed.ctx);
     assert.equal(placer.what(keyed.ctx), placing ? "the pin for The old shrine" : "a pin");
     assert.deepEqual(placer.ghosts(point, keyed.ctx), [{ kind: "point", at: point }]);
+    if (placing) {
+      keyed.state.journal.p1 = { id: "p1", rev: 0, title: "The new shrine", access: "dm", blocks: [] };
+      assert.equal(placer.what(keyed.ctx), "the pin for The new shrine", "by the page's title now");
+    }
     assert.deepEqual(keyed.sent, [], "a ghost sends nothing");
     assert.deepEqual(placer.commit(point, keyed.ctx), { placed: "new" });
     assert.equal(keyed.sent.length, 1);

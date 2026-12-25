@@ -8,7 +8,7 @@ import { RoomScope } from "../../state/scope.ts";
 import { described, elements, markup, tower, words } from "../party/table.testutil.ts";
 import { placersSlot } from "../placing/placers.ts";
 import type { ToolContext } from "../tools.ts";
-import { placementSlot, type Pending } from "./placement.ts";
+import { describePending, placementSlot, type Pending } from "./placement.ts";
 
 /*
  * Add token says before the tap that a party character opens a floor to
@@ -94,6 +94,18 @@ describe("Add token's second line", () => {
     assert.equal(slots(tower(), BREE).html, null);
     assert.match(slots(marked(), on).html!, /aria-pressed="true"/);
     assert.equal(row(marked(), on, "a").under, null, "placed hidden, it opens no floor");
+  });
+
+  test("a character renamed while it waits for its tap goes by the new name in the row, on the button and at the marker, as its token will", () => {
+    const view = marked();
+    view.characters.thorn = { ...view.characters.thorn!, name: "Rowan" };
+    const got = row(view, THORN, "a");
+    assert.equal(got.under, "Players haven't reached Attic. Placing Rowan here opens it to them.");
+    assert.match(got.line, /the map to place Rowan\./);
+    assert.equal(got.button, got.under);
+    assert.equal(describePending(THORN, view), "Rowan");
+    delete view.characters.thorn;
+    assert.equal(describePending(THORN, view), "Thorn", "gone, it keeps the name it had");
   });
 
   test("nothing on a floor the players reached, on another scene, or for a blank token", () => {

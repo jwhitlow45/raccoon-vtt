@@ -13,7 +13,7 @@ import { SCENE_LOAD_IDLE, type SceneLoad } from "../../state/sceneLoad.ts";
 import type { OnAnswer, ReloadHold } from "../../state/types.ts";
 import { RoomProvider } from "../../state/view.ts";
 import { words, type Drawn } from "../party/table.testutil.ts";
-import { placementSlot } from "../tokens/placement.ts";
+import { describePending, placementSlot } from "../tokens/placement.ts";
 import { arrivalRoomSlot, arrivalSlot, dismissArrival, movePressed, sceneMade } from "./arrival.ts";
 
 // Server rendering runs no effects, so the notice's own are caught as they render and run by the test, as React runs them after a commit.
@@ -323,7 +323,7 @@ describe("the notice once the players are there", () => {
     assert.match(words(d.html()), /^Players are on Crypt level 1\. (Thistle and Bree|Bree and Thistle) have no token here\.Place their tokensNot now$/);
     d.press("Place their tokens");
     const { pending } = d.scope.get(placementSlot).store.getState();
-    assert.equal(pending.kind === "batch" && pending.what.split(" and ").sort().join(), "Bree,Thistle");
+    assert.equal(describePending(pending, null).split(" and ").sort().join(), "Bree,Thistle");
     assert.deepEqual(d.calls, ["setTool add-token", "closeSheets"]);
     assert.equal(d.html(), "");
   });

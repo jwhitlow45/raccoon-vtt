@@ -454,9 +454,17 @@ const NOBODY = "Nobody here needs a token now, so nothing was placed.";
 
 /** What Add token holds for the notice's Place: every character of `ids` at one tap, as one undo step. */
 export function partyPending(ids: readonly string[], names: readonly string[]): Extract<Pending, { kind: "batch" }> {
+  // The words and the warning ask with the view alone. A DM's device holds only the tokens of the scene it shows, and another scene ends the placing, so a token held is one there.
+  const waiting = (view: RoomState): Character[] => {
+    const here = new Set(Object.values(view.tokens).flatMap((t) => (t !== undefined && "ref" in t.actor ? [t.actor.ref] : [])));
+    return partyBarCharacters(view).filter((c) => ids.includes(c.id) && shownLife(c.actor) !== "dead" && !here.has(c.id));
+  };
   return {
     kind: "batch",
-    what: partyNames(names),
+    what(view) {
+      const now = view ? waiting(view).map((c) => c.name) : [];
+      return partyNames(now.length > 0 ? now : names);
+    },
     preview(world, ctx) {
       const { view } = ctx.getState();
       return view ? partyDrop(view, ctx.scene, world, ids, ctx.actions.newId) : [];
@@ -471,11 +479,7 @@ export function partyPending(ids: readonly string[], names: readonly string[]): 
       for (const token of tokens) if (ctx.actions.dispatch({ t: "token.create", token }, { group }) !== null) placed = token.id;
       return placed === null ? { placed, why: null } : { placed, ...(leftOut !== null ? { leftOut } : {}) };
     },
-    party(view) {
-      // The warning asks with the view alone. A DM's device holds only the tokens of the scene it shows, and another scene ends the placing, so a token held is one there.
-      const here = new Set(Object.values(view.tokens).flatMap((t) => (t !== undefined && "ref" in t.actor ? [t.actor.ref] : [])));
-      return partyBarCharacters(view).flatMap((c) => (ids.includes(c.id) && shownLife(c.actor) !== "dead" && !here.has(c.id) ? [c.id] : []));
-    },
+    party: (view) => waiting(view).map((c) => c.id),
   };
 }
 
