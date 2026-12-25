@@ -230,7 +230,8 @@ describe("the effects board", () => {
     const html = board({ sounding: new Set(["sound:thunder"]) });
     for (const name of ["Click", "Rumble", "Crash", "Whoosh", "Hiss"]) assert.match(html, new RegExp(`aria-label="Play ${name} for everyone"`));
     assert.ok(html.indexOf("Play Hiss for everyone") < html.indexOf("Play Thunder for everyone"));
-    assert.match(html, /aria-label="Play Thunder for everyone"[^>]*data-sounding=""/);
+    assert.match(html, /aria-label="Play Thunder for everyone"[^>]*data-sounding=""[^>]*aria-description="Playing now"/, "shown by a speaker, and said");
+    assert.equal(html.match(/aria-description/g)?.length, 1);
   });
 
   test("while only the DM's devices sound, a tap no longer says for everyone", () => {

@@ -9,7 +9,7 @@ import { AddSounds } from "../upload/AddSounds.tsx";
 import { EDIT_FACES, SoundRows, Subhead, useHearers, useTicking, useWakeAt } from "./controls.tsx";
 import { send } from "./ops.ts";
 import { effectsSounding, nameOf, serverNow, soundsByUse, soundsOf } from "./state.ts";
-import { BUILT_IN, BUILTINS, fireName, type Hearers, NO_EFFECTS } from "./words.ts";
+import { BUILT_IN, BUILTINS, EFFECT_SOUNDS, fireName, type Hearers, NO_EFFECTS } from "./words.ts";
 
 /** The board's grid (4.1 item 4, 4.7): two columns on a 390 px phone, one at 320 px and 130%. */
 const BOARD = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", gap: theme.space(2) } as const;
@@ -17,7 +17,7 @@ const BOARD = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(
 function EffectButton(props: { name: string; pressed: boolean; hearers: Hearers; onFire(): void; opener?: string }) {
   return (
     <div role="listitem" style={{ display: "grid", minWidth: 0 }}>
-      <Act icon={props.pressed ? "volume" : undefined} faces={[{ words: props.name }, { icon: "volume", words: props.name }]} aria-label={fireName(props.name, props.hearers)} data-opener={props.opener} data-sounding={props.pressed ? "" : undefined} onClick={props.onFire}>
+      <Act icon={props.pressed ? "volume" : undefined} faces={[{ words: props.name }, { icon: "volume", words: props.name }]} aria-label={fireName(props.name, props.hearers)} data-opener={props.opener} data-sounding={props.pressed ? "" : undefined} aria-description={props.pressed ? EFFECT_SOUNDS : undefined} onClick={props.onFire}>
         {props.name}
       </Act>
     </div>

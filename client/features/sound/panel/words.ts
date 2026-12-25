@@ -248,6 +248,9 @@ export function fireName(name: string, h: Hearers = "everyone"): string {
   return `Play ${name}${hearersTail(h)}`;
 }
 
+/** What an effect's button tells a screen reader while it sounds, as the speaker before its name shows it. */
+export const EFFECT_SOUNDS = "Playing now";
+
 /** The scene's sound line (4.1), for the scene on the DM's screen. */
 export function sceneLine(sceneName: string, sound: { names: string[] } | null): string {
   if (sound === null) return `${sceneName} has no sound of its own.`;
