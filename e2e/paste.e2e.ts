@@ -361,7 +361,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     // The players' scene asks first, and its Paste an image waits for the confirm.
     await scenes.getByRole("button", { name: new RegExp(`^${dmSocket.state!.scenes[run.firstSceneId]!.name}`) }).first().click();
     await waitFor("the DM on the players' scene", () => dmSocket.you?.sceneId === run.firstSceneId || null, 30_000);
-    const arm = scenes.getByRole("button", { name: /^(Add a|Replace) map image$/ });
+    const arm = scenes.getByRole("button", { name: /^(Add a|Replace) map image…$/ });
     await arm.waitFor();
     assert.equal(await scenes.getByRole("button", { name: "Paste an image" }).count(), 0, "the players' scene offers Paste before the confirm");
     // A key paste with focus in the row is never the row's before the confirm: it goes to the room's own offer, which asks first.
@@ -560,7 +560,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await waitFor("the DM on the players' scene", () => dmSocket.you?.sceneId === run.firstSceneId || null, 30_000);
     const map = dmSocket.state!.scenes[run.firstSceneId]!.map;
     const maps = dmUploads.map ?? 0;
-    const arm = scenes.getByRole("button", { name: /^(Add a|Replace) map image$/ });
+    const arm = scenes.getByRole("button", { name: /^(Add a|Replace) map image…$/ });
     await arm.click();
     await readMode(dm, "deny");
     await scenes.getByRole("button", { name: "Paste an image" }).first().click();
