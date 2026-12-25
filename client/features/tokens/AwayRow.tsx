@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
+import { useSwapGuard } from "../../components/swapGuard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useKeyed } from "./keyed.ts";
 
@@ -36,9 +37,18 @@ export function AwayRow(props: {
   const lostId = useId();
   const keyed = useKeyed();
   const under = useQuestionUnder(asks ? "asks" : null);
+  // The page refuses a second tap on what came up (lib/doubleTap.ts), but one on the button that asked would put the question away.
+  const guard = useSwapGuard(asks ? "question" : "line");
   const busy = props.busyWords === undefined ? {} : { busy: props.busy === true, busyWords: props.busyWords };
   return (
-    <div ref={row} data-away-row="" {...under.around}>
+    <div
+      ref={row}
+      data-away-row=""
+      onClickCapture={(e) => {
+        guard.onClickCapture(e);
+        if (!e.isPropagationStopped()) under.around.onClickCapture(e);
+      }}
+    >
       <Together>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2) }}>
           <span id={lostId} style={{ flex: "1 1 140px", minWidth: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>
