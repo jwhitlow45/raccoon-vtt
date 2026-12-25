@@ -13,7 +13,7 @@ import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -753,6 +753,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
   });
 
   test("pv-3. Thorn opens a door on ground Ben never explored: open on Ana's map, not in Ben's copy at all, and open for Ben once Bree sees it", async () => {
+    // Each map opened on the ground its player sees, and the cell that takes the taps away lies beyond that.
+    for (const page of [ana, ben]) await showCells(page, BOUNDS, [DOOR_NORTH, DOOR_SOUTH, { x: 13, y: 3 }]);
     await tapDoor(ana);
     const closed = ana.getByRole("group", { name: "Closed door" });
     await closed.getByRole("button", { name: "Open" }).click();
