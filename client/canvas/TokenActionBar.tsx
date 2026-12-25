@@ -18,6 +18,7 @@ import { Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../com
 import { ACCENT_FILL } from "../components/looks.ts";
 import { Help } from "../components/Panel.tsx";
 import { inPopoverBox } from "../components/Popover.tsx";
+import { usePressInPlace } from "../components/pressInPlace.ts";
 import { useSwapGuard } from "../components/swapGuard.ts";
 import { Term } from "../components/Term.tsx";
 import { useTooltip } from "../components/Tooltip.tsx";
@@ -56,7 +57,7 @@ import { EffectIcon } from "../features/tokens/EffectIcon.tsx";
 import { DefenseLines, MoreStats, SavesLine, useLinkedBlock, VitalsLine } from "../features/tokens/StatSummary.tsx";
 import { openStatBlock } from "../features/tokens/statBlockOpen.ts";
 import { MOVE_TO_FLOOR, MoveToFloorList, useOffersMoveToFloor } from "../features/tokens/MoveToFloor.tsx";
-import { shortSplit, vitals } from "../features/tokens/statSummary.ts";
+import { shortSplit, vitals, unitText, type VitalItem } from "../features/tokens/statSummary.ts";
 import { opensStatBlock, statBlockShown, tokenStatBlock } from "../features/monsters/statBlockLink.ts";
 import { visionOn } from "../features/vision/sightMode.ts";
 import {
@@ -77,7 +78,7 @@ import {
 } from "../features/tokens/groupEdit.ts";
 import { deadHealLine } from "../features/tokens/groupHp.ts";
 import { noteConditionUsed, recentConditions } from "../features/tokens/recentConditions.ts";
-import { GroupHpEntry } from "../features/tokens/GroupHpEntry.tsx";
+import { GroupHpEntry, useGroupHp } from "../features/tokens/GroupHpEntry.tsx";
 import { GroupMoreSheet } from "../features/tokens/GroupMoreSheet.tsx";
 import { DeathSaves, HpCardHead, HpEntry, oneTarget } from "../features/tokens/HpSection.tsx";
 import { pathNow } from "../features/measure/movement.ts";
@@ -103,70 +104,35 @@ import { fightAhead, placeFreelySlot } from "../state/store.ts";
 import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
-import {
-  anchoredSpot,
-  arrowStep,
-  barDockSlot,
-  barChrome,
-  clampMove,
-  clearShift,
-  DEFAULT_SPOT,
-  expandedRoom,
-  expandOffered,
-  freeArea,
-  handleCorner,
-  hangBox,
-  hasSize,
-  headerLayout,
-  heldOrOpenMode,
-  heldPlace,
-  isDefaultSpot,
-  keySize,
-  keySpot,
-  laneLeft,
-  limitMet,
-  NO_SIZE,
-  placeBar,
-  releaseSize,
-  releaseSpot,
-  RESET_WORDS,
-  RESIZE_BAND,
-  resizeBox,
-  resizeLimits,
-  REST_HEIGHT,
-  REST_TIGHT,
-  rowsGoOver,
-  sizeWords,
-  toastFootSlot,
-  spotWords,
-  stripSqueezed,
-  writeSize,
-  writeSpot,
-  type BarFacts,
-  type BarMode,
-  type BarSize,
-  type Box,
-  type Corner,
-  type HeaderLayout,
-  type HeaderSummary,
-  type ResizeLimits,
-  type ResizePart,
-  type RestState,
-  type Spot,
-  topStays,
-} from "./barDock.ts";
-import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId } from "./barButtons.ts";
-import { groupRestButtons, restButtons, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
+import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET } from "./barDock.ts";
+import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
-import { NOTE_INSET } from "./barDock.ts";
-import { unitText, type VitalItem } from "../features/tokens/statSummary.ts";
-import { useGroupHp } from "../features/tokens/GroupHpEntry.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { labelsOf, useLabels } from "../state/labels.ts";
 
 const NO_CHARACTERS = {};
+
+/**
+ * Whether a row that comes with a step of the elevation stands over the
+ * stepper. Settled as the row comes and held while it `stands`, since the
+ * room it takes, or a drawer opened later, would else move it to the other
+ * side and the stepper with it.
+ */
+export function useStandsOver(stands: boolean, coming: FrameControls["comingRows"]): boolean {
+  const settled = useRef<FrameControls["comingRows"] | null>(null);
+  if (!stands) settled.current = null;
+  else if (!settled.current?.measured) settled.current = coming;
+  return settled.current?.over === true;
+}
+
+/** How long after a step of the elevation a row that comes is one it brought: a slow room's answer, and no longer. */
+const STEP_BRINGS_MS = 3_000;
+/** A row that no step brought has the pointer on no stepper. */
+const BY_A_MOVE: FrameControls["comingRows"] = { over: true, measured: true };
+/** A switch that no step brought stands among the others, under the stepper. */
+const IN_ITS_PLACE: FrameControls["comingRows"] = { over: false, measured: true };
 
 type Drawer = "conditions" | "uses" | "floor" | null;
 
@@ -190,9 +156,12 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
  * opens does so under them, and they stay at the top while the rest scrolls
  * (CardTop). Damage for two hits in a row is two taps on one spot.
  *
- * The answers go over the elevation stepper instead where the bar grows
- * upward, so a step that brings them leaves the stepper under the pointer
- * (barDock.ts rowsGoOver). On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
+ * What a step of the elevation brings, such as Undo move and "Last move uses
+ * no Speed", stands under the steppers where the card grows downward and over
+ * them where it grows upward, so quick presses on + all land there
+ * (useStandsOver).
+ *
+ * On a short card (barButtons.ts barShort) the vitals keep to AC and HP,
  * and "More stats" holds the rest, and the line with Mark dead stands under
  * the HP rows, so the field and Damage show without a scroll on a phone held
  * sideways.
@@ -355,6 +324,16 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const hiding = token.visibility === "dm";
   // What a tap opens, shuts or swaps here moves what stands under it, so the second tap of a double tap does nothing there.
   const guard = useSwapGuard([drawer, folds["card.more"], hiding, life, resting].join());
+  const elevates = access.canEditToken("elevation");
+  const moreFolds = frame.rest === null && (access.dm || access.owner);
+  const steppedAt = useRef(Number.NEGATIVE_INFINITY);
+  // Only a step puts the pointer on the stepper. What a move on the map brings stands in its place over More.
+  const stepped = performance.now() - steppedAt.current < STEP_BRINGS_MS;
+  const coming = stepped ? frame.comingRows : BY_A_MOVE;
+  const groundOver = useStandsOver(below !== null, coming);
+  const passingOver = useStandsOver(rows.passing.some((id) => id !== "door" || door !== null), coming);
+  const legOver = useStandsOver(rows.switches.includes("countLeg"), stepped ? frame.comingRows : IN_ITS_PLACE);
+  const underStepper = elevates && (!moreFolds || folds["card.more"]);
   const lead = access.hp !== "none" && !noHp;
   // The strip's quick row: the HP entry's lead and its own candidates, then these (docs/design/design-v1-bar-compact.md 3.3).
   const restIds = rest ? restButtons({ ...buttonInput, lead }).filter((id) => id !== "mode") : [];
@@ -550,24 +529,24 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
   const headUnder = resting ? scrolls : short;
-  const passing = rows.passing.filter((id) => !inStrip(id));
+  const passing = rows.passing.filter((id) => !inStrip(id) && (id !== "door" || door !== null));
   const play = rows.play.filter((id) => !inStrip(id));
   const goes = [
     ...(statBlock ? [<Go key="statBlock" onClick={() => openStatBlock(scope, ui, token.id)}>Stat block</Go>] : []),
     ...play.filter(leaves).map(button),
   ];
-  const switches = rows.switches.filter((id) => !inStrip(id));
-  const elevates = access.canEditToken("elevation");
+  const switches = rows.switches.filter((id) => !inStrip(id) && !(legOver && id === "countLeg"));
 
   const groundNotice = <GroundNotice token={token} />;
-  const passingRow = (
-    <>
-      {rows.passing.some((id) => !inStrip(id)) ? (
-        <ButtonRow row="passing">{rows.passing.filter((id) => !inStrip(id)).map(button)}</ButtonRow>
-      ) : null}
-      {rows.passing.includes("climb") && !inStrip("climb") ? <ClimbNote offer={climb} id={climbNoteId} /> : null}
-    </>
-  );
+  const passingRow =
+    passing.length > 0 ? (
+      <div data-bar-row="passing">
+        <Together dense>
+          <Line dense>{passing.map(button)}</Line>
+          {passing.includes("climb") ? <ClimbNote offer={climb} /> : null}
+        </Together>
+      </div>
+    ) : null;
 
   return (
     <div style={{ display: "contents" }} {...guard}>
@@ -630,15 +609,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             </Together>
           ) : null}
 
-          {passing.length > 0 ? (
-            <div data-bar-row="passing">
-              <Together dense>
-                <Line dense>{passing.map(button)}</Line>
-                {passing.includes("climb") ? <ClimbNote offer={climb} /> : null}
-              </Together>
-            </div>
-          ) : null}
-          <GroundNotice token={token} />
+          {passingOver || !underStepper ? passingRow : null}
+          {legOver ? <div>{button("countLeg")}</div> : null}
+          {groundOver || !underStepper ? groundNotice : null}
 
           {savesAndDefenses}
 
@@ -648,12 +621,24 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           {menu ? null : <CardWays {...ways} />}
 
           {/* The DM's and an owner's list is long. On another's token it is two or three things, which stand open. */}
-          <CardMore folds={frame.rest === null && (access.dm || access.owner)} holds={elevates ? "Elevation, size, placement" : "Size, placement"}>
+          <CardMore folds={moreFolds} holds={elevates ? "Elevation, size, placement" : "Size, placement"}>
             {elevates || access.dm || access.owner ? (
               <Together dense>
                 {elevates ? (
                   <StepperRow label="Elevation" term="elevation">
-                    <Step label="Elevation" value={token.elevation ?? 0} by={5} unit="ft" min={-MAX_FEET} max={MAX_FEET} keys={keyed.step("elevation", "Down 5 feet", "Up 5 feet")} onChange={(elevation) => actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation } })} />
+                    <Step
+                      label="Elevation"
+                      value={token.elevation ?? 0}
+                      by={5}
+                      unit="ft"
+                      min={-MAX_FEET}
+                      max={MAX_FEET}
+                      keys={keyed.step("elevation", "Down 5 feet", "Up 5 feet")}
+                      onChange={(elevation) => {
+                        steppedAt.current = performance.now();
+                        actions.dispatch({ t: "token.update", tokenId: token.id, patch: { elevation } });
+                      }}
+                    />
                   </StepperRow>
                 ) : null}
                 {access.dm || (access.owner && !token.locked) ? <SizeRow token={token} owner={access.owner} canResize={access.resize} /> : null}
@@ -662,6 +647,8 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
                 ) : null}
               </Together>
             ) : null}
+            {underStepper && !passingOver ? passingRow : null}
+            {underStepper && !groundOver ? groundNotice : null}
             {switches.length > 0 ? <div>{switches.map(button)}</div> : null}
             {rows.deeds.length > 0 ? (
               <Together dense>
@@ -1025,7 +1012,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
               {groupSave.confirm}
               {outOfFight > 0 ? (
                 <Line dense>
-                  <Act icon="combat" busy={joinState === "loading"} busyWords="Loading their numbers" why={joinState === "failed" ? "The stat blocks did not load." : undefined} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf))}>
+                  <Act icon="combat" busy={joinState === "loading"} busyWords="Loading their numbers" why={joinState === "failed" ? "The stat blocks did not load." : undefined} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf, openness, seen))}>
                     {fight ? "Add to the fight" : "Start a fight"}
                   </Act>
                 </Line>
@@ -2413,7 +2400,7 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
     ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
     onFocused();
   }, [focusFirst, onFocused]);
-  // The bar's chips over the drawer come with the first condition and go with the last, which moves every tile.
+  // What a condition adds stands under the tiles, so they keep still. In a card that hangs from a bottom corner it moves them all up.
   const guard = usePressInPlace();
   const group = (title: string, keys: readonly Effect["key"][]) => (
     <div role="group" aria-label={title} style={{ display: "grid", gap: theme.space(1) }}>
@@ -2568,9 +2555,8 @@ export function SizeRow(props: { token: ViewToken; owner: boolean; canResize: bo
  * right-aligned, where the window is too narrow for both, as beside a
  * phone's sideways sheet or on the narrowest phone's spanning card
  * (docs/design/design-v1-token-window.md 8.9). With `term` the label opens
- * what the word means, and is as tall as a button: its press
- * reaches past its line, which would lie over the button above it where the
- * stepper wraps.
+ * what the word means, and is as tall as a button: its press reaches past
+ * its line, which would lie over the button above it where the step wraps.
  */
 function StepperRow(props: { label: string; term?: TermId; children: ReactNode }) {
   return (
