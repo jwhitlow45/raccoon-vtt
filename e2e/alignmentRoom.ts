@@ -1156,6 +1156,8 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
   const headers: HeaderPlace[] = [];
   // Pat's walk left a springing waiting, whose card could cover a trap.
   await settleTraps();
+  // The page was fitted clear of that card, and on a phone held sideways that is too small for a trap's name.
+  await pressFit(page);
   await sweep.pills(page, "board", { points: await trapPoints(page, true), needPills: true });
   await toolMenuScreen(sweep, page);
   await shortcutSheetScreen(sweep, page);

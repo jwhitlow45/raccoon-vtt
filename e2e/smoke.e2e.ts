@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import sharp from "sharp";
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
-import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, showCells, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 
 /**
  * The Stage 3 smoke run (design section 18): the real server serving the
@@ -293,6 +293,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     // Thorn is the player's only creature here, so areas start from him (docs/design/design-v1-area-from-character.md 3.3).
     await bar.getByRole("button", { name: "From Thorn", pressed: true }).first().waitFor();
     await pickOption(player, "Area", "Shape", "Cone");
+    await showCells(player, run.bounds, [{ x: 3, y: 5 }, { x: 6, y: 5 }]);
     await dragCells(player, run.bounds, { x: 3, y: 5 }, { x: 6, y: 5 });
     await bar.getByText(/In area \(1\): Goblin Warrior( \d+)?$/).waitFor();
     await shots.take(player, "player-cone");
