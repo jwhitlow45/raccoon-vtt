@@ -618,6 +618,8 @@ type HeaderWatched = {
  * scroller's inline `overflow-anchor`.
  */
 async function watchHeader(box: Locator): Promise<void> {
+  // A tap scrolls to a box out of view, and that is no move of the header's.
+  await box.scrollIntoViewIfNeeded();
   await box.evaluate((el) => {
     (globalThis as unknown as { __trhBox: unknown }).__trhBox = el;
   });
