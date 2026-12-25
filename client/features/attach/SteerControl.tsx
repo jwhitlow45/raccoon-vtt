@@ -23,7 +23,8 @@ export function usePanelLinkTags(token: Token): string[] {
 /**
  * A rider's Controlled or Independent under the name block's tags (4.5),
  * the Attach list's own choice, for whoever may attach the pair: two words
- * side by side, and under them a line that says what the chosen one does
+ * side by side where both fit, and under them a line that says what the
+ * chosen one does
  * (docs/design/design-v1-look-pass-2.md 2.7). Most
  * changes show at once, as the room predicts them. One a fight makes the
  * server's to answer (a player's controlled ride, 8.4, list.ts
