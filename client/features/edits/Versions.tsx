@@ -4,7 +4,7 @@ import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { markedLines } from "./join.ts";
-import { chosen, mayStillSave, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
+import { chosen, GONE, mayStillSave, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
 
@@ -83,10 +83,11 @@ export function VersionsPage(props: { edit: KeptEdit; onSettle(choice: Choice): 
 /** What a person wrote where it can no longer be saved, to be copied out. */
 export function Yours(props: { edit: KeptEdit; why?: string; children?: ReactNode }) {
   const { edit } = props;
+  const room = useRoomView((s) => s.view);
   const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => ({ part, base, mine, name: partName(edit.target, part) }));
-  const text = parts.map((p) => (p.name === null ? "" : `${p.name}\n`) + partWords(p.part, p.mine)).join("\n\n");
+  const text = parts.map((p) => (p.name === null ? "" : `${p.name}\n`) + partWords(p.part, p.mine, room)).join("\n\n");
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       {props.why ? <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{props.why}</p> : null}
@@ -107,14 +108,14 @@ export function Yours(props: { edit: KeptEdit; why?: string; children?: ReactNod
 }
 
 const COPY_FACES = [{ icon: "copy", words: "Copied" }] as const;
-const GONE = "What this belongs to is no longer in the room, so it cannot be saved.";
 const NOT_YOURS = "You can no longer change this, so it cannot be saved.";
 const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
 const NEVER = "This did not reach the room.";
 
 function Version(props: { title: string; part: SavedPart; base: unknown; value: unknown }): ReactNode {
   const { title, part } = props;
-  const lines = markedLines(partWords(part, props.base), partWords(part, props.value));
+  const room = useRoomView((s) => s.view);
+  const lines = markedLines(partWords(part, props.base, room), partWords(part, props.value, room));
   return (
     <figure style={{ margin: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
       <figcaption style={{ fontSize: theme.font.small, fontWeight: theme.weight.strong }}>{title}</figcaption>

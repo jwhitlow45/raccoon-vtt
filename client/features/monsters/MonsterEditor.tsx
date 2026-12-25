@@ -32,11 +32,10 @@ import { theme } from "../../lib/theme.ts";
 import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { usePreview } from "../dm/previewContext.ts";
-import { meets, settleEdit, type Choice, type KeptEdit, type OnSaveEnd, type SaveEnd } from "../edits/kept.ts";
+import type { Choice } from "../edits/kept.ts";
 import { editNews } from "../edits/news.ts";
 import { blockNow, blockParts } from "../edits/parts.ts";
-import { useEdits } from "../edits/useEdits.ts";
+import { useEditorSave } from "../edits/useEditorSave.ts";
 import { VersionsPage } from "../edits/Versions.tsx";
 import { pendingCloseText } from "../journal/pendingSave.ts";
 import { ownsCharacter } from "../tokens/access.ts";
@@ -174,11 +173,19 @@ export function MonsterEditor(props: {
    * the editor that would have shown it is gone.
    */
   const open = useRef(true);
-  // An edit on its way, whose answer a block's editor waits for, and one that met someone else's change of the same line.
-  const edits = useEdits();
-  const viewingAs = usePreview() !== null;
-  const [updating, setUpdating] = useState(false);
-  const [clash, setClash] = useState<KeptEdit | null>(null);
+  /** What an edit saves to: the room's monster, or the character's block. */
+  const editOf: EditTarget = opened.monster ? { t: "monster.update", monsterId: opened.monster.id } : { t: "companionBlock.update", blockId };
+  const base = opened.monster ? opened.initial : machine.current.base;
+  // A block's editor stays until the answer, where its player can act on a refusal, and a monster's closes at once.
+  const edit = useEditorSave({
+    name: `Stat block of ${base?.name}`,
+    target: editOf,
+    atOnce: opened.monster !== null,
+    onSaved: () => (opened.monster ? props.onSaved(opened.monster.id) : saved()),
+    onProblem: (why, refusal) => show(target && refusal ? blockSaveOutcome("refused", refusal, target.character.name) : { kind: "problem", text: why ?? "The connection dropped before these changes were saved. Save them again." }),
+    onDiscard: props.onClose,
+  });
+  const { clash, saving: updating } = edit;
   const held = creating || updating;
   useEffect(() => {
     open.current = true;
@@ -347,47 +354,14 @@ export function MonsterEditor(props: {
     props.onSaved(id);
   };
 
-  /** What an edit saves to: the room's monster, or the character's block. */
-  const editOf: EditTarget = opened.monster ? { t: "monster.update", monsterId: opened.monster.id } : { t: "companionBlock.update", blockId };
-  const editSaved = () => (opened.monster ? props.onSaved(opened.monster.id) : saved());
-  /** How an edit ended. One that ends after the editor closed waits for its writer in Unsaved writing. */
-  const editEnded = (end: SaveEnd): boolean => {
-    if (!open.current) return false;
-    setUpdating(false);
-    if (end.kind === "saved") {
-      editSaved();
-      return false;
-    }
-    const { edit, refusal } = end;
-    const room = store.getState().view;
-    const met = !refusal && room !== null && meets(room, edit);
-    setClash(met ? edit : null);
-    // In "view as a player" nothing is sent, and the preview says so itself.
-    if (met || viewingAs) return true;
-    const words = target && refusal ? blockSaveOutcome("refused", refusal, target.character.name) : { kind: "problem" as const, text: edit.why ?? "The connection dropped before these changes were saved. Save them again." };
-    show(words);
-    return true;
-  };
-  /** Sends an edit. A block's editor stays until the answer, where its player can act on a refusal, and a monster's closes at once unless the edit goes nowhere. */
-  const sendEdit = (send: (onEnd: OnSaveEnd) => void) => {
-    let ended = false;
+  const update = (from: StatBlock) => {
     setErrors([]);
     setRefused(false);
-    setUpdating(true);
-    send((end) => {
-      ended = true;
-      return editEnded(end);
-    });
-    if (!ended && opened.monster) editSaved();
-  };
-  const update = (base: StatBlock) => {
-    const parts = blockParts(base, tidied);
-    if (Object.keys(parts).length === 0) return editSaved();
-    sendEdit((onEnd) => edits.save({ name: `Stat block of ${base.name}`, target: editOf, parts }, onEnd));
+    edit.save(blockParts(from, tidied));
   };
   const settle = (choice: Choice) => {
-    if (choice === "discard") return props.onClose();
-    sendEdit((onEnd) => settleEdit(edits.kept, edits.host, clash!, choice, onEnd));
+    setErrors([]);
+    edit.settle(choice);
   };
 
   /**
@@ -439,7 +413,6 @@ export function MonsterEditor(props: {
 
   // The lines it edits, as the room holds them now, and what became of them since the editor took them.
   const inRoom = monsterNow ?? stored;
-  const base = opened.monster ? opened.initial : machine.current.base;
   const news = useMemo(() => (inRoom && base && !gone && !held && !clash ? editNews(target ? "This stat block has" : "This monster has", editOf, blockNow(base, inRoom, tidied)) : null), [inRoom, base, gone, held, clash, tidied]);
 
   const title = target ? (target.existing ? `Edit ${target.existing.name}` : `New stat block for ${target.character.name}`) : opened.monster ? `Edit ${opened.monster.name}` : "New monster";
@@ -451,7 +424,7 @@ export function MonsterEditor(props: {
           Discard
         </AskRow>
       ) : clash ? (
-        <ActionRow leave={<Leave onClick={() => setClash(null)}>Back to editing</Leave>} />
+        <ActionRow leave={<Leave onClick={edit.back}>Back to editing</Leave>} />
       ) : (
         <ActionRow
           away={

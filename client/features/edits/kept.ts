@@ -280,6 +280,13 @@ export function mayStillSave(room: EditRoom, you: Viewer | null, edit: Pick<Kept
   return canApply(saveOp(room, edit.target, values, {}) as Op, you, room as RoomState, { canUseAsset: () => true }).ok;
 }
 
+export const GONE = "What this belongs to is no longer in the room, so it cannot be saved.";
+
+/** Whether the thing an edit changes has left the room. */
+export function isGone(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): boolean {
+  return partsOf(edit.parts).some(([part]) => partNow(room, edit.target, part) === undefined);
+}
+
 /** Whether the room and the edit changed the same thing, so that only its writer can say what stands there. */
 export function meets(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): boolean {
   return partsOf(edit.parts).some(([part, { base, mine }]) => {

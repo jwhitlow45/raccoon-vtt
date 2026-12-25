@@ -1,6 +1,6 @@
 import { EDIT_PARTS, type EditOpName, type EditPart } from "#shared/editParts.ts";
 import { editHash, editValue, type EditRoom, type EditTarget } from "#shared/edits.ts";
-import type { AbilityKey, ClassLevel, StatBlock, StatBlockEntry } from "#shared/model.ts";
+import type { AbilityKey, ClassLevel, JournalPage, PartyGroup, RoomState, SavedEncounterMonster, StatBlock, StatBlockEntry } from "#shared/model.ts";
 import { expectHash } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
 import { clientOpSchema, type ClientOp, type JournalBlockInput } from "#shared/protocol.ts";
@@ -8,18 +8,32 @@ import { ownEntry } from "#shared/records.ts";
 import { asInputs, CLASS_NAMES, type ResourceInput } from "#shared/rules/classResources.ts";
 import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import { levelOf, MAX_LEVEL } from "#shared/rules/spellSlots.ts";
+import type { Fade, Repeat } from "#shared/sound.ts";
 import { hpLine, signed, SIZE_WORDS } from "#shared/statBlock.ts";
 import { monsterPatch, placeOf } from "../monsters/draft.ts";
+import { FADE_WORDS } from "../sound/music/words.ts";
+import { REPEAT_CHOICES } from "../sound/panel/words.ts";
 import { joinList, joinText, type ListRule, type Prefer } from "./join.ts";
 
 /**
  * What a page can save as an edit made from an older copy: each long part
  * (shared/editParts.ts), a character's classes and class resources, whose
- * `expect` is older, and a stat block's picture, which goes with its lines
- * and whose newest one wins. For each: how it is read, sent, joined with
- * someone else's change and said in words.
+ * `expect` is older, a stat block's picture, which goes with its lines and
+ * whose newest one wins, and the short fields that go in one save with a
+ * long part. The room takes the newest of those, so their writer is asked
+ * only where this page knows of the other change. For each: how it is read,
+ * sent, joined with someone else's change and said in words.
  */
-export type SavedPart = EditPart | "classes" | "resources" | "defaultImage";
+export type SavedPart = EditPart | ShortPart | "classes" | "resources" | "defaultImage";
+
+const SHORT_PARTS = {
+  "journal.update": ["title", "folder", "access"],
+  "savedEncounter.update": ["name"],
+  "playlist.update": ["name", "shuffle", "repeat", "fade"],
+} as const;
+type ShortPart = (typeof SHORT_PARTS)[keyof typeof SHORT_PARTS][number];
+
+const inTable = (table: Readonly<Record<string, readonly string[]>>, t: string, part: string): boolean => Object.hasOwn(table, t) && table[t]!.includes(part);
 
 const TEXTS: ReadonlySet<SavedPart> = new Set<SavedPart>(["notes", "actor.notes", "actor.dmNotes", "rig.note"]);
 const isText = (part: SavedPart, value: unknown): value is string => TEXTS.has(part) && typeof value === "string";
@@ -27,15 +41,26 @@ const isEntries = (value: unknown): value is StatBlockEntry[] => Array.isArray(v
 
 /** The part as the room given holds it, or undefined once the thing is gone. */
 export function partNow(room: EditRoom, target: EditTarget, part: SavedPart): unknown {
+  if (inTable(SHORT_PARTS, target.t, part)) return shortNow(room, target, part as ShortPart);
   if (target.t !== "character.update" || (part !== "classes" && part !== "resources")) return editValue(room, target, part as EditPart);
   const character = ownEntry(room.characters, target.characterId);
   if (!character) return undefined;
   return part === "classes" ? (character.classes ?? []) : asInputs(character.resources ?? []);
 }
 
+function shortNow(room: EditRoom, target: EditTarget, part: ShortPart): unknown {
+  if (target.t === "playlist.update") {
+    const playlist = ownEntry(room.playlists, target.id);
+    return playlist && (part === "shuffle" ? playlist.shuffle === true : playlist[part as "name" | "repeat" | "fade"]);
+  }
+  if (target.t === "savedEncounter.update") return ownEntry(room.savedEncounters, target.encounterId)?.name;
+  const page = target.t === "journal.update" ? ownEntry(room.journal, target.pageId) : undefined;
+  return page && (page[part as "title" | "folder" | "access"] ?? null);
+}
+
 /** The hash of what the part holds, `value`, as the save's `expect` names it. Undefined for one that says nothing of it. */
 export function partHash(room: EditRoom, target: EditTarget, part: SavedPart, value: unknown): string | undefined {
-  if (part === "defaultImage") return undefined;
+  if (part === "defaultImage" || inTable(SHORT_PARTS, target.t, part)) return undefined;
   if (target.t === "character.update" && (part === "classes" || part === "resources")) {
     // Hashed with the counts spent, which are no part of the value.
     const character = ownEntry(room.characters, target.characterId);
@@ -75,6 +100,18 @@ export function blockParts(base: StatBlock, draft: StatBlock): Partial<Record<Sa
 export function blockNow(base: StatBlock, now: StatBlock, draft: StatBlock): { part: SavedPart; base: unknown; now: unknown; mine: unknown }[] {
   const lines = Object.keys({ ...base, ...now }).filter((line): line is keyof StatBlock & SavedPart => knownPart("monster.update", line));
   return lines.map((part) => ({ part, base: base[part] ?? null, now: now[part] ?? null, mine: draft[part] ?? null }));
+}
+
+/** The parts of a page's edit: `patch` as its Save sends it, with what the page held as the editor opened it. */
+export function pageParts(base: JournalPage, patch: Readonly<Record<string, unknown>>): Partial<Record<SavedPart, { base: unknown; mine: unknown }>> {
+  return Object.fromEntries(Object.entries(patch).map(([part, mine]) => [part, { base: pagePart(base, part as SavedPart), mine }]));
+}
+
+const pagePart = (page: JournalPage, part: SavedPart): unknown => partNow({ journal: { [page.id]: page } } as unknown as EditRoom, { t: "journal.update", pageId: page.id }, part);
+
+/** Every part of a page as its editor opened it, as the room holds it now, and as a draft has it. */
+export function pageNow(base: JournalPage, now: JournalPage, draft: Readonly<Record<"title" | "folder" | "access" | "blocks", unknown>>): { part: SavedPart; base: unknown; now: unknown; mine: unknown }[] {
+  return (["title", "folder", "access", "blocks"] as const).map((part) => ({ part, base: pagePart(base, part), now: pagePart(now, part), mine: draft[part] }));
 }
 
 /** Items named by what they are, the second of a name by its place among them. */
@@ -120,6 +157,8 @@ function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, pr
     const joined = joinNamed(rows(base), rows(theirs), rows(mine), ([key]) => key, prefer);
     return joined && Object.fromEntries(joined);
   }
+  if (part === "sounds") return joinNamed(base as string[], theirs as string[], mine as string[], (id) => id, prefer);
+  if (part === "monsters") return joinNamed(base as SavedEncounterMonster[], theirs as SavedEncounterMonster[], mine as SavedEncounterMonster[], (m) => ("srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`), prefer);
   if (part === "blocks") return joinList(base as JournalBlockInput[], theirs as JournalBlockInput[], mine as JournalBlockInput[], BLOCKS(prefer), prefer);
   const entries = all(isEntries);
   if (!entries) return null;
@@ -143,7 +182,7 @@ const BLOCKS = (prefer: Prefer | undefined): ListRule<JournalBlockInput> => ({
 export function knownPart(t: string, part: string): part is SavedPart {
   if (t === "character.update" && (part === "classes" || part === "resources")) return true;
   if ((t === "monster.update" || t === "companionBlock.update") && part === "defaultImage") return true;
-  return Object.hasOwn(EDIT_PARTS, t) && (EDIT_PARTS[t as EditOpName] as readonly string[]).includes(part);
+  return inTable(EDIT_PARTS, t, part) || inTable(SHORT_PARTS, t, part);
 }
 
 const BACK: Record<ResourceInput["reset"], string> = {
@@ -152,14 +191,46 @@ const BACK: Record<ResourceInput["reset"], string> = {
   shortOne: "one back on a Short Rest, all on a Long Rest",
 };
 
-/** What a part is called beside others of the same save: a stat block's line, and nothing for a part saved alone. */
+const NAMES: Partial<Record<SavedPart, string>> = {
+  blocks: "Text",
+  title: "Title",
+  folder: "Folder",
+  access: "Who can read it",
+  name: "Name",
+  sounds: "Tracks",
+  shuffle: "Shuffle",
+  repeat: "Repeat",
+  fade: "Crossfade",
+  monsters: "Monsters",
+  party: "Party",
+};
+
+/** What a part is called beside others of the same save, as its editor names it, and nothing for a part saved alone. */
 export function partName(target: EditTarget, part: SavedPart): string | null {
-  return target.t === "monster.update" || target.t === "companionBlock.update" ? placeOf([part]) : null;
+  if (target.t === "monster.update" || target.t === "companionBlock.update") return placeOf([part]);
+  return Object.hasOwn(SHORT_PARTS, target.t) ? (NAMES[part] ?? null) : null;
+}
+
+/** What the room calls the things a part names by their ids. */
+type Named = Pick<RoomState, "members" | "monsters" | "sounds">;
+
+/** An SRD monster's id is its name in small letters, and the list that has the name may not be loaded here. */
+function monsterName(m: SavedEncounterMonster, room: Named | null | undefined): string {
+  if ("monsterId" in m) return ownEntry(room?.monsters ?? {}, m.monsterId)?.name ?? "of a monster no longer in the room";
+  return m.srdId.replace(/(^|-)([a-z])/g, (_, dash: string, letter: string) => (dash ? " " : "") + letter.toUpperCase());
 }
 
 /** A part's value as a person reads it, an item to a line. */
-export function partWords(part: SavedPart, value: unknown): string {
+export function partWords(part: SavedPart, value: unknown, room?: Named | null): string {
+  if (part === "folder" && value === null) return "No folder";
+  if (part === "party") return value ? (value as PartyGroup[]).map((g) => `${g.count} at level ${g.level}`).join("\n") : "The room's characters";
   if (value === null || value === undefined) return "";
+  if (part === "shuffle") return value ? "On" : "Off";
+  if (part === "repeat") return REPEAT_CHOICES[value as Repeat];
+  if (part === "fade") return FADE_WORDS[value as Fade];
+  if (part === "access") return typeof value === "object" ? (ownEntry(room?.members ?? {}, (value as { member: string }).member)?.name ?? "One player") : value === "all" ? "Everyone" : "DM only";
+  if (part === "sounds") return (value as string[]).map((id) => ownEntry(room?.sounds ?? {}, id)?.name ?? "A track no longer in the room").join("\n");
+  if (part === "monsters") return (value as SavedEncounterMonster[]).map((m) => `${m.count} ${monsterName(m, room)}${m.inLair ? ", in its lair" : ""}`).join("\n");
   if (part === "size" || part === "sizeAlt") return SIZE_WORDS[value as StatBlock["size"]];
   if (part === "defaultImage") return "Another picture";
   if (typeof value === "string") return value;
