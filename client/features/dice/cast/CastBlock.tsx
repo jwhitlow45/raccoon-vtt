@@ -335,7 +335,7 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
       if (!box) return;
       // Marked when it acts, not before: React's development double mount cancels the first frame.
       store.setState({ castFocused: spec.opened ?? 0 });
-      // reveal.ts reads the DOM through a type of its own. The panel's scroller is not on the block's offset chain, so the block's foot is set from the head, as RollOptions sets its start.
+      // reveal.ts reads the DOM through a type of its own. The panel's scroller need not be on the block's offset chain, so the block's foot is set from the head, as RollOptions sets its start.
       const scroller = scrollBox(box as unknown as Parameters<typeof scrollBox>[0]) as unknown as HTMLElement | null;
       if (scroller) {
         const r = box.getBoundingClientRect();

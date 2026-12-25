@@ -582,7 +582,7 @@ export function useSubpageFocus(
      * journal page another device added above it moved it down, or it was
      * focused from the keyboard without scrolling there. So it is brought
      * just into view. Not with lib/reveal.ts, which reads the offset chain:
-     * the body is not its rows' offset parent.
+     * the body need not be its rows' offset parent.
      */
     if (!back || !scroller) return;
     const row = back.getBoundingClientRect();

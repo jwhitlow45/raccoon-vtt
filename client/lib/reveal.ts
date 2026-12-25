@@ -118,8 +118,8 @@ export function startInScrollBox(target: HTMLElement | Node, margin: number, smo
  * box's scroll-padding and a stuck quick band (coveredTop), as
  * scrollIntoView's "nearest" would, and moves nothing else. Unlike
  * revealInScrollBox it reads the screen, so it works where the box is not
- * on `el`'s offset chain, as in a panel's body, and divides out the
- * interface size's zoom as startInScrollBox does.
+ * on `el`'s offset chain, and divides out the interface size's zoom as
+ * startInScrollBox does.
  */
 export function nearInScrollBox(target: HTMLElement | Node, style: StyleOf = styleOf): void {
   const el = target as Node;
