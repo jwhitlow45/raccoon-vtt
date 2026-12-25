@@ -70,8 +70,15 @@ const SIGN_AIR = 3;
 /** Kinds that fill their column: their width is the column's, so only their height is theirs. */
 const FILLS = new Set(["Open, a line", "Go, a row", "Turn on", "Type", "Act, a line of a menu", "Remove, a line of a menu"]);
 
-/** How far off the middle of its words a sign may be painted, in px on the screen. */
-const ON_ONE_LINE = 0.5;
+/**
+ * How far off the middle of its words a sign may be painted, in px on the
+ * screen. The browser puts a sign and each line of letters on a whole row of
+ * pixels, two to a px here, so each may stand 0.25 off where the layout has
+ * it. The rest is for Linux, which also draws capitals a whole number of rows
+ * high and so moves their middle: there the arrow beside a name with its
+ * value under it stands 0.55 off at 200%, and 0.25 on a Mac.
+ */
+const ON_ONE_LINE = 0.625;
 
 type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 type Seen = {
