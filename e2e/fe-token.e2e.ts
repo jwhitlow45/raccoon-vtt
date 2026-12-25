@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Actor } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { barControl, ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -485,6 +485,18 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
         await block.click();
         await dm.locator('button[data-kind="openLine"][aria-expanded="true"]').filter({ hasText: /^Stat block/ }).first().waitFor();
       }
+      // The two as a group, whose card has the same two lines.
+      await reopenAt(size);
+      await multiSelect(await openCard(BOSS));
+      const thorn = await pagePoint(dm, BOUNDS, { x: THORN.at.x + 0.5, y: THORN.at.y + 0.5 });
+      await dm.mouse.click(thorn.x, thorn.y);
+      const group = dm.locator('[role="dialog"][data-bar-mode]');
+      await group.getByText("2 selected").first().waitFor();
+      await expandBar(group);
+      for (const row of await group.locator("[data-bar-row]").all()) lines.push(...(await unevenGaps(row)).map((l) => `${size.width} px, a group: ${l}`));
+      lines.push(...alignmentLines(await measureAlignment(group), `${size.width} px, a group`));
+      await shots.take(dm, `fe10token-gaps-of-a-group-${size.width}`);
+      await button(group, "Deselect all").click();
     }
     assert.deepEqual(lines, []);
   });

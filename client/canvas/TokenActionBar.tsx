@@ -461,7 +461,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         return (
           <AwayRow
             key={id}
-            lost={"inline" in token.actor ? "Its HP, conditions and notes go with it." : "The character and its HP stay."}
+            lost={"inline" in token.actor ? "Its HP, conditions and notes go too." : "The character and its HP stay."}
             question={`Delete ${displayName(token, labels)}?`}
             shortcut="delete"
             onRemove={() => {
@@ -973,7 +973,23 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
           {offers.conditions || offers.dm ? (
             <Together dense>
               <PlayRow
-                goes={offers.dm && !inStrip("roll") ? [rollButton] : []}
+                goes={
+                  offers.dm
+                    ? [
+                        ...(inStrip("roll") ? [] : [rollButton]),
+                        <Go key="save" onClick={groupSave.start}>
+                          Save
+                        </Go>,
+                        ...(anyPlayed
+                          ? [
+                              <Go key="ask" onClick={() => openAsk(scope, { kind: "selection", tokenIds: ids })}>
+                                Request a roll
+                              </Go>,
+                            ]
+                          : []),
+                      ]
+                    : []
+                }
                 acts={[
                   ...(offers.conditions && !inStrip("conditions")
                     ? [
@@ -991,20 +1007,16 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
               <OnIt effects={[]} hidden={hidden === "none" ? null : allHidden ? "Hidden from players" : `${count((t) => t.visibility === "dm")} of ${tokens.length} hidden from players`} />
             </Together>
           ) : null}
-          {offers.dm ? (
+          {offers.dm && (groupSave.confirm !== null || outOfFight > 0) ? (
             <Together dense>
-              <Line dense>
+              {groupSave.confirm}
+              {outOfFight > 0 ? (
                 <Line dense>
-                  <Go onClick={groupSave.start}>Save</Go>
-                  {anyPlayed ? <Go onClick={() => openAsk(scope, { kind: "selection", tokenIds: ids })}>Request a roll</Go> : null}
-                </Line>
-                {outOfFight > 0 ? (
                   <Act icon="combat" busy={joinState === "loading"} busyWords="Loading their numbers" why={joinState === "failed" ? "The stat blocks did not load." : undefined} onClick={() => send(fightOps(tokens, fight, actions.newId, join.mark, creatureOf))}>
                     {fight ? "Add to the fight" : "Start a fight"}
                   </Act>
-                ) : null}
-              </Line>
-              {groupSave.confirm}
+                </Line>
+              ) : null}
               {outOfFight > 0 && joinState === "failed" ? <SrdLoadFailed what="The stat blocks" inline /> : null}
             </Together>
           ) : null}
@@ -1035,7 +1047,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
             </div>
             {offers.dm ? (
               <AwayRow
-                lost="Their HP, conditions and notes go with them. Characters stay."
+                lost="Their HP, conditions and notes go too. Characters stay."
                 question={`Delete ${tokens.length} tokens?`}
                 shortcut="delete"
                 onRemove={() => {
