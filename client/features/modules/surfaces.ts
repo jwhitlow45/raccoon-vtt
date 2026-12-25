@@ -399,7 +399,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/tokens/StatSummary.tsx", sites: 8, ...TOKENS },
   { file: "client/features/tokens/StatsSection.tsx", sites: 15, ...TOKENS },
   { file: "client/features/tokens/TokenNotes.tsx", sites: 3, ...TOKENS },
-  { file: "client/features/tokens/placeTool.tsx", sites: 7, ...TOKENS },
+  { file: "client/features/tokens/placeTool.tsx", sites: 8, ...TOKENS },
   { file: "client/features/placing/PlaceMarker.tsx", sites: 2, ...TOKENS },
   { file: "client/features/placing/PlaceRow.tsx", sites: 2, ...TOKENS },
   // Import and re-sync review
