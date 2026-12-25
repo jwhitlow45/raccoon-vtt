@@ -1452,7 +1452,7 @@ Under the first two choices:
 
 Whichever you pick, a row you hide with **Row hidden from players** stays out, and players never see who comes next, so the turn strip can't give a creature away.
 
-In your own tracker, each row the players don't see yet is tagged **Turn not shown**, beside an eye struck through, the same mark the app uses everywhere for what players can't see, and [View as a player](#view-as-a-player) shows you the order as they see it.
+In your own tracker, each row the players don't see yet is tagged **Turn not shown**, and [View as a player](#view-as-a-player) shows you the order as they see it.
 
 On a scene where each player sees for themselves, the order also follows each player's own sight. A monster that only Thorn can see shows in his player's order alone, and while it acts the other players read "Another creature's turn" (see [Sight for each player](#sight-for-each-player)).
 
