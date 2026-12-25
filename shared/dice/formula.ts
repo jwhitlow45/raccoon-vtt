@@ -95,14 +95,15 @@ const NEGATING = new RegExp(`(?<![\\p{L}\\p{N}])(?:no|not|none|nor|neither|never
 /** Joins a mode to why it is given: "because not seen", "while they can't see me". What follows says nothing of the mode. */
 const WHY = "because|since|if|unless|when|whenever|while|whilst|where|as|until|till|once|before|after|so";
 /** Joins a mode to what it comes from, counts on or goes with: "from no cover", "against those who aren't awake", "and no dis". */
-const GOES_WITH = "from|for|by|due\\s+to|thanks\\s+to|given|on|against|vs|versus|to|of|in|inside|outside|at|with|near|beside|behind|between|around|under|below|above|through|via|using|during|except|and|although|though|whereas|that|who|which|but\\s+no|over(?=\\s+(?:the|an?|my|your|his|its|our|their|him|her|it|them|you|me|us|this|that|those|these)(?!\\p{L}))";
+const GOES_WITH = "from|for|by|due\\s+to|thanks\\s+to|given|on|against|vs|versus|to|of|in|inside|outside|at|with|near|beside|behind|between|around|under|below|above|through|via|using|during|except|and|although|though|whereas|that|who|which|but\\s+not?|over(?=\\s+(?:the|an?|my|your|his|its|our|their|him|her|it|them|you|me|us|this|that|those|these)(?!\\p{L}))";
 const REASON = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WHY}|${GOES_WITH})(?![\\p{L}\\p{N}]).*$`, "iu");
 const WHY_PART = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WHY})(?![\\p{L}\\p{N}]).*$`, "iu");
-/** Starts what is said against a mode, "but it expired". In "but no cover" the mode stands. */
-const BUT = /(?<![\p{L}\p{N}])but(?![\p{L}\p{N}])(?!\s+no\s+(?!(?:longer|more)(?!\p{L}))\p{L})/iu;
+/** Starts what is said against a mode, "but it expired". In "but no cover" and "but not dis" the mode stands. */
+const BUT = new RegExp(`(?<![\\p{L}\\p{N}])but(?![\\p{L}\\p{N}])(?!\\s+no\\s+(?!(?:longer|more)(?!\\p{L}))\\p{L}|\\s+not\\s+${MODE})`, "iu");
+const ANY_MODE = new RegExp(MODE, "iu");
 /** Ends a mode even behind what it goes with: "from help canceled by dis", "on Stealth expired last turn". */
 const ENDED = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:${DENIED}|(?:cancel(?:s|l?ed)|used\\s+up|(?:${NT}|cannot|not|never)\\s+(?:used?|allowed|any\\s?more|this\\s+(?:time|turn|round)))(?!\\p{L})|(?:expired|ended|ignored?|dropped|removed|negated|lost|gone|over|no(?:\\s+more)?|not)(?:\\s+(?:it|that|now|already|here|early|(?:(?:last|this|an?|one|two|three|\\d+)\\s+)?(?:turn|round|minute)s?(?:\\s+ago)?))*\\s*$)`,
+  `(?<![\\p{L}\\p{N}])(?:${DENIED}|(?:cancel(?:s|l?ed)|used\\s+up|(?:${NT}|cannot|not|never)\\s+(?:used?|allowed|any\\s?more|this\\s+(?:time|turn|round)))(?!\\p{L})|(?:expired|ended|ignored?|dropped|removed|negated|lost|gone|over(?!\\s+(?:it|that)(?!\\p{L}))|no(?:\\s+(?:more|longer))?|not)(?:\\s+(?:it|that|now|already|here|early|(?:(?:last|this|an?|one|two|three|\\d+)\\s+)?(?:turn|round|minute)s?(?:\\s+ago)?))*[\\s.!?)\\]}*_]*$)`,
   "iu",
 );
 
@@ -126,9 +127,16 @@ function refusedInside(text: string, at: number, end: number): boolean {
     else if (/[)\]}]/.test(text[close]!) && --depth === 0) break;
   }
   const before = text.slice(open, at).split(/[,;]/).at(-1)!;
-  const [after] = text.slice(end, close).split(/[,;]/);
+  const [after] = text.slice(end, close).split(/[,;](?!\s*but(?!\p{L}))/iu);
   const [given, against = ""] = after!.split(BUT);
-  return NEGATING.test(before) || NEGATING.test(against) || NEGATING.test(given!.replace(REASON, "")) || ENDED.test(given!.replace(WHY_PART, ""));
+  const other = [...before.matchAll(MODE_WORD)].at(-1);
+  const otherEnd = other ? other.index + other[0].length : 0;
+  const gone = (said: string) => NEGATING.test(said.replace(REASON, "")) || ENDED.test(said.replace(WHY_PART, ""));
+  // Each of two modes keeps its reason: "with adv because unseen but dis because I can't see" is both.
+  return NEGATING.test(before.slice(0, otherEnd))
+    || (other ? gone(before.slice(otherEnd)) : NEGATING.test(before))
+    || NEGATING.test(against.replace(ANY_MODE.test(against) ? REASON : WHY_PART, ""))
+    || gone(given!);
 }
 
 type Scan = {

@@ -176,17 +176,30 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
         assert.deepEqual(parseRollText(`1d20+5 ${label}`), { ok: true, formula: formula("1d20+5"), sources: [], label }, label);
       }
     }
-    for (const inside of ["advantage doesn't apply here", "adv does not count", "ignore adv", "adv expired", "adv no longer applies", "adv canceled by dis", "dis cancels adv", "adv from help doesn't apply", "adv from help expired", "adv against him doesn't apply", "adv on Stealth no longer counts", "adv vs undead expired", "adv is over", "adv over now", "adv but no longer", "adv but not here", "adv but it expired last turn", "adv but I can't use it", "adv but canceled by dis", "adv but dis cancels it", "adv that no longer applies", "adv which is gone", "adv though it doesn't apply", "adv from help expired last turn", "adv on Stealth gone already", "adv with inspiration not used", "adv from help but I lost it", "adv on Stealth but the DM says no", "adv in fog canceled out", "adv from help expired two turns ago", "adv for this one not allowed", "adv and it wasn't used", "adv with inspiration not any more", "adv on Stealth no more", "adv in fog doesn't count", "adv and dis canceled", "adv but it doesn't count", "dis due to fog is gone", "dis thanks to fog used up", "adv by the light no longer counts", "adv has no use", "adv assassin lost here", "left) or right) (ignore the adv", ...["canceled", "cancelled", "cancels", "lost", "gone", "removed", "negated", "ignored", "dropped", "expired", "ended", "over", "used up"].map((gone) => `adv from help ${gone}`)]) {
+    for (const inside of ["advantage doesn't apply here", "adv does not count", "ignore adv", "adv expired", "adv no longer applies", "adv canceled by dis", "dis cancels adv", "adv from help doesn't apply", "adv from help expired", "adv against him doesn't apply", "adv on Stealth no longer counts", "adv vs undead expired", "adv is over", "adv over now", "adv but no longer", "adv but not here", "adv but it expired last turn", "adv but I can't use it", "adv but canceled by dis", "adv but dis cancels it", "adv that no longer applies", "adv which is gone", "adv though it doesn't apply", "adv from help expired last turn", "adv on Stealth gone already", "adv with inspiration not used", "adv from help but I lost it", "adv on Stealth but the DM says no", "adv in fog canceled out", "adv from help expired two turns ago", "adv for this one not allowed", "adv and it wasn't used", "adv with inspiration not any more", "adv on Stealth no more", "adv from help but they aren't near me", "adv but in this fog it isn't there", "ignore his adv and dis", "adv from help is gone.", "adv from help (expired)", "adv from help has expired!", "adv from help no longer", "adv in fog doesn't count", "adv and dis canceled", "adv but it doesn't count", "dis due to fog is gone", "dis thanks to fog used up", "adv by the light no longer counts", "adv has no use", "adv assassin lost here", "left) or right) (ignore the adv", ...["canceled", "cancelled", "cancels", "lost", "gone", "removed", "negated", "ignored", "dropped", "expired", "ended", "over", "used up"].map((gone) => `adv from help ${gone}`)]) {
       assert.deepEqual(parseRollText(`1d20+5 (${inside})`), { ok: true, formula: formula("1d20+5"), sources: [], label: `(${inside})` }, inside);
     }
   });
 
   test("a mode in parentheses is gone by an ending behind anything but its reason", () => {
-    const joins = ["", "but", "and", "that", "which", "though", "although", "from help", "from help but", "from help and", "on Stealth", "on Stealth but", "against him", "in fog", "with inspiration", "given by Pat", "for this one"];
+    const joins = ["", "but", ", but", "and", "that", "which", "though", "although", "from help", "from help but", "from help, but", "from help and", "on Stealth", "on Stealth but", "against him", "in fog", "with inspiration", "given by Pat", "for this one"];
     const endings = ["it expired", "expired last round", "expired two turns ago", "is gone now", "canceled out", "canceled by dis", "it no longer applies", "doesn't apply here", "I lost it", "lost this turn", "we dropped it", "DM says no", "can't use it", "ended early", "not this time", "never used", "wasn't used", "not allowed", "ignore it", "used up already", "is over now", "not anymore", "no more"];
     for (const join of joins) for (const ending of endings) {
-      const inside = ["adv", join, ending].filter(Boolean).join(" ");
+      const inside = ["adv", join, ending].filter(Boolean).join(" ").replace(" ,", ",");
       assert.deepEqual(parseRollText(`1d20+5 (${inside})`), { ok: true, formula: formula("1d20+5"), sources: [], label: `(${inside})` }, inside);
+    }
+  });
+
+  test("two modes in parentheses each keep their reason and count both", () => {
+    const reasons = ["", "because I can't see", "from no cover", "while not hidden", "in fog", "against lost souls"];
+    for (const join of ["but", "and", ", but", ",", ";"]) for (const one of reasons) for (const two of reasons) for (const [a, b] of [["adv", "dis"], ["with disadvantage", "with advantage"]] as const) {
+      const inside = [a, one, join, b, two].filter(Boolean).join(" ").replace(/ ([,;])/g, "$1");
+      const read = parseRollText(`1d20+5 Stealth (${inside})`);
+      assert.deepEqual(read.ok && read.sources.map((source) => source.kind).sort(), ["adv", "dis"], inside);
+    }
+    for (const inside of ["adv but not dis", "adv and no dis", "adv from help, not dis"]) {
+      const read = parseRollText(`1d20+5 Stealth (${inside})`);
+      assert.deepEqual(read.ok && read.sources, [{ kind: "adv", from: "typed" }], inside);
     }
   });
 
@@ -223,6 +236,7 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       ["with adv until the light is gone", "(until the light is gone)"],
       ["adv because dis was canceled", "(because dis was canceled)"],
       ["adv on expired potions", "(on expired potions)"],
+      ["I have adv over it", "(I have over it)"],
       ["adv vs notable foe", "(vs notable foe)"],
       ...reasons.map((reason) => [`adv ${reason} no cover`, `(${reason} no cover)`] as const),
       ...reasons.map((reason) => [`adv ${reason} lost map`, `(${reason} lost map)`] as const),
