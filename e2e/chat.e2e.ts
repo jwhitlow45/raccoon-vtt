@@ -15,7 +15,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-2: it opens at the newest line, however far up it was left, after another tab, and from a hidden sheet.
  * - chat-2b: it stays there as the sheet fills the screen and comes back, as the phone turns, and after a close while it fills it.
  * - chat-3: an author edits a message from its row, in place on every page, and an edited whisper reaches nobody who did not have it.
- * - chat-4: a message on its way offers no edit, Save waits for a connection, a refusal keeps the words, and Escape goes back to the row.
+ * - chat-4: a message on its way offers no edit, Save waits for a connection and says so, a refusal keeps the words, and Escape goes back to the row.
  * - chat-5: an edit whose message is on an older page stands alone, and goes into it once that page is loaded.
  * - chat-6: Reply on a whisper's toast answers whoever sent it and nobody else, with what was being written set aside and brought back.
  * - chat-6c: with Chat open the same Reply stands on the whisper's own line.
@@ -24,7 +24,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-7: what is being written lasts through closing, a blackout and a turn across 900 px, and a reload drops it and finds none of it on the device.
  * - chat-7c: so does an edit, and it ends on what it covered, a reply too.
  * - chat-7b: focus on that button goes to the side panel, or to its button, where the layout gets wide and takes the button away.
- * - chat-8: no page logged an error.
+ * - chat-9: a message being edited stays in view while lines come in, and Reply in a whisper's notice, which shows the whisper's newest words, opens Chat at it.
+ * - chat-10: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
  * file after another.
@@ -420,11 +421,28 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await field(page).fill("One moment");
     await field(page).press("Enter");
     await editOf(page, "One moment").waitFor();
+    await field(page).fill("Half a thought");
     await pace(page);
-    await editOf(page, "One moment").tap();
-    await editField(page).fill("One moment more");
+    await field(page).press("Enter");
+    await editOf(page, "Half a thought").waitFor();
+    await pace(page);
+    await editOf(page, "Half a thought").tap();
+    await editField(page).fill("A whole thought");
+    await pace(page);
+    // Saved in the very moment the connection goes, so no answer can come first. The room may have it or not by then.
+    await editForm(page)
+      .getByRole("button", { name: "Save edit", exact: true })
+      .evaluate((save) => (globalThis as unknown as { addEventListener(type: string, run: () => void, options: object): void }).addEventListener("offline", () => (save as unknown as { click(): void }).click(), { capture: true, once: true }));
     await pat.context.setOffline(true);
     try {
+      await editForm(page).getByText("Your edit is saved once the connection is back.", { exact: true }).waitFor();
+      assert.deepEqual(alignmentLines(await measureAlignment(editForm(page)), "an edit that waits for the connection at 390 x 844"), []);
+      await shots.take(page, "chat-4-edit-waits-upright");
+      await editForm(page).getByRole("button", { name: "Cancel editing" }).tap();
+      await field(page).waitFor();
+      await pace(page);
+      await editOf(page, "One moment").tap();
+      await editField(page).fill("One moment more");
       await editForm(page).getByText("Editing needs a connection.", { exact: true }).waitFor({ timeout: 45_000 });
       assert.equal(await editForm(page).getByRole("button", { name: "Save edit", exact: true }).isDisabled(), true);
       assert.deepEqual(alignmentLines(await measureAlignment(editForm(page)), "an edit without a connection at 390 x 844"), []);
@@ -891,7 +909,53 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     }
   });
 
-  test("chat-8. no page logged an error", () => {
+  // After chat-5 and 5b, which count on no other edit lying across the start of a page of older lines.
+  test("chat-9. a message being edited stays in view as lines come in, and Reply in a whisper's notice, which follows an edit of its own, opens Chat at that whisper", async () => {
+    const { page } = pat;
+    const inView = (words: string) =>
+      waitFor(`"${words}" in view over its edit`, async () => {
+        const [row, foot, body] = [await rowOf(page, words).boundingBox(), await editForm(page).boundingBox(), await page.locator("[data-pane-body]").filter({ has: editField(page) }).last().boundingBox()];
+        return row && foot && body && row.y >= body.y - 1 && row.y + row.height <= foot.y + 1 ? true : null;
+      });
+    await chatButton(page).tap();
+    await field(page).fill("A line to mend");
+    await pace(page);
+    await field(page).press("Enter");
+    await editOf(page, "A line to mend").waitFor();
+    await pace(page);
+    await editOf(page, "A line to mend").tap();
+    await editField(page).fill("A line mended");
+    for (let n = 1; n <= 14; n++) {
+      await ops.send({ t: "log.chat", text: `Meanwhile ${n}.` });
+      await rowOf(page, `Meanwhile ${n}.`).waitFor();
+      await inView("A line to mend");
+    }
+    assert.equal(await editField(page).inputValue(), "A line mended");
+    await shots.take(page, "chat-9-edited-in-view-upright");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+
+    await ops.send({ t: "log.whisper", to: [pat.id], text: "Meet me at nine" });
+    const toast = toastOf(page, "Meet me at");
+    await toast.getByText("Meet me at nine").waitFor();
+    const whisper = pat.socket.state!.log.find((e) => e.text === "Meet me at nine")!;
+    await ops.send({ t: "log.revise", id: whisper.id, kind: "whisper", to: [pat.id], text: "Meet me at ten" });
+    await toast.getByText("Meet me at ten").waitFor();
+    assert.equal(await toast.count(), 1, "the edit brought a notice of its own");
+    await shots.take(page, "chat-9-notice-edited-upright");
+    await toast.getByRole("button", { name: "Reply to Dana", exact: true }).tap();
+    await newest(page, "Meet me at ten");
+    await shots.take(page, "chat-9-reply-over-edit-upright");
+    await sheetOf(page).getByRole("button", { name: "End reply to Dana" }).tap();
+    await inView("A line to mend");
+    await pace(page);
+    await editField(page).press("Enter");
+    await waitFor("focus on the row", async () => ((await focused(editOf(page, "A line mended"))) ? true : null));
+    await ops.send({ t: "log.chat", text: "And back to the end." });
+    await newest(page, "And back to the end.");
+    await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+  });
+
+  test("chat-10. no page logged an error", () => {
     for (const c of consoles) assert.deepEqual(c.errors, [], c.label);
   });
 });
