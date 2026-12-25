@@ -462,7 +462,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       assert.equal(await group.isVisible(), false, "New scene's form stands alone");
       await form.getByRole("textbox", { name: "Scene name" }).fill("Kept meanwhile");
       await dm.getByRole("button", { name: "Back to Scenes", exact: true }).filter({ visible: true }).click();
-      await group.getByRole("button", { name: "Uploading", exact: false }).first().waitFor();
+      await group.getByText("Uploading…", { exact: true }).filter({ visible: true }).first().waitFor();
       await firstIsNewMapImage("add a map");
       await dm.keyboard.press("Enter");
       await onMapImage(form);
