@@ -149,6 +149,8 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       await editor.getByLabel("Title").fill("Rumors at the ford");
       await editor.getByRole("radio", { name: "One player" }).click();
       await button(editor, "Add text").scrollIntoViewIfNeeded();
+      const [text, secret] = [(await button(editor, "Add text").boundingBox())!, (await button(editor, "Add a secret").boundingBox())!];
+      if (Math.abs(text.y - secret.y) > 1 && Math.abs(text.x - secret.x) > 1) lines.push(`${at} editor: Add a secret starts its line ${(secret.x - text.x).toFixed(1)} px aside of Add text`);
       await button(editor, "Cancel").click();
       await button(editor, "Discard").waitFor();
       await see("discard", editor);

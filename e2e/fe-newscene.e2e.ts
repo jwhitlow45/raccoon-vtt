@@ -370,14 +370,14 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       await form.getByRole("textbox", { name: "Scene name" }).fill("Cave of the Owl");
       // Whatever grid the room starts its scenes on, the size is typed in squares.
       await form.getByRole("radio", { name: "Squares", exact: true }).check();
-      await form.getByRole("spinbutton", { name: "Squares across", exact: true }).fill("12");
+      await form.getByRole("textbox", { name: "Squares across", exact: true }).fill("12");
       await form.getByRole("radio", { name: "Hex rows", exact: true }).check();
       await away();
       await back();
       await form.waitFor();
       assert.equal(await form.getByRole("textbox", { name: "Scene name" }).inputValue(), "Cave of the Owl", `${at}: the name`);
       assert.equal(await kindRadio(form, "Builder").isChecked(), true, `${at}: the kind`);
-      assert.equal(await form.getByRole("spinbutton", { name: "Across", exact: true }).inputValue(), "12", `${at}: the size`);
+      assert.equal(await form.getByRole("textbox", { name: "Across", exact: true }).inputValue(), "12", `${at}: the size`);
       assert.equal(await form.getByRole("radio", { name: "Hex rows", exact: true }).isChecked(), true, `${at}: the grid`);
 
       await dm.waitForTimeout(600);

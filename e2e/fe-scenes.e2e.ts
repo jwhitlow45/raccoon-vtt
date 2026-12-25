@@ -319,8 +319,6 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await focusIs(/^Delete scene/, "after Cancel");
     }
     const panel = await panelOf();
-    // The page takes no press for a moment after a question on it goes.
-    await dm.waitForTimeout(PAST);
     await button(panel, "Delete scene…").click();
     await dm.waitForTimeout(PAST);
     await button(panel, "Delete scene").click();

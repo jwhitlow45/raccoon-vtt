@@ -614,7 +614,7 @@ describe("animated maps", { concurrency: false }, () => {
       if (r.method() === "PUT" && r.url().includes("/assets?kind=")) puts.push(new URL(r.url()).searchParams.get("kind") ?? "");
     });
     await form.getByRole("button", { name: "Upload and create" }).click();
-    await form.getByRole("button", { name: /^Uploading the video… \d+%$/ }).waitFor();
+    await form.getByText(/^Uploading the video… \d+%$/).first().waitFor();
     await shots.take(dm, "am-1-upload-percent");
     const made = await waitFor("the Lagoon scene with its video", () => Object.values(dmSocket.state!.scenes).find((s) => s && !known.has(s.id) && s.name === "Lagoon" && s.map?.video), 60_000);
     await amd.throttle(dm, null);
@@ -965,25 +965,26 @@ describe("animated maps", { concurrency: false }, () => {
    * last, at the row's right end. The question opens under the button that
    * asks it, and neither it nor Remove's own moves a button that stood.
    */
-  type Control = { words: string; l: number; r: number; t: number; b: number; lines: number; over: boolean; rowL: number; rowR: number };
+  type Control = { words: string; l: number; r: number; t: number; b: number; lines: number; over: boolean; rowL: number; rowR: number; rowT: number };
   /** The Map image row's buttons and file pickers as they lay out, from the top and from the left, each with its words' line count and whether they overflow it. */
   const controlsOf = async (row: Locator): Promise<Control[]> => {
     const found = await row.evaluate((el): Control[] => {
       type R = { left: number; right: number; top: number; bottom: number; width: number; height: number };
-      type E = { getBoundingClientRect(): R; textContent: string | null; scrollWidth: number; clientWidth: number; contains(o: E): boolean; querySelector(s: string): E | null; querySelectorAll(s: string): ArrayLike<E>; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<R> } } };
+      type E = { getBoundingClientRect(): R; textContent: string | null; scrollWidth: number; clientWidth: number; contains(o: E): boolean; matches(s: string): boolean; querySelector(s: string): E | null; querySelectorAll(s: string): ArrayLike<E>; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<R> } } };
       const root = el as unknown as E;
       const outer = root.getBoundingClientRect();
       const all = Array.from(root.querySelectorAll('button, label:has(input[type="file"])')).filter((c) => c.getBoundingClientRect().width > 2 && c.getBoundingClientRect().height > 2);
       return all
         .filter((c) => !all.some((o) => o !== c && o.contains(c)))
         .map((c) => {
-          const box = c.getBoundingClientRect();
           // A control may keep the room of the other words it takes, unseen.
           const words = c.querySelector("[data-words]") ?? c;
+          // Words without a box have a tap area that reaches past the row's edge, unseen too.
+          const box = (c.matches("[data-hang]") ? words : c).getBoundingClientRect();
           const range = root.ownerDocument.createRange();
           range.selectNodeContents(words);
           const tops = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1).map((r) => r.top).sort((x, y) => x - y);
-          return { words: (words.textContent ?? "").trim(), l: box.left, r: box.right, t: box.top, b: box.bottom, lines: tops.filter((t, i) => i === 0 || t > tops[i - 1]! + 4).length, over: c.scrollWidth > c.clientWidth + 1, rowL: outer.left, rowR: outer.right };
+          return { words: (words.textContent ?? "").trim(), l: box.left, r: box.right, t: box.top, b: box.bottom, lines: tops.filter((t, i) => i === 0 || t > tops[i - 1]! + 4).length, over: c.scrollWidth > c.clientWidth + 1, rowL: outer.left, rowR: outer.right, rowT: outer.top };
         });
     });
     return found.sort((x, y) => (Math.abs(x.t - y.t) < 2 ? x.l - y.l : x.t - y.t));
@@ -1001,12 +1002,12 @@ describe("animated maps", { concurrency: false }, () => {
     if (Math.abs(last.r - last.rowR) > 1) out.push(`${at}: "${last.words}" ends ${(last.rowR - last.r).toFixed(1)} px short of the row's end`);
     return out;
   };
-  /** Lines naming a button of `before` that something moved. */
+  /** Lines naming a button of `before` that something moved in the row. A small phone's sheet scrolls the whole row to show a question, and there the page refuses a second tap. */
   const movedFrom = (before: readonly Control[], after: readonly Control[], what: string): string[] =>
     before.flatMap((was) => {
       const now = after.find((x) => x.words === was.words);
       if (!now) return [`${what}: "${was.words}" is gone`];
-      const by = Math.max(Math.abs(now.l - was.l), Math.abs(now.r - was.r), Math.abs(now.t - was.t), Math.abs(now.b - was.b));
+      const by = Math.max(Math.abs(now.l - was.l), Math.abs(now.r - was.r), Math.abs(now.t - now.rowT - was.t + was.rowT), Math.abs(now.b - now.rowT - was.b + was.rowT));
       return by >= 0.5 ? [`${what} moved "${was.words}" by ${by.toFixed(2)} px`] : [];
     });
   /** Asks to remove the map with one tap, reads the row, and takes the question back by Escape. */
