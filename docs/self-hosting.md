@@ -793,6 +793,19 @@ newest first.
 
 **Since v0.6.7**
 
+- **Two people changing one text**: change format 76, room format unchanged. A
+  page now says which text or list a save was made from, and the room refuses
+  a save made from an older one, so no save replaces somebody else's words.
+  Notes, classes, class resources and stat blocks are the first to use it. Back
+  up the database just before the update, and reload DM pages first, then
+  every other open page, since the change format rises. A page from before
+  the update says nothing of the kind, and its saves still replace what is
+  there. After a clean stop an older build at the same room format opens
+  every room this version saved, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the change format. After a
+  crash or a forced stop, an older build serves a room with changes at format
+  76 after its last snapshot read-only, as it stood before the first of them.
+  Going back then needs the backup taken just before the update.
 - **Edited messages**: change format 75, room format unchanged. A person can
   correct a message they sent for 15 minutes. The room keeps the message as
   it was and adds the new words as a line of their own, for the people who
