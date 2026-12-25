@@ -87,6 +87,10 @@ async function reload(seat: Pick<Seat, "page">): Promise<void> {
   await seat.page.locator(".konvajs-content").first().waitFor();
 }
 
+/** The interface size the page has from its next load. */
+const scale = (page: Page, to: number): Promise<void> =>
+  page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), to);
+
 async function joinPlayer(context: BrowserContext, name: string, color: string): Promise<string> {
   const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers: headers(), data: { password: run.password } });
   assert.ok(joined.ok(), `joining answered ${joined.status()}`);
@@ -783,7 +787,6 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
 
   test("chat-7d. on a phone on its side at 130%, where the field scrolls with the lines, Reply and Edit bring it into view, and Save the message", async () => {
     const { page } = pat;
-    const scale = (to: number) => page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), to);
     const body = sheetOf(page).locator("[data-pane-body]").last();
     const inView = async (controls: Record<string, Locator>, where: string) => {
       let why = "";
@@ -798,7 +801,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
         return out.length === 0 ? true : null;
       }, 5_000).catch(() => assert.fail(`${where}: ${why}`));
     };
-    await scale(1.3);
+    await scale(page, 1.3);
     await page.setViewportSize({ width: 844, height: 390 });
     await reload(pat);
     try {
@@ -831,7 +834,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
       await inView({ message: rowOf(page, "By the door") }, "the message once its edit is saved");
       await shots.take(page, "chat-7d-saved");
     } finally {
-      await scale(1);
+      await scale(page, 1);
       await page.setViewportSize(UPRIGHT);
       await reload(pat);
     }
@@ -860,6 +863,32 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.equal(await rowOf(page, "Meet at the new mill").count(), 1);
     assert.equal(await page.getByText("Edit of an earlier message", { exact: true }).count(), 0);
     await editedOf(page, "Meet at the new mill").waitFor();
+  });
+
+  test("chat-5b. at 200% the lines in view stay where they are as Show older puts the edit on top of them into its message", async () => {
+    const { page } = dana;
+    await scale(page, 2);
+    await reload(dana);
+    try {
+      await chatButton(page).click();
+      const alone = rowOf(page, "Meet at the new mill");
+      await alone.getByText("Edit of an earlier message", { exact: true }).waitFor();
+      await alone.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+      // The scroll event comes with the next frame.
+      await page.waitForTimeout(200);
+      const next = rowOf(page, "Verse 191 of the ballad.");
+      const before = (await next.boundingBox())!;
+      assert.ok(before.y + before.height <= (await form(page).boundingBox())!.y, "the next line is in view over the field");
+      // Pressed where it is: a click of the test's own would scroll up to it first.
+      await page.getByRole("button", { name: "Show older", exact: true }).evaluate((el) => (el as unknown as { click(): void }).click());
+      await waitFor("the edit in its message", async () => ((await page.getByText("Edit of an earlier message", { exact: true }).count()) === 0 ? true : null));
+      const after = (await next.boundingBox())!;
+      assert.ok(Math.abs(after.y - before.y) <= 2, `the next line went from ${Math.round(before.y)} to ${Math.round(after.y)}`);
+      await shots.take(page, "chat-5b-older-200");
+    } finally {
+      await scale(page, 1);
+      await reload(dana);
+    }
   });
 
   test("chat-8. no page logged an error", () => {
