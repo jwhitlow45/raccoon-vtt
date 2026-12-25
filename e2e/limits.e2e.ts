@@ -10,7 +10,7 @@ import type { RoomState } from "../shared/model.ts";
 import { actor } from "../shared/testutil.ts";
 import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { foldLine } from "./helpers/groups.ts";
+import { foldLine, openGroup } from "./helpers/groups.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -248,6 +248,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
     ana_.skew = AWAY;
     await openAna();
     await openSideTab(ana, "Characters");
+    await openGroup(ana, "Companions");
     await ana.getByRole("button", { name: /^Stat blocks \(0\)$/ }).click();
     await ana.getByRole("button", { name: "Paste a stat block" }).click();
     const editor = ana.getByRole("dialog", { name: "New stat block for Bree" });

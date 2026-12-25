@@ -11,6 +11,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * Opening a stat block file in the monster editor
@@ -511,6 +512,7 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
 
   test("SBF-6. Ana opens a file for Bree's companion stat block on her phone, unfiltered, and Save creates it", async () => {
     const characters = await phonePanel(ana, "Characters");
+    await openGroup(characters, "Companions");
     await characters.getByRole("button", { name: /^Stat blocks \(0\)$/ }).click();
     await ana.getByRole("heading", { name: "Bree's stat blocks" }).waitFor();
     await ana.getByRole("button", { name: "New stat block", exact: true }).click();
