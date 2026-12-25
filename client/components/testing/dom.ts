@@ -170,6 +170,9 @@ export class PageElement extends PageNode {
   readonly namespaceURI: string;
   readonly attributes = new Map<string, string>();
   readonly style: Record<string, unknown> = {
+    getPropertyValue(this: Record<string, unknown>, name: string) {
+      return String(this[name] ?? "");
+    },
     setProperty(this: Record<string, unknown>, name: string, value: string) {
       this[name] = value;
     },

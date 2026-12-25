@@ -181,8 +181,10 @@ const OPENED_MIN = "8em";
 /** Two lines at least, so a place with next to no room still shows words. No `overscrollBehavior`: where the words need no scroll of their own, it would keep a swipe on them from the box around the notice. */
 const OPENED: CSSProperties = { flex: `1 1 ${OPENED_MIN}`, minWidth: 0, overflowWrap: "anywhere", maxHeight: `max(${2 * theme.leading.body}em, calc(var(${NOTICE_ROOM}, 100vh) - ${AROUND_WORDS}px))`, overflowY: "auto" };
 
-/** A whole notice's room, and at least its first line's: the touch size with the padding and edges. At the top, so the buttons stay where they are as More makes the words taller. */
-const WHOLE: CSSProperties = { alignItems: "flex-start", maxHeight: `max(${theme.touch + 2 * theme.space(1) + 2 * theme.line.border}px, var(${NOTICE_ROOM}, 100vh))`, overflowY: "auto" };
+/** The height of a compact notice on one line: the touch size with the padding and edges. */
+export const NOTICE_LINE = theme.touch + 2 * theme.space(1) + 2 * theme.line.border;
+/** A whole notice's room, and at least its first line's. At the top, so the buttons stay where they are as More makes the words taller. */
+const WHOLE: CSSProperties = { alignItems: "flex-start", maxHeight: `max(${NOTICE_LINE}px, var(${NOTICE_ROOM}, 100vh))`, overflowY: "auto" };
 /** The words with More. 13em is More, the gap and 8em of words: "Only you see Crypt", or a like start, before the action goes under them. */
 const WHOLE_LINE: CSSProperties = { display: "flex", gap: theme.space(2), flex: "1 1 13em", minWidth: 0 };
 /** Fewer than three lines stand level with the buttons, in both forms. */

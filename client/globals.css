@@ -165,6 +165,25 @@ dialog[data-rvtt-sheet]:not([open]) {
   overflow: hidden !important;
 }
 
+/* A lasting notice over the map that waits for room, such as while a
+   tool's options are out (pages/noticesFit.ts). It keeps its width, so its
+   height can be read again, and stands out of the flow. Its words stay for
+   a screen reader, and nothing in it takes a press or focus. `clip` and not
+   `hidden`, which would let its parts shrink and so change its height. */
+[data-rvtt-notice-waits],
+[data-rvtt-life-notices]:not(:has(> :not([data-rvtt-notice-waits]))) {
+  position: absolute !important;
+  opacity: 0;
+}
+[data-rvtt-notice-waits],
+[data-rvtt-notice-waits] * {
+  overflow: clip !important;
+  pointer-events: none !important;
+}
+[data-rvtt-notice-waits] :is(button, a, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])) {
+  visibility: hidden;
+}
+
 /* What a control of a kind changes under a mouse and under a press
    (components/kinds/look.ts sets the values on the element, and marks it
    data-taps while it is at rest and can be tapped). An inline style cannot

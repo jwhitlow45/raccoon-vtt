@@ -154,6 +154,7 @@ import { SplitBar } from "./SplitBar.tsx";
 import { readSplit, roomForTwo, sameSplit, ScrollKeep, shareOf, splitPanes, swapFocus, writeSplit, type SplitEntry } from "./splitPanes.ts";
 import { clockLinesShown, playerWaits } from "./timeSound.ts";
 import { inModal, ModalSlots, useModalSlot } from "./modalSlot.tsx";
+import { noticesIn, noticesRoom, settleNotices } from "./noticesFit.ts";
 import { useLasting } from "./lasting.ts";
 import {
   besideChat,
@@ -1031,6 +1032,7 @@ function RoomPage() {
     return () => previewNotice.slot(null);
   }, [previewNotice, previewSlot]);
   const lastingRef = useRef<HTMLDivElement>(null);
+  const { px: noticesPx, waits: noticesWait } = noticesRoom({ map: height - safe.top - safe.bottom - topInset - TOOLBAR, above: previewPush, row: optionsBox.row / zoom, controls: optionsBox.controls / zoom });
   const laneTop = free.top;
   const previewBottom = previewPush > 0 ? laneTop + previewPush - EDGE : null;
   useLayoutEffect(() => {
@@ -1042,8 +1044,8 @@ function RoomPage() {
     const measure = () => {
       const area = lasting.parentElement?.parentElement?.getBoundingClientRect();
       let bottom: number | null = previewBottom;
-      for (const child of lasting.children) {
-        const r = child.getBoundingClientRect();
+      for (const notice of settleNotices(lasting, { px: noticesPx, waits: noticesWait }, zoom)) {
+        const r = notice.getBoundingClientRect();
         if (area && r.height > 0) bottom = Math.max(bottom ?? -Infinity, (r.bottom - area.top) / zoom);
       }
       // Spanning the map, they push the alerts column down. Beside its lane they leave the column be, but the token bar and the tool's options keep clear of them either way.
@@ -1051,13 +1053,27 @@ function RoomPage() {
       const state = barDock.getState();
       if (state.notices !== next.notices || state.lasting !== next.lasting || state.noticesSpanning !== next.noticesSpanning) barDock.setState(next);
     };
-    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(lasting);
-    for (const child of lasting.children) observer.observe(child);
-    return () => observer.disconnect();
-    // The observer hears the stack's size only, so what moves it measures again: the turn band coming or going, the notch, the preview's notice.
-  }, [barDock, besideLane, previewBottom, zoom, role, topInset, safe.top, laneTop]);
+    // A notice that waits stands out of the stack's flow, so the stack's own size says nothing of one that comes or goes meanwhile.
+    const watched = new Set<Element>();
+    const watch = () => {
+      for (const notice of noticesIn(lasting)) {
+        if (watched.has(notice)) continue;
+        watched.add(notice);
+        observer.observe(notice);
+      }
+      measure();
+    };
+    watch();
+    const changes = new MutationObserver(watch);
+    changes.observe(lasting, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      changes.disconnect();
+    };
+    // The observers hear sizes only, so what moves the stack or changes its room measures again: the turn band coming or going, the notch, the preview's notice, the tool's options.
+  }, [barDock, besideLane, previewBottom, zoom, role, topInset, safe.top, laneTop, noticesPx, noticesWait]);
   // A map pane's card with no room beside the lane has the column's row stand for its cards too (fold.ts drawsPaneRow), so what arrives meanwhile is read out here.
   const columnSummary = useStore(barDock, (s) => s.bar?.lane === "summary" || s.footYields || s.columnCramped || s.columnPaneRow) && summary !== null;
   /*
@@ -1121,7 +1137,7 @@ function RoomPage() {
   const toastEdges = columnEdges(columnWidth);
   const toastUnderPane = chrome && underPane ? paneToastTop({ head: paneHead, optionsTop }) : null;
   const [toastLayer, setToastLayer] = useState<HTMLDivElement | null>(null);
-  // Where the row and its line would stand above the last lasting notice's foot, they stand over it, so the tool's controls stay in reach (8).
+  // Where the row's line would stand above the last lasting notice's foot, it hides from sight as below. The notices end above the row and above a line with a reading (noticesFit.ts), so only a hint is lost, which stays a live region. Whatever still reaches the row stands under it, so the tool's controls stay in reach (8).
   const lastingBottom = lastingFoot;
   const overNotice = chrome !== null && lastingBottom !== null && height - chrome.bottom < lastingBottom;
   // The line floats over the map. Where the map between the top bars and the row is shorter than the line, as at 480 x 320 at 130% in a fight, it would cover the turn band's End turn, so there it hides from sight as under a popover and stays a live region (8). It counts with its words on one line, the fewest a short map leaves it (lineRoom). Its reserve keeps its last measure while hidden, so this never flips back and forth.
@@ -1378,8 +1394,8 @@ function RoomPage() {
             ...chromeZoom(zoom),
           }}
         >
-          {/* The notices that last, measured together: the alerts column starts below them while they span the map. An opened one ends over the toolbar. */}
-          <div ref={lastingRef} style={{ [NOTICE_ROOM as string]: `${Math.max(0, height - safe.top - safe.bottom - topInset - previewPush - TOOLBAR - 2 * EDGE)}px`, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2), width: "100%" }}>
+          {/* The notices that last, measured together: the alerts column starts below them while they span the map. An opened one ends over the toolbar, and over the tool's options where they stand on it (noticesFit.ts). */}
+          <div ref={lastingRef} data-rvtt-lasting="" style={{ [NOTICE_ROOM as string]: `${noticesPx}px`, position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2), width: "100%" }}>
             <Banner />
             <LifeNotice />
             {role === "dm" ? <FrameViewBar /> : null}
@@ -1514,7 +1530,7 @@ function RoomPage() {
               id={optionsId}
               edges={optionsEdges}
               tucked={tucked}
-              covered={toolbarMenu || lineCramped}
+              covered={toolbarMenu || lineCramped || overNotice}
               onShow={showOptions}
               tool={tool}
               role={role}
@@ -2539,7 +2555,7 @@ function ToolOptions(props: {
   overNotice: boolean;
   /** The options are tucked (5.4): the row hides, and the line too unless a task is under way. */
   tucked: boolean;
-  /** Setup or Tools stands where the line floats, or the top bars do, where the map is shorter than the line. */
+  /** Setup or Tools stands where the line floats, or the top bars do, where the map is shorter than the line, or a lasting notice. */
   covered: boolean;
   onShow(): void;
   popover: RefObject<PopoverInputs>;

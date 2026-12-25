@@ -1,0 +1,109 @@
+import "../components/testing/register.ts";
+import { page, PageElement, place } from "../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { EDGE } from "../canvas/barDock.ts";
+import type { FittedNotice, NoticesRoom } from "./noticesFit.ts";
+
+const { NOTICE_LINE, NOTICE_ROOM } = await import("../components/Notice.tsx");
+const { fitNotices, NOTICE_WAITS, noticesRoom, settleNotices } = await import("./noticesFit.ts");
+
+/** The map between a 53 px top bar and a 61 px toolbar on a phone held sideways, at an interface size. */
+const mapAt = (height: number, scale: number) => height / scale - 53 - 61;
+const ROW = 53;
+
+test("the notices end above the tool's options, and above a reading in their line", () => {
+  const at = (row: number, controls: number) => noticesRoom({ map: 400, above: 0, row, controls });
+  assert.deepEqual(at(0, 0), { px: 400 - 2 * EDGE, waits: "later" });
+  assert.deepEqual(at(ROW, 48), { px: 400 - ROW - 2 * EDGE, waits: "past" });
+  assert.deepEqual(at(ROW, 97), { px: 400 - 97 - 2 * EDGE, waits: "past" });
+  assert.equal(noticesRoom({ map: 400, above: 62, row: ROW, controls: 48 }).px, 400 - 62 - ROW - 2 * EDGE, "Viewing as Pat takes its part");
+  assert.equal(noticesRoom({ map: 40, above: 0, row: ROW, controls: 48 }).px, 0);
+});
+
+test("on the smallest phones held sideways they wait for the tool, on ordinary ones a line of them stands over half a map", () => {
+  const waits = (height: number, scale: number, more: Partial<Parameters<typeof noticesRoom>[0]> = {}) => noticesRoom({ map: mapAt(height, scale), above: 0, row: ROW, controls: 48, ...more }).waits;
+  assert.equal(waits(320, 1.3), "all");
+  assert.equal(waits(412, 1.15), "past");
+  assert.equal(waits(390, 1.3), "past");
+  assert.equal(waits(360, 1), "past");
+  assert.equal(waits(320, 1.3, { row: 0, controls: 0 }), "later", "with no options the first shows as ever");
+  // Exactly half the map left is enough.
+  const map = ROW + 2 * NOTICE_LINE;
+  assert.equal(noticesRoom({ map, above: 0, row: ROW, controls: 48 }).waits, "past");
+  assert.equal(noticesRoom({ map: map - 1, above: 0, row: ROW, controls: 48 }).waits, "all");
+});
+
+const cut = (px: number): FittedNotice => ({ height: () => px, opened: false });
+/** Opened, a notice takes what its room gives, and never less than `least`. */
+const opened = (px: number, least = NOTICE_LINE): FittedNotice => ({ height: (room) => Math.max(least, Math.min(px, room)), opened: true });
+
+test("one too tall for what is left waits, and a lower one after it still shows", () => {
+  const room: NoticesRoom = { px: 130, waits: "past" };
+  assert.deepEqual(fitNotices([cut(54), cut(106), cut(54)], room), [130, null, 130 - 54 - EDGE]);
+  assert.deepEqual(fitNotices([cut(61), cut(61)], room), [130, 61]);
+  assert.deepEqual(fitNotices([cut(61), cut(62)], room), [130, null]);
+  assert.deepEqual(fitNotices([cut(0), cut(130)], room), [130, 130], "an empty one takes no gap");
+  assert.deepEqual(fitNotices([cut(200), cut(54)], room), [null, 130]);
+  assert.deepEqual(fitNotices([cut(10), opened(80)], { px: 130, waits: "all" }), [null, null]);
+});
+
+test("with no options out the first always shows, and a later one waits rather than stand over the toolbar", () => {
+  const room: NoticesRoom = { px: 130, waits: "later" };
+  assert.deepEqual(fitNotices([cut(200), cut(54)], room), [130, null]);
+  assert.deepEqual(fitNotices([cut(54), cut(106)], room), [130, null]);
+  assert.deepEqual(fitNotices([cut(54), cut(54)], room), [130, 130 - 54 - EDGE]);
+});
+
+test("one opened with More grows into what is left, and where that is too little it has the room alone", () => {
+  for (const waits of ["later", "past"] as const) {
+    assert.deepEqual(fitNotices([cut(54), opened(300)], { px: 130, waits }), [130, 130 - 54 - EDGE]);
+    assert.deepEqual(fitNotices([cut(54), opened(300, 102)], { px: 130, waits }), [null, 130]);
+    assert.deepEqual(fitNotices([opened(300), cut(54)], { px: 130, waits }), [130, null]);
+  }
+});
+
+test("a notice that waits is marked until it fits, each fallen character for itself, and its focus goes to the map", () => {
+  const heights = new Map<unknown, number>();
+  const rects = PageElement.prototype.getBoundingClientRect;
+  PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
+    return { ...rects.call(this), height: heights.get(this) ?? 0 };
+  } as typeof rects;
+  const { root, remove } = place();
+  const add = (el: PageElement, to: PageElement) => (to.appendChild(el), el);
+  const map = add(page.createElement("div"), root);
+  map.setAttribute("data-focus-page", "");
+  map.setAttribute("tabindex", "-1");
+  const stack = add(page.createElement("div"), root);
+  const notice = (px: number, into = stack) => {
+    const el = add(page.createElement("div"), into);
+    heights.set(el, px);
+    return el;
+  };
+  const banner = notice(108);
+  const lives = notice(224);
+  lives.setAttribute("data-rvtt-life-notices", "");
+  const [moss, thorn] = [notice(108, lives), notice(108, lives)];
+  const ok = add(page.createElement("button"), thorn);
+  const settle = (room: NoticesRoom) => settleNotices(stack as never, room, 2) as unknown[];
+  try {
+    ok.focus();
+    assert.deepEqual(settle({ px: 300, waits: "past" }), [banner, moss, thorn]);
+    assert.equal(page.activeElement, ok);
+    assert.deepEqual(settle({ px: 120, waits: "past" }), [banner, moss]);
+    assert.deepEqual([banner, moss, thorn].map((el) => el.hasAttribute(NOTICE_WAITS)), [false, false, true]);
+    assert.equal(page.activeElement, map);
+    assert.deepEqual(settle({ px: 120, waits: "all" }), []);
+    assert.deepEqual(settle({ px: 300, waits: "later" }), [banner, moss, thorn]);
+    assert.deepEqual([banner, moss, thorn].map((el) => el.hasAttribute(NOTICE_WAITS)), [false, false, false]);
+    assert.deepEqual([banner, moss].map((el) => el.style[NOTICE_ROOM]), ["300px", `${300 - 54 - EDGE}px`]);
+    // One with its buttons in rows is drawn no taller than its room, so what is scrolled away counts too.
+    const rows = Object.assign(moss, { scrollHeight: 106, clientHeight: 54 });
+    rows.setAttribute("data-notice-rows", "");
+    assert.deepEqual(settle({ px: 130, waits: "past" }), [banner, thorn]);
+    assert.equal(rows.style[NOTICE_ROOM], "100vh", "it is measured at its own height while it waits");
+  } finally {
+    PageElement.prototype.getBoundingClientRect = rects;
+    remove();
+  }
+});

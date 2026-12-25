@@ -592,6 +592,7 @@ export const STATES: State[] = [
     enterAt: SIZES[1],
     async enter(p) {
       await selectTool(p, "v");
+      if (p === dm) await putAwayBlackMap(p);
       const socket = p === player ? playerSocket : dmSocket;
       const mine = p === player ? run.thorn.id : run.goblins[0]!;
       const token = socket.state!.tokens[mine]!;
@@ -633,6 +634,15 @@ export const STATES: State[] = [
     },
   },
 ];
+
+/** Puts away the DM's notice that players see only black, which comes three seconds after Select is back and covers cells the sweep taps. */
+async function putAwayBlackMap(page: Page): Promise<void> {
+  const told = page.locator("[data-rvtt-black-map]");
+  await told.waitFor({ timeout: 4_500 }).catch(() => undefined);
+  if ((await told.count()) === 0) return;
+  await told.getByRole("button", { name: "Not now", exact: true }).tap();
+  await told.waitFor({ state: "detached" });
+}
 
 /**
  * A panel picked from the side panel opens as a sheet once the screen is
