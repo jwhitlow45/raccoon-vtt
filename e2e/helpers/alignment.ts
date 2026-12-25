@@ -2510,7 +2510,9 @@ export async function rollRowLines(popover: Locator, screen: string): Promise<st
  *   width is no more than its client width. What a part inside it clips,
  *   as a label ended in "…" or a result line's parts that wrap out of
  *   sight, never reaches its scroll width, so only a part that pushed the
- *   root's own layout wider counts.
+ *   root's own layout wider counts. The empty side of a fold's arrow hangs
+ *   past the edge its paint stands on (kinds/signs.ts atTheEnd), and is let
+ *   off.
  *
  * Box sizes are read from the layout, so CSS zoom (130%) needs no
  * correction: each ratio and difference is taken in one element's units.
@@ -2526,6 +2528,7 @@ export async function containmentLines(root: Locator, screen: string): Promise<s
       clientWidth: number;
       scrollWidth: number;
       clientLeft: number;
+      querySelectorAll(selector: string): ArrayLike<C>;
       getAttribute(name: string): string | null;
       getBoundingClientRect(): { left: number; right: number; width: number };
       ownerDocument: { defaultView: { getComputedStyle(el: C): Record<string, string> } };
@@ -2563,7 +2566,8 @@ export async function containmentLines(root: Locator, screen: string): Promise<s
         const right = left + up.clientWidth * k;
         if (r.left < left - limit || r.right > right + limit) out.push(`${name(node)} spans ${r.left.toFixed(1)} to ${r.right.toFixed(1)}, past the ${name(up)} that clips it at ${left.toFixed(1)} to ${right.toFixed(1)}`);
       }
-      if (css(node).overflowX === "visible" && node.scrollWidth > node.clientWidth + limit) out.push(`${name(node)}'s content runs ${node.scrollWidth - node.clientWidth} px past its right side`);
+      const hang = Math.max(0, ...Array.from(node.querySelectorAll('[data-kind="openLine"] > svg'), (arrow) => -px(css(arrow).marginRight)));
+      if (css(node).overflowX === "visible" && node.scrollWidth > node.clientWidth + limit + hang) out.push(`${name(node)}'s content runs ${node.scrollWidth - node.clientWidth} px past its right side`);
     }
     return out;
   }, LIMIT_PX);
