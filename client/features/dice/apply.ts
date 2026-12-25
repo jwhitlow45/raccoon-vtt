@@ -52,6 +52,8 @@ export type RollApplied = {
   waits?: readonly string[];
   /** The creatures whose answer never came, until a press was told so. */
   lost?: readonly Lost[];
+  /** How many times the roll landed on each creature or its answer was lost, so an Apply's words are never taken for a later landing or loss (Told). */
+  news?: Readonly<Record<string, number>>;
   /** When each creature's lost answer was last said, on the page's clock (Event.timeStamp). */
   told?: Readonly<Record<string, number>>;
   said: string | null;
@@ -192,14 +194,43 @@ export function rowLine(roll: RollApplied, view: Pick<RoomState, "tokens">, labe
 /** What the roll's record says of each creature a control asks to apply the roll to. `landed` wins over the rest. */
 export type Claim = { free: string[]; landed: string[]; going: string[]; lost: string[] };
 
-const NOBODY: ReadonlySet<string> = new Set();
+/**
+ * What an Apply's words said of each creature it kept back, as the record
+ * stood then: its state, and how many landings and losses had come. The
+ * next Apply is a go-ahead for a creature only while that still holds
+ * (holds), so it never sends past a landing or a lost answer that no words
+ * told of.
+ */
+export type Told = Readonly<Record<string, { kind: keyof Claim; news: number }>>;
 
-/** What the record says of these creatures now, taking none of them. */
-export function standing(roll: RollApplied, holders: readonly string[], cover: ReadonlySet<string> = NOBODY): Claim {
+function stateOf(roll: RollApplied, holder: string): Told[string] {
+  const kind = hasLanded(roll, holder) ? "landed" : onItsWay(roll, holder) ? "going" : wasLost(roll, holder) ? "lost" : "free";
+  return { kind, news: roll.news?.[holder] ?? 0 };
+}
+
+/** What words said now say of these creatures, for the Apply after them. */
+export function toldOf(roll: RollApplied, holders: readonly string[]): Told {
+  return Object.fromEntries(holders.map((holder) => [holder, stateOf(roll, holder)]));
+}
+
+/** Whether a creature stands as the words said: in the same state with nothing new, or landed on by the change they said was on its way. */
+function holds(told: Told[string], now: Told[string]): boolean {
+  if (told.kind === "going" && now.kind === "landed") return now.news === told.news + 1;
+  return now.kind === told.kind && now.news === told.news;
+}
+
+/** The count of landings and losses with one more for each of these creatures. */
+export function heardOf(roll: RollApplied, holders: readonly string[]): RollApplied["news"] {
+  return holders.length === 0 ? roll.news : { ...roll.news, ...Object.fromEntries(holders.map((holder) => [holder, (roll.news?.[holder] ?? 0) + 1])) };
+}
+
+/** What the record says of these creatures now, taking none of them. One that stands as the last words said (`told`) counts as free. */
+export function standing(roll: RollApplied, holders: readonly string[], told: Told = {}): Claim {
   const out: Claim = { free: [], landed: [], going: [], lost: [] };
   for (const holder of new Set(holders)) {
-    const kind = cover.has(holder) ? "free" : hasLanded(roll, holder) ? "landed" : onItsWay(roll, holder) ? "going" : wasLost(roll, holder) ? "lost" : "free";
-    out[kind].push(holder);
+    const now = stateOf(roll, holder);
+    const was = told[holder];
+    out[was && holds(was, now) ? "free" : now.kind].push(holder);
   }
   return out;
 }
@@ -209,14 +240,15 @@ export function standing(roll: RollApplied, holders: readonly string[], cover: R
  * (docs/design/design-v1-roll-clarity.md C8), for every control that
  * applies it. It says who is free, and in the same step takes them, for a
  * chip, for an entry's Apply or for a group save's, so two controls pressed
- * before the first answer never both send. `cover` names the creatures a
- * second Apply was told about, who count as free. The caller sends to the
- * free ones and gives them back once every answer is in. A group save sends
- * one outcome for everyone, so it takes all of them or none.
+ * before the first answer never both send. `told` is what the last Apply's
+ * words said, and a creature that still stands so counts as free. The
+ * caller sends to the free ones and gives them back once every answer is
+ * in. A group save sends one outcome for everyone, so it takes all of them
+ * or none.
  */
-export function claim(applies: StoreApi<Applies>, key: string, holders: readonly string[], as: "chip" | "entry" | "save", cover: ReadonlySet<string> = NOBODY): Claim {
+export function claim(applies: StoreApi<Applies>, key: string, holders: readonly string[], as: "chip" | "entry" | "save", told?: Told): Claim {
   const roll = rollApplied(applies, key);
-  const out = standing(roll, holders, cover);
+  const out = standing(roll, holders, told);
   if (out.free.length === 0 || (as === "save" && out.landed.length + out.going.length + out.lost.length > 0)) return out;
   // An entry's or a save's Apply is the next press after a chip that was turned away, so those words go. A refusal's stand until it lands.
   patchRoll(applies, key, as === "chip" ? { ...NO_WORDS, busy: out.free[0]! } : { ...(roll.said === APPLY_BUSY ? NO_WORDS : {}), waits: [...(roll.waits ?? []), ...out.free] });
@@ -260,13 +292,13 @@ export function lostWords(name: string): string {
   return `This may have happened to ${name}. Check the log, then press again.`;
 }
 
-/** What one Apply of a filled entry did: the creatures whose ops were queued, those it left out, and the words that say so, null where nothing it tried to send was queued. */
-export type FilledSend = { sent: string[]; kept: string[]; words: string | null };
+/** What one Apply of a filled entry did: the creatures whose ops were queued, what it says of those it left out, and the words that say so, null where nothing it tried to send was queued. */
+export type FilledSend = { sent: string[]; kept: Told; words: string | null };
 
 /**
  * An HP entry filled from a chip, sent as the entry sends any change, to
- * the creatures the roll is free to land on (claim). `cover` holds those
- * the last words named, when this Apply is the go-ahead for them. The
+ * the creatures the roll is free to land on (claim). `told` is what the
+ * last words said, when this Apply is the go-ahead for them. The
  * creatures it goes to are busy on every surface until every answer is in,
  * and only then does one write say what became of each: one that was taken
  * gets its check, a refused one is free again, and one whose answer was
@@ -275,7 +307,7 @@ export type FilledSend = { sent: string[]; kept: string[]; words: string | null 
  * The entry's Use goes once at least one was taken. A refusal still says
  * why in the entry's own toast.
  */
-export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip, cover?: ReadonlySet<string>): FilledSend {
+export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip, told?: Told): FilledSend {
   const key = chipKey(chip);
   // The holders hpOps sends to, in its order: it skips access "none" and a second token of one holder.
   const all: Landed[] = [];
@@ -283,12 +315,12 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
     if (all.some((s) => s.holder === t.holder) || hpOps([t], change, crit).length === 0) continue;
     all.push({ holder: t.holder, name: t.name, ...("tokenId" in t.target ? { tokenId: t.target.tokenId } : {}) });
   }
-  const claimed = claim(env.applies, key, all.map((t) => t.holder), "entry", cover);
+  const claimed = claim(env.applies, key, all.map((t) => t.holder), "entry", told);
   const { free } = claimed;
   const said = claimWords(claimed, (holder) => all.find((t) => t.holder === holder)!.name);
   const result: FilledSend = {
     sent: free,
-    kept: [...claimed.landed, ...claimed.going, ...claimed.lost],
+    kept: toldOf(rollApplied(env.applies, key), [...claimed.landed, ...claimed.going, ...claimed.lost]),
     words: said.length === 0 ? null : [...said, free.length > 0 ? "Sent to the others only." : "Press Apply again to send it anyway."].join(" "),
   };
   if (free.length === 0) return result;
@@ -308,6 +340,7 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
       ...(unknown.length > 0 ? { again: undefined, said: APPLY_UNKNOWN } : {}),
       waits: without(roll.waits, free),
       lost: lostNow(roll, unknown, taken.map((t) => t.holder)),
+      news: heardOf(roll, [...unknown, ...taken.map((t) => t.holder)]),
       applied: landings(roll.applied, taken),
     });
   };
@@ -406,6 +439,7 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget, at: numbe
         ...(words === null ? wordsOnLanding(roll) : { again: undefined, said: words }),
         busy: null,
         lost: lostNow(roll, words === APPLY_UNKNOWN ? [to.holder] : [], words === null ? [to.holder] : []),
+        news: heardOf(roll, words === null || words === APPLY_UNKNOWN ? [to.holder] : []),
         applied: words === null ? landings(roll.applied, [{ holder: to.holder, name: to.name, tokenId: to.tokenId }]) : roll.applied,
       });
       // As Use does: the HP entry's chip for this roll goes too.

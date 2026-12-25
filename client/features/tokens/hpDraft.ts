@@ -7,7 +7,7 @@ import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
-import { sendFilledEntry, type ApplyEnv } from "../dice/apply.ts";
+import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
 import { entryRefusal, sendHpEntry, type HpTarget } from "./groupHp.ts";
 import { modeAfterApply, parseHpInput, type HpMode } from "./hpInput.ts";
@@ -18,11 +18,12 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; chip?: HpChip
 /**
  * An HP entry as it is being filled in. `told` is what its last Apply said
  * of creatures the roll was not free to land on (dice/apply.ts claim):
- * when, for which creatures the entry then held (`key`), and whom the next
- * Apply is a go-ahead for. Null `covers` means the Apply sent to the
- * others and the entry is clear, so there is nothing to go ahead with.
+ * when, for which creatures the entry then held (`key`), and what the words
+ * said of each, for which the next Apply is a go-ahead (Told). Null `covers`
+ * means the Apply sent to the others and the entry is clear, so there is
+ * nothing to go ahead with.
  */
-export type HpEntryState = HpDraft & { error: string | null; told: { words: string; at: number; key: string; covers: readonly string[] | null } | null };
+export type HpEntryState = HpDraft & { error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
 
 /*
  * The entry's steps, plain functions of its state, so the entry
@@ -76,11 +77,11 @@ export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markAppl
  * The entry's Apply. It sends a typed amount as it stands. One a roll
  * filled in goes only to creatures that roll is free to land on, and where
  * there are none the entry keeps everything and says so, and the next
- * Apply is a go-ahead for exactly the creatures it named. A press just
- * after such words is the press that asked for them. `applied` says the
- * entry is done with what was typed. An Apply that queued nothing, as
- * under "view as a player", is not: the entry keeps everything, any
- * go-ahead included.
+ * Apply is a go-ahead for exactly the creatures it named that still stand
+ * as it said. A press just after such words is the press that asked for
+ * them. `applied` says the entry is done with what was typed. An Apply that
+ * queued nothing, as under "view as a player", is not: the entry keeps
+ * everything, any go-ahead included.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
@@ -92,8 +93,8 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const clear: HpEntryState = { mode: modeAfterApply(entry.mode), text: "", crit: false, error: null, told: null };
   const unsent = { state: { ...entry, error: null }, applied: false };
   if (!entry.chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: clear, applied: true } : unsent;
-  const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, entry.chip, new Set(entry.told?.covers ?? []));
-  const told = (covers: readonly string[] | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
+  const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, entry.chip, entry.told?.covers ?? undefined);
+  const told = (covers: Told | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
   if (sent.length === 0) return words === null ? unsent : { state: { ...entry, error: null, told: told(kept) }, applied: false };
   return { state: { ...clear, told: told(null) }, applied: true };
 }

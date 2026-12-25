@@ -189,6 +189,83 @@ describe("a save's Apply asks about its damage roll first", () => {
     assert.equal(save.apply(["Goblin 1", "Goblin 2"]), null);
   });
 
+  // The words told of one landing. What came on the same creature since they never told of, whichever control asks and whatever came.
+  for (const by of ["an HP entry", "another save"] as const) {
+    for (const came of ["taken", "lost"] as const) {
+      test(`${by} told that the roll landed, that save undone and the next one ${came}: its Apply asks again, and then goes`, async () => {
+        const t = table();
+        const hp = t.entry("Goblin 1");
+        const other = t.save("other");
+        const apply = () => (by === "an HP entry" ? hp.apply() : other.apply(["Goblin 1"]));
+        const first = t.save("s");
+        first.apply(["Goblin 1"]);
+        first.taken();
+        assert.match(apply()!, /^Already applied to Goblin 1\. Press Apply again/);
+        first.record("applied");
+        first.record("undone");
+        const second = t.save("s2");
+        assert.equal(second.apply(["Goblin 1"]), null, "the Undo freed it");
+        await second[came]();
+        assert.match(apply()!, came === "taken" ? /^Already applied to Goblin 1\. Press Apply again/ : /^This may have happened to Goblin 1\. Check the log\. Press Apply again/);
+        assert.equal(apply(), null, "the go-ahead");
+        assert.deepEqual([t.sent.length, t.roll().waits], [by === "an HP entry" ? 1 : 0, ["token:Goblin 1"]]);
+      });
+    }
+  }
+
+  test("an entry told that the save's answer was lost, the save sent again and lost again: its Apply asks again", async () => {
+    const t = table();
+    const save = t.save("s");
+    const hp = t.entry("Goblin 1");
+    save.apply(["Goblin 1"]);
+    await save.lost();
+    assert.match(hp.apply()!, /^This may have happened to Goblin 1\./);
+    save.again();
+    await save.lost();
+    assert.match(hp.apply()!, /^This may have happened to Goblin 1\./);
+    assert.equal(t.sent.length, 0);
+    assert.equal(hp.apply(), null);
+    assert.equal(t.sent.length, 1);
+  });
+
+  for (const by of ["a chip", "another entry"] as const) {
+    test(`an entry told of a lost answer, and then one of ${by} lost too: its Apply asks again`, async () => {
+      const t = table();
+      const hp = t.entry("Goblin 1");
+      let other = t.entry("Goblin 1");
+      const send = () => (by === "a chip" ? void t.press("Goblin 1") : other.apply());
+      send();
+      t.answer(0, "unknown");
+      assert.match(hp.apply()!, /^This may have happened to Goblin 1\./);
+      // The entry that sent is empty now, so the roll fills one again.
+      other = t.entry("Goblin 1");
+      send();
+      assert.equal(t.sent.length, 1, "it says so itself first");
+      send();
+      t.answer(1, "unknown");
+      assert.match(hp.apply()!, /^This may have happened to Goblin 1\./);
+      assert.equal(t.sent.length, 2);
+      assert.equal(hp.apply(), null);
+      assert.equal(t.sent.length, 3);
+    });
+  }
+
+  test("an entry told that a save is on its way: that save landed and undone, the next one's landing asks again", () => {
+    const t = table();
+    const hp = t.entry("Goblin 1");
+    const first = t.save("s");
+    first.apply(["Goblin 1"]);
+    assert.match(hp.apply()!, /^Already applying to Goblin 1\./);
+    first.taken();
+    first.record("applied");
+    first.record("undone");
+    const second = t.save("s2");
+    assert.equal(second.apply(["Goblin 1"]), null);
+    second.taken();
+    assert.match(hp.apply()!, /^Already applied to Goblin 1\./);
+    assert.equal(t.sent.length, 0);
+  });
+
   test("a refusal frees everyone, and a lost answer is said once, and Apply again after it settles without a question", async () => {
     const t = table();
     const save = t.save("s");

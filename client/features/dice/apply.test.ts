@@ -20,7 +20,7 @@ const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
-const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, rowLine, sendFilledEntry, toastChips, turnChips } = await import("./apply.ts");
+const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptChips, offeredChips, pressChip, rollApplied, toldOf, rowLine, sendFilledEntry, toastChips, turnChips } = await import("./apply.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { labelsOf } = await import("../../state/labels.ts");
 const { rollChip, rollKey, tagKey } = await import("./targets.ts");
@@ -489,10 +489,10 @@ describe("once per creature", () => {
     assert.deepEqual([offered("g1"), offered("g1", "g2"), offered("g2")], [0, 1, 1]);
   });
 
-  test("claim takes the free in the step that says who they are, and a go-ahead frees only the creatures it covers", () => {
+  test("claim takes the free in the step that says who they are, and a go-ahead frees only the creatures its words told of", () => {
     const applies = applySlot.create();
     assert.deepEqual(claim(applies, "r", ["a", "b", "a"], "entry"), { free: ["a", "b"], landed: [], going: [], lost: [] });
-    assert.deepEqual(claim(applies, "r", ["a", "b", "c"], "entry", new Set(["a"])), { free: ["a", "c"], landed: [], going: ["b"], lost: [] });
+    assert.deepEqual(claim(applies, "r", ["a", "b", "c"], "entry", toldOf(rollApplied(applies, "r"), ["a"])), { free: ["a", "c"], landed: [], going: ["b"], lost: [] });
     assert.deepEqual(applies.getState().rolls.r?.waits, ["a", "b", "a", "c"]);
     assert.deepEqual(claim(applies, "other", ["a"], "chip").free, ["a"], "another roll knows nothing of it");
     assert.equal(applies.getState().rolls.other?.busy, "a");
@@ -516,7 +516,7 @@ describe("applyNow, the DM's chip", () => {
     assert.equal(env.applies.getState().rolls[KEY]!.said, null, "the waiting chip's row says nothing of it");
     sent[0]!.onAnswer!("taken");
     assert.equal(await done, null);
-    assert.deepEqual(env.applies.getState().rolls[KEY], { busy: null, said: null, applied: [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }] });
+    assert.deepEqual(env.applies.getState().rolls[KEY], { busy: null, said: null, news: { "character:c-thorn": 1 }, applied: [{ holder: "character:c-thorn", name: "Thorn", tokenId: "thorn" }] });
     assert.deepEqual(marked, [["9:0"]]);
     // Landed once: a tap again, from another surface, sends nothing.
     await applyNow(env, chip, thorn);

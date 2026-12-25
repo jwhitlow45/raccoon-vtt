@@ -40,17 +40,32 @@ const linesFor = (asPlayer: boolean): Record<"triple" | "single", LogEntry[]> =>
 const ROLLS = ["triple", "single"] as const;
 type Roll = (typeof ROLLS)[number];
 
-type Entry = { place: HpPlace; picks: string[]; state: HpEntryState; /** The roll that filled its amount, by the test's own account: nobody edited it since. */ from: Roll | null; /** Whom its last words covered while nothing was sent, and when they came. */ told: { covers: string[]; at: number } | null; quiet: number | null };
+/** What an Apply's words said of each creature: that the roll landed, was on its way or was lost, and how many landings and losses had come by then. */
+type Said = Map<string, { kind: "landed" | "going" | "lost"; news: number }>;
+type Entry = { place: HpPlace; picks: string[]; state: HpEntryState; /** The roll that filled its amount, by the test's own account: nobody edited it since. */ from: Roll | null; /** What its last words said of each creature while nothing was sent. */ told: Said | null; quiet: number | null };
 type Send = { roll: Roll | null; holder: string; group: number; state: OpAnswer | "waits" | "undone"; answer: OnAnswer };
 /** A group save's page: whom its damage reaches, the outcome it sent last, and the words of its last Apply. */
-type Save = { id: string; roll: Roll; picks: string[]; ask: SaveAsk | null; plan: string | null; group: number; covers: string[] | null; at: number };
+type Save = { id: string; roll: Roll; picks: string[]; ask: SaveAsk | null; plan: string | null; group: number; covers: Said | null; at: number };
 
 type Step = { do: (typeof DOES | typeof SAVE_DOES)[number]; a: number; b: number; wait: number };
-/** "again" is another Apply on the entry last pressed, so words are often answered. */
-const DOES = ["use", "use", "use", "use", "edit", "mode", "chip", "chip", "toast", "apply", "apply", "apply", "again", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide", "save", "outcome"] as const;
+/**
+ * "again" is another Apply on the entry last pressed, so words are often
+ * answered. "confirm" is one that comes late enough to be a press of its own,
+ * whatever happened between, and "twice" and "savetwice" are an Apply with its
+ * confirmation at once.
+ */
+const DOES = ["use", "use", "use", "use", "edit", "mode", "chip", "chip", "toast", "apply", "apply", "confirm", "twice", "again", "answer", "answer", "answer", "drop", "blackout", "undo", "picks", "hide", "save", "outcome"] as const;
 /** The same table busy with its group saves, so an Undo often comes with other landings beside the outcome's. */
-const SAVE_DOES = ["use", "chip", "toast", "toast", "apply", "again", "answer", "answer", "answer", "save", "save", "save", "save", "resave", "outcome", "outcome", "outcome", "unsave", "unsave", "redo", "savepicks"] as const;
+const SAVE_DOES = ["use", "chip", "toast", "toast", "apply", "twice", "confirm", "answer", "answer", "answer", "save", "save", "save", "savetwice", "resave", "outcome", "outcome", "outcome", "unsave", "unsave", "redo", "savepicks"] as const;
 const stepOf = (does: readonly Step["do"][]): fc.Arbitrary<Step> => fc.record({ do: fc.constantFrom(...does), a: fc.nat(1_000), b: fc.nat(1_000), wait: fc.constantFrom(0, 40, 150, PRESS_AGAIN_MS - 1, PRESS_AGAIN_MS, 700, 2_000) });
+
+/** The presses a step stands for. */
+function pressesOf(step: Step): Step[] {
+  if (step.do === "confirm") return [{ ...step, do: "again", wait: Math.max(step.wait, PRESS_AGAIN_MS) }];
+  if (step.do === "twice") return [{ ...step, do: "apply" }, { ...step, do: "again", b: step.b + 1, wait: PRESS_AGAIN_MS }];
+  if (step.do === "savetwice") return [{ ...step, do: "save" }, { ...step, do: "save", b: 1, wait: PRESS_AGAIN_MS }];
+  return [step];
+}
 
 function play(asPlayer: boolean, steps: readonly Step[]): void {
   const LINES = linesFor(asPlayer);
@@ -111,6 +126,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   /** Whose answer never came, and from which press: a save's outcome settles only its own. */
   const lost = new Map<string, Set<number>>();
   const chipQuiet = new Map<string, number>();
+  const credit = (roll: Roll, holder: string) => credits.set(at(roll, holder), (credits.get(at(roll, holder)) ?? 0) + 1);
   /** The row's last press that counted on each roll, whose second half is none. */
   const rowPress = new Map<Roll, { holder: string; at: number }>();
   const at = (roll: Roll, holder: string) => `${roll} ${holder}`;
@@ -120,6 +136,18 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   const going = (roll: Roll, holder: string) => of(roll, holder).some(waits);
   const landed = (roll: Roll, holder: string) => of(roll, holder).some((s) => s.state === "taken" && !waits(s));
   const free = (roll: Roll, holder: string) => !going(roll, holder) && !landed(roll, holder) && !lost.has(at(roll, holder));
+  /** How many times the roll landed on a creature or its answer was lost. */
+  const news = new Map<string, number>();
+  const hear = (key: string) => news.set(key, (news.get(key) ?? 0) + 1);
+  /** What the words of an Apply pressed now say of each of these creatures. */
+  const say = (roll: Roll, holders: readonly string[]): Said => new Map(holders.map((h) => [h, { kind: landed(roll, h) ? "landed" : going(roll, h) ? "going" : "lost", news: news.get(at(roll, h)) ?? 0 }]));
+  /** Whether an Apply may go to a creature: the roll is free to, or the last words told of every landing and loss it has now. A change they said was on its way may have landed since. */
+  const may = (roll: Roll, holder: string, said: Said | null) => {
+    const was = said?.get(holder);
+    if (free(roll, holder) || !was) return free(roll, holder);
+    const now = say(roll, [holder]).get(holder)!;
+    return was.kind === "going" && now.kind === "landed" ? now.news === was.news + 1 : now.kind === was.kind && now.news === was.news;
+  };
   const lose = (key: string, from: number) => lost.set(key, new Set([...(lost.get(key) ?? []), from]));
   const unlose = (key: string, from: number) => {
     const by = lost.get(key);
@@ -135,6 +163,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
     if (its.some((s) => s.state === "waits")) return;
     for (const s of its) {
       if (s.roll === null) continue;
+      if (s.state === "taken" || s.state === "unknown") hear(at(s.roll, s.holder));
       if (s.state === "taken") lost.delete(at(s.roll, s.holder));
       if (s.state === "unknown") lose(at(s.roll, s.holder), g);
     }
@@ -160,7 +189,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   };
 
   let last: Entry = entries[0];
-  for (const step of steps) {
+  for (const step of steps.flatMap(pressesOf)) {
     now += step.wait;
     const e = step.do === "again" ? last : entries[step.a % entries.length]!;
     const roll = ROLLS[step.b % 2]!;
@@ -216,21 +245,21 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       const about = JSON.stringify([save.roll, save.picks]);
       if (save.ask?.about !== about) save.covers = null;
       const quiet = save.covers !== null && now - save.at < PRESS_AGAIN_MS;
-      const go = !quiet && holders.every((h) => free(save.roll, h) || save.covers?.includes(h));
+      const go = !quiet && holders.every((h) => may(save.roll, h, save.covers));
       const plan = `${save.id}-${++group}`;
       const next = askOutcome(env.applies, { key: rollKey(lines(save.roll)[0]!), plan, id: save.id, to: save.picks.map((name) => ({ holder: holderOf(name), name, tokenId: name })), about, at: now }, save.ask);
-      assert.equal(next === null, go, "a save sends when every creature it damages is free or was named by its words, and else says so");
+      assert.equal(next === null, go, "a save sends when every creature it damages is free or stands as its last words said, and else says so");
       if (quiet) assert.equal(next, save.ask, "a press just after the words is the same press");
       else if (next !== null) {
         const kept = save.picks.filter((name) => !free(save.roll, holderOf(name)));
         if (!/of these creatures/.test(next.words)) for (const name of CREATURES) assert.equal(next.words.includes(name), kept.includes(name), `${next.words} names exactly whom the roll already went to`);
         assert.match(next.words, kept.length === 1 ? new RegExp(`Press Apply again to send it anyway, or Skip ${kept[0]}\\.$`) : /Press Apply again to send it anyway, or Skip them\.$/);
-        save.covers = kept.map(holderOf);
+        save.covers = say(save.roll, kept.map(holderOf));
         save.at = now;
       }
       save.ask = next;
       if (next !== null) continue;
-      for (const h of save.covers ?? []) credits.set(at(save.roll, h), (credits.get(at(save.roll, h)) ?? 0) + 1);
+      for (const h of holders) if (!free(save.roll, h)) credit(save.roll, h);
       save.covers = null;
       save.plan = plan;
       save.group = group;
@@ -246,10 +275,11 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       for (const s of its) {
         const key = at(s.roll!, s.holder);
         // A Redo is the DM's own press, so what landed meanwhile stands beside it.
-        if (step.do === "redo" && of(s.roll!, s.holder).some((x) => x !== s && x.state !== "refused" && x.state !== "undone")) credits.set(key, (credits.get(key) ?? 0) + 1);
+        if (step.do === "redo" && of(s.roll!, s.holder).some((x) => x !== s && x.state !== "refused" && x.state !== "undone")) credit(s.roll!, s.holder);
         s.state = state;
         unlose(key, s.group);
         if (state === "unknown") lose(key, s.group);
+        if (state === "taken" || state === "unknown") hear(key);
       }
       if (state === "undone") recorded(save, "undone");
       else if (step.do === "redo") recorded(save, "applied");
@@ -293,7 +323,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         assert.deepEqual([went, filled], [[], false], "a lost answer's words come before a second send");
         if (step.do === "chip") assert.equal(said, `This may have happened to ${name}. Check the log, then press again.`);
         lost.delete(at(roll, holder));
-        credits.set(at(roll, holder), (credits.get(at(roll, holder)) ?? 0) + 1);
+        credit(roll, holder);
         chipQuiet.set(at(roll, holder), now);
       } else if (wasFree && !quiet && (asPlayer || !other)) {
         if (asPlayer) assert.ok(filled && went.length === 0, "a player's free chip fills their entry");
@@ -315,8 +345,9 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       const linked = e.from;
       const before = e.state;
       const quiet = e.quiet !== null && now - e.quiet < PRESS_AGAIN_MS;
-      const go = e.told !== null;
-      const expected = linked === null ? holders : go ? holders : holders.filter((h) => free(linked, h));
+      const told = e.told;
+      const expected = linked === null ? holders : holders.filter((h) => may(linked, h, told));
+      const confirmed = linked === null ? [] : expected.filter((h) => !free(linked, h));
       refuseQueue = step.b % 13 === 0;
       const went = pressed(linked, () => {
         const next = applyEntry(e.state, { env, targets, access: "relative", key: keyOf(e), at: now });
@@ -334,13 +365,14 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         e.quiet = null;
         continue;
       }
-      assert.deepEqual([...went].sort(), queue ? [] : [...expected].sort(), linked === null ? "a typed amount always sends" : go ? "a go-ahead sends to whom the words covered" : "a linked Apply sends to every free creature and to no other");
+      assert.deepEqual([...went].sort(), queue ? [] : [...expected].sort(), linked === null ? "a typed amount always sends" : told !== null ? "a go-ahead sends to the free and to whom the words still hold for" : "a linked Apply sends to every free creature and to no other");
       if (queue && expected.length > 0) {
         assert.deepEqual(e.state, { ...before, error: null }, "nothing was queued, so everything stays for the next press");
         continue;
       }
       e.told = e.quiet = null;
-      const kept = linked === null || go ? [] : holders.filter((h) => !expected.includes(h));
+      for (const h of confirmed) credit(linked!, h);
+      const kept = holders.filter((h) => !expected.includes(h));
       if (kept.length === 0) {
         assert.deepEqual([e.state.text, e.state.told], ["", null]);
         e.from = null;
@@ -354,8 +386,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       if (expected.length === 0) {
         assert.match(words, /Press Apply again to send it anyway\.$/);
         assert.deepEqual([e.state.text, e.state.chip], [before.text, before.chip], "the amount and its link stay for the next press");
-        e.told = { covers: kept, at: now };
-        for (const h of kept) credits.set(at(linked!, h), (credits.get(at(linked!, h)) ?? 0) + 1);
+        e.told = say(linked!, kept);
       } else {
         assert.match(words, /Sent to the others only\.$/);
         assert.equal(e.state.text, "");
@@ -376,6 +407,11 @@ for (const [way, b] of [["sent", 1], ["that could not be queued", 0]] as const) 
     play(false, [step("use"), step("save"), step("outcome", 3), step("again"), step("again", 1, 2_000), step("answer", 3), step("resave"), step("outcome"), step("unsave"), step("use"), step("again", b)]);
   });
 }
+
+test("an entry told that a save landed, that save undone and the next one's answer lost: the entry's next Apply says so before it sends", () => {
+  const step = (what: Step["do"], b = 1, wait = 0): Step => ({ do: what, a: 0, b, wait });
+  play(false, [step("use", 0), step("save"), step("outcome"), step("again"), step("unsave"), step("save"), step("outcome", 3), step("confirm"), step("confirm")]);
+});
 
 test("no roll changes one creature's HP twice without a press that said so, and nothing else is held back", () => {
   for (const [asPlayer, does] of [[false, DOES], [true, DOES], [false, SAVE_DOES]] as const) {

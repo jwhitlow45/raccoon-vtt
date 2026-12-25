@@ -4,7 +4,7 @@ import type { SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import { PRESS_AGAIN_MS } from "../../../lib/pressAgain.ts";
 import type { RoomViewStore } from "../../../state/view.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
-import { APPLY_UNKNOWN, claim, claimWords, patchRoll, rollApplied, standing, without, wordsOnLanding, type Applies, type Landed, type RollApplied, type SaveLanding } from "../apply.ts";
+import { APPLY_UNKNOWN, claim, claimWords, heardOf, patchRoll, rollApplied, standing, toldOf, without, wordsOnLanding, type Applies, type Landed, type RollApplied, type SaveLanding, type Told } from "../apply.ts";
 import { holderOf, tagKey } from "../targets.ts";
 import type { Page } from "./chain.ts";
 import type { RowOutcome } from "./plan.ts";
@@ -47,8 +47,8 @@ export function damagedBy(page: Pick<Page, "rows">, plan: NonNullable<Page["plan
   return out;
 }
 
-/** What the last Apply said, for the choices it was pressed on (`about`), and the creatures the next one is a go-ahead for. */
-export type SaveAsk = { words: string; at: number; about: string; covers: readonly string[] };
+/** What the last Apply said, for the choices it was pressed on (`about`), and what it said of each creature, for which the next one is a go-ahead (apply.ts Told). */
+export type SaveAsk = { words: string; at: number; about: string; covers: Told };
 
 /**
  * An outcome's choices as one string, for the words about them: the whole
@@ -68,7 +68,8 @@ export function askFor(ask: SaveAsk | null, about: string): SaveAsk | null {
 /**
  * The outcome's question, asked before it sends. Null means go: every
  * creature it damages is taken for `plan`. Otherwise nothing is sent and
- * the page says these words, and the next Apply sends the whole outcome.
+ * the page says these words, and the next Apply sends the whole outcome
+ * while every creature still stands as they said.
  * A press just after them is the press that asked.
  */
 export function askOutcome(applies: StoreApi<Applies>, by: { key: string; plan: string; id: string; to: readonly Landed[]; about: string; at: number }, was: SaveAsk | null): SaveAsk | null {
@@ -76,16 +77,17 @@ export function askOutcome(applies: StoreApi<Applies>, by: { key: string; plan: 
   if (ask !== null && by.at - ask.at < PRESS_AGAIN_MS) return ask;
   const holders = by.to.map((t) => t.holder);
   if (holders.length === 0) return null;
-  const claimed = claim(applies, by.key, holders, "save", new Set(ask?.covers ?? []));
+  const claimed = claim(applies, by.key, holders, "save", ask?.covers);
   if (claimed.free.length === holders.length) {
     applies.setState((s) => ({ outcomes: { ...s.outcomes, [by.plan]: { id: by.id, key: by.key, to: by.to.map((t) => ({ ...t, by: by.plan })), phase: "waits" } } }));
     return null;
   }
-  const said = standing(rollApplied(applies, by.key), holders);
+  const roll = rollApplied(applies, by.key);
+  const said = standing(roll, holders);
   const nameOf = (holder: string) => by.to.find((t) => t.holder === holder)!.name;
   const kept = [...said.landed, ...said.going, ...said.lost];
   const skip = kept.length === 1 ? nameOf(kept[0]!) : "them";
-  return { words: `${claimWords(said, nameOf).join(" ")} Press Apply again to send it anyway, or Skip ${skip}.`, at: by.at, about: by.about, covers: kept };
+  return { words: `${claimWords(said, nameOf).join(" ")} Press Apply again to send it anyway, or Skip ${skip}.`, at: by.at, about: by.about, covers: toldOf(roll, kept) };
 }
 
 /**
@@ -106,6 +108,7 @@ export function moveOutcome(applies: StoreApi<Applies>, plan: string, phase: Sav
     lost: lost.length > 0 ? lost : undefined,
   };
   if (phase === "landed") Object.assign(next, wordsOnLanding(roll), { applied: [...next.applied!, ...outcome.to] });
+  if (phase === "landed" || phase === "lost") next.news = heardOf(roll, holders);
   if (phase === "waits") next.waits = [...(next.waits ?? []), ...holders];
   if (phase === "lost") Object.assign(next, { again: undefined, said: APPLY_UNKNOWN, lost: [...lost, ...holders.map((holder) => ({ holder, by: plan }))] });
   patchRoll(applies, outcome.key, next);
