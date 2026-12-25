@@ -25,6 +25,7 @@ import { offerLinkPassword, readJoinInput } from "../lib/playerLink.ts";
 import { formatRoomId, roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { DmLinkEntry, openClaim } from "./DmLinkEntry.tsx";
+import { forgetKeptEdits } from "../features/edits/device.ts";
 import { TableDisplayCard } from "../features/display/HomeCard.tsx";
 import { forgetTurnAlerts, useTurnAlertsLeavePending } from "../features/turnAlerts/status.ts";
 import { TURN_ALERTS_LEAVE_PENDING } from "../features/turnAlerts/words.ts";
@@ -234,6 +235,8 @@ function YourRooms() {
           setRooms((list) => list.filter((r) => r.roomId !== room.roomId));
           return;
         }
+        // Signed out there, so what was written from that seat goes with it.
+        if (s.kind === "out") forgetKeptEdits(room.roomId);
         if (s.kind === "in") refreshRoom(room.roomId, { role: s.role, memberName: s.memberName, ...(s.roomName ? { name: s.roomName } : {}) });
         else if (s.kind === "out" && s.roomName) refreshRoom(room.roomId, { name: s.roomName });
         setStanding((all) => ({ ...all, [room.roomId]: s }));

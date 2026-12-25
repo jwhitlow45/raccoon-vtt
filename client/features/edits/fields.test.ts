@@ -4,6 +4,8 @@ import { afterEach, describe, test } from "node:test";
 import type { FunctionComponent } from "react";
 import type { ClassLevel } from "#shared/model.ts";
 import { trackNumberEntry } from "../../lib/numberEntry.ts";
+import { P1 } from "#shared/testutil.ts";
+import { endKept, type KeptEdit } from "./kept.ts";
 import { Device, NOTES, Server, START, Window } from "./testing.ts";
 
 /** The fields and sheets that save through the edits this device keeps, on a page over a room other people change (testing.ts). */
@@ -15,6 +17,8 @@ const { RoomScopeProvider } = await import("../../state/scope.ts");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
 const { ResourceSheet } = await import("../resources/ResourceSheet.tsx");
 const { ASKS, KEEPS, NoteField } = await import("./NoteField.tsx");
+const { LastWords } = await import("./Unsaved.tsx");
+const { Versions } = await import("./Versions.tsx");
 
 trackNumberEntry(page as never, fakeWindow as never);
 Object.assign(globalThis, { HTMLInputElement: PageInput });
@@ -137,6 +141,43 @@ describe("a note as a field", () => {
     await press("Escape");
     assert.equal(field().value, START);
     assert.equal(w.sent.length, 0);
+  });
+});
+
+describe("Unsaved writing", () => {
+  const Rows = () => createElement(Versions, { edit: useRoomView((s) => (s as unknown as { shown: KeptEdit }).shown) });
+  /** A player's window whose save of the card's notes was refused as the card went to someone else. */
+  async function lost(): Promise<Window> {
+    const w = new Window(new Server(), new Device(), P1);
+    w.save(`${START}!`);
+    w.server.change({ t: "character.update", characterId: "bree", patch: { ownerIds: ["p2"] } });
+    w.answerAll();
+    w.room.setState({ shown: w.unsaved()[0] } as never);
+    return w;
+  }
+
+  test("of a thing its writer may no longer change is there to copy or discard, and no way saves it", async () => {
+    const copied: string[] = [];
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (text: string) => void copied.push(text) } } });
+    const w = await lost();
+    await draw(w, Rows);
+    assert.ok(button("Discard yours"));
+    assert.equal(page.querySelectorAll("button").length, 2);
+    assert.match(page.querySelector("p")!.textContent, /no longer change this/);
+    await pointer(button("Copy yours")!);
+    await settled();
+    assert.deepEqual(copied, [`${START}!`]);
+    assert.equal(w.sent.length, 1);
+  });
+
+  test("stands on the page that says the device is out of the room, once the device keeps it no longer", async () => {
+    const w = await lost();
+    w.open();
+    endKept(w.kept, w);
+    await draw(w, LastWords);
+    assert.equal(w.device.items.size, 0);
+    assert.deepEqual(page.querySelectorAll("figure").map((f) => f.textContent), ["Yoursonetwothree!"]);
+    assert.ok(button("Copy yours"));
   });
 });
 

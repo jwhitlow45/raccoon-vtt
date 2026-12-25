@@ -1,9 +1,10 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
+import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { markedLines } from "./join.ts";
-import { chosen, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
+import { chosen, mayStillSave, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
 
@@ -17,6 +18,7 @@ export function Versions(props: { edit: KeptEdit }) {
   const { edit } = props;
   const { kept, host } = useEdits();
   const room = useRoomView((s) => s.view);
+  const you = useRoomView((s) => s.you);
   if (!room) return null;
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
     const now = partNow(room, edit.target, part);
@@ -27,10 +29,17 @@ export function Versions(props: { edit: KeptEdit }) {
   // Only where they meet is there something to choose, and what else was written goes with any choice.
   const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
   const [mine, rest] = [chosen(room, edit, "mine"), chosen(room, edit, "theirs")];
+  const mayNot = !gone && !mayStillSave(room, you, edit);
+  if (gone || mayNot)
+    return (
+      <Yours edit={edit} why={gone ? GONE : NOT_YOURS}>
+        <DiscardYours edit={edit} />
+      </Yours>
+    );
   const settle = (choice: Choice) => settleEdit(kept, host, edit, choice);
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{gone ? GONE : mine === null ? TOO_LONG_TOGETHER : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}
@@ -39,7 +48,7 @@ export function Versions(props: { edit: KeptEdit }) {
         </div>
       ))}
       <Acts label={edit.name}>
-        {gone ? null : clashes ? (
+        {clashes ? (
           <>
             {chosen(room, edit, "both") ? <Act onClick={() => settle("both")}>Keep both</Act> : null}
             {mine ? <Act onClick={() => settle("mine")}>Use yours</Act> : null}
@@ -48,15 +57,50 @@ export function Versions(props: { edit: KeptEdit }) {
         ) : mine ? (
           <Act onClick={() => settle("mine")}>Save yours</Act>
         ) : null}
-        <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard")}>
-          Discard yours
-        </Remove>
+        <DiscardYours edit={edit} />
       </Acts>
     </div>
   );
 }
 
-const GONE = "What this belongs to is no longer in the room.";
+function DiscardYours(props: { edit: KeptEdit }) {
+  const { kept, host } = useEdits();
+  return (
+    <Remove about={aboutOf(props.edit.id)} onRemove={() => settleEdit(kept, host, props.edit, "discard")}>
+      Discard yours
+    </Remove>
+  );
+}
+
+/** What a person wrote where it can no longer be saved, to be copied out. */
+export function Yours(props: { edit: KeptEdit; why?: string; children?: ReactNode }) {
+  const { edit } = props;
+  const [copied, setCopied] = useState<CopyResult | "failed" | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => ({ part, base, mine, name: partName(edit.target, part) }));
+  const text = parts.map((p) => (p.name === null ? "" : `${p.name}\n`) + partWords(p.part, p.mine)).join("\n\n");
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      {props.why ? <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{props.why}</p> : null}
+      <div ref={box} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+        {parts.map((p) => (
+          <Version key={p.part} title={p.name === null ? "Yours" : `Yours: ${p.name}`} base={p.base} value={p.mine} part={p.part} />
+        ))}
+      </div>
+      <Acts label={edit.name}>
+        <Act icon="copy" faces={COPY_FACES} onClick={() => void copyText(text, box.current).then(setCopied)}>
+          {copied === "copied" ? "Copied" : "Copy yours"}
+        </Act>
+        {props.children}
+      </Acts>
+      <div role="status" style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{copied === "selected" ? SELECTED_NOTE : null}</div>
+    </div>
+  );
+}
+
+const COPY_FACES = [{ icon: "copy", words: "Copied" }] as const;
+const GONE = "What this belongs to is no longer in the room, so it cannot be saved.";
+const NOT_YOURS = "You can no longer change this, so it cannot be saved.";
 const CHANGED = "The room's version changed too, in the same place. Changes in other places are kept whichever you use.";
 const NEVER = "This did not reach the room.";
 

@@ -1,10 +1,14 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { EditRoom, EditTarget } from "#shared/edits.ts";
+import type { RoomState, Viewer } from "#shared/model.ts";
+import { canApply } from "#shared/permissions.ts";
+import type { Op } from "#shared/protocol.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED } from "#shared/limits.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
+import { MOST_KEPT } from "./device.ts";
 import type { Prefer } from "./join.ts";
 import { joinPart, knownPart, partHash, partNow, partsFit, samePart, saveOp, type SavedPart } from "./parts.ts";
 
@@ -82,8 +86,6 @@ const OTHERS_ANSWER_MS = 8_000;
 export const TOO_LONG_TOGETHER = "Together with what was changed meanwhile it is too long. Once the room's version is shorter it can be saved.";
 export const NOT_SENT = "That could not be sent. Check it and try again.";
 
-export const keyOfEdits = (roomId: string, memberId: string): string => `rvtt.edits.${roomId}.${memberId}`;
-
 function parsed(raw: string | null): KeptEdit[] {
   try {
     const list: unknown = JSON.parse(raw ?? "[]");
@@ -109,7 +111,11 @@ function change(kept: KeptEdits, next: (edits: readonly KeptEdit[]) => readonly 
       // What only this page holds goes with it, once the device takes it again.
       edits = next(now.durable ? held : [...held.filter((e) => !now.edits.some((own) => own.id === e.id)), ...now.edits]);
       if (edits.length === 0) place.storage.removeItem(place.key);
-      else place.storage.setItem(place.key, JSON.stringify(edits));
+      else {
+        const text = JSON.stringify(edits);
+        if (text.length > MOST_KEPT) throw new Error("more than this device keeps");
+        place.storage.setItem(place.key, text);
+      }
       durable = true;
     } catch {
       // Storage is blocked or full: the page holds them all the same, and holds its own reload for them (Unsaved.tsx).
@@ -245,6 +251,32 @@ function tell(kept: KeptEdits, host: EditHost, edits: readonly KeptEdit[]): void
 }
 
 const MARK = "unsaved-writing";
+
+/**
+ * The seat it was all written from is gone: the device keeps nothing of it
+ * any more, and this page alone still has it, to be copied (Unsaved.tsx
+ * LastWords).
+ */
+export function endKept(kept: KeptEdits, host: Pick<EditHost, "room">): void {
+  try {
+    if (kept.place) kept.place.storage.removeItem(kept.place.key);
+  } catch {
+    // Storage that is blocked keeps nothing.
+  }
+  kept.place = null;
+  kept.flights.clear();
+  clearTimeout(kept.timer);
+  const room = host.room.getState().confirmed;
+  const left = kept.store.getState().edits.filter((edit) => !room || !nothing(leftOf(room, edit)));
+  kept.store.setState({ edits: left.map((edit) => ({ ...edit, state: "unsaved" })), durable: true, open: false });
+}
+
+/** Whether the person may still save it, as this page knows the room. One made a player, or whose character went to someone else, may only copy it. */
+export function mayStillSave(room: EditRoom, you: Viewer | null, edit: Pick<KeptEdit, "target" | "parts">): boolean {
+  if (!you) return false;
+  const values: Values = Object.fromEntries(partsOf(edit.parts).map(([part, { mine }]) => [part, mine]));
+  return canApply(saveOp(room, edit.target, values, {}) as Op, you, room as RoomState, { canUseAsset: () => true }).ok;
+}
 
 /** The unsaved edits, oldest first. */
 export const unsavedOf = (edits: readonly KeptEdit[]): KeptEdit[] => edits.filter((e) => e.state === "unsaved");

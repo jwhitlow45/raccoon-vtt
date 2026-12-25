@@ -57,7 +57,7 @@ import { GridHold } from "../features/grid/hold.ts";
 import { HandoutHold } from "../features/handouts/hold.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
-import { UnsavedHost } from "../features/edits/Unsaved.tsx";
+import { LastWords, UnsavedHost } from "../features/edits/Unsaved.tsx";
 import { EncounterHold } from "../features/encounters/kept.ts";
 import { NewSceneHold } from "../features/scenes/newSceneDraft.ts";
 import { EditorHost } from "../features/monsters/EditorHost.tsx";
@@ -2546,6 +2546,7 @@ function EndedScreen(props: { ended: Ended; roomId: string; role: "dm" | "player
           }
         />
       </Card>
+      <LastWords />
       {text.dmLink ? <DmLinkEntry /> : null}
     </Page>
   );

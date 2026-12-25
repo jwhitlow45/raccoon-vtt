@@ -8,6 +8,7 @@ import { DM, actor, apply, character, room, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { refusalText } from "../../state/store.ts";
 import type { OnAnswer, Toast, ToastAction } from "../../state/types.ts";
+import { keyOfEdits } from "./device.ts";
 import { keptEditsSlot, openKept, saveEdit, unsavedOf, type EditHost, type KeptEdits, type SaveEnd } from "./kept.ts";
 
 /**
@@ -20,8 +21,17 @@ export const TOKEN: EditTarget = { t: "token.update", tokenId: "wolf" };
 export const MONSTER: EditTarget = { t: "monster.update", monsterId: "m1" };
 export const START = "one\ntwo\nthree";
 
+/** Where the DM's windows keep what they wrote. */
+export const KEY = keyOfEdits("r1", DM.memberId);
+
 /** What a browser keeps for all its windows. */
 export class Device {
+  get length(): number {
+    return this.items.size;
+  }
+  key(i: number): string | null {
+    return [...this.items.keys()][i] ?? null;
+  }
   readonly items = new Map<string, string>();
   full = false;
   getItem(key: string): string | null {
@@ -82,7 +92,7 @@ export class Window implements EditHost {
     this.open();
   }
   open(): void {
-    openKept(this.kept, this, { key: "edits", storage: this.device });
+    openKept(this.kept, this, { key: keyOfEdits("r1", this.who.memberId), storage: this.device });
   }
   #show(confirmed = this.room.getState().confirmed): void {
     this.room.setState({ confirmed, view: this.predicts ? this.waiting.reduce((at, { op }) => apply(at, op, this.who), confirmed) : confirmed });

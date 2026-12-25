@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError, type Me } from "./api.ts";
+import { keyOfEdits } from "../features/edits/device.ts";
 import {
   checkStanding,
   forgetRoom,
@@ -93,6 +94,14 @@ describe("the rooms this device remembers", () => {
     assert.deepEqual(readLifeAcks("ABCD2345", "m1", storage), []);
     assert.deepEqual(readLifeAcks("ABCD2345", "m2", storage), []);
     assert.deepEqual(readLifeAcks("K7QH2MXA", "m1", storage), ["life|c1|0#state"]);
+  });
+
+  test("Forget clears what was written in the room and never saved, for every member, and keeps other rooms'", () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; } };
+    for (const key of [keyOfEdits("ABCD2345", "m1"), keyOfEdits("ABCD2345", "m2"), keyOfEdits("K7QH2MXA", "m1")]) data.set(key, "[]");
+    forgetRoom("ABCD2345", storage);
+    assert.deepEqual([...data.keys()].filter((key) => key.startsWith("rvtt.edits.")), [keyOfEdits("K7QH2MXA", "m1")]);
   });
 
   test("a stored name is cut to 80 units without splitting an emoji", () => {

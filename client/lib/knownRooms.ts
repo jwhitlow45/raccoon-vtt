@@ -2,6 +2,7 @@ import { ApiError, type Me } from "./api.ts";
 import { cutText } from "#shared/storable.ts";
 import { parseRoomId } from "./roomId.ts";
 import { forgetLifeAcks } from "../features/announce/lifeAcks.ts";
+import { forgetKeptEdits } from "../features/edits/device.ts";
 import { browserLocks, forgetRoomCards, type LockLike } from "../features/combat/dismissals.ts";
 
 /**
@@ -112,11 +113,12 @@ export function rememberRoom(
   write(withRoom(rooms, room), storage);
 }
 
-/** Takes the room off the list, with the cards this device dismissed there, the rows it showed (D-261222-089) and the life notices it acknowledged. */
+/** Takes the room off the list, with the cards this device dismissed there, the rows it showed (D-261222-089), the life notices it acknowledged and what was written there and never saved. */
 export function forgetRoom(roomId: string, storage: Storage | null = browserStorage(), locks: LockLike | null = browserLocks()): void {
   write(withoutRoom(readKnownRooms(storage), roomId), storage);
   forgetRoomCards(roomId, storage, locks);
   forgetLifeAcks(roomId, storage);
+  forgetKeptEdits(roomId, storage);
 }
 
 /** Updates what the list shows, keeping its place in the order. */
