@@ -110,7 +110,12 @@ export async function classifyLoadFailure(err: unknown, probe: LoadProbe): Promi
  * every Reload button in a room ask it.
  */
 export function unsavedChanges(s: Pick<RoomView, "pending" | "idsSettling">): number {
-  return s.pending.length + (s.idsSettling ?? 0);
+  return changesIn(s.pending).length + (s.idsSettling ?? 0);
+}
+
+/** The queued ops that somebody still wants made, which one taken back is not (state/types.ts PendingOp). */
+export function changesIn<T extends { takenBack?: true }>(pending: readonly T[]): readonly T[] {
+  return pending.filter((p) => p.takenBack !== true);
 }
 
 /**

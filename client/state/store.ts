@@ -44,6 +44,7 @@ import { backoffDelay, realClock, Timer, type Clock } from "./timing.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "./selection.ts";
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
+import { changesIn } from "../lib/chunkLoad.ts";
 import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
@@ -229,7 +230,15 @@ export function rewordedToasts(toasts: readonly Toast[], line: string, text: str
   return toasts.some((t) => t.line === line && t.text !== text) ? toasts.map((t) => (t.line === line ? { ...t, text } : t)) : toasts;
 }
 
-/** An edit of a message that no room has: the room refuses it, which changes nothing and settles its number. */
+/**
+ * What goes out under the number of an op taken back, since the room takes a
+ * page's numbers without a gap. No op has this name, so the room refuses it
+ * before it reads anything of its own, and that settles the number. An op
+ * the schema knows could always meet a state in which it does something: an
+ * imported room can hold a line under any id.
+ */
+const NO_OP = { t: "none" };
+/** What stands in this page's own queue meanwhile, where every op is a real one: one that is never predicted (shared/reads.ts), and never sent. */
 const TAKEN_BACK: ClientOp = { t: "log.revise", id: "0:0", kind: "chat", text: "-" };
 
 /** What a toast's button that waits on the server says when its send threw, which no answer explains. */
@@ -884,8 +893,6 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   let outbox: Outbox | null = null;
   /** A snapshot is applied on the current socket, so ops may go out. */
   let ready = false;
-  /** Ops taken back that no answer has settled yet: one still on its way as its connection goes is not sent again. */
-  const takenBack = new Set<number>();
   /** When each op went out on the current socket. Kept out of the store, so sending causes no render. */
   const sentAt = new Map<number, number>();
   /**
@@ -1095,12 +1102,11 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     armSweep();
   }
 
-  /** Puts TAKEN_BACK in the place of each op taken back. The room takes a page's numbers without a gap, so none can go. */
+  /** Puts TAKEN_BACK in the place of each op taken back that is not out on this socket. */
   function emptyTakenBack(): void {
     const { pending } = get();
-    const found = pending.some((p) => takenBack.has(p.n));
-    if (found) commit({ pending: pending.map((p) => (takenBack.has(p.n) ? { n: p.n, op: TAKEN_BACK, at: p.at, quiet: true } : p)) });
-    takenBack.clear();
+    const unsent = (p: PendingOp) => p.takenBack === true && p.op !== TAKEN_BACK && !sentAt.has(p.n);
+    if (pending.some(unsent)) commit({ pending: pending.map((p) => (unsent(p) ? { n: p.n, op: TAKEN_BACK, at: p.at, quiet: true, takenBack: true } : p)) });
   }
 
   /** One store update with a fresh view. */
@@ -1274,11 +1280,13 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   /** Sends every op not yet sent on this socket, oldest first, and stops at the first that cannot go, or that waits on the server's time. */
   function flush(): void {
     if (!ready || !outbox || retryTimer.pending || disposed) return;
+    emptyTakenBack();
     const now = clock.now();
     for (const p of get().pending) {
       if (p.waitClock) break;
       if (sentAt.has(p.n)) continue;
-      if (!outbox.send(p.group === undefined ? { t: "op", n: p.n, op: p.op } : { t: "op", n: p.n, op: p.op, g: p.group, ...(p.groupScope ? { groupScope: p.groupScope } : {}) })) break;
+      const op = p.takenBack ? NO_OP : p.op;
+      if (!outbox.send(p.group === undefined ? { t: "op", n: p.n, op } : { t: "op", n: p.n, op, g: p.group, ...(p.groupScope ? { groupScope: p.groupScope } : {}) })) break;
       sentAt.set(p.n, now);
       wrote.add(p);
     }
@@ -1808,9 +1816,19 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     pushToast,
 
     takeBack(n) {
-      takenBack.add(n);
-      if (get().connection === "open") return;
+      const { pending } = get();
+      if (!pending.some((p) => p.n === n && !p.takenBack)) return;
+      commit({
+        pending: pending.map((p) => {
+          if (p.n !== n) return p;
+          const next: PendingOp = { ...p, takenBack: true };
+          if (wrote.has(p)) wrote.add(next);
+          return next;
+        }),
+      });
       emptyTakenBack();
+      // It may have held up the ones after it (PendingOp `waitClock`).
+      flush();
     },
 
     setOutbox(next) {
@@ -1822,17 +1840,18 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     },
 
     prepareHello() {
-      emptyTakenBack();
       const now = clock.now();
       const pending = get().pending;
       const fresh = pending.filter((p) => now - p.at <= MAX_OP_AGE_MS);
-      // A gesture's asks are one edit, since the gesture's ops never left the device (builder/ask.ts).
-      const dropped = editsIn(pending.filter((p) => now - p.at > MAX_OP_AGE_MS));
-      if (dropped > 0) {
-        for (const p of pending) if (now - p.at > MAX_OP_AGE_MS) sentAt.delete(p.n);
-        const lost = pending.filter((p) => !fresh.includes(p));
+      const lost = pending.filter((p) => !fresh.includes(p));
+      if (lost.length > 0) {
+        for (const p of lost) sentAt.delete(p.n);
         commit({ pending: fresh, ...askSettled(lost, fresh) });
         tell(lost, () => "unknown", undefined, "expired");
+      }
+      // A gesture's asks are one edit, since the gesture's ops never left the device (builder/ask.ts).
+      const dropped = editsIn(changesIn(lost));
+      if (dropped > 0) {
         pushToast(dropped === 1 ? "1 offline edit was too old to save." : `${dropped} offline edits were too old to save.`, "info");
       }
       return { clientId, resumeFrom: fresh[0]?.n ?? nextN };
@@ -2194,6 +2213,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       sentAt.clear();
       retryTimer.clear();
       answerTimer.clear();
+      emptyTakenBack();
       const s = get();
       // Remote previews stop arriving with the socket. This device's own stay.
       setEphemeral(onEveryFloor(s.ephemeralFloors, keepLocal));

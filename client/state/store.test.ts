@@ -10,6 +10,7 @@ import { actor, character, companionBlock, DM, entry, P1, P2, room, template, to
 import { LocalServer } from "../dev/localServer.ts";
 import { turnOp } from "../features/encounter/logic.ts";
 import { DRAG_END_HOLD_MS, PREVIEW_IDLE_MS } from "./ephemeral.ts";
+import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { createRoomStore, FORGET_UNSURE, OP_ANSWER_MS, refusalText, replayPending, turnPending, type RoomStore } from "./store.ts";
 import { applyTestHistory, TEST_HISTORY_HEAD, FakeClock, FakeOutbox } from "./testing.ts";
 import { INITIAL_LOCAL, panelView, sheetOpen, withoutBelow, withPanel, type LocalUi, type OpAnswer, type OpRefusal, type UnknownCause } from "./types.ts";
@@ -714,7 +715,7 @@ describe("reconnect", () => {
       const heard: unknown[] = [];
       const ns = ["g1", "g2", "g3"].map((id) => s.room.dispatch(move(id, 5, 5), { onAnswer: (answer) => heard.push(answer) })!);
       if (!late) s.room.takeBack(ns[1]!);
-      assert.equal(s.state().pending.length, 3, "it is on its way");
+      assert.deepEqual([s.state().pending.length, s.state().view?.tokens.g2?.x, unsavedChanges(s.state())], [3, 5, late ? 3 : 2], "it is on its way");
       s.outbox.sent = [];
       s.room.suspend();
       s.room.setConnection("reconnecting");
@@ -724,8 +725,43 @@ describe("reconnect", () => {
       assert.deepEqual([s.state().pending.map((p) => [p.n, p.op.t]), s.state().view?.tokens.g2?.x], [[[ns[0], "token.move"], [ns[1], "log.revise"], [ns[2], "token.move"]], s.state().confirmed?.tokens.g2?.x]);
       s.room.setConnection("open");
       s.room.applySnapshot(s.server.hello({ resumeFrom: s.room.prepareHello().resumeFrom, sceneId: "s1" }));
-      assert.deepEqual(s.outbox.takeOps(), ns, "the room refuses a number that skips one");
+      const went = s.outbox.sent.splice(0).flatMap((m) => (m.t === "op" ? [[m.n, (m.op as { t: string }).t]] : []));
+      assert.deepEqual(went, [[ns[0], "token.move"], [ns[1], "none"], [ns[2], "token.move"]], "the room refuses a number that skips one, and does nothing for a name it doesn't know");
       assert.deepEqual(heard, []);
+    }
+  });
+
+  test("an op taken back before it went out never does, though the connection is open, and one resent after no answer goes empty", () => {
+    const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2") } }));
+    s.connect();
+    s.outbox.open = false;
+    const heard: unknown[] = [];
+    const ns = ["g1", "g2"].map((id) => s.room.dispatch(move(id, 5, 5), { onAnswer: (answer) => heard.push(answer) })!);
+    s.room.takeBack(ns[0]!);
+    assert.deepEqual([s.state().pending.map((p) => p.op.t), unsavedChanges(s.state())], [["log.revise", "token.move"], 1]);
+    assert.equal(s.state().view?.tokens.g1?.x, s.state().confirmed?.tokens.g1?.x);
+    s.outbox.open = true;
+    s.room.flushOutbox();
+    const went = () => s.outbox.sent.splice(0).flatMap((m) => (m.t === "op" ? [[m.n, (m.op as { t: string }).t]] : []));
+    assert.deepEqual(went(), [[ns[0], "none"], [ns[1], "token.move"]]);
+    s.room.takeBack(ns[1]!);
+    assert.deepEqual([went(), s.state().pending[1]!.op.t, unsavedChanges(s.state())], [[], "token.move", 0], "it is on its way");
+    s.clock.advance(OP_ANSWER_MS);
+    assert.deepEqual(went(), [[ns[0], "none"], [ns[1], "none"]]);
+    assert.deepEqual(heard, []);
+  });
+
+  test("an op taken back and then too old goes without a notice, and one beside it is counted alone", () => {
+    for (const others of [0, 1]) {
+      const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2") } }));
+      s.connect();
+      s.room.suspend();
+      s.room.setConnection("reconnecting");
+      s.room.takeBack(s.room.dispatch(move("g1", 5, 5))!);
+      for (let i = 0; i < others; i++) s.room.dispatch(move("g2", 5, 5));
+      s.clock.advance(MAX_OP_AGE_MS + 1);
+      assert.equal(s.room.prepareHello().resumeFrom, 2 + others);
+      assert.deepEqual([s.state().pending, s.state().toasts.map((t) => t.text)], [[], others ? ["1 offline edit was too old to save."] : []]);
     }
   });
 

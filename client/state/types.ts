@@ -238,6 +238,8 @@ export type PendingOp = {
   onRemint?: OnRemint;
   /** Sent again under fresh ids once, after the room refused its ids' time (client/state/ids.ts idTimeRefused). A second such refusal is told. */
   retried?: true;
+  /** Its sender took it back (RoomActions `takeBack`): nothing is left to save, and only its number still has to settle. */
+  takenBack?: true;
   /** Waits, unsent, for a reading of the server's time, then takes fresh ids and goes. Nothing after it goes first. */
   waitClock?: true;
   /** The ids of new things the room's refusal named (`ids`), which the retry makes again with the minted ones. Kept until it goes. */
@@ -783,11 +785,10 @@ export type RoomActions = {
    */
   dispatchMany?(entries: readonly { op: ClientOp; opts?: UndoGroupOptions & { onAnswer?: OnAnswer } }[]): (number | null)[];
   /**
-   * Takes back the op `n`, so it never goes out again. While the room can be
-   * reached it is on its way and its answer comes as ever. Once the
-   * connection is gone its sender hears no answer. The room may have it
-   * already where the connection went before the answer came, and then it
-   * stands.
+   * Takes back the op `n`. One that has not gone out on this connection
+   * never does, and its sender hears no answer. One that has is on its way:
+   * its answer comes as ever, or it does not go out again if the connection
+   * goes first. The room may have it already then, and it stands.
    * Absent where nothing waits, as on a preview.
    */
   takeBack?(n: number): void;

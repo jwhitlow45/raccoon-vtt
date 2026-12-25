@@ -13,7 +13,9 @@ import { Connection } from "../../server/rooms/connection.ts";
 import { RoomIdKeys } from "../../server/rooms/idKeys.ts";
 import { IdTable } from "../../server/rooms/limitsTwinTesting.ts";
 import { inF, make, move, numberingRoom, Room, T0 } from "../../server/rooms/numberingTesting.ts";
+import { parseRoomState } from "../../server/rooms/stateSchema.ts";
 import { STANDING_CLOCK } from "../../server/rooms/undoScopeTesting.ts";
+import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { mintedOf } from "./ids.ts";
 import { createRoomStore, IDS_AGAIN_MS, type RoomStore } from "./store.ts";
 import { FakeClock, FakeOutbox } from "./testing.ts";
@@ -143,10 +145,10 @@ class Page {
   }
 }
 
-async function openRoom(t: TestContext): Promise<{ room: Room; opts: Partial<ActorOptions>; page: Page }> {
+async function openRoom(t: TestContext, state = numberingRoom()): Promise<{ room: Room; opts: Partial<ActorOptions>; page: Page }> {
   // One options object, so a key change reaches the room's next load.
   const opts: Partial<ActorOptions> = { idGate: true, numberClock: STANDING_CLOCK, idSecret: DEVELOPMENT_ROOM_SECRET_KEY };
-  const room = new Room(t, "A", numberingRoom(), opts);
+  const room = new Room(t, "A", state, opts);
   const table = new IdTable().attach(room);
   table.since = T0 - 120 * MINUTE;
   await room.load();
@@ -294,6 +296,41 @@ describe("C17 through a page's store and the room's actor", () => {
 
 
 describe("an op taken back, through a page's store and the room's actor", () => {
+  test("changes no line of an imported log, whatever its id, and settles its number", async (t) => {
+    const ids = ["0:0", "0:1", "00:0", "000:000000", "1:0", "7:999999"];
+    const log = ids.map((id) => ({ id, at: new Date(T0).toISOString(), kind: "chat", from: "dm1", text: `Line ${id}` }));
+    const file = parseRoomState(JSON.parse(JSON.stringify({ ...numberingRoom(), log })), T0);
+    assert.ok(file.ok, file.ok ? "" : file.message);
+    assert.deepEqual(file.state.log.map((l) => l.id), ids, "an import takes every one of them");
+    for (const as of ["queued", "written", "blocked"] as const) {
+      const { room, page } = await openRoom(t, structuredClone(file.state));
+      const before = structuredClone(room.state.log);
+      for (const id of ids) {
+        if (as === "queued") page.drop();
+        if (as === "blocked") page.outbox.open = false;
+        const n = page.store.dispatch({ t: "log.revise", id, kind: "chat", text: "Never sent" } as never, { quiet: true })!;
+        if (as === "written") {
+          page.outbox.sent.splice(0);
+          page.drop();
+        }
+        page.store.takeBack(n);
+        if (as === "blocked") {
+          page.outbox.open = true;
+          page.store.flushOutbox();
+          await page.pump();
+        } else await page.open();
+        assert.deepEqual(room.state.log, before, `${as}, ${id}`);
+        const { pending, toasts } = page.store.store.getState();
+        assert.deepEqual([pending, toasts, unsavedChanges(page.store.store.getState())], [[], [], 0]);
+      }
+      const at = inF(4, 4);
+      page.store.dispatch(move("a", at) as never);
+      await page.pump();
+      assert.deepEqual([room.state.tokens.a!.x, room.state.tokens.a!.y], [at.x, at.y], "every number settled, so the next one lands");
+      assert.deepEqual(room.logged, []);
+    }
+  });
+
   test("changes nothing, and the ones before and after it land, be they queued or lost with their socket", async (t) => {
     for (const as of ["queued", "written"] as const) {
       for (const taken of [0, 1, 2]) {
