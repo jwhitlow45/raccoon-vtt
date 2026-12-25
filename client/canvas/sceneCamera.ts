@@ -182,6 +182,14 @@ export type Board = {
   seat?(bodies: readonly Body[], scale: number): ViewBox;
 };
 
+/**
+ * What a first view waits for that found nothing to open on: one of the
+ * party on the floor a DM opened, or for a player a token of their own or
+ * the first ground they see. A player's map shows whole meanwhile, since
+ * its middle at a readable zoom can be wholly black.
+ */
+export type Waits = { role: "dm"; sceneId: string } | { role: "player" };
+
 /** A scene's first view, as its fit keeps it for the refits to come. */
 export type FirstView = FirstFocus & {
   zoomed: boolean;
@@ -189,8 +197,8 @@ export type FirstView = FirstFocus & {
   at: Rect;
   /** How the device was held when its line was last tested. */
   held: Held;
-  /** What the scene opened with, which each view switch starts from again, and whether that was picked for the players to see (canvas/firstSight.ts). */
-  opened: { target: Rect | null; focus: FirstFocus; shared: boolean };
+  /** What the scene opened with, which each view switch starts from again, whether that was picked for the players to see (canvas/firstSight.ts), and what it still waits for. */
+  opened: { target: Rect | null; focus: FirstFocus; shared: boolean; waits: Waits | null };
 };
 
 /**
@@ -227,8 +235,9 @@ export function fitScene(board: Board, target: Rect | null = null, covers: reado
 
 type Asked = { target: Rect | null; first: First; opened: FirstView["opened"]; held: Held };
 
-function fitFirst(board: Board, { target, first, opened, held }: Asked, covers: readonly Cover[]): Fit {
+function fitFirst(board: Board, { target, first: asked, opened, held }: Asked, covers: readonly Cover[]): Fit {
   const whole = wholeOf(board);
+  const first = opened.waits?.role === "player" ? { ...asked, zoomed: false } : asked;
   const { cam, zoomed, at } = firstCamera({
     viewport: board.size, clear: fitClear(board.size, board.bars, covers, board.ui),
     box: boxOn(board), ...(board.seat ? { seat: board.seat } : {}),
@@ -238,8 +247,19 @@ function fitFirst(board: Board, { target, first, opened, held }: Asked, covers: 
 }
 
 /** The view a scene opens on, `target` null for the whole scene. `shared` says the board and the focus are held to what the players know. */
-export function openFirst(board: Board, target: Rect | null, focus: FirstFocus, covers: readonly Cover[], shared = false): Fit {
-  return fitFirst(board, { target, first: focus, opened: { target, focus, shared }, held: board.held }, covers);
+export function openFirst(board: Board, target: Rect | null, focus: FirstFocus, covers: readonly Cover[], { shared = false, waits = null }: { shared?: boolean; waits?: Waits | null } = {}): Fit {
+  return fitFirst(board, { target, first: focus, opened: { target, focus, shared, waits }, held: board.held }, covers);
+}
+
+/**
+ * Whether the map shown is a first view that still waits for something to
+ * open on, untouched. It opens anew on the first that comes, once. A DM's
+ * waits on the floor it opened alone: on another floor the DM went to look
+ * at the same squares, and the map keeps them.
+ */
+export function stillWaits(fit: Fit | null, sceneId: string): boolean {
+  const waits = fit?.first?.opened.waits;
+  return !!waits && (waits.role === "player" || waits.sceneId === sceneId);
 }
 
 /**

@@ -7,7 +7,7 @@ import type { ViewToken } from "../lib/scene.ts";
 import type { View } from "../lib/view.ts";
 import { boardPickFor, liftIn, standsFor, type BoardPick, type DrawnHeightsMemo } from "./boardPick.ts";
 import { firstFocus, type FirstFocus } from "./firstView.ts";
-import { seatBox, type Board } from "./sceneCamera.ts";
+import { seatBox, type Board, type Waits } from "./sceneCamera.ts";
 
 /*
  * What a scene's first view may read of the board. The app picks that view,
@@ -61,8 +61,28 @@ export function firstSight(a: {
   return { shared, tokens, pick: read({ ...room, tokens: Object.fromEntries(tokens), buildChunks }, a.heights.shared) };
 }
 
-/** What the scene opens on (canvas/firstView.ts firstFocus), by the tokens and the turn this sight holds. */
-export function sightFocus(sight: FirstSight, a: Pick<RoomState, "members" | "characters" | "encounter"> & { role: "dm" | "player"; scene: Pick<Scene, "id" | "bounds">; target: Rect; owns(token: ViewToken): boolean }): FirstFocus {
+export type Opens = Pick<RoomState, "members" | "characters" | "encounter"> & {
+  role: "dm" | "player";
+  scene: Pick<Scene, "id" | "bounds">;
+  target: Rect;
+  owns(token: ViewToken): boolean;
+  /** Whether a player under fog sees any ground. */
+  ground: boolean;
+};
+
+/** What the scene opens on (canvas/firstView.ts firstFocus), by the tokens and the turn this sight holds, and what it waits for where it finds neither a token nor ground. */
+export function opensOn(sight: FirstSight, a: Opens): { focus: FirstFocus; waits: Waits | null } {
+  const focus = sightFocus(sight, a);
+  if (focus.bodies || a.ground) return { focus, waits: null };
+  return { focus, waits: a.role === "dm" ? { role: a.role, sceneId: a.scene.id } : { role: a.role } };
+}
+
+/** Whether what a first view waits for has come. A turn is nothing it waits for, so a fight that starts moves no map. */
+export function hasCome(sight: FirstSight, a: Omit<Opens, "encounter">): boolean {
+  return opensOn(sight, { ...a, encounter: null }).waits === null;
+}
+
+function sightFocus(sight: FirstSight, a: Opens): FirstFocus {
   const { role, scene, target, encounter } = a;
   const acts = encounter?.entries.find((e) => e.id === encounter.activeEntryId);
   // Players hear of no turn of a row the DM hid.

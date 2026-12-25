@@ -62,7 +62,7 @@ import { zoomWhileIdle } from "./dragZoom.ts";
 import { isAppleDevice } from "../lib/device.ts";
 import { pointerTail } from "../lib/pointerWords.ts";
 import { fitTarget } from "../lib/fitTarget.ts";
-import { revealedMask } from "../lib/fogTiles.ts";
+import { revealedMask, type FogMask } from "../lib/fogTiles.ts";
 import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX } from "../lib/gestures.ts";
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { GROUND, isEcho } from "../lib/doubleTap.ts";
@@ -100,10 +100,10 @@ import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
-import { firstBoard, firstSight, sightFocus, type FirstSight } from "./firstSight.ts";
+import { firstBoard, firstSight, hasCome, opensOn, type FirstSight, type Opens } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, opensForPlayers, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, opensForPlayers, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, stillWaits, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -602,6 +602,7 @@ export function MapStage(props: {
       if (running && now <= running.until) settleRef.current = { ...running, until: Infinity, lineUntil: now <= running.lineUntil ? Infinity : running.lineUntil };
       return;
     }
+    if (openAnewRef.current(arrivedRef.current)) return;
     const s = sizeRef.current;
     const current = sceneRef.current;
     const live = pendingCamRef.current ?? camRef.current;
@@ -1113,36 +1114,60 @@ export function MapStage(props: {
   /** The board a first view is worked out on. */
   const firstBoardRef = useRef<(size: Size) => Board>(null!);
   firstBoardRef.current = (at) => firstBoard(firstSightRef.current(), boardRef.current(at), aboveFogRef.current);
+  /** The ground a player under fog sees, or null where the whole scene shows. */
+  const revealedRef = useRef<() => FogMask | null>(null!);
+  revealedRef.current = () => (role === "player" && fogRef.current.on ? revealedMask(sceneRef.current.bounds, sceneRef.current.id, fogRef.current.tiles) : null);
   /** What Fit the map frames (lib/fitTarget.ts): the whole scene, or for a player under fog what is revealed and their own tokens. */
   const targetRef = useRef<() => Rect>(null!);
   targetRef.current = () => {
-    const { id, bounds } = sceneRef.current;
+    const { bounds } = sceneRef.current;
     const player = role === "player";
-    const revealed = player && fogRef.current.on ? revealedMask(bounds, id, fogRef.current.tiles) : null;
+    const revealed = revealedRef.current();
     const own = player ? [...tokensByIdRef.current.values()].filter((t) => ownsTokenRef.current(t)).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
     return fitTarget({ bounds, revealed, own });
   };
+  /** What a scene's first view finds to open on (canvas/firstSight.ts opensOn). */
+  const opensRef = useRef<() => Omit<Opens, "encounter">>(null!);
+  opensRef.current = () => ({
+    role, scene: sceneRef.current, target: targetRef.current(), ground: revealedRef.current()?.revealed.includes(1) ?? false,
+    members: (members ?? {}) as RoomState["members"], characters: (characters ?? {}) as RoomState["characters"], owns: (t) => ownsTokenRef.current(t),
+  });
   /** A scene's first view (canvas/firstView.ts), and the moment through which its bars and cards may still place it. */
   const openFirstRef = useRef<(size: Size) => Fit>(null!);
   openFirstRef.current = (at) => {
     const now = performance.now();
     const shows = barShowsRef.current();
     settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true };
-    const target = targetRef.current();
-    const focus = sightFocus(firstSightRef.current(), { role, scene, target, members: (members ?? {}) as RoomState["members"], characters: (characters ?? {}) as RoomState["characters"], encounter: store.getState().floorView?.encounter ?? null, owns: (t) => ownsTokenRef.current(t) });
-    return openFirst(firstBoardRef.current(at), wholeToNull(target, scene), focus, coversRef.current(at, "fresh", shows), shared);
+    const opens = opensRef.current();
+    const { focus, waits } = opensOn(firstSightRef.current(), { ...opens, encounter: store.getState().floorView?.encounter ?? null });
+    return openFirst(firstBoardRef.current(at), wholeToNull(opens.target, scene), focus, coversRef.current(at, "fresh", shows), { shared, waits });
   };
-  // Before the camera layer's own effects send the view (features/dm/CameraLayer.tsx), so the one nobody chose never goes out.
-  useLayoutEffect(() => {
+  /** Opens the map shown on its first view again where `must` says so of the first view it still stands on. */
+  const openAnewRef = useRef<(must: (fit: Fit) => boolean) => boolean>(null!);
+  openAnewRef.current = (must) => {
     const s = sizeRef.current;
     const live = pendingCamRef.current ?? camRef.current;
-    if (!s || !live || cameraSceneRef.current !== scene.id || !opensForPlayers(fitNowUnder(live), shared)) return;
+    const fit = live && fitNowUnder(live);
+    if (!s || !fit || cameraSceneRef.current !== scene.id || !must(fit)) return false;
     const lent = isLent(live);
     pendingCamRef.current = null;
     fittedRef.current = openFirstRef.current(s);
     setLayoutCam(fittedRef.current.cam);
     if (lent) askAgainRef.current();
-  }, [shared, scene.id]);
+    return true;
+  };
+  // Before the camera layer's own effects send the view (features/dm/CameraLayer.tsx), so the one nobody chose never goes out.
+  useLayoutEffect(() => void openAnewRef.current((fit) => opensForPlayers(fit, shared)), [shared, scene.id]);
+  const arrivedRef = useRef<(fit: Fit) => boolean>(null!);
+  arrivedRef.current = (fit) => stillWaits(fit, scene.id) && hasCome(firstSightRef.current(), opensRef.current());
+  // What an empty scene's first view waits for may come with any of these. A finger on the map holds it off as it does a refit.
+  useLayoutEffect(() => {
+    openAnewRef.current((fit) => {
+      if (!arrivedRef.current(fit)) return false;
+      if (owed.pressed) refitWaits.current = true;
+      return !owed.pressed;
+    });
+  }, [owed, tokens, fogTiles, fog, ownsToken, members, characters, scene.id]);
   /** Walls, doors and ledges stopping a player's drag (features/movement/stageHooks.ts). */
   const dragStops = useDragStops(role);
   const dragStopsRef = useRef(dragStops);
