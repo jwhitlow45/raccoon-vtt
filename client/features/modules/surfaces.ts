@@ -179,7 +179,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/dice/cast/CastBlock.tsx", sites: 14, ...DICE },
   { file: "client/features/dice/groupSave/GroupSave.tsx", sites: 63, ...DICE },
   // Journal
-  { file: "client/features/journal/JournalEditor.tsx", sites: 19, ...JOURNAL },
+  { file: "client/features/journal/JournalEditor.tsx", sites: 22, ...JOURNAL },
   { file: "client/features/journal/JournalPanel.tsx", sites: 14, ...JOURNAL },
   // Chip menus
   { file: "client/pages/ChipMenus.tsx", sites: 32, ...CHIP_MENUS },
@@ -213,8 +213,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/clock/StepButtons.tsx", sites: 7, ...TIME_INSIDE },
   // ft-2: the Sound panel's music and upload pages, hidden with the panel
   { file: "client/features/sound/music/Library.tsx", sites: 14, ...SOUND_INSIDE },
-  { file: "client/features/sound/music/Maker.tsx", sites: 18, ...SOUND_INSIDE },
-  { file: "client/features/sound/music/MakerDialog.tsx", sites: 2, ...SOUND_INSIDE },
+  { file: "client/features/sound/music/Maker.tsx", sites: 19, ...SOUND_INSIDE },
+  { file: "client/features/sound/music/MakerDialog.tsx", sites: 3, ...SOUND_INSIDE },
   { file: "client/features/sound/music/MakerHost.tsx", sites: 4, ...SOUND_INSIDE },
   { file: "client/features/sound/music/NowFull.tsx", sites: 15, ...SOUND_INSIDE },
   { file: "client/features/sound/music/UpNext.tsx", sites: 2, ...SOUND_INSIDE },
