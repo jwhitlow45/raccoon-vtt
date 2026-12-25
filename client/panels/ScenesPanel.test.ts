@@ -67,7 +67,7 @@ describe("a scene with floors in the Scenes panel", () => {
     assert.equal((html.match(/data-search-page="scene:/g) ?? []).length, 2, "Tower and Cave, never a row a floor");
     assert.match(html, /data-search-page="scene:g"/);
     assert.doesNotMatch(html, /data-search-page="scene:u"|data-search-page="scene:r"/);
-    assert.match(html, /3 floors · Grid, 40 × 30, fog off<\/span><span[^>]*> · you are here/);
+    assert.match(html, /3 floors · Grid, 40 × 30, fog off <span[^>]*>· you are here/);
   });
 
   test("players here holds for the scene when they start on any of its floors, and Move players stays on the other scene", () => {

@@ -22,7 +22,8 @@ export class Overtaken extends Error {}
 /** The section Export's buttons and the options of either stand in. Its title is short so it never echoes its button, "Export as image" (docs/design/design-v1-scenes-reorg.md 6). */
 export function ExportPart(props: { children: ReactNode }) {
   return (
-    <Section>
+    // The page's own gap parts it from what follows.
+    <Section style={{ paddingBottom: 0 }}>
       <Part title="Export">
         <Together>{props.children}</Together>
       </Part>

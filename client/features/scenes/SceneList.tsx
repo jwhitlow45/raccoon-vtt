@@ -11,6 +11,9 @@ import { Note } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
+import { refitOn } from "../../components/WholeParts.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { GAPS } from "../../lib/kindLooks.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomView } from "../../state/view.ts";
@@ -199,7 +202,7 @@ export function SceneList(props: {
 
   // The sheet's header already says "Scenes", so the list's own label says which ones (F25).
   return (
-    <div {...question.around} data-shows={`${arranging}|${confirmMove}|${renaming}`}>
+    <div {...question.around} data-shows={`${arranging}|${confirmMove}|${renaming}`} style={{ paddingBottom: GAPS.sections }}>
       <Together>
         <ListHead
           action={
@@ -293,21 +296,55 @@ export function SceneList(props: {
   );
 }
 
-/**
- * What a scene's row says under its name. Where the line is too short for
- * both, "you are here" goes, since the row's edge and color say it too: it
- * then falls on a line of its own, which has no height and is cut off. A
- * screen reader hears it all the same.
- */
+/** What a scene's row says under its name. It is all in one flow of text, which the row centers by its capitals. */
 function RowDetail(props: { about: string; viewing: boolean; playersHere: boolean }) {
   return (
-    <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", justifyItems: "start", gap: theme.space(1) }}>
-      <span style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", maxWidth: "100%", overflow: "clip" }}>
-        <span style={{ minWidth: 0 }}>{props.about}</span>
-        {props.viewing ? <span style={{ height: 0, whiteSpace: "pre" }}> · you are here</span> : null}
-      </span>
-      {props.playersHere ? <Tag tone="turn">Players here</Tag> : null}
-    </span>
+    <>
+      {props.about}
+      {props.viewing ? <HereWords /> : null}
+      {props.playersHere ? (
+        <span style={{ display: "block", paddingTop: theme.space(1) }}>
+          <Tag tone="turn">Players here</Tag>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * An element's own style takes a size only with its unit. Without one the
+ * hidden words kept their width, and at the end of a line they let the panel
+ * scroll sideways.
+ */
+const OUT_OF_SIGHT = { ...VISUALLY_HIDDEN, width: "1px", height: "1px" };
+
+/**
+ * "you are here" at the end of a row's line. It is the first to go where
+ * that line is short, since the row's edge and color say it too. A screen
+ * reader hears it all the same. React gives the words no style, so what is
+ * set here stays.
+ */
+function HereWords() {
+  const words = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const own = words.current;
+    const line = own?.parentElement;
+    if (!own || !line) return;
+    const fit = () => {
+      Object.assign(own.style, OUT_OF_SIGHT);
+      const without = line.offsetHeight;
+      own.removeAttribute("style");
+      own.style.whiteSpace = "nowrap";
+      if (line.offsetHeight > without) Object.assign(own.style, OUT_OF_SIGHT);
+    };
+    fit();
+    return refitOn(line, fit);
+  }, []);
+  return (
+    <>
+      {" "}
+      <span ref={words}>· you are here</span>
+    </>
   );
 }
 
