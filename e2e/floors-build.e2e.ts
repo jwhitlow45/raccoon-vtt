@@ -277,6 +277,8 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     // A monster off the party's footing warns of nothing, and Attic is off for the goblin: it stands at 12, 5 and Attic is 6 across.
     await dm.keyboard.press("Escape");
     await showFloorNamed("Ground floor");
+    // The map stands as it was fitted to Attic's 6 squares, and another floor keeps that view.
+    await pressFit(dm);
     bar = await selectToken("Goblin", { x: 12, y: 5 });
     list = await moveList(bar);
     const atticOff = list.getByRole("button", { name: /^Attic/ });
