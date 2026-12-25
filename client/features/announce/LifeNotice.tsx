@@ -56,11 +56,10 @@ export function LifeNotice() {
   if (shown.length === 0) return null;
   const ok = (life: OwnLife, button: HTMLElement) => {
     const at = shown.indexOf(life);
-    const next = shown[at + 1] ?? shown[at - 1];
     acks.ok(lifeCardId(life.characterId, life.life), lifeMark(life.lineId));
-    // The next notice's OK, else the home the notice stood in, the sheet's title, else the page's, the map.
-    const nextOk = next ? okRefs.current.get(next.characterId) : undefined;
-    focusThere(nextOk?.isConnected ? nextOk : (nearestHome(button) ?? pageHome(button)));
+    // The next notice's OK, else the home the notice stood in, the sheet's title, else the page's, the map. A notice that waits for room (pages/noticesFit.ts) has an OK that takes no focus.
+    const others = [shown[at + 1], shown[at - 1]].flatMap((next) => (next && okRefs.current.get(next.characterId)) || []);
+    if (!others.some(focusThere)) focusThere(nearestHome(button) ?? pageHome(button));
   };
   return inModal(
     <div data-rvtt-life-notices="" style={{ display: "flex", flexDirection: "column", gap: theme.space(2), width: "100%", alignItems: "center" }}>
