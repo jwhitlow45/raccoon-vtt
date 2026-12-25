@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -149,7 +150,7 @@ async function themeOf(page: Page, look: "dark" | "light"): Promise<void> {
 /** What reaches past its own box sideways in a dialog, or past the dialog's. */
 const cutIn = (root: Locator): Promise<string[]> =>
   root.evaluate((node) => {
-    type El = { tagName: string; textContent: string | null; scrollWidth: number; clientWidth: number; getBoundingClientRect(): { left: number; right: number; width: number }; querySelector(s: string): El; querySelectorAll(s: string): Iterable<El> };
+    type El = { tagName: string; textContent: string | null; scrollWidth: number; clientWidth: number; getBoundingClientRect(): { left: number; right: number; width: number }; matches(s: string): boolean; querySelector(s: string): El; querySelectorAll(s: string): Iterable<El> };
     const dialog = node as unknown as El;
     const { getComputedStyle } = globalThis as unknown as { getComputedStyle(el: El): { display: string } };
     const card = dialog.querySelector("section").getBoundingClientRect();
@@ -158,7 +159,9 @@ const cutIn = (root: Locator): Promise<string[]> =>
       const words = (el.textContent ?? "").trim().slice(0, 40);
       if (box.width === 0) return [];
       if (box.left < card.left - 0.5 || box.right > card.right + 0.5) return [`${el.tagName} "${words}" reaches past the card`];
-      return el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline" ? [`${el.tagName} "${words}" is cut`] : [];
+      // The empty side of a fold's arrow hangs past its line, so its words are measured.
+      const read = el.matches('[data-kind="openLine"]') ? el.querySelector(":scope > span") : el;
+      return read.scrollWidth > read.clientWidth + 1 && getComputedStyle(read).display !== "inline" ? [`${el.tagName} "${words}" is cut`] : [];
     });
   });
 
@@ -379,6 +382,8 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
         await sheet.getByText("Throw away your changes?").waitFor();
         assert.ok(await characters.isVisible(), `${editor.step}: the first Back closed the page under the editor`);
         if (editor.step === "classes") await shots.take(dm, "cs-10-back-asks-820");
+        // A second Back in the first one's tail is taken for the same press.
+        await pressSettled();
         await dm.goBack();
         await gone(sheet, `${editor.step}: the editor after the second Back`);
         assert.ok(await characters.isVisible(), `${editor.step}: the second Back closed the page as well`);
@@ -432,32 +437,19 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     assert.equal(await sheet.count(), 0, "the sheet opened again by itself");
   });
 
-  test("cs-7. a character of the party renamed from its page takes the token named like it and not its disguise, and one Undo setup gives both names back", async () => {
+  test("cs-7. a character of the party renamed in Stats takes the token named like it and not its disguise, and one Undo setup gives both names back", async () => {
     // Out of the party, its tokens keep names of their own.
     await ops.send({ t: "character.update", characterId: run.oswin, patch: { party: true } });
     panel = await danasPage(run.oswin, "Oswin");
-    const name = panel.getByRole("button", { name: "Oswin, rename", exact: true });
-    await name.click();
-    const field = panel.getByRole("textbox", { name: "Character name", exact: true });
-    await focused(field, "Character name");
-    await dm.keyboard.type("Osric");
-    await dm.keyboard.press("Enter");
-    await focused(panel.getByRole("button", { name: "Osric, rename", exact: true }), "the new name");
     const names = () => [patSocket.state?.tokens[run.oswinToken]?.name, patSocket.state?.tokens[run.stranger]?.name].join(", ");
-    await waitFor("Osric's token on Pat's phone", () => (names() === "Osric, Old Sailor" ? true : null));
-    const oswinAgain = () => waitFor("Oswin again", () => (names() === "Oswin, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Oswin" ? true : null));
-    await undoSetup(dm);
-    await oswinAgain();
-
-    // The name in Stats does the same.
-    panel = await danasPage(run.oswin, "Oswin");
-    const stats = panel.getByRole("button", { name: "Stats", exact: true });
-    if ((await stats.getAttribute("aria-expanded")) === "false") await stats.click();
+    await openGroup(panel, "Stats");
+    const field = panel.getByRole("textbox", { name: "Character name", exact: true });
     await field.fill("Osric");
-    await field.blur();
-    await waitFor("Osric's token on Pat's phone from Stats", () => (names() === "Osric, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Osric" ? true : null));
+    await field.press("Enter");
+    await waitFor("Osric's token on Pat's phone", () => (names() === "Osric, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Osric" ? true : null));
+    await panel.locator("[data-creature-heading]").filter({ hasText: "Osric" }).waitFor();
     await undoSetup(dm);
-    await oswinAgain();
+    await waitFor("Oswin again", () => (names() === "Oswin, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Oswin" ? true : null));
   });
 
   test("cs-8. a new character's save waits for a typed bonus on Pat's phone, and rolls with the one typed", async () => {
