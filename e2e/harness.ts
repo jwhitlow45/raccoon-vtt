@@ -1,6 +1,7 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createDecipheriv, createECDH, createHmac, randomUUID, webcrypto } from "node:crypto";
 import { createServer, type Server as HttpServer } from "node:http";
+import { connect } from "node:net";
 import { uuidv7 } from "#shared/ids.ts";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -56,12 +57,64 @@ export type Server = {
   stop(): Promise<number | null>;
 };
 
+/** The process listening on a port, for a failure message. Nothing where lsof is missing. */
+function holderOf(port: number): string {
+  try {
+    const out = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const pid = /^p(\d+)$/m.exec(out)?.[1];
+    return pid ? ` by ${/^c(.+)$/m.exec(out)?.[1] ?? "a program"}, process ${pid}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Throws when something listens on the port already, on either address `localhost` names. The tests would open that server and not their own. */
+export async function refuseTakenPort(port: number): Promise<void> {
+  const answers = (host: string) =>
+    new Promise<boolean>((resolve) => {
+      const socket = connect({ host, port });
+      socket.once("connect", () => (socket.destroy(), resolve(true)));
+      socket.once("error", () => resolve(false));
+    });
+  const taken = await Promise.all(["127.0.0.1", "::1"].map(answers));
+  if (taken.includes(true)) throw new Error(`Port ${port} is taken${holderOf(port)}, so no test server can start there.`);
+}
+
+/**
+ * Waits until the child's own server answers /healthz. Another server can
+ * take the port in the time the child boots, and would answer for it, so
+ * nothing is asked before the child says that it listens.
+ */
+export async function untilItAnswers(child: ChildProcess, port: number, output: () => string): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`The server exited during startup:\n${output()}`);
+    if (output().includes("Server listening at")) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/healthz`);
+        if (res.ok) return;
+      } catch {
+        // Not answering yet.
+      }
+    }
+    if (Date.now() > deadline) {
+      child.kill("SIGKILL");
+      throw new Error(`The server did not answer /healthz within 20 s:\n${output()}`);
+    }
+    await sleep(100);
+  }
+}
+
+/** Ends a child when this process ends, however that happens. The child's stdin must be a pipe. */
+export const END_WITH_PARENT = ["--import", new URL("./helpers/endWithParent.ts", import.meta.url).href];
+
 /**
  * Starts `node server/main.ts` serving dist/, the way the Docker image runs
  * it, and waits for /healthz. The creation limits are raised because every
  * run creates a room from 127.0.0.1, and the daily counts live in Postgres.
  */
 export async function startServer(opts: ServerOptions): Promise<Server> {
+  await refuseTakenPort(opts.port);
   const origin = `http://localhost:${opts.port}`;
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -82,10 +135,10 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
     // Local mode refuses these, so a value from the shell must not reach it.
     for (const name of ["PUBLIC_ORIGIN", "TRUST_CF_CONNECTING_IP", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET", "ADMIN_PASSWORD_HASH", "EGRESS_STRICT_PROXY", "EGRESS_PUBLIC_PROXY"]) delete env[name];
   }
-  const child: ChildProcess = spawn(process.execPath, ["server/main.ts"], {
+  const child: ChildProcess = spawn(process.execPath, [...END_WITH_PARENT, "server/main.ts"], {
     cwd: ROOT,
     env,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
   let out = "";
   child.stdout?.on("data", (b: Buffer) => (out += b.toString("utf8")));
@@ -94,21 +147,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
   let alive = true;
   void exited.then(() => (alive = false));
 
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    if (!alive) throw new Error(`The server exited during startup:\n${out}`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${opts.port}/healthz`);
-      if (res.ok) break;
-    } catch {
-      // Not listening yet.
-    }
-    if (Date.now() > deadline) {
-      child.kill("SIGKILL");
-      throw new Error(`The server did not answer /healthz within 20 s:\n${out}`);
-    }
-    await sleep(100);
-  }
+  await untilItAnswers(child, opts.port, () => out);
 
   // Module-level ids are made before a fresh database's first room load would set the id cutover, so the cutover is set
   // far in the past, as for a server that has run this build for a long time. The raw sockets make version 7 ids, as a
