@@ -66,6 +66,10 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   and a tie is judged both ways. A row whose parts all stretch places
  *   none of them, so it passes when they share either their middles or
  *   their first lines.
+ * - The button that is a list's row (`data-row-button`) is as tall as its
+ *   words, so it may stand taller than the boxes beside it, which are set
+ *   on its middle (a creature's row in Initiative, beside its value).
+ *   Those still share one height.
  * - A name over smaller words in one control is set by its letters, from the
  *   first line's capitals to the last line's baseline, and is judged by them.
  *   Its two line boxes hold unlike room.
@@ -1199,17 +1203,6 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   }
 
   /**
-   * A heading that is one unpainted button set as its words would be, as a
-   * creature's name that a press renames (features/tokens/CreatureHeader.tsx).
-   * The eye reads the heading's lines and no box around them, so a picture
-   * beside a name on two lines meets the first.
-   */
-  const headingWords = (el: DomElement) => {
-    const heading = el.parentElement;
-    return tag(el) === "button" && heading !== null && /^h[1-6]$/.test(tag(heading)) && heading.children.length === 1 && !/flex|grid/.test(style(el).display) && !paints(el);
-  };
-
-  /**
    * A control's box, but for the tap area an unpainted one hangs out of its
    * line by a negative margin, as a number's explanation does
    * (components/Term.tsx): nobody sees it and it holds no room, so it moves
@@ -1720,7 +1713,10 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
               });
             }
           }
-          const boxed = ln.items.filter((it) => it.boxed);
+          const everyBox = ln.items.filter((it) => it.boxed);
+          const tall = (it: Item) => it.box.b - it.box.t;
+          const beside = everyBox.filter((it) => !(isEl(it.node) && it.node.matches("[data-row-button]")));
+          const boxed = beside.length > 0 && everyBox.every((it) => beside.includes(it) || tall(it) > Math.max(...beside.map(tall))) ? beside : everyBox;
           if (boxed.length >= 2) {
             const off = spread(boxed.map((it) => it.box.b - it.box.t));
             if (round(off) > LIMIT) {

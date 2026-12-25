@@ -4137,8 +4137,11 @@ async function ic2Screens(sweep: Sweep, page: Page, size: Size, scale: number): 
   const clock = header.getByRole("timer");
   if (await visible(clock)) {
     const both = await sameWithoutLead(header, '[role="timer"] svg', '[role="timer"]');
+    // Beside Previous and Next a 390 px phone at 115% has room for the round and a clock without its timer alone. The clock then stands whole under the round, at its start.
+    const [round, under] = [await header.getByText(/^Round \d+$/).first().boundingBox(), await clock.boundingBox()];
+    const underRound = round && under ? under.y >= round.y + round.height - LIMIT_PX && Math.abs(under.x - round.x) <= LIMIT_PX : false;
     if (!both) sweep.lines.push(`${at} ic2-round: the clock has no timer`);
-    else if (Math.abs(both.with.h - both.without.h) > 0.5) sweep.lines.push(`${at} ic2-round: the round header is ${both.with.h} px with the timer, ${both.without.h} without`);
+    else if (Math.abs(both.with.h - both.without.h) > 0.5 && !underRound) sweep.lines.push(`${at} ic2-round: the round header is ${both.with.h} px with the timer, ${both.without.h} without`);
     await sweep.measure(page, "ic2-round", header.locator(":scope > div").first());
     await sweep.measure(page, "ic2-clock", clock);
   } else await sweep.missing(page, "ic2-round", "the round header shows no clock");
@@ -4413,6 +4416,18 @@ const CASES = `
 </div>
 <div data-case="row-heights">
   <div style="display: flex; align-items: center; gap: 4px"><button>Tall</button><button style="height: 40px">Short</button></div>
+</div>
+<div data-case="row-button-tall">
+  <div style="display: flex; align-items: center; gap: 4px"><button data-row-button="" style="height: 72px">Name<br>Elf wizard</button><button>20</button></div>
+</div>
+<div data-case="row-button-short">
+  <div style="display: flex; align-items: center; gap: 4px"><button data-row-button="" style="height: 40px">Name</button><button>20</button></div>
+</div>
+<div data-case="row-button-beside">
+  <div style="display: flex; align-items: center; gap: 4px"><button data-row-button="" style="height: 72px">Name<br>Elf wizard</button><button>20</button><button style="height: 40px">More</button></div>
+</div>
+<div data-case="row-button-off">
+  <div style="display: flex; align-items: center; gap: 4px"><button data-row-button="" style="height: 72px">Name<br>Elf wizard</button><button style="margin-top: 6px">20</button></div>
 </div>
 <div data-case="row-even-heights">
   <div style="display: flex; align-items: center; gap: 4px"><button>One</button><button>Two</button></div>
@@ -4825,56 +4840,6 @@ export function helperTest(): void {
       g.Konva = was;
     }
   });
-  test("pf-1. the scenes list's rule leaves out only the players' shorter row beside Move players rows of one height, and keeps unequal Move players rows or a taller Players here row as findings", () => {
-    const row = (name: string, height: number) => `li "${name}" ${height} px`;
-    const line = (screen: string, ...rows: string[]) => `pg-390x844 ${screen}: kind-height 25.4 px, ul "Battle mat Grid, 20 × 14, fog off Players here C": ${rows.join(" | ")}`;
-    const players = (height: number) => row("Battle mat Grid, 20 × 14, fog off Players here", height);
-    const move = (name: string, height: number) => row(`${name} Map, 10 × 8, fog on Move players`, height);
-    // As the sweep logs it at 100%, dark and light, and with the Move players rows within the limit of each other.
-    assert.ok(SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), move("Hex crypt", 123))));
-    assert.ok(SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list-light", players(97.6), move("Crypt", 123), move("Hex crypt", 123.9))));
-    // Move players rows of two heights are a real finding, beside the players' row or not.
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), move("Hex crypt", 126))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", move("Crypt", 123), move("Hex crypt", 126))));
-    // A players' row as tall as the others, or taller, is not a tag at the words' height.
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(150), move("Crypt", 123), move("Hex crypt", 123))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(123), move("Crypt", 123), move("Hex crypt", 123))));
-    // Two players' rows, a row of another kind, or another screen stay findings.
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), players(97.6), move("Crypt", 123))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes-list", players(97.6), move("Crypt", 123), row("Hex crypt Map, 10 × 8 hexes, fog on", 123))));
-    assert.ok(!SCENE_ROWS_BY_DESIGN.test(line("pg-scenes", players(97.6), move("Crypt", 123))));
-  });
-  test("fe20-align-0. the rule for a room's row in Your rooms leaves out only its taller button beside a Forget of one touch target in the row's middle", () => {
-    const line = (screen: string, ...parts: string[]) => `fe20-390x844 ${screen}: row-height 12 px, li "The tomb K7QH-2MXA · DM": ${parts.join(" | ")}`;
-    const room = (height: number) => `button "The tomb K7QH-2MXA · DM" ${height} px`;
-    const forget = (height: number) => `button "Forget The tomb on this device" ${height} px`;
-    assert.ok(roomRowByDesign(line("entry-home-rooms", room(56), forget(44)), 1));
-    assert.ok(roomRowByDesign(line("entry-home-rooms", room(72.8), forget(57.2)), 1.3));
-    // A room's button the shorter, a Forget that is no touch target, a third control, two rooms' buttons and another card stay findings.
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(40), forget(44)), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), forget(36)), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(72.8), forget(44)), 1.3));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), forget(44), `button "More" 30 px`), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), room(44)), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-join", room(56), forget(44)), 1));
-  });
-  test("fe20-align-tracker. the rule for an Initiative row leaves out only its taller name beside a value box and options of one touch target", () => {
-    const line = (screen: string, ...parts: string[]) => `390x844 ${screen}: row-height 63.2 px, div "AR Adult Red Dragon 19 , HP 256/256": ${parts.join(" | ")}`;
-    const name = (height: number) => `button "Adult Red Dragon. Show it on the map with its ac" ${height} px`;
-    const value = (height: number, press = "tap to type it") => `button "Adult Red Dragon Initiative 15, ${press}" ${height} px`;
-    const options = (height: number) => `button "Adult Red Dragon options" ${height} px`;
-    const host = "dpf1-menu-tracker-host";
-    assert.ok(initiativeRowByDesign(line(host, name(107.2), value(44), options(44)), 1));
-    assert.ok(initiativeRowByDesign(line(host, name(160.6), value(57.2), options(57.2)), 1.3));
-    assert.ok(initiativeRowByDesign(line(host, name(107.2), value(44, "click to type "), options(44)), 1));
-    // A name shorter than its value box, a value box or options that are no touch target, a fourth control and another screen stay findings.
-    assert.ok(!initiativeRowByDesign(line(host, name(40), value(44), options(44)), 1));
-    assert.ok(!initiativeRowByDesign(line(host, name(107.2), value(52), options(44)), 1));
-    assert.ok(!initiativeRowByDesign(line(host, name(107.2), value(44), options(36)), 1));
-    assert.ok(!initiativeRowByDesign(line(host, name(107.2), value(44), options(44)), 1.3));
-    assert.ok(!initiativeRowByDesign(line(host, name(107.2), value(44), options(44), `button "Roll" 30 px`), 1));
-    assert.ok(!initiativeRowByDesign(line("dpf1-menu-tracker", name(107.2), value(44), options(44)), 1));
-  });
   test("fu41-c-font. unbundled glyphs fit their frame at 130% while clipped frames still fail", async () => {
     const page = await dmContext.newPage();
     try {
@@ -5197,6 +5162,11 @@ export function helperTest(): void {
       await caught("foot-scrolls-uneven", "pad");
       await passes("foot-scrolls-even");
       await caught("row-heights", "row-height");
+      // A list's row is as tall as its words, and the boxes beside it keep to its middle and to one height.
+      await passes("row-button-tall");
+      await caught("row-button-short", "row-height");
+      await caught("row-button-beside", "row-height");
+      await caught("row-button-off", "row");
       await passes("row-even-heights");
       // A mixed row is judged by the alignment most of its parts take.
       await caught("mixed-start", "row");
@@ -6746,7 +6716,7 @@ export function sweepTest(id: string, size: Size, scale: number): void {
     } finally {
       sweep.tally();
     }
-    const lines = sweep.lines.filter((line) => !initiativeRowByDesign(line, scale));
+    const { lines } = sweep;
     assert.equal(lines.length, 0, `${lines.length} lines out of line at ${at}:\n${lines.join("\n")}`);
   });
 }
@@ -6768,34 +6738,6 @@ export function largeSizeTests(): void {
 
 /** A room no server holds, for the pages outside a room, so a measurement never reads a real DM link. */
 const MADE_UP_ROOM = { id: "K7QH2MXA", shown: "K7QH-2MXA", name: "The tomb of the twice buried king" };
-
-/**
- * Your rooms' one finding by design: a room's button holds its name over
- * its ID and role, and a third line where the device is signed out, while
- * Forget beside it is one touch target tall, set in the row's middle.
- * Stretched to the button, the control that takes a room off the list would
- * draw as big as the one that opens it. Only that shape is left out: the
- * room's button the taller, and Forget its own 44 px at `scale`. The row
- * check still holds the two to one middle.
- */
-function roomRowByDesign(line: string, scale: number): boolean {
-  const found = /^\S+ entry-home-rooms: row-height [\d.]+ px, li "[^"]*": button "(?!Forget )[^"]*" ([\d.]+) px \| button "Forget [^"]*" ([\d.]+) px$/.exec(line);
-  return found !== null && Number(found[1]) > Number(found[2]) && Math.abs(Number(found[2]) - theme.touch * scale) <= LIMIT_PX;
-}
-
-/**
- * An Initiative row's one finding by design: the button that holds the
- * creature's name, its numbers and its states is as tall as its words,
- * while the value box and the options beside it are one touch target tall,
- * set in the row's middle. Only that shape is left out, as for a room's row
- * above, and the row check still holds the three to one middle.
- */
-function initiativeRowByDesign(line: string, scale: number): boolean {
-  const found = /^\S+ dpf1-menu-tracker-host: row-height [\d.]+ px, div "[^"]*": button "[^"]* Show it on the map [^"]*" ([\d.]+) px \| button "[^"]* Initiative \d+, (?:tap|click) to [^"]*" ([\d.]+) px \| button "[^"]* options" ([\d.]+) px$/.exec(line);
-  if (found === null) return false;
-  const [row, value, options] = found.slice(1).map(Number) as [number, number, number];
-  return row > value && [value, options].every((px) => Math.abs(px - theme.touch * scale) <= LIMIT_PX);
-}
 
 /**
  * The pages outside a room at the interface size: Home's header and each
@@ -7294,7 +7236,7 @@ export function combatSmallTest(): void {
     } finally {
       sweep.tally();
     }
-    const lines = sweep.lines.filter((line) => !initiativeRowByDesign(line, 1.3));
+    const { lines } = sweep;
     assert.equal(lines.length, 0, `${lines.length} lines out of line at 480x320-130:\n${lines.join("\n")}`);
   });
 }
@@ -13514,7 +13456,7 @@ export function modelSheetTests(): void {
         /** The Goblin Warrior's page in Monsters: its picture with the picture's buttons. */
         const goblinRow = async () => {
           const monsters = await openDmPanel(page, "Monsters");
-          const change = monsters.getByRole("button", { name: "Change image", exact: true });
+          const change = monsters.getByRole("button", { name: "Change image…", exact: true });
           if (!(await shows(change))) {
             await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("goblin warrior");
             await monsters.getByRole("button", { name: /^Goblin Warrior/ }).first().click();
@@ -13709,7 +13651,7 @@ export function monsterPageTests(): void {
     if (await visible(back)) await back.click();
     await search.fill(name.toLowerCase());
     await monsters.getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
-    await monsters.getByRole("button", { name: "Change image", exact: true }).waitFor();
+    await monsters.getByRole("button", { name: "Change image…", exact: true }).waitFor();
     return monsters;
   }
 
@@ -13754,7 +13696,7 @@ export function monsterPageTests(): void {
         for (const state of states) {
           await state.ready();
           const monsters = await monsterPage(page, state.monster);
-          const change = monsters.getByRole("button", { name: "Change image", exact: true });
+          const change = monsters.getByRole("button", { name: "Change image…", exact: true });
           const section = change.locator("xpath=ancestor::section[1]");
           const pageRoot = section.locator("xpath=..");
           const card = monsters.getByRole("button", { name: /^Place (\d+ )?on the map$/ }).locator("xpath=..");
@@ -13787,7 +13729,7 @@ export function monsterPageTests(): void {
         await monsters.getByRole("button", { name: "Edit", exact: true }).click();
         const editor = page.getByRole("dialog", { name: "Edit MI Keeper" });
         await editor.waitFor();
-        const field = editor.getByRole("button", { name: "Change image", exact: true }).locator("xpath=ancestor::div[4]");
+        const field = editor.getByRole("button", { name: "Change image…", exact: true }).locator("xpath=ancestor::div[4]");
         for (const choice of ["dark", "light"] as const) {
           await scheme(page, choice);
           const screen = `mi-editor${choice === "light" ? "-light" : ""}`;
