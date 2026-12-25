@@ -368,7 +368,9 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       await newSceneForm();
       await kindRadio(form, "Builder").check();
       await form.getByRole("textbox", { name: "Scene name" }).fill("Cave of the Owl");
-      await form.getByRole("spinbutton", { name: "Squares across" }).fill("12");
+      // Whatever grid the room starts its scenes on, the size is typed in squares.
+      await form.getByRole("radio", { name: "Squares", exact: true }).check();
+      await form.getByRole("spinbutton", { name: "Squares across", exact: true }).fill("12");
       await form.getByRole("radio", { name: "Hex rows", exact: true }).check();
       await away();
       await back();

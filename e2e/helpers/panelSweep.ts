@@ -62,7 +62,8 @@ export async function outOfSight(question: Locator, at: string): Promise<string[
     const [b, p] = [button.getBoundingClientRect(), pane.getBoundingClientRect()];
     return Math.max(p.top - b.top, b.bottom - p.bottom);
   });
-  return cut > 0.5 ? [`${at}: the question's button is ${cut.toFixed(1)} px out of sight`] : [];
+  // A scroll lands on whole pixels of the screen, up to one off at a larger interface size.
+  return cut > 1 ? [`${at}: the question's button is ${cut.toFixed(1)} px out of sight`] : [];
 }
 
 /** The words of what has the focus, as it shows them: it may keep the room of others, unseen. */
