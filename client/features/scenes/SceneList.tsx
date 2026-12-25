@@ -268,7 +268,8 @@ export function SceneList(props: {
               );
             }
             return (
-              <Fold key={`folder:${folder}`} {...header} title={folder} onToggle={() => toggleFolder(folder)}>
+              // A new name half typed waits in the folder while it is shut.
+              <Fold key={`folder:${folder}`} {...header} title={folder} keep={renaming === folder} onToggle={() => toggleFolder(folder)}>
                 {list}
                 {renaming === folder ? (
                   <FolderRename

@@ -62,4 +62,17 @@ describe("a folder's new name", () => {
     assert.ok(renames(d.sent) > 0);
     d.page.unmount();
   });
+
+  test("is there again half typed once the folder is folded and opened", () => {
+    const d = list([hall, scene("crypt", { name: "Crypt", order: 1, folder: "Act one" })]);
+    const field = () => d.page.page.body.all().find((n) => n.type === "input");
+    const fold = () => d.page.page.body.all().find((n) => n.type === "button" && n.props["aria-expanded"] !== undefined && n.words.startsWith("Act one"))!;
+    d.page.click(button(d.page, "Rename folder Act one"), performance.now());
+    d.page.type(field()!, "Act tw");
+    d.page.click(fold(), performance.now());
+    assert.equal(fold().props["aria-expanded"], false);
+    d.page.click(fold(), performance.now());
+    assert.equal(field()?.props.value, "Act tw");
+    d.page.unmount();
+  });
 });
