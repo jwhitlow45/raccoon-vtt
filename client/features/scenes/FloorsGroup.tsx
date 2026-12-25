@@ -169,7 +169,6 @@ export function FloorsGroup(props: { scene: Scene; fold: { open: boolean; onTogg
                       labelledBy={ids.nameId}
                       describedBy={hexReasons ? `${mapHelpId} ${hexId}` : mapHelpId}
                       value={pick}
-                      fill
                       choices={mapOptions.map((o) => ({ ...o, disabled: hex && o.value === "file" }))}
                       onChange={(next) => {
                         setMap(next);

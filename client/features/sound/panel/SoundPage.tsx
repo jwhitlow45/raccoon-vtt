@@ -128,7 +128,6 @@ export function SoundPage(props: { sound: Sound; onDeleted(): void }) {
             <ChooseOne<SoundUse>
               labelledBy={ids.nameId}
               describedBy={lines.length > 0 ? reasonsId : undefined}
-              fill
               value={sound.use}
               choices={SOUND_USES.map((u) => ({ value: u, label: USE_NAMES[u], disabled: reasons[u] !== null && u !== sound.use }))}
               onChange={changeUse}

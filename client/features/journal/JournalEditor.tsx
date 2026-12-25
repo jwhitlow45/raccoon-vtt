@@ -244,7 +244,6 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
               <ChooseOne<AccessMode>
                 label="Who can read it"
                 describedBy={accessHelp}
-                fill
                 value={mode}
                 choices={[
                   { value: "dm", label: "DM only" },
