@@ -288,7 +288,7 @@ A tile is a rounded square filled with one of eight fixed tints chosen by a hash
 | Change the use of a queued track | "This track is in the queue. Take it out under Up next first.", its row in view | reducer test, panel test |
 | Two DMs add a track to a 99-track playlist at once, and two to a 3-track one | 100 tracks and the second refused. Both added | reducer test, sound.itest |
 | Make a playlist of 10 with search, reorder, Create, then Save of a renamed one | One `playlist.create`. Save sends `name` alone | maker test, mu-5 |
-| Close the maker with changes, by X, Escape or Back | "Throw away your changes?", a second press discards | mu-5 |
+| Close the maker with changes, by X, Escape or Back | "Throw away your changes?", Discard alone discards | mu-5 |
 | Swipe down or Put away sheet on the maker with changes | The sheet springs back and keeps the draft, with no question | mu-7 |
 | A drag while a co-DM changes a volume, while the order changes, and across `next.at` with no frame | The first drag goes on. The other two end with nothing sent | client test, mu-4 |
 | Search "harbor" among 100 tracks, then Longest first | 10 rows, "10 of 100", longest first, the sort kept after a reload | client test, mu-6 |
