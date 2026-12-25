@@ -194,7 +194,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     const sheet = await openSheet(dm, "Menu");
     const rows = sheet.getByRole("navigation", { name: "Room menu" });
     const row = rows.getByRole("button", { name: /^This device/ });
-    assert.equal((await tapTwice(dm, row, /^Features/)).length, 1, "the second tap opened Features, the first row on This device");
+    assert.equal((await tapTwice(dm, row, /^Theme/)).length, 1, "the second tap opened Theme, which comes up there on This device");
     await sheet.getByRole("heading", { name: "This device", exact: true }).first().waitFor();
     await tapTwice(dm, sheet.getByRole("button", { name: /^Back/ }).first(), /^All panels/);
     assert.ok(await rows.isVisible(), "Back goes to the Menu and no further");

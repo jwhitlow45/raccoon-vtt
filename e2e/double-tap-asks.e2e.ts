@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, cancelAsks, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
+import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, cancelAsks, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, shots, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
 import { openGroup } from "./helpers/groups.ts";
-import { barControl, expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
+import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } from "./harness.ts";
 
 /**
  * A question asked in place, such as "Tap again to delete", takes no answer
@@ -16,20 +16,21 @@ import { barControl, expandBar, openPage, openSideTab, waitFor } from "./harness
  *   changes?", and never presses Set.
  * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
  *   and Enter twice on what opens the card rests nobody.
- * - DO22 to DO25: a question asked in place, such as "Tap again to delete",
- *   takes no answer from the second half of a double tap: on a scene's menu,
- *   on Reveal all and End the fight, on a move that warns, and by Enter in the
- *   search. Nor does the question that Delete opens under itself, on a token's
- *   bar and a character's page.
+ * - DO22 to DO25: a question asked in place, such as "Tap again: reveal all",
+ *   takes no answer from the second half of a double tap: on Reveal all and
+ *   End the fight, on a move that warns, and by Enter in the search. Nor does
+ *   the question that Delete opens under itself, on a token's bar and a
+ *   character's page, or over the page, on a scene's menu.
  * - DO26: a question in a line beside its button takes none either, where
  *   another's stood there before or a screen reader makes both presses.
  * - DO27: a trash can that asks in the Journal still stands under the finger,
  *   however little room its line has, so a second tap a moment later answers.
+ *   The question that Delete page opens has its red button clear of the finger.
  * - DO28: so does Cancel in a dialog and in New character, where Set or Create
  *   came to stand under it. In Add a companion the row turns into the
  *   question's own two buttons, and a double tap on Cancel answers neither.
- * - DO29: at the foot of a panel Drop it asks in its own box, and at the foot
- *   of a dialog the question's own line shows and the button stays.
+ * - DO29: at the foot of a panel Drop it asks in its own box, and so does a
+ *   trash can at the foot of a dialog.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -100,9 +101,9 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     const vault = uuidv7();
     await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 } } });
     await at(dm, TALL, 1);
-    const scenes = await openSheet(dm, "Scenes");
-    await tap(scenes.getByRole("button", { name: "More for Vault", exact: true }));
-    await asksTwice(dm, dm.getByRole("dialog", { name: "Vault", exact: true }).getByRole("button", { name: /^Delete/ }), /^Tap again to delete/);
+    await openSheet(dm, "Scenes");
+    await tapTwice(dm, (await openSceneMenu(dm, "Vault")).getByRole("menuitem", { name: /^Delete scene…/ }), / @ /);
+    assert.ok(await dm.getByRole("dialog", { name: "Delete Vault?", exact: true }).isVisible(), "it still waits for its answer");
     assert.ok(state().scenes[vault], "the scene stays");
     await ops.send({ t: "scene.delete", sceneId: vault });
   });
@@ -196,7 +197,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await dialog.waitFor({ state: "detached" });
   });
 
-  test("do-27. a page's and a block's trash can in the Journal ask under the finger, at 390 px at 100%, 130% and 200%, and a tap a moment later answers", async () => {
+  test("do-27. a block's trash can in the Journal asks under the finger, and Delete page's red button comes up clear of it, at 390 px at 100%, 130% and 200%, and a tap a moment later answers", async () => {
     for (const scale of [1, 1.3, 2]) {
       const page = uuidv7();
       const block = (n: number) => ({ id: page.replaceAll("-", "").slice(-11) + n, text: `Part ${n}` });
@@ -206,11 +207,15 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       await tap(journal.getByRole("button", { name: /^Lost letter/ }));
       const editor = dm.getByRole("dialog", { name: "Edit Lost letter", exact: true });
       await tap(journal.getByRole("button", { name: "Edit", exact: true }));
-      await answersInPlace(dm, editor.getByRole("button", { name: "Delete block 1", exact: true }), "Delete it?", `do-27-block-${scale * 100}`);
+      await answersInPlace(dm, editor.getByRole("button", { name: "Delete block 1", exact: true }), "Delete block 1?", `do-27-block-${scale * 100}`);
       await editor.getByRole("region", { name: "Block 2" }).waitFor({ state: "detached" });
       await tap(editor.getByRole("button", { name: "Save", exact: true }));
       await editor.waitFor({ state: "detached" });
-      await answersInPlace(dm, journal.getByRole("button", { name: "Delete page", exact: true }), "Delete the page?", `do-27-page-${scale * 100}`);
+      const remove = journal.getByRole("button", { name: "Delete page…", exact: true });
+      await tapTwice(dm, remove, /^(Delete page…|) @/);
+      await shots.take(dm, `do-27-page-${scale * 100}`);
+      assert.ok(state().journal[page], "the page stays");
+      await tap(journal.getByRole("group", { name: "Delete Lost letter?" }).getByRole("button", { name: "Delete page", exact: true }));
       await waitFor("the page to go", () => (state().journal[page] ? null : true));
     }
   });
@@ -250,7 +255,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     assert.equal(Object.keys(state().tokens).length, tokens, "nor placed");
   });
 
-  test("do-29. Drop it at the foot of the Initiative panel, and a trash can at the foot of the Journal's editor, ask where they stand, on a line that shows", async () => {
+  test("do-29. Drop it at the foot of the Initiative panel, and a trash can at the foot of the Journal's editor, ask where they stand, in their own boxes", async () => {
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }, { id: uuidv7(), tokenId: run.goblin, value: 5 }] });
     const fight = await waitFor("the fight", () => state().encounter);
     const readied = uuidv7();
@@ -276,12 +281,12 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     const can = (await trash.elementHandle())!;
     const was = (await can.boundingBox())!;
     await tap(trash);
-    await editor.getByRole("button", { name: "Delete it?", exact: true }).waitFor();
+    await editor.getByRole("button", { name: "Delete block 2?", exact: true }).waitFor();
     await trash.waitFor();
     const now = (await can.boundingBox())!;
     assert.ok(Math.abs(now.y - was.y) <= 1, `the trash can stood at ${was.y} and, its question gone, at ${now.y}`);
-    const asked = await answersInPlace(dm, trash, "Delete it?", "do-29-block-at-the-foot");
-    assert.deepEqual([asked.words, asked.line !== null], ["", true], "an icon where Again? has no room, and the question on its own line");
+    const asked = await answersInPlace(dm, trash, "Delete block 2?", "do-29-block-at-the-foot");
+    assert.equal(asked.line, null, "it asks in its own box");
     await editor.getByRole("region", { name: "Block 3" }).waitFor({ state: "detached" });
     await tap(editor.getByRole("button", { name: "Save", exact: true }));
     await editor.waitFor({ state: "detached" });
