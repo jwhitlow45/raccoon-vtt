@@ -41,9 +41,14 @@ export function isAlwaysPressed(el: Pick<PressEl, "closest"> | null): boolean {
 
 const echoes = new WeakSet<Event>();
 
-/** Whether a press on the map is the second half of a double tap that another control took the first of: the map may be dragged or pinched with it, and its tap means nothing. */
+/** Whether a press on the map is the second half of a double tap that another control, or a creature that has since slid away, took the first of: the map may be dragged or pinched with it, and its tap means nothing to what it lands on. */
 export function isEcho(pointerdown: Event): boolean {
   return echoes.has(pointerdown);
+}
+
+/** Marks a press on the map so, for the second tap on a creature (canvas/secondTap.ts). */
+export function markEcho(pointerdown: Event): void {
+  echoes.add(pointerdown);
 }
 
 const PLACE = `dialog, [popover], [${SHOWS_ATTR}], [data-press-ground]`;
@@ -51,7 +56,7 @@ const CONTROL = "button, a[href], label, summary, input, select, textarea, [role
 const TEXT = "textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='range'])";
 
 /** A mouse stays put in a double click. Its next click a little further on is aimed, such as at the first row of a menu it has just opened. */
-const NEAR_MOUSE_PX = 8;
+export const NEAR_MOUSE_PX = 8;
 
 /** On ground, a second tap further than this from the first is no slip of the finger but aimed. */
 const ASIDE_PX = 22;

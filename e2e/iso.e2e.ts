@@ -1684,7 +1684,21 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     const bar = (name: string) => dm.getByRole("dialog", { name: `${name} actions` });
     await pressBoth();
     await bar("Front").waitFor();
-    // The other half of a double click means nothing on the map while a card opens or changes under it.
+    // The other half of a double click counts for the creature just picked, so it takes none behind it.
+    await pressSettled();
+    await dm.keyboard.press("Escape");
+    await bar("Front").waitFor({ state: "hidden" });
+    await pressSettled();
+    const twice = await isoPoint(dm, { x: 12.5 + 0.1, y: 8.5 + 0.1 }, 0);
+    const cdp = await dm.context().newCDPSession(dm);
+    const first = Date.now() / 1000;
+    for (const at of [first, first + 0.2]) {
+      await dm.waitForTimeout(Math.max(0, at * 1000 - Date.now()));
+      for (const [type, held] of [["mousePressed", 0], ["mouseReleased", 0.05]] as const) await cdp.send("Input.dispatchMouseEvent", { type, x: twice.x, y: twice.y, button: "left", clickCount: 1, timestamp: at + held });
+    }
+    await cdp.detach();
+    await dm.waitForTimeout(400);
+    assert.ok(await bar("Front").isVisible(), "a double click keeps the front one picked");
     await pressSettled();
     await pressBoth();
     await bar("Behind").waitFor();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { actor, ana, anaContext, at, browser, deskWatch, dm, dmContext, dmSocket, doubleTapFile, enter, goblinUnder, hearClicks, HELD_S, middleOf, openSetTime, openSheet, openThorn, ops, reached, RIG, run, server, sessionOf, SETTLED_MS, SMALL, standsAt, state, TALL, tap, TAPS_APART_S, tapSpotTwice, tapTwice, thorn, touch, type Spot } from "./doubleTapRoom.ts";
+import { actor, ana, anaContext, at, browser, deskWatch, dm, dmContext, dmSocket, doubleTapFile, enter, goblinUnder, hearClicks, HELD_S, middleOf, openSetTime, openSheet, openThorn, ops, reached, RIG, run, server, sessionOf, SETTLED_MS, shots, SMALL, standsAt, state, TALL, tap, TAPS_APART_S, tapSpotTwice, tapTwice, thorn, touch, type Spot } from "./doubleTapRoom.ts";
 import { barControl, expandBar, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pickOption, pressFit, readCamera, sceneGroupFold, tapCell, waitFor } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
@@ -44,6 +44,9 @@ import { foldLine, openGroup } from "./helpers/groups.ts";
  * - DO21: with the eraser on, a double tap on a sheet's cross erases nothing
  *   behind it, nor does one that slips a little aside, and a drag that starts
  *   there does.
+ * - DO31: a creature that slides away under the finger as its card opens
+ *   stays picked, and neither the ground nor the creature that comes to lie
+ *   there takes the second tap.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -452,5 +455,64 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
     await waitFor("the drag to erase it", () => (state().drawings[drawing] ? null : true), 3_000);
     await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Select/ }));
+  });
+
+  test("do-31. two taps on a creature near a phone's lower edge keep it picked, though the map slides up for its card, and a second press that drags still moves the map", async () => {
+    const bounds = { w: 11, h: 20 };
+    const [sceneId, low, other] = [uuidv7(), uuidv7(), uuidv7()];
+    await ops.send({ t: "scene.create", scene: { id: sceneId, name: "Cellar", bounds, fogEnabled: false } });
+    const shown = { sceneId, kind: "monster", disposition: "hostile", visibility: "all" } as const;
+    await ops.send({ t: "token.create", token: { id: low, name: "Low", size: "medium", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 17, ...shown } });
+    await ops.send({ t: "room.setPlayerScene", sceneId });
+    await at(dm, TALL, 1);
+    const card = (name: string) => dm.getByRole("dialog", { name: `${name} actions` }).filter({ visible: true });
+    const letGo = async () => {
+      await dm.waitForTimeout(SETTLED_MS);
+      await dm.keyboard.press("Escape");
+      await waitFor("nothing picked", async () => ((await card("Low").count()) === 0 ? true : null));
+      await dm.waitForTimeout(SETTLED_MS);
+      return pagePoint(dm, bounds, { x: 5.5, y: 17.5 });
+    };
+    /** Where the map stands once it has slid up from `before` for Low's card. */
+    const slidFrom = async (before: { y: number }) => {
+      await card("Low").waitFor();
+      return waitFor("the map to slide", async () => {
+        const now = await readCamera(dm);
+        return now && now.y < before.y - 1 ? now : null;
+      });
+    };
+    const spot = await letGo();
+    const fitted = (await readCamera(dm))!;
+    await touch(dm, spot, Date.now() / 1000);
+    const lent = await slidFrom(fitted);
+    const under = 17.5 + (fitted.y - lent.y) / lent.scale;
+    assert.ok(under > 18.2 && under < bounds.h, `the map slid so far that the finger is off the creature, on the map still: at ${under}`);
+
+    for (const what of ["open ground", "another creature"]) {
+      if (what === "another creature") await ops.send({ t: "token.create", token: { id: other, name: "Other", size: "large", actor: { inline: { ...actor(7), effects: [] } }, x: 5, y: 18, ...shown } });
+      const at = await letGo();
+      await tapSpotTwice(dm, at, / @ the map$/);
+      assert.equal(await card("Low").count(), 1, `on ${what}, Low is still picked`);
+      assert.equal(await card("Other").count(), 0, `on ${what}, nobody else is`);
+      await shots.take(dm, `do-31-${what.replace(" ", "-")}`);
+    }
+
+    // A tap of its own in the same place picks what lies there.
+    await dm.waitForTimeout(SETTLED_MS);
+    await touch(dm, spot, Date.now() / 1000);
+    await card("Other").waitFor();
+    await ops.send({ t: "token.delete", tokenId: other });
+
+    const from = await letGo();
+    const first = Date.now() / 1000;
+    await touch(dm, from, first);
+    const slid = await slidFrom(fitted);
+    const cdp = await sessionOf(dm);
+    const start = first + HELD_S + TAPS_APART_S;
+    await reached(dm, start);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }], timestamp: start });
+    for (const step of [1, 2, 3, 4]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x, y: from.y - 20 * step, id: 1 }], timestamp: start + 0.02 * step });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
+    await waitFor("the drag to move the map", async () => ((await readCamera(dm))!.y < slid.y - 40 ? true : null), 3_000);
   });
 });

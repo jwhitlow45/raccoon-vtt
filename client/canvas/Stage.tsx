@@ -1,5 +1,5 @@
 import { applyPixelRatio } from "./konvaSetup.ts";
-import { popoverSlot } from "../components/popoverRules.ts";
+import { isMapTarget, popoverSlot } from "../components/popoverRules.ts";
 import type Konva from "konva";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useStore } from "zustand";
@@ -60,6 +60,7 @@ import {
 import { TOP_DOWN, toView, toWorld, viewBox, type Live, type View, type ViewPoint } from "../lib/view.ts";
 import { ellipseBox } from "./relief/standee.ts";
 import { zoomWhileIdle } from "./dragZoom.ts";
+import { followSecondTaps, SecondTap } from "./secondTap.ts";
 import { isAppleDevice } from "../lib/device.ts";
 import { pointerTail } from "../lib/pointerWords.ts";
 import { fitTarget } from "../lib/fitTarget.ts";
@@ -1417,9 +1418,10 @@ export function MapStage(props: {
   const suppressSelectRef = useRef(false);
   /**
    * A press that is the second half of a double tap on what stood over the
-   * map: a tap by it does nothing. Null once it is a drag, or a second
-   * finger is down. A tool may act on its `down`, as the eraser does, so it
-   * hears that, `down` here, only once the press is a drag.
+   * map, or on a creature (secondTap.ts): a tap by it does nothing where it
+   * lands. Null once it is a drag, or a second finger is down. A tool may
+   * act on its `down`, as the eraser does, so it hears that, `down` here,
+   * only once the press is a drag.
    */
   const echoRef = useRef<{ pointerId: number; start: Point; down: ToolPointer | null } | null>(null);
   /**
@@ -1462,6 +1464,17 @@ export function MapStage(props: {
       window.removeEventListener("blur", onBlur);
     };
   }, [scope]);
+  const [secondTap] = useState(() => new SecondTap());
+  useEffect(
+    () =>
+      followSecondTaps(secondTap, {
+        picks: (e) => isMapTarget(e.target) && !toolRef.current.pointer && popovers.current() === null && e.button === 0 && !mousePans(e, spaceRef.current),
+        camera: () => liveCam.camera,
+        several: (e) => multiRef.current || addsToSelection(e, APPLE),
+        selected: (id) => tokensByIdRef.current.has(id) && store.getState().local.selectedIds.includes(id),
+      }),
+    [secondTap, popovers, liveCam, store],
+  );
   /**
    * Alt, Option on a Mac, as the last pointer event or key had it: a token
    * drag reads it on every move and at the drop to drop between squares
@@ -1874,6 +1887,8 @@ export function MapStage(props: {
       }
       // Read before the box, which needs to know whether its press was held until it pinged.
       const { tapOnEmpty, held } = gesture.up(e.pointerId, c);
+      const again = secondTap.lifted(e.pointerId, echoed && !held && e.type !== "pointercancel");
+      if (again !== null) onSelectRef.current(again, addsToSelection(e, APPLE));
       const box = boxRef.current;
       if (box && box.pointerId === e.pointerId) {
         const p = local(e);
@@ -1961,7 +1976,7 @@ export function MapStage(props: {
     };
     // The listeners read the camera and the tool through refs, so they
     // attach once, when the stage first exists, and again to a remounted one.
-  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed]);
+  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed, secondTap]);
 
   // Safari's own pinch-zoom of the page would fight the canvas pinch. The
   // Room page prevents it for the whole room (Room.tsx useNoPageZoom).
@@ -2210,7 +2225,9 @@ export function MapStage(props: {
       },
       select(id, add) {
         if (suppressSelectRef.current || toolRef.current.pointer) return;
-        onSelectRef.current(add || multiRef.current ? id : tappedAgain(id), add);
+        const picked = add || multiRef.current ? id : tappedAgain(id);
+        secondTap.picked(picked, liveCam.camera);
+        onSelectRef.current(picked, add);
       },
       menu(id) {
         // While selecting several, a click adds or removes, and the menu would undo it.
@@ -2218,6 +2235,7 @@ export function MapStage(props: {
       },
       dragStart(node, token) {
         longPressRef.current.cancel();
+        secondTap.forget();
         // A hover plate would travel with the drag and cover the squares it crosses.
         setHoveredId(null);
         // Dragging a selected token moves the rest of the selection with it, those this member may move, and everything each of them carries.
@@ -2341,7 +2359,7 @@ export function MapStage(props: {
         dragStopsRef.current.drop(leadNode, lead, drag.named, (plan, placed) => landDrop(node, token, followers, drag, drag.outgoing, plan, placed), { free, inPlace });
       },
     };
-  }, [actions, stopTokenDrag, setSpot, clearSpots, popovers, tappedAgain, store, scope, altUps]);
+  }, [actions, stopTokenDrag, setSpot, clearSpots, popovers, tappedAgain, store, scope, altUps, secondTap, liveCam]);
 
   const memberMap = members ?? {};
   const below: ViewToken[] = [];

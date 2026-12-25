@@ -134,6 +134,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - On the tightest bar during a blackout, the crossed eye drops its caret to take the dot's width, keeping its name and tooltip.
   - Undo, Redo, the Search icon, the turn chip's round, face and timer, Next and Fit never leave.
 - Tapping a token opens its action bar.
+  - The second tap of a double tap counts for the same token, also when the map has slid to make room for the action bar. It never deselects the token or selects another.
   - On a screen 600 px or wider, or a phone on its side, it opens as a window at the top right of the map instead of under the token, so its name, HP and HP entry are in one place whichever token you tap. On a map 600 px tall or taller a row over it stays free, where the fight's alerts fold.
   - Drag it by its header, or by the grip at the header's start ("Move window"). With the grip focused, the arrow keys move it, and Shift moves it further.
   - On a computer, drag the round handle at its free corner, or an edge beside it, to resize it ("Resize window"), and with the handle focused the arrow keys resize it.
@@ -701,7 +702,7 @@ Everyone, the DM and every player, picks how their own device shows the map.
   - On a hex scene doors and windows stand in frames as well, while stairs keep a flat top and walls stand without thickness at every zoom.
 - The pick is this device's, for the whole room and every scene, until Follow the scene is picked again. Each scene keeps its own turn. A table display picks its own, apart from a member's pick in the same browser.
 - **Suggested view**, in the Size and view group of a scene's settings after Starting view, is the DM's: "Top-down" or "Isometric", with the help "Devices that follow the scene show this view." A device that follows the scene switches once a drag, a pinch or a held ruler in progress ends, so the map never moves under a finger.
-- Everything works in Isometric as in Top-down: select, drag (a creature climbs a platform and steps down into a pit under the finger), measure, ping, aim areas, open doors, read heights. A tap again on the selected standee picks the one behind it, and the arrow keys move tokens by the screen: Up goes toward the map's edge that faces up and to the right.
+- Everything works in Isometric as in Top-down: select, drag (a creature climbs a platform and steps down into a pit under the finger), measure, ping, aim areas, open doors, read heights. Half a second or more after the last tap, a tap again on the selected standee picks the one behind it, and the arrow keys move tokens by the screen: Up goes toward the map's edge that faces up and to the right.
 - An animated map shows its still in Isometric.
 - A creature whose picture carries a 3D model stands as that model (see 3D models, under Images and art).
 - Four tools show Top-down while in use, and say so: the map builder, Fog, Line up grid and Trap ("The map builder works top-down. Isometric comes back when you switch tools."). Isometric comes back when another tool is picked.

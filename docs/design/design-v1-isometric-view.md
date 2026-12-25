@@ -189,7 +189,7 @@ Each piece has its full projected bounds in view space: a column with its faces 
 ### 6.2 Taps
 
 - A standee takes a press on its art box or ring by Konva's hit canvas, so the front one wins. Relief runs do not listen, so a press on a column reaches a standee hidden behind it, where its outline shows, and otherwise goes to `pickGround`.
-- **Tap again.** A tap on the selected standee where another standee's art or ring also lies under the press selects the next one behind, front to back, round again. No hold. With Shift, Ctrl or Cmd the front one is added or removed as today (`tapToken`, client/state/selection.ts:34).
+- **Tap again.** A tap on the selected standee where another standee's art or ring also lies under the press selects the next one behind, front to back, round again. No hold. A second tap within half a second is a double tap, and stays on the one just picked (client/canvas/secondTap.ts, D-261225-369). With Shift, Ctrl or Cmd the front one is added or removed as today (`tapToken`, client/state/selection.ts:34).
 - **Box select** takes tokens whose ring center lies in the screen box.
 - **An empty tap** (emptyTap.ts) reads `pickGround`'s point: a map label by its displayed bounds, a door by its standing piece or its ground line, then the height readout, then a pin by its marker box (`pinUnder`). Hold to ping pings at `pickGround`'s point.
 - **`labelShape(label, view)`**, the displayed bounds from `measureLabel` (the upright text block's view box, or the flat box's corners through `toView`), is shared by drawing, the stand test, `labelUnder` (builder/labelTap.ts), `LabelMarks` (BuilderLayer.tsx) and `labelPaneFrame.ts`.
