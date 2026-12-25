@@ -285,7 +285,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     for (const [id, name] of [[run.thorn, "Thorn"], [run.wren, "Wren"]] as const) {
-      await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: actor(30), level: 3 } });
+      await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: actor(30), level: 3, party: true } });
     }
     await ops.send({ t: "monster.create", monster: { id: run.goblin, ...blockOf(customMonster(run.goblin, { name: "Cave Goblin", size: "small" })) } });
     await ops.send({ t: "savedEncounter.create", encounter: { id: run.ambush, name: "Goblin ambush", monsters: [{ monsterId: run.goblin, count: 2 }] } });

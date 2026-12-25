@@ -7,7 +7,8 @@ import { mapFocusSlot } from "../../pages/mapFocus.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import { sayTool } from "../../state/toolbar.ts";
-import type { RoomState, TokenKind } from "#shared/model.ts";
+import type { Character, RoomState, TokenKind } from "#shared/model.ts";
+import { partysCharacter } from "#shared/players.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
@@ -31,8 +32,8 @@ export type Pending =
   | { kind: "blank"; tokenKind: TokenKind }
   /**
    * `name` is the character's as the placing started, said only once it is
-   * gone (describePending). `hidden` places it hidden from players, which the
-   * options row offers for a character the DM keeps out of the party.
+   * gone (describePending). `hidden` is what the DM chose under Hidden from
+   * players, absent until they do (placesHidden).
    */
   | { kind: "character"; characterId: string; name: string; hidden?: boolean }
   /** `monsterId` names one of the room's own monsters. An SRD one is known by its view's `srdId`. */
@@ -220,6 +221,22 @@ export function focusPlaced(scope: RoomScope): void {
   }, 0);
 }
 
+/** The character Add token holds, where the DM keeps it out of the party, or null. */
+export function placesKept(view: Pick<RoomState, "characters" | "members">, pending: Pending): Character | null {
+  const character = pending.kind === "character" ? ownEntry(view.characters, pending.characterId) : undefined;
+  return character !== undefined && !partysCharacter(view, character) ? character : null;
+}
+
+/**
+ * Whether the character Add token holds is placed hidden from players: as
+ * the DM chose, or, with nothing chosen, while the DM keeps it out of the
+ * party. A token hidden by mistake takes one tap to show, and a name shown
+ * by mistake cannot be taken back.
+ */
+export function placesHidden(pending: Pending, view: Pick<RoomState, "characters" | "members"> | null): boolean {
+  return pending.kind === "character" && (pending.hidden ?? (view !== null && placesKept(view, pending) !== null));
+}
+
 /**
  * What waits, in the words of the options row, the marker and the warnings.
  * A character goes by its name now, which its token takes, so another DM's
@@ -232,7 +249,7 @@ export function describePending(p: Pending, view: RoomState | null): string {
       return `a blank ${p.tokenKind === "npc" ? "NPC" : p.tokenKind === "pc" ? "player character" : p.tokenKind}`;
     case "character": {
       const name = (view ? ownEntry(view.characters, p.characterId)?.name : undefined) ?? p.name;
-      return p.hidden ? `${name}, hidden` : name;
+      return placesHidden(p, view) ? `${name}, hidden` : name;
     }
     case "monster": {
       const what = p.count === 1 ? p.monster.name : `${p.count} × ${p.monster.name}`;

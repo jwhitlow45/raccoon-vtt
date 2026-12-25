@@ -66,34 +66,44 @@ describe("Add token's second line", () => {
     assert.deepEqual([row(tower(), THORN, "a").under, row(tower(), THORN, "a").button], [null, ""]);
   });
 
-  test("a character the DM keeps says what players will read of it on a floor they reached, and may be placed hidden", () => {
+  test("a character the DM keeps is placed hidden until the DM turns that off, and then the row says what players will read of it, on every floor", () => {
     const kept = (image: boolean) => tower((s) => void (s.characters.thorn = { ...s.characters.thorn!, defaultImage: image ? { icon: "lorc/wolf-head", color: "#336699" } : undefined }));
     const SEEN = "Players will see this name and picture.";
-    const got = row(kept(true), THORN, "g");
-    assert.deepEqual([got.under, got.button], [SEEN, SEEN]);
-    assert.equal(row(kept(false), THORN, "g").under, "Players will see this name.");
-    for (const at of ["a", "camp"]) assert.equal(row(kept(true), THORN, at).under, null, at);
     const slots = (view: State, pending: Pending) => {
       const on = { sceneId: "g", scope: holding(pending, "g") };
       const drawn = elements(view, on, () => (placeTool.Options as FunctionComponent)({}) as ReactNode)[0]!.props.slots as (false | undefined | { id: string; control: ReactNode })[];
       const hidden = drawn.flatMap((s) => (s && s.id === "hidden" ? [s] : []))[0];
       return { on, html: hidden ? markup(view, on, createElement(Fragment, null, hidden.control)) : null, press: () => (hidden!.control as { props: { onClick(): void } }).props.onClick() };
     };
-    const off = slots(kept(true), THORN);
-    assert.match(off.html!, /aria-pressed="false"/);
-    assert.match(words(off.html!), /Hidden from players/);
-    off.press();
-    assert.deepEqual(off.on.scope.get(placementSlot).store.getState().pending, { ...THORN, hidden: true });
-    const on = { ...THORN, hidden: true } as Pending;
-    const hid = row(kept(true), on, "g");
-    assert.deepEqual([hid.under, hid.button], [null, ""]);
-    assert.match(hid.line, /the map to place Thorn, hidden\./);
-    assert.match(slots(kept(true), on).html!, /aria-pressed="true"/);
-    // One of the party has no such choice, and one that joins it meanwhile keeps the choice the DM made in sight.
+    const floors = ["g", "a", "camp"];
+    for (const at of floors) {
+      const hid = row(kept(true), THORN, at);
+      assert.deepEqual([hid.under, hid.button], [null, ""], at);
+      assert.match(hid.line, /the map to place Thorn, hidden\./);
+    }
+    const start = slots(kept(true), THORN);
+    assert.match(start.html!, /aria-pressed="true"/);
+    assert.match(words(start.html!), /Hidden from players/);
+    start.press();
+    const open = { ...THORN, hidden: false } as Pending;
+    assert.deepEqual(start.on.scope.get(placementSlot).store.getState().pending, open);
+    assert.match(slots(kept(true), open).html!, /aria-pressed="false"/);
+    for (const at of floors) {
+      const got = row(kept(true), open, at);
+      assert.deepEqual([got.under, got.button], [SEEN, SEEN], at);
+      assert.equal(row(kept(false), open, at).under, "Players will see this name.", at);
+    }
+    // One of the party has no such choice and is never hidden by it. One that joins the party meanwhile keeps the choice the DM made in sight.
     assert.equal(slots(marked(), THORN).html, null);
     assert.equal(slots(tower(), BREE).html, null);
+    const on = { ...THORN, hidden: true } as Pending;
     assert.match(slots(marked(), on).html!, /aria-pressed="true"/);
     assert.equal(row(marked(), on, "a").under, null, "placed hidden, it opens no floor");
+  });
+
+  test("one whose owner has left the room opens the floor and shows its name, and the row says both", () => {
+    const left = tower((s) => void (s.characters.thorn = { ...s.characters.thorn!, ownerIds: ["gone"] }));
+    assert.equal(row(left, { ...THORN, hidden: false } as Pending, "a").under, `${ATTIC} Players will see this name.`);
   });
 
   test("a character renamed while it waits for its tap goes by the new name in the row, on the button and at the marker, as its token will", () => {

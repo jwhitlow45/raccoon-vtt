@@ -356,13 +356,11 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     assert.equal(state().characters[run.spy]?.party, undefined);
     await characterPage(dm, SPY);
     await panel.getByRole("button", { name: "Place a token", exact: true }).click();
-    // Placed where players look, it would show them its own name, so the bar says so and offers to hide it.
+    // Placed where players look, it would show them its own name, so it goes down hidden unless the DM turns that off.
     const bar = dm.getByRole("toolbar", { name: "Add token options" });
     const hidden = bar.getByRole("button", { name: "Hidden from players", exact: true });
-    await bar.getByText("Players will see this name.").first().waitFor();
-    assert.equal(await hidden.getAttribute("aria-pressed"), "false");
-    await hidden.click();
     await bar.getByText(`Click the map to place ${SPY}, hidden.`).first().waitFor();
+    assert.equal(await hidden.getAttribute("aria-pressed"), "true");
     assert.equal(await bar.getByText("Players will see this name.").count(), 0);
     await tapCell(dm, BOUNDS, BESIDE);
     const unseen = await waitFor("the hidden token", () => Object.values(state().tokens).find((t) => t !== undefined && "ref" in t.actor && t.actor.ref === run.spy));
@@ -371,7 +369,10 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await ops.send({ t: "token.delete", tokenId: unseen.id });
     await characterPage(dm, SPY);
     await panel.getByRole("button", { name: "Place a token", exact: true }).click();
-    assert.equal(await hidden.getAttribute("aria-pressed"), "false", "each placing starts anew, as a monster's does");
+    assert.equal(await hidden.getAttribute("aria-pressed"), "true");
+    await hidden.click();
+    await bar.getByText("Players will see this name.").first().waitFor();
+    assert.equal(await hidden.getAttribute("aria-pressed"), "false");
     await tapCell(dm, BOUNDS, THERE);
     const token = await waitFor("the token", () => Object.values(state().tokens).find((t) => t !== undefined && "ref" in t.actor && t.actor.ref === run.spy));
     run.spyToken = token.id;
@@ -433,13 +434,14 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       const placing = await characterPage(dm, SPY);
       await placing.getByRole("button", { name: "Place a token", exact: true }).click();
       const bar = dm.getByRole("toolbar", { name: "Add token options" });
-      await bar.getByText("Players will see this name.").first().waitFor();
-      await measure(dm, bar, "placing", at);
+      await bar.getByText(`${SPY}, hidden.`).first().waitFor();
+      await measure(dm, bar, "placing-hidden", at);
       const hidden = bar.getByRole("button", { name: /^Hidden/ });
       if ((await hidden.count()) === 0) lines.push(`placing, ${at}: Hidden from players waits in the bar's More`);
       else {
         await hidden.click();
-        await measure(dm, bar, "placing-hidden", at);
+        await bar.getByText("Players will see this name.").first().waitFor();
+        await measure(dm, bar, "placing", at);
       }
       await bar.getByRole("button", { name: "Cancel", exact: true }).click();
       const sources = (await openSceneGroup(await openPanel(dm, "Scenes"), "Fog and vision")).locator("[data-sight-sources]");

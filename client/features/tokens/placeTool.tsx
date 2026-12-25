@@ -7,13 +7,13 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView, type RoomView } from "../../state/view.ts";
 import { ChoiceRows, OptButton, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { placeOnGround } from "../movement/ground.ts";
-import { placesKept, placingOpens, placingShows } from "../party/markOpens.ts";
+import { placingOpens, placingShows } from "../party/markOpens.ts";
 import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
 import { placedNote, placersSlot, type Placed, type Placer } from "../placing/placers.ts";
 import type { Point } from "./factory.ts";
 import { pendingTokens } from "./placeInputs.ts";
 import { noRoomFor } from "./spots.ts";
-import { BLANK_KINDS, PLACE_TOOL_ID, describePending, placementSlot, resetPending, setPending, stopPlacing, type Pending } from "./placement.ts";
+import { BLANK_KINDS, PLACE_TOOL_ID, describePending, placementSlot, placesHidden, placesKept, resetPending, setPending, stopPlacing, type Pending } from "./placement.ts";
 import { placeCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
@@ -74,7 +74,10 @@ const tokenPlacer: Placer = {
 
 /** What the next tap would show players, in words, or null: a floor it opens to them, or the name and picture of a character the DM keeps (features/party/markOpens.ts). */
 function warnsNow(s: Pick<RoomView, "view" | "sceneId">, pending: Pending): string | null {
-  return s.view ? (placingOpens(s.view, pending, s.sceneId) ?? placingShows(s.view, pending, s.sceneId)) : null;
+  if (!s.view) return null;
+  // One the DM keeps opens a floor only through an owner who has left the room, and then both are said.
+  const told = [placingOpens(s.view, pending, s.sceneId), placingShows(s.view, pending)].filter((words) => words !== null);
+  return told.length > 0 ? told.join(" ") : null;
 }
 
 export const placeTool: ToolDef = {
@@ -118,7 +121,7 @@ export const placeTool: ToolDef = {
  * Monster… and Character…, or Cancel once something is chosen. Before a
  * tap that would open a floor to players, or show them a character the DM
  * keeps, a second line says so (docs/design/design-v1-prepared-party.md 3).
- * Such a character may be placed hidden, as a monster may from its page.
+ * Such a character is placed hidden unless the DM turns that off.
  */
 function PlaceOptions() {
   const scope = useRoomScope();
@@ -128,6 +131,7 @@ function PlaceOptions() {
   const what = useRoomView((s) => describePending(pending, s.view));
   const warns = useRoomView((s) => warnsNow(s, pending));
   const kept = useRoomView((s) => s.view !== null && placesKept(s.view, pending) !== null);
+  const hidden = useRoomView((s) => placesHidden(pending, s.view));
   if (pending.kind !== "blank") {
     return (
       <OptionsStrip
@@ -135,14 +139,14 @@ function PlaceOptions() {
         task
         line={placeLine(marked, what, { tone: "hint", content: pointerWords("Tap the map to place {what}.", { what }), worded: true, ...(warns === null ? {} : { under: warns }) })}
         slots={[
-          // Offered until it is placed once it is on, so a character another DM puts in the party meanwhile is never placed hidden unsaid.
-          pending.kind === "character" && (kept || pending.hidden) && {
+          // It stays while the DM's own choice is on, so a character another DM puts in the party meanwhile is never placed hidden unsaid.
+          pending.kind === "character" && (kept || hidden) && {
             id: "hidden",
             // As high as Cancel, so a phone's row keeps it in its short form beside the warning it answers, and Place gives way.
             priority: 1,
             compact: true,
             control: (
-              <OptButton pressed={pending.hidden === true} icon="hidden" short="Hidden" onClick={() => setPending(scope, { ...pending, hidden: !pending.hidden })}>
+              <OptButton pressed={hidden} icon="hidden" short="Hidden" onClick={() => setPending(scope, { ...pending, hidden: !hidden })}>
                 Hidden from players
               </OptButton>
             ),
