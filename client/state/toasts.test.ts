@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ACTION_TOAST_MS, createRoomStore, drawnToasts, heldToasts, TOAST_MS, toastsLeft, waitedToasts, withToast } from "./store.ts";
+import { ACTION_TOAST_MS, createRoomStore, drawnToasts, heldToasts, TOAST_MS, toastsLeft, rewordedToasts, waitedToasts, withToast } from "./store.ts";
 import type { Toast } from "./types.ts";
 
 const note = (id: number, shownAt: number): Toast => ({ id, text: `Pat whispers: ${id}`, tone: "info", shownAt });
@@ -39,6 +39,15 @@ describe("toastsLeft (review LP16-PT-1)", () => {
   test("its time counts from when it showed, not from when it was drawn again, so a blackout that takes the toasts off screen never restarts it (review LP16-R1-1)", () => {
     // Shown at 0, off screen from 1 s for a pause, back at 4 s: one second left, not five.
     assert.deepEqual(toastsLeft([note(8, 0)], 4_000), [{ id: 8, ms: 1_000, runs: true }]);
+  });
+});
+
+describe("rewordedToasts", () => {
+  test("gives the toast of a line its new words, in its place and time, and any other keeps its own", () => {
+    const stack: Toast[] = [note(1, 100), { ...note(2, 200), line: "5:0", logged: true }, note(3, 300)];
+    assert.deepEqual(rewordedToasts(stack, "5:0", "Pat whispers: ten"), [stack[0], { ...stack[1], text: "Pat whispers: ten" }, stack[2]]);
+    assert.equal(rewordedToasts(stack, "6:0", "Pat whispers: ten"), stack);
+    assert.equal(rewordedToasts(stack, "5:0", stack[1]!.text), stack);
   });
 });
 

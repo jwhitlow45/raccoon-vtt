@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { newestWords } from "#shared/chatEdits.ts";
 import type { LogEntry } from "#shared/model.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { ToastAction } from "../../state/types.ts";
@@ -7,7 +8,7 @@ import { usePreview } from "../dm/previewContext.ts";
 import { CHAT_PANEL } from "../panels.ts";
 import { chatComposerSlot, compose, replying } from "./composer.ts";
 import { personName } from "./format.ts";
-import { latestLogId, newWhispersTo, unreadCount, whisperToastText } from "./unread.ts";
+import { editedWhispersTo, latestLogId, newWhispersTo, unreadCount, whisperToastText } from "./unread.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
 
@@ -79,6 +80,8 @@ export function useLogUnread(logVisible: boolean): number {
     const { me, logVisible, members = {}, ui, slot, preview } = now.current;
     if (!me || checked.current === undefined) return;
     const fresh = newWhispersTo(log, checked.current, me);
+    // A toast still up says what its whisper says now, with Chat open too.
+    for (const entry of editedWhispersTo(log, checked.current, me)) ui.rewordToast(entry.id, whisperToastText(entry, members));
     checked.current = latestLogId(log);
     if (logVisible) return;
     const replyTo = (from: string): ToastAction => {
@@ -96,7 +99,8 @@ export function useLogUnread(logVisible: boolean): number {
         },
       };
     };
-    for (const entry of fresh) ui.notify(whisperToastText(entry, members), "info", undefined, preview || entry.from === undefined ? undefined : replyTo(entry.from), true);
+    // One that comes with its edit, as after a while offline, has the newest words at once.
+    for (const entry of fresh) ui.notify(whisperToastText({ ...entry, text: newestWords(log, entry) }, members), "info", undefined, preview || entry.from === undefined ? undefined : replyTo(entry.from), entry.id);
   }, [log]);
 
   return seen && me && !logVisible ? unreadCount(log, seen.id, me) : 0;

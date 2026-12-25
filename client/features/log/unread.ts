@@ -1,3 +1,4 @@
+import { newestWords } from "#shared/chatEdits.ts";
 import type { LogEntry, Member } from "#shared/model.ts";
 import { compareLogIds } from "#shared/keys.ts";
 import { cutText } from "#shared/storable.ts";
@@ -28,6 +29,12 @@ export function unreadCount(log: readonly LogEntry[], seenId: string | null, me:
 /** Whispers to `me` from someone else, newer than `afterId`, oldest first. */
 export function newWhispersTo(log: readonly LogEntry[], afterId: string | null, me: string): LogEntry[] {
   return log.filter((e) => e.kind === "whisper" && e.revises === undefined && e.from !== me && (e.to ?? []).includes(me) && after(e, afterId));
+}
+
+/** The whispers to `me` from someone else that lines newer than `afterId` edited, each with its newest words. */
+export function editedWhispersTo(log: readonly LogEntry[], afterId: string | null, me: string): LogEntry[] {
+  const named = new Set(log.flatMap((e) => (e.revises !== undefined && after(e, afterId) ? [e.revises] : [])));
+  return named.size === 0 ? [] : newWhispersTo(log, null, me).flatMap((e) => (named.has(e.id) ? [{ ...e, text: newestWords(log, e) }] : []));
 }
 
 const PREVIEW_CHARS = 80;

@@ -224,6 +224,11 @@ export function withToast(toasts: readonly Toast[], toast: Toast): Toast[] {
   return out;
 }
 
+/** The toasts with the one of the log line `line` saying `text`, in its place and with its time running on. The same array where none is. */
+export function rewordedToasts(toasts: readonly Toast[], line: string, text: string): readonly Toast[] {
+  return toasts.some((t) => t.line === line && t.text !== text) ? toasts.map((t) => (t.line === line ? { ...t, text } : t)) : toasts;
+}
+
 /** An edit of a message that no room has: the room refuses it, which changes nothing and settles its number. */
 const TAKEN_BACK: ClientOp = { t: "log.revise", id: "0:0", kind: "chat", text: "-" };
 
@@ -386,10 +391,13 @@ export type RoomUi = {
    * only: why a drag did nothing, or a whisper that arrived while the Log
    * is closed. Someone else's D20 Test leads with its die, and a reminder
    * may carry one button, or a row of buttons that wait on the server
-   * (types.ts ToastSends). `logged` says the log keeps its words too, and
-   * `quiet` that a live region already said them (types.ts Toast).
+   * (types.ts ToastSends). `logged` says the log keeps its words too, or
+   * in which line by its id, and `quiet` that a live region already said
+   * them (types.ts Toast).
    */
-  notify(text: string, tone?: Toast["tone"], die?: ToastDie, action?: ToastAction | ToastSends, logged?: boolean, quiet?: boolean): void;
+  notify(text: string, tone?: Toast["tone"], die?: ToastDie, action?: ToastAction | ToastSends, logged?: boolean | string, quiet?: boolean): void;
+  /** New words for the toast of a log line, where one is still up (Toast `line`). Nothing says them aloud again. */
+  rewordToast(line: string, text: string): void;
   dismissToast(id: number): void;
   /**
    * A press on a toast's button that waits on the server (types.ts
@@ -1234,13 +1242,13 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     });
   }
 
-  function pushToast(text: string, tone: Toast["tone"] = "error", die?: ToastDie, action?: ToastAction | ToastSends, logged = false, quiet = false): void {
+  function pushToast(text: string, tone: Toast["tone"] = "error", die?: ToastDie, action?: ToastAction | ToastSends, logged: boolean | string = false, quiet = false): void {
     const toasts = get().toasts;
     // A toast whose buttons send stands for its own roll, so a second roll that reads the same still brings its Apply to chips.
     const sends = action !== undefined && "buttons" in action && action.buttons.length > 0;
     if (!sends && toasts.some((t) => t.text === text)) return;
     const buttons = action === undefined ? {} : "buttons" in action ? (action.buttons.length > 0 ? { actions: action.buttons, actionsLabel: action.label } : {}) : { action };
-    store.setState({ toasts: withToast(toasts, { id: ++toastSeq, text, tone, ...(die ? { die } : {}), ...buttons, ...(logged ? { logged: true as const } : {}), ...(quiet ? { quiet: true as const } : {}) }) });
+    store.setState({ toasts: withToast(toasts, { id: ++toastSeq, text, tone, ...(die ? { die } : {}), ...buttons, ...(logged ? { logged: true as const } : {}), ...(typeof logged === "string" ? { line: logged } : {}), ...(quiet ? { quiet: true as const } : {}) }) });
   }
 
   // ------------------------------------------------------------ sending
@@ -1631,6 +1639,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     },
     notify(text, tone = "info", die, action, logged, quiet) {
       pushToast(text, tone, die, action, logged, quiet);
+    },
+    rewordToast(line, text) {
+      const toasts = rewordedToasts(get().toasts, line, text);
+      if (toasts !== get().toasts) store.setState({ toasts });
     },
     dismissToast(id) {
       const toasts = get().toasts;

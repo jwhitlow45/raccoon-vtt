@@ -38,7 +38,7 @@ async function pats(options: { preview?: boolean } = {}) {
   const scope = new RoomScope();
   const sent: ClientOp[] = [];
   const answers: NonNullable<DispatchOptions["onAnswer"]>[] = [];
-  const toasts: { text: string; action: ToastAction | undefined }[] = [];
+  const toasts: { text: string; action: ToastAction | undefined; line?: string }[] = [];
   let held: ReloadHeld | null = null;
   const base = room();
   const view = { ...base, members: MEMBERS as Record<string, Member>, log: [] as LogEntry[] };
@@ -47,7 +47,8 @@ async function pats(options: { preview?: boolean } = {}) {
   let setShown: (on: boolean) => void = () => {};
   let unread = 0;
   const ui = {
-    notify: (text: string, _tone: unknown, _die: unknown, action?: ToastAction) => void toasts.push({ text, action }),
+    notify: (text: string, _tone: unknown, _die: unknown, action?: ToastAction, logged?: boolean | string) => void toasts.push({ text, action, ...(typeof logged === "string" ? { line: logged } : {}) }),
+    rewordToast: (line: string, text: string) => toasts.filter((t) => t.line === line).forEach((t) => (t.text = text)),
     openPanel: (id: string) => (assert.equal(id, "log"), setOpen(true)),
     holdReload: (_key: symbol, what: ReloadHeld | null) => (held = what),
   };
@@ -105,6 +106,8 @@ async function pats(options: { preview?: boolean } = {}) {
       await update({ view: { ...view, log: [...view.log, { id: `${seq + 1}:0`, at: "", kind: "chat", from: "pat", text }] } });
     },
     unread: () => unread,
+    now: () => store.getState(),
+    update,
     members: (members: Record<string, Member>) => update({ confirmed: { ...store.getState().confirmed, members }, view: { ...store.getState().view, members } }),
     as: (memberId: string) => update({ you: { memberId, role: "player" } }),
     open: async (on: boolean) => (setOpen(on), settled()),
@@ -127,6 +130,32 @@ async function pats(options: { preview?: boolean } = {}) {
 }
 
 const nameOf = (field: PageElement) => field.getAttribute("aria-label");
+
+describe("a whisper's toast", () => {
+  const says = (text: string, over: object = {}) => ({ kind: "whisper" as const, from: "morgan", to: ["pat"], text, ...over });
+
+  test("follows an edit of its whisper, with Chat open too, and no other line that names it", async () => {
+    const p = await pats();
+    const words = () => p.toasts.map((t) => t.text);
+    await p.line(says("Meet me at nine"));
+    await p.line(says("Meet me at nine"));
+    await p.line(says("Meet me at ten", { revises: "1:0" }));
+    assert.deepEqual(words(), ["Morgan whispers: Meet me at ten", "Morgan whispers: Meet me at nine"]);
+    await p.open(true);
+    await p.line(says("Meet me at eleven", { revises: "2:0" }));
+    await p.line(says("Ha", { revises: "1:0", from: "lee" }));
+    await p.line(says("Meet all", { revises: "1:0", kind: "chat", to: undefined }));
+    assert.deepEqual(words(), ["Morgan whispers: Meet me at ten", "Morgan whispers: Meet me at eleven"]);
+  });
+
+  test("that comes in with its edit, as after a while offline, has the newest words at once", async () => {
+    const p = await pats();
+    const { confirmed } = p.now();
+    const log = [says("Nine"), says("Ten", { revises: "1:0" })].map((line, i) => ({ ...line, id: `${i + 1}:0`, at: "" }));
+    await p.update({ confirmed: { ...confirmed, log }, view: { ...confirmed, log } });
+    assert.deepEqual(p.toasts.map((t) => t.text), ["Morgan whispers: Ten"]);
+  });
+});
 
 describe("Reply on a whisper's toast", () => {
   test("opens Chat with focus in an empty field for that member alone, by a name of their own", async () => {

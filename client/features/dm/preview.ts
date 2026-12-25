@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { uuidv7 } from "#shared/ids.ts";
 import type { SceneId } from "#shared/model.ts";
 import { realClock, type Clock } from "../../state/timing.ts";
-import { drawnToasts, heldToasts, type RoomStore, type RoomUi } from "../../state/store.ts";
+import { drawnToasts, heldToasts, rewordedToasts, type RoomStore, type RoomUi } from "../../state/store.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "../../state/selection.ts";
 import { crossWide, INITIAL_LOCAL, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSidePanelHidden, withSplit, withSplitFits, withSwap, type RoomActions, type RoomView } from "../../state/types.ts";
 import { canonicalPanelId, panelById } from "../panels.ts";
@@ -216,9 +216,13 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     // Nothing in a preview is sent, and the open view holds the reload itself.
     holdReload: () => undefined,
     reloadHolds: () => [],
-    notify: (text, tone = "info") => {
+    notify: (text, tone = "info", _die, _action, logged) => {
       const toasts = store.getState().toasts;
-      if (!toasts.some((t) => t.text === text)) store.setState({ toasts: [...toasts, { id: ++toastSeq, text, tone }].slice(-3) });
+      if (!toasts.some((t) => t.text === text)) store.setState({ toasts: [...toasts, { id: ++toastSeq, text, tone, ...(typeof logged === "string" ? { line: logged } : {}) }].slice(-3) });
+    },
+    rewordToast: (line, text) => {
+      const toasts = rewordedToasts(store.getState().toasts, line, text);
+      if (toasts !== store.getState().toasts) store.setState({ toasts });
     },
     dismissToast: (id) => store.setState({ toasts: store.getState().toasts.filter((t) => t.id !== id) }),
     // The preview's toasts keep the room's times (store.ts toastsLeft).

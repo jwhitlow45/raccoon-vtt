@@ -103,7 +103,9 @@ export const EMPTY_EPHEMERAL: Ephemeral = Object.freeze({
  * whole.
  * `logged` marks one whose words the log keeps, as a whisper's or a roll's,
  * the only kind a stack too tall for its room may drop (review
- * FU22B-OP-4): a refusal or an error that the log never sees stays.
+ * FU22B-OP-4): a refusal or an error that the log never sees stays. `line`
+ * is that log line's id, for one whose words can change there while the
+ * toast shows, as a whisper's do when its writer edits it.
  * `quiet` marks one whose words a live region already said, as an own
  * roll's whose dice were still in the air as its panel closed: it shows,
  * and the toasts' status region skips it (LP28-A-VOICE-1).
@@ -124,6 +126,7 @@ export type Toast = {
   shownAt?: number;
   pausedAt?: number;
   logged?: true;
+  line?: string;
   quiet?: true;
 };
 
