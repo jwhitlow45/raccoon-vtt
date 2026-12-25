@@ -280,6 +280,11 @@ async function tabRowTicks(page: Page): Promise<Locator> {
   return ticks;
 }
 
+/** The names on the Tab row's pills, in their order. */
+function tickNames(ticks: Locator): Promise<string[]> {
+  return ticks.getByRole("button").evaluateAll((els) => els.map((el) => (el as unknown as { innerText: string }).innerText.trim()));
+}
+
 function circleFilled(page: Page, color: string): Promise<boolean> {
   return page.evaluate((c) => {
     type Node = { fill(): unknown };
@@ -976,7 +981,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.deepEqual(await rowTitles(dm), ROW, "the row untouched");
 
     const ticks = await tabRowTicks(dm);
-    const names = await ticks.getByRole("button").evaluateAll((els) => els.map((el) => ((el as unknown as DomEl).getAttribute("aria-label") ?? (el as unknown as { labels: ArrayLike<{ textContent: string | null }> }).labels[0]?.textContent ?? "").trim()));
+    const names = await tickNames(ticks);
     assert.deepEqual(names, DM_PANELS, "one tick for each of the DM's panels, in the registry's order");
     assert.equal(await ticks.getByRole("button", { pressed: false }).count(), 0, "every panel starts chosen");
     await shots.take(dm, "qe-1-tab-row");
@@ -1008,12 +1013,12 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.deepEqual(await rowTitles(dm), ["Token", "Initiative", "Dice", "DM"], "a reload lost the Tab row");
 
     const again = await tabRowTicks(dm);
-    for (const title of ["Chat", "Journal", "Areas"]) await again.getByRole("checkbox", { name: title, exact: true }).click();
+    for (const title of ["Chat", "Journal", "Areas"]) await again.getByRole("button", { name: title, exact: true }).click();
     await waitFor("the row as before", async () => ((await rowTitles(dm)).join() === ROW.join() ? true : null));
 
     // A player's Tab row ticks the panels a player may have, Sound and Time among them though this room has neither yet, and none of the DM's.
     const pats = await tabRowTicks(pat);
-    const patNames = await pats.getByRole("checkbox").evaluateAll((els) => els.map((el) => ((el as unknown as { labels: ArrayLike<{ textContent: string | null }> }).labels[0]?.textContent ?? "").trim()));
+    const patNames = await tickNames(pats);
     assert.deepEqual(patNames, ["Token", "Initiative", "Dice", "Chat", "Characters", "Journal", "Areas", "Sound", "Time", "Outliner", "Library", "Menu"], "Pat's ticks are a player's panels");
     await openSideTab(dm, "Initiative");
     await openSideTab(pat, "Initiative");
