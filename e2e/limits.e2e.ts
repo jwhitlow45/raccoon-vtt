@@ -10,6 +10,7 @@ import type { RoomState } from "../shared/model.ts";
 import { actor } from "../shared/testutil.ts";
 import { ConsoleWatch, dragCells, OpSocket, openSideTab, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -505,8 +506,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
         for (const size of [DESKTOP, PHONE, SMALL]) {
           await dm.setViewportSize(size);
           const { ask } = await openAsk();
-          const cancel = ask.getByRole("button", { name: "Cancel", exact: true });
-          await waitFor("focus on Cancel", () => cancel.evaluate((el) => el === el.ownerDocument.activeElement || null));
+          await waitFor("focus on the question", () => ask.evaluate((el) => el === el.ownerDocument.activeElement || null));
           const at = `${size.width} x ${size.height} at ${Math.round(scale * 100)}%`;
           off.push(...alignmentLines(await measureAlignment(ask), `the players' map delete question at ${at}`));
           await shots.take(dm, `lim-8-players-map-delete-${size.width}-${Math.round(scale * 100)}`);
@@ -524,7 +524,9 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
     assert.equal(dmSocket.state!.meta.playerSceneId, run.sceneId);
 
     const { ask } = await openAsk();
-    await ask.getByRole("button", { name: "Delete", exact: true }).click();
+    // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+    await dm.waitForTimeout(PRESS_SETTLED_MS);
+    await ask.getByRole("button", { name: "Delete scene", exact: true }).click();
     await waitFor("the players' map deleted", () => (dmSocket.state!.scenes[run.sceneId] ? null : true));
     assert.equal(dmSocket.state!.meta.playerSceneId, null, "the players are on no map");
     await ana.getByText("Waiting for the DM to pick a scene.", { exact: true }).waitFor();

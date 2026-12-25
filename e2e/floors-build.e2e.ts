@@ -11,6 +11,7 @@ import type { RoomState, Scene } from "#shared/model.ts";
 import { floorRoot } from "../client/features/floors/ids.ts";
 import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, openSceneMenu, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
+import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -94,7 +95,10 @@ async function showFloorNamed(name: string): Promise<void> {
   const back = dm.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" });
   if ((await back.count()) > 0) await back.click();
   await floorRow(group, name).click();
-  await dm.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor" }).click();
+  const go = dm.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor", exact: true });
+  // The floor the DM looks at already says so in the same place.
+  await go.or(dm.locator(floorRoot("page")).getByRole("button", { name: "On your screen", exact: true })).waitFor();
+  if ((await go.count()) > 0) await go.click();
   await dm.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" }).click();
   await waitFor(`${name} on screen`, async () => ((await floorRow(group, name).getAttribute("aria-label"))?.includes(", on screen") ? true : null));
 }
@@ -332,8 +336,8 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     let page = dm.locator(floorRoot("page"));
     await page.getByText("Players are here.", { exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Hide from players" }).getAttribute("aria-disabled"), "true");
-    await page.getByText("The players start here.", { exact: true }).waitFor();
-    await page.getByText(`Tower was made with this floor. Delete Tower from its menu to remove every floor.`, { exact: true }).waitFor();
+    await page.getByText("The players start here.", { exact: true }).first().waitFor();
+    await page.getByText(`Tower was made with this floor. Delete Tower from its menu to remove every floor.`, { exact: true }).first().waitFor();
     assert.equal(await page.getByRole("button", { name: "Remove floor…" }).isDisabled(), true);
     await page.getByRole("button", { name: "Back to Floors" }).click();
 
@@ -365,6 +369,8 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     await page.getByRole("button", { name: "Remove floor…", exact: true }).click();
     await page.getByText("Remove Attic and everything on it?", { exact: true }).waitFor();
     assert.equal(floorsOf("Tower").length, 4, "one tap removes nothing");
+    // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+    await dm.waitForTimeout(PRESS_SETTLED_MS);
     await page.getByRole("button", { name: "Remove floor", exact: true }).click();
     await waitFor("three floors", () => (floorsOf("Tower").length === 3 ? true : null));
     // Removing a floor is setup, so Setup history takes it back. The top bar's Undo takes back play.
@@ -388,6 +394,8 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     await (await openSceneMenu(dm, "Tower")).getByRole("menuitem", { name: /^Delete scene/ }).click();
     await ask.getByText("Removes every floor with its tokens, drawings, build and fog too.", { exact: true }).waitFor();
     assert.equal(await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).count(), 0, "the players stand elsewhere");
+    // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+    await dm.waitForTimeout(PRESS_SETTLED_MS);
     await ask.getByRole("button", { name: "Delete scene", exact: true }).click();
     await waitFor("Tower gone with its floors", () => (floorsOf("Tower").length === 0 ? true : null));
     assert.equal(Object.keys(state().tokens).includes(run.thornId), false, "what stood on it goes too");

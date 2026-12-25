@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
 
@@ -123,6 +124,8 @@ describe("raccoon-vtt: a DM device whose scene was deleted with the players on i
     await openSideTab(dm, "Scenes");
     await (await openSceneMenu(dm, "Keep")).getByRole("menuitem", { name: /^Delete scene/ }).click();
     const ask = dm.getByRole("dialog", { name: /^Delete Keep/ });
+    // The question takes no answer for its first half second (client/components/kinds/Remove.tsx).
+    await dm.waitForTimeout(PRESS_SETTLED_MS);
     await ask.getByRole("button", { name: "Delete scene", exact: true }).click();
     await waitFor("the Keep deleted", () => (dmSocket.state?.scenes[run.keep] ? null : true));
     assert.equal(dmSocket.state!.meta.playerSceneId, null, "the players are on no scene");

@@ -841,7 +841,12 @@ export async function openNewScene(panel: Page | Locator): Promise<Locator> {
   await form.or(add).first().waitFor();
   if (!(await form.isVisible())) {
     await add.click();
-    await form.waitFor();
+    // The list takes no press for a moment after a scene in it came or went, which moves New scene at its end (client/components/rowsInPlace.ts).
+    const opened = await form.waitFor({ timeout: 2_000 }).then(() => true, () => false);
+    if (!opened) {
+      await add.click();
+      await form.waitFor();
+    }
   }
   return form;
 }
@@ -855,6 +860,7 @@ export async function leaveNewScene(panel: Page | Locator): Promise<void> {
 
 /** The menu behind the three dots of a scene's row, opened. */
 export async function openSceneMenu(page: Page, name: string): Promise<Locator> {
+  await leaveNewScene(page);
   await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
   const menu = page.getByRole("menu", { name: `More for ${name}`, exact: true });
   await menu.waitFor();

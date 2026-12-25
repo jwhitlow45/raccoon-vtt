@@ -1307,7 +1307,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await view(id);
     await waitFor("the room in the draft", () => (dmSocket.state?.fogDrafts[id]?.ops.length === 1 ? true : null));
     const panel = await scenesPanel(dm);
-    const fold = panel.getByRole("heading", { name: "Map and grid", exact: true }).getByRole("button", { name: "Map and grid", exact: true });
+    const fold = sceneGroupFold(panel, "Map and grid");
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
     // Squares and hex columns are both off, each reason said once under the group.
     const why = [

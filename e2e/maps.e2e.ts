@@ -13,7 +13,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { retainedGrid, starterMapScene } from "../client/features/starter/mapScene.ts";
 import { PALETTES } from "../client/lib/theme.ts";
-import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, openNewScene, openSceneMenu, sceneGroup, sceneGroupFold } from "./harness.ts";
+import { ConsoleWatch, dragWorld, openSceneGroup, openSideTab, pickOption, pickTool, pressFit, pressOption, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, newSceneFromVtt, leaveNewScene, openNewScene, openSceneMenu, sceneGroup, sceneGroupFold } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
@@ -822,6 +822,9 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       const after = await menu.getByRole("menuitem", { name: /^Delete scene\?/ }).boundingBox();
       assert.deepEqual(after, before, "arming moved or resized the row");
       await shots.take(dm, "sd-d-phone-menu-armed");
+      // The first Escape takes the question back, the second closes the menu.
+      await dm.keyboard.press("Escape");
+      await row.waitFor();
       await dm.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
     } finally {
@@ -829,7 +832,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     }
   });
 
-  test("lp9-a. the players' scene's Delete asks before it leaves them with no map, starting on Cancel, and Escape keeps the scene", async () => {
+  test("lp9-a. the players' scene's Delete asks before it leaves them with no map, starting on the question, and Escape keeps the scene", async () => {
     // Deleting it sent them to the first scene in the list, which can be one the DM is preparing (LP9-PLAY-2). It now asks once.
     const players = sceneOf(dmSocket.state, dmSocket.state!.meta.playerSceneId!)!;
     const menu = await openMenu(players.name);
@@ -837,8 +840,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       await menu.getByRole("menuitem", { name: /^Delete scene(?!\?)/ }).click();
       const ask = dm.getByRole("dialog", { name: `Delete ${players.name}?`, exact: true });
       await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).waitFor();
-      const cancel = ask.getByRole("button", { name: "Cancel", exact: true });
-      await waitFor("focus on Cancel", () => cancel.evaluate((el) => el === el.ownerDocument.activeElement || null));
+      await waitFor("focus on the question", () => ask.evaluate((el) => el === el.ownerDocument.activeElement || null));
       await shots.take(dm, "lp9-a-players-scene-delete");
       await dm.keyboard.press("Escape");
       await ask.waitFor({ state: "detached" });
@@ -987,6 +989,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const kept = sceneOf(dmSocket.state, dmSocket.you!.sceneId!)!;
     if (dmSocket.state?.meta.playerSceneId !== kept.id) {
       await openSideTab(dm, "Scenes");
+      await leaveNewScene(dm);
       await dm.getByRole("button", { name: `Move players to ${kept.name}`, exact: true }).click();
       // A scene with fog or lighting off asks first.
       await waitFor("the players on the DM's scene", async () => {
@@ -1163,7 +1166,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
           await sheet.getByRole("button", { name: new RegExp(`^${made.name}(?![A-Za-z])`) }).first().click();
           await waitFor("the field's settings on the phone", async () => ((await name.inputValue()) === made.name ? true : null));
         }
-        const fold = sheet.getByRole("heading", { name: "Map and grid", exact: true }).getByRole("button", { name: "Map and grid", exact: true });
+        const fold = sceneGroupFold(sheet, "Map and grid");
         if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
         await sheet.getByLabel("Replace map image", { exact: true }).setInputFiles(file);
         await looking.waitFor({ timeout: 30_000 });
@@ -1207,7 +1210,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       await pickTool(dm, "Select");
       await openSideTab(dm, "Scenes");
       const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-      await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+      await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
       await panel.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: label, exact: true }).check();
       const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
       await panel.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
@@ -1233,7 +1236,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await pickTool(dm, "Select");
     await openSideTab(dm, "Scenes");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-    await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await panel.getByRole("button", { name: "Choose a map image" }).setInputFiles(first);
     await panel.getByRole("button", { name: "Upload and create" }).click();
@@ -1265,7 +1268,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await pickTool(dm, "Select");
     await openSideTab(dm, "Scenes");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-    await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await panel.getByRole("button", { name: "Choose a map image" }).setInputFiles(first);
     await panel.getByRole("button", { name: "Upload and create" }).click();
@@ -1309,7 +1312,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
         await pickTool(dm, "Select");
         await openSideTab(dm, "Scenes");
         const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
-        await panel.getByRole("radio", { name: "Map image", exact: true }).click();
+        await (await openNewScene(panel)).getByRole("radio", { name: "Map image", exact: true }).click();
         await panel.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: label, exact: true }).check();
         await panel.getByText("sets the scale for 30 hexes across and 20 down", { exact: false }).waitFor();
         const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
@@ -1441,7 +1444,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       for (const file of [within, past]) {
         const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
         await openSideTab(dm, "Scenes");
-        await dm.getByRole("radio", { name: "Map image", exact: true }).click();
+        await (await openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
         await dm.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
         await dm.getByRole("button", { name: "Upload and create" }).click();
         const scene = await waitFor(`the new map scene from ${path.basename(file)}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 120_000);
@@ -1555,7 +1558,7 @@ async function uploadMaps(page: Page, files: string[]): Promise<Array<[number | 
   for (const file of files) {
     const known = new Set(Object.keys(dmSocket.state?.scenes ?? {}));
     await openSideTab(page, "Scenes");
-    await page.getByRole("radio", { name: "Map image", exact: true }).click();
+    await (await openNewScene(page)).getByRole("radio", { name: "Map image", exact: true }).click();
     await page.getByRole("button", { name: "Choose a map image" }).setInputFiles(file);
     await page.getByRole("button", { name: "Upload and create" }).click();
     const scene = await waitFor(`the new map scene from ${path.basename(file)}`, () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.map && !known.has(s.id)), 120_000);
