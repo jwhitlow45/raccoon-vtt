@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
+import { partysCharacter } from "#shared/players.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { actor as creature, character, token } from "#shared/testutil.ts";
@@ -48,7 +49,7 @@ async function open(t: TestContext) {
     const group = uuidv7();
     for (const op of ops) await dm.apply(op, group);
   };
-  return { f, dm, other, player, state, copies, read, rename };
+  return { f, actor: h.actor, dm, other, player, state, copies, read, rename };
 }
 
 const you = (f: Fixture) => ({ role: "dm" as const, memberId: f.dm.id });
@@ -279,6 +280,87 @@ test("a copy of a token the DM opened though they keep its character is open, an
   assert.deepEqual([await copyOf(r.f.face), await copyOf(r.f.pc)], ["all", "all"], "open, the DM's own and the party's");
   for (const tokenId of [r.f.face, r.f.pc]) await r.dm.apply({ t: "token.update", tokenId, patch: { visibility: "dm" } });
   assert.deepEqual([await copyOf(r.f.face), await copyOf(r.f.pc)], ["dm", "dm"], "hidden");
+});
+
+test("a token placed and undone while its character was in the party comes back hidden by Redo once the character is out, and tells no player its name or picture", async (t) => {
+  for (const away of [false, true]) {
+    const f = table();
+    f.state.characters[f.bree] = { ...f.state.characters[f.bree]!, ownerIds: [], ...(away ? {} : { party: true }) };
+    delete f.state.tokens[f.pc];
+    delete f.state.tokens[f.hood];
+    const h = await scopeActor(t, f.state);
+    const [dm, other, reader] = [await h.connect(f.dm), await h.connect(f.otherDm), await h.connect(f.unrelated)];
+    const party = (on: boolean) => other.apply({ t: "character.update", characterId: f.bree, patch: { party: on } });
+    // The player's connection drops while the character is the DM's own, and is back once it is so again.
+    if (away) {
+      h.actor.detach(reader.conn);
+      await party(true);
+    }
+    const id = uuidv7();
+    const seen = h.actor.committed.state;
+    await dm.apply({ t: "token.create", token: { ...characterToken(seen, seen.characters[f.bree]!, { id, sceneId: f.sceneId, at: { x: 2, y: 12 } }), ...DISGUISE } });
+    assert.equal(h.actor.committed.state.tokens[id]!.visibility, "all");
+    await dm.restore("play");
+    await party(false);
+    const joins = await h.connect(f.unrelated);
+    await dm.restore("play", "redo");
+    assert.deepEqual([h.actor.committed.state.tokens[id]!.name, h.actor.committed.state.tokens[id]!.visibility], [DISGUISE.name, "dm"]);
+    assert.deepEqual(told(joins.sent, ...(away ? [reader.sent] : [])), away ? [false, false] : [false]);
+  }
+});
+
+test("Undo and Redo put a token back as it stood, open where the DM opened one whose character they keep, and hidden only where the character left the party meanwhile", async (t) => {
+  const r = await open(t);
+  const exact = async (tokenId: string, says: string) => {
+    // Its revision counts on, and the party meets it anew.
+    const read = () => ({ ...r.state().tokens[tokenId]!, rev: 0, met: 0 });
+    const stood = read();
+    const same = () => assert.deepEqual(read(), stood, says);
+    await r.dm.apply({ t: "token.delete", tokenId });
+    await r.dm.restore("play");
+    same();
+    await r.dm.restore("play", "redo");
+    assert.equal(r.state().tokens[tokenId], undefined, says);
+    await r.dm.restore("play");
+    same();
+  };
+  assert.equal(r.state().tokens[r.f.face]!.visibility, "all");
+  await exact(r.f.face, "the DM's own, open");
+  await exact(r.f.pc, "the party's, open");
+  await r.dm.apply({ t: "token.update", tokenId: r.f.face, patch: { visibility: "dm" } });
+  await exact(r.f.face, "the DM's own, hidden");
+  // It stood open as its character left the party, and goes on doing so.
+  await r.other.apply(brees(r, false));
+  await exact(r.f.pc, "out of the party before it was deleted");
+  await r.other.apply(brees(r, true));
+  await r.dm.apply({ t: "token.delete", tokenId: r.f.pc });
+  await r.other.apply(brees(r, false));
+  await r.dm.restore("play");
+  assert.equal(r.state().tokens[r.f.pc]!.visibility, "dm", "out of the party since");
+  await exact(r.f.pc, "hidden by the undo");
+});
+
+test("of several tokens an Undo brings back in one step, only those of a character out of the party since are hidden", async (t) => {
+  for (const how of ["one op", "one gesture"] as const) {
+    const r = await open(t);
+    const ids = [r.f.pc, r.f.face, r.f.hood];
+    await r.rename(how === "one op" ? [{ t: "token.deleteMany", tokenIds: ids }] : ids.map((tokenId) => ({ t: "token.delete", tokenId })));
+    assert.deepEqual(ids.map((id) => r.state().tokens[id]), [undefined, undefined, undefined], how);
+    await r.other.apply(brees(r, false));
+    await r.dm.restore("play");
+    assert.deepEqual(ids.map((id) => r.state().tokens[id]!.visibility), ["dm", "all", "dm"], how);
+  }
+});
+
+test("a deleted character's tokens come back open with it, and hidden once the player whose it was has left the room", async (t) => {
+  for (const left of [false, true]) {
+    const r = await open(t);
+    await r.dm.apply({ t: "character.delete", characterId: r.f.bree });
+    if (left) await r.actor.sys({ t: "sys.memberRemove", memberId: r.f.player.id });
+    await r.dm.restore("setup");
+    assert.equal(partysCharacter(r.state(), r.state().characters[r.f.bree]!), !left);
+    assert.deepEqual([r.f.face, r.f.pc, r.f.hood].map((id) => r.state().tokens[id]!.visibility), left ? ["all", "dm", "dm"] : ["all", "all", "all"]);
+  }
 });
 
 test("a name another DM just gave a token stays on it, whether the character is renamed on its page or in another token's header", async (t) => {

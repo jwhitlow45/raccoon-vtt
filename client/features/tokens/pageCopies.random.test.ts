@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import fc from "fast-check";
 import { uuidv7 } from "#shared/ids.ts";
 import { sameImage, withoutModel } from "#shared/imageRef.ts";
@@ -16,11 +16,12 @@ import { pendingTokens } from "./placeInputs.ts";
 
 /**
  * When a page's name or picture lands on a token (server/rooms/pageCopies.ts),
- * and who sees a new token of the character (shared/players.ts placedToken),
- * over random orders of what two DMs and the character's player send. Each
- * works from the room as their device last showed it, however old, and the
- * parts of their changes arrive between each other's. A slow model that
- * reads every state the room has had says what each part may do.
+ * and who sees a new token of the character (shared/players.ts placedToken)
+ * or one that comes back (server/rooms/undo.ts placedBack), over random
+ * orders of what two DMs and the character's player send. Each works from
+ * the room as their device last showed it, however old, and the parts of
+ * their changes arrive between each other's. A slow model that reads every
+ * state the room has had says what each part may do.
  */
 
 const NAMES = ["Bree", "Rose", "Bryn", "Decoy"] as const;
@@ -37,7 +38,7 @@ type Act =
   | { k: "hide" | "party" | "remove"; who: 0 | 1; at: number }
   | { k: "place"; who: 0 | 1; hidden: boolean | undefined }
   | { k: "copy"; who: 0 | 1; at: number }
-  | { k: "back"; how: "undo" | "redo"; who: 0 | 1 };
+  | { k: "back"; how: "undo" | "redo"; scope: "play" | "setup"; who: 0 | 1 };
 
 const anyone = fc.constantFrom<Who>(0, 1, 2);
 const dms = fc.constantFrom<0 | 1>(0, 1);
@@ -53,7 +54,16 @@ const act: fc.Arbitrary<Act> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ k: fc.constantFrom("hide" as const, "party" as const, "remove" as const), who: dms, at }) },
   { weight: 2, arbitrary: fc.record({ k: fc.constant("place" as const), who: dms, hidden: fc.constantFrom(undefined, false, true) }) },
   { weight: 1, arbitrary: fc.record({ k: fc.constant("copy" as const), who: dms, at }) },
-  { weight: 1, arbitrary: fc.record({ k: fc.constant("back" as const), how: fc.constantFrom("undo" as const, "redo" as const), who: dms }) },
+  { weight: 2, arbitrary: fc.record({ k: fc.constant("back" as const), how: fc.constantFrom("undo" as const, "redo" as const), scope: fc.constantFrom("play" as const, "setup" as const), who: dms }) },
+);
+/** Tokens that go and come back while the character changes sides, which orders of every change at once seldom reach. */
+const goesAndComes: fc.Arbitrary<Act> = fc.oneof(
+  { weight: 3, arbitrary: fc.record({ k: fc.constant("send" as const), who: dms }) },
+  { weight: 1, arbitrary: fc.record({ k: fc.constant("look" as const), who: dms }) },
+  { weight: 2, arbitrary: fc.record({ k: fc.constantFrom("party" as const, "remove" as const), who: dms, at }) },
+  { weight: 1, arbitrary: fc.record({ k: fc.constant("place" as const), who: dms, hidden: fc.constantFrom(undefined, false, true) }) },
+  { weight: 1, arbitrary: fc.record({ k: fc.constant("copy" as const), who: dms, at }) },
+  { weight: 3, arbitrary: fc.record({ k: fc.constant("back" as const), how: fc.constantFrom("undo" as const, "redo" as const), scope: fc.constant("play" as const), who: dms }) },
 );
 
 type Look = { page: { name: string; picture: ImageRef | null; party: boolean } | null; tokens: Record<string, { name: string; picture: ImageRef | null; hidden: boolean; seen: boolean }> };
@@ -134,7 +144,13 @@ function expected(past: readonly Look[], op: ClientOp, typed: boolean): Look {
   return next;
 }
 
-test("each part of a page's change that arrives does what the slow model says, in any order", async (t) => {
+/** A token an undo or a redo brings back: as it last stood, but hidden if the character was the party's then and is the DM's own now. */
+function putBack(past: readonly Look[], id: string, now: Look): Look["tokens"][string] {
+  const last = past.findLast((l) => l.tokens[id])!;
+  return { ...last.tokens[id]!, seen: last.tokens[id]!.seen && !(last.page!.party && !now.page!.party) };
+}
+
+async function holds(t: TestContext, act: fc.Arbitrary<Act>): Promise<void> {
   await fc.assert(
     fc.asyncProperty(fc.array(act, { minLength: 8, maxLength: 45 }), async (acts) => {
       const f = scopeFixture();
@@ -176,9 +192,11 @@ test("each part of a page's change that arrives does what the slow model says, i
         if (a.k === "look") return void (waiting[a.who]!.length === 0 && (views[a.who] = shown(a.who)));
         if (a.k === "back") {
           while (waiting[a.who]!.length > 0) await arrive(a.who);
-          const head = clients[a.who]!.history().setup?.[a.how]?.head;
-          if (head) await clients[a.who]!.send({ t: a.how, scope: "setup", head: head.id });
-          return void past.push(look(state(), bree, ids));
+          const head = clients[a.who]!.history()[a.scope]?.[a.how]?.head;
+          if (head) await clients[a.who]!.send({ t: a.how, scope: a.scope, head: head.id });
+          const now = look(state(), bree, ids);
+          for (const [id, back] of Object.entries(now.tokens)) if (!past.at(-1)!.tokens[id]) assert.deepEqual(back, putBack(past, id, now), `${a.how} brings back a token`);
+          return void past.push(now);
         }
         const view = views[a.who]!;
         const you = { role: people[a.who]!.kind === "dm" ? ("dm" as const) : ("player" as const), memberId: people[a.who]!.id };
@@ -208,4 +226,7 @@ test("each part of a page's change that arrives does what the slow model says, i
     }),
     { numRuns: Number(process.env.PAGE_COPY_RUNS ?? 80) },
   );
-});
+}
+
+test("each part of a page's change that arrives does what the slow model says, in any order", (t) => holds(t, act));
+test("a token that comes back by Undo or Redo stands as the slow model says, whoever took the character out of the party meanwhile", (t) => holds(t, goesAndComes));

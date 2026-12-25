@@ -85,7 +85,7 @@ import { meetOps } from "./meet.ts";
 import { NO_TURN_ALERTS, type TurnAlertSink } from "../push/types.ts";
 import { TurnWatch } from "./turnWatch.ts";
 import { growthBound, layerCap, measuredFromStored, memoryReserves, scenesOverByNumbering, shareOp, shedOf, SizeGuard, storedBytes, touchedScenes, widestPerPlayerReserve, type FarJudge, type GuardMark } from "./sizeGuard.ts";
-import { climbOf, fallsKept, fallsRestored, keptFrom, MOVED_SINCE, NOT_NEWEST, TRAPPED_ON_THE_WAY, plannedOn, poseRestore, posesAfter, ridesChanged, UndoStacks, withoutFallCards, type UndoEntry, type Walk } from "./undo.ts";
+import { climbOf, fallsKept, fallsRestored, keptFrom, MOVED_SINCE, NOT_NEWEST, TRAPPED_ON_THE_WAY, partysGone, placedBack, plannedOn, poseRestore, posesAfter, ridesChanged, UndoStacks, withoutFallCards, type UndoEntry, type Walk } from "./undo.ts";
 import { describeHpEvent, describeOp, tallyOf, wingLabel } from "./undoLabels.ts";
 import { undoScope } from "#shared/undoScope.ts";
 import type { HistoryDirection, HistoryMessage, HistoryScope, OpAcknowledgment, StackHistoryCommand } from "#shared/undoContract.ts";
@@ -2790,6 +2790,7 @@ export class RoomActor {
         entries = moved.entries;
         quiet = moved.quiet;
       }
+      entries = placedBack(this.#staged.state, entries, step.partys);
       // `deps` turns on the reference checks (design 7.7). It is stored with the op, so replay checks it the same way.
       // A redo of walks around walls keeps their routes, which only permissions read (docs/design/design-v1-movement.md 7.4).
       const routes = op.t === "redo" && step.routed && step.routes ? { routes: step.routes } : {};
@@ -3047,7 +3048,7 @@ export class RoomActor {
       // A player's undone or redone step keeps no fall card either, and its records carry the part of a card an undo took off (undo.ts fallsRestored).
       const restored = inverse && step.poses ? withoutFallCards(inverse) : inverse;
       const falls = step.poses ? fallsRestored(step.falls, restoredFrom, before, this.#staged.state) : undefined;
-      if (restored && !fromLog) this.#undo.pushRestored(viewer.memberId, restoredFrom, restored, step.label, step.poses ? posesAfter(this.#staged.state, restored, this.#shows(viewer), keptFrom(step.poses, before)) : undefined, step.origin, step.teleport === true, step, { scope: historyScope, ...(viewer.role === "dm" ? { values: dmHistoryValues(restored, before, this.#staged.state, historyScope === "play") } : {}), ...(falls ? { falls } : {}) });
+      if (restored && !fromLog) this.#undo.pushRestored(viewer.memberId, restoredFrom, restored, step.label, step.poses ? posesAfter(this.#staged.state, restored, this.#shows(viewer), keptFrom(step.poses, before)) : undefined, step.origin, step.teleport === true, step, { scope: historyScope, ...(viewer.role === "dm" ? { values: dmHistoryValues(restored, before, this.#staged.state, historyScope === "play") } : {}), ...(falls ? { falls } : {}), partys: partysGone(restored, before, this.#staged.state) });
     } else if (actionScope !== "none" && UndoStacks.records(viewer.role, op, before) && (reduced.inverse || trackedOutcome)) {
       // Players keep their existing pose and trap rules. DM history independently records eligible token poses and
       // keeps every other inverse, including trap effects, under its original whole-value guard.
@@ -3069,7 +3070,7 @@ export class RoomActor {
       const climb = climbOf(before, op);
       const wing = this.#wingGroups.get(key);
       const label = wing !== undefined && wing.group === cmd.group ? wingLabel(before, wing.sceneId) : describeOp(clientOp, before, viewer, this.#staged.state);
-      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}) });
+      recording = this.#undo.push(viewer.memberId, inverse, label, trackedOutcome ? undefined : cmd.group, poses, { client: key, n }, tallyOf(clientOp, before, this.#staged.state), teleport, walk, rides, reduced.trapped === true, { scope: viewer.role === "dm" ? actionScope : "play", declared: declaredSetup, ...(op.t === "actor.outcome" && op.page ? { saveOutcome: { id: op.page.id, plan: op.plan } } : {}), ...(viewer.role === "dm" ? { values: dmHistoryValues(inverse, before, this.#staged.state, actionScope === "play") } : {}), ...(climb ? { climb } : {}), ...(falls.length > 0 ? { falls } : {}), partys: partysGone(inverse, before, this.#staged.state) });
     }
     const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
     if (detail) push(batch.ackDetails, key, { n, ...detail });

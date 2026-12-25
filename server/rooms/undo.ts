@@ -1,5 +1,6 @@
 import { keys, parseKey, readEntity } from "#shared/keys.ts";
-import type { Fall, FallRecord, RoomState, Token } from "#shared/model.ts";
+import type { Character, Fall, FallRecord, RoomState, Token } from "#shared/model.ts";
+import { partysCharacter, playedCharacter } from "#shared/players.ts";
 import { MAX_KEPT_ROUTES, MAX_RESTORE_ENTRIES, onPlayerUndoStack, type Op, type OpOf, type RefusalCode, type RestoreEntry } from "#shared/protocol.ts";
 
 /** A route as `token.move` carries it. */
@@ -151,7 +152,38 @@ export type UndoEntry = {
    * another step, either way.
    */
   falls?: FallRecord[];
+  /** The tokens the step took off the board while their character was the party's, for placedBack. */
+  partys?: string[];
 };
+
+/** The tokens of UndoEntry.partys among a step's `entries`, read off the room before it and after. */
+export function partysGone(entries: readonly RestoreEntry[], before: RoomState, after: RoomState): string[] {
+  return entries.flatMap(({ key }) => {
+    const parsed = parseKey(key);
+    const was = parsed?.kind === "token" && !ownEntry(after.tokens, parsed.id) ? ownEntry(before.tokens, parsed.id) : undefined;
+    const character = was && playedCharacter(before, was);
+    return character && partysCharacter(before, character) ? [was.id] : [];
+  });
+}
+
+/**
+ * What an undo or a redo puts back, with an open token of `partys` hidden
+ * where the DM keeps its character by then, as a new one is
+ * (shared/players.ts placedToken). One that stood open while the DM kept
+ * its character was opened on purpose, and comes back open.
+ */
+export function placedBack(state: RoomState, entries: RestoreEntry[], partys: readonly string[] = []): RestoreEntry[] {
+  const gone = new Set(partys.filter((id) => !ownEntry(state.tokens, id)).map(keys.token));
+  return entries.map((entry) => {
+    const token = gone.has(entry.key) ? (entry.value as Token | null) : null;
+    if (token?.visibility !== "all" || !("ref" in token.actor)) return entry;
+    // A character the same step brings back is read as it comes back.
+    const key = keys.character(token.actor.ref);
+    const back = entries.find((e) => e.key === key);
+    const character = (back ? back.value : playedCharacter(state, token)) as Character | null | undefined;
+    return character && !partysCharacter(state, character) ? { ...entry, value: { ...token, visibility: "dm" } } : entry;
+  });
+}
 
 /** A controlled ride on one turn's list of mounts. */
 export type Ride = { seq: number; mount: string; rider: string };
@@ -164,7 +196,7 @@ export type Origin = { client: string; n: number };
 
 type Stacks = { undo: UndoEntry[]; redo: UndoEntry[] };
 type MemberHistory = { play: Stacks; setup: Stacks; serial: number; latest: UndoEntry | null };
-export type RecordHistory = { scope?: HistoryScope; values?: DmHistoryValues; declared?: boolean; saveOutcome?: SaveOutcomeIdentity; climb?: ClimbRecord; falls?: FallRecord[] };
+export type RecordHistory = { scope?: HistoryScope; values?: DmHistoryValues; declared?: boolean; saveOutcome?: SaveOutcomeIdentity; climb?: ClimbRecord; falls?: FallRecord[]; partys?: string[] };
 
 export class UndoStacks {
   #members = new Map<string, MemberHistory>();
@@ -262,6 +294,7 @@ export class UndoStacks {
         withWalk(top, walk);
         withRides(top, rides);
         if (trapped) top.trapped = true;
+        withPartys(top, history.partys);
         if (top.gesture && history.declared) top.gesture.declared = true;
         const values = mergeDmHistory(top.values, history.values);
         if (values) top.values = values;
@@ -287,6 +320,7 @@ export class UndoStacks {
     if (history.falls && history.falls.length > 0) recorded.falls = history.falls.map((record) => ({ ...record }));
     if (group !== undefined) recorded.gesture = { group, ...(origin ? { client: origin.client } : {}), declared: history.declared === true };
     if (history.values) recorded.values = history.values;
+    withPartys(recorded, history.partys);
     this.#identify(recorded);
     member.latest = recorded;
     s.undo.push(recorded);
@@ -351,6 +385,7 @@ export class UndoStacks {
     if (saveOutcome) entry.saveOutcome = { ...saveOutcome };
     const recorded = withExtras(entry, poses, origin);
     if (history.values) recorded.values = history.values;
+    withPartys(recorded, history.partys);
     this.#identify(recorded);
     target.push(recorded);
     if (target.length > UNDO_DEPTH) target.splice(0, target.length - UNDO_DEPTH);
@@ -501,6 +536,10 @@ export function ridesChanged(before: RoomState, after: RoomState): Ride[] {
     }
   }
   return out;
+}
+
+function withPartys(entry: UndoEntry, partys: readonly string[] = []): void {
+  if (partys.length > 0) entry.partys = [...(entry.partys ?? []), ...partys];
 }
 
 function withExtras(entry: UndoEntry, poses: Record<string, Pose> | undefined, origin: Origin | undefined): UndoEntry {
