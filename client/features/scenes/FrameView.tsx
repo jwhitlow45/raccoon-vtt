@@ -7,6 +7,7 @@ import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useLayoutSize } from "../device/layout.ts";
 import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
+import { DEFAULT_TOOL } from "../../state/types.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { viewFromCamera } from "./create.ts";
 import { currentStageCamera } from "./stageCamera.ts";
@@ -19,10 +20,20 @@ import { currentStageCamera } from "./stageCamera.ts";
  */
 export const frameViewSlot = scopeSlot(() => createStore<{ sceneId: string | null }>(() => ({ sceneId: null })));
 
-/** Starts framing the starting view of this scene. */
+/**
+ * Starts framing the starting view of this scene, with Select out. A drag
+ * with another tool would draw rather than move the map, and on a small
+ * phone the bar waits out of sight while a tool's options are out
+ * (pages/noticesFit.ts), so the press would seem to do nothing.
+ */
 export function useStartFraming(): (sceneId: string) => void {
   const store = useScoped(frameViewSlot);
-  return (sceneId) => store.setState({ sceneId });
+  const ui = useRoomUi();
+  return (sceneId) => {
+    ui.setTool(DEFAULT_TOOL);
+    ui.setMultiSelect(false);
+    store.setState({ sceneId });
+  };
 }
 
 /** The bar under the top bar while the DM frames a starting view, a floating Notice. Mounted once by the Room page. */
