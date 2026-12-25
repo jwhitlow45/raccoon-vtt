@@ -51,8 +51,9 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   let live: Live = { camera: CAMERA, viewport: { width: 800, height: 600 }, view: TOP_DOWN };
   let nothing = false;
   const asked: Parameters<GoesOut>[1][] = [];
+  let spots = 0;
   const sent: { floor: string; k: string; turn: number | undefined }[] = [];
-  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing ? null : { live: at, clear: NO_INSETS });
+  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 } });
   const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined }) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
@@ -77,6 +78,8 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
       nothing = next.nothing ?? nothing;
       draw();
     },
+    showView: (on: boolean) => (setShowView(roomId, on), draw()),
+    blackout: (blackout: boolean) => (store.setState({ view: { ...state, meta: { ...state.meta, view: { ...state.meta.view, blackout } } } }), draw()),
     sent: () => sent.splice(0),
     asked: () => asked.at(-1),
   };
@@ -123,7 +126,27 @@ test("a view that found nothing to send goes out once there is something, though
 test("what goes out is asked for by whether players see the floor, and whether the party stands on another one of its scene", () => {
   const party = { characters: { thorn: character("thorn", { ownerIds: ["pat"] }) }, tokens: { thorn: token("thorn", { sceneId: "ground", kind: "pc", actor: { ref: "thorn" } }) } };
   const dm = page("display", party);
-  assert.deepEqual(dm.asked(), { seen: true, elsewhere: false });
+  const known = () => ({ seen: dm.asked()?.seen, elsewhere: dm.asked()?.elsewhere });
+  assert.deepEqual(known(), { seen: true, elsewhere: false });
   dm.show({ floor: "upper" });
-  assert.deepEqual(dm.asked(), { seen: true, elsewhere: true });
+  assert.deepEqual(known(), { seen: true, elsewhere: true });
+});
+
+test("the middle an unmoved map was sent with is asked for again, until the map comes to go out anew", () => {
+  const dm = page("display");
+  for (const x of [50, 60]) {
+    dm.show({ live: { camera: { ...CAMERA, x } } });
+    assert.deepEqual(dm.asked()?.spot, { x: 1, y: 0 });
+  }
+  dm.show({ floor: "upper" });
+  assert.equal(dm.asked()?.spot, null, "another floor");
+  dm.show({ live: { camera: CAMERA } });
+  assert.deepEqual(dm.asked()?.spot, { x: 2, y: 0 });
+  for (const set of [dm.showView, (on: boolean) => dm.blackout(!on)]) {
+    set(false);
+    set(true);
+    assert.equal(dm.asked()?.spot, null);
+    dm.show({ live: { camera: { ...CAMERA, y: ++clock } } });
+    assert.notEqual(dm.asked()?.spot, null);
+  }
 });

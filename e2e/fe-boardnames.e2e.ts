@@ -493,6 +493,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       };
       const party = await turned();
       assert.deepEqual([...new Set(party.sent.map((e) => e.k))].toSorted(), ["focus", "view"], JSON.stringify(party.sent));
+      for (const e of party.sent) assert.ok(Math.abs(e.x - wasteThorn.x - 0.5) < 0.5 && Math.abs(e.y - wasteThorn.y - 0.5) < 0.5, `${JSON.stringify(e)} has Thorn in the middle`);
       await token(scenes.waste, roc, "Roc", { x: wasteThorn.x + 3, y: wasteThorn.y + 4 }, { visibility: "dm", elevation: 60 });
       await waitFor("the Roc", () => dmSocket.state?.tokens[roc] ?? null);
       const r = await cellRect(dm, { x: wasteThorn.x + 3, y: wasteThorn.y + 4 });

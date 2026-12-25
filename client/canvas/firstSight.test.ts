@@ -4,7 +4,7 @@ import { CHUNK_CELLS, type BuildChunk, type InitEntry, type RoomState, type Toke
 import { playersSee } from "#shared/rules/floors.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { chance, character, entry, int, member, pick, rng, room, scene, token } from "#shared/testutil.ts";
-import type { Camera, Insets, Size } from "../lib/camera.ts";
+import type { Camera, Insets, Point, Size } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { isometric, TOP_DOWN, type View } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
@@ -71,6 +71,8 @@ class Page {
   readonly #cameraScene = { current: null as string | null };
   #refitScene: string | null = null;
   #wasShared = false;
+  /** The middle an unmoved map was last sent with, and the floor and the sharing that was for (features/dm/CameraLayer.tsx). */
+  #spot: { of: string; at: Point | null } = { of: "", at: null };
   readonly #viewSeen = { current: TOP_DOWN as View };
   readonly #heights = { own: new DrawnHeightsMemo(), shared: new DrawnHeightsMemo() };
 
@@ -117,10 +119,23 @@ class Page {
 
   /** What Follow me or the table display's switch sends now, with this much of the map clear on this screen. */
   out(clear = this.bars): Outgoing | null {
-    return goesOut({
-      live: { camera: this.camera, viewport: this.size, view: this.view }, clear, unmoved: this.#standing()?.first !== undefined, seen: playersSee(this.state, this.floor), elsewhere: partyElsewhere(this.state, this.floor),
+    const sent = goesOut({
+      live: { camera: this.camera, viewport: this.size, view: this.view }, clear, spot: this.#spot.at, unmoved: this.#standing()?.first !== undefined, seen: playersSee(this.state, this.floor), elsewhere: partyElsewhere(this.state, this.floor),
       first: () => ({ fit: this.#first(this.#sight(true), true), bars: this.bars }),
     });
+    this.#spot.at = sent?.spot ?? null;
+    return sent;
+  }
+
+  /** Has the next view that goes out worked out anew. */
+  forget() {
+    this.#spot.at = null;
+  }
+
+  /** The middle of what this screen's own first view centers. */
+  get centers(): Point | null {
+    const at = this.#standing()?.first?.at;
+    return at ? { x: at.x + at.width / 2, y: at.y + at.height / 2 } : null;
   }
 
   /** Fit the map, pressed. */
@@ -141,6 +156,8 @@ class Page {
 
   /** One commit of the page, in Stage's order. */
   commit() {
+    const of = `${this.floor} ${playersSee(this.state, this.floor)} ${this.shared}`;
+    if (of !== this.#spot.of) this.#spot = { of, at: null };
     const shown = { current: this.view };
     const setCam = (c: Camera) => { this.#cam.current = c; };
     openSceneCamera({
@@ -237,11 +254,15 @@ test("nothing the players do not know is in what goes out of a map nobody has mo
     const whole = new Page(start, shared, size, view);
     const check = (what: string) => {
       // One of the party who plays under no name opens the floor they stand on, and the players hold it then.
-      if (playersSee(known.state, known.floor) !== playersSee(whole.state, whole.floor)) return;
+      if (playersSee(known.state, known.floor) !== playersSee(whole.state, whole.floor)) {
+        for (const dm of [known, whole]) dm.forget();
+        return;
+      }
       assert.deepEqual(whole.out(), known.out(), `seed ${seed}: ${what}`);
       if (known.out()) seen.set(what, (seen.get(what) ?? 0) + 1);
     };
     check("open");
+    let last = { floor: known.floor, spot: known.out()?.spot };
     for (let step = 1; step <= 10; step++) {
       const what = pick(r, STEPS);
       const wait = pick(r, [16, 300, SETTLE_MS + 1]);
@@ -268,9 +289,12 @@ test("nothing the players do not know is in what goes out of a map nobody has mo
         if (what === "floor") assert.equal(dm.camera, was, `seed ${seed}: floors line up, so a switch keeps the camera`);
         const sent = what === "share" && shared ? dm.out() : null;
         const theirs = Object.values(plain.tokens).some((t) => t.sceneId === dm.floor);
-        if (sent && theirs) assert.deepEqual(dm.camera, sent.live.camera, `seed ${seed}: the DM sees what the players are sent`);
+        if (sent && theirs) assert.deepEqual(dm.centers, sent.spot, `seed ${seed}: the DM's map opens on what the players are sent`);
       }
       check(what);
+      const now = known.out()?.spot;
+      if (what !== "share" && known.floor === last.floor && now && last.spot) assert.deepEqual(now, last.spot, `seed ${seed}: one middle while the floor goes out`);
+      last = { floor: known.floor, spot: now };
     }
   }
   assert.equal(seen.size, new Set(STEPS).size + 1, "every kind of step ran");
@@ -295,7 +319,7 @@ describe("what goes out of a DM's map", () => {
     const party = new Page(dm.state, true, PHONE, TOP_DOWN).camera;
     for (let i = 0; i < 2; i++) {
       change(dm, { shared: true });
-      assert.deepEqual([dm.camera, dm.out()?.live.camera], [party, party]);
+      assert.deepEqual([dm.camera, dm.out()?.spot], [party, { x: 4.5, y: 4.5 }]);
       change(dm, { shared: false });
       change(dm, { size: DESK, selected: "lurker" });
       change(dm, { view: isometric(0) });
@@ -339,7 +363,7 @@ describe("what goes out of a DM's map", () => {
       return dm.out();
     });
     assert.deepEqual(high, low);
-    assert.deepEqual(low!.live.camera, new Page(at(0), true, PHONE, isometric(0)).camera);
+    assert.deepEqual(low, new Page(at(0), true, PHONE, isometric(0)).out());
   });
 
   test("with nobody of the party there nothing goes out, until one comes or the DM moves the map", () => {
@@ -348,7 +372,7 @@ describe("what goes out of a DM's map", () => {
     const { camera } = dm;
     change(dm, { state: { ...dm.state, tokens: { ...dm.state.tokens, thorn } } });
     assert.equal(dm.camera, camera, "the DM's own map stays");
-    assert.deepEqual(dm.out()!.live.camera, new Page(dm.state, true, PHONE, TOP_DOWN).camera);
+    assert.deepEqual(dm.out(), new Page(dm.state, true, PHONE, TOP_DOWN).out());
     change(dm, { state: { ...dm.state, tokens: { lurker } } });
     assert.equal(dm.out(), null);
     dm.pan(5);
@@ -387,6 +411,32 @@ describe("what goes out of a DM's map", () => {
     }
   });
 
+  test("the party goes out in the middle, however near the map's edge, and the same through a view switch, a new size and a walk, until the floor or the sharing starts anew", () => {
+    const corner = { ...thorn, x: 0, y: 1 };
+    const dm = new Page(flat({ tokens: { thorn: corner } }), true, DESK, TOP_DOWN);
+    const middle = () => {
+      const { live, clear } = dm.out()!;
+      const { x, y } = focusFromStage(live, clear);
+      return [x, y].map((v) => Math.round(v * 1e6) / 1e6);
+    };
+    assert.deepEqual(middle(), [0.5, 1.5]);
+    const walked = { ...dm.state, tokens: { thorn: { ...thorn, x: 20, y: 12 } } };
+    for (const next of [{ view: isometric(0) }, { size: PHONE }, { state: walked }, { view: isometric(2) }, { view: TOP_DOWN }]) {
+      change(dm, next);
+      assert.deepEqual(middle(), [0.5, 1.5], Object.keys(next).join());
+    }
+    change(dm, { state: { ...walked, tokens: { thorn: { ...thorn, sceneId: "upper" } } } });
+    assert.deepEqual(middle(), [15, 10], "all of the floor they have left");
+    change(dm, { state: walked, floor: "upper" });
+    assert.deepEqual(middle(), [15, 10], "all of the floor above");
+    change(dm, { floor: "ground" });
+    assert.deepEqual(middle(), [20.5, 12.5]);
+    change(dm, { state: { ...dm.state, tokens: { thorn: corner } }, shared: false });
+    change(dm, { shared: true });
+    dm.out();
+    assert.deepEqual(middle(), [0.5, 1.5]);
+  });
+
   test("a window over this screen's map is nothing that goes out of one nobody has moved", () => {
     const dm = new Page(flat(), true, PHONE, TOP_DOWN);
     const covered = { ...dm.bars, bottom: 400 };
@@ -401,7 +451,7 @@ describe("what goes out of a DM's map", () => {
     const { camera } = dm;
     change(dm, { shared: true });
     assert.equal(dm.camera, camera);
-    assert.deepEqual(dm.out(), { live: { camera, viewport: PHONE, view: TOP_DOWN }, clear: dm.bars });
+    assert.deepEqual(dm.out(), { live: { camera, viewport: PHONE, view: TOP_DOWN }, clear: dm.bars, spot: null });
     change(dm, { floor: "upper" });
     assert.equal(dm.out()!.live.camera, camera);
     dm.fitWhole();

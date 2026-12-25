@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
 import { partyElsewhere } from "../../canvas/firstSight.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
+import type { Point } from "../../lib/camera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -70,7 +71,17 @@ export function CameraController(props: ControllerProps) {
   /** The floor and the view this screen showed at the last send, so a render that moved nothing sends nothing. */
   const lastViewRef = useRef("");
 
-  const goesOut = () => scope.get(fitSlot).goesOut?.(liveRef.current, { seen, elsewhere }) ?? null;
+  /** The middle an unmoved map is sent with, kept until this floor comes to go out anew. */
+  const spotRef = useRef<Point | null>(null);
+  // Before the publish of the same render.
+  useLayoutEffect(() => {
+    spotRef.current = null;
+  }, [sceneId, seen, follow || showView]);
+  const goesOut = () => {
+    const out = scope.get(fitSlot).goesOut?.(liveRef.current, { seen, elsewhere, spot: spotRef.current }) ?? null;
+    spotRef.current = out?.spot ?? null;
+    return out;
+  };
 
   const sendView = (again = false) => {
     // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one.

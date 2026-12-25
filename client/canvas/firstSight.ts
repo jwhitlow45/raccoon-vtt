@@ -3,9 +3,9 @@ import { coveredToken, partysToken } from "#shared/players.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { playersChunks } from "#shared/rules/walkWorld.ts";
 import { turnToken } from "../features/encounter/followTurn.ts";
-import type { Camera, Insets, Rect } from "../lib/camera.ts";
+import { cameraForView, type Camera, type Insets, type Point, type Rect } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
-import type { Live, View } from "../lib/view.ts";
+import { toView, type Live, type View } from "../lib/view.ts";
 import { boardPickFor, liftIn, standsFor, type BoardPick, type DrawnHeightsMemo } from "./boardPick.ts";
 import { firstFocus, type FirstFocus } from "./firstView.ts";
 import { fitClear, seatBox, type Board, type Fit } from "./sceneCamera.ts";
@@ -15,11 +15,11 @@ import { fitClear, seatBox, type Board, type Fit } from "./sceneCamera.ts";
  * not a hand, from all this device holds, and any number in it that came
  * from a hidden creature would show the players where it stands. So with
  * Follow me on, or this device's view on the table display, the view nobody
- * has moved never goes out (`goesOut`). What goes is a first view worked
- * out then, for the floor on screen, from what every player knows: whom it
- * centers, how high they stand and on what ground. The DM's own screen
- * takes that view as it opens and as either comes on, so that both show the
- * same.
+ * has moved never goes out (`goesOut`). What goes is the middle and the zoom
+ * of a first view worked out then, for the floor on screen, from what every
+ * player knows: whom it centers, how high they stand and on what ground.
+ * The DM's own screen takes that view as it opens and as either comes on,
+ * so that both show the party.
  */
 
 /**
@@ -105,24 +105,35 @@ export function firstBoard(sight: FirstSight, rest: Omit<Board, "lift" | "seat">
   };
 }
 
-/** A view as another screen is sent it, and the insets of the clear map its middle is read in. */
-export type Outgoing = { live: Live; clear: Insets };
+/** A view as another screen is sent it, and the insets of the clear map its middle is read in. `spot` is the middle a map nobody has moved is sent with again. */
+export type Outgoing = { live: Live; clear: Insets; spot: Point | null };
 
 /**
  * What goes out of a DM's map. A map a hand has moved, by a pan, a saved
  * view or a button, is the DM's own view and goes as it stands. One nobody
- * has moved (`unmoved`) goes as `first` works it out at that moment, however
- * this screen came to stand where it does. It does not go at all from a floor
- * players do not see (`seen`), nor with nobody of the party in the scene: a
- * player's own map waits for their token then (`opensOn`), and a bare middle
- * would end that wait. While the party stands on another floor (`elsewhere`)
- * a floor without any of them goes whole, since only what goes out takes the
- * other screens to the DM's floor.
+ * has moved (`unmoved`) goes by what `first` works out, however this screen
+ * came to stand where it does: at its zoom, with the middle of whom it
+ * centers in the middle of the clear map, though near the map's edge the
+ * DM's own screen stops short of that. A phone shows so much less that the
+ * party could lie past its edge otherwise. That middle is worked out once
+ * and handed back in (`spot`), so it holds while the party walks and while
+ * this screen turns the view or takes another size.
+ *
+ * Nothing goes from a floor players do not see (`seen`), nor with nobody of
+ * the party in the scene: a player's own map waits for their token then
+ * (`opensOn`), and a bare middle would end that wait. While the party
+ * stands on another floor (`elsewhere`) a floor without any of them goes
+ * whole, since only what goes out takes the other screens to the DM's
+ * floor.
  */
-export function goesOut(a: Outgoing & { unmoved: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
-  if (!a.unmoved) return { live: a.live, clear: a.clear };
+export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmoved: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+  if (!a.unmoved) return { live: a.live, clear: a.clear, spot: null };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
-  if (!fit.first?.bodies && !a.elsewhere) return null;
-  return { live: { ...a.live, camera: fit.cam }, clear: fitClear(fit.size, bars, fit.covers, fit.zoom) };
+  const { first } = fit;
+  if (!first || (!first.bodies && !a.elsewhere)) return null;
+  const clear = fitClear(fit.size, bars, fit.covers, fit.zoom);
+  const spot = (first.bodies && a.spot) || { x: first.at.x + first.at.width / 2, y: first.at.y + first.at.height / 2 };
+  const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), fit.cam.scale, clear);
+  return { live: { ...a.live, camera }, clear, spot: first.bodies ? spot : null };
 }

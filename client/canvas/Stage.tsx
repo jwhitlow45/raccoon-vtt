@@ -1190,7 +1190,7 @@ export function MapStage(props: {
     if (lent) askAgainRef.current();
     return true;
   };
-  // A map nobody has moved takes the view the players are about to be sent, so that both show the same.
+  // A map nobody has moved opens on whom the players are about to be shown, so that both show the same.
   useLayoutEffect(() => {
     if (shared) openAnewRef.current(() => true);
   }, [shared]);
