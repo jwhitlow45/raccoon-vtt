@@ -305,6 +305,12 @@ after it, a rerun that would not fit is skipped, and the shard reports
 what ran either way. So a file that hangs every time still fails with its
 logs kept, rather than the job being cut off.
 
+A shard counts one and a half times the recorded time for every file it still
+has to run, and leaves out a file the time left can't hold. That fails the
+shard with "not run, too little of the job's time left". The e2e job's limit
+is 55 minutes, which holds the fullest shard at that pace after 6 minutes of
+setup, and `scripts/ci-workflow.test.ts` fails once it no longer does.
+
 `scripts/e2e-shard.ts` decides which files each shard runs, by the times in
 `e2e/durations.json`: the longest file first, each onto the shard with the
 least time so far. A file missing there counts as `defaultSeconds`. Each
@@ -312,8 +318,8 @@ shard prints the time every file took. After a file grows or a new one
 lands, rewrite the list from a few green runs with
 `node scripts/e2e-durations.ts <run id> ...`, which reads those times
 through `gh`. The list holds CI seconds, the largest of the runs given, and
-the longest of the 14 shards plans about 16 minutes. A 15th shard would save
-about one minute of that, so the count stays. A run is 24 jobs and peaks at 22
+the longest of the 14 shards plans about 30 minutes. A 15th shard would save
+about two minutes of that and wait for a runner, so the count stays. A run is 24 jobs and peaks at 22
 at once, of the account's 20 Linux jobs, so two jobs wait for a runner, and a
 second run that overlaps it queues part of its shards, and so do the jobs of
 other workflows while a run is at its peak.

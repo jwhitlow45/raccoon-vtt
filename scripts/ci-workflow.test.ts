@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SHARDS } from "./ci-scope.ts";
+import { plan, SLOW, type Durations } from "./e2e-shard-plan.ts";
 
 /*
  * .github/workflows/ci.yml's pull request rule and its CI passed job, the
@@ -319,6 +320,29 @@ describe("the browser the e2e jobs run", () => {
     const fonts = (text: string) => /- name: Roboto as the system font\n {8}run: \|\n([\s\S]*?)\n {6}\S/.exec(text)?.[1];
     assert.ok(fonts(nightly), "the nightly run sets the fonts");
     assert.equal(fonts(nightly), fonts(workflow), "the fonts step of the e2e job, word for word");
+  });
+});
+
+describe("the e2e shards' time", () => {
+  const nightly = readFileSync(new URL("../.github/workflows/nightly-chrome.yml", import.meta.url), "utf8");
+  const limitOf = (text: string) => Number(/\n {4}timeout-minutes: (\d+)\n/.exec(`\n${jobBlock("e2e", text)}`)?.[1]);
+
+  test("both workflows report 5 minutes inside the same limit", () => {
+    for (const text of [workflow, nightly]) {
+      assert.equal(limitOf(text), limitOf(workflow));
+      assert.ok(jobBlock("e2e", text).includes(`run: echo "E2E_DEADLINE=$(( $(date +%s) + (${limitOf(text)} - 5) * 60 ))" >> "$GITHUB_ENV"`));
+    }
+  });
+
+  // A shard leaves out a file its deadline can't hold at SLOW times the recorded seconds (e2e-shard-plan.ts runLimit), and the first file goes first.
+  test("the deadline holds the fullest shard at the slow pace, after the slowest setup", () => {
+    const SETUP = 6 * 60;
+    const durations = JSON.parse(readFileSync(new URL("../e2e/durations.json", import.meta.url), "utf8")) as Durations;
+    const macos = JSON.parse(readFileSync(new URL("../e2e/macos-only.json", import.meta.url), "utf8")) as { files: Record<string, string> };
+    const files = readdirSync(new URL("../e2e", import.meta.url)).flatMap((f) => (f.endsWith(".e2e.ts") && !Object.hasOwn(macos.files, f.slice(0, -7)) ? [f.slice(0, -7)] : []));
+    const fullest = Math.max(...plan(files, durations, SHARDS).map((s) => s.seconds));
+    const deadline = (limitOf(workflow) - 5) * 60;
+    assert.ok(SETUP + SLOW * fullest <= deadline, `the fullest shard plans ${fullest} s, so it needs ${SETUP + SLOW * fullest} s of the ${deadline} s its job has: raise the e2e job's limit in both workflows, or split the files`);
   });
 });
 
