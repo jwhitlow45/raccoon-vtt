@@ -25,6 +25,8 @@ import { expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
  *   however little room its line has, so a second tap a moment later answers.
  * - DO28: so does Cancel in a dialog and in a panel's form, where Set, Create
  *   or Add and place came to stand under it.
+ * - DO29: at the foot of a panel or a dialog the question's own line shows
+ *   too, and the button stays.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -202,11 +204,11 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       await tap(journal.getByRole("button", { name: /^Lost letter/ }));
       const editor = dm.getByRole("dialog", { name: "Edit Lost letter", exact: true });
       await tap(journal.getByRole("button", { name: "Edit", exact: true }));
-      await answersInPlace(dm, editor.getByRole("button", { name: "Delete block 1", exact: true }), /^Delete it\? @/, `do-27-block-${scale * 100}`);
+      await answersInPlace(dm, editor.getByRole("button", { name: "Delete block 1", exact: true }), "Delete it?", `do-27-block-${scale * 100}`);
       await editor.getByRole("region", { name: "Block 2" }).waitFor({ state: "detached" });
       await tap(editor.getByRole("button", { name: "Save", exact: true }));
       await editor.waitFor({ state: "detached" });
-      await answersInPlace(dm, journal.getByRole("button", { name: "Delete page", exact: true }), /^Delete the page\? @/, `do-27-page-${scale * 100}`);
+      await answersInPlace(dm, journal.getByRole("button", { name: "Delete page", exact: true }), "Delete the page?", `do-27-page-${scale * 100}`);
       await waitFor("the page to go", () => (state().journal[page] ? null : true));
     }
   });
@@ -219,7 +221,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       const dialog = await openSetTime();
       const time = JSON.stringify(state().clock);
       await dialog.getByLabel("Day", { exact: true }).fill("9");
-      await answersInPlace(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-time-${scale * 100}`);
+      await answersInPlace(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-time-${scale * 100}`);
       await dialog.waitFor({ state: "detached" });
       assert.equal(JSON.stringify(state().clock), time, "the time stands");
 
@@ -227,17 +229,55 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       const sheet = await openSheet(dm, "Characters");
       await tap(sheet.getByRole("button", { name: /^New character/ }).first());
       await sheet.getByLabel("Name", { exact: true }).fill("Nobody");
-      await answersInPlace(dm, sheet.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-character-${scale * 100}`);
+      await answersInPlace(dm, sheet.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-character-${scale * 100}`);
       await sheet.getByLabel("Name", { exact: true }).waitFor({ state: "detached" });
 
       await at(ana, TALL, scale);
       const thorn = await openThorn();
       await tap(thorn.getByRole("button", { name: "Add a companion", exact: true }));
       await thorn.getByLabel("Name", { exact: true }).fill("Wolf");
-      await answersInPlace(ana, thorn.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-companion-${scale * 100}`);
+      await answersInPlace(ana, thorn.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-companion-${scale * 100}`);
       await thorn.getByRole("button", { name: "Add a companion", exact: true }).waitFor();
     }
     assert.equal(Object.keys(state().characters).length, characters, "nobody was made");
     assert.equal(Object.keys(state().tokens).length, tokens, "nor placed");
+  });
+
+  test("do-29. Drop it at the foot of the Initiative panel, and a trash can at the foot of the Journal's editor, ask where they stand, on a line that shows", async () => {
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }, { id: uuidv7(), tokenId: run.goblin, value: 5 }] });
+    const fight = await waitFor("the fight", () => state().encounter);
+    const readied = uuidv7();
+    await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblin }, effect: { id: readied, key: "readied", duration: { mode: "turnStart", of: { entryId: fight.entries.find((e) => e.tokenId === run.goblin)!.id } } } } as never);
+    await at(dm, TALL, 1);
+    const tracker = await openSheet(dm, "Initiative");
+    await tap(tracker.getByRole("button", { name: /^(Options|More) (for|about) .*Goblin|Goblin.*(options|details)/i }).first());
+    const drop = await answersInPlace(dm, tracker.getByRole("button", { name: "Drop it", exact: true }), "Tap again to drop it", "do-29-drop-it");
+    assert.equal(drop.words, "Again?");
+    await waitFor("the Ready action dropped", () => (JSON.stringify(state().tokens[run.goblin]).includes(readied) ? null : true));
+    await ops.send({ t: "encounter.end" });
+
+    const page = uuidv7();
+    const block = (n: number) => ({ id: page.replaceAll("-", "").slice(-11) + n, text: `Part ${n}` });
+    await ops.send({ t: "journal.create", page: { id: page, title: "Lost letter", access: "dm", blocks: [1, 2, 3].map(block) } });
+    await at(dm, TALL, 1);
+    const journal = await openSheet(dm, "Journal");
+    await tap(journal.getByRole("button", { name: /^Lost letter/ }));
+    await tap(journal.getByRole("button", { name: "Edit", exact: true }));
+    const editor = dm.getByRole("dialog", { name: "Edit Lost letter", exact: true });
+    const trash = editor.getByRole("button", { name: "Delete block 2", exact: true });
+    await trash.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "end" }));
+    const can = (await trash.elementHandle())!;
+    const was = (await can.boundingBox())!;
+    await tap(trash);
+    await editor.getByRole("button", { name: "Delete it?", exact: true }).waitFor();
+    await trash.waitFor();
+    const now = (await can.boundingBox())!;
+    assert.ok(Math.abs(now.y - was.y) <= 1, `the trash can stood at ${was.y} and, its question gone, at ${now.y}`);
+    const asked = await answersInPlace(dm, trash, "Delete it?", "do-29-block-at-the-foot");
+    assert.deepEqual([asked.words, asked.line !== null], ["", true], "an icon where Again? has no room, and the question on its own line");
+    await editor.getByRole("region", { name: "Block 3" }).waitFor({ state: "detached" });
+    await tap(editor.getByRole("button", { name: "Save", exact: true }));
+    await editor.waitFor({ state: "detached" });
+    await ops.send({ t: "journal.delete", pageId: page });
   });
 });

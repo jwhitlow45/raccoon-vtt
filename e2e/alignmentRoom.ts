@@ -9692,8 +9692,22 @@ function floorLinkBuildTests(): void {
           else {
             await sweep.measure(page, "flrk-pane", pane);
             await shots.take(page, `alignment-${sweep.at}-flrk-pane`);
-            await pane.getByRole("button", { name: "Remove stairs" }).click();
+            const remove = (await pane.getByRole("button", { name: "Remove stairs" }).elementHandle())!;
+            await remove.scrollIntoViewIfNeeded();
+            const was = (await remove.boundingBox())!;
+            await remove.click();
             await pane.getByRole("button", { name: "Remove both ends" }).waitFor();
+            // At 320 x 568 at 100% the row has no room for the question, and the pane ends at the row.
+            const line = pane.locator("[data-asking-line]");
+            const words = await remove.textContent();
+            if ((await line.count()) > 0) {
+              const now = (await remove.boundingBox())!;
+              const [asks, frame] = [(await line.boundingBox())!, (await pane.boundingBox())!];
+              if (words !== "Again?") lines.push(`${sweep.at} flrk-pane-armed: Remove says ${words}`);
+              if ([now.x - was.x, now.y - was.y, now.width - was.width, now.height - was.height].some((d) => Math.abs(d) > 1)) lines.push(`${sweep.at} flrk-pane-armed: Remove goes from ${JSON.stringify(was)} to ${JSON.stringify(now)}`);
+              if (asks.y < frame.y || asks.y + asks.height > frame.y + frame.height) lines.push(`${sweep.at} flrk-pane-armed: the question at ${asks.y} lies outside the pane, ${frame.y} to ${frame.y + frame.height}`);
+            } else if (words !== "Remove both ends") lines.push(`${sweep.at} flrk-pane-armed: Remove says ${words}, and no line asks`);
+            else if (atName(at) === "320x568") lines.push(`${sweep.at} flrk-pane-armed: the question has room here, so no size shows its line`);
             await sweep.measure(page, "flrk-pane-armed", pane);
             await shots.take(page, `alignment-${sweep.at}-flrk-pane-armed`);
           }

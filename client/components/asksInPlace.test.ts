@@ -80,25 +80,37 @@ describe("a question asked in place", () => {
     });
   }
 
+  /** Lays every button out as wide as its words, 8 px a letter, in a row of 60 px. */
+  const layOut = (t: { mock: { method(on: object, name: string, by: (this: LiveNode) => object): unknown } }) =>
+    t.mock.method(Node.prototype, "getBoundingClientRect", function (this: LiveNode) {
+      const width = this.type === "button" ? this.words.length * 8 : 60;
+      return { left: 0, right: width, top: 0, bottom: 44, width, height: 44 };
+    });
+
   for (const name of ["the scenes' ConfirmButton", "the tokens' ConfirmButton"]) {
-    test(`of ${name} is the button's name also where it has a line of its own and the button keeps its words`, (t) => {
-      // A row just wide enough for the resting words.
-      t.mock.method(Node.prototype, "getBoundingClientRect", function (this: LiveNode) {
-        const width = this.type === "button" ? this.words.length * 8 : 60;
-        return { left: 0, right: width, top: 0, bottom: 44, width, height: 44 };
-      });
+    test(`of ${name} is the button's name also where it has a line of its own and the button says Again?`, (t) => {
+      layOut(t);
       const page = live(createElement("div", null, ASKERS[name]!(() => {}), createElement("i")));
       const button = () => page.page.body.all().find((n) => n.type === "button")!;
       const rest = button().words;
       page.click(button(), performance.now());
-      const { words } = page.page.body;
-      const question = words.replace(rest, "");
-      assert.match(question, /again$/, `the question stands beside the button, which keeps its words: ${words}`);
-      assert.equal(button().words, rest);
-      assert.equal(button().props["aria-label"], question);
+      assert.equal(button().words, "Again?", `in place of ${rest}`);
+      const question = page.page.body.words.replace("Again?", "");
+      assert.match(question, /again$/, "the question stands beside it");
+      assert.equal(button().props["aria-label"], `Again? ${question}`, "voice control finds it by the words it shows");
       page.unmount();
     });
   }
+
+  test("leaves a button too narrow for Again? its own words", (t) => {
+    layOut(t);
+    const page = live(createElement("div", null, createElement(Scenes.ConfirmButton, { label: "Fog", confirm: "Tap again", onConfirm() {} }), createElement("i")));
+    const button = () => page.page.body.all().find((n) => n.type === "button")!;
+    page.click(button(), performance.now());
+    assert.equal(button().words, "Fog");
+    assert.match(String(button().props["aria-label"]), /^Fog\. \w+ again$/);
+    page.unmount();
+  });
 
   test("asks again after its deed", () => {
     assert.equal(pressed(ASKERS["the tokens' ConfirmButton"]!, 600, 700), 1);
@@ -321,7 +333,7 @@ describe("every question asked in place", () => {
   });
 
   test("and a Cancel that turns into its question is armed", () => {
-    const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{!?[\w.]+ \? (?:DISCARD|"Cancel")/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
+    const turning = files.flatMap((f) => [...f.text.matchAll(/<Button\b((?:[^<>]|=>)*)>\s*\{(?:!?[\w.]+ \? (?:DISCARD|"Cancel")|\w+\.says\(DISCARD, "Cancel")/g)].map((m) => ({ path: f.path, armed: /\sarmed=/.test(m[1]!) })));
     assert.ok(turning.length >= 5, "Cancel in the forms and the dialogs");
     assert.deepEqual(turning.filter((b) => !b.armed), []);
   });
@@ -337,7 +349,7 @@ describe("every question asked in place", () => {
     // One that has the place notes it before it asks, and draws the line it may need.
     for (const f of files.filter((f) => /\buseAskingPlace\(\w/.test(f.text) && f.path !== "client/components/useAskingPlace.tsx")) {
       const name = /const (\w+) = useAskingPlace\(/.exec(f.text)![1]!;
-      for (const part of [`ref={${name}.button}`, `${name}.note()`, `...${name}.box`, `{${name}.line ? <AskingLine side={${name}.line}>`]) assert.ok(f.text.includes(part) || (part.startsWith("...") && f.text.includes(`style={${name}.box}`)), `${f.path}: ${part}`);
+      for (const part of [`ref={${name}.button}`, `${name}.note()`, `...${name}.box`, `${name}.says(`, `{${name}.line ? <AskingLine side={${name}.line}>`]) assert.ok(f.text.includes(part) || (part.startsWith("...") && f.text.includes(`style={${name}.box}`)), `${f.path}: ${part}`);
     }
   });
 

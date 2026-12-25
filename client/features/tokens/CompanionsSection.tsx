@@ -14,7 +14,6 @@ import { Row, RowList } from "../../components/Row.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
-import { DISCARD_WORD } from "../clock/useDiscard.ts";
 import { SOURCE_TAG_PX } from "../monsters/MonsterList.tsx";
 import { layoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
@@ -398,14 +397,14 @@ export function CompanionForm(props: {
           ref={cancel.button}
           size="sm"
           armed={leave.asking}
-          aria-label={leave.asking ? DISCARD : undefined}
+          aria-label={cancel.name(DISCARD, "Cancel")}
           style={{ flex: "1 1 auto", ...cancel.box }}
           onClick={() => {
             cancel.note();
             leave.press();
           }}
         >
-          {!leave.asking ? "Cancel" : cancel.line ? DISCARD_WORD : DISCARD}
+          {cancel.says(DISCARD, "Cancel")}
         </Button>
         {cancel.line ? <AskingLine side={cancel.line}>{DISCARD}</AskingLine> : null}
       </div>

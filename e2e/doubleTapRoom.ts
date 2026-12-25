@@ -222,22 +222,48 @@ function neighborsOf(button: unknown): Neighbor[] {
     });
 }
 
+export type Asked = { words: string; box: number[]; line: { words: string; read: boolean } | null };
+
+/** What a button shows, its box, and the question's own line in its row, if it has one, with whether all of it can be read. Runs in the page. */
+function askedBy(button: unknown): Asked {
+  const el = button as PageEl;
+  let own = el;
+  while (own.parentElement.children.length === 1) own = own.parentElement;
+  const { left, top, right, bottom } = el.getBoundingClientRect();
+  const [line] = own.parentElement.querySelectorAll("[data-asking-line]");
+  const at = line?.getBoundingClientRect();
+  const read = (y: number) => {
+    const over = el.ownerDocument.elementFromPoint(at!.left + 4, y);
+    return over !== null && line!.contains(over);
+  };
+  return { words: el.textContent, box: [left, top, right, bottom], line: line ? { words: line.textContent, read: read(at!.top + 2) && read(at!.bottom - 2) } : null };
+}
+
 /** How far a dialog's main button may give way as Cancel becomes Discard. */
 const GIVES_PX = 12;
 
 /**
  * Taps a button that asks in place, sees its question under the same spot,
  * with the controls beside it whole and where they were, and answers with a
- * second tap there a moment later.
+ * second tap there a moment later. A question on a line of its own can be
+ * read, and leaves the button its box. Gives what showed as it asked.
  */
-export async function answersInPlace(page: Page, control: Locator, question: RegExp, what: string): Promise<void> {
+export async function answersInPlace(page: Page, control: Locator, question: string, what: string): Promise<Asked> {
   const spot = await middleOf(control);
   const button = (await control.elementHandle())!;
   const neighbors = () => button.evaluate(neighborsOf);
   const before = await neighbors();
+  const { box } = await button.evaluate(askedBy);
   await tap(control);
   await page.waitForTimeout(100);
-  assert.match(await standsAt(page, spot), question, what);
+  const stands = await standsAt(page, spot);
+  assert.ok(stands.startsWith(`${question} @`) || stands.startsWith(`Again? ${question} @`), `${what}: ${stands}`);
+  const asked = await button.evaluate(askedBy);
+  if (asked.line) {
+    assert.deepEqual(asked.line, { words: question, read: true }, what);
+    assert.ok(asked.box.every((v, i) => Math.abs(v - box[i]!) <= 1), `${what}: the button's box goes from ${box} to ${asked.box}`);
+    assert.ok(asked.words === "Again?" || asked.words === "", `${what}: the button says ${asked.words}`);
+  }
   for (const [i, now] of (await neighbors()).entries()) {
     const was = before[i]!;
     assert.ok(now.whole, `${what}: the question covers ${was.words}`);
@@ -246,6 +272,7 @@ export async function answersInPlace(page: Page, control: Locator, question: Reg
   await shots.take(page, what);
   await page.waitForTimeout(SETTLED_MS);
   await page.touchscreen.tap(spot.x, spot.y);
+  return asked;
 }
 
 export async function openSetTime(): Promise<Locator> {

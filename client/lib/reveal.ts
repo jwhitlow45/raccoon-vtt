@@ -137,6 +137,30 @@ export function nearInScrollBox(target: HTMLElement | Node, style: StyleOf = sty
   box.scrollTop = Math.max(0, Math.min(box.scrollTop + by / zoom, box.scrollHeight - box.clientHeight));
 }
 
+/** How far `el`'s foot lies below what its scroll box shows clear of the scroll-padding, on the screen. 0 where it shows or no box scrolls. */
+export function belowScrollBox(target: HTMLElement | Node, style: StyleOf = styleOf): number {
+  const el = target as Node;
+  const box = scrollBox(el, style);
+  if (!box) return 0;
+  const b = box.getBoundingClientRect();
+  const zoom = effectiveZoom(box, b.width);
+  const viewBottom = b.top + (box.clientHeight - (parseFloat(style(box).scrollPaddingBottom) || 0)) * zoom;
+  return Math.max(0, el.getBoundingClientRect().bottom - viewBottom);
+}
+
+/** Scrolls `el`'s scroll box by a distance on the screen, and gives what takes that back where nothing else has scrolled it since. */
+export function shiftScrollBox(target: HTMLElement | Node, by: number, style: StyleOf = styleOf): () => void {
+  const box = scrollBox(target, style);
+  if (!box) return () => {};
+  const from = box.scrollTop;
+  box.scrollTop = from + by / effectiveZoom(box, box.getBoundingClientRect().width);
+  const to = box.scrollTop;
+  return () => {
+    // What had been added may be gone by now, and the box with less to scroll stopped short of `to` by itself.
+    if (Math.abs(box.scrollTop - Math.min(to, box.scrollHeight - box.clientHeight)) <= 1) box.scrollTop = from;
+  };
+}
+
 /** Whether some of `el` shows inside its scroll box, or it has none. */
 export function visibleInScrollBox(el: Node, style: StyleOf = styleOf): boolean {
   const box = scrollBox(el, style);

@@ -598,7 +598,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await panel.getByText("Removes the picture and its 3D model.").waitFor();
     assert.equal(await removeBoth.getAttribute("aria-describedby") !== null, true, "Remove names what it takes");
     await removeBoth.click();
-    await panel.getByRole("button", { name: "Remove both?", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Remove both?" }).waitFor();
     assert.ok(tokenOf(dmSocket, run.knight)!.image, "one tap took the picture");
     await panel.getByRole("button", { name: "3D model", exact: true }).click();
     const sheet = modelSheet(dm);
@@ -825,7 +825,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const heading = sheet.getByRole("heading", { name: "3D model" });
     const [was, top] = [(await remove.boundingBox())!, (await heading.boundingBox())!.y];
     await remove.click();
-    await sheet.getByRole("button", { name: "Tap again to remove", exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "Again? Tap again to remove", exact: true }).waitFor();
     const now = (await remove.boundingBox())!;
     assert.ok((await heading.boundingBox())!.y < top - 10, "the question has a line of its own, else this step shows nothing");
     assert.ok(Math.abs(now.y - was.y) <= 1 && Math.abs(now.x - was.x) <= 1, `Remove model stood at ${was.x}, ${was.y} and asks at ${now.x}, ${now.y}`);

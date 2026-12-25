@@ -66,7 +66,7 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
             variant="danger"
             armed={confirmDrop}
             busy={drop.waiting}
-            aria-label={confirmDrop ? pointerWords("Tap again to drop it") : undefined}
+            aria-label={dropPlace.name(pointerWords("Tap again to drop it"), "Drop it")}
             style={dropPlace.box}
             onClick={() => {
               if (!confirmDrop) {
@@ -78,7 +78,7 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
               drop.send({ t: "actor.effect.remove", target, effectId: readied.id });
             }}
           >
-            {confirmDrop && !dropPlace.line ? pointerWords("Tap again to drop it") : "Drop it"}
+            {dropPlace.says(pointerWords("Tap again to drop it"), "Drop it")}
           </Button>
           {dropPlace.line ? <AskingLine side={dropPlace.line}>{pointerWords("Tap again to drop it")}</AskingLine> : null}
         </div>

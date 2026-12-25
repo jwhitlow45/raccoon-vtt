@@ -22,7 +22,6 @@ import { dispatchGesture } from "../../state/actions.ts";
 import { randomTag } from "../../state/ids.ts";
 import type { OpAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
-import { DISCARD_WORD } from "../clock/useDiscard.ts";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { hiddenModules } from "../modules/gate.ts";
@@ -585,14 +584,14 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
           ref={cancel.button}
           size="sm"
           armed={leave.asking}
-          aria-label={leave.asking ? DISCARD : undefined}
+          aria-label={cancel.name(DISCARD, "Cancel")}
           style={{ flex: "1 1 auto", ...cancel.box }}
           onClick={() => {
             cancel.note();
             leave.press();
           }}
         >
-          {!leave.asking ? "Cancel" : cancel.line ? DISCARD_WORD : DISCARD}
+          {cancel.says(DISCARD, "Cancel")}
         </Button>
         {cancel.line ? <AskingLine side={cancel.line}>{DISCARD}</AskingLine> : null}
       </div>

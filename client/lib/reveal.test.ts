@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { coveredTop, nearInScrollBox, revealInScrollBox, scrollBox, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
+import { belowScrollBox, coveredTop, nearInScrollBox, revealInScrollBox, scrollBox, shiftScrollBox, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
 
 /**
  * A column 200 px tall that holds cards 100 px tall, 8 px apart, laid out
@@ -43,6 +43,40 @@ const style = (el: unknown) =>
     : { overflowY: "visible", scrollPaddingTop: "auto", scrollPaddingBottom: "auto" };
 
 describe("bringing a card into view inside the column that scrolls it", () => {
+  test("how far a card's foot lies below the column's, clear of the scroll-padding", () => {
+    const { col, items } = column(4);
+    assert.equal(belowScrollBox(items[0]!, style), 0);
+    assert.equal(belowScrollBox(items[1]!, style), 8 + 108 + 100 - 180, "part of it shows");
+    col.scrollTop = 36;
+    assert.equal(belowScrollBox(items[1]!, style), 0);
+    assert.equal(belowScrollBox(col, style), 0, "nothing scrolls the column itself");
+  });
+
+  test("a shift goes back, also once the column has less to scroll, but not from where a person has scrolled to since", () => {
+    const { col, items } = column(4);
+    // Near its end, after a line of 26 px came over the row that a finger is on.
+    const end = col.scrollHeight - col.clientHeight;
+    col.scrollTop = end - 10;
+    col.scrollHeight += 26;
+    const back = shiftScrollBox(items[3]!, 26, style);
+    assert.equal(col.scrollTop, end + 16);
+    // The line goes, and a browser stops the column at its new end.
+    col.scrollHeight -= 26;
+    col.scrollTop = end;
+    back();
+    assert.equal(col.scrollTop, end - 10);
+
+    col.scrollTop = 40;
+    const again = shiftScrollBox(items[3]!, 26, style);
+    again();
+    assert.equal(col.scrollTop, 40);
+    const late = shiftScrollBox(items[3]!, 26, style);
+    col.scrollTop = 120;
+    late();
+    assert.equal(col.scrollTop, 120, "scrolled by hand");
+    shiftScrollBox(col, 26, style)();
+  });
+
   test("a card scrolled out above comes back to the head, clear of the scroll-padding", () => {
     const { col, items } = column(4);
     col.scrollTop = 300;

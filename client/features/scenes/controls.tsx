@@ -188,7 +188,7 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
     return () => clearTimeout(t);
   }, [armed]);
   const confirm = passWords(props.confirm, props.worded);
-  const words = armed && !place.line ? confirm : props.label;
+  const words = place.says(confirm, props.label);
   const button = (
     <Button
       ref={place.button}
@@ -196,8 +196,8 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
       variant="danger"
       armed={armed}
       title={props.title}
-      // With the question on a line of its own the button still shows its label, so its name must ask.
-      aria-label={place.line ? confirm : accessibleName(armed ? confirm : props.label, props.title)}
+      // With the question on a line of its own the button's words do not ask it, so its name must.
+      aria-label={place.line ? place.name(confirm, props.label) : accessibleName(armed ? confirm : props.label, props.title)}
       disabled={props.disabled}
       onClick={() => {
         if (armed) {

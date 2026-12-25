@@ -572,7 +572,7 @@ export function ConfirmButton(props: {
     return () => clearTimeout(timer);
   }, [armed]);
   const confirm = passWords(props.confirm, props.worded);
-  const label = armed ? confirm : props.label;
+  const label = armed ? place.name(confirm, !props.iconOnly && typeof props.children === "string" ? props.children : null) : props.label;
   const button = (
     <Button
       ref={place.button}
@@ -581,10 +581,10 @@ export function ConfirmButton(props: {
       armed={armed}
       busy={props.busy}
       icon={props.icon}
-      iconOnly={props.iconOnly && (!armed || place.line) ? "always" : undefined}
+      iconOnly={props.iconOnly && !place.worded ? "always" : undefined}
       aria-label={label}
       aria-describedby={props.describedBy}
-      title={label}
+      title={armed ? confirm : props.label}
       onClick={() => {
         if (armed) {
           setArmed(false);
@@ -601,7 +601,7 @@ export function ConfirmButton(props: {
         ...place.box,
       }}
     >
-      {armed && !place.line ? confirm : props.children}
+      {place.says(confirm, props.children)}
     </Button>
   );
   return (
