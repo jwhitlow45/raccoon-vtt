@@ -69,7 +69,7 @@ function Shown(props: { face: Face; hidden?: boolean }) {
   const { before, words, detail, after } = props.face;
   const said = words === undefined ? null : <Words>{words}</Words>;
   return (
-    <span aria-hidden={props.hidden ? true : undefined} style={props.hidden ? { ...LINE, visibility: "hidden" } : LINE}>
+    <span aria-hidden={props.hidden ? true : undefined} data-kept={props.hidden ? "" : undefined} style={props.hidden ? { ...LINE, visibility: "hidden" } : LINE}>
       {before}
       {detail === undefined ? (
         said

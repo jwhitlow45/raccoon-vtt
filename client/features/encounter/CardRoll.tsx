@@ -1,10 +1,12 @@
-import { useLayoutEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import type { ClientOp } from "#shared/protocol.ts";
 import { Act, ActionRow, ChooseOne, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { refitOn } from "../../components/WholeParts.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
+import { effectiveZoom } from "../device/layout.ts";
 import { sendRoll, useRollSender, type TaggedOp } from "../dice/send.ts";
 import { useDicePanel, type PanelRoll } from "../dice/useDicePanel.ts";
 import type { ReceiptState } from "../dice/useReceipt.ts";
@@ -168,6 +170,26 @@ const MAIN = new Set(["ask", "roll", "resist", "apply"]);
 /** What only takes the card away. */
 const LEAVE = new Set(["dismiss", "done"]);
 
+/** Under this width, in px, Passed, Failed and Roll d20 stand on one line only with Roll d20 as "d20", as on a 320 px phone at 130%. */
+const SHORT_UNDER = 250;
+
+/** Whether a card's row has room for the short words alone. */
+function useShortWords(): [RefObject<HTMLDivElement | null>, boolean] {
+  const row = useRef<HTMLDivElement>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const fit = () => {
+      const width = el.getBoundingClientRect().width / effectiveZoom(el);
+      if (width > 0) setShort(width < SHORT_UNDER);
+    };
+    fit();
+    return refitOn(el, fit);
+  }, []);
+  return [row, short];
+}
+
 /**
  * A card's buttons in the row that ends it. The card's one Main is what
  * asks, rolls, resists or applies, Dismiss and Done are its way out,
@@ -180,6 +202,10 @@ const LEAVE = new Set(["dismiss", "done"]);
  * A press may turn the buttons into others, as Failed does into Accept
  * failure, so they take none for a moment then: the second tap of a double
  * one would settle a save.
+ *
+ * A row that breaks costs a short phone the map under the card, so a narrow
+ * one is tighter (globals.css [data-card-row]) and the narrowest shortens
+ * Roll d20, whose name stays whole.
  */
 export function CardButtons<A extends string>(props: {
   buttons: readonly CardButton<A>[];
@@ -197,6 +223,7 @@ export function CardButtons<A extends string>(props: {
   const guard = usePressGuard(props.buttons.map((b) => (b.action === "roll" && opens ? "roll opens" : b.action)));
   // The kinds draw a held press their own way.
   const { tooltipHold: _hold, ...press } = menu.buttonProps;
+  const [row, short] = useShortWords();
   let main: ReactElement | undefined;
   let leave: ReactElement | undefined;
   const acts: ReactElement[] = [];
@@ -217,11 +244,12 @@ export function CardButtons<A extends string>(props: {
       ...(roll && props.blocked !== null ? { why: props.blocked, title: props.blocked } : null),
       ...(roll && opens ? { "aria-expanded": false } : null),
     };
-    if (main === undefined && MAIN.has(b.action)) main = <Main {...shared}>{b.text}</Main>;
-    else acts.push(<Act key={b.action} {...shared}>{b.text}</Act>);
+    const words = short && opens && roll ? { "aria-label": b.text, children: b.text.replace(/^Roll /, "") } : { children: b.text };
+    if (main === undefined && MAIN.has(b.action)) main = <Main {...shared} {...words} />;
+    else acts.push(<Act key={b.action} {...shared} {...words} />);
   }
   return (
-    <div {...guard}>
+    <div ref={row} data-card-row={short ? "short" : ""} {...guard}>
       <ActionRow main={main} leave={leave} act={acts.length > 0 ? acts : undefined} />
       {props.rollMenu ? menu.menu : null}
     </div>

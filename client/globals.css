@@ -950,6 +950,23 @@ select:disabled {
   }
 }
 
+/* The buttons of a fight's card (features/encounter/CardRoll.tsx). The card
+   lies over the map, and on a 320 px phone a second row of buttons under two
+   cards leaves none of it. So a narrow row keeps no room for a spinner before
+   it is needed, which lets Passed, Failed and Roll d20 share a line. In the
+   narrowest, on that phone at 130%, each button also has 8 px at both sides
+   of its words, and the main, which reads "d20" there, may be 44 px wide
+   and not the 96 px it has elsewhere (FU24-A1). */
+@container rvtt-actions (width < 320px) {
+  [data-card-row] [data-kept] {
+    display: none !important;
+  }
+}
+[data-card-row="short"] [data-kind] {
+  min-width: 44px !important;
+  padding-inline: 8px !important;
+}
+
 /* Why a player's Roll waits (features/rolls/PlayerRolls.tsx) is a line under the row. A short screen, a sideways phone or a 568 px
    one at 130%, where the card is already tight, keeps it for screen readers only: a line more would fold the card. */
 @media (max-height: 600px) {
