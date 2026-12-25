@@ -142,6 +142,9 @@ export const ROW_WORDS = {
   /** A condition the selection lacks, and one it has. */
   addTo: (name: string) => `Add to ${name}`,
   removeFrom: (name: string) => `Remove from ${name}`,
+  /** The deed of a condition's row that asks, as its question, and what goes with it, under that. */
+  removeCondition: (condition: string) => `Remove ${condition}`,
+  conditionLoses: "Its time, save, number or notes go with it.",
   /** A Move to floor row: its title, and its second line, which keeps the warning that the move opens the floor to players. */
   moveTo: (floor: string) => `Move to ${floor}`,
   moveWhere: (creature: string, opensFloor: string | null) => (opensFloor === null ? creature : `${creature} · Opens ${opensFloor} to players`),

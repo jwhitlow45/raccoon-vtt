@@ -1539,6 +1539,49 @@ describe("the room search", { concurrency: false }, () => {
     }
   });
 
+  test("se-21b. a player's plain condition comes off in one pick, and one with details asks in its row: a double tap waits, Escape and other words in the field take the question back, and the next press takes it off", async () => {
+    const page = await patPhone.newPage();
+    watchConsole(page, "pat");
+    await openRoom(page);
+    const target = { characterId: run.bree };
+    const keys = () => (dmSocket.state?.characters[run.bree]?.actor.effects ?? []).map((e) => e.key as string);
+    await ops.send({ t: "actor.effect.add", target, effect: { id: uuidv7(), key: "prone" } });
+    await ops.send({ t: "actor.effect.add", target, effect: { id: uuidv7(), key: "exhaustion", level: 3 } });
+    await waitFor("both on Bree", () => (keys().length === 2 ? true : null));
+    await pick(page, "bree", `token:${run.tBree}`);
+    await sheet(page).waitFor({ state: "detached" });
+
+    await pick(page, "prone", "condition:prone");
+    await sheet(page).waitFor({ state: "detached" });
+    await waitFor("Prone off in one pick", () => (keys().includes("prone") ? null : true));
+
+    const tired = row(page, "condition:exhaustion");
+    const question = tired.getByText("Remove Exhaustion?", { exact: true });
+    await pick(page, "exhaustion", "condition:exhaustion");
+    await question.waitFor();
+    await tired.getByText("Its time, save, number or notes go with it.", { exact: true }).waitFor();
+    assert.equal(await field(page).evaluate((el) => (el as unknown as DomEl).ownerDocument.activeElement === (el as unknown as DomEl)), true, "the field keeps the focus");
+    await shots.take(page, "se-21b-asks");
+    await page.keyboard.press("Escape");
+    await question.waitFor({ state: "detached" });
+    assert.equal(await sheet(page).count(), 1, "Escape took back the question alone");
+
+    await page.keyboard.press("Enter");
+    await question.waitFor();
+    await field(page).fill("ex");
+    await question.waitFor({ state: "detached" });
+    await typeFor(page, "exhaustion", "condition:exhaustion");
+
+    await tired.dblclick();
+    await question.waitFor();
+    assert.deepEqual(keys(), ["exhaustion"], "a double tap took it off");
+    await pressSettled();
+    await tired.click();
+    await sheet(page).waitFor({ state: "detached" });
+    await waitFor("Exhaustion off", () => (keys().length === 0 ? true : null));
+    await page.close();
+  });
+
   test("se-22. the built DM chunk holds the DM's words and none of everyone's, and no script Pat's page was sent holds a word only the DM's catalog has", async () => {
     const dir = path.join(ROOT, "dist", "assets");
     const scripts = readdirSync(dir).filter((f) => f.endsWith(".js"));

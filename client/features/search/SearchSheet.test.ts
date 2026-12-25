@@ -2,7 +2,7 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
-import { DM } from "#shared/testutil.ts";
+import { DM, P1 } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { SearchEntry } from "./entry.ts";
 import { searchResults } from "./index.ts";
@@ -19,6 +19,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
 const {
+  conditionAsks,
   conditionOp,
   itemLook,
   listGroups,
@@ -343,6 +344,22 @@ describe("what a pick does (design-v1-qol.md 5, Acting, D-261106-144)", () => {
     assert.deepEqual(conditionOp([{ id: "e1", key: "prone" }], { condition: "prone", remove: true }, target, id), { t: "actor.effect.remove", target, effectId: "e1" });
     assert.equal(conditionOp([{ id: "e1", key: "prone" }], { condition: "prone", remove: false }, target, id), null, "already on");
     assert.equal(conditionOp([], { condition: "prone", remove: true }, target, id), null, "already off");
+  });
+
+  test("a player's pick that takes a condition off asks where its details would go with it, as the token card does, and the DM's, which Undo takes back, never", () => {
+    const state = seededRoom();
+    state.characters.bree!.actor.effects = [
+      { id: "e1", key: "prone" },
+      { id: "e2", key: "exhaustion", level: 3 },
+      { id: "e3", key: "poisoned", save: { ability: "con", dc: 13 } },
+    ] as never;
+    const pat = viewOf(state, P1, { selectedId: "tbree" });
+    assert.equal(conditionAsks(pat, "player", "prone"), null, "a plain one goes at once");
+    assert.equal(conditionAsks(pat, "player", "blinded"), null, "one that is not on");
+    assert.notEqual(conditionAsks(pat, "player", "exhaustion"), null);
+    assert.notEqual(conditionAsks(pat, "player", "poisoned"), null);
+    assert.equal(conditionAsks(viewOf(state, DM, { selectedId: "tbree" }), "dm", "exhaustion"), null);
+    assert.equal(conditionAsks(viewOf(state, P1), "player", "exhaustion"), null, "nothing selected");
   });
 
   test("a menu item's row draws it as the menu does: asked, refused, waiting or off", () => {

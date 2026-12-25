@@ -4,7 +4,9 @@ import { useStore } from "zustand";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { Icon } from "../../components/Icon.tsx";
+import { asked as askedWords, asQuestion, type PressBy } from "../../components/kinds/asking.ts";
 import { Leave } from "../../components/kinds/index.ts";
+import { useAsking } from "../../components/kinds/useAsking.ts";
 import { ReloadButton } from "../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -44,6 +46,7 @@ import { buildIndex, catalogsFor, recordPage, searchResults, type IndexInput, ty
 import { fold, parseQuery } from "./match.ts";
 import { loadRecentPicks, recentPicksSlot, rememberPick } from "./recent.ts";
 import { openAt } from "./route.ts";
+import { conditionLoss } from "../tokens/conditionLoss.ts";
 import { floorChoices, sendMoveToFloor } from "../tokens/moveToFloor.ts";
 import { KIND_LABEL, ROW_WORDS } from "./words.ts";
 import { searchButtonName } from "./searchName.ts";
@@ -325,6 +328,16 @@ function selectionEffects(s: Pick<RoomView, "view" | "local">): { effects: reado
   return { effects: actor?.effects ?? [], target: { tokenId: token.id } };
 }
 
+/**
+ * What a pick that takes this condition off asks about, null where it acts
+ * at once: the token card's own rule (canvas/TokenActionBar.tsx
+ * QuickConditions), so a player is asked where the condition's details would
+ * go with it, since a player has no Undo for them.
+ */
+export function conditionAsks(s: Pick<RoomView, "view" | "local">, role: "dm" | "player", condition: string): string | null {
+  return role === "dm" ? null : conditionLoss((selectionEffects(s)?.effects ?? []).filter((e) => e.key === condition));
+}
+
 /** A token as the outliner's tap takes it (outliner/focus.ts), so the search frames it the same way: Find my token's framing, then its action bar. */
 function tokenRow(s: Pick<RoomView, "view">, tokenId: string): OutlineRow | null {
   const t = s.view?.tokens[tokenId];
@@ -546,7 +559,15 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const rowId = (i: number) => `${ids}-row-${i}`;
   const [apple] = useState(isAppleDevice);
   useBackClose(true, close, "dialog");
-  useModalDialog(dialog, { onClose: close, returnFocus: props.opener });
+  // A player's Remove of a condition with details asks in its row, as the token card's tile does.
+  const removal = useAsking<string>(
+    (condition) => conditionAsks(store.getState(), role, condition),
+    (condition, target) => list.current?.querySelector(`[data-search-row="condition:${condition}"]`)?.contains(target) === true,
+  );
+  // Read again as the room changes, so the question falls once another device changes what it is about.
+  useRoomView((s) => (removal.asks === null ? null : conditionAsks(s, role, removal.asks)));
+  // Escape takes back the question of a condition and nothing else, as on the token card.
+  useModalDialog(dialog, { onClose: () => (removal.asks === null ? close() : removal.letGo()), returnFocus: props.opener });
   const scale = useUiScale();
   const keyboard = useKeyboardView();
   const sheet = useLayoutSize().width < SHEET_MAX;
@@ -616,6 +637,14 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
       mounted.current = false;
     };
   }, []);
+  const unask = () => {
+    setAsked(null);
+    removal.letGo();
+  };
+  const lookOf = (entry: SearchEntry) => {
+    if (entry.act.t !== "condition" || removal.asks !== entry.act.condition) return itemLook(itemOf(entry), asked, said);
+    return { title: asQuestion(ROW_WORDS.removeCondition(entry.title)), under: { text: ROW_WORDS.conditionLoses, tone: "warning" as const }, inert: false };
+  };
   const itemOf = (entry: SearchEntry): ChipItem | undefined => {
     const act = entry.act;
     return act.t === "item" ? props.items.find((i) => i.id === act.itemId) : undefined;
@@ -623,12 +652,12 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
 
   // The status: the count once typing stops, an item's warning, refusal or wait at once.
   const activeEntry = at >= 0 ? rows[at] : undefined;
-  const activeLook = activeEntry ? itemLook(itemOf(activeEntry), asked, said) : null;
+  const activeLook = activeEntry ? lookOf(activeEntry) : null;
   const drawn = new Set(rows.flatMap((entry) => (entry.act.t === "item" && itemOf(entry) ? [entry.act.itemId] : [])));
   // An item that asked first and then left the list, or would ask something else by now, is no longer armed, so neither its row nor what it warned of coming back runs anything unasked.
   if (asked !== null && !(drawn.has(asked.id) && props.items.some((i) => asksFor(asked, i)))) setAsked(null);
   const stranded = strandedRefusal(latest, said, drawn);
-  const rowSays = activeLook?.under?.text ?? stranded;
+  const rowSays = activeEntry && removal.asks !== null ? `${askedWords(ROW_WORDS.removeCondition(activeEntry.title))} ${ROW_WORDS.conditionLoses}` : (activeLook?.under?.text ?? stranded);
   const [status, setStatus] = useState("");
   const counted = statusWords(results, null);
   useEffect(() => {
@@ -689,8 +718,9 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
     close();
   };
 
-  const pick = (entry: SearchEntry, only: boolean, pressedAt: number) => {
+  const pick = (entry: SearchEntry, only: boolean, pressedAt: number, by: PressBy) => {
     const step = pickStep(entry.act, only);
+    if (step.t === "condition" && step.remove && conditionAsks(store.getState(), role, step.condition) !== null && removal.tap(step.condition, pressedAt, by) !== "remove") return;
     if (step.t === "item") {
       const look = itemLook(itemOf(entry), asked, said);
       if (look?.inert) return;
@@ -763,28 +793,30 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const change = (next: string) => {
     setText(next);
     setHighlight(FIRST_ROW);
-    setAsked(null);
+    unask();
     setLatest(null);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    // While a row asks, the window has answered Escape already (lib/modalDialog.ts).
+    if (e.defaultPrevented) return;
     const key = sheetKey(e, { composing: e.nativeEvent.isComposing, apple, inField: e.target === field.current });
     if (key === null) return;
     e.preventDefault();
     e.stopPropagation();
     if (key === "close") close();
     else if (key === "up" || key === "down") {
-      setAsked(null);
+      unask();
       setHighlight(stepHighlight(held, rows, key));
     } else if (activeEntry) {
       // Picked, the row is held by its entry, so an armed item's second Enter finds it however the list moves meanwhile.
       setHighlight({ t: "entry", id: activeEntry.id });
-      pick(activeEntry, key === "goOnly", e.timeStamp);
+      pick(activeEntry, key === "goOnly", e.timeStamp, "key");
     }
   };
 
   const renderRow = (entry: SearchEntry, i: number) => {
-    const look = itemLook(itemOf(entry), asked, said);
+    const look = lookOf(entry);
     return (
       <ResultRow
         key={entry.id}
@@ -797,13 +829,13 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
         words={words}
         onHover={() => {
           if (i !== at) {
-            setAsked(null);
+            unask();
             setHighlight({ t: "entry", id: entry.id });
           }
         }}
-        onPick={(pressedAt) => {
+        onPick={(pressedAt, by) => {
           setHighlight({ t: "entry", id: entry.id });
-          pick(entry, false, pressedAt);
+          pick(entry, false, pressedAt, by);
         }}
       />
     );
@@ -1062,7 +1094,7 @@ function Hint(props: { keys: readonly string[]; children: ReactNode }) {
 }
 
 /** One result (design-v1-qol.md 5, The results): its kind's icon, the title with the typed starts in bold and a mark, the second line, the key that does the same, and a menu item's line under. */
-export function ResultRow(props: { id: string; at: number; entry: SearchEntry; title: string; under?: ChipUnder | undefined; active: boolean; words: readonly string[]; onHover(): void; onPick(pressedAt: number): void }) {
+export function ResultRow(props: { id: string; at: number; entry: SearchEntry; title: string; under?: ChipUnder | undefined; active: boolean; words: readonly string[]; onHover(): void; onPick(pressedAt: number, by: PressBy): void }) {
   const { entry } = props;
   const line: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
@@ -1076,7 +1108,7 @@ export function ResultRow(props: { id: string; at: number; entry: SearchEntry; t
       onPointerMove={props.onHover}
       // The field keeps focus, so a tap that does not close the search, such as a move's warning, leaves the keyboard up.
       onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => props.onPick(e.timeStamp)}
+      onClick={(e) => props.onPick(e.timeStamp, e.detail === 0 ? "key" : "pointer")}
       style={{
         display: "grid",
         gridTemplateColumns: `${theme.icon.md}px minmax(0, 1fr) auto`,
