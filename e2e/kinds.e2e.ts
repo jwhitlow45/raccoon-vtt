@@ -493,6 +493,39 @@ describe("the controls by kind, on the kit page", { timeout: 600_000 }, () => {
     assert.deepEqual(consoleWatch.errors, []);
   });
 
+  test("2d. choices that fill a column share one line as long as their words fit it, and never break a word or leave one line short", async () => {
+    const wrong: string[] = [];
+    for (const { width, scale } of SCREENS) {
+      await open(width, scale);
+      // The layouts are as wide as the side panel.
+      const groups = await page.locator('[data-sample="Choose one, a column"] [role="radiogroup"]:has(.rvtt-choice), [data-layout] [role="radiogroup"]:has(.rvtt-choice)').evaluateAll((els) =>
+        (els as unknown as El[]).map((el) => {
+          const range = (globalThis as unknown as Dom).document.createRange();
+          const choices = [...el.querySelectorAll(".rvtt-choice")].map((choice) => {
+            const words = [...choice.querySelectorAll("[data-words]")][0]!.firstChild!;
+            range.setStart(words, 0);
+            range.setEnd(words, (words.textContent ?? "").length);
+            const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+            return { top: Math.round(choice.getBoundingClientRect().top), words: lines.reduce((sum, r) => sum + r.width, 0), lines: lines.length };
+          });
+          return { label: el.getAttribute("aria-label"), width: el.getBoundingClientRect().width, choices };
+        }),
+      );
+      assert.ok(groups.length > 5, `${groups.length} groups`);
+      for (const { label, width: room, choices } of groups) {
+        const where = `${width} px at ${scale * 100}%: ${label} in ${room.toFixed(0)} px`;
+        const perLine = [...new Set(choices.map((c) => c.top))].map((top) => choices.filter((c) => c.top === top).length);
+        // Each choice has the width of the widest, 26 px of sides and edges with it.
+        const needs = choices.length * Math.max(44 * scale, Math.max(...choices.map((c) => c.words)) + 26 * scale);
+        if (choices.some((c) => c.lines > 1)) wrong.push(`${where}: words take a second line`);
+        if (new Set(perLine).size > 1) wrong.push(`${where}: ${perLine.join(" over ")}`);
+        // The widths of letters are kept as a list, on the safe side by up to a tenth.
+        if (needs * 1.1 <= room && perLine.length > 1) wrong.push(`${where}: ${perLine.length} lines, though all need ${needs.toFixed(0)} px`);
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
+
   test("3. the solid look moves from Save to the step after it, Save turns to Saved and Place gets its eye, and neither button moves or changes size", async () => {
     for (const [width, inRow] of [[1280, 560], [1280, 340], [320, 340]] as const) {
       await open(width);

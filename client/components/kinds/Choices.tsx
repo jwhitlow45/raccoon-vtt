@@ -150,9 +150,25 @@ function Option<V extends string | number>(props: { choice: Choice<V>; group: st
 /** How many share a line when not all can, from the most to the fewest. */
 const PER_LINE: Readonly<Record<number, readonly number[]>> = { 4: [2, 1], 6: [3, 2, 1] };
 
-/** A label's width in `ch`, the width of a zero: a little more than its letters take, of which capitals take the most. */
+/**
+ * The widths of Inter's letters in `ch`, the width of its zero, in the
+ * weight of a control's words. An "i" is a third of an "m", so one width for
+ * all letters put short choices on two lines that had room on one.
+ */
+const LETTERS: readonly (readonly [letters: string, width: number])[] = [
+  [" ijlI", 0.42],
+  ["frt.,:;!'|()[]/", 0.61],
+  ["abcdeghknopqsuvxyz", 0.96],
+  ["0123456789BEFJLPRSTZ&+-?", 1.02],
+  ["ACDGHKNOQUVXY", 1.18],
+  ["mw", 1.37],
+];
+/** Of any other letter: a wide one's. */
+const WIDEST = 1.6;
+
+/** A label's width in `ch`, 2 to 10% more than its letters take. Known without a look at the page, so the choices never stand one way first and another way then. An accent adds nothing to its letter. */
 function widthOf(label: string): number {
-  return [...label].reduce((sum, letter) => sum + (letter === letter.toLowerCase() ? 1 : 1.35), 0);
+  return [...label.normalize("NFD").replace(/\p{M}/gu, "")].reduce((sum, letter) => sum + (LETTERS.find(([letters]) => letters.includes(letter))?.[1] ?? WIDEST), 0);
 }
 
 /**

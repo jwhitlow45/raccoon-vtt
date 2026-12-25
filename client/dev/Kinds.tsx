@@ -894,6 +894,20 @@ const KINDS: readonly Parameters<typeof Kind>[0][] = [
           ]}
         />,
       ],
+      [
+        "Three, of two words",
+        <ChooseOne
+          label="Who can read it"
+          fill
+          value="dm"
+          onChange={nothing}
+          choices={[
+            { value: "dm", label: "DM only" },
+            { value: "all", label: "Everyone" },
+            { value: "member", label: "One player" },
+          ]}
+        />,
+      ],
       ["Six", <ChooseOne label="Ability" fill value="STR" onChange={nothing} choices={["STR", "DEX", "CON", "INT", "WIS", "CHA"].map((a) => ({ value: a, label: a }))} />],
       ["Each explained", <LiveCards />],
       [
