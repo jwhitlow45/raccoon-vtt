@@ -216,6 +216,22 @@ describe("a journal page's editor", () => {
     assert.deepEqual([now(w).blocks[0]!.text, now(w).access, e.closed()], [`${START}\nmine`, "all", "saved"]);
   });
 
+  test("on a page shared meanwhile says so in its field too, and DM only then takes it back with the text", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    const readers = () => [...page.querySelectorAll("input")].filter((i) => (i as PageInput).type === "radio") as PageInput[];
+    const reads = () => readers().find((r) => r.checked)?.closest("label")?.textContent;
+    await change(w, { access: "all" });
+    assert.deepEqual([reads(), words()], ["Everyone", ["This page has changed. Saving keeps those changes and adds yours."]]);
+    await write(field("Text 1"), `${START}\nmine`);
+    await pointer(readers().find((r) => r.closest("label")?.textContent === "DM only")!);
+    assert.deepEqual([reads(), words()], ["DM only", []], "the person has said who reads it");
+    await pointer(button("Save")!);
+    w.answerAll();
+    await settled();
+    assert.deepEqual([now(w).blocks[0]!.text, now(w).access, e.closed(), w.sent.length], [`${START}\nmine`, "dm", "saved", 1]);
+  });
+
   test("met by a change on its way stays open with both versions", async () => {
     const w = new Window(new Server());
     const e = await editing(w);

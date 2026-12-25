@@ -65,7 +65,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const initial = useMemo(() => (props.page ? draftOf(props.page) : emptyDraft()), [props.page]);
   // The draft locks while a save is pending (pendingSave.ts), so nothing typed then is lost when the acknowledgment closes the editor.
   const [state, setState] = useState(() => saveState<PageDraft>(initial));
-  const { draft, failure } = state;
+  const { failure } = state;
   const setDraft = (change: (d: PageDraft) => PageDraft) => setState((s) => editDraft(s, change));
   const [problems, setProblems] = useState<string[]>([]);
   const [leaving, setLeaving] = useState(false);
@@ -83,6 +83,11 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const live = useRoomView((s) => s.view?.journal[pageId]);
   // The page its Save is an edit of: the one it opened with, or a new one that landed unheard.
   const from = props.page ?? live ?? null;
+  /** What the field said when the person chose who can read the page, null until they do. Up to then it follows the room, or it would call a page shared meanwhile hidden, and a press on DM only would change nothing. */
+  const [chosenOver, setChosenOver] = useState<JournalAccess | null>(null);
+  const draft = useMemo((): PageDraft => (from && chosenOver === null ? { ...state.draft, access: live?.access ?? from.access } : state.draft), [state.draft, from, live, chosenOver]);
+  // What Save compares the draft with.
+  const basis = useMemo(() => from && { ...from, access: chosenOver ?? live?.access ?? from.access }, [from, live, chosenOver]);
   const edit = useEditorSave({
     name: `Journal page ${from?.title}`,
     target: { t: "journal.update", pageId },
@@ -106,7 +111,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
       mounted.current = false;
     };
   }, []);
-  const dirty = draftDirty(initial, draft);
+  const dirty = draftDirty(basis ? { ...initial, access: basis.access } : initial, draft);
   useReloadHold(dirty);
   // An id's length counts toward the page's size, so a page not yet saved is sized as it will be sent.
   const size = sizeNote(live ?? props.page, draft, pageId || SIZED_ID);
@@ -157,7 +162,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     // A new page whose earlier save went through, unheard, is now an edit of that page.
     const id = props.page?.id ?? newPageRef.current ?? actions.newId();
     const savedId = () => props.page?.id ?? newPageRef.current ?? id;
-    const result = saveDraft(from, draft, id, live ?? props.page);
+    const result = saveDraft(basis, draft, id, live ?? props.page);
     if (result.kind === "invalid") {
       setProblems(result.problems);
       return;
@@ -169,7 +174,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     setProblems([]);
     if (result.op.t === "journal.update") {
       setState((s) => ({ ...s, failure: null }));
-      edit.save(pageParts(from!, result.op.patch), pageSeen(live && read(performance.now()) ? live : from!));
+      edit.save(pageParts(basis!, result.op.patch), pageSeen(live && read(performance.now()) ? live : from!));
       return;
     }
     const n = actions.dispatch(result.op, {
@@ -202,10 +207,14 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     setState(saveSent);
   };
 
+  const choose = (access: JournalAccess) => {
+    setChosenOver((was) => was ?? draft.access);
+    set({ access });
+  };
   const pickMode = (next: AccessMode) => {
     if (next === mode) return;
     const access: JournalAccess = next === "member" ? { member: players[0]?.id ?? "" } : next;
-    set({ access });
+    choose(access);
   };
 
   // Close asks, and Keep editing puts Save back, so the second tap of a double tap does nothing in either.
@@ -232,10 +241,11 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const news = useMemo(() => {
     if (!from || !live || saving || clash) return null;
     const target = { t: "journal.update", pageId } as const;
-    const parts = pageNow(from, live, draftFields(draft));
+    // One who has not chosen who can read it changed nothing there, whatever the field says by now.
+    const parts = chosenOver === null ? pageNow(from, live, { ...draftFields(draft), access: from.access }) : pageNow(basis!, live, draftFields(draft));
     const mine = Object.fromEntries(parts.filter((p) => !samePart(p.mine, p.base)).map((p) => [p.part, p]));
     return [editNews("This page has", target, parts), exposed({ journal: { [pageId]: live }, members }, { target, parts: mine, seen: pageSeen(from) })].filter((words) => words !== null).join(" ") || null;
-  }, [from, live, saving, clash, draft, pageId, members]);
+  }, [from, basis, chosenOver, live, saving, clash, draft, pageId, members]);
   const read = useAnswersOnceRead(news ?? "");
   const status = leaving ? (
     <DiscardQuestion />
@@ -312,7 +322,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
               <Help id={accessHelp}>{mode === "dm" ? "Players do not see this page or any pin linked to it." : mode === "all" ? "Every player can read this page, but not its secrets until you reveal them." : "Only that player and the DM can read it. Secrets stay hidden until you reveal them."}</Help>
               {mode === "member" ? (
                 players.length > 0 ? (
-                  <ChooseLong label="Player" value={typeof draft.access === "object" ? draft.access.member : ""} onChange={(e) => set({ access: { member: e.target.value } })}>
+                  <ChooseLong label="Player" value={typeof draft.access === "object" ? draft.access.member : ""} onChange={(e) => choose({ member: e.target.value })}>
                     {players.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
