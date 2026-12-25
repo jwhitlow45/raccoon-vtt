@@ -1032,6 +1032,38 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await setUp(dm, { ...DESK, scale: 1 });
   });
 
+  test("15c. a second click on Conditions closes its list wherever the window hangs, and never puts a condition on", async () => {
+    const goblin = run.goblins[1]!;
+    const bar = dm.getByRole("dialog", { name: "Goblin 2 actions" });
+    const conditions = bar.getByRole("button", { name: "Conditions", exact: true });
+    const tile = bar.getByRole("button", { name: "Blinded", exact: true });
+    const effects = () => (dmSocket.state!.tokens[goblin.id]!.actor as { inline: { effects?: unknown[] } }).inline.effects ?? [];
+    const before = effects();
+    for (const { label, view, spot, stays } of [
+      { label: "at the top", view: { width: 1440, height: 900, scale: 1 }, spot: null, stays: true },
+      { label: "at the top, at 130%", view: { width: 1440, height: 900, scale: 1.3 }, spot: null, stays: true },
+      { label: "at the foot", view: { width: 1440, height: 900, scale: 1 }, spot: BR, stays: false },
+    ]) {
+      await setUp(dm, view, spot);
+      await clickCell(dm, goblin);
+      await conditions.waitFor();
+      await dm.waitForTimeout(600);
+      const at = middle(await rectOf(conditions));
+      await dm.mouse.click(at.x, at.y);
+      await tile.waitFor();
+      const now = await rectOf(conditions);
+      if (stays) assert.ok(now.top <= at.y && at.y <= now.bottom, `${label}: the list moved its button from under the pointer`);
+      await shots.take(dm, `fe10token-9-conditions-${label.replace(/[^a-z0-9]+/g, "-")}`);
+      await dm.waitForTimeout(700);
+      await dm.mouse.click(at.x, at.y);
+      await tile.waitFor({ state: "detached" });
+      assert.deepEqual(effects(), before, `${label}: the second click put a condition on`);
+      await clickCell(dm, EMPTY);
+      await barFrame(dm).waitFor({ state: "detached" });
+    }
+    await setUp(dm, { ...DESK, scale: 1 });
+  });
+
   test("16. resizing with a mouse and with the handle's keys, on a computer, and none on a touch tablet", async () => {
     await setUp(dm, { ...DESK, scale: 1 });
     // The handle stands at the corner opposite the spot's, at each of the four corners.

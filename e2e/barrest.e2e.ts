@@ -1614,6 +1614,68 @@ restFile(null, () => {
       await waitFor("Thorn back", () => patSocket.state?.tokens[run.thorn.id]?.x === before.x);
     });
 
+    test("fe10token-9. growing the strip takes nothing off it, Details included, and the button that opened Conditions stays in view, where the same spot closes the list again", async () => {
+      await setUp(pat, PHONES[0]);
+      const details = (bar: Locator) => bar.getByRole("button", { name: "Details", exact: true });
+      const centerOf = async (el: Locator) => {
+        const r = await rectOf(el);
+        return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      };
+      const goblin = await openBar(pat, run.goblin1);
+      assert.equal(await details(goblin).isVisible(), true, "the strip of a creature whose HP Pat can't change has Details");
+      await expandButton(goblin).tap();
+      await collapseButton(goblin).waitFor();
+      assert.equal(await details(goblin).isVisible(), true, "and the grown bar has it");
+      assert.equal(await goblin.getByRole("button", { name: /^More for/ }).count(), 0, "with nothing left for the dots");
+      await shots.take(pat, "fe10token-9-details");
+
+      for (const view of [PHONES[0], { width: 320, height: 568, scale: 1 }]) {
+        const at = `${view.width} x ${view.height}`;
+        await setUp(pat, view);
+        const bar = await openBar(pat, run.thorn);
+        // Out of the strip the bar grows over the spot, with another control on it, and there too the second tap means Conditions: the bar rests again.
+        const strip = await centerOf(bar.getByRole("button", { name: "Conditions", exact: true }));
+        await pat.touchscreen.tap(strip.x, strip.y);
+        await bar.getByRole("button", { name: "Blinded", exact: true }).waitFor();
+        await pressSettled();
+        await pat.touchscreen.tap(strip.x, strip.y);
+        await expandButton(bar).waitFor();
+        assert.deepEqual(thornHp()?.effects ?? [], [], `${at}: the second tap on the strip's spot put a condition on`);
+        await pressSettled();
+        await expandButton(bar).tap();
+        await collapseButton(bar).waitFor();
+        assert.equal(await details(bar).isVisible(), true, `${at}: Pat's own bar has Details`);
+        const opener = bar.getByRole("button", { name: "Conditions", exact: true });
+        const tile = bar.getByRole("button", { name: "Blinded", exact: true });
+        await opener.scrollIntoViewIfNeeded();
+        await pressSettled();
+        const spot = await centerOf(opener);
+        const over = (r: { left: number; right: number; top: number; bottom: number }) => r.left <= spot.x && spot.x <= r.right && r.top <= spot.y && spot.y <= r.bottom;
+        await pat.touchscreen.tap(spot.x, spot.y);
+        await tile.waitFor();
+        // A small phone's bar has to scroll for the list's first rows, and there a second tap on the spot still means the button.
+        if (view.height > 600) assert.ok(over(await rectOf(opener)), `${at}: opening the list moved its button from under the finger`);
+        await shots.take(pat, `fe10token-9-open-${view.width}`);
+        await pressSettled();
+        await pat.touchscreen.tap(spot.x, spot.y);
+        await tile.waitFor({ state: "detached" });
+        assert.deepEqual(thornHp()?.effects ?? [], [], `${at}: the second tap put a condition on`);
+
+        // Down at the list's end it still stands in view, and closing the list leaves it there.
+        await pressSettled();
+        await opener.tap();
+        await bar.getByRole("button", { name: "Readied action", exact: true }).scrollIntoViewIfNeeded();
+        const held = await rectOf(opener);
+        assert.equal(await opener.evaluate((el, p) => el.contains((globalThis as unknown as { document: { elementFromPoint(x: number, y: number): never } }).document.elementFromPoint(p.x, p.y)), await centerOf(opener)), true, `${at}: the button is covered or out of view`);
+        await shots.take(pat, `fe10token-9-scrolled-${view.width}`);
+        await pressSettled();
+        await opener.tap();
+        await tile.waitFor({ state: "detached" });
+        const after = await rectOf(opener);
+        assert.ok(Math.abs(after.top - held.top) <= 1, `${at}: closing the list moved its button from ${held.top} to ${after.top}`);
+      }
+    });
+
     test("br-c-2. the HP entry in the strip: Heal, the field and Damage, invalid input, a refusal, Crit on a dying creature, a kept Crit at 320 x 568 at 130%, a group's left-out creatures and a dead line", async () => {
       await setUp(dm, PHONES[0]);
       let thorn = await openBar(dm, run.thorn);

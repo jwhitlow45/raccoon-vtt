@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect } from "#shared/model.ts";
@@ -109,7 +109,8 @@ import { fightAhead, placeFreelySlot } from "../state/store.ts";
 import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
-import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET } from "./barDock.ts";
+import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
+import { OPENER_ROW_ATTR, SecondPress, showOpened } from "./openerRow.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
@@ -330,7 +331,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   useConditionsKey(rows.play.includes("conditions") && !frame.folded, drawers.openByKey);
   const hiding = token.visibility === "dm";
   // What a tap opens, shuts or swaps here moves what stands under it, so the second tap of a double tap does nothing there.
-  const guard = useSwapGuard([drawer, folds["card.more"], hiding, life, resting].join());
+  const guard = drawers.guard(useSwapGuard([drawer, folds["card.more"], hiding, life, resting].join()));
   const elevates = access.canEditToken("elevation");
   const moreFolds = frame.rest === null && (access.dm || access.owner);
   const steppedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -434,7 +435,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
         );
       case "moveToFloor":
         return (
-          <Open key={id} open={drawer === "floor"} onClick={() => setDrawer((d) => (d === "floor" ? null : "floor"))}>
+          <Open key={id} ref={drawers.ref("play", "floor")} open={drawer === "floor"} onClick={() => setDrawer((d) => (d === "floor" ? null : "floor"))}>
             {MOVE_TO_FLOOR}
           </Open>
         );
@@ -628,7 +629,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
 
           {goes.length > 0 || play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
             <Together dense>
-              <PlayRow goes={goes} acts={play.filter((id) => !leaves(id)).map(button)} />
+              <PlayRow goes={goes} acts={play.filter((id) => !leaves(id)).map(button)} opened={drawer === "conditions" || drawer === "uses"} />
               {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} loses={access.dm ? undefined : (key) => conditionLoss(effects.filter((e) => e.key === key))} onToggle={toggleEffect} {...drawers.grid} /> : null}
               {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
               {/* Under the row and what it opened: a condition put on or taken off there moves no button and no tile. */}
@@ -733,9 +734,22 @@ const leaves = (id: BarButtonId) => id === "roll";
  * equal, since the words carry their tap area where a box draws its edge. A
  * card too narrow for all the boxes keeps those after the first together, so
  * none is left alone on a second line.
+ *
+ * While one of the boxes has its list open under the row (`opened`), the row
+ * stays in view as the list scrolls, so what closes the list is always there.
  */
-function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[] }) {
+function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[]; opened: boolean }) {
   const [first, ...others] = props.acts;
+  const { openerRow } = useContext(FrameContext);
+  const row = useRef<HTMLDivElement>(null);
+  const wasOpened = useRef(props.opened);
+  // Scrolled down its list, the row would leave with the press that closes the list.
+  useLayoutEffect(() => {
+    if (wasOpened.current && !props.opened) row.current?.scrollIntoView({ block: "nearest" });
+    wasOpened.current = props.opened;
+  }, [props.opened]);
+  // The scroll padding still counts the row then, so it lands where it stood.
+  const style: CSSProperties | undefined = openerRow === null ? undefined : { scrollMarginTop: -openerRow.height, ...(props.opened ? { position: "sticky", top: openerRow.top, zIndex: 1, background: theme.color.surface } : null) };
   return (
     <>
       {props.goes.length > 0 ? (
@@ -744,7 +758,7 @@ function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[] }) {
         </div>
       ) : null}
       {props.acts.length > 0 ? (
-        <div data-bar-row="play">
+        <div ref={row} data-bar-row="play" {...(props.opened ? { [OPENER_ROW_ATTR]: "" } : null)} style={style}>
           <Line dense>
             {first}
             {others.length > 0 ? <Line dense>{others}</Line> : null}
@@ -935,7 +949,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
   const keyed = useKeyed();
   const { folds } = usePanelFolds();
   const allHidden = hidden === "all";
-  const guard = useSwapGuard([drawer, folds["card.more"], hidden, outOfFight > 0, resting].join());
+  const guard = drawers.guard(useSwapGuard([drawer, folds["card.more"], hidden, outOfFight > 0, resting].join()));
   const hiddenButton = (
     <HideOrShow
       key="hidden"
@@ -1000,6 +1014,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
           {offers.conditions || offers.dm ? (
             <Together dense>
               <PlayRow
+                opened={drawer === "conditions"}
                 goes={
                   offers.dm
                     ? [
@@ -1301,6 +1316,8 @@ type FrameControls = {
   header: HeaderLayout;
   /** How far from the card's top its vitals and HP rows stay while the rest scrolls, or null where the card is too short for that. */
   pinTop: number | null;
+  /** How far from the card's top the row whose button opened a list stays while the list scrolls (PlayRow), and its height, or null with no list open or where that leaves the list too little room. */
+  openerRow: { top: number; height: number } | null;
   /** The bar has under 300 px where it stands (barButtons.ts barShort), whatever its content. */
   short: boolean;
   /** Stands the bar over the notices while a popover of its own is open (docs/design/design-v1-tool-options.md 7.6). */
@@ -1329,7 +1346,7 @@ const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
 
 const NO_RAISE = () => {};
 
-const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
+const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -1668,7 +1685,7 @@ function BarFrame(props: {
   // The content has been measured, not taken from the last bar's height.
   const [contentMeasured, setContentMeasured] = useState(false);
   const [clipped, setClipped] = useState(false);
-  const [pad, setPad] = useState({ header: 0, top: 0, bottom: 0 });
+  const [pad, setPad] = useState({ header: 0, top: 0, row: 0, bottom: 0 });
   const [stays, setStays] = useState(true);
   const [status, setStatus] = useState("");
   const statusSeq = useRef(0);
@@ -1741,8 +1758,10 @@ function BarFrame(props: {
     // Less the room it keeps under its rows while it stays, so its height is the same either way.
     const topHeight = top ? top.offsetHeight - (pinned ? theme.space(2) : 0) : 0;
     setStays((was) => topStays(was, { scrolled: scroller.scrollTop, top: headerHeight + topHeight, room: scroller.clientHeight }));
-    const next = { header: headerHeight, top: headerHeight + (pinned ? top.offsetHeight : 0), bottom: fade?.offsetHeight ?? 0 };
-    setPad((prev) => (prev.header === next.header && prev.top === next.top && prev.bottom === next.bottom ? prev : next));
+    const above = headerHeight + (pinned ? top.offsetHeight : 0);
+    const opener = content.querySelector<HTMLElement>(`[${OPENER_ROW_ATTR}]`)?.offsetHeight ?? 0;
+    const next = { header: headerHeight, top: above, row: scroller.clientHeight - above - opener >= REST_UNDER_TOP ? opener : 0, bottom: fade?.offsetHeight ?? 0 };
+    setPad((prev) => (prev.header === next.header && prev.top === next.top && prev.row === next.row && prev.bottom === next.bottom ? prev : next));
   };
   // One wrapper holds every section, so a section that opens after the bar does (the conditions drawer, death saves) resizes it too.
   useLayoutEffect(() => {
@@ -2105,7 +2124,7 @@ function BarFrame(props: {
           width: placed.hang.width,
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).
@@ -2174,7 +2193,7 @@ function BarFrame(props: {
           overscrollBehavior: "contain",
           borderRadius: theme.radius.lg - theme.line.border,
           scrollbarWidth: "thin",
-          scrollPaddingTop: pad.top,
+          scrollPaddingTop: pad.top + pad.row,
           // At least the foot's own room, so a button scrolled to at either end of its row stands clear of the round corners. Over a keyboard a field and its buttons need all there is.
           scrollPaddingBottom: typing !== null ? pad.bottom : Math.max(pad.bottom, theme.space(3)),
         }}
@@ -2435,10 +2454,9 @@ const TAKE_OFF = "Remove";
  * tile turns into the question, and the second tap takes it off.
  */
 export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(key: Effect["key"]): string | null; onToggle(key: Effect["key"]): void } & GridKeys) {
-  // In a window shrunk short the drawer opens under the row, out of sight without this (docs/design/design-v1-token-window.md 5.7).
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest" });
+    if (ref.current) showOpened(ref.current);
   }, []);
   /*
    * The three this device used last first (docs/design/design-v1-qol.md 3, Q13), as they
@@ -2905,6 +2923,17 @@ function useRestDrawers(rest: FrameControls["rest"], drawer: Drawer, setDrawer: 
     }
     return false;
   };
+  /** Closes the drawer, focus back on the button that opened it: the strip's, which close already moves it to, or else whichever is drawn, the scrolling strip's quick row's or the bar's own. */
+  const shut = () => {
+    if (close()) return true;
+    for (const place of ["rest", "play"]) {
+      const button = buttons.current.get(`${place}:${drawer}`);
+      button?.focus();
+      if (button && button.ownerDocument.activeElement === button) return true;
+    }
+    return false;
+  };
+  const [presses] = useState(() => new SecondPress());
   // C's request for the grid's first cell, until the open drawer takes it.
   const [gridFocus, setGridFocus] = useState(false);
   const focused = useCallback(() => setGridFocus(false), []);
@@ -2912,16 +2941,26 @@ function useRestDrawers(rest: FrameControls["rest"], drawer: Drawer, setDrawer: 
     grid: {
       focusFirst: gridFocus,
       onFocused: focused,
-      // Back on the button that opened it: the strip's, which close already moves focus to, or else whichever Conditions is drawn, the scrolling strip's quick row's or the bar's own.
-      onEscape() {
-        if (close()) return;
-        for (const at of ["rest:conditions", "play:conditions"]) {
-          const button = buttons.current.get(at);
-          button?.focus();
-          if (button && button.ownerDocument.activeElement === button) return;
-        }
-      },
+      onEscape: shut,
     } satisfies GridKeys,
+    /**
+     * The card's guard, `swaps` first. Where the card grows upward or grows
+     * out of the strip, an open drawer puts another control under the
+     * finger, and a second press there, meant for the button that opened
+     * it, closes the drawer (openerRow.ts SecondPress).
+     */
+    guard: (swaps: ReturnType<typeof useSwapGuard>) => ({
+      onClickCapture(e: ReactMouseEvent) {
+        swaps.onClickCapture(e);
+        // By a key or a screen reader: no spot on the screen. One that `swaps` refused is no press.
+        if (e.detail === 0 || e.isPropagationStopped()) return;
+        const again = presses.closes({ x: e.clientX, y: e.clientY, at: e.timeStamp }, drawer);
+        if (!again || (e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!shut()) e.currentTarget.closest<HTMLElement>(BAR_FRAME)?.focus();
+      },
+    }),
     /**
      * C: the Conditions drawer, opened rather than toggled, its first cell
      * focused. On the resting strip it expands the bar with the drawer
