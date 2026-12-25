@@ -10,7 +10,6 @@ import { DotLabel } from "../../components/Row.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
-import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { chipDialogSlot } from "../../pages/chipDialog.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -188,11 +187,6 @@ export function ShowHandoutForm(props: {
   const starterButton = useRef<HTMLButtonElement>(null);
   // Chosen players puts the names in where the finger is, so the second tap of a double tap ticked one of them.
   const guard = usePressGuard([audience]);
-  // The dialog comes up over the button that opened it with a picture picked before, so the second tap of a double tap could show that one.
-  const openedAt = useRef(0);
-  useEffect(() => {
-    openedAt.current = performance.now();
-  }, []);
   // A PDF saved while the form is open with nothing picked is picked at once, its title too unless one was typed (4.1.5).
   const savedDocId = pdf.job?.phase.k === "saved" ? pdf.job.docId : null;
   const savedDocHere = savedDocId !== null && props.docs[savedDocId] !== undefined;
@@ -324,8 +318,7 @@ export function ShowHandoutForm(props: {
     if (held) setError(held);
   };
 
-  const show = (at: number) => {
-    if (at - openedAt.current < PRESS_AGAIN_MS) return;
+  const show = () => {
     const input = { id: actions.newId(), title, audience: audience === "all" ? ("all" as const) : chosen };
     const result =
       pick?.kind === "doc"
@@ -496,7 +489,7 @@ export function ShowHandoutForm(props: {
         // It only closes the dialog and keeps the draft. A PDF upload goes on in its own block.
         leave={<Leave onClick={onClose}>Cancel</Leave>}
         main={
-          <Main players="show" why={waits ? "Wait until the picture is here." : pick ? undefined : "Pick an image or a PDF first."} onClick={(e) => show(e.timeStamp)}>
+          <Main players="show" why={waits ? "Wait until the picture is here." : pick ? undefined : "Pick an image or a PDF first."} onClick={show}>
             Show
           </Main>
         }
