@@ -855,7 +855,7 @@ function Thumb(props: { id: string; disabled?: boolean; front?: boolean }) {
  */
 function TwoTapDelete(props: { busy: boolean; confirm: string; onConfirm(): void; children: ReactNode; buttonRef?: Ref<HTMLButtonElement> }) {
   const [armed, setArmed] = useState(false);
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState("");
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(false), 4000);
@@ -871,7 +871,8 @@ function TwoTapDelete(props: { busy: boolean; confirm: string; onConfirm(): void
       style={armed ? { minWidth: width } : undefined}
       onClick={(e) => {
         if (!armed) {
-          setWidth(e.currentTarget.getBoundingClientRect().width);
+          // In the panel's own pixels, which the interface scale zooms, and not the screen's.
+          setWidth(getComputedStyle(e.currentTarget).width);
           return setArmed(true);
         }
         setArmed(false);

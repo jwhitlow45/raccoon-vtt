@@ -1583,10 +1583,19 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     // Cleanup's last delete takes its button away: focus goes to its section, which says what was deleted.
     const cleanUp = library.getByRole("button", { name: /^Delete \d+ not in use/ });
     await cleanUp.waitFor();
-    const { width } = (await cleanUp.boundingBox())!;
-    await cleanUp.click();
     const asks = library.getByRole("button", { name: /^Delete (it|all \d+)\?$/ });
-    assert.ok((await asks.boundingBox())!.width >= width - 1, "a second click on its end still finds the button, though it asks in fewer words");
+    const window = dm.viewportSize()!;
+    for (const scale of [2, 1.3, 0.85, 1]) {
+      // As much room as at 100%, so the side panel stays.
+      await dm.setViewportSize({ width: Math.round(window.width * scale), height: Math.round(window.height * scale) });
+      await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await dm.reload();
+      await openSideTab(dm, "Library");
+      const { width } = (await cleanUp.boundingBox())!;
+      await cleanUp.click();
+      const asking = (await asks.boundingBox())!.width;
+      assert.ok(Math.abs(asking - width) <= 1, `at ${scale * 100}% it goes from ${width} to ${asking} px as it asks in fewer words, and a second click on its end must still find it`);
+    }
     await asks.click();
     await library.getByText(/^Deleted \d+ images?\.$/).waitFor();
     assert.equal(await cleanUp.count(), 0, "images left not in use");
