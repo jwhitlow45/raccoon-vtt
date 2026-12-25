@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { JournalAccess, JournalPage, Member } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
@@ -10,6 +10,7 @@ import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
@@ -22,6 +23,9 @@ import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSen
 const EMPTY_MEMBERS: Record<string, Member> = {};
 
 type AccessMode = "dm" | "all" | "member";
+
+/** Ways to add, side by side. Each is a line of its own, so one that wraps starts at the edge as the first does, and their tap areas stand as far apart as in one line. */
+const ADDS: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: KIND_SIZES.hang + besideBox() };
 
 /** A stand-in id of a real one's length, for the size of a page whose id is made only as it is saved. */
 const SIZED_ID = "00000000-0000-7000-8000-000000000000";
@@ -292,29 +296,35 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
               </div>
             ) : null}
             <Together>
-              <Line>
-                <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: false }] }))}>
-                  Add text
-                </Add>
-                <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: true }] }))}>
-                  Add a secret
-                </Add>
+              <div style={ADDS}>
+                <Line>
+                  <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: false }] }))}>
+                    Add text
+                  </Add>
+                </Line>
+                <Line>
+                  <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: true }] }))}>
+                    Add a secret
+                  </Add>
+                </Line>
                 {clocked && dateShown ? (
                   // Read when pressed, so the editor does not redraw at every clock change. The date is the clock's at this moment, as the Log would write it.
-                  <Add
-                    disabled={full}
-                    {...partMark("time")}
-                    onClick={() => {
-                      const view = store.getState().view;
-                      if (!view?.clock) return;
-                      const text = dateHeading(view.clock, view.encounter);
-                      setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text, secret: false }] }));
-                    }}
-                  >
-                    Add the date
-                  </Add>
+                  <Line>
+                    <Add
+                      disabled={full}
+                      {...partMark("time")}
+                      onClick={() => {
+                        const view = store.getState().view;
+                        if (!view?.clock) return;
+                        const text = dateHeading(view.clock, view.encounter);
+                        setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text, secret: false }] }));
+                      }}
+                    >
+                      Add the date
+                    </Add>
+                  </Line>
                 ) : null}
-              </Line>
+              </div>
               {full ? <Help>A page holds at most {LIMITS.journalBlocksPerPage} blocks.</Help> : null}
               {size ? (
                 size.over ? (
