@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
+import { titleLook } from "./Panel.tsx";
 
 /**
  * A list's heading: its name, a muted count or total after it, and a
@@ -17,7 +18,7 @@ export function ListHead(props: { children: ReactNode; detail?: ReactNode; actio
         id={props.id}
         data-search={props.search}
         tabIndex={props.search ? -1 : undefined}
-        style={{ margin: 0, flex: "1 1 auto", minWidth: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}
+        style={{ margin: 0, flex: "1 1 auto", minWidth: 0, ...titleLook(), overflowWrap: "anywhere" }}
       >
         {props.children}
         {props.detail !== undefined ? <span style={{ marginLeft: theme.space(2), fontWeight: theme.weight.regular, fontSize: theme.font.body14, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>{props.detail}</span> : null}
