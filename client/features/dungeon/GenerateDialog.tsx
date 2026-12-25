@@ -5,15 +5,14 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { partyFromCharacters } from "../encounters/budget.ts";
 import { PartyEditor } from "../encounters/PartyEditor.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
-import { Button } from "../../components/Button.tsx";
 import { BODY_PAD, Dialog, PINNED_FOOT } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
+import { aboutOf, Act, ActionRow, Leave, Line, Main, Remove, Step, TurnOnInBar } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { fitSlot, grownWithin } from "../../canvas/fitSlot.ts";
 import { uiScale } from "../device/settings.ts";
-import { ACCENT_EDGE_STYLE } from "../../components/looks.ts";
-import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
+import { ON_BOARD, theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped, type RoomScope } from "../../state/scope.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -21,7 +20,7 @@ import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { builderScene, cleanName, pickNow, type NewSceneIntent, type SceneInput } from "../scenes/create.ts";
 import { floorAddRefusal, floorCreateOf, type FloorTarget } from "../scenes/floorSource.ts";
 import { CHECK_MS } from "../uvtt/rules.ts";
-import { NumberInput } from "../scenes/controls.tsx";
+import { EndRow } from "../dm/EndRow.tsx";
 import { Choice, Choices as ChoiceRows, LimitLine } from "./Choices.tsx";
 import type { RoomEdit } from "./edits.ts";
 import { closePreviews, preview, warmPreviews, type Preview } from "./client.ts";
@@ -73,6 +72,7 @@ import {
   floorOutcomeText,
   floorTitle,
   lightLine,
+  LONGEST_STATUS,
   MAKE_FLOOR,
   MAKE_SCENE,
   makingLine,
@@ -466,7 +466,7 @@ export function GenerateDialog(props: {
   // Gone meanwhile, they let Cancel and Make share a row, and the shorter foot grew a phone's preview, sized from
   // the body's height, by about 24 px until the picture landed: Reroll jumped under the finger on every seed.
   const counts = counted(flow)?.result.summary;
-  const status = failed && !failed.retry ? null : busy ? (
+  const line = failed && !failed.retry ? null : busy ? (
     <Loading delay={0} text={offline ? WAITING : makingLine(sending.answered, sending.total)} />
   ) : share > 0 && source.list === null && !source.failed ? (
     <Loading text={MONSTERS_LOADING} />
@@ -475,6 +475,15 @@ export function GenerateDialog(props: {
       {statusLine(counts)}
     </span>
   ) : null;
+  // Room for the longest line from the start, before the first dungeon too: a foot that grows shortens the body and the preview in it, and moves Reroll the same way.
+  const status = failed && !failed.retry ? null : (
+    <span style={{ display: "grid", alignItems: "center" }}>
+      <span aria-hidden data-kept="" style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+        {LONGEST_STATUS}
+      </span>
+      {line ? <span style={{ gridArea: "1 / 1" }}>{line}</span> : null}
+    </span>
+  );
 
   // Off until the picture on screen is the dungeon Make would send.
   const looksReady = !ready.drawing && !ready.pictureFailed && current !== null;
@@ -500,12 +509,10 @@ export function GenerateDialog(props: {
   }, [picked]);
   // Edit rooms stands over the preview's top right corner, or above the choices where the preview is too short for it beside Reroll (Preview.tsx topCornerFits).
   const cornerEdit = topCornerFits(layout.height);
-  // Pressed, its edge is the accent, so the ring is the text color again, over the board's accent ring (looks.ts).
-  const editOnBoard = picked !== null && !locked && facts.length > 0 ? { ...ON_BOARD_STYLE, ...ACCENT_EDGE_STYLE } : ON_BOARD_STYLE;
   const editButton = (onBoard: boolean) => (
-    <Button ref={editRef} size="sm" {...(onBoard ? ON_BOARD : null)} style={onBoard ? editOnBoard : undefined} pressed={picked !== null} disabled={locked || facts.length === 0} onClick={() => (picked !== null ? done() : setPicked(facts[0]?.room ?? null))}>
+    <TurnOnInBar ref={editRef} lit {...(onBoard ? ON_BOARD : null)} on={picked !== null} disabled={locked || facts.length === 0} onChange={() => (picked !== null ? done() : setPicked(facts[0]?.room ?? null))}>
       {EDIT_ROOMS}
-    </Button>
+    </TurnOnInBar>
   );
   const editRoom = (next: RoomEdit | null) => {
     if (picked === null || !parsed.ok || !onScreen) return;
@@ -524,15 +531,15 @@ export function GenerateDialog(props: {
       onPictured={(drawn) => step({ k: "pictured", drawn })}
       onPictureFailed={(drawn) => step({ k: "pictureFailed", drawn })}
       leftCorner={<LookCloser drawn={looksReady ? drawable(flow) : null} name={sceneName} disabled={locked} onDrawing={setLooking} onFailed={setLookFailed} />}
-      topCorner={cornerEdit ? editButton(true) : null}
+      topCorner={cornerEdit ? <div style={UNDER_EDIT}>{editButton(true)}</div> : null}
       rooms={facts}
       showNumbers={picked !== null}
       picked={picked}
       {...(locked ? null : { onPick: setPicked })}
     >
-      <Button size="sm" {...ON_BOARD} style={ON_BOARD_STYLE} disabled={locked} onClick={() => setSeed(formatSeed(newSeed()))}>
+      <Act {...ON_BOARD} disabled={locked} onClick={() => setSeed(formatSeed(newSeed()))}>
         Reroll
-      </Button>
+      </Act>
     </DungeonPreview>
   );
 
@@ -544,13 +551,18 @@ export function GenerateDialog(props: {
   const choicesBox = (
     <div style={{ display: "grid", gap: theme.space(4), minWidth: 0, alignContent: "start" }}>
       {problem === null && !ready.pictureFailed && fit ? <Note>{fit}</Note> : null}
-      {cornerEdit ? null : <div>{editButton(false)}</div>}
+      {cornerEdit ? null : <Line>{editButton(false)}</Line>}
       {edits.dropped ? (
-        <div data-edits-dropped="" style={EDITS_LINE}>
-          <Help style={{ flex: "1 1 12em" }}>{EDITS_DROPPED}</Help>
-          <Button size="sm" disabled={locked} onClick={bringBack}>
-            {BRING_BACK}
-          </Button>
+        <div data-edits-dropped="">
+          <EndRow
+            end={
+              <Act disabled={locked} onClick={bringBack}>
+                {BRING_BACK}
+              </Act>
+            }
+          >
+            <Help>{EDITS_DROPPED}</Help>
+          </EndRow>
         </div>
       ) : null}
       <ChoiceRows
@@ -575,10 +587,12 @@ export function GenerateDialog(props: {
             help={sizeLine(w, h, feetPerCell, grid)}
           >
             {choices.size === "custom" ? (
-              <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-                <NumberInput label="Across" value={Math.min(choices.across, sideCap(grid, "w"))} min={MIN_SIDE} max={sideCap(grid, "w")} onChange={(across) => setSize({ across })} />
-                <span aria-hidden>×</span>
-                <NumberInput label="Down" value={Math.min(choices.down, sideCap(grid, "h"))} min={MIN_SIDE} max={sideCap(grid, "h")} onChange={(down) => setSize({ down })} />
+              <div style={SIDES}>
+                {/* Each control says its own name to a screen reader. */}
+                <span aria-hidden>Across</span>
+                <Step label="Across" value={Math.min(choices.across, sideCap(grid, "w"))} min={MIN_SIDE} max={sideCap(grid, "w")} onChange={(across) => setSize({ across })} />
+                <span aria-hidden>Down</span>
+                <Step label="Down" value={Math.min(choices.down, sideCap(grid, "h"))} min={MIN_SIDE} max={sideCap(grid, "h")} onChange={(down) => setSize({ down })} />
               </div>
             ) : null}
           </Choice>
@@ -603,11 +617,16 @@ export function GenerateDialog(props: {
           text: seedText,
           onChange: setSeed,
           below: edits.edits ? (
-            <div data-edits-line="" style={EDITS_LINE}>
-              <Help style={{ flex: "1 1 12em" }}>{editedLine(editedRooms(edits))}</Help>
-              <Button size="sm" disabled={locked} onClick={() => editStep({ k: "drop" })}>
-                {DROP_EDITS}
-              </Button>
+            <div data-edits-line="">
+              <EndRow
+                end={
+                  <Remove about={aboutOf(edits.edits)} disabled={locked} onRemove={() => editStep({ k: "drop" })}>
+                    {DROP_EDITS}
+                  </Remove>
+                }
+              >
+                <Help>{editedLine(editedRooms(edits))}</Help>
+              </EndRow>
             </div>
           ) : null,
         }}
@@ -631,6 +650,7 @@ export function GenerateDialog(props: {
       />
     );
 
+  const wayOut = busy ? "Hide" : failed && !failed.retry ? "Close" : "Cancel";
   return (
     <Dialog
       title={props.floor ? floorTitle(props.floor.side, besideName) : "Generate a dungeon"}
@@ -643,17 +663,29 @@ export function GenerateDialog(props: {
       status={status}
       statusGrow
       footer={
-        <>
-          {/* Each grows, so one that wraps under the status fills its line. */}
-          <Button ref={hideRef} busy={holding} onClick={close} style={{ flex: "1 1 auto" }}>
-            {holding ? MAKING_FLOOR : busy ? "Hide" : failed && !failed.retry ? "Close" : "Cancel"}
-          </Button>
-          {failed && !failed.retry ? null : (
-            <Button variant="primary" busy={busy} disabled={!canMake && !busy} onClick={() => void make()} style={{ flex: "1 1 auto" }}>
-              {props.floor ? MAKE_FLOOR : MAKE_SCENE}
-            </Button>
-          )}
-        </>
+        <div style={BESIDE_STATUS}>
+          <ActionRow
+            // A Leave is never busy, and a floor's waits for the server.
+            leave={
+              props.floor ? (
+                <Act ref={hideRef} busy={holding} busyWords={MAKING_FLOOR} onClick={close}>
+                  {wayOut}
+                </Act>
+              ) : (
+                <Leave onClick={close}>{wayOut}</Leave>
+              )
+            }
+            {...(failed && !failed.retry
+              ? null
+              : {
+                  main: (
+                    <Main busy={busy} busyWords="Making" disabled={!canMake && !busy} onClick={() => void make()}>
+                      {props.floor ? MAKE_FLOOR : MAKE_SCENE}
+                    </Main>
+                  ),
+                })}
+          />
+        </div>
       }
     >
       <div ref={root} style={{ position: "relative", display: "grid", gap: theme.space(4), ...(layout.wide ? { paddingLeft: layout.width + theme.space(4), minHeight: layout.height } : null) }}>
@@ -783,8 +815,16 @@ export function suggesting(ops: readonly ClientOp[], sceneId: string, view: Scen
   return [create, { t: "scene.update", sceneId, patch: { suggestedView: view } }, ...rest];
 }
 
-/** The edits line and the dropped line: their words, then the button, wrapping under them when narrow. */
-const EDITS_LINE = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), minWidth: 0 } as const;
+/** The two sides of a Custom dungeon, one over the other: beside each other they part on a phone. */
+const SIDES = { display: "grid", gridTemplateColumns: "max-content max-content", alignItems: "center", gap: theme.space(2) } as const;
+
+/** The dungeon's counts stand beside its buttons where both fit, and the preview gets the height. Wider than the row that stretches its main button (globals.css rvtt-actions). */
+const BESIDE_STATUS = { flex: "1 1 490px", minWidth: 0 } as const;
+
+/** A ground for Edit rooms, which lets what lies under it show while it is off, and that is the picture. */
+const UNDER_EDIT = { display: "flex", borderRadius: theme.radius.md, background: theme.color.surface } as const;
+
+const LIGHT_FACES = [true, false].map((kept) => ({ words: lightLine(kept).action }));
 
 /** The light line: what the scene starts as with lights in it, and the one tap that flips it. Focus stays on the button as the words swap. */
 function LightLine(props: { kept: boolean; onToggle(): void }) {
@@ -792,11 +832,11 @@ function LightLine(props: { kept: boolean; onToggle(): void }) {
   return (
     <div style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
       <Help>{line.text}</Help>
-      <div>
-        <Button size="sm" onClick={props.onToggle}>
+      <Line>
+        <Act faces={LIGHT_FACES} onClick={props.onToggle}>
           {line.action}
-        </Button>
-      </div>
+        </Act>
+      </Line>
     </div>
   );
 }

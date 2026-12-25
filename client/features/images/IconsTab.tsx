@@ -1,9 +1,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { IconImage } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
 import { PINNED_FOOT } from "../../components/Dialog.tsx";
-import { Input } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
+import { GoLink, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
@@ -49,7 +48,7 @@ export function IconsTab(props: { disabled: boolean; initial?: IconImage; onUse(
 
   return (
     <div style={{ display: "grid", gap: theme.space(3) }}>
-      <Input ref={search} aria-label="Search icons" type="search" enterKeyHint="search" placeholder="goblin, dragon head, skull lorc" maxLength={80} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <TypeAlone ref={search} aria-label="Search icons" type="search" enterKeyHint="search" placeholder="goblin, dragon head, skull lorc" maxLength={80} value={query} onChange={(e) => setQuery(e.target.value)} />
       {index.status === "loading" ? <Loading text="Loading the icons…" /> : null}
       {index.status === "failed" ? <LoadFailed retry={index.retry} focusTo={() => search.current}>The icon list did not load. Check the connection and try again.</LoadFailed> : null}
       {catalog ? (
@@ -80,9 +79,9 @@ export function IconsTab(props: { disabled: boolean; initial?: IconImage; onUse(
               <span style={{ color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body }}>
                 {credit.title} by {credit.author},{" "}
                 {credit.licenseUrl ? (
-                  <a href={credit.licenseUrl} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent }}>
+                  <GoLink out href={credit.licenseUrl}>
                     {credit.license}
-                  </a>
+                  </GoLink>
                 ) : (
                   credit.license
                 )}
@@ -92,9 +91,9 @@ export function IconsTab(props: { disabled: boolean; initial?: IconImage; onUse(
             <Help>Pick an icon, then a color for its disk.</Help>
           )}
         </div>
-        <Button variant="primary" disabled={!selected || props.disabled} onClick={() => selected && props.onUse({ icon: selected, color })} style={{ flex: "none" }}>
+        <Main disabled={!selected || props.disabled} onClick={() => selected && props.onUse({ icon: selected, color })}>
           Use
-        </Button>
+        </Main>
       </div>
     </div>
   );

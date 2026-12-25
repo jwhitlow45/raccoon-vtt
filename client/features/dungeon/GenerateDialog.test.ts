@@ -142,8 +142,8 @@ test("FL3S: while a floor's create waits, Hide is busy, every close does nothing
   const close = source.slice(source.indexOf("const close = () =>"), source.indexOf("const set = (patch"));
   assert.match(close, /if \(holding\) return;/);
   assert.match(source, /\{\.\.\.\(holding \? \{ keepOpen: hideRef \} : null\)\}/);
-  assert.match(source, /<Button ref=\{hideRef\} busy=\{holding\} onClick=\{close\}/);
-  assert.match(source, /\{holding \? MAKING_FLOOR : busy \? "Hide"/);
+  assert.match(source, /<Act ref=\{hideRef\} busy=\{holding\} busyWords=\{MAKING_FLOOR\} onClick=\{close\}/);
+  assert.match(source, /const wayOut = busy \? "Hide"/);
   assert.match(source, /if \(floor\) setHolding\(true\);/);
   assert.match(source, /onCreated: \(\) => \{\s*if \(mounted\.current\) setHolding\(false\);/);
   // At most CHECK_MS, so a create whose answer never comes never traps the DM.

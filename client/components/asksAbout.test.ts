@@ -339,7 +339,7 @@ describe("the room changes under a question", () => {
     const sheet = (tokens: typeof pair) => createElement(GroupMoreSheet, { tokens, onClose() {}, opener: { current: null } });
     const r = await drawn(sheet(pair));
     await press(r.button(/^3D model/), 0);
-    const remove = () => r.button(/^Remove model$|again to remove$/);
+    const remove = () => r.button(/^Remove model/);
     await press(remove());
     await r.show(sheet([...pair].reverse()));
     await press(remove(), 2 * LATER);

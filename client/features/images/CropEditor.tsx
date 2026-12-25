@@ -3,8 +3,8 @@ import { Loading } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets } from "../../state/view.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
+import { Act, ActionRow, Leave, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { DEFAULT_CROP, cropTransform, normalizeCrop, panCrop, sliderToZoom, zoomCrop, zoomToSlider, type Crop, type ImageSize } from "./crop.ts";
 
@@ -202,16 +202,19 @@ export function CropEditor(props: {
       phone="fill"
       backClose
       footer={
-        <>
-          <Button variant="quiet" disabled={!image} onClick={() => image && setCrop(normalizeCrop(image, DEFAULT_CROP, aspect))}>
-            Reset
-          </Button>
-          <span style={{ flex: 1 }} />
-          <Button onClick={props.onCancel}>Cancel</Button>
-          <Button variant="primary" disabled={!image} onClick={() => image && props.onSave(normalizeCrop(image, crop, aspect))}>
-            Save
-          </Button>
-        </>
+        <ActionRow
+          away={
+            <Act disabled={!image} onClick={() => image && setCrop(normalizeCrop(image, DEFAULT_CROP, aspect))}>
+              Reset
+            </Act>
+          }
+          leave={<Leave onClick={props.onCancel}>Cancel</Leave>}
+          main={
+            <Main disabled={!image} onClick={() => image && props.onSave(normalizeCrop(image, crop, aspect))}>
+              Save
+            </Main>
+          }
+        />
       }
     >
       <div ref={boxRef} style={{ display: "grid", justifyItems: "center", gap: theme.space(4) }}>

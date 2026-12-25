@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { FoundWork, StarterKind, StarterUse } from "#shared/starter.ts";
-import { Button } from "../../components/Button.tsx";
 import { Dialog } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
+import { ActionRow, Leave } from "../../components/kinds/index.ts";
 import { api, type AssetRow } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
@@ -55,7 +55,7 @@ export function StarterDialog(props: {
       phone="fill"
       opener={props.opener}
       status={state.busy ? <span role="status">{state.waiting ? "Waiting for the server…" : "Adding to the room…"}</span> : undefined}
-      footer={state.busy ? <Button onClick={() => run.current?.cancel()}>Cancel</Button> : undefined}
+      footer={state.busy ? <ActionRow leave={<Leave onClick={() => run.current?.cancel()}>Cancel</Leave>} /> : undefined}
     >
       {state.error ? (
         <div style={{ marginBottom: theme.space(3) }}>

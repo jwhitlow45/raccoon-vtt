@@ -10,6 +10,7 @@ import type { ImageRef, ModelRef, Token } from "../shared/model.ts";
 import { binaryStl, box, figure, Glb, zUp } from "../client/features/models/fixtures.testutil.ts";
 import { frameFor } from "../client/features/models/frames.ts";
 import type { Turn } from "../client/lib/view.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
@@ -589,7 +590,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await dm.keyboard.press("Escape");
   });
 
-  test("md-4. Remove model takes two taps, armed as Tap again to remove, and moves focus to Choose a file, and the DM's Undo setup brings the model back", async () => {
+  test("md-4. Remove model takes two taps, armed as a question, and moves focus to Choose a file, and the DM's Undo setup brings the model back", async () => {
     await pickView(dm, "topDown");
     const before = modelOf(dmSocket, run.knight)!;
     const panel = await imageGroup(dm, { x: 5, y: 5 }, "Knight");
@@ -607,10 +608,11 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     assert.equal(await preview.evaluate((el) => el === (el.ownerDocument as unknown as { activeElement: unknown }).activeElement), true, "the stored views take the first focus");
     await sheet.getByText("To change its color, size or which way is up, choose the file again.").waitFor();
     await sheet.getByRole("button", { name: "Remove model", exact: true }).click();
-    const armed = sheet.getByRole("button", { name: "Tap again to remove", exact: true }).or(sheet.getByRole("button", { name: "Click again to remove", exact: true }));
+    const armed = sheet.getByRole("button", { name: "Remove model?", exact: true });
     await armed.waitFor();
     assert.deepEqual(modelOf(dmSocket, run.knight), before, "one tap took the model");
     await shots.take(dm, "md-4-remove-armed");
+    await pressSettled();
     await armed.click();
     await waitFor("the knight without its model", () => (tokenOf(dmSocket, run.knight)?.image && !modelOf(dmSocket, run.knight) ? true : null));
     const knight = tokenOf(dmSocket, run.knight)!.image!;
@@ -738,7 +740,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = await readModel(dm, "wolf.glb", await texturedGlb());
     // Its parts carry a texture, so it offers no Color.
-    assert.equal(await sheet.getByRole("combobox", { name: "Color" }).count(), 0, "a textured file offers Color");
+    assert.equal(await sheet.getByRole("radiogroup", { name: "Color" }).count(), 0, "a textured file offers Color");
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     const image = await waitFor("the wolf's picture and model", () => tokenOf(dmSocket, run.wolf)?.image);
     assert.ok("assetId" in image && image.model && image.assetId !== image.model.assetId, "a front view picture and a sheet");
@@ -773,7 +775,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const more = dm.getByRole("dialog", { name: "3 tokens", exact: true });
     await more.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = await readModel(dm, "knight.stl", knightStl());
-    await sheet.getByRole("combobox", { name: "Color" }).selectOption("picture");
+    await sheet.getByRole("radiogroup", { name: "Color" }).getByRole("radio", { name: "Picture's color", exact: true }).check();
     // Save waits for the drawing in the red picture's color.
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     const models = await waitFor("each token's own model", () => {
@@ -812,7 +814,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await pat.keyboard.press("Escape");
   });
 
-  test("md-10b. Remove model asks on Pat's narrow phone without moving, though its question makes the sheet taller", async () => {
+  test("md-10b. Remove model asks on Pat's narrow phone without moving, and nothing over it moves", async () => {
     await pat.setViewportSize({ width: 360, height: 800 });
     await tapAt(pat, { x: 2, y: 7 });
     await (await barControl(bar(pat, "Thorn"), "Details")).click();
@@ -825,11 +827,14 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     const heading = sheet.getByRole("heading", { name: "3D model" });
     const [was, top] = [(await remove.boundingBox())!, (await heading.boundingBox())!.y];
     await remove.click();
-    await sheet.getByRole("button", { name: "Again? Tap again to remove", exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "Remove model?", exact: true }).waitFor();
     const now = (await remove.boundingBox())!;
-    assert.ok((await heading.boundingBox())!.y < top - 10, "the question has a line of its own, else this step shows nothing");
-    assert.ok(Math.abs(now.y - was.y) <= 1 && Math.abs(now.x - was.x) <= 1, `Remove model stood at ${was.x}, ${was.y} and asks at ${now.x}, ${now.y}`);
+    assert.ok(Math.abs((await heading.boundingBox())!.y - top) <= 1, "the question made the sheet taller");
+    assert.ok(Math.abs(now.y - was.y) <= 1 && Math.abs(now.x - was.x) <= 1 && Math.abs(now.width - was.width) <= 1, `Remove model stood at ${was.x}, ${was.y}, ${was.width} wide, and asks at ${now.x}, ${now.y}, ${now.width} wide`);
     await shots.take(pat, "md-10b-pat-remove-asks");
+    // Escape takes back the question, and the next one closes the sheet.
+    await pat.keyboard.press("Escape");
+    await sheet.getByRole("button", { name: "Remove model", exact: true }).waitFor();
     await pat.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
     assert.ok(modelOf(patSocket, run.thorn), "one press took the model");

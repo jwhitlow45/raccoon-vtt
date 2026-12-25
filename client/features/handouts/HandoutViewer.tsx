@@ -12,8 +12,7 @@ import {
 } from "react";
 import type { MapVideo } from "#shared/model.ts";
 import { Dialog, DIALOG_PHONE_MAX } from "../../components/Dialog.tsx";
-import { IconButton } from "../../components/IconButton.tsx";
-import { Act } from "../../components/kinds/index.ts";
+import { Act, TurnOnInBar } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
@@ -544,7 +543,11 @@ export function HandoutViewer(props: {
   const whole = several && allPagesShown(state);
   const prevOff = !several || pageStep(state, -1) === null;
   const nextOff = !several || pageStep(state, 1) === null;
-  const expand = card ? <IconButton ref={handsOnFocus} icon="expand" label="Expand" pressed={state.pinned} onClick={() => control({ t: "expand" })} /> : null;
+  const expand = card ? (
+    <TurnOnInBar ref={handsOnFocus} alone icons={{ off: "fullScreen", on: "leaveFullScreen" }} on={state.pinned} onChange={() => control({ t: "expand" })}>
+      Expand
+    </TurnOnInBar>
+  ) : null;
 
   return (
     <Dialog
@@ -650,8 +653,8 @@ export function HandoutViewer(props: {
           /*
            * The page row at the left of the stage's bottom edge and the
            * zoom buttons at its right. Where both do not fit side by side,
-           * as on a 320 px phone while magnified, the page row wraps onto
-           * its own line above. They never overlap (5.3). Each group takes
+           * as on a 320 px phone at a large interface size, the page row
+           * wraps onto its own line above. They never overlap (5.3). Each group takes
            * its own presses: the stage would capture the pointer, and the
            * click would never reach them.
            */
@@ -670,20 +673,24 @@ export function HandoutViewer(props: {
             }}
           >
             {several ? (
-              <div ref={handsOnFocus} onPointerDown={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: theme.space(2), pointerEvents: "auto" }}>
-                <IconButton ref={prevRef} icon="back" label="Previous page" disabled={prevOff} onClick={() => control({ t: "step", dir: -1 })} style={overLook(prevOff)} />
+              <div ref={handsOnFocus} onPointerDown={(e) => e.stopPropagation()} style={OVER_PICTURE}>
+                <Act ref={prevRef} alone="bare" icon="arrowLeft" disabled={prevOff} onClick={() => control({ t: "step", dir: -1 })}>
+                  Previous page
+                </Act>
                 {/* The page buttons and the status line say the page to a screen reader. */}
                 <span aria-hidden style={INDICATOR}>
                   {whole ? `All ${count} pages` : `${page + 1} of ${count}`}
                 </span>
-                <IconButton ref={nextRef} icon="chevronRight" label="Next page" disabled={nextOff} onClick={() => control({ t: "step", dir: 1 })} style={overLook(nextOff)} />
+                <Act ref={nextRef} alone="bare" icon="arrowRight" disabled={nextOff} onClick={() => control({ t: "step", dir: 1 })}>
+                  Next page
+                </Act>
               </div>
             ) : null}
             <div
               ref={handsOnFocus}
               {...KEY_REPEATS}
               onPointerDown={(e) => e.stopPropagation()}
-              style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(2), pointerEvents: "auto" }}
+              style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: theme.space(2) }}
             >
               {/*
                * Reset zoom, an icon to the left of the zoom buttons, keeps its
@@ -691,37 +698,19 @@ export function HandoutViewer(props: {
                * move as it comes and goes (the project owner, after deploy).
                * Hidden, it takes no tap, no focus and no screen reader's notice.
                */}
-              <IconButton
-                ref={resetRef}
-                icon="resetZoom"
-                label="Reset zoom"
-                title={withKey("Reset zoom", resetKey)}
-                aria-keyshortcuts={resetKey?.aria}
-                onClick={() => control({ t: "reset" })}
-                aria-hidden={reset ? undefined : true}
-                tabIndex={reset ? undefined : -1}
-                style={{ ...overLook(false), visibility: reset ? "visible" : "hidden" }}
-              />
-              <IconButton
-                ref={zoomOutRef}
-                icon="minus"
-                label="Zoom out"
-                title={withKey("Zoom out", outKey)}
-                aria-keyshortcuts={outKey?.aria}
-                disabled={outOff}
-                onClick={() => control({ t: "out" })}
-                style={overLook(outOff)}
-              />
-              <IconButton
-                ref={zoomInRef}
-                icon="plus"
-                label="Zoom in"
-                title={withKey("Zoom in", inKey)}
-                aria-keyshortcuts={inKey?.aria}
-                disabled={inOff}
-                onClick={() => control({ t: "in" })}
-                style={overLook(inOff)}
-              />
+              <div style={{ ...OVER_PICTURE, visibility: reset ? "visible" : "hidden" }}>
+                <Act ref={resetRef} alone="bare" icon="resetZoom" title={withKey("Reset zoom", resetKey)} aria-keyshortcuts={resetKey?.aria} onClick={() => control({ t: "reset" })}>
+                  Reset zoom
+                </Act>
+              </div>
+              <div style={OVER_PICTURE}>
+                <Act ref={zoomOutRef} alone="bare" icon="zoomOut" title={withKey("Zoom out", outKey)} aria-keyshortcuts={outKey?.aria} disabled={outOff} onClick={() => control({ t: "out" })}>
+                  Zoom out
+                </Act>
+                <Act ref={zoomInRef} alone="bare" icon="zoomIn" title={withKey("Zoom in", inKey)} aria-keyshortcuts={inKey?.aria} disabled={inOff} onClick={() => control({ t: "in" })}>
+                  Zoom in
+                </Act>
+              </div>
             </div>
           </div>
         ) : null}
@@ -1009,16 +998,20 @@ const INDICATOR: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   minHeight: theme.touch,
-  padding: `0 ${theme.space(2)}px`,
-  borderRadius: theme.radius.md,
-  background: theme.color.overlay,
+  padding: `0 ${theme.space(1)}px`,
   color: theme.color.text,
   fontSize: theme.font.body14,
   fontVariantNumeric: "tabular-nums",
   whiteSpace: "nowrap",
 };
 
-/** The zoom buttons on the overlay's fill, as Reset zoom beside them, so they read on any picture. */
-function overLook(disabled: boolean): CSSProperties {
-  return { background: theme.color.overlay, border: `${theme.line.border}px solid ${theme.color.border}`, color: disabled ? theme.color.textDisabled : theme.color.text };
-}
+/** The page buttons, Reset zoom and the zoom buttons, each set in one box on the overlay's fill, so they read on any picture. */
+const OVER_PICTURE: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: theme.space(1),
+  borderRadius: theme.radius.md,
+  border: `${theme.line.border}px solid ${theme.color.border}`,
+  background: theme.color.overlay,
+  pointerEvents: "auto",
+};

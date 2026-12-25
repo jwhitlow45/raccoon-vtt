@@ -12,7 +12,7 @@ import { CHUNK_CELLS, type BuildChunk, type FreeWall, type RoomState } from "../
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import { hexAt, type HexGrid } from "../shared/rules/hex.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
+import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { mapCanvasBox, ConsoleWatch, leaveNewScene, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 
@@ -46,6 +46,9 @@ const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
 /** A seed of this generator's version, so its dungeon is the same on every run. */
 const SEED = `${versionChar()}K7Q-H2MX-A9F0-TW15`;
+/** Two dungeons of the first choices, one with a secret room, which the foot counts in words of its own: on a phone they take a second line. */
+const NO_SECRET_ROOM = `${versionChar()}PN1-E67Q-7HQT-CDXZ`;
+const SECRET_ROOM = `${versionChar()}RCY-RYG9-D34H-ZRFN`;
 /** DG3: a hex Medium on the default choices whose Secret doors at Many keeps secret doors. */
 const HEX_SEED = `${versionChar()}SD0-BPEJ-DMYA-EJ6R`;
 const HEX: HexGrid = { shape: "hex", orient: "rows" };
@@ -859,8 +862,21 @@ describe("dungeon generator", { concurrency: false }, () => {
       await phone.setViewportSize(PHONE);
       await phone.goto(dm.url());
       await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+      // The two seeds are dungeons of the first choices, and the tests before this one left others.
+      await phone.evaluate(() => {
+        for (const key of Object.keys(localStorage)) if (key.startsWith("rvtt.dungeon.")) localStorage.removeItem(key);
+      });
       const dialog = await openDialog(phone);
-      const counts = await statusText(dialog);
+      await statusText(dialog);
+      const seed = await seedField(dialog);
+      const seeded = async (value: string, secret: boolean) => {
+        await seed.fill(value);
+        return waitFor("the seed's own counts", async () => {
+          const line = await statusText(dialog);
+          return line.includes("rooms (1 secret)") === secret ? line : null;
+        });
+      };
+      const counts = await seeded(NO_SECRET_ROOM, false);
       const reroll = dialog.getByRole("button", { name: "Reroll", exact: true });
       const picture = dialog.getByRole("img", { name: /^Preview of the dungeon/ });
       const where = async () => ({ reroll: await reroll.boundingBox(), picture: await picture.boundingBox(), foot: await dialog.locator("footer").boundingBox() });
@@ -882,6 +898,8 @@ describe("dungeon generator", { concurrency: false }, () => {
       await statusText(dialog);
       await shots.take(phone, "dmfix2-1-drawn");
       assert.deepEqual(await where(), before, "the picture in: all three where they stood");
+      await seeded(SECRET_ROOM, true);
+      assert.deepEqual(await where(), before, "a dungeon with a secret room says more, and the foot has the room for it from the start");
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
     } finally {
@@ -1223,9 +1241,9 @@ describe("dungeon generator", { concurrency: false }, () => {
     const dialog = await openDialog(dm);
     await (await seedField(dialog)).fill(SEED);
     await statusText(dialog);
-    const edit = dialog.getByRole("button", { name: "Edit rooms", exact: true });
+    const edit = dialog.getByRole("switch", { name: "Edit rooms", exact: true });
     await edit.click();
-    assert.equal(await edit.getAttribute("aria-pressed"), "true");
+    assert.equal(await edit.getAttribute("aria-checked"), "true");
     const room1 = dialog.getByRole("region", { name: "Room 1", exact: true });
     await room1.waitFor();
     assert.equal(await dialog.getByRole("radiogroup", { name: "Theme", exact: true }).count(), 0, "the panel takes the choices' place");
@@ -1240,9 +1258,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     await room2.waitFor();
     const lines = alignmentLines(await measureAlignment(room2), "DG3-3 room panel, desktop");
     // The edit flips the room's light, whichever way the plan left it.
-    const lit = room2.getByRole("radiogroup", { name: "Lit", exact: true });
-    const on = await lit.getByRole("radio", { name: "On", exact: true }).isChecked();
-    await lit.getByRole("radio", { name: on ? "Off" : "On", exact: true }).check();
+    await room2.getByRole("switch", { name: "Lit", exact: true }).click();
     await statusText(dialog);
     await shots.take(dm, "DG3-3-room-panel-desktop");
     await room2.getByRole("button", { name: "Done", exact: true }).click();
@@ -1256,7 +1272,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     await dialog.getByRole("button", { name: "Bring them back", exact: true }).click();
     await edited.waitFor();
     assert.equal(await dialog.getByRole("radiogroup", { name: "Density", exact: true }).getByRole("radio", { name: "Normal", exact: true }).isChecked(), true, "the choices before the change");
-    await dialog.getByRole("button", { name: "Drop edits", exact: true }).click();
+    await removeTwice(dialog, "Drop edits");
     await edited.waitFor({ state: "detached" });
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
@@ -1272,7 +1288,7 @@ describe("dungeon generator", { concurrency: false }, () => {
       await phone.getByRole("status", { name: "Connected" }).first().waitFor();
       const dialog = await openDialog(phone);
       await statusText(dialog);
-      await dialog.getByRole("button", { name: "Edit rooms", exact: true }).click();
+      await dialog.getByRole("switch", { name: "Edit rooms", exact: true }).click();
       const panel = dialog.getByRole("region", { name: "Room 1", exact: true });
       await panel.waitFor();
       const img = (await dialog.getByRole("img", { name: /^Preview of the dungeon/ }).boundingBox())!;
@@ -1331,10 +1347,10 @@ describe("dungeon generator", { concurrency: false }, () => {
     await shots.take(dm, "DSTOCK-1-monsters-choice");
     const lines = alignmentLines(await measureAlignment(dialog), "DSTOCK-1 stocked dialog, desktop");
     // The entrance is never in the share, so its Monsters row starts Off.
-    await dialog.getByRole("button", { name: "Edit rooms", exact: true }).click();
+    await dialog.getByRole("switch", { name: "Edit rooms", exact: true }).click();
     const room1 = dialog.getByRole("region", { name: "Room 1", exact: true });
     await room1.waitFor();
-    assert.equal(await room1.getByRole("radiogroup", { name: "Monsters", exact: true }).getByRole("radio", { name: "Off", exact: true }).isChecked(), true, "the entrance starts Off");
+    assert.equal(await room1.getByRole("switch", { name: "Monsters", exact: true }).getAttribute("aria-checked"), "false", "the entrance starts Off");
     await shots.take(dm, "DSTOCK-1-stocked-preview");
     await room1.getByRole("button", { name: "Done", exact: true }).click();
     const sent = dmSocket.sent.length;

@@ -1643,30 +1643,26 @@
   },
   "Dialogs and sheets / the 3D model sheet with no model yet / dm": {
     "button \"Close 3D model\"": "isometric",
-    "input[file] \"\"": "isometric",
-    "button \"Choose a file\"": "isometric"
+    "input[file] \"Choose a file\"": "isometric"
   },
   "Dialogs and sheets / the 3D model sheet with no model yet / player": {
     "button \"Close 3D model\"": "isometric",
-    "input[file] \"\"": "isometric",
-    "button \"Choose a file\"": "isometric"
+    "input[file] \"Choose a file\"": "isometric"
   },
   "Dialogs and sheets / the 3D model sheet with its stored model / dm": {
     "button \"Close 3D model\"": "isometric",
-    "input[file] \"\"": "isometric",
     "canvas[role=img] \"The model, seen from the front\"": "isometric",
     "button \"Turn left\"": "isometric",
     "button \"Turn right\"": "isometric",
-    "button \"Choose another file\"": "isometric",
+    "input[file] \"Choose another file\"": "isometric",
     "button \"Remove model\"": "isometric"
   },
   "Dialogs and sheets / the 3D model sheet with its stored model / player": {
     "button \"Close 3D model\"": "isometric",
-    "input[file] \"\"": "isometric",
     "canvas[role=img] \"The model, seen from the front\"": "isometric",
     "button \"Turn left\"": "isometric",
     "button \"Turn right\"": "isometric",
-    "button \"Choose another file\"": "isometric",
+    "input[file] \"Choose another file\"": "isometric",
     "button \"Remove model\"": "isometric"
   },
   "Dice / a cast block, its area to place / player": {

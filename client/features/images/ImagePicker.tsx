@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { IconImage, ImageRef } from "#shared/model.ts";
 import type { FoundWork } from "#shared/starter.ts";
-import { Button } from "../../components/Button.tsx";
-import { Dialog, DIALOG_PHONE_MAX } from "../../components/Dialog.tsx";
+import { Dialog } from "../../components/Dialog.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { ErrorText, Input } from "../../components/Field.tsx";
+import { ErrorText } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { choiceLook } from "../../components/looks.ts";
+import { Act, ActFile, ActionRow, Leave, Line, Main, SwitchView, TypeAlone } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { api, type AssetRow, type SearchResult, type SearchSource } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomView } from "../../state/view.ts";
-import { useLayoutSize } from "../device/layout.ts";
 import { licenseName } from "./credit.ts";
 import { imageErrorMessage, isQuotaError, isShortWait } from "./errors.ts";
 import { LibraryGrid, tileImageLook, tileLook } from "./LibraryGrid.tsx";
@@ -40,8 +38,7 @@ import { PickError, checkImageUrl, searchConfig, uploadTokenImage } from "./uplo
  * 60 s ("Waiting for the server…") before they give up.
  *
  * The sources stay tabs (`tablist`, `tab`, `tabpanel`), not a choice of
- * radios, since each shows a panel of its own. The chosen tab takes the
- * pressed look (docs/design/design-v1-visual.md 2.3).
+ * radios, since each shows a panel of its own.
  */
 
 export type PickedImage = { id: string; width?: number; height?: number };
@@ -163,18 +160,16 @@ export function ImagePicker(props: {
   const body = useRef<HTMLDivElement>(null);
   const paste = usePasteTarget(body, { accepts: "image-or-link", takes: "open", disabled: busy !== null, onFile: upload, onLink: importUrl });
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "icons", label: "Icons" },
-    { id: "starter", label: "Starter" },
-    { id: "device", label: "Device" },
-    { id: "link", label: "Link" },
-    ...(searchEnabled ? [{ id: "search" as const, label: "Search the web" }] : []),
-    { id: "library", label: "Library" },
+  const tabs: { value: Tab; label: string }[] = [
+    { value: "icons", label: "Icons" },
+    { value: "starter", label: "Starter" },
+    { value: "device", label: "Device" },
+    { value: "link", label: "Link" },
+    ...(searchEnabled ? [{ value: "search" as const, label: "Search the web" }] : []),
+    { value: "library", label: "Library" },
   ];
-
-  // The dialog fills a phone, where the sources sit in even rows of three, each row as tall as the tallest, since "Search the web" takes two lines at 130% (IMGPICK-TABS-1).
-  // Wider, each is as wide as its word, six wrapped four over two.
-  const sourceRows = useLayoutSize().width < DIALOG_PHONE_MAX;
+  const sourceId = useId();
+  const partId = (source: Tab) => `${sourceId}-${source}`;
 
   return (
     <Dialog
@@ -184,44 +179,21 @@ export function ImagePicker(props: {
       phone="fill"
       backClose
       status={busy ? <span role="status">{waiting ? "Waiting for the server…" : busy}</span> : undefined}
-      footer={busy ? <Button onClick={() => abortRef.current?.abort()}>Cancel</Button> : undefined}
+      footer={busy ? <ActionRow leave={<Leave onClick={() => abortRef.current?.abort()}>Cancel</Leave>} /> : undefined}
     >
       <div ref={body}>
         {props.hint ? <p style={{ margin: `0 0 ${theme.space(3)}px`, fontSize: theme.font.body14, color: theme.color.textMuted }}>{props.hint}</p> : null}
-        <div
-          role="tablist"
-          aria-label="Where the image comes from"
-          style={{
-            ...(sourceRows ? { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridAutoRows: "1fr" } : { display: "flex", flexWrap: "wrap" }),
-            gap: theme.space(1),
-            marginBottom: theme.space(3),
-          }}
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => {
-                setTab(t.id);
-                setError(null);
-              }}
-              style={{
-                flex: "1 0 auto",
-                minHeight: theme.touch,
-                padding: `0 ${theme.space(3)}px`,
-                borderRadius: theme.radius.md,
-                fontFamily: theme.font.body,
-                fontSize: theme.font.body14,
-                fontWeight: theme.weight.strong,
-                cursor: "pointer",
-                ...choiceLook(tab === t.id),
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div style={{ marginBottom: theme.space(3) }}>
+          <SwitchView<Tab>
+            label="Where the image comes from"
+            views={tabs}
+            value={tab}
+            partId={partId}
+            onChange={(source) => {
+              setTab(source);
+              setError(null);
+            }}
+          />
         </div>
         {error ? (
           <div style={{ marginBottom: theme.space(3) }}>
@@ -233,7 +205,7 @@ export function ImagePicker(props: {
             <PasteStatus paste={paste} only="note" />
           </div>
         ) : null}
-        <div role="tabpanel">
+        <div role="tabpanel" id={partId(tab)}>
           {tab === "icons" ? (
             <IconsTab disabled={busy !== null} initial={props.current && "icon" in props.current ? props.current : undefined} onUse={props.onPickIcon} />
           ) : null}
@@ -242,7 +214,6 @@ export function ImagePicker(props: {
               uses={STARTER_USES}
               hint="Openly licensed art packs. Use copies the picture into this room's library with its credit."
               busy={busy === STARTER_BUSY}
-              busyLabel="Adding…"
               disabled={busy !== null}
               onUse={(found) => void pickStarter(found)}
             />
@@ -268,11 +239,11 @@ export function ImagePicker(props: {
 }
 
 /*
- * A field beside its button in one row. `width: 0` with `flex: 1` keeps the
- * field's own size, which a browser gives a text input, out of the row's
- * smallest width: without it the row would not shrink below that size plus
- * the button, and at 130% on a phone it pushed the tab 5 px wider than the
- * dialog, so the body scrolled sideways.
+ * What holds a field beside its button in one row. `width: 0` with `flex: 1`
+ * keeps the field's own size, which a browser gives a text input, out of the
+ * row's smallest width: without it the row would not shrink below that size
+ * plus the button, and at 130% on a phone it pushed the tab 5 px wider than
+ * the dialog, so the body scrolled sideways.
  */
 const rowField = { flex: 1, width: 0 } as const;
 
@@ -282,23 +253,13 @@ const rowField = { flex: 1, width: 0 } as const;
  * the paste box, which a phone's press and hold pastes into.
  */
 function DeviceTab(props: { disabled: boolean; onFile(file: Blob): void; paste: PasteHandle }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div style={{ display: "grid", gap: theme.space(3) }}>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) props.onFile(file);
-        }}
-      />
-      <Button variant="primary" disabled={props.disabled} onClick={() => inputRef.current?.click()}>
-        Choose a photo or file
-      </Button>
+      <Line>
+        <ActFile accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*" disabled={props.disabled} onFiles={([file]) => props.onFile(file!)}>
+          Choose a photo or file
+        </ActFile>
+      </Line>
       <PasteButton paste={props.paste} label="Paste from the clipboard" size="md" />
       <PasteStatus paste={props.paste} />
       <Help>You can also paste an image or an image link anywhere in this window. Large photos are made smaller before they upload.</Help>
@@ -327,20 +288,12 @@ function LinkTab(props: { disabled: boolean; onUrl(url: string): void }) {
         Image link
       </label>
       <div style={{ display: "flex", gap: theme.space(2) }}>
-        <Input
-          id="image-link"
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          placeholder="https://…/goblin.png"
-          value={text}
-          error={error !== null}
-          onChange={(e) => setText(e.target.value)}
-          style={rowField}
-        />
-        <Button type="submit" variant="primary" disabled={props.disabled || !text.trim()}>
+        <div style={rowField}>
+          <TypeAlone id="image-link" type="url" inputMode="url" autoComplete="off" placeholder="https://…/goblin.png" value={text} error={error !== null} onChange={(e) => setText(e.target.value)} />
+        </div>
+        <Main submit disabled={props.disabled || !text.trim()}>
           Import
-        </Button>
+        </Main>
       </div>
       {error ? <p style={{ margin: 0, color: theme.color.dangerText, fontSize: theme.font.small }}>{error}</p> : null}
       <Help>The server fetches the image, checks it, and keeps its own copy.</Help>
@@ -376,19 +329,12 @@ function SearchTab(props: {
         }}
         style={{ display: "flex", gap: theme.space(2) }}
       >
-        <Input
-          aria-label="Search for"
-          type="search"
-          enterKeyHint="search"
-          placeholder="goblin archer"
-          maxLength={200}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          style={rowField}
-        />
-        <Button type="submit" variant="primary" disabled={props.disabled || !q.trim()}>
+        <div style={rowField}>
+          <TypeAlone aria-label="Search for" type="search" enterKeyHint="search" placeholder="goblin archer" maxLength={200} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <Main submit disabled={props.disabled || !q.trim()}>
           Search
-        </Button>
+        </Main>
       </form>
       {answer?.source === "openverse" ? (
         <div role="note">
@@ -409,11 +355,13 @@ function SearchTab(props: {
           the image's page when it matters.
         </Help>
       ) : answer?.source === "google" ? (
-        <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start" }}>
+        <div style={{ display: "grid", gap: theme.space(2) }}>
           <Help>Google Images through SerpApi, with safe search on. Searches are limited, so repeated searches come from a cache.</Help>
-          <Button disabled={props.disabled} onClick={() => void search(answer.q, "openverse")}>
-            Search Openverse instead
-          </Button>
+          <Line>
+            <Act disabled={props.disabled} onClick={() => void search(answer.q, "openverse")}>
+              Search Openverse instead
+            </Act>
+          </Line>
         </div>
       ) : (
         <Help>Searches Google Images when the server can, and Openverse's openly licensed images when it cannot.</Help>

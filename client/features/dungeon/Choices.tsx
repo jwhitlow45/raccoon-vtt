@@ -3,16 +3,12 @@ import type { PartyGroup } from "#shared/model.ts";
 import { LEVEL_BANDS, type LevelBand } from "#shared/srd/traps.ts";
 import { DIFFICULTIES, type Difficulty } from "#shared/srd/xp-budget.ts";
 import { DIFFICULTY_LABEL, partyBudgets } from "../encounters/budget.ts";
-import { Button } from "../../components/Button.tsx";
-import { Input } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
+import { Act, ChooseOne, Step, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { Segmented } from "../../components/Segmented.tsx";
-import { Switch } from "../../components/Switch.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { copyText } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
-import { NumberInput } from "../scenes/controls.tsx";
 import { BAND_NAMES } from "../traps/rules.ts";
 import { PresetSlider, type Preset } from "./PresetSlider.tsx";
 import type { Summary } from "./client.ts";
@@ -181,11 +177,7 @@ export function Choices(props: ChoicesProps) {
         </div>
         {props.size}
         <Named name="Rooms" help={roomsHint(limit, props.wing)}>
-          {(nameId, helpId) => (
-            <div role="group" aria-labelledby={nameId} aria-describedby={helpId}>
-              <NumberInput label="Rooms" value={rooms} min={MIN_ROOMS} max={limit} onChange={(rooms) => set({ rooms })} />
-            </div>
-          )}
+          {(_, helpId) => <Step label="Rooms" describedBy={helpId} value={rooms} min={MIN_ROOMS} max={limit} onChange={(rooms) => set({ rooms })} />}
         </Named>
         <Choice<DungeonSettings["density"]>
           name="Density"
@@ -218,8 +210,14 @@ export function Choices(props: ChoicesProps) {
           ]}
           help={hex ? WIDE_HELP_HEX : WIDE_HELP}
         />
-        <Switch label="Extra ways around" help={LOOPS_HELP} checked={value.loops} onChange={(loops) => set({ loops })} />
-        <Switch label="Dead ends" help={DEAD_ENDS_HELP} checked={value.deadEnds} onChange={(deadEnds) => set({ deadEnds })} />
+        <Together>
+          <TurnOn help={LOOPS_HELP} on={value.loops} onChange={(loops) => set({ loops })}>
+            Extra ways around
+          </TurnOn>
+          <TurnOn help={DEAD_ENDS_HELP} on={value.deadEnds} onChange={(deadEnds) => set({ deadEnds })}>
+            Dead ends
+          </TurnOn>
+        </Together>
         {/* A flat wing keeps the DM's own pick, which comes back on a scene whose stairs make walls. */}
         <Held held={flat} style={{ display: "grid", minWidth: 0 }}>
           <PresetSlider
@@ -293,7 +291,9 @@ export function Choices(props: ChoicesProps) {
           help={DRESSING_HELP}
         />
         {props.stock ? <StockRows row={props.stock} theme={value.theme} rooms={counted} /> : null}
-        <Switch label="DM key" help={keyHeld ? KEY_FULL : KEY_HELP} checked={value.key && !keyHeld} disabled={keyHeld} onChange={(key) => set({ key })} />
+        <TurnOn help={keyHeld ? KEY_FULL : KEY_HELP} on={value.key && !keyHeld} disabled={keyHeld} onChange={(key) => set({ key })}>
+          DM key
+        </TurnOn>
       </Held>
       {props.seed ? <SeedField row={props.seed} disabled={props.held} stocked={props.stock !== undefined && !props.stock.held && props.stock.value.monsters > 0} /> : null}
     </div>
@@ -387,8 +387,8 @@ function StockRows(props: { row: StockRow; theme: DungeonSettings["theme"]; room
 
 const NAME_STYLE = { fontSize: theme.font.body14, fontWeight: theme.weight.strong } as const;
 
-/** A name over a control the caller builds, with its help under it. */
-export function Named(props: { name: string; help?: ReactNode; children: (nameId: string, helpId: string | undefined) => ReactNode }) {
+/** A name over a control the caller builds, with its help under it, then `after`. */
+export function Named(props: { name: string; help?: ReactNode; after?: ReactNode; children: (nameId: string, helpId: string | undefined) => ReactNode }) {
   const nameId = useId();
   const helpId = useId();
   return (
@@ -396,8 +396,9 @@ export function Named(props: { name: string; help?: ReactNode; children: (nameId
       <span id={nameId} style={NAME_STYLE}>
         {props.name}
       </span>
-      {props.children(nameId, props.help ? helpId : undefined)}
+      <div style={{ display: "flex", minWidth: 0 }}>{props.children(nameId, props.help ? helpId : undefined)}</div>
       {props.help ? <Help id={helpId}>{props.help}</Help> : null}
+      {props.after}
     </div>
   );
 }
@@ -411,15 +412,10 @@ export function Choice<T extends string>(props: {
   help?: ReactNode;
   children?: ReactNode;
 }) {
-  const nameId = useId();
   return (
-    <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
-      <span id={nameId} style={NAME_STYLE}>
-        {props.name}
-      </span>
-      <Segmented<T> labelledBy={nameId} value={props.value} options={props.options} onChange={props.onChange} description={props.help} />
-      {props.children}
-    </div>
+    <Named name={props.name} help={props.help} after={props.children}>
+      {(nameId, helpId) => <ChooseOne<T> labelledBy={nameId} describedBy={helpId} value={props.value} choices={props.options} onChange={props.onChange} />}
+    </Named>
   );
 }
 
@@ -440,23 +436,24 @@ function SeedField(props: { row: SeedRow; disabled: boolean; stocked: boolean })
         Seed
       </label>
       <div style={{ display: "flex", gap: theme.space(2), flexWrap: "wrap" }}>
-        <Input
-          id={id}
-          value={props.row.text}
-          error={!!error}
-          disabled={props.disabled}
-          maxLength={40}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={hintId}
-          onChange={(e) => props.row.onChange(e.target.value)}
-          style={{ flex: "1 1 12em", minWidth: 0, fontFamily: theme.font.mono }}
-        />
-        <Button onClick={copy} disabled={seed === null}>
+        <div style={{ flex: "1 1 12em", minWidth: 0 }}>
+          <TypeAlone
+            id={id}
+            value={props.row.text}
+            error={!!error}
+            disabled={props.disabled}
+            maxLength={40}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={hintId}
+            onChange={(e) => props.row.onChange(e.target.value)}
+          />
+        </div>
+        <Act quiet icon="copy" onClick={copy} disabled={seed === null}>
           Copy seed
-        </Button>
+        </Act>
       </div>
       {error ? (
         <div id={hintId} role="alert" style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/Button.tsx";
-import { ON_BOARD, ON_BOARD_STYLE } from "../../lib/theme.ts";
+import { Act } from "../../components/kinds/index.ts";
+import { ON_BOARD } from "../../lib/theme.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { HandoutViewer } from "../handouts/HandoutViewer.tsx";
 import { exportContent } from "../mapexport/content.ts";
@@ -69,9 +69,9 @@ export function LookCloser(props: { drawn: Drawn | null; name: string; disabled:
 
   return (
     <>
-      <Button ref={button} size="sm" {...ON_BOARD} style={ON_BOARD_STYLE} disabled={props.disabled || busy || !drawn} onClick={() => void open()}>
+      <Act ref={button} {...ON_BOARD} disabled={props.disabled || busy || !drawn} onClick={() => void open()}>
         {LOOK_CLOSER}
-      </Button>
+      </Act>
       {closer ? (
         <HandoutViewer
           title={props.name}

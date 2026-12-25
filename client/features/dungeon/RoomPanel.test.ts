@@ -45,7 +45,21 @@ function radio(html: string, label: string): { off: boolean; checked: boolean } 
   return { off: /\sdisabled=""/.test(input), checked: /\schecked=""/.test(input) };
 }
 
-test("a region named for its room, with ‹, › and Done, its height and doors from the facts", () => {
+/** The markup of the button with these words, up to them. */
+function button(html: string, words: string): string {
+  const at = html.indexOf(`>${words}<`);
+  assert.ok(at > 0, `no ${words}`);
+  return html.slice(html.lastIndexOf("<button", at), at);
+}
+
+/** Whether the switch with these words is on. */
+function isOn(html: string, words: string): boolean {
+  const checked = /role="switch"[^>]*aria-checked="(true|false)"/.exec(button(html, words));
+  assert.ok(checked, `${words} is no switch`);
+  return checked[1] === "true";
+}
+
+test("a region named for its room, with the rooms beside it and Done, its height and doors from the facts", () => {
   const html = draw(ROOM);
   assert.match(html, /<section role="region" aria-labelledby="([^"]+)"[^>]*>.*<h3[^>]*id="\1"[^>]*>Room 3<\/h3>/s);
   assert.match(html, /aria-label="Previous room"/);
@@ -80,11 +94,12 @@ test("pins show over the plan's values", () => {
   const html = draw(ROOM, { ground: -10, doors: { "4": "secret" }, trap: "spiked-pit", lit: true, dressing: "full" });
   assert.equal(radio(html, "Sunk 10 ft").checked, true);
   assert.equal(radio(html.slice(html.indexOf("South, to room 4")), "Secret").checked, true);
-  assert.equal(radio(html, "Spiked Pit").checked, true);
-  assert.equal(radio(html, "On").checked, true);
+  assert.match(html, /<option value="spiked-pit" selected="">Spiked Pit</);
+  assert.equal(isOn(html, "Lit"), true);
+  assert.equal(isOn(draw(ROOM), "Lit"), false);
   assert.equal(radio(html, "Full").checked, true);
-  assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>Reset room/);
-  assert.match(draw(ROOM), /<button[^>]*disabled=""[^>]*>Reset room/);
+  assert.doesNotMatch(button(html, "Reset room"), /\sdisabled=""/);
+  assert.match(button(draw(ROOM), "Reset room"), /\sdisabled=""/);
 });
 
 test("the entrance and a flat wing hold Height at Flat with their lines", () => {
@@ -102,7 +117,7 @@ test("a cave has no doors, a room with no trap spot says so, and a gone room off
   assert.ok(text(draw({ ...ROOM, traps: [] })).includes(NO_TRAP_FITS));
   const gone = draw(null, { lit: true });
   assert.ok(text(gone).includes(ROOM_GONE.line));
-  assert.doesNotMatch(gone, /<button[^>]*disabled=""[^>]*>Reset room/);
+  assert.doesNotMatch(button(gone, "Reset room"), /\sdisabled=""/);
 });
 
 test("each report stands under its row and is spoken once in the status region", () => {
@@ -132,18 +147,14 @@ test("each report stands under its row and is spoken once in the status region",
 
 /*
  * DSTOCK (docs/design/design-v1-dungeon-stock.md 1): the room's Monsters row
- * shows only while Monsters is above None, reads On as the room's claim
- * does, lists its fight, and Other monsters draws the room's next one.
+ * shows only while Monsters is above None, is on as the room's claim is,
+ * lists its fight, and Other monsters draws the room's next one.
  */
 
 function stockedDraw(facts: RoomFacts, edit: RoomEdit | undefined, onEdit: (next: RoomEdit | null) => void = nothing): string {
   return renderToStaticMarkup(h(RoomPanel, { facts, edit, onEdit, onStep: nothing, onDone: nothing, cave: false, stocking: true, limit: h("p", null, "LIMIT-SLOT") }));
 }
 const FIGHT = { on: true, lines: [["Goblin Boss", 1], ["Goblin Warrior", 3]] as [string, number][], xp: 350 };
-/** The radio of the Monsters row's option, past its name. */
-function monsters(html: string, label: "Off" | "On") {
-  return radio(html.slice(html.indexOf(">Monsters<")), label);
-}
 
 test("DSTOCK-P: no Monsters row at None", () => {
   assert.ok(!text(draw({ ...ROOM, share: true, monsters: FIGHT })).includes("Monsters"));
@@ -151,17 +162,16 @@ test("DSTOCK-P: no Monsters row at None", () => {
 
 test("DSTOCK-P: a room the share picked is On with its fight, and one it did not, the entrance among them, is Off", () => {
   const on = stockedDraw({ ...ROOM, share: true, monsters: FIGHT }, undefined);
-  assert.equal(monsters(on, "On").checked, true);
+  assert.equal(isOn(on, "Monsters"), true);
   assert.ok(text(on).includes(fightLine(FIGHT.lines, FIGHT.xp)));
   assert.ok(text(on).includes("LIMIT-SLOT"), "the creature limit's line stands under the row");
   const off = stockedDraw({ ...ROOM, n: 1, share: false, monsters: { on: false, lines: [], xp: 0 } }, undefined);
-  assert.equal(monsters(off, "Off").checked, true);
-  const button = (html: string) => html.slice(html.lastIndexOf("<button", html.indexOf(OTHER_MONSTERS)), html.indexOf(OTHER_MONSTERS));
-  assert.match(button(off), /\sdisabled=""/, "Other monsters waits for On");
-  assert.doesNotMatch(button(on), /\sdisabled=""/);
+  assert.equal(isOn(off, "Monsters"), false);
+  assert.match(button(off, OTHER_MONSTERS), /\sdisabled=""/, "Other monsters waits for Monsters");
+  assert.doesNotMatch(button(on, OTHER_MONSTERS), /\sdisabled=""/);
   // An edit wins over the share either way.
-  assert.equal(monsters(stockedDraw({ ...ROOM, share: false, monsters: null }, { monsters: true }), "On").checked, true);
-  assert.equal(monsters(stockedDraw({ ...ROOM, share: true, monsters: FIGHT }, { monsters: false }), "Off").checked, true);
+  assert.equal(isOn(stockedDraw({ ...ROOM, share: false, monsters: null }, { monsters: true }), "Monsters"), true);
+  assert.equal(isOn(stockedDraw({ ...ROOM, share: true, monsters: FIGHT }, { monsters: false }), "Monsters"), false);
   assert.ok(!text(stockedDraw({ ...ROOM, share: true, monsters: FIGHT }, { monsters: false })).includes("Goblin Boss"), "an Off room lists no fight");
 });
 

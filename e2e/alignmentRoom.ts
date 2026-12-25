@@ -31,7 +31,7 @@ import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, dis
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
 import { foldLine, foldPart, openGroup, openStatBlock } from "./helpers/groups.ts";
-import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
+import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
@@ -1766,7 +1766,7 @@ async function dungeonScreens(sweep: Sweep, page: Page, size: Size, scale: numbe
       await viewer.waitFor({ state: "detached" });
     } else await sweep.missing(page, "dungeon-look-closer", "Look closer never opened its picture");
     // DG3 (dungeon generator phase 3, 4.1): the room panel in the choices' place, then the edits line under the seed once a room is edited.
-    const editRooms = dialog.getByRole("button", { name: "Edit rooms", exact: true });
+    const editRooms = dialog.getByRole("switch", { name: "Edit rooms", exact: true });
     if (await showsWithin(editRooms.and(dialog.locator("button:not([disabled])")), 30_000)) {
       await editRooms.click();
       const roomPanel = dialog.getByRole("region", { name: /^Room \d+$/ });
@@ -1774,14 +1774,12 @@ async function dungeonScreens(sweep: Sweep, page: Page, size: Size, scale: numbe
       await sweep.measure(page, "dungeon-room-panel", roomPanel);
       await shots.take(page, `alignment-${sweep.at}-dungeon-room-panel`);
       // The edit flips the room's light, whichever way the plan left it, so it always makes an edit.
-      const lit = roomPanel.getByRole("radiogroup", { name: "Lit", exact: true });
-      const on = await lit.getByRole("radio", { name: "On", exact: true }).isChecked();
-      await lit.getByRole("radio", { name: on ? "Off" : "On", exact: true }).check();
+      await roomPanel.getByRole("switch", { name: "Lit", exact: true }).click();
       await roomPanel.getByRole("button", { name: "Done", exact: true }).click();
       const line = dialog.locator("[data-edits-line]");
       await line.scrollIntoViewIfNeeded();
       await sweep.measure(page, "dungeon-edits-line", line);
-      await line.getByRole("button", { name: "Drop edits", exact: true }).click();
+      await removeTwice(line, "Drop edits");
       await line.waitFor({ state: "detached" });
     } else await sweep.missing(page, "dungeon-room-panel", "Edit rooms never came on");
     // DSTOCK (docs/design/design-v1-dungeon-stock.md 6): the Monsters rows stocked at Half with the party editor open, then back to None, so the next size opens as this one did.
@@ -13532,7 +13530,7 @@ export function modelSheetTests(): void {
         await shots.take(page, `alignment-${sweep.at}-md-sheet-preview`);
         // Cancel asks once a file was read, then closes.
         await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-        await sheet.getByRole("button", { name: "Discard this model?", exact: true }).click();
+        await sheet.getByRole("button", { name: "Discard", exact: true }).click();
         await sheet.waitFor({ state: "detached" });
         await ops.send({ t: "character.update", characterId: run.ids.thornChar, patch: { defaultImage: stored } });
         await waitFor("Thorn's stored model", () => (dmSocket.state?.characters[run.ids.thornChar]?.defaultImage?.model ? true : null));
@@ -13560,7 +13558,7 @@ export function modelSheetTests(): void {
         }
         await open();
         await sheet.getByRole("button", { name: "Remove model", exact: true }).click();
-        await sheet.getByRole("button", { name: /^(Tap|Click) again to remove$/ }).waitFor();
+        await sheet.getByRole("button", { name: "Remove model?", exact: true }).waitFor();
         await sweep.measure(page, "md-sheet-remove-armed", sheet);
         await shots.take(page, `alignment-${sweep.at}-md-sheet-remove-armed`);
         await page.keyboard.press("Escape");

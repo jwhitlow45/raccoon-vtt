@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { ModelRef } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, Line } from "../../components/kinds/index.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets } from "../../state/view.ts";
@@ -187,14 +187,14 @@ export function ModelPreview(props: { sheet: PreviewSheet; model: Pick<ModelRef,
         onKeyDown={onKey}
         style={{ width: px, height: px, borderRadius: theme.radius.md, background: theme.color.stage, display: "block" }}
       />
-      <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-        <Button size="sm" icon="turnLeft" onClick={() => turn(-1)}>
+      <Line>
+        <Act icon="turnLeft" onClick={() => turn(-1)}>
           Turn left
-        </Button>
-        <Button size="sm" icon="turnRight" onClick={() => turn(1)}>
+        </Act>
+        <Act icon="turnRight" onClick={() => turn(1)}>
           Turn right
-        </Button>
-      </div>
+        </Act>
+      </Line>
       <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
         {said}
       </span>

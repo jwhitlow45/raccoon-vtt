@@ -2,7 +2,7 @@ import { playersSeeFields, withPlayersSee, type NewScenePick, type SceneInput } 
 import { openFloorLine } from "../scenes/floorWords.ts";
 import type { DungeonPlan } from "./plan.ts";
 import { versionChar } from "./seed.ts";
-import { isHexGrid, litCount, raisedCount, secretCount, trapCount, type GridKind, type Theme } from "./settings.ts";
+import { isHexGrid, litCount, MAX_DOOR_EDGES, MAX_MONSTERS, MAX_ROOMS, MAX_SECRET_DOORS, MAX_TRAPS, raisedCount, secretCount, trapCount, type GridKind, type Theme } from "./settings.ts";
 import { sceneHexSpan } from "#shared/rules/hex.ts";
 import { hexGridOf } from "./lattice.ts";
 import type { DungeonOutcome } from "./send.ts";
@@ -230,6 +230,9 @@ export function statusLine(s: Summary): string {
   return `${rooms}, ${doors}, ${traps}${monsters}.`;
 }
 
+/** The longest line a dungeon gets, whose room the foot keeps from the start: one with a secret room says more than one without, and the foot grew by a line under it. */
+export const LONGEST_STATUS = statusLine({ rooms: MAX_ROOMS, asked: MAX_ROOMS, secretRooms: MAX_SECRET_DOORS, doors: MAX_DOOR_EDGES, locked: MAX_DOOR_EDGES, secretDoors: MAX_SECRET_DOORS, traps: MAX_TRAPS, lights: 0, monsters: MAX_MONSTERS, stockedRooms: MAX_ROOMS });
+
 /** Said when fewer rooms fit than were asked for, else null. On hexes the walls are what bind (phase 3, 7). */
 export function fitLine(s: Pick<Summary, "rooms" | "asked">, grid: GridKind = "squares"): string | null {
   if (s.rooms >= s.asked) return null;
@@ -316,7 +319,7 @@ export function floorTitle(side: "above" | "below", besideName: string): string 
 export const MAKE_SCENE = "Make the scene";
 export const MAKE_FLOOR = "Make the floor";
 /** Hide's busy words while the floor's create waits for its answer, when no close may split the floor from its key (D-261110-183). */
-export const MAKING_FLOOR = "Making the floor…";
+export const MAKING_FLOOR = "Making the floor";
 
 /** The key page's name for a floor, "Tower · Crypt 2", which keyTitle makes "Tower · Crypt 2 key". */
 export function floorKeyName(sceneName: string, floorName: string): string {

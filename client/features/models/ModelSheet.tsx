@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { ImageRef } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
-import { DiscardQuestion, ONE_ROW, ONE_ROW_CANCEL } from "../../components/Dialog.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { aboutOf, Act, ActFile, ActionRow, ChooseOne, Leave, Line, Main, Remove, Step, Together } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
-import { DISCARD_WORD, useDiscard } from "../clock/useDiscard.ts";
+import { DiscardFoot } from "../clock/DiscardFoot.tsx";
+import { useDiscard } from "../clock/useDiscard.ts";
+import { EndRow } from "../dm/EndRow.tsx";
 import { Module, useModule } from "../modules/Gate.tsx";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
-import { ConfirmButton, FieldRow, Select, Stepper } from "../tokens/ui.tsx";
 import type { DrawOptions } from "./client.ts";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { ModelSession, pictureColorOffer, roomModels, sharedModel, sizeCap, type ColorChoice, type RoomModel, type SessionDeps } from "./session.ts";
@@ -30,8 +30,6 @@ import { modelUploadWords, pictureColor, uploadModelAsset } from "./upload.ts";
  * token's in the group edit sheet. `onCommit` gets the change worked out
  * from each one's own image (session.ts).
  */
-
-export const DISCARD_MODEL = "Discard this model?";
 
 /** The model worker's side loads only when someone adds a model, and only once (D-261127-377). */
 let client: Promise<typeof import("./client.ts")> | null = null;
@@ -141,26 +139,19 @@ function OpenSheet(props: SheetProps) {
     else if (state.drawn && state.drawn !== before.drawn) setSaid("Model ready.");
   }, [state]);
 
-  const input = useRef<HTMLInputElement>(null);
-  const chooser = useRef<HTMLButtonElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
   const focusChooser = useRef(false);
   useEffect(() => {
     if (!focusChooser.current) return;
     focusChooser.current = false;
     chooser.current?.focus();
   });
-  const choose = () => input.current?.click();
-  const fileInput = (
-    <input
-      ref={input}
-      type="file"
-      hidden
-      aria-hidden
-      tabIndex={-1}
-      onChange={(e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (file) session.pick(file);
+  const remove = (
+    <RemoveModel
+      about={aboutOf(props.wearers)}
+      onConfirm={() => {
+        focusChooser.current = true;
+        session.remove();
       }}
     />
   );
@@ -169,9 +160,9 @@ function OpenSheet(props: SheetProps) {
   const drawing = busy ? (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: theme.space(2), minHeight: theme.touch }}>
       <Loading text={STAGE_WORDS[state.stage!]} live={false} />
-      <Button size="sm" onClick={() => session.cancelDraw()}>
-        Cancel
-      </Button>
+      <Line>
+        <Leave onClick={() => session.cancelDraw()}>Cancel</Leave>
+      </Line>
     </div>
   ) : null;
   const error = state.error ? <p style={{ margin: 0, color: theme.color.dangerText, fontSize: theme.font.body14 }}>{state.error}</p> : null;
@@ -191,17 +182,17 @@ function OpenSheet(props: SheetProps) {
         <div data-model-options="" style={{ display: "grid", gap: theme.space(2) }}>
           {state.drawn.colorable ? (
             <>
-              <FieldRow label="Color" fill>
-                <Select<ColorChoice> label="Color" value={state.options.color} options={colors} disabled={state.saving} onChange={(color) => session.setOptions({ color })} />
-              </FieldRow>
+              <Named name="Color">
+                <ChooseOne<ColorChoice> label="Color" value={state.options.color} choices={colors} disabled={state.saving} onChange={(color) => session.setOptions({ color })} />
+              </Named>
               {offer.shown && !offer.usable ? <Help>Picture's color works for up to 6 different pictures at once.</Help> : null}
             </>
           ) : null}
           <OptionButton label="Stand it up" help="Lying down or upside down? Tap until it stands." disabled={state.saving} onClick={() => session.setOptions({ up: (state.options.up + 1) % 6 })} />
           <OptionButton label="Turn its front" help="Which way it faces at Facing 0°: away up the map." disabled={state.saving} onClick={() => session.setOptions({ front: (state.options.front + 1) % 4 })} />
-          <FieldRow label="Size" hint="100% fills its square. Its base, if it has one, fills it exactly." stack>
-            <Stepper label="Size" value={state.options.size} step={MODEL_LIMITS.sizeStepPercent} min={MODEL_LIMITS.minSizePercent} max={cap} unit="%" disabled={state.saving} onChange={(size) => session.setOptions({ size })} />
-          </FieldRow>
+          <Named name="Size" help="100% fills its square. Its base, if it has one, fills it exactly." helpId="model-size-help">
+            <Step label="Size" describedBy="model-size-help" value={state.options.size} by={MODEL_LIMITS.sizeStepPercent} min={MODEL_LIMITS.minSizePercent} max={cap} unit="%" disabled={state.saving} onChange={(size) => session.setOptions({ size })} />
+          </Named>
           {cap < 200 ? <Help>{`This model stops at ${cap}% to stay sharp.`}</Help> : null}
         </div>
       </>
@@ -211,9 +202,11 @@ function OpenSheet(props: SheetProps) {
       <>
         <ModelPreview sheet={{ assetId: state.reuse.model.assetId }} model={state.reuse.model} ring={props.ring} />
         <Help>Saved onto this picture as it is. To change its color, size or which way is up, choose its file.</Help>
-        <Button size="sm" ref={chooser} onClick={choose}>
-          Choose a file
-        </Button>
+        <Line>
+          <ChooseFile ref={chooser} onFile={(file) => session.pick(file)}>
+            Choose a file
+          </ChooseFile>
+        </Line>
       </>
     );
   } else if (busy) {
@@ -224,18 +217,11 @@ function OpenSheet(props: SheetProps) {
         <ModelPreview sheet={{ assetId: stored.assetId }} model={stored} ring={props.ring} autoFocus />
         {error}
         <Help>To change its color, size or which way is up, choose the file again.</Help>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-          <Button size="sm" ref={chooser} onClick={choose}>
+        <EndRow end={remove}>
+          <ChooseFile ref={chooser} onFile={(file) => session.pick(file)}>
             Choose another file
-          </Button>
-          <RemoveModel
-            about={aboutOf(props.wearers)}
-            onConfirm={() => {
-              focusChooser.current = true;
-              session.remove();
-            }}
-          />
-        </div>
+          </ChooseFile>
+        </EndRow>
       </>
     );
   } else {
@@ -243,21 +229,12 @@ function OpenSheet(props: SheetProps) {
       <>
         <Help>Stands in Isometric in place of the picture. STL, OBJ or GLB.</Help>
         {error}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
-          <Button size="sm" variant="primary" ref={chooser} autoFocus onClick={choose}>
+        {/* A group whose tokens wear different models has no stored views, and still takes them all off. */}
+        <EndRow end={anyModel ? remove : null}>
+          <ChooseFile ref={chooser} first onFile={(file) => session.pick(file)}>
             Choose a file
-          </Button>
-          {/* A group whose tokens wear different models has no stored views, and still takes them all off. */}
-          {anyModel ? (
-            <RemoveModel
-              about={aboutOf(props.wearers)}
-              onConfirm={() => {
-                focusChooser.current = true;
-                session.remove();
-              }}
-            />
-          ) : null}
-        </div>
+          </ChooseFile>
+        </EndRow>
         {others.length > 0 ? <RoomModels models={others} onPick={(m) => session.useRoomModel(m)} /> : null}
       </>
     );
@@ -274,19 +251,20 @@ function OpenSheet(props: SheetProps) {
       status={armed ? <DiscardQuestion /> : null}
       footer={
         pending ? (
-          <div style={ONE_ROW}>
-            <Button variant={armed ? "danger" : "secondary"} armed={armed} aria-label={armed ? DISCARD_MODEL : undefined} onClick={state.saving ? close : leave} style={ONE_ROW_CANCEL}>
-              {armed ? DISCARD_WORD : "Cancel"}
-            </Button>
-            <Button variant="primary" busy={state.saving} disabled={!session.canSave && !state.saving} onClick={save} style={{ flex: "1 1 auto" }}>
-              {state.saving ? "Saving…" : "Save"}
-            </Button>
-          </div>
+          <DiscardFoot asking={armed} about={aboutOf(state.file, state.reuse, state.options)} onStay={stay} onDiscard={close}>
+            <ActionRow
+              leave={<Leave onClick={state.saving ? close : leave}>Cancel</Leave>}
+              main={
+                <Main busy={state.saving} busyWords="Saving" disabled={!session.canSave && !state.saving} onClick={save}>
+                  Save
+                </Main>
+              }
+            />
+          </DiscardFoot>
         ) : undefined
       }
     >
       <div data-model-sheet="" style={{ display: "grid", gap: theme.space(3) }}>
-        {fileInput}
         {body}
         <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
           {said}
@@ -296,13 +274,41 @@ function OpenSheet(props: SheetProps) {
   );
 }
 
+/** A choice under its name, with its help under it. */
+function Named(props: { name: string; help?: string; helpId?: string; children: ReactNode }) {
+  return (
+    <Together dense>
+      {/* The control says its own name to a screen reader. */}
+      <span aria-hidden style={{ fontSize: theme.font.body14, color: theme.color.text }}>
+        {props.name}
+      </span>
+      <Line>{props.children}</Line>
+      {props.help ? <Help id={props.helpId}>{props.help}</Help> : null}
+    </Together>
+  );
+}
+
+/** A file for the sheet to read. `first` takes the focus as the sheet opens on it. */
+function ChooseFile(props: { ref: RefObject<HTMLInputElement | null>; children: string; first?: boolean; onFile(file: File): void }) {
+  const { ref, first } = props;
+  // A field takes no focus of its own as it mounts, and focused before the dialog opens it keeps the first focus (lib/modalDialog.ts).
+  useLayoutEffect(() => {
+    if (first) ref.current?.focus({ preventScroll: true });
+  }, [ref, first]);
+  return (
+    <ActFile ref={ref} onFiles={([file]) => props.onFile(file!)}>
+      {props.children}
+    </ActFile>
+  );
+}
+
 /** Remove model: two taps for everyone, since a player has no Undo for it (D-261127-370, 416). */
 function RemoveModel(props: { about: string; onConfirm(): void }) {
   return (
     <>
-      <ConfirmButton about={props.about} icon="delete" confirm="Tap again to remove" describedBy="model-remove-what" onConfirm={props.onConfirm}>
+      <Remove about={props.about} aria-describedby="model-remove-what" onRemove={props.onConfirm}>
         Remove model
-      </ConfirmButton>
+      </Remove>
       <span id="model-remove-what" style={VISUALLY_HIDDEN}>
         Removes the 3D model. The picture stays.
       </span>
@@ -313,12 +319,14 @@ function RemoveModel(props: { about: string; onConfirm(): void }) {
 /** A button that draws the views again with the next way up or front, its help under it. */
 function OptionButton(props: { label: string; help: string; disabled?: boolean; onClick(): void }) {
   return (
-    <div style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
-      <Button size="sm" disabled={props.disabled} onClick={props.onClick}>
-        {props.label}
-      </Button>
+    <Together dense>
+      <Line>
+        <Act disabled={props.disabled} onClick={props.onClick}>
+          {props.label}
+        </Act>
+      </Line>
       <Help>{props.help}</Help>
-    </div>
+    </Together>
   );
 }
 

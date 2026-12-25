@@ -126,7 +126,7 @@ test("FL3S: a floor's title, Make, the busy Hide and the key page's title, from 
   assert.equal(floorTitle("below", "Ground floor"), "Generate a dungeon below Ground floor");
   assert.equal(floorTitle("above", "Ground floor"), "Generate a dungeon above Ground floor");
   assert.equal(MAKE_FLOOR, "Make the floor");
-  assert.equal(MAKING_FLOOR, "Making the floor…");
+  assert.equal(MAKING_FLOOR, "Making the floor");
   assert.equal(keyTitle(floorKeyName("Tower", "Crypt 2")), "Tower · Crypt 2 key");
 });
 

@@ -2744,7 +2744,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
    * window then goes back to `size` and the viewer to its rest.
    */
   async function expandLeavesWithFocus(page: Page, dialog: Locator, size: { width: number; height: number }): Promise<void> {
-    const expand = dialog.getByRole("button", { name: "Expand", exact: true });
+    const expand = dialog.getByRole("switch", { name: "Expand", exact: true });
     await expand.focus();
     await page.setViewportSize({ width: size.width, height: 460 });
     await expand.waitFor({ state: "detached" });
@@ -2861,7 +2861,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
       const start = await cardIs(dialog, "card", "the popup as a card");
       assert.ok(near(start.card.width, 720), `the card is ${start.card.width} wide`);
       assertFitted(start, "card fit");
-      await dialog.getByRole("button", { name: "Expand", exact: true }).waitFor();
+      await dialog.getByRole("switch", { name: "Expand", exact: true }).waitFor();
       assert.equal(await dialog.getByRole("button", { name: "Zoom out", exact: true }).isDisabled(), true, "Zoom out at card fit");
       assert.equal(await dialog.getByRole("button", { name: "Reset zoom" }).count(), 0, "Reset zoom at card fit");
       await shot(desk, "desk-card-fit");
@@ -2944,11 +2944,11 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
 
     test("4. Expand takes the card to the window without a zoom, and Zoom out stops at the window while it is pressed", async () => {
       const dialog = popup(desk);
-      const expand = dialog.getByRole("button", { name: "Expand", exact: true });
+      const expand = dialog.getByRole("switch", { name: "Expand", exact: true });
       const zoomOut = dialog.getByRole("button", { name: "Zoom out", exact: true });
-      assert.equal(await expand.getAttribute("aria-pressed"), "false");
+      assert.equal(await expand.getAttribute("aria-checked"), "false");
       await expand.click();
-      assert.equal(await expand.getAttribute("aria-pressed"), "true");
+      assert.equal(await expand.getAttribute("aria-checked"), "true");
       const expanded = await cardIs(dialog, "window", "Expand to the window");
       assertFitted(expanded, "Expand's window fit");
       assert.equal(await zoomOut.isDisabled(), true, "Zoom out at the window's fit with Expand pressed");
@@ -2963,7 +2963,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
       await desk.waitForTimeout(150);
       await cardIs(dialog, "window", "still the window after − with Expand pressed");
       await expand.click();
-      assert.equal(await expand.getAttribute("aria-pressed"), "false");
+      assert.equal(await expand.getAttribute("aria-checked"), "false");
       await cardIs(dialog, "card", "Expand again back to the card");
     });
 
@@ -2977,7 +2977,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
       const dialog = popup(phone);
       const start = await cardIs(dialog, "window", "the whole screen from the start");
       assertFitted(start, "the sideways phone's fit");
-      assert.equal(await dialog.getByRole("button", { name: "Expand", exact: true }).count(), 0, "Expand on a sideways phone");
+      assert.equal(await dialog.getByRole("switch", { name: "Expand", exact: true }).count(), 0, "Expand on a sideways phone");
       assert.equal(await dialog.getByRole("button", { name: "Zoom out", exact: true }).isDisabled(), true, "Zoom out at the fit");
       assert.equal(await dialog.getByRole("button", { name: "Reset zoom" }).count(), 0);
       // The header's and the zoom buttons' boxes keep clear of the 47 px sides and the 21 px foot.
@@ -3072,7 +3072,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
       // Its details sit in the header, and an image in use has no Delete.
       await viewer.getByText(/^2000 × 1000 px, .+\. In use\.$/).waitFor();
       assert.equal(await viewer.getByRole("button", { name: /^Delete/ }).count(), 0, "Delete on an image in use");
-      await viewer.getByRole("button", { name: "Expand", exact: true }).waitFor();
+      await viewer.getByRole("switch", { name: "Expand", exact: true }).waitFor();
       assertFitted(await cardIs(viewer, "card", "the Library viewer as a card"), "the Library viewer's fit");
       await expandLeavesWithFocus(dm, viewer, { width: 1280, height: 800 });
       await viewer.getByRole("button", { name: "Zoom in", exact: true }).click();

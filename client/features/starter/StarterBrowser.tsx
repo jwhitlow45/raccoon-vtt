@@ -1,11 +1,9 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { packsFor, type FoundWork, type StarterPack, type StarterUse, type StarterWork } from "#shared/starter.ts";
-import { Button } from "../../components/Button.tsx";
 import { PINNED_FOOT } from "../../components/Dialog.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { Input } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { Icon } from "../../components/Icon.tsx";
+import { GoLink, Main, OpenLine, TypeAlone } from "../../components/kinds/index.ts";
 import { browserProbe, LoadFailureNotice } from "../../components/LoadBoundary.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, SectionLabel } from "../../components/Panel.tsx";
@@ -25,9 +23,7 @@ import { loadedStarterPacks, loadStarterPacks, onStarterPacks } from "./catalog.
  * license with Use. One component for the four places that pick art, each
  * passing the uses it shows and what Use does there.
  *
- * A pack's fold has the panel Group's look and heading level (h3, its
- * categories h4) rather than the Group itself, whose name keeps to one
- * line: a pack's name runs long, and on a phone it must wrap.
+ * A pack's fold is a heading of level 3, and its categories are of level 4.
  *
  * One pack opens at a time and a search shows at most SEARCH_SHOWN tiles,
  * so a phone never mounts a whole catalog's previews at once. The tiles
@@ -80,8 +76,6 @@ export function StarterBrowser(props: {
   onUse(found: FoundWork): void;
   /** Use's copy is under way: Use shows it and takes no second tap. */
   busy?: boolean;
-  /** Use's label while busy. */
-  busyLabel?: string;
   /** Every pick is off, as while the picker runs another step. */
   disabled?: boolean;
   /** A line before the packs, on what a pick does here. */
@@ -130,7 +124,7 @@ export function StarterBrowser(props: {
   return (
     <div style={{ display: "grid", gap: theme.space(3), minWidth: 0 }}>
       {props.hint ? <Help>{props.hint}</Help> : null}
-      <Input
+      <TypeAlone
         aria-label="Search the starter packs"
         type="search"
         enterKeyHint="search"
@@ -194,7 +188,6 @@ export function StarterBrowser(props: {
         floor={props.floor}
         note={chosen && props.note ? props.note(chosen) : null}
         busy={props.busy === true}
-        busyLabel={props.busyLabel ?? "Adding…"}
         disabled={disabled}
         onUse={props.onUse}
       />
@@ -212,14 +205,13 @@ const TILES = {
 } as const;
 
 /**
- * A pack under its name, folded until opened: a 48 px disclosure with the
- * author, license and count on a line of their own, which wraps, since a
- * pack's name can run long ("Warlock's Gauntlet: ruins, wrecks, bones and
- * woods"). A place with one pack shows it open, with no disclosure.
+ * A pack under its name, folded until opened, with its author, license and
+ * count, which stand first in it while it is open. A place with one pack
+ * shows it open, with no disclosure.
  */
 function PackFold(props: { pack: StarterPack; open: boolean; single: boolean; first: boolean; onToggle(): void; children: ReactNode }) {
   const id = useId();
-  const header = useRef<HTMLHeadingElement>(null);
+  const header = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   /*
    * Opening a pack folds the one open above it, which can pull the tapped
@@ -231,57 +223,27 @@ function PackFold(props: { pack: StarterPack; open: boolean; single: boolean; fi
     if (props.open && opened.current && !props.single) header.current?.scrollIntoView({ block: "nearest" });
     opened.current = true;
   }, [props.open, props.single]);
-  const line = (
-    <span id={`${id}-line`} style={{ display: "block", fontSize: theme.font.small, fontWeight: theme.weight.regular, color: theme.color.textMuted, lineHeight: theme.leading.body }}>
-      {packLine(props.pack)}
-    </span>
-  );
-  const name = (
-    <span id={`${id}-name`} style={{ display: "block", fontSize: theme.font.input, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.pack.title}</span>
-  );
+  const line = <span style={{ display: "block", fontSize: theme.font.small, color: theme.color.textMuted, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>{packLine(props.pack)}</span>;
   return (
-    <section aria-labelledby={`${id}-name`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", borderTop: props.first ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
-      <h3 ref={header} style={{ margin: 0, display: "flex" }}>
+    <section aria-label={props.pack.title} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", borderTop: props.first ? undefined : `${theme.line.border}px solid ${theme.color.border}` }}>
+      <div ref={header}>
         {props.single ? (
-          <span style={{ flex: 1, minWidth: 0, display: "grid", alignContent: "center", gap: theme.space(0.5), minHeight: 48, padding: `${theme.space(1)}px 0` }}>
-            {name}
+          <div style={{ display: "grid", alignContent: "center", gap: theme.space(0.5), minHeight: 48, padding: `${theme.space(1)}px 0` }}>
+            <h3 style={{ margin: 0, fontSize: theme.font.input, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>{props.pack.title}</h3>
             {line}
-          </span>
+          </div>
         ) : (
-          <button
-            type="button"
-            aria-expanded={props.open}
-            // Named by the pack's name alone, so the name never changes as it folds. The line describes it.
-            aria-labelledby={`${id}-name`}
-            aria-describedby={`${id}-line`}
-            onClick={props.onToggle}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: theme.space(2),
-              minHeight: 48,
-              padding: `${theme.space(1)}px 0`,
-              background: "transparent",
-              border: "none",
-              color: theme.color.text,
-              fontFamily: theme.font.body,
-              textAlign: "left",
-              cursor: "pointer",
-            }}
-          >
-            <span style={{ color: theme.color.textMuted, display: "flex", flex: "none" }}>
-              <Icon name={props.open ? "chevronDown" : "chevronRight"} size="sm" />
-            </span>
-            <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5) }}>
-              {name}
-              {line}
-            </span>
-          </button>
+          <OpenLine open={props.open} value={packLine(props.pack)} controls={id} onClick={props.onToggle}>
+            {props.pack.title}
+          </OpenLine>
         )}
-      </h3>
-      {props.open ? <div style={{ display: "grid", gap: theme.space(3), paddingBottom: theme.space(3) }}>{props.children}</div> : null}
+      </div>
+      {props.open ? (
+        <div id={id} style={{ display: "grid", gap: theme.space(3), paddingTop: props.single ? undefined : theme.space(1), paddingBottom: theme.space(3) }}>
+          {props.single ? null : line}
+          {props.children}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -372,7 +334,7 @@ function Preview(props: { src: string; side?: number }) {
 const CHOSEN_SIDE = 72;
 
 /** The chosen work under the tiles, as the Icons tab shows its icon: the preview, the credit, and Use. */
-function Chosen(props: { found: FoundWork | null; floor?: string; note: ReactNode; busy: boolean; busyLabel: string; disabled: boolean; onUse(found: FoundWork): void }) {
+function Chosen(props: { found: FoundWork | null; floor?: string; note: ReactNode; busy: boolean; disabled: boolean; onUse(found: FoundWork): void }) {
   const { found } = props;
   const credit = found ? workCredit(found) : null;
   return (
@@ -402,9 +364,9 @@ function Chosen(props: { found: FoundWork | null; floor?: string; note: ReactNod
             <span style={{ color: theme.color.textMuted, fontSize: theme.font.small, lineHeight: theme.leading.body, overflowWrap: "anywhere" }}>
               {credit.pack}, by {credit.author},{" "}
               {credit.licenseUrl ? (
-                <a href={credit.licenseUrl} target="_blank" rel="noopener noreferrer" style={{ color: theme.color.accent }}>
+                <GoLink out href={credit.licenseUrl}>
                   {credit.license}
-                </a>
+                </GoLink>
               ) : (
                 credit.license
               )}
@@ -415,15 +377,9 @@ function Chosen(props: { found: FoundWork | null; floor?: string; note: ReactNod
           <Help>Pick a picture to see who made it.</Help>
         )}
       </div>
-      <Button
-        variant="primary"
-        busy={props.busy}
-        disabled={!found || (props.disabled && !props.busy)}
-        onClick={() => found && props.onUse(found)}
-        style={{ flex: "none" }}
-      >
-        {props.busy ? props.busyLabel : "Use"}
-      </Button>
+      <Main busy={props.busy} busyWords="Adding" disabled={!found || (props.disabled && !props.busy)} onClick={() => found && props.onUse(found)}>
+        Use
+      </Main>
     </div>
   );
 }

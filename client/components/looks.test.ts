@@ -124,8 +124,7 @@ describe("other controls with an accent fill or edge", () => {
     const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(read("../pages/PanelEdge.tsx"), /borderColor: theme\.color\.accent, \.\.\.ACCENT_FILL \}/);
     const generate = read("../features/dungeon/GenerateDialog.tsx");
-    assert.match(generate, /const editOnBoard = picked !== null && !locked && facts\.length > 0 \? \{ \.\.\.ON_BOARD_STYLE, \.\.\.ACCENT_EDGE_STYLE \} : ON_BOARD_STYLE;/);
-    assert.match(generate, /style=\{onBoard \? editOnBoard : undefined\}/);
+    assert.match(generate, /<TurnOnInBar ref=\{editRef\} lit \{\.\.\.\(onBoard \? ON_BOARD : null\)\} on=\{picked !== null\}/);
   });
 });
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { trapPreset } from "#shared/srd/traps.ts";
-import { Button } from "../../components/Button.tsx";
 import { Held } from "../../components/Held.tsx";
+import { Act, ChooseLong, Leave, Line, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { theme } from "../../lib/theme.ts";
@@ -80,17 +80,15 @@ export function RoomPanel(props: RoomPanelProps) {
         <h3 ref={headingRef} id={headingId} tabIndex={-1} style={{ margin: 0, flex: "1 1 auto", fontSize: theme.font.input, fontWeight: theme.weight.strong, outline: "none" }}>
           {title}
         </h3>
-        <div style={{ display: "flex", gap: theme.space(2) }}>
-          <Button size="sm" aria-label="Previous room" title="Previous room" onClick={() => props.onStep(-1)}>
-            ‹
-          </Button>
-          <Button size="sm" aria-label="Next room" title="Next room" onClick={() => props.onStep(1)}>
-            ›
-          </Button>
-          <Button size="sm" variant="primary" onClick={props.onDone}>
-            Done
-          </Button>
-        </div>
+        <Line>
+          <Act alone="boxed" icon="arrowLeft" onClick={() => props.onStep(-1)}>
+            Previous room
+          </Act>
+          <Act alone="boxed" icon="arrowRight" onClick={() => props.onStep(1)}>
+            Next room
+          </Act>
+          <Leave onClick={props.onDone}>Done</Leave>
+        </Line>
       </div>
       {/* Reports are spoken once, as they come with the next plan (7). */}
       <div role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
@@ -107,39 +105,36 @@ export function RoomPanel(props: RoomPanelProps) {
             onChange={(dressing) => set({ dressing })}
             options={DRESSINGS.map((v) => ({ value: v, label: CHOICE_NAMES.dressing[v] }))}
           >
-            <div>
+            <Line>
               {/* Each tap draws the room's props again from its own next stream, so no other room changes (4.3). */}
-              <Button size="sm" disabled={(edit?.dressing ?? facts.dressing) === "none"} onClick={() => set({ propsDraw: ((edit?.propsDraw ?? 0) + 1) % 16, dressing: edit?.dressing ?? facts.dressing })}>
+              <Act disabled={(edit?.dressing ?? facts.dressing) === "none"} onClick={() => set({ propsDraw: ((edit?.propsDraw ?? 0) + 1) % 16, dressing: edit?.dressing ?? facts.dressing })}>
                 Other props
-              </Button>
-            </div>
+              </Act>
+            </Line>
             <Reports lines={rows.dressing} />
           </Choice>
-          <Choice<"off" | "on">
-            name="Lit"
-            value={(edit?.lit ?? facts.lit) ? "on" : "off"}
-            onChange={(v) => set({ lit: v === "on" })}
-            options={[
-              { value: "off", label: "Off" },
-              { value: "on", label: "On" },
-            ]}
-          >
+          <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+            <TurnOn on={edit?.lit ?? facts.lit} onChange={(lit) => set({ lit })}>
+              Lit
+            </TurnOn>
             <Reports lines={rows.lit} />
-          </Choice>
+          </div>
           {props.stocking ? <MonstersRow facts={facts} edit={edit} onChange={set} reports={rows.monsters} limit={props.limit} /> : null}
           <Reports lines={rows.other} />
-          <div>
-            <Button size="sm" disabled={!edited} onClick={() => props.onEdit(null)}>
+          <Line>
+            <Act quiet icon="undo" disabled={!edited} onClick={() => props.onEdit(null)}>
               Reset room
-            </Button>
-          </div>
+            </Act>
+          </Line>
         </Held>
       ) : (
-        <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start" }}>
+        <div style={{ display: "grid", gap: theme.space(2) }}>
           <Help>{ROOM_GONE.line}</Help>
-          <Button size="sm" disabled={!edited || props.held === true} onClick={() => props.onEdit(null)}>
-            Reset room
-          </Button>
+          <Line>
+            <Act quiet icon="undo" disabled={!edited || props.held === true} onClick={() => props.onEdit(null)}>
+              Reset room
+            </Act>
+          </Line>
         </div>
       )}
     </section>
@@ -149,7 +144,7 @@ export function RoomPanel(props: RoomPanelProps) {
 export default RoomPanel;
 
 /**
- * The room's fight (design 1): Off and On, its creatures as its help, and
+ * The room's fight (design 1): on or off, its creatures as its help, and
  * Other monsters, which draws the room's next fight from its own stream,
  * so no other room changes (D-261127-064). A room is On as its claim is:
  * by its edit, else by the Monsters share, so the entrance starts Off.
@@ -160,24 +155,18 @@ function MonstersRow(props: { facts: RoomFacts; edit: RoomEdit | undefined; onCh
   const fight = facts.monsters;
   const list = on && fight && fight.lines.length > 0 ? fightLine(fight.lines, fight.xp) : undefined;
   return (
-    <Choice<"off" | "on">
-      name="Monsters"
-      value={on ? "on" : "off"}
-      onChange={(v) => props.onChange({ monsters: v === "on" })}
-      options={[
-        { value: "off", label: "Off" },
-        { value: "on", label: "On" },
-      ]}
-      help={list}
-    >
-      <div>
-        <Button size="sm" disabled={!on} onClick={() => props.onChange(otherMonsters(edit))}>
+    <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+      <TurnOn on={on} help={list} onChange={(monsters) => props.onChange({ monsters })}>
+        Monsters
+      </TurnOn>
+      <Line>
+        <Act disabled={!on} onClick={() => props.onChange(otherMonsters(edit))}>
           {OTHER_MONSTERS}
-        </Button>
-      </div>
+        </Act>
+      </Line>
       <Reports lines={props.reports} />
       {props.limit}
-    </Choice>
+    </div>
   );
 }
 
@@ -248,14 +237,17 @@ function TrapRow(props: { facts: RoomFacts; edit: RoomEdit | undefined; onChange
     );
   }
   return (
-    <Choice<string>
-      name="Trap"
-      value={held ?? NO_TRAP}
-      onChange={(v) => props.onChange(v === NO_TRAP ? null : v)}
-      options={[{ value: NO_TRAP, label: "None" }, ...presets.map((id) => ({ value: id, label: trapPreset(id, "1-4")?.name ?? id }))]}
-    >
+    <div style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+      <ChooseLong label="Trap" value={held ?? NO_TRAP} onChange={(e) => props.onChange(e.target.value === NO_TRAP ? null : e.target.value)}>
+        <option value={NO_TRAP}>None</option>
+        {presets.map((id) => (
+          <option key={id} value={id}>
+            {trapPreset(id, "1-4")?.name ?? id}
+          </option>
+        ))}
+      </ChooseLong>
       <Reports lines={props.reports} />
-    </Choice>
+    </div>
   );
 }
 

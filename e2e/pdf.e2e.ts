@@ -957,7 +957,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     assert.ok(p1);
   });
 
-  test("7b. Reset zoom comes and goes to the left of the zoom buttons, which never move, at 320 x 480, 390 x 844 and a very short 844 x 390, and at 320 px the page row has its own line", async () => {
+  test("7b. Reset zoom comes and goes to the left of the zoom buttons, which never move, at 320 x 480, 390 x 844 and a very short 844 x 390, and at 320 px the page row stands clear of them", async () => {
     const popup = viewer(phone, "Strange letter");
     const reset = popup.getByRole("button", { name: "Reset zoom" });
     const zoomButtons = [popup.getByRole("button", { name: "Zoom out" }), popup.getByRole("button", { name: "Zoom in" })];
@@ -986,7 +986,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
           const zoom = popup.getByRole("button", { name: "Zoom in" }).locator("..");
           const [a, b] = (await settledBoxes([row, zoom], "the page row and the zoom buttons at 320 px")) as [Box, Box];
           assert.equal(intersects(a, b), false, `the page row ${JSON.stringify(a)} meets the zoom buttons ${JSON.stringify(b)}`);
-          assert.ok(a.y + a.height <= b.y + 1, "the page row is not above the zoom buttons");
+          assert.ok(a.x >= 0 && b.x + b.width <= size.width, "one of the two runs off the screen");
           await shots.take(phone, "pdf-popup-320-magnified");
         } else await shots.take(phone, `pdf-popup-${size.width}-reset-zoom`);
         await reset.tap();

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { APIRequestContext, Locator } from "playwright-core";
 import { packsFor, type FoundWork, type StarterUse, type StarterWork } from "#shared/starter.ts";
 import { STARTER_PACKS } from "#shared/starterArt.ts";
+import { foldLine } from "./helpers/groups.ts";
 
 /**
  * Picking a starter work in the Starter tab (docs/design/design-v1-starter-art.md
@@ -41,7 +42,7 @@ export async function chooseStarterWork(within: Locator, found: FoundWork, how: 
   } else {
     // The search box shows while the catalog still loads, and a fold counted before then would be missed.
     await within.getByRole("region", { name: "Starter packs", exact: true }).waitFor();
-    const fold = within.getByRole("button", { name: pack.title, exact: true });
+    const fold = foldLine(within, pack.title);
     if ((await fold.count()) > 0 && (await fold.getAttribute("aria-expanded")) === "false") await fold.click();
     tiles = within.getByRole("list", { name: `${pack.title}: ${work.category}`, exact: true });
   }
