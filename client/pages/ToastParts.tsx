@@ -8,6 +8,7 @@ import { NOTICE_TONES } from "../components/tones.ts";
 import { D20Icon } from "../features/dice/throw/D20Icon.tsx";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { focusThere, pageHome } from "../lib/opener.ts";
+import { movedPlaces, type Place } from "../lib/pressAgain.ts";
 import { theme } from "../lib/theme.ts";
 import { holdsPlace, type Toast, type ToastDie } from "../state/types.ts";
 import { TOAST_ROW_TOP, toastPortalKey } from "./toastPlacement.ts";
@@ -127,6 +128,21 @@ export const DISMISS_ALL = -1;
 /** Where "Dismiss all" is drawn under a stack's box, or null while it is not. */
 export function dismissAllBox(stack: HTMLElement | null): DOMRect | null {
   return stack?.querySelector("[data-rvtt-dismiss-all]")?.getBoundingClientRect() ?? null;
+}
+
+/**
+ * Which toasts, and "Dismiss all" among them, take no press for a moment
+ * after a render: those that may stand where another did (lib/pressAgain.ts
+ * movedPlaces), and two more. "Dismiss all" comes by itself, where a finger
+ * may be on its way to the map. And as a new toast pushes it down, that
+ * toast stands where it stood, and a press meant for it would close the
+ * toast unread.
+ */
+export function restingToasts(was: ReadonlyMap<number, Place>, now: ReadonlyMap<number, Place>): Set<number> {
+  const resting = new Set(movedPlaces(was, now));
+  if (now.has(DISMISS_ALL) && !was.has(DISMISS_ALL)) resting.add(DISMISS_ALL);
+  else if (resting.has(DISMISS_ALL)) for (const id of now.keys()) if (!was.has(id)) resting.add(id);
+  return resting;
 }
 
 /** Under a stack's box and out of its flow, so what is measured of the stack is the toasts alone. */
