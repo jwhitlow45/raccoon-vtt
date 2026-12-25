@@ -69,8 +69,8 @@ export const MODES = "(?:adv(?:antage)?|dis(?:-?adv(?:antage)?)?)";
  */
 const MODE = `(?<![\\p{L}\\p{N}'"\\u2018\\u201c])(?:(?:with|at|w)\\s+|w/\\s*)?${MODES}(?![\\p{L}\\p{N}'"\\u2019\\u201d]|(?<=\\bdis)-\\p{L})`;
 const MODE_WORD = new RegExp(MODE, "giu");
-/** Modes that one word can refuse together, "no adv or dis". A comma parts them: "no adv, dis". */
-const MODES_JOINED = new RegExp(`${MODE}(?:[\\s()[\\]{}*_]*(?:[/&+]|\\b(?:and|or|nor)\\b)[\\s()[\\]{}*_]*${MODE})*`, "giu");
+/** Modes that one word can refuse or cancel together, "no adv or dis", "adv dis canceled". A comma parts them: "no adv, dis". */
+const MODES_JOINED = new RegExp(`${MODE}(?:(?:[\\s()[\\]{}*_]*(?:[/&+\\-\\u2013\\u2014]|\\b(?:and|or|nor)\\b)[\\s()[\\]{}*_]*|\\s+)${MODE})*`, "giu");
 /** Marks between a mode and the words about it. */
 const OPENED = "[\\s([{*_~<>|#=]";
 /** What stands before a mode that is refused: "no", "without any (", "no longer at a". In "no, adv" and "No Man's Land adv" nothing refuses it. */
@@ -239,7 +239,7 @@ export function parseFormula(text: string): Parsed {
 const GAP = "\0";
 
 /** Marks around one or more of them: "*adv*.", "adv/dis" and "(adv)". */
-const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, /\0(?:(?:[\s,;:&/+]|\b(?:and|or)\b)*\0)+/gi, /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
+const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, /\0(?:(?:[\s,;:&/+\-\u2013\u2014]|\b(?:and|or)\b)*\0)+/gi, /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
 
 /** Words with the marks that only stood around a mode taken away: "Stealth (adv)", "Stealth, adv", "Stealth - adv, hurried". */
 function closeGaps(words: string): string {
