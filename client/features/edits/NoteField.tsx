@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useDraft } from "../tokens/ui.tsx";
-import { keptEditsSlot, unsavedOf, type KeptEdit } from "./kept.ts";
+import { inSight, keptEditsSlot, unsavedOf, unsavedText, type KeptEdit, type SaveEnd } from "./kept.ts";
 import { joinPart, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";
 import { Versions } from "./Versions.tsx";
@@ -14,16 +15,35 @@ import { Versions } from "./Versions.tsx";
 /** Which note a field writes. `name` is what it is called away from the field: "Card notes of Bree". */
 export type NoteOf = { name: string; target: KeptEdit["target"]; part: SavedPart };
 
-/** The versions of one part this device keeps unsaved, under the field they were typed in. */
-export function UnsavedHere(props: { of: Pick<NoteOf, "target" | "part"> }) {
-  const { target, part } = props.of;
+/** The versions of one part this device keeps unsaved. */
+function useUnsavedHere({ target, part }: Pick<NoteOf, "target" | "part">): KeptEdit[] {
   const edits = useStore(useScoped(keptEditsSlot).store, (s) => s.edits);
-  const here = useMemo(() => unsavedOf(edits).filter((e) => part in e.parts && samePart(e.target, target)), [edits, target, part]);
-  return here.map((edit) => (
-    <div key={edit.id} style={{ marginTop: theme.space(2) }}>
+  return useMemo(() => unsavedOf(edits).filter((e) => part in e.parts && samePart(e.target, target)), [edits, target, part]);
+}
+
+/** This much of the versions on the screen shows what they are and that there is a choice. */
+const IN_SIGHT = 0.5;
+
+/** One of them, under the field it was typed in. */
+function Here({ edit }: { edit: KeptEdit }) {
+  const { kept, host } = useEdits();
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef(edit);
+  latest.current = edit;
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return inSight(kept, host, latest.current, false);
+    const observer = new IntersectionObserver((entries) => inSight(kept, host, latest.current, entries.at(-1)!.intersectionRatio >= IN_SIGHT), { threshold: IN_SIGHT });
+    observer.observe(box.current!);
+    return () => {
+      observer.disconnect();
+      if (kept.untold.has(latest.current.id)) inSight(kept, host, latest.current, false);
+    };
+  }, [kept, host]);
+  return (
+    <div ref={box} style={{ marginTop: theme.space(2) }}>
       <Versions edit={edit} />
     </div>
-  ));
+  );
 }
 
 /**
@@ -46,8 +66,13 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
     setBase(null);
   };
   // The field shows the room's note again however a save ended, unless the person types on: a version of theirs that is not in it stands under the field.
-  const ended = () => {
+  const unsaved = useUnsavedHere(of);
+  const now = useRef(of);
+  now.current = of;
+  const ended = (end: SaveEnd) => {
     if (!typing.current) focus.reset();
+    const stands = box.current !== null && now.current.part === of.part && samePart(now.current.target, of.target);
+    return end.kind === "unsaved" && stands ? "here" : undefined;
   };
   const commit = () => {
     stop();
@@ -84,10 +109,14 @@ export function NoteField(props: { of: NoteOf; label: string; value: string; row
         style={{ ...fieldStyle({ disabled }), width: "100%", padding: theme.space(3), resize: "vertical", lineHeight: theme.leading.body }}
       />
       {/* On the page before it has words, or a screen reader would miss them. */}
-      <div role="status" style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, marginTop: changed ? theme.space(1) : 0 }}>
+      <div role="status" style={{ position: "relative", fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, marginTop: changed ? theme.space(1) : 0 }}>
         {changed ? (joinPart(of.part, base, value, draft) ? KEEPS : ASKS) : null}
+        {/* The versions under it are seen, and a screen reader hears of them here. */}
+        {unsaved.length > 0 ? <span style={VISUALLY_HIDDEN}>{unsavedText(unsaved)}</span> : null}
       </div>
-      <UnsavedHere of={of} />
+      {unsaved.map((edit) => (
+        <Here key={edit.id} edit={edit} />
+      ))}
     </div>
   );
 }

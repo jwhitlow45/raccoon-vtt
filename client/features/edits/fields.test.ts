@@ -1,6 +1,6 @@
 import { page, PageEvent, PageInput, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ClassLevel } from "#shared/model.ts";
 import { P1 } from "#shared/testutil.ts";
 import { endKept, type KeptEdit } from "./kept.ts";
@@ -104,6 +104,55 @@ describe("a note as a field", () => {
     await press("Escape");
     assert.equal(field().value, START);
     assert.equal(w.sent.length, 0);
+  });
+});
+
+describe("the versions under a note, and the word that it is not saved", () => {
+  const Notes = () => createElement(NoteField, { of: { name: "Card notes of Bree", target: NOTES, part: "actor.notes" }, label: "Card notes", value: useRoomView((s) => s.view!.characters.bree!.actor.notes ?? ""), maxLength: 4000 });
+  const field = () => page.querySelector("textarea") as PageInput;
+  const NOT_SAVED = "Not saved: Card notes of Bree. Your version is still here.";
+  /** How much of what is watched stands on the screen, as the browser says it. */
+  let scrolled: (ratio: number) => void = () => {};
+  beforeEach(() => {
+    Object.assign(globalThis, { IntersectionObserver: class { constructor(say: (e: { intersectionRatio: number }[]) => void) { scrolled = (intersectionRatio) => say([{ intersectionRatio }]); } observe() {} disconnect() {} } });
+  });
+  afterEach(() => void Reflect.deleteProperty(globalThis, "IntersectionObserver"));
+  async function refused(): Promise<{ w: Window; go: () => Promise<void> }> {
+    const w = new Window(new Server());
+    const go = await draw(w, Notes);
+    await write(field(), `${START}!`);
+    w.server.write("one\ntwo\nTHREE");
+    w.hear();
+    field().blur();
+    await settled();
+    assert.equal(page.querySelectorAll("figure").length, 2);
+    assert.deepEqual([w.says(), words()], [[], [NOT_SAVED]]);
+    return { w, go };
+  }
+
+  test("nothing stands over the versions while they are on the screen", async () => {
+    const { w, go } = await refused();
+    scrolled(1);
+    assert.deepEqual(w.says(), []);
+    scrolled(0);
+    await go();
+    assert.deepEqual(w.says(), []);
+  });
+
+  test("out of sight they are told of once, until they are scrolled to", async () => {
+    const { w } = await refused();
+    scrolled(0.2);
+    assert.deepEqual(w.says(), [NOT_SAVED]);
+    scrolled(0.6);
+    assert.deepEqual(w.says(), []);
+    scrolled(0);
+    assert.deepEqual(w.says(), []);
+  });
+
+  test("a panel closed before the browser said where they stand is told of", async () => {
+    const { w, go } = await refused();
+    await go();
+    assert.deepEqual(w.says(), [NOT_SAVED]);
   });
 });
 

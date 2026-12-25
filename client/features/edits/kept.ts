@@ -48,8 +48,8 @@ export type KeptParts = Readonly<Partial<Record<SavedPart, { readonly base: unkn
 /** How a save ended. `joined`: someone else's change is in it too. */
 export type SaveEnd = { kind: "saved"; joined: boolean } | { kind: "unsaved"; edit: KeptEdit; refusal?: OpRefusal };
 
-/** Sees to the end itself where it answers true: nothing is said, and an unsaved edit is no longer kept here. */
-export type OnSaveEnd = (end: SaveEnd) => boolean | void;
+/** Sees to the end itself where it answers true: nothing is said, and an unsaved edit is no longer kept here. "here" says of an unsaved one that its versions stand where it was typed, which tells of it only while they are out of sight (NoteField.tsx). */
+export type OnSaveEnd = (end: SaveEnd) => boolean | "here" | void;
 
 export type EditHost = {
   /** `confirmed` is the room as the server last said it, without this page's unanswered ops. */
@@ -71,13 +71,15 @@ type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 export type KeptEdits = {
   readonly store: StoreApi<{ edits: readonly KeptEdit[]; /** Whether the device keeps them past a reload. */ durable: boolean; open: boolean }>;
   readonly flights: Map<string, Flight>;
+  /** The unsaved edits their writer has not been told of yet, by id. */
+  readonly untold: Set<string>;
   /** Where the device keeps them, null until the member is known and on a preview, which saves nothing. */
   place: { key: string; storage: Storage } | null;
   timer: ReturnType<typeof setTimeout> | undefined;
 };
 
 export function createKeptEdits(): KeptEdits {
-  return { store: createStore(() => ({ edits: [], durable: true, open: false })), flights: new Map(), place: null, timer: undefined };
+  return { store: createStore(() => ({ edits: [], durable: true, open: false })), flights: new Map(), untold: new Set(), place: null, timer: undefined };
 }
 
 export const keptEditsSlot = scopeSlot<KeptEdits>(createKeptEdits, (kept) => clearTimeout(kept.timer));
@@ -252,9 +254,11 @@ function ask(kept: KeptEdits, host: EditHost, edit: KeptEdit, why: string | unde
   const unsaved: KeptEdit = { ...rest, state: "unsaved", ...(why === undefined ? {} : { why }) };
   kept.flights.delete(edit.id);
   // A preview sends nothing and says so itself, but what waits for the answer hears of it there too.
-  if (onEnd?.({ kind: "unsaved", edit: unsaved, ...(refusal ? { refusal } : {}) }) || !kept.place) return forget(kept, edit.id);
+  const seen = onEnd?.({ kind: "unsaved", edit: unsaved, ...(refusal ? { refusal } : {}) });
+  if (seen === true || !kept.place) return forget(kept, edit.id);
+  if (seen === "here") kept.untold.add(edit.id);
   put(kept, unsaved);
-  tell(kept, host, [unsaved]);
+  if (seen !== "here") tell(kept, host, [unsaved]);
 }
 
 export const joinedText = (name: string): string => `${name} had changed meanwhile. Both changes are saved.`;
@@ -265,6 +269,18 @@ function tell(kept: KeptEdits, host: EditHost, edits: readonly KeptEdit[]): void
 }
 
 const MARK = "unsaved-writing";
+
+/** Whether an edit's versions, where it was typed, are on the screen now. While they are not its writer is told of it once, and once they are the words go, which would cover the choice on a phone. */
+export function inSight(kept: KeptEdits, host: EditHost, edit: KeptEdit, seen: boolean): void {
+  const untold = kept.untold.delete(edit.id);
+  if (seen) hush(host, edit);
+  else if (untold && find(kept, edit.id)) tell(kept, host, [edit]);
+}
+
+/** Takes back the words that tell of this edit, and of all with `all`. */
+function hush(host: EditHost, edit: KeptEdit, all = false): void {
+  for (const toast of host.room.getState().toasts) if (toast.action?.mark === MARK && (all || toast.text === unsavedText([edit]))) host.ui.dismissToast(toast.id);
+}
 
 /**
  * The seat it was all written from is gone: the device keeps nothing of it
@@ -344,8 +360,7 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
   const parts = choice === "discard" ? {} : room && chosen(room, edit, choice);
   if (!parts) return;
   forget(kept, edit.id);
-  const left = unsavedOf(kept.store.getState().edits).length;
-  for (const toast of host.room.getState().toasts) if (toast.action?.mark === MARK && (left === 0 || toast.text === unsavedText([edit]))) host.ui.dismissToast(toast.id);
+  hush(host, edit, unsavedOf(kept.store.getState().edits).length === 0);
   // The words beside the choice say who would read it (Versions.tsx), so it is made for the page as it is.
   const page = edit.target.t === "journal.update" ? ownEntry(room!.journal, edit.target.pageId) : undefined;
   if (Object.keys(parts).length > 0) saveEdit(kept, host, { name: edit.name, target: edit.target, parts, ...(page ? { seen: pageSeen(page) } : {}) }, onEnd);

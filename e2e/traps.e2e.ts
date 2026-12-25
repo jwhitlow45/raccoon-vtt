@@ -576,12 +576,15 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await pane(dm).getByRole("textbox", { name: "DM note" }).blur();
     const both = pane(dm).getByRole("button", { name: "Keep both", exact: true });
     await both.scrollIntoViewIfNeeded();
+    // Said while they were out of sight under the field, and gone once they show, or it would lie over the choice.
+    await dm.locator("[data-toast]").filter({ hasText: "Not saved" }).waitFor({ state: "detached" });
     const wide = await pane(dm).evaluate((el) => (el as unknown as { scrollWidth: number; clientWidth: number }).scrollWidth - (el as unknown as { clientWidth: number }).clientWidth);
     assert.ok(wide <= 0, `the pane scrolls sideways by ${wide} px`);
     await shots.take(dm, "traps-note-versions-375x667-130");
     await pressSettled();
     await both.click();
     await noteReads("A ladder leans by the door.\nA rope hangs by the door.");
+    await dm.getByRole("button", { name: /^Saved\. To undo it/ }).click();
     await ops.send({ t: "trap.update", trapId: run.trapId, patch: { rig: { note: was } } });
     await done.click();
     await pane(dm).waitFor({ state: "detached" });
