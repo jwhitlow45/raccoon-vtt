@@ -6,6 +6,9 @@ import type { Outgoing } from "./firstSight.ts";
 import { openSceneCamera } from "./sceneCamera.ts";
 import { scopeSlot } from "../state/scope.ts";
 
+/** What of a DM's map goes to the other screens, by what the players know of its floor (canvas/firstSight.ts goesOut). */
+export type GoesOut = (live: Live, players: { seen: boolean; elsewhere: boolean }) => Outgoing | null;
+
 /** A one-shot request that the next scene a canvas opens be framed on a part of it. */
 export type FrameRequest = { sceneId: string; rect: Rect };
 
@@ -33,7 +36,8 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   (canvas/clearMap.ts), the bars alone while a sheet fills the screen.
  * - `goesOut` is what of the map shown the players' screens and the table
  *   display are sent, or null for nothing (canvas/firstSight.ts goesOut).
- *   `seen` says whether players see that floor now.
+ *   `seen` says whether players see that floor now, and `elsewhere` whether
+ *   one of the party stands on another floor of its scene.
  * - `frameOnOpen` is left by a dialog about to open a scene it made, such
  *   as a generated dungeon framed on its entrance (D-261102-387). The
  *   canvas takes it when it next opens a scene, whichever scene that is
@@ -44,7 +48,7 @@ export const fitSlot = scopeSlot(() => ({
   fit: null as (() => void) | null,
   show: null as ((sceneId: string, camera: (now: MapNow) => Camera | null) => void) | null,
   clear: null as (() => Insets) | null,
-  goesOut: null as ((live: Live, seen: boolean) => Outgoing | null) | null,
+  goesOut: null as GoesOut | null,
   frameOnOpen: null as FrameRequest | null,
 }));
 

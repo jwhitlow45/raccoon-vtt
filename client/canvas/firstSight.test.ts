@@ -7,8 +7,9 @@ import { chance, character, entry, int, member, pick, rng, room, scene, token } 
 import type { Camera, Insets, Size } from "../lib/camera.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import { isometric, TOP_DOWN, type View } from "../lib/view.ts";
+import { focusFromStage } from "../features/dm/camera.ts";
 import { DrawnHeightsMemo, standsFor } from "./boardPick.ts";
-import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
+import { firstBoard, firstSight, goesOut, openlyPartys, opensOn, partyElsewhere, type FirstSight, type Opens, type Outgoing } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitted, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
 
@@ -99,9 +100,9 @@ class Page {
     return firstBoard(sight, { size: this.size, bounds: this.#scene.bounds, bars: this.bars, view: this.view, ui: 1, held: null }, () => true);
   }
 
-  #first(sight: FirstSight): Fit {
+  #first(sight: FirstSight, sent = false): Fit {
     const { focus, waits } = opensOn(sight, this.#opens());
-    return openFirst(this.#board(sight), null, focus, [], waits);
+    return openFirst(this.#board(sight), null, focus, [], waits || (sent && !focus.bodies));
   }
 
   #open(): Fit {
@@ -117,8 +118,8 @@ class Page {
   /** What Follow me or the table display's switch sends now, with this much of the map clear on this screen. */
   out(clear = this.bars): Outgoing | null {
     return goesOut({
-      live: { camera: this.camera, viewport: this.size, view: this.view }, clear, unmoved: this.#standing()?.first !== undefined, seen: playersSee(this.state, this.floor),
-      first: () => ({ fit: this.#first(this.#sight(true)), bars: this.bars }),
+      live: { camera: this.camera, viewport: this.size, view: this.view }, clear, unmoved: this.#standing()?.first !== undefined, seen: playersSee(this.state, this.floor), elsewhere: partyElsewhere(this.state, this.floor),
+      first: () => ({ fit: this.#first(this.#sight(true), true), bars: this.bars }),
     });
   }
 
@@ -266,7 +267,8 @@ test("nothing the players do not know is in what goes out of a map nobody has mo
         dm.commit();
         if (what === "floor") assert.equal(dm.camera, was, `seed ${seed}: floors line up, so a switch keeps the camera`);
         const sent = what === "share" && shared ? dm.out() : null;
-        if (sent) assert.deepEqual(dm.camera, sent.live.camera, `seed ${seed}: the DM sees what the players are sent`);
+        const theirs = Object.values(plain.tokens).some((t) => t.sceneId === dm.floor);
+        if (sent && theirs) assert.deepEqual(dm.camera, sent.live.camera, `seed ${seed}: the DM sees what the players are sent`);
       }
       check(what);
     }
@@ -351,6 +353,28 @@ describe("what goes out of a DM's map", () => {
     assert.equal(dm.out(), null);
     dm.pan(5);
     assert.equal(dm.out()!.live.camera, dm.camera);
+  });
+
+  test("an open floor with nobody of the party on it goes whole while they stand on another, whatever only the DM knows of it", () => {
+    for (const view of [TOP_DOWN, isometric(0)]) {
+      const at = (feet: number, more: RoomState["tokens"] = {}) => {
+        const dm = new Page({ ...flat(), ...table(rng(1), true), openFloors: { upper: { sceneId: "upper", rev: 0 } }, encounter: lurks, buildChunks: { "upper:0,0": hill("upper", { x: 13, y: 8 }, feet) }, tokens: { thorn, ...more } }, true, PHONE, view);
+        const { camera } = dm;
+        change(dm, { floor: "upper" });
+        assert.equal(dm.camera, camera, "the DM's own map stays");
+        return dm;
+      };
+      const plain = at(0);
+      const { live, clear } = plain.out()!;
+      const known = at(40, { lurker: { ...lurker, sceneId: "upper" }, stranger: token("stranger", { sceneId: "upper", x: 3, y: 15 }) });
+      assert.deepEqual(known.out(), plain.out());
+      plain.fitWhole();
+      assert.deepEqual(live.camera, plain.camera, "as Fit the map shows it on flat ground");
+      const middle = focusFromStage(live, clear);
+      assert.ok(Math.abs(middle.x - 15) < 1e-6 && Math.abs(middle.y - 10) < 1e-6, `${middle.x}, ${middle.y}`);
+      change(known, { state: { ...known.state, tokens: { ...known.state.tokens, thorn: { ...thorn, nameHidden: true } } } });
+      assert.equal(known.out(), null, "one who plays under no name is nobody the others know there");
+    }
   });
 
   test("a map nobody has moved sends nothing while a blackout hides it or the players are on another scene, whoever stands there", () => {

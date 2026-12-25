@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { useState, type ReactElement } from "react";
 import { createStore } from "zustand/vanilla";
+import type { RoomState } from "#shared/model.ts";
 import type { EphEvent } from "#shared/protocol.ts";
-import { member, room, scene } from "#shared/testutil.ts";
-import { fitSlot } from "../../canvas/fitSlot.ts";
+import { character, member, room, scene, token } from "#shared/testutil.ts";
+import { fitSlot, type GoesOut } from "../../canvas/fitSlot.ts";
 import { NO_INSETS } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, type Live } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
@@ -38,9 +39,9 @@ const WAIT_MS = 200;
 const CAMERA = { x: 40, y: 30, scale: 20 };
 
 /** A DM's page on the ground floor of a keep whose upper floor is open too. `sent` is what went out since the last look, with the floor it went out on. */
-function page(to: "display" | "players") {
+function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   const floor = (id: string, level: number) => scene(id, { floor: { of: "ground", level, name: id } });
-  const base = room({ members: { dm: member("dm", "dm"), pat: member("pat") }, scenes: { ground: floor("ground", 0), upper: floor("upper", 1) }, openFloors: { upper: { sceneId: "upper", rev: 0 } } });
+  const base = room({ members: { dm: member("dm", "dm"), pat: member("pat") }, scenes: { ground: floor("ground", 0), upper: floor("upper", 1) }, openFloors: { upper: { sceneId: "upper", rev: 0 } }, ...more });
   const state = { ...base, meta: { ...base.meta, playerSceneId: "ground", view: { follow: to === "players", blackout: false } } };
   const roomId = `room-${++clock}`;
   setShowView(roomId, to === "display");
@@ -49,8 +50,9 @@ function page(to: "display" | "players") {
   let shown = "ground";
   let live: Live = { camera: CAMERA, viewport: { width: 800, height: 600 }, view: TOP_DOWN };
   let nothing = false;
+  const asked: Parameters<GoesOut>[1][] = [];
   const sent: { floor: string; k: string; turn: number | undefined }[] = [];
-  scope.get(fitSlot).goesOut = (at) => (nothing ? null : { live: at, clear: NO_INSETS });
+  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing ? null : { live: at, clear: NO_INSETS });
   const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined }) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
@@ -76,6 +78,7 @@ function page(to: "display" | "players") {
       draw();
     },
     sent: () => sent.splice(0),
+    asked: () => asked.at(-1),
   };
 }
 
@@ -115,4 +118,12 @@ test("a view that found nothing to send goes out once there is something, though
     dm.draw();
     assert.deepEqual(dm.sent(), []);
   }
+});
+
+test("what goes out is asked for by whether players see the floor, and whether the party stands on another one of its scene", () => {
+  const party = { characters: { thorn: character("thorn", { ownerIds: ["pat"] }) }, tokens: { thorn: token("thorn", { sceneId: "ground", kind: "pc", actor: { ref: "thorn" } }) } };
+  const dm = page("display", party);
+  assert.deepEqual(dm.asked(), { seen: true, elsewhere: false });
+  dm.show({ floor: "upper" });
+  assert.deepEqual(dm.asked(), { seen: true, elsewhere: true });
 });

@@ -1,5 +1,6 @@
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { coveredToken, partysToken } from "#shared/players.ts";
+import { floorsOf } from "#shared/rules/floors.ts";
 import { playersChunks } from "#shared/rules/walkWorld.ts";
 import { turnToken } from "../features/encounter/followTurn.ts";
 import type { Camera, Insets, Rect } from "../lib/camera.ts";
@@ -29,6 +30,13 @@ import { fitClear, seatBox, type Board, type Fit } from "./sceneCamera.ts";
  */
 export function openlyPartys(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "visibility" | "ownerIds" | "actor" | "nameHidden">): boolean {
   return token.visibility === "all" && token.nameHidden !== true && partysToken(state, token) && !coveredToken(state, token);
+}
+
+/** Whether one of the party, as every player knows them, stands on another floor of the scene than this one. */
+export function partyElsewhere(state: Pick<RoomState, "scenes" | "tokens" | "members" | "characters">, sceneId: string): boolean {
+  const others = new Set(floorsOf(state, sceneId).map((f) => f.id));
+  others.delete(sceneId);
+  return others.size > 0 && Object.values(state.tokens).some((t) => others.has(t.sceneId) && openlyPartys(state, t));
 }
 
 export type FirstSight = {
@@ -105,14 +113,16 @@ export type Outgoing = { live: Live; clear: Insets };
  * view or a button, is the DM's own view and goes as it stands. One nobody
  * has moved (`unmoved`) goes as `first` works it out at that moment, however
  * this screen came to stand where it does. It does not go at all from a floor
- * players do not see (`seen`), nor with nobody of the party there: a player's
- * own map waits for their token then (`opensOn`), and a bare middle would end
- * that wait.
+ * players do not see (`seen`), nor with nobody of the party in the scene: a
+ * player's own map waits for their token then (`opensOn`), and a bare middle
+ * would end that wait. While the party stands on another floor (`elsewhere`)
+ * a floor without any of them goes whole, since only what goes out takes the
+ * other screens to the DM's floor.
  */
-export function goesOut(a: Outgoing & { unmoved: boolean; seen: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
+export function goesOut(a: Outgoing & { unmoved: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
   if (!a.unmoved) return { live: a.live, clear: a.clear };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
-  if (!fit.first?.bodies) return null;
+  if (!fit.first?.bodies && !a.elsewhere) return null;
   return { live: { ...a.live, camera: fit.cam }, clear: fitClear(fit.size, bars, fit.covers, fit.zoom) };
 }

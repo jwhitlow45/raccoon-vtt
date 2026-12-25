@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
+import { partyElsewhere } from "../../canvas/firstSight.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
@@ -61,6 +62,7 @@ export function CameraController(props: ControllerProps) {
   const displays = useRoomView((s) => s.displays ?? 0);
   // A floor players see now: the players' scene of one floor, an open floor of it, and none behind a blackout (docs/design/design-v1-floors.md 8.3).
   const seen = useRoomView((s) => (s.view ? playersSee(s.view, sceneId) : false));
+  const elsewhere = useRoomView((s) => dm && s.view !== null && partyElsewhere(s.view, sceneId));
   // With no display connected there is no one to send to.
   const toDisplays = sendsView({ dm, on: showView, seen }) && displays > 0;
   const viewSentRef = useRef(Number.NEGATIVE_INFINITY);
@@ -68,7 +70,7 @@ export function CameraController(props: ControllerProps) {
   /** The floor and the view this screen showed at the last send, so a render that moved nothing sends nothing. */
   const lastViewRef = useRef("");
 
-  const goesOut = () => scope.get(fitSlot).goesOut?.(liveRef.current, seen) ?? null;
+  const goesOut = () => scope.get(fitSlot).goesOut?.(liveRef.current, { seen, elsewhere }) ?? null;
 
   const sendView = (again = false) => {
     // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one.

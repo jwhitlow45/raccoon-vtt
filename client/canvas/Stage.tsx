@@ -110,7 +110,7 @@ import { dragLeftBoard } from "./dragLeft.ts";
 import { emptyTap, putAway } from "./emptyTap.ts";
 import { dragBound, dragGround, dragPlan, gripRel } from "./isoDrag.ts";
 import { canDragToken, movesOthers } from "./dragRights.ts";
-import { fitSlot, openFramed, type MapNow } from "./fitSlot.ts";
+import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
 import { tokenRect, tokenTarget } from "../features/find/findToken.ts";
@@ -1145,12 +1145,12 @@ export function MapStage(props: {
     role, scene: sceneRef.current, target: targetRef.current(), ground: revealedRef.current()?.revealed.includes(1) ?? false, encounter: store.getState().floorView?.encounter ?? null,
     members: (members ?? {}) as RoomState["members"], characters: (characters ?? {}) as RoomState["characters"], owns: (t) => ownsTokenRef.current(t),
   });
-  /** A scene's first view (canvas/firstView.ts) as a sight lets it be worked out. */
-  const firstFitRef = useRef<(at: Size, sight: FirstSight, covers: readonly Cover[]) => Fit>(null!);
-  firstFitRef.current = (at, sight, covers) => {
+  /** A scene's first view (canvas/firstView.ts) as a sight lets it be worked out. With no token to center it goes to other screens as the whole map (`sent`). */
+  const firstFitRef = useRef<(at: Size, sight: FirstSight, covers: readonly Cover[], sent?: boolean) => Fit>(null!);
+  firstFitRef.current = (at, sight, covers, sent = false) => {
     const opens = opensRef.current();
     const { focus, waits } = opensOn(sight, opens);
-    return openFirst(firstBoard(sight, boardRef.current(at), aboveFogRef.current), wholeToNull(opens.target, sceneRef.current), focus, covers, waits);
+    return openFirst(firstBoard(sight, boardRef.current(at), aboveFogRef.current), wholeToNull(opens.target, sceneRef.current), focus, covers, waits || (sent && !focus.bodies));
   };
   /** The first view a scene opens on, and the moment through which its bars and cards may still place it. */
   const openFirstRef = useRef<(size: Size) => Fit>(null!);
@@ -1160,17 +1160,17 @@ export function MapStage(props: {
     settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true };
     return firstFitRef.current(at, firstSightRef.current(), coversRef.current(at, "fresh", shows));
   };
-  const goesOutRef = useRef<(live: Live, seen: boolean) => Outgoing | null>(null!);
-  goesOutRef.current = (live, seen) =>
+  const goesOutRef = useRef<GoesOut>(null!);
+  goesOutRef.current = (live, players) =>
     goesOut({
-      live, seen, clear: scope.get(fitSlot).clear?.() ?? insetsRef.current, unmoved: fitNowUnder(live.camera)?.first !== undefined,
+      ...players, live, clear: scope.get(fitSlot).clear?.() ?? insetsRef.current, unmoved: fitNowUnder(live.camera)?.first !== undefined,
       // The token window tells of a selection, which can be a creature the DM hid.
-      first: () => ({ fit: firstFitRef.current(live.viewport, firstSightRef.current(true), coversRef.current(live.viewport, "fresh", false)), bars: insetsRef.current }),
+      first: () => ({ fit: firstFitRef.current(live.viewport, firstSightRef.current(true), coversRef.current(live.viewport, "fresh", false), true), bars: insetsRef.current }),
     });
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
   useLayoutEffect(() => {
     const slot = scope.get(fitSlot);
-    const out = (live: Live, seen: boolean) => goesOutRef.current(live, seen);
+    const out: GoesOut = (live, players) => goesOutRef.current(live, players);
     slot.goesOut = out;
     return () => {
       if (slot.goesOut === out) slot.goesOut = null;

@@ -156,6 +156,11 @@ function sentSince(from: number): Sent[] {
   return [...new Set(events)].map((e) => JSON.parse(e) as Sent);
 }
 
+/** The DM's "Show my view on the table display" switch, as their page reads it when it next loads. */
+function showView(on: boolean): Promise<void> {
+  return dm.evaluate(([key, value]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key, value), [`rvtt.showView.${run.roomId}`, on ? "on" : "off"] as const);
+}
+
 /** Connects a new page as a table display. */
 async function pairDisplay(tv: Page): Promise<void> {
   const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: server.origin } });
@@ -474,8 +479,6 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
   test("4f. a hidden creature the DM picks and turns the map around is on their screen alone: the players' maps and the table display are sent the party", async () => {
     const roc = uuidv7();
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const showView = (on: boolean) =>
-      dm.evaluate(([key, value]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key, value), [`rvtt.showView.${run.roomId}`, on ? "on" : "off"] as const);
     await ops.send({ t: "view.follow", follow: true });
     await showView(true);
     try {
@@ -525,6 +528,50 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       assert.deepEqual(await shownCamera(dm), opened);
     } finally {
       await viewChoice(dm, null);
+    }
+  });
+
+  test("4h. a DM's switch of floor, by itself, takes the players' maps and the table display along, to one with nobody of the party on it too", async () => {
+    const [ground, up] = [uuidv7(), uuidv7()];
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ops.send({ t: "floor.open", sceneId: scenes.loft, open: true });
+    await thornOn(scenes.keep, ground, { x: 14, y: 24 });
+    await thornOn(scenes.loft, up, { x: 40, y: 10 });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    try {
+      await openedOn(scenes.keep);
+      const tv = await tvContext.newPage();
+      await pairDisplay(tv);
+      await tv.mouse.click(640, 360);
+      await tv.getByRole("menu").getByRole("menuitemradio", { name: "Follow the DM" }).click();
+      await tv.mouse.click(640, 360);
+      await tv.getByRole("menu").waitFor({ state: "detached" });
+      const go = async (key: string, floor: string) => {
+        const stood = await restingCamera(dm);
+        const from = dmSocket.sent.length;
+        await dm.keyboard.press(key);
+        await tv.locator("[data-rvtt-view-status]").filter({ hasText: `Showing ${floor}.` }).first().waitFor({ state: "attached" });
+        await player.locator(`[data-floors="button"][aria-label^="Floor: ${floor}."]`).first().waitFor();
+        assert.deepEqual(await restingCamera(dm), stood, "the DM's own map stays");
+        return sentSince(from);
+      };
+      for (const e of await go("]", "Loft")) near(e.x, 40.5, 0.5, `${e.k}: Thorn on the loft`);
+      await go("[", "Ground floor");
+      await ops.send({ t: "token.delete", tokenId: up });
+      await waitFor("nobody on the loft", () => (dmSocket.state?.tokens[up] ? null : true));
+      for (const e of await go("]", "Loft")) {
+        near(e.x, WASTE.w / 2, 0.8, `${e.k}: the middle of the loft, across`);
+        near(e.y, WASTE.h / 2, 0.8, `${e.k}: the middle of the loft, down`);
+      }
+      const { scale } = await restingCamera(tv);
+      assert.ok(scale * WASTE.h <= 720, `all of the loft on the TV at ${scale} px a square`);
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+      for (const id of [ground, up]) if (dmSocket.state?.tokens[id]) await ops.send({ t: "token.delete", tokenId: id });
+      await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
+      await showView(false);
+      await tvContext.close();
     }
   });
 
