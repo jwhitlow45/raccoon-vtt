@@ -306,7 +306,7 @@ describe("a typed dice formula", () => {
   });
 
   test("a mode or its sign in front of the dice, stuck to them or behind a mark has its row, and one alone has none, as names begin with it", () => {
-    for (const [text, title] of [["adv 1d20+5", "Roll 1d20+5 adv"], ["dis: 1d20+3 Stealth", "Roll 1d20+3 dis Stealth"], ["1d20adv+5", "Roll 1d20 adv +5"], ["1d20+5, dis", "Roll 1d20+5 dis"], ["no adv 1d20+5 dis from fog", "Roll 1d20+5 dis no adv from fog"], ["adv 1d20 dis canceled", "Roll 1d20 adv dis canceled"], ["1d20+5 >", "Roll 1d20+5 adv"], ["< 1d20 Stealth", "Roll 1d20 dis Stealth"]] as const) {
+    for (const [text, title] of [["adv 1d20+5", "Roll 1d20+5 adv"], ["dis: 1d20+3 Stealth", "Roll 1d20+3 dis Stealth"], ["1d20adv+5", "Roll 1d20+5 adv"], ["adv 1d20+5 adv", "Roll 1d20+5 adv"], ["1d20 adv +3 Stealth", "Roll 1d20+3 adv Stealth"], ["1d20+5, dis", "Roll 1d20+5 dis"], ["no adv 1d20+5 dis from fog", "Roll 1d20+5 dis no adv from fog"], ["adv 1d20 dis canceled", "Roll 1d20 adv dis canceled"], ["1d20+5 >", "Roll 1d20+5 adv"], ["< 1d20 Stealth", "Roll 1d20 dis Stealth"]] as const) {
       const row = diceRow(text);
       assert.equal(row?.title, title);
       if (row?.act.t === "roll") assert.deepEqual(typedRolls(row.act.text), typedRolls(text));

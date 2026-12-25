@@ -1,6 +1,6 @@
 import { acceptsRollMode, type RollModeOverride } from "./rollMode.ts";
 import { askedCritical } from "#shared/dice/crit.ts";
-import { applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, parseRollText, scan, splitRollText, type AdvantageMode, type Formula } from "#shared/dice/formula.ts";
+import { applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, type AdvantageMode, type Formula } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import type { DiceResult, DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
@@ -12,7 +12,7 @@ import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
-import { modesAhead, modesApart, modesSaid, signsRead } from "./modePlaces.ts";
+import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
 import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
@@ -417,7 +417,7 @@ function holdsMore(words: string, rolled: Formula): boolean {
   if (NEAR_DICE.test(left) || (type && AMOUNT_AHEAD.test(left.slice(type[0].length)))) return true;
   if (!isTest(rolled) && AMOUNT_LATER.test(left)) return true;
   if (less && (!less[1] || Number(less[2]) <= Number(less[1]))) return true;
-  // With no name before or after it, "1d20 adv +1", it is no item's.
+  // With no name before or after it, "1d20+7 adv +1", it is no item's.
   if (/^\s*\+\d+\s*(?:$|[^\s\p{L}\d])/u.test(words)) return true;
   return [...left.matchAll(/\+(\s*)(?!\d+(?:st|nd|rd|th)\b)(\d+)/gi)].some(([, space, n]) => space !== "" || Number(n) > 3);
 }
@@ -734,7 +734,7 @@ function rollsFrom({ text, write, ahead }: ReadText, shown: (words: string) => s
 
 /** What typedRolls reads in a typed text, its quoted names still masked. */
 function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
-  const read = splitRollText(text);
+  const read = splitTyped(text);
   if (!read.ok) {
     // A comma glued to the first dice is a typo, but "1d20+5, 2d6 fire" says what it wants.
     const spaced = splitRollText(text.replace(/^([^,;]*)(?=[,;])/, "$1 "));
@@ -749,15 +749,14 @@ function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
   }
   const left = signLeft(read.words, read.words.length, true);
   if (left >= 0) return unread(read.words.slice(left));
-  const parsed = parseRollText(text);
-  if (!parsed.ok) return parsed;
-  const roll: PanelRoll = { formula: formatFormula(parsed.formula), sources: parsed.sources };
+  if (read.words.length > LIMITS.diceLabelChars) return { ok: false, error: FORMULA_ERRORS.label };
+  const roll: PanelRoll = { formula: formatFormula(read.formula), sources: read.sources };
   // "4d6 drop lowest, Strength" has the comma before its name.
-  const label = shown(parsed.label?.replace(/^[,;]\s*/, "") ?? "");
+  const label = shown(read.words.replace(/^[,;]\s*/, ""));
   if (!label) return { ok: true, rolls: [roll] };
   roll.label = label;
   // "1d20+5 save vs fire" is no damage, nor is one "vs 8d6 fire damage", and a roll with a type takes no Advantage when it is repeated (modeRepeat).
-  const test = isTest(parsed.formula);
+  const test = isTest(read.formula);
   const type = test && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(label);
   if (type) roll.type = type;
   const near = type || (test && !DAMAGE_WORD.test(label)) ? undefined : askedType(label);

@@ -1,4 +1,4 @@
-import { formatFormula, splitRollText } from "#shared/dice/formula.ts";
+import { formatFormula } from "#shared/dice/formula.ts";
 import type { ProjectedActor } from "#shared/project.ts";
 import { floorsOf, mainFloorId, onPlayersScene } from "#shared/rules/floors.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
@@ -23,6 +23,7 @@ import { labelsOf } from "../../state/labels.ts";
 import { claimShown, searchKey } from "../modules/gate.ts";
 import type { FeatureChoices } from "../modules/store.ts";
 import { TYPED_CHARS, typedRolls, typedText } from "../dice/logic.ts";
+import { splitTyped } from "../dice/modePlaces.ts";
 
 /**
  * The room search's index for one viewer (docs/design/design-v1-qol.md 5, What keeps it current),
@@ -469,7 +470,7 @@ export function diceRow(text: string): SearchEntry | null {
   const typed = text.trim();
   if (typed.length > TYPED_CHARS || !/d\s*[\d%]/i.test(typed)) return null;
   const { text: read, ahead = { sources: [], words: "" }, shown } = typedText(typed);
-  const parsed = splitRollText(read);
+  const parsed = splitTyped(read);
   const rolls = typedRolls(typed);
   if (!parsed.ok || !rolls.ok) return null;
   const said = [formatFormula(parsed.formula), ...new Set([...ahead.sources, ...parsed.sources].map((s) => (s.kind === "adv" ? "adv" : "dis"))), ahead.words, shown(parsed.words.replace(/^[,;]\s*(?=\D*$)/, ""))].filter(Boolean).join(" ");

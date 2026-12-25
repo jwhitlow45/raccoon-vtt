@@ -60,8 +60,7 @@ describe("a mode counts wherever it stands", () => {
     same([
       ["1d20adv+5", "1d20+5 with Advantage"],
       ["1d20adv+1", "1d20+1 with Advantage"],
-      ["1d20 adv +1 (cover)", "1d20+1 with Advantage, cover"],
-      ["1d20adv+1 longsword", "1d20 with Advantage, +1 longsword"],
+      ["1d20 adv +1 (cover)", "1d20+1 with Advantage, (cover)"],
       ["1d20+5adv", "1d20+5 with Advantage"],
       ["d20dis", "1d20 with Disadvantage"],
       ["1d20+5(dis) Stealth", "1d20+5 with Disadvantage, Stealth"],
@@ -71,6 +70,63 @@ describe("a mode counts wherever it stands", () => {
       ["1d20 + adv + 5", "1d20+5 with Advantage"],
       ["1d20+5: adv Stealth", "1d20+5 with Advantage, Stealth"],
     ]);
+  });
+
+  test("a number right behind it is the bonus of dice that have none yet, and else an item's", () => {
+    same([
+      ["1d20adv+3 Stealth", "1d20+3 with Advantage, Stealth"],
+      ["1d20 adv +3 Stealth", "1d20+3 with Advantage, Stealth"],
+      ["1d20(adv)+3 Stealth", "1d20+3 with Advantage, Stealth"],
+      ["1d20, adv +3 Stealth", "1d20+3 with Advantage, Stealth"],
+      ["1d20 , adv +3 Stealth", "1d20+3 with Advantage, Stealth"],
+      ["1d20 | adv +3", "1d20+3 with Advantage"],
+      ["1d20 / adv +3", "1d20+3 with Advantage"],
+      ["1d20 adv, dis +1 Dex save", "1d20+1, Dex save"],
+      ["1d20 (adv, dis) +3 Stealth", "1d20+3, Stealth"],
+      ["1d20 adv; dis, adv +3 Stealth", "1d20+3, Stealth"],
+      ["1d20dis+1 Dex save", "1d20+1 with Disadvantage, Dex save"],
+      ["1d20adv+1 longsword", "1d20+1 with Advantage, longsword"],
+      ["1d20adv-1 Stealth", "1d20-1 with Advantage, Stealth"],
+      ["1d20 dis plus 2 to hit", "1d20+2 with Disadvantage, to hit"],
+      ["1d20+1d4 adv +1 dagger", "1d20+1d4+1 with Advantage, dagger"],
+      ["1d20 adv +3 canceled", "1d20+3 with Advantage, canceled"],
+      ["1d20 adv +3 dis", "1d20+3"],
+      ["1d20 adv +3 Restrained's dis cancel", "1d20+3, Restrained's cancel"],
+      ["1d20 adv +4 Restrained's dis cancel", "1d20+4, Restrained's cancel"],
+      ["1d20 adv +3+100d6", "Roll 1 to 100 dice, as 1d20+5."],
+      ["1d20 adv +5 Stealth", "1d20+5 with Advantage, Stealth"],
+      ["1d20 adv +5 longsword +1", "1d20+5 with Advantage, longsword +1"],
+      ["1d20 adv +5 +1 longsword", "1d20+5+1 with Advantage, longsword"],
+      ["1d20+7 adv +1 longsword", "1d20+7 with Advantage, +1 longsword"],
+      ["1d20+7 adv +1", "1d20+7+1 with Advantage"],
+      ["1d20+7adv+1 longsword", "1d20+7 with Advantage, +1 longsword"],
+      ["5+1d20 adv +1 longsword", "5+1d20 with Advantage, +1 longsword"],
+      ["1d20+7 adv -1 longsword", "Not understood: -1 longsword"],
+      ["1d20 adv, +1 longsword", "1d20 with Advantage, +1 longsword"],
+      ["1d20 adv from help +1 longsword", "1d20 with Advantage, from help +1 longsword"],
+      ["1d20 longsword adv +1", "1d20 with Advantage, longsword +1"],
+      ["1d20 no adv +1 longsword", "1d20, no adv +1 longsword"],
+      ["1d20 adv +3rd level", "1d20 with Advantage, +3rd level"],
+      ["1d20 adv +1d4 bless", "1d20+1d4 with Advantage, bless"],
+      ["1 d20 adv +3 Stealth", "1d20+3 with Advantage, Stealth"],
+      ["1d20 adv +3, Lost Mine", "1d20+3 with Advantage, Lost Mine"],
+      ["1d20 adv +3, +2", "Not understood: +2"],
+      ["1d20 no adv +3, Lost Mine", "1d20, no adv +3, Lost Mine"],
+      ["1d20 adv +99999", "Not understood: +99999"],
+      ["1d20adv+3+100d6 +2", "Roll 1 to 100 dice, as 1d20+5."],
+      ["1d20 adv +1 d 20", "1d20 with Advantage, +1 d 20"],
+      ["1d20 adv + 3 d6 fire", "Two rolls. Roll the d20 first."],
+      ["1d20 adv -1d4 bane", "1d20-1d4 with Advantage, bane"],
+      ["2d6 adv + 3 fire", "Adv or Dis needs one d20."],
+    ]);
+    // Too many dice are refused before the room search can show a row.
+    assert.equal(typedRolls("1d20adv+3+100d6 +2").ok, false);
+    // It rolls what the same number right behind the dice rolls.
+    for (const dice of ["1d20", "d20", "1d20+1d4"]) for (const mode of ["adv", " adv ", "(adv)", " with adv", ", adv "]) for (const bonus of ["+0", "+1", "+2", "+3", " + 3", "+4", "+12", "-1", "-2", " - 4", "\u22122", "-12"]) for (const name of ["", " Stealth", " Dex save", " to hit + 1d4 bless", " save vs 8d6 fire", " longsword +1", " vs AC 15", " (cover)", " \"x\"", " + 5", " x2"]) {
+      const bare = typedRolls(`${dice}${bonus}${name}`);
+      const text = `${dice}${mode}${bonus}${name}`;
+      assert.deepEqual(typedRolls(text), bare.ok ? { ...bare, rolls: bare.rolls.map((roll) => ({ ...roll, sources: [{ kind: "adv", from: "typed" }] })) } : bare, text);
+    }
   });
 
   test("alone, or with a number to add, it is said of 1d20", () => {
@@ -111,6 +167,8 @@ describe("a mode counts wherever it stands", () => {
       ["adv d%", "Adv or Dis needs one d20."],
       ["no adv - 2d20+3", "Adv or Dis needs one d20."],
     ]);
+    // The room search shows no row for it, where "2d6 adv" is refused only once it is picked.
+    assert.deepEqual(typedRolls("adv 2d6"), { ok: false, error: "Adv or Dis needs one d20." });
   });
 
   test("names that begin like one, and what could be read in two ways, are refused as before", () => {

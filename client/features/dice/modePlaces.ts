@@ -1,4 +1,4 @@
-import { addDie, formatFormula, MODES, MODES_JOINED, scan, splitRollText, type AdvantageSource } from "#shared/dice/formula.ts";
+import { addDie, formatFormula, MODES, MODES_JOINED, parseFormula, scan, splitRollText, type AdvantageSource } from "#shared/dice/formula.ts";
 import { acceptsRollMode } from "./rollMode.ts";
 
 /**
@@ -29,6 +29,7 @@ const STUCK = new RegExp(`^\\s*${MODES}(?=\\d*d[\\d%])`, "iu");
 /** A name in angle brackets. */
 const NAMED = "<[^\\s<>][^<>]*>";
 const SIGNS = { ">": "adv", "<": "dis" } as const;
+const ADDED = "[+\\-\\u2212]\\s*\\d+(?![\\p{L}\\p{N}]|\\s*d\\s*\\d)";
 /** A sign alone, "1d20>+5", and none in "->", ">=" or "<fire>", nor before what a roll has to beat: "> 15", "< AC", "> d20". */
 const SIGN = `(?!${NAMED})([<>])(?=$|[\\s\\p{L}+]|[,;:](?:\\s|$))(?![\\s<>,;:]*(?:=|\\d|d\\s*[\\d%]|(?:the\\s+)?[AD]C(?!\\p{L})))`;
 const SIGN_AHEAD = new RegExp(`^\\s*(?!${NAMED})([<>])(?!${DASH})(?=\\s*(?:$|[\\p{L}\\p{N}+]|${DASH}\\s*\\d))`, "iu");
@@ -36,6 +37,9 @@ const SIGN_NEXT = new RegExp(`^\\s*${SIGN}`, "iu");
 const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]}])(?<!<[^\s<>][^<>]*)([<>])\s*$/u;
 /** Right behind the formula: "1d20adv", "1d20+5(dis)", "1d20>", or a word with a mark between, "1d20+5, dis". */
 const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|${SIGN})`, "iu");
+const listed = (mode: string) => `${mode}(?:\\s*[,;]\\s*${mode})*`;
+/** A number right behind such a mode or a list of them, "1d20 adv +3 Stealth". */
+const BONUS_NEXT = new RegExp(`^\\s*(?:[,;:/|&]\\s*)?${listed(`(?:[([{]\\s*${listed(MODES_JOINED.source)}\\s*[)\\]}]|${MODES_JOINED.source})`)}\\s*${ADDED}`, "iu");
 const wordOf = (_: string, sign: string) => ` ${SIGNS[sign as keyof typeof SIGNS]} `;
 
 /** The modes a text starts with, and the text without them, or null. `meant` says that nobody typed its 1d20: "adv", "dis -1". */
@@ -63,6 +67,24 @@ export function signsRead(text: string): string {
   const { terms, rest } = scan(text);
   if (!acceptsRollMode(formatFormula(terms))) return text;
   return text.slice(0, text.length - rest.length) + rest.replace(SIGN_NEXT, wordOf).replace(SIGN_LAST, wordOf);
+}
+
+/**
+ * splitRollText, where a number right behind such a mode is added to dice
+ * that have none yet, "1d20 adv +3 Stealth", with whatever is added to it.
+ * Behind "1d20+7 adv" a "+1 longsword" is an item. The modes are read
+ * first, with the number still between them and the other words.
+ */
+export function splitTyped(text: string): ReturnType<typeof splitRollText> {
+  const read = splitRollText(text);
+  if (!read.ok || read.formula.some((term) => term.kind === "number") || !BONUS_NEXT.test(scan(text).rest)) return read;
+  const dice = formatFormula(read.formula);
+  // The mark of "1d20 , adv +3" is not part of the name, and the scan takes a comma glued to the number for a typo.
+  const words = read.words.replace(/^[,;:/|&]/, "").replace(/^([^,;:]*)(?=[,;:])/, "$1 ");
+  const { terms, rest, error } = scan(`${dice} ${words}`);
+  if (error) return read;
+  const whole = parseFormula(formatFormula(terms));
+  return whole.ok ? { ...read, formula: whole.formula, words: rest.trim() } : whole;
 }
 
 /** What the modes ahead of the dice say, read with nothing beside them. A refused one, "no adv", is words of the label. */
