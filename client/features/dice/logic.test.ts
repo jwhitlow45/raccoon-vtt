@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
+import { AREA_SPELLS } from "#shared/srd/area-spells.ts";
+import { loadMonsters } from "#shared/srd/monsters.ts";
+import { SAVE_SPELLS } from "#shared/srd/save-spells.ts";
 import { answerVerdict, askedFormula, askedRoll, collapseBare, findRolls, headerRoll, readingOf, recentRolls, stepHistory, typedRolls, withHistory, type RecentRow } from "./logic.ts";
 import { parseHpInput } from "../tokens/hpInput.ts";
 import type { ReceiptLookup } from "../../lib/api.ts";
@@ -382,6 +385,67 @@ describe("the field", () => {
     }
     assert.deepEqual(typedRolls("1d20+5 frie"), { ok: true, rolls: [{ formula: "1d20+5", sources: [], label: "frie" }] }, "a test has no damage type");
     assert.deepEqual(typedRolls("2d6 fire + 1d4 aid"), { ok: true, rolls: [{ formula: "2d6+1d4", label: "fire (aid)", type: "fire", sources: [] }] });
+  });
+
+  test("a slip of lowest, highest, advantage or disadvantage is asked about where it changes the dice, and rolls as typed", () => {
+    for (const [text, meant] of [
+      ["4d6 drop lowst", "lowest"],
+      ["4d6 drop the lowset, Strength", "lowest"],
+      ["4d6 Lowes", "lowest"],
+      ["4d6+1d4 drop lowst", "lowest"],
+      ["4d6 keep higest 3", "highest"],
+      ["4d6 keep hihgset 3", "highest"],
+      ["1d20 advnatge", "advantage"],
+      ["1d20 disavdantge", "disadvantage"],
+      ["2d20 hihgest", "highest"],
+      ["2d20+5 Stealth, hightest", "highest"],
+      ["1d20 advantge", "advantage"],
+      ["1d20+5 Stealth (with advanatge)", "advantage"],
+      ["1d20+5 attack + 1d4 bless, advantge", "advantage"],
+      ["2d6 advantge", "advantage"],
+      ["1d20+5 disadvatnage Stealth", "disadvantage"],
+      ["2d6 frie, drop lowst", "lowest"],
+    ] as const) {
+      const typed = typedRolls(text);
+      assert.ok(typed.ok, text);
+      assert.equal(typed.asks, `Did you mean ${meant}?`, text);
+      assert.doesNotMatch(typed.rolls[0]!.formula, /k/, text);
+      assert.match(typed.rolls[0]!.label!, new RegExp(text.match(/\b[a-z]*(?:low|hi|adv|dis)[a-z]*/i)![0]), text);
+    }
+    // Nothing rolls while the text cannot be read, so the question stands alone.
+    assert.deepEqual(typedRolls("4d6, drop lowst"), { ok: false, error: "Did you mean lowest?", asks: "Did you mean lowest?" });
+    assert.deepEqual(typedRolls("1d20+5 d4 bless advantge"), { ok: false, error: "Write +5d4 or +5+d4." });
+  });
+
+  test("words that are none, or change no dice put right, are not asked about", async () => {
+    for (const text of [
+      "1d20+5 Advance", "1d20+5 Advancing", "1d20+5 Vantage", "1d20+5 Advantages of height", "1d20 Adventure", "4d6 Lowell", "4d6 Lower deck", "4d6 loudest", "4d6 longest", "4d6 lost", "4d6 Highness", "4d6 Highs and Lows", "4d6 Highers", "4d6 highish", "4d6 highmost", "4d6 hickest", "4d6 hippest", "4d6 Hughes", "4d6 hugest", "4d6 Higher ground", "4d6 highway",
+      // Put right, the text rolls the same.
+      "1d20+5 no advantge", "1d8 lowst", '4d6 "drop lowst"', '1d20 "advantge"', "1d20 \u2018advantge\u2019",
+    ]) assert.equal(typedRolls(text).asks, undefined, text);
+    const known = [...(await loadMonsters()).map((monster) => monster.name), ...[...SAVE_SPELLS, ...AREA_SPELLS].map((spell) => spell.name)];
+    for (const name of known) for (const dice of ["4d6", "2d20", "1d20+5"]) assert.doesNotMatch(typedRolls(`${dice} ${name}`).asks ?? "", /est|vantage/, `${dice} ${name}`);
+  });
+
+  test("every single slip of those words is asked about, but for words of their own", () => {
+    let asked = 0;
+    for (const [word, lead] of [["lowest", "4d6 drop the "], ["highest", "4d6 "], ["advantage", "1d20 "], ["disadvantage", "1d20+5 Stealth, "]] as const) {
+      const slips = new Set<string>();
+      for (let at = 1; at <= word.length; at++) {
+        slips.add(word.slice(0, at) + word.slice(at + 1));
+        if (at + 1 < word.length) slips.add(word.slice(0, at) + word[at + 1] + word[at] + word.slice(at + 2));
+        for (const letter of "abcdefghijklmnopqrstuvwxyz") for (const cut of [0, 1]) slips.add(word.slice(0, at) + letter + word.slice(at + cut));
+      }
+      for (const slip of slips) {
+        if (slip === word || slip.length < 5) continue;
+        const typed = typedRolls(lead + slip);
+        const own = /^(?:dis)?advantage[ds]$/.test(slip);
+        assert.ok(typed.ok, slip);
+        assert.equal(typed.asks, own ? undefined : `Did you mean ${word}?`, slip);
+        asked++;
+      }
+    }
+    assert.ok(asked > 1500, String(asked));
   });
 
   test("an operator left in a name before a number, dice or another operator refuses the whole text, and says from where", () => {

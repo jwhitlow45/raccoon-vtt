@@ -221,8 +221,9 @@ function wordsType(label: string): DamageType | undefined {
 /**
  * What the Dice field's text rolls: one roll, or one for each damage type it
  * names, as a block's Damage sends them (damageRolls). `asks` is "Did you
- * mean fire?" for a name that looks like a slip of a type, which rolls as
- * typed all the same. In a refusal it says that the error is that question.
+ * mean fire?" for a name that looks like a slip of a type, or "Did you mean
+ * lowest?" for a word that would change the dice, which rolls as typed all
+ * the same. In a refusal it says that the error is that question.
  */
 export type TypedRolls = { ok: true; rolls: PanelRoll[]; asks?: string } | { ok: false; error: string; asks?: string };
 
@@ -472,7 +473,7 @@ function nearType(said: string): DamageType | undefined {
   });
 }
 
-const meant = (type: DamageType) => `Did you mean ${type}?`;
+const meant = (word: string) => `Did you mean ${word}?`;
 
 /** The type a roll's words ask about: a slip where a type would stand, last or right before "damage", with no type beside it. */
 function askedType(label: string): DamageType | undefined {
@@ -665,16 +666,46 @@ function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
  * Force damage" says nothing of its type.
  */
 export function typedRolls(typed: string): TypedRolls {
-  const { either, shown, ...text } = typedText(typed);
-  const read = rollsFrom(text, shown);
-  // Only its writer knows which is meant, and either way the total looks right.
-  return either && !sameDice(read, rollsFrom(either, shown)) ? { ok: false, error: either.ask } : read;
+  const read = rollsAsTyped(typed);
+  const slip = rollSlip(typed, read);
+  if (slip === undefined) return read;
+  return read.ok ? { ...read, asks: meant(slip) } : { ok: false, error: meant(slip), asks: meant(slip) };
 }
 
 /** Whether two readings roll the same dice, whatever their labels. */
 function sameDice(a: TypedRolls, b: TypedRolls): boolean {
-  const dice = (read: TypedRolls) => JSON.stringify(read.ok ? read.rolls.map(({ formula, type, sources }) => [formula, type, sources]) : read.error);
+  const dice = (read: TypedRolls) => JSON.stringify(read.ok ? read.rolls.map(({ formula, sources }) => [formula, sources]) : read.error);
   return dice(a) === dice(b);
+}
+
+/** Words that change which dice are rolled, with how many letters a slip of each may be off. */
+const ROLL_WORDS: readonly [word: string, most: number][] = [["lowest", 1], ["highest", 2], ["advantage", 2], ["disadvantage", 2]];
+/** Words of their own though a letter or two from one of those. */
+const NO_ROLL_SLIPS = new Set("advantaged advantages disadvantaged disadvantages hickest higher highers highish highmost highness highs hippest hugest hughes".split(" "));
+
+/**
+ * The word that one of a typed text is a slip of, "4d6 drop lowst" or
+ * "1d20 advantge", where the dice would be others with it put right, or a
+ * refusal another. As a name it would roll them all without a word.
+ * It keeps its first letter, as a damage type does (nearType), and in
+ * quotes it is a name.
+ */
+function rollSlip(typed: string, read: TypedRolls): string | undefined {
+  for (const { 0: said, index } of typed.matchAll(/(?<![\p{L}\p{N}])\p{L}{5,}(?![\p{L}\p{N}])/gu)) {
+    const word = said.toLowerCase();
+    if (NO_ROLL_SLIPS.has(word)) continue;
+    const [right] = ROLL_WORDS.find(([right, most]) => word[0] === right[0] && distance(word, right, most) <= most) ?? [];
+    if (right !== undefined && !sameDice(read, rollsAsTyped(typed.slice(0, index) + right + typed.slice(index + said.length)))) return right;
+  }
+  return undefined;
+}
+
+/** What typedRolls reads, before it looks for slips. */
+function rollsAsTyped(typed: string): TypedRolls {
+  const { either, shown, ...text } = typedText(typed);
+  const read = rollsFrom(text, shown);
+  // Only its writer knows which is meant, and either way the total looks right.
+  return either && !sameDice(read, rollsFrom(either, shown)) ? { ok: false, error: either.ask } : read;
 }
 
 function rollsFrom({ text, write }: ReadText, shown: (words: string) => string): TypedRolls {
