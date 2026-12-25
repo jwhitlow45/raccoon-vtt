@@ -349,7 +349,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       const away = async () => {
         await dm.waitForTimeout(600);
         if (size === WIDE) return openSideTab(dm, "Characters");
-        await dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').getByRole("button", { name: "Close", exact: true }).click();
+        await dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').getByRole("button", { name: "Close Scenes", exact: true }).click();
         await dm.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').waitFor({ state: "detached" });
       };
       const back = async () => {
