@@ -45,7 +45,7 @@ import { applyEntry, editEntry, enterMode, entryFor, fillByChip, fillByUse, hpDr
 import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
-import { MAX_HP_AMOUNT, parseHpInput, typedMode, verbOff, type HpMode } from "./hpInput.ts";
+import { critCounts, MAX_HP_AMOUNT, parseHpInput, typedMode, verbOff, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
 import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
 
@@ -162,7 +162,7 @@ export function HpEntry(props: {
   const damage = preview?.ok ? damagePreview(props.targets, preview.change, dice) : null;
   // At 0 HP and dying or stable, damage can be a critical hit: two failed death saves.
   const atZero = props.targets.some((t) => t.atZero);
-  const showCrit = atZero && (preview?.ok ? preview.change.kind === "damage" : enter === "damage");
+  const showCrit = critCounts(text, atZero);
   const sendsCrit = critSent({ crit, atZero, mode: enter, preview });
   const reach = new Set(props.targets.filter((t) => t.access !== "none").map((t) => t.holder)).size;
   const suffix = reach > 1 ? `, to each of ${reach}` : "";
@@ -231,6 +231,7 @@ export function HpEntry(props: {
     defenseWords: damage ? [...damage.defenses.map(defenseSummaryText), ...damage.targets.map((target) => `${target.name}: ${target.amount} damage (${target.defenses.map(defenseSummaryText).join(". ")})`)] : [],
     typed: text.trim() !== "",
     crit: sendsCrit,
+    critBeside: crit && showCrit && !sendsCrit,
     reach,
     left,
     standing: props.standing ?? null,

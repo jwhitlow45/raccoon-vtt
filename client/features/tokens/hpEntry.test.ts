@@ -535,6 +535,36 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.deepEqual(e.solid(), ["Damage"]);
   });
 
+  test("whatever fills the field, Damage never sends a Critical Hit that is not in view, ticked", () => {
+    const line = (id: string, over: Partial<DiceRoll>, by = "dm1") => diceLine(id, `tag${id}`, [{ formula: "1d8", faces: [6], total: 6, label: DAMAGE, type: "slashing", ...over }], { by, batch: `b${id}` });
+    const dying = (name: string) => token(name, { name, ownerIds: ["p1"], actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dying" }) } });
+    const view = { tokens: { Thistle: dying("Thistle"), Morgan: token("Morgan", { name: "Morgan", ownerIds: ["p1"] }) } };
+    const log = [line("9:0", { total: 7 }), line("9:1", { total: 9, label: "Cure Wounds healing", type: undefined }), line("9:2", { total: 14, label: "Longsword critical damage, Slashing" }, "p2")];
+    let ticked = 0;
+    for (const ids of [["Thistle"], ["Thistle", "Morgan"]]) {
+      for (const tick of [true, false]) {
+        for (const fill of [["7"], ["Use 7"], ["Use 9"], ["Use 14"], ["Use 14", "Use 9"], ["Use 14", "8", "Use 9"], ["+5", "5"], ["Use 9", "Use 7"]]) {
+          const t = mount([{ ids, place: "bar" }], { view, log });
+          const e = t.entry();
+          const box = () => e.form.all().find((n) => n.type === "input" && n.props.type === "checkbox");
+          if (tick) t.page.fire(Object.assign(box()!, { checked: true }), "onChange");
+          for (const step of fill) {
+            if (step.startsWith("Use ")) t.page.click(e.form.all().find((n) => n.type === "button" && n.words.startsWith(step))!, t.tick(1_000));
+            else e.type(step);
+          }
+          const seen = box()?.props.checked === true;
+          e.apply(1_000);
+          const crits = t.sent.map((x) => (x.op as { change: { crit?: boolean } }).change.crit === true);
+          const how = `${ids.join(" and ")}, ${tick ? "ticked, " : ""}${fill.join(", then ")}`;
+          assert.equal(crits.length, ids.length, how);
+          assert.deepEqual(crits, ids.map((id) => id === "Thistle" && seen), how);
+          if (seen) ticked++;
+        }
+      }
+    }
+    assert.ok(ticked >= 16, `Crit was on in ${ticked} of the cases`);
+  });
+
   test("math says what it does: its own button is solid and Enter's, and the others are off with the reason", () => {
     for (const [text, verb, says, kind] of [["+5", "Heal", "Enter heals.", "heal"], ["=20", "Set HP", "Enter sets HP.", "set"], ["t5", "Temp HP", "Enter gives Temporary HP.", "temp"], ["-7", "Damage", "", "damage"]] as const) {
       const t = mount([T]);

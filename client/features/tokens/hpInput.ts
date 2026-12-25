@@ -71,6 +71,16 @@ export function verbOff(raw: string, mode: HpMode): string | null {
   return said === null || said === mode ? null : TYPED_SAYS[said];
 }
 
+/**
+ * Whether a Critical Hit can count in an entry on a creature at 0 HP
+ * (design section 9.6): Damage can take what is in the field, whatever put
+ * it there and whatever Enter does with it. Crit stands in view, with its
+ * state, exactly then, so no press sends one unseen.
+ */
+export function critCounts(raw: string, atZero: boolean): boolean {
+  return atZero && (raw.trim() === "" || verbOff(raw, "damage") === null);
+}
+
 function tooLarge(n: number): boolean {
   return !Number.isSafeInteger(n) || n > MAX_HP_AMOUNT;
 }

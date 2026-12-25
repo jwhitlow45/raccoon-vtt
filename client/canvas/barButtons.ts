@@ -356,11 +356,11 @@ export function groupRestButtons(input: { dm: boolean; lead: boolean; conditions
 // ------------------------------------------------------------ the strip's status line
 
 /**
- * Whether a press sends a Critical Hit (design section 9.6): the kept tick,
- * on a creature at 0 HP, for what will be sent as damage, the typed text
- * once it parses and what Enter does (`mode`) otherwise. So a tick kept as a
- * heal goes out, or past the creature's rise above 0 HP, sends none and is
- * named nowhere.
+ * Whether a press on the button for `mode` sends a Critical Hit (design
+ * section 9.6): the kept tick, on a creature at 0 HP, for what will be sent
+ * as damage, the typed text once it parses and what the button does
+ * otherwise. So a tick kept as a heal goes out, or past the creature's rise
+ * above 0 HP, sends none.
  */
 export function critSent(input: { crit: boolean; atZero: boolean; mode: HpMode; preview: HpParse | null }): boolean {
   return input.crit && input.atZero && (input.preview?.ok ? input.preview.change.kind === "damage" : input.mode === "damage");
@@ -377,8 +377,10 @@ export type EntryStatus = {
   defenseWords?: readonly string[];
   /** The field holds text. */
   typed: boolean;
-  /** A Critical Hit that the next press sends (`crit && showCrit`). */
+  /** A Critical Hit that Enter sends (critSent). */
   crit: boolean;
+  /** The kept tick is one that Damage would send and Enter would not, as beside a rolled heal. */
+  critBeside?: boolean;
   /** How many creatures the entry reaches, and the names of those it leaves out. */
   reach: number;
   left: readonly string[];
@@ -466,11 +468,12 @@ function sentenceOf(input: RestStatusInput): Sentence | null {
     if (by.count) return String(input.left.length);
     return named === null && input.left.length === 1 ? cut(input.left[0]!, by) : input.left.join(", ");
   };
+  const beside = input.critBeside && !input.critInRow ? ["Damage is a Critical Hit"] : [];
   if (dead !== null) {
     return {
       error: false,
       name,
-      words: (by) => `${deadWords(dead, named === null ? "" : cut(named, by))}${input.left.length > 0 ? ` Leaves out ${leftOut(by)}.` : ""}`,
+      words: (by) => [deadWords(dead, named === null ? "" : cut(named, by)), ...(input.left.length > 0 ? [`Leaves out ${leftOut(by)}.`] : []), ...beside.map((words) => `${words}.`)].join(" "),
     };
   }
   if (input.preview !== null) {
@@ -480,7 +483,7 @@ function sentenceOf(input: RestStatusInput): Sentence | null {
     return {
       error: false,
       name,
-      words: (cut) => [`${preview}${crit}${each}${input.left.length > 0 ? `, not ${leftOut(cut)}${cut.count ? " of them" : ""}` : ""}`, ...(input.defenseWords ?? [])].join(". "),
+      words: (cut) => [`${preview}${crit}${each}${input.left.length > 0 ? `, not ${leftOut(cut)}${cut.count ? " of them" : ""}` : ""}`, ...(input.defenseWords ?? []), ...beside].join(". "),
     };
   }
   return null;

@@ -556,6 +556,13 @@ describe("the strip's status line (docs/design/design-v1-bar-compact.md 3.3)", (
     }
   });
 
+  test("beside a rolled heal, a kept crit that Damage would send is named while the Crit toggle is not in the row", () => {
+    const heal = { preview: "Heal 7", typed: true, critBeside: true };
+    assert.equal(said(heal), "Heal 7. Damage is a Critical Hit");
+    assert.equal(said({ ...heal, critInRow: true }), "Heal 7");
+    assert.equal(said({ ...heal, preview: null, dead: { kind: "healMany", count: 1 }, left: ["Goblin 2"] }), "Healing does nothing to the 1 dead. Leaves out Goblin 2. Damage is a Critical Hit.");
+  });
+
   test("a group's preview names whom it leaves out, after the crit, and its standing note shows with the field empty", () => {
     assert.equal(said({ preview: "7 damage", typed: true, reach: 3, left: ["Goblin 2"] }), "7 damage, to each of 3, not Goblin 2");
     assert.equal(said({ preview: "7 damage", typed: true, reach: 3, left: ["Goblin 2"], crit: true }), "7 damage, Critical Hit, to each of 3, not Goblin 2");
