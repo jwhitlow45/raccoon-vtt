@@ -251,11 +251,6 @@ export async function panelOf(page: Page, at: { x: number; y: number }, name: st
   return panel;
 }
 
-/** A section of a panel by its own heading. */
-export function sectionIn(scope: Locator, heading: string): Locator {
-  return scope.locator(`xpath=.//section[*[self::h3 or self::h4][normalize-space()="${heading}"] or *[not(self::section)]/*[self::h3 or self::h4][normalize-space()="${heading}"]]`);
-}
-
 /**
  * A FieldRow's label and its stepper (components/Field.tsx, `fixed`), by
  * the label's words: the words' width, the row's gap, the stepper's width

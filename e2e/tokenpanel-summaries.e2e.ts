@@ -4,7 +4,8 @@ import { uuidv7 } from "#shared/ids.ts";
 import { test } from "node:test";
 import type { Locator } from "playwright-core";
 import { expandBar, openSideTab, waitFor } from "./harness.ts";
-import { actor, afterPpLines, atLp22Sizes, bar, cell, DESK, dm, dmCdp, dmSocket, measureIn, ops, panelFile, panelOf, pastLineEnd, resize, run, sectionIn, setUp, SHEET, shots, tapToken } from "./tokenpanelRoom.ts";
+import { sectionIn } from "./helpers/groups.ts";
+import { actor, afterPpLines, atLp22Sizes, bar, cell, DESK, dm, dmCdp, dmSocket, measureIn, ops, panelFile, panelOf, pastLineEnd, resize, run, setUp, SHEET, shots, tapToken } from "./tokenpanelRoom.ts";
 
 /** FU39-C: a separate room for life, conditions, fight buttons and quick numbers (CISPEED-F6, E2E-SPLIT). */
 panelFile("life, conditions, fight buttons and quick numbers", () => {

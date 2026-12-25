@@ -60,7 +60,10 @@ export function standsAt(page: Page, at: Spot): Promise<string> {
     const el = document.elementFromPoint(${at.x}, ${at.y});
     const control = el?.closest("button, a, label, input, select, [role='tab'], [role^='menuitem']");
     const place = el?.closest("dialog, [popover]");
-    const words = control ? (control.getAttribute("aria-label") ?? control.textContent ?? "").trim() : "";
+    const shown = control?.cloneNode(true);
+    // Unseen copies of what a control can show keep its size, and words drawn beside its name are said by the name.
+    for (const copy of shown?.querySelectorAll("[aria-hidden='true']") ?? []) copy.remove();
+    const words = control ? (control.getAttribute("aria-label") ?? shown.textContent ?? "").trim() : "";
     return words + " @ " + (place ? (place.getAttribute("aria-label") ?? "a popover") : el?.closest(".konvajs-content") ? "the map" : "the page");
   })()`);
 }
@@ -298,6 +301,15 @@ export async function asksTwice(page: Page, control: Locator, question: RegExp):
   const spot = await middleOf(control);
   await tapSpotTwice(page, spot, question);
   assert.match(await standsAt(page, spot), question, "it still waits for its answer");
+}
+
+/** Two taps on a creature's Delete: its question stands open under the button, and its red button nowhere near the finger. Gives the question. */
+export async function deleteAsksUnder(page: Page, within: Locator, question: RegExp): Promise<Locator> {
+  const row = within.locator("[data-away-row]");
+  await tapTwice(page, row.getByRole("button", { name: "Delete\u2026", exact: true }), /^(Delete\u2026|) @/);
+  const asks = row.getByRole("group", { name: question });
+  assert.equal(await asks.count(), 1, "it still waits for its answer");
+  return asks;
 }
 
 /** A file's own room, its steps, and a last look at the console. */

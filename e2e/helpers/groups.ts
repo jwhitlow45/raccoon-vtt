@@ -73,3 +73,8 @@ export async function openHpFields(panel: Locator): Promise<void> {
   if (await lone.isVisible()) return;
   if ((await pencil.getAttribute("aria-expanded")) !== "true") await pencil.click();
 }
+
+/** A section of a panel by its own heading. */
+export function sectionIn(scope: Locator, heading: string): Locator {
+  return scope.locator(`xpath=.//section[*[self::h3 or self::h4][normalize-space()="${heading}"] or *[not(self::section)]/*[self::h3 or self::h4][normalize-space()="${heading}"]]`);
+}

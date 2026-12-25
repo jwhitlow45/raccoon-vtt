@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
-import { expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
+import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
+import { openGroup } from "./helpers/groups.ts";
+import { barControl, expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
 
 /**
  * A question asked in place, such as "Tap again to delete", takes no answer
@@ -16,17 +17,18 @@ import { expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
  * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
  *   and Enter twice on what opens the card rests nobody.
  * - DO22 to DO25: a question asked in place, such as "Tap again to delete",
- *   takes no answer from the second half of a double tap: on a token's bar, a
- *   character's page and a scene's menu, on Reveal all and End the fight, on a
- *   move that warns, and by Enter in the search.
+ *   takes no answer from the second half of a double tap: on a scene's menu,
+ *   on Reveal all and End the fight, on a move that warns, and by Enter in the
+ *   search. Nor does the question that Delete opens under itself, on a token's
+ *   bar and a character's page.
  * - DO26: a question in a line beside its button takes none either, where
  *   another's stood there before or a screen reader makes both presses.
  * - DO27: a trash can that asks in the Journal still stands under the finger,
  *   however little room its line has, so a second tap a moment later answers.
  * - DO28: so does Cancel in a dialog and in a panel's form, where Set, Create
  *   or Add and place came to stand under it.
- * - DO29: at the foot of a panel or a dialog the question's own line shows
- *   too, and the button stays.
+ * - DO29: at the foot of a panel Drop it asks in its own box, and at the foot
+ *   of a dialog the question's own line shows and the button stays.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -80,19 +82,18 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await tap(outliner.getByRole("treeitem", { name: /^Goblin/ }).first());
     const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
     await expandBar(bar);
-    await asksTwice(dm, bar.getByRole("button", { name: "Delete", exact: true }), /^Tap again to delete/);
+    await barControl(bar, "Delete\u2026");
+    await deleteAsksUnder(dm, bar, /^Delete Goblin\?/);
     assert.ok(state().tokens[run.goblin], "the goblin stays");
 
     const tempo = uuidv7();
     await ops.send({ t: "character.create", character: { id: tempo, name: "Tempo", size: "medium", ownerIds: [run.ana], actor: { ...actor(20), effects: [] } } });
     await at(ana, TALL, 1);
     const characters = await openSheet(ana, "Characters");
-    const remove = characters.getByRole("button", { name: "Delete Tempo", exact: true });
     await tap(characters.getByRole("button", { name: /^Tempo/ }).first());
-    await remove.waitFor();
-    await asksTwice(ana, remove, /^Tap again to delete/);
+    const question = await deleteAsksUnder(ana, characters, /^Delete Tempo\?/);
     assert.ok(state().characters[tempo], "Tempo, who could not come back, stays");
-    await tap(characters.getByRole("button", { name: "Tap again to delete", exact: true }));
+    await tap(question.getByRole("button", { name: "Delete", exact: true }));
     await waitFor("one more tap, a second later, to delete it", () => (state().characters[tempo] ? null : true));
 
     const vault = uuidv7();
@@ -118,7 +119,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }, { id: uuidv7(), tokenId: run.goblin, value: 5 }] });
     await at(dm, TALL, 1);
     const sheet = await openSheet(dm, "Initiative");
-    await asksTwice(dm, sheet.getByRole("button", { name: "End the fight", exact: true }), /^Tap again to end the fight/);
+    await asksTwice(dm, sheet.getByRole("button", { name: "End the fight", exact: true }), /^End the fight\? @/);
     assert.ok(state().encounter, "the fight goes on");
     await ops.send({ t: "encounter.end" });
   });
@@ -234,6 +235,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
 
       await at(ana, TALL, scale);
       const thorn = await openThorn();
+      await openGroup(thorn, "Companions");
       await tap(thorn.getByRole("button", { name: "Add a companion", exact: true }));
       await thorn.getByLabel("Name", { exact: true }).fill("Wolf");
       await answersInPlace(ana, thorn.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-companion-${scale * 100}`);
@@ -250,9 +252,9 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblin }, effect: { id: readied, key: "readied", duration: { mode: "turnStart", of: { entryId: fight.entries.find((e) => e.tokenId === run.goblin)!.id } } } } as never);
     await at(dm, TALL, 1);
     const tracker = await openSheet(dm, "Initiative");
-    await tap(tracker.getByRole("button", { name: /^(Options|More) (for|about) .*Goblin|Goblin.*(options|details)/i }).first());
-    const drop = await answersInPlace(dm, tracker.getByRole("button", { name: "Drop it", exact: true }), "Tap again to drop it", "do-29-drop-it");
-    assert.equal(drop.words, "Again?");
+    await tap(tracker.getByRole("button", { name: "Goblin options", exact: true }));
+    const drop = await answersInPlace(dm, tracker.getByRole("button", { name: "Drop it", exact: true }), "Drop it?", "do-29-drop-it");
+    assert.equal(drop.line, null, "it asks in its own box");
     await waitFor("the Ready action dropped", () => (JSON.stringify(state().tokens[run.goblin]).includes(readied) ? null : true));
     await ops.send({ t: "encounter.end" });
 

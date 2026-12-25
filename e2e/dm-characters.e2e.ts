@@ -8,7 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { EdgeFeature, RoomState } from "#shared/model.ts";
 import { barControl, ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { openGroup } from "./helpers/groups.ts";
+import { openGroup, sectionIn } from "./helpers/groups.ts";
 import { rowPast } from "./helpers/rowPast.ts";
 
 /**
@@ -188,9 +188,10 @@ async function tokenPanel(at: { x: number; y: number }, name: string): Promise<L
   return panel;
 }
 
-/** The name's field in a creature's header, opened from the name. */
+/** The name's field: a token's opens from the name in its header, and a character's stands in Stats. */
 async function nameField(panel: Locator, name: string, label: "Character name" | "Token name"): Promise<Locator> {
-  await panel.getByRole("button", { name: `${name}, rename`, exact: true }).click();
+  if (label === "Token name") await panel.getByRole("button", { name: `${name}, rename`, exact: true }).click();
+  else await openGroup(panel, "Stats");
   const field = panel.getByRole("textbox", { name: label, exact: true });
   await field.waitFor();
   return field;
@@ -419,9 +420,8 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       for (const [name, place] of [[SPY, "page-dms-own"], ["Ilse", "page-dm-owner"]] as const) {
         const page = await characterPage(dm, name);
         if (name === SPY) {
-          const pageName = await nameField(page, SPY, "Character name");
-          await measure(dm, page.locator("[data-creature-header]").first(), "page-name", at);
-          await pageName.press("Escape");
+          await nameField(page, SPY, "Character name");
+          await measure(dm, await group(page, "Stats"), "page-name", at);
         }
         const players = await group(page, "Players");
         const control = players.getByRole("switch", { name: /^In the party/ });
@@ -458,15 +458,14 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
 
       await reopenAt(seats.pat, size, scale);
       const own = await characterPage(pat, "Thorn");
-      const conditions = (await group(own, "Combat")).locator("section").filter({ has: pat.getByRole("heading", { name: "Conditions", exact: true }) }).first();
-      await measure(pat, conditions, "condition", at);
+      await measure(pat, sectionIn(own, "Conditions").first(), "condition", at);
     }
     await reopenAt(seats.dm, WIDE);
     await reopenAt(seats.pat, WIDE);
     assert.deepEqual(lines, []);
   });
 
-  test("dm-characters-2b. a new name in the token's header or on the page stays there, and the field says which name does", async () => {
+  test("dm-characters-2b. a new name in the token's header or in the page's Stats stays there, and the field says which name does", async () => {
     const { page: dm } = seats.dm;
     const names = () => [state().tokens[run.spyToken]?.name, state().characters[run.spy]?.name];
     const type = async (panel: Locator, from: string, label: "Character name" | "Token name", to: string, says: string) => {
@@ -474,7 +473,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       assert.equal(await descriptionOf(field), says);
       await field.fill(to);
       await field.press("Enter");
-      await panel.getByRole("button", { name: `${to}, rename`, exact: true }).waitFor();
+      await panel.getByRole(label === "Token name" ? "button" : "heading", { name: label === "Token name" ? `${to}, rename` : to, exact: true }).first().waitFor();
       await waitFor(to, () => names().includes(to) || null);
     };
     const token = await tokenPanel(THERE, FACE);
@@ -523,7 +522,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       await descriptionOf(scene.getByRole("button", { name: `Add to the party, ${SPY}` })),
       "Players then know Harbor master as Korvath the Spy. In the party, players know a character by name. What it shows them stays shown if you take it out later.",
     );
-    const conditions = await group(await characterPage(pat, "Thorn"), "Combat");
+    const conditions = sectionIn(await characterPage(pat, "Thorn"), "Conditions").first();
     await conditions.getByText("Until the end of another creature's turn", { exact: true }).waitFor();
     await conditions.getByText("3 rounds left, ending at the start of another creature's turn", { exact: true }).waitFor();
     await ops.send({ t: "encounter.end" });

@@ -7,10 +7,10 @@ import type { Locator, Page } from "playwright-core";
 import { INTER_FAMILY } from "../client/lib/interFont.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, expandBar, multiSelect, openSideTab, pagePoint, waitFor, wholeInReach } from "./harness.ts";
-import { foldLine, openGroup, previewAs } from "./helpers/groups.ts";
+import { openGroup, previewAs, foldLine, sectionIn } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assetRow, chooseStarterWork, starterCounts, starterWork } from "./starterPick.ts";
-import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, imageRow, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, sectionIn, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
+import { actor, bar, DESK, dm, dmCdp, dmConsole, dmContext, dmSocket, type El, ENTRY, entryInView, entryOrder, failSrdData, familyOf, fitMap, focused, footprintRect, groupIn, hpPairSideBySide, imageRow, inside, labelUnderFade, LONG_IMMUNITIES, mapBadges, mapLocks, noSideScroll, ops, panelFile, panelOf, partNames, player, playerCdp, playerContext, playerSocket, reactionIn, reactionSays, rectOf, resize, ringsCompact, ringsFull, run, server, settle, setUp, SHEET, shots, speedUnitsWhole, steadyAboveSize, stepperRows, storedFolds, tapToken, tokenPanel, type View } from "./tokenpanelRoom.ts";
 
 /**
  * The token panel, the stat summary and AC on tokens
