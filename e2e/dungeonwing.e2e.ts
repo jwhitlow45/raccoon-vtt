@@ -198,6 +198,11 @@ function pane(page: Page = dm): Locator {
   return page.locator("[data-wing-pane]");
 }
 
+/** The pane's line that counts the plan. A button of the party's levels has a status of its own, empty until it works. */
+function planLine(page: Page = dm): Locator {
+  return pane(page).getByRole("status").filter({ hasText: /\S/ }).first();
+}
+
 function dungeonDialog(page: Page = dm): Locator {
   return page.getByRole("dialog", { name: "Generate a dungeon" });
 }
@@ -388,7 +393,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await pane().getByText("Area 26 by 26 squares (130 by 130 ft)", { exact: true }).waitFor();
     await pane().getByText("Players see this scene without fog, so the wing shows at once.", { exact: true }).waitFor();
     // The status counts the plan once the ghost is drawn.
-    await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b.*traps?\b/.test(await pane().getByRole("status").innerText()) ? true : null));
+    await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b.*traps?\b/.test(await planLine().innerText()) ? true : null));
     assert.equal(await pane().getByRole("button", { name: "Add the wing" }).isDisabled(), false, "the planned wing can be added");
 
     // The area's middle (35 of the scene's 60 across, framed whole) is right of the map's middle, so the pane docks on the left, the map's height between the bars.
@@ -454,7 +459,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       // The room has no characters, so Monsters is held at None until the party has a level.
       await pane().getByRole("button", { name: "Edit the party", exact: true }).click();
       await pane().getByRole("group", { name: "Monsters marks", exact: true }).getByRole("button", { name: "Half", exact: true }).click();
-      await waitFor("the stocked plan's counts", async () => (/\d+ monsters? in \d+ rooms?\.$/.test(await pane().getByRole("status").innerText()) ? true : null), PLAN_MS);
+      await waitFor("the stocked plan's counts", async () => (/\d+ monsters? in \d+ rooms?\.$/.test(await planLine().innerText()) ? true : null), PLAN_MS);
       await shots.take(dm, "dstock-w-stocked-ghost");
       const lines = alignmentLines(await measureAlignment(pane()), "the stocked wing pane at 1440 x 900");
 
@@ -479,7 +484,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     const area = { x0: 22, y0: 4, x1: 48, y1: 30 };
     await bar.getByRole("button", { name: "Generate a wing" }).click();
     await pane().waitFor();
-    await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b/.test(await pane().getByRole("status").innerText()) ? true : null));
+    await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b/.test(await planLine().innerText()) ? true : null));
     await pane().getByRole("button", { name: "Edit rooms" }).click();
     // A tap that misses every room is near no wall in the empty area, which leaves the pane as it was.
     const panel = pane().locator("[data-room-panel]");
@@ -550,14 +555,14 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
           await lineIs("Area 26 by 26 squares, joined at the ringed wall.", page);
           await pressInRow(page, "Generate a wing");
           await pane(page).waitFor();
-          await waitFor("the plan's counts", async () => (/rooms?\b/.test(await pane(page).getByRole("status").innerText()) ? true : null));
+          await waitFor("the plan's counts", async () => (/rooms?\b/.test(await planLine(page).innerText()) ? true : null));
           const box = (await pane(page).boundingBox())!;
           assert.ok(Math.round(box.width) >= size.width - 1, `a sheet as wide as the screen: ${JSON.stringify(box)}`);
           assert.ok(box.height <= size.height * 0.6 + 1, `at most 60% of the height: ${box.height}`);
           // LP37FIX: the foot is pinned, so the plan's counts and Add the wing are in sight as the sheet opens.
           for (const [what, control] of [
             ["Add the wing", pane(page).getByRole("button", { name: "Add the wing" })],
-            ["the status", pane(page).getByRole("status")],
+            ["the status", planLine(page)],
           ] as const) {
             const off = await inSight(control);
             assert.equal(off, null, `${what} at ${size.width} x ${size.height} at ${scale}: ${off}`);
@@ -652,7 +657,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       asked = await newestAsk(asks);
       await pane().getByRole("button", { name: "Reroll", exact: true }).click();
     }
-    await waitFor("the Wide plan's counts, and Add the wing on", async () => (/rooms?\b.*doors?\b/.test(await pane().getByRole("status").innerText()) && (await pane().getByRole("button", { name: "Add the wing" }).isEnabled()) ? true : null), PLAN_MS);
+    await waitFor("the Wide plan's counts, and Add the wing on", async () => (/rooms?\b.*doors?\b/.test(await planLine().innerText()) && (await pane().getByRole("button", { name: "Add the wing" }).isEnabled()) ? true : null), PLAN_MS);
     await shots.take(dm, "d3fix-1-wide-hex-wing");
     await pane().getByRole("button", { name: "Add the wing" }).click();
     await pane().waitFor({ state: "detached", timeout: 30_000 });
@@ -682,7 +687,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     const before = cells();
     await bar.getByRole("button", { name: "Generate a wing" }).click();
     await pane().waitFor();
-    await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b/.test(await pane().getByRole("status").innerText()) ? true : null));
+    await waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b/.test(await planLine().innerText()) ? true : null));
     await pane().getByRole("button", { name: "Add the wing" }).click();
     await pane().waitFor({ state: "detached", timeout: 30_000 });
     await waitFor("the wing's floor stored", () => (cells() > before + 20 ? true : null));
