@@ -80,8 +80,8 @@ export function MonsterImageField(props: {
     <Together>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
         <ImagePreview image={shown} shape="circle" aspect={1} width={64} ring={theme.color.hostile} initials={initials(props.name)} />
-        {/* Beside the picture while the widest button fits there, else under it at full width, as on a 320 px phone at 130%. */}
-        <div style={{ flex: "1 1 0", minWidth: "min-content", display: "grid", gap: theme.space(2) }}>
+        {/* Beside the picture while the widest button fits there, else under it at full width, as on a 320 px phone at 130%. The picture's own two stay a pair where the third has no room beside them. */}
+        <div style={{ flex: "1 1 0", minWidth: "min-content", display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
           <Line>
             <Act onClick={() => setStep({ kind: "pick" })}>{shown ? "Change image…" : "Set image…"}</Act>
             {value ? (
