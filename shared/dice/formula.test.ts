@@ -190,6 +190,41 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     }
   });
 
+  const modes = (words: string) => {
+    const read = parseRollText(`1d20+5 Stealth ${words}`);
+    return read.ok ? read.sources.map((source) => source.kind).join(" ") : read.error;
+  };
+
+  test("a mode in parentheses counts beside what somebody cannot do, in two shapes only", () => {
+    const deeds = ["Sneak Attack", "see", "hear", "hit", "attack", "crit", "move", "hide", "dash", "fly", "speak"];
+    for (const not of ["can't", "can\u2019t", "cant", "cannot", "can not"]) for (const who of ["", "I ", "he ", "she ", "they ", "we "]) for (const deed of deeds) {
+      for (const [mode, kind] of [["adv", "adv"], ["with adv from Help", "adv"], ["at dis", "dis"], ["adv or dis", "adv dis"]] as const) assert.equal(modes(`(${who}${not} ${deed} but ${mode})`), kind, `${who}${not} ${deed} but ${mode}`);
+      for (const mode of ["adv", "adv from Help", "with adv from help"]) for (const but of [" but", ", but"]) assert.equal(modes(`(${mode}${but} ${who}${not} ${deed})`), "adv", `${mode}${but} ${who}${not} ${deed}`);
+    }
+    for (const whom of ["me", "him", "her", "them", "it", "the goblin"]) assert.equal(modes(`(can't see ${whom} but adv)`), "adv", whom);
+    for (const words of ["[can't see but adv]", "(no cover, can't see but adv)", "(no cover; can't see but adv)", "(adv but can't see", "(can't see but adv but can't hide)", "( can't see but adv)", "(adv but can't see )"]) assert.equal(modes(words), "adv", words);
+    // Two modes, and only one stands beside it.
+    assert.equal(modes("(can't see but dis) adv"), "dis adv");
+  });
+
+  test("a mode in parentheses stays gone where the words fit neither shape", () => {
+    for (const words of [
+      // The word denies the mode, or nobody can tell.
+      "not flanking adv", "never flanking adv", "don't add flanking adv", "not from Help adv", "not hidden adv", "not in bright light adv", "no light with adv", "not yet adv", "doesn't grant adv", "no cover or adv", "no cover and adv", "no enemy that has adv",
+      "not so adv", "not because adv", "not only because dis", "no but adv", "not sure but adv", "not entirely sure but adv", "can't remember if flanking counts so adv", "I don't think so adv", "can't tell because dis", "can't tell but adv", "can't say but adv", "can't use it but adv",
+      "I don't think Help gives adv", "neither gives adv", "no ally gives adv", "no cover gives adv", "not hidden gives adv",
+      // It may speak of something else, and no list tells those words from the ones above.
+      "no cover so adv", "no cover but adv", "not hidden but adv", "the light is gone so adv", "ignoring cover but adv", "can't see so adv", "can't see though adv", "can't see because adv", "dis canceled because adv", "dis gone because adv", "no adv because dis", "no dis but adv", "dis expired so adv",
+      "not sure he can't see but adv", "if he can't see but adv", "only when I can't see but adv", "none of us can't see but adv", "can't see anything but adv", "can't see him now but adv", "can't see but not adv", "can't see but (adv lost)", "can't see but maybe adv",
+      "adv but he isn't prone", "dis but he isn't poisoned", "adv from stealth but he isn't hidden", "adv against a sleeping foe but he isn't asleep", "adv because he fell but he isn't prone", "adv vs prone but he isn't prone", "adv from stealth but can't hide", "adv because he can see but can't see", "adv from flying but can't fly",
+      "adv but the goblin can't see", "adv but Pat can't see", "adv from Help but he can't reach", "adv but can't see it", "adv from Help but can't see it", "adv but can't", "adv but can't see, gone", "adv but can't see but expired", "adv but it expired but can't see", "adv (but can't see)",
+      // The mode ends behind it, whoever ends it.
+      "adv but it expired", "adv but not now", "adv from Help but not this attack", "adv from Help but I no longer have it", "dis from range but Sharpshooter ignores it", "dis but help cancels it", "dis but devil's sight negates it",
+      "dis in melee but Crossbow Expert ignores that", "dis but negated by devil's sight", "adv but that's gone", "adv but Help is gone", "adv from Bless but Bless ended", "adv but inspiration is used up", "adv but Pat doesn't allow it", "adv but my DM says no",
+      "adv from Help but can't use it", "adv from Help but I can't use that reaction", "adv but can't benefit", "adv but can't claim it", "adv but the light is gone", "can't see but adv from help but it expired", "can't see but adv from help canceled", "can't see but adv canceled",
+    ]) assert.equal(modes(`(${words})`), "", words);
+  });
+
   test("two modes in parentheses each keep their reason and count both", () => {
     const reasons = ["", "because I can't see", "from no cover", "while not hidden", "in fog", "against lost souls"];
     for (const join of ["but", "and", ", but", ",", ";"]) for (const one of reasons) for (const two of reasons) for (const [a, b] of [["adv", "dis"], ["with disadvantage", "with advantage"]] as const) {

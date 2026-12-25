@@ -139,6 +139,25 @@ function refusedInside(text: string, at: number, end: number): boolean {
     || gone(given!);
 }
 
+/** What somebody cannot do or sense, which says nothing of a mode. */
+const CANNOT = "(?:(?:I|he|she|they|we)\\s+)?can(?:['\\u2019]?t|\\s?not)\\s+(?:sneak\\s+attack|see|hear|hit|attack|crit|move|hide|dash|fly|speak)";
+/**
+ * The two asides that a mode stands beside: "(can't see him but adv)" and
+ * "(adv from Help, but can't Sneak Attack)". There are only two, and all of
+ * their words are listed, since a mode may be taken back in any words: "adv
+ * vs a sleeping foe but he isn't asleep", "not entirely sure but adv". A
+ * missing Advantage does less harm than a wrong one.
+ */
+const ASIDE_AHEAD = new RegExp(`(?<=[([{,;]\\s*)${CANNOT}(?:\\s+(?:me|him|her|them|it|the\\s+\\p{L}+))?\\s+but\\s*$`, "iu");
+const ASIDE_BEHIND = new RegExp(`(?<=^(?:\\s+from\\s+help)?,?\\s+)but\\s+${CANNOT}(?=\\s*(?:$|[)\\]}]))`, "iu");
+
+/** Whether nothing in the parentheses refuses the mode once such an aside is left out. */
+function onlyAside(text: string, at: number, end: number): boolean {
+  const before = text.slice(0, at).replace(ASIDE_AHEAD, "");
+  const mode = text.slice(at, end);
+  return !refusedInside(before + mode + text.slice(end).replace(ASIDE_BEHIND, ""), before.length, before.length + mode.length);
+}
+
 type Scan = {
   terms: Term[];
   /** What follows the formula, untrimmed: the words of a roll text. */
@@ -280,7 +299,7 @@ export function splitRollText(text: string): { ok: true; formula: Formula; sourc
   const sources: AdvantageSource[] = [];
   const rest = s.rest.replace(MODES_JOINED, (said: string, at: number, all: string) => {
     const kinds = said.match(MODE_WORD)!.map((mode): AdvantageMode => (/dis/i.test(mode) ? "dis" : "adv"));
-    if (refusedInside(all, at, at + said.length) || REFUSED.test(all.slice(0, at))) return said;
+    if ((refusedInside(all, at, at + said.length) && !onlyAside(all, at, at + said.length)) || REFUSED.test(all.slice(0, at))) return said;
     const undone = UNDONE.exec(all.slice(at + said.length))?.[0];
     // "adv and dis canceled", "adv and Restrained's dis cancel": the two together give none.
     const together = new Set(kinds).size > 1 || (/cancels?$/i.test(undone ?? "") && sources.some((source) => source.kind !== kinds[0]));
