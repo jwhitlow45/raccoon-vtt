@@ -26,8 +26,9 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   one opened, and never picks from a list that came up under it.
  * - 5: a condition's box opens its form in place, and focus comes back to
  *   the box.
- * - 7: the card has Stat block one tap away, over Conditions, and the gaps
- *   between the controls on its lines are equal to the eye.
+ * - 7: the card has Stat block one tap away, over Conditions, Uses and Hide
+ *   on one line, and the gaps between the controls on its lines are equal
+ *   to the eye.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -476,6 +477,9 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
           const tall = (await card.boundingBox())!.height;
           if (tall > TALL_BEFORE) lines.push(`${at}: the card is ${tall} px tall`);
         }
+        // The narrowest phone has no room for the three.
+        const tops = await play.locator("button").evaluateAll((els) => els.map((el) => Math.round((el as unknown as { getBoundingClientRect(): { top: number } }).getBoundingClientRect().top)));
+        if (size.width > 320 && new Set(tops).size > 1) lines.push(`${at}: Conditions, Uses and Hide stand on ${new Set(tops).size} lines`);
         for (const row of [ways, play]) lines.push(...(await unevenGaps(row)).map((l) => `${at}: ${l}`));
         await shots.take(dm, `fe10token-gaps-of-${who.name.replaceAll(" ", "-")}-${size.width}`);
         await block.click();

@@ -157,7 +157,7 @@ import {
 } from "./barDock.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId } from "./barButtons.ts";
 import { groupRestButtons, restButtons, restHeadButton, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
-import { CARD_GAP, CardMenu, CardMore, CardWays } from "./CardParts.tsx";
+import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
 import { NOTE_INSET } from "./barDock.ts";
 import { unitText, type VitalItem } from "../features/tokens/statSummary.ts";
@@ -778,12 +778,6 @@ function OnIt(props: { effects: readonly Effect[]; hidden: string | null }) {
     </ul>
   );
 }
-
-/** Hide and Show say what a tap does, in one width. The tag "Hidden from players" says how it is. */
-const HIDE_OR_SHOW = [
-  { words: "Hide", players: "hide" },
-  { words: "Show", players: "show" },
-] as const;
 
 function HideOrShow(props: { hidden: boolean; onChange(): void }) {
   const keyed = useKeyed();

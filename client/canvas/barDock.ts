@@ -32,11 +32,11 @@ const ROW_GAP = 4;
 /**
  * The default width of a window that does not span
  * (docs/design/design-v1-token-window.md 3.3): the narrowest that holds
- * Conditions, Hidden and Multi-select on one line as this page draws them,
- * and never under 304. `buttons` are the widths of three hidden small
- * buttons with those labels, in layout px, so the device's font and the
- * browser's minimum font size count. The last pixel keeps sub-pixel
- * rounding from wrapping the row.
+ * Conditions, Uses and Hide on one line as this page draws them, and never
+ * under 304. `buttons` are the widths of hidden copies of those three
+ * (BarWidthProbe.tsx), in layout px, so the device's font and the browser's
+ * minimum font size count. The last pixel keeps sub-pixel rounding from
+ * wrapping the row.
  */
 export function defaultBarWidth(buttons: readonly number[]): number {
   const row = buttons.reduce((sum, w) => sum + w, 0) + ROW_GAP * Math.max(0, buttons.length - 1);

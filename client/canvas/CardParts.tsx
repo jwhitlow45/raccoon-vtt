@@ -19,6 +19,12 @@ import { useScoped } from "../state/scope.ts";
 /** The gap between two groups of a card, which its sides have too. In a group it is 4 px. */
 export const CARD_GAP = theme.space(3);
 
+/** Hide and Show say what a tap does, in one width. The tag "Hidden from players" says how it is. */
+export const HIDE_OR_SHOW = [
+  { words: "Hide", players: "hide" },
+  { words: "Show", players: "show" },
+] as const;
+
 /** What a token's card can go to beside its stat block, which is always one tap (TokenActionBar.tsx PlayRow): its panel, and for the DM the room as a player of it sees it. */
 type Way = { id: string; title: string; icon?: HeaderMenuItem["icon"]; action?: string; go(from: HTMLElement | null): void };
 
