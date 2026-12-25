@@ -626,6 +626,18 @@ export function MapStage(props: {
   };
   const { top, right, bottom, left } = insets;
   useLayoutEffect(() => refitRef.current(), [size, scene, top, right, bottom, left]);
+  // The first press anywhere ends the opening's moment, or the options of a tool picked within it would move the map under the hand that picked it.
+  useEffect(() => {
+    const onPress = () => {
+      if (settleRef.current?.opening) settleRef.current = null;
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("keydown", onPress, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("keydown", onPress, true);
+    };
+  }, []);
   // The screen can say it has turned after the canvas took its new size, and nothing else may ask for the refit then.
   useEffect(() => {
     const orientation = (window.screen as { orientation?: ScreenOrientation }).orientation;
