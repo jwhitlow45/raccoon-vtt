@@ -480,15 +480,16 @@ export default function LogPanel(props: PanelProps) {
 /** A row by its line's id, and where its top is on screen. */
 type RowPlace = { id: string; top: number };
 
-/** The rows in view of the list's scroll container, from the top. */
+/** The rows in view of the list's scroll container, from the top. Where they stand is on the screen, which the interface size makes larger than the container's own height. */
 function visibleRows(list: HTMLOListElement | null): RowPlace[] {
   const el = scrollParent(list);
   if (!list || !el) return [];
-  const { top } = el.getBoundingClientRect();
+  const { top, width } = el.getBoundingClientRect();
+  const bottom = top + el.clientHeight * effectiveZoom(el, width);
   const seen: RowPlace[] = [];
   for (const row of list.children) {
     const box = row.getBoundingClientRect();
-    if (box.top >= top + el.clientHeight) break;
+    if (box.top >= bottom) break;
     const id = (row as HTMLElement).dataset.logId;
     if (id !== undefined && box.bottom > top) seen.push({ id, top: box.top });
   }

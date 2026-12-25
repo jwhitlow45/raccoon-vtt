@@ -175,7 +175,7 @@ test("newer rows that come in under a reader leave them there, and no change of 
 
 test("an edit whose message comes with an older page goes into it, and the lines being read stay where they are", async () => {
   // With others in view under it, the next one keeps its place. Alone in view, its message takes it.
-  for (const [height, held, zoom] of [[250, "12:0", 1], [90, "9:0", 1], [250, "12:0", 1.3]] as const) {
+  for (const [height, held, zoom] of [[250, "12:0", 1], [90, "9:0", 1], [250, "12:0", 1.3], [150, "12:0", 2]] as const) {
     const { at, view, store, draw, box, scrolled, end } = mounted();
     store.setState({ view: view([{ ...line(11), revises: "9:0", text: "Line 9, corrected" }, line(12), line(13)]) } as never);
     await draw(true);
