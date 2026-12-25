@@ -379,7 +379,7 @@ export function ImportDialog(props: {
       width="lg"
       phone="fill"
       footer={
-        <div data-shows={sending ? "cancel" : "leave"} style={{ width: "100%" }}>
+        <div data-shows={sending ? "cancel" : "leave"} style={{ flex: "1 1 100%", minWidth: 0 }}>
           <ActionRow
             leave={<Leave onClick={sending ? () => abortRef.current?.abort() : props.onClose}>{sending ? "Cancel" : step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Leave>}
             main={

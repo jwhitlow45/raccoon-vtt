@@ -416,10 +416,15 @@ describe("raccoon-vtt several floors, phase 4: export every floor, a fight on ev
     await waitFor("focus on the moved row's Move up", async () => ((await focusedName(dm)) === "Move Crypt Level 10 up" ? true : null));
     await dm.keyboard.press("Enter");
     assert.deepEqual(await rowNames(dialog), ["Crypt_Level_10.dd2vtt", "Crypt_Level_1.dd2vtt", "Crypt_Level_2.dd2vtt"]);
-    // At the top its Move up is off, so focus goes to its Move down.
-    await waitFor("focus on Move down at the top", async () => ((await focusedName(dm)) === "Move Crypt Level 10 down" ? true : null));
+    // At the top its Move up is off and keeps the focus, so another press of the key moves nothing.
     await dm.keyboard.press("Enter");
-    await dialog.getByRole("button", { name: "Move Crypt Level 10 down", exact: true }).click();
+    assert.deepEqual([await focusedName(dm), await rowNames(dialog)], ["Move Crypt Level 10 up", ["Crypt_Level_10.dd2vtt", "Crypt_Level_1.dd2vtt", "Crypt_Level_2.dd2vtt"]]);
+    for (const at of [1, 2]) {
+      // The rows take no press for a moment after they moved.
+      await dm.waitForTimeout(700);
+      await dialog.getByRole("button", { name: "Move Crypt Level 10 down", exact: true }).click();
+      assert.equal((await rowNames(dialog)).indexOf("Crypt_Level_10.dd2vtt"), at);
+    }
     assert.deepEqual(await rowNames(dialog), ["Crypt_Level_1.dd2vtt", "Crypt_Level_2.dd2vtt", "Crypt_Level_10.dd2vtt"]);
     // Typed names that collide, and an emptied one: a line under each field says what the floor will be called, and the floors are made with those names.
     const willBe = (file: string) => dialog.getByRole("group", { name: file, exact: true }).getByText(/^Will be /);

@@ -247,7 +247,7 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       status={STATUS}
       statusGrow
       footer={
-        <div data-shows={sending ? "cancel" : "leave"} style={{ width: "100%" }}>
+        <div data-shows={sending ? "cancel" : "leave"} style={{ flex: "1 1 100%", minWidth: 0 }}>
           <ActionRow
             leave={<Leave onClick={sending ? cancel : props.onClose}>{sending ? "Cancel" : step.k === "walls" ? "Hide (keep this page open)" : step.k === "checking" ? "Hide" : "Close"}</Leave>}
             main={
