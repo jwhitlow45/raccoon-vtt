@@ -32,7 +32,7 @@ const FOLDED: Folds = {
   settings: false,
   companion: false,
   owners: false,
-  uses: false,
+  uses: true,
   notes: false,
   position: false,
   image: false,
@@ -48,7 +48,7 @@ const FOLDED: Folds = {
   "other.notes": true,
   "page.setup": true,
   "page.setupRest": false,
-  "page.uses": false,
+  "page.uses": true,
   "page.companions": true,
   "page.companionsNone": false,
   "page.notes": false,
@@ -65,12 +65,12 @@ describe("the folds' defaults", () => {
     assert.equal(foldDefaults({ width: 932, height: 430 }).statBlock, false, "a large phone held sideways in the wide layout");
   });
 
-  test("every section starts folded, everywhere, but another creature's Notes, what a fight needs of a stat block, and a character's page's First steps and Companions", () => {
+  test("every section starts folded, everywhere, but another creature's Notes, what a fight needs of a stat block, Uses and rest, and a character's page's First steps and Companions", () => {
     for (const layout of [NARROW, WIDE]) {
       const folds = foldDefaults(layout);
       assert.equal(folds["other.statBlock"], folds.statBlock, "a block folds by the same layout rule for any creature");
       const open = FOLD_KEYS.filter((key) => folds[key] && !key.endsWith("statBlock"));
-      assert.deepEqual([...open].sort(), ["block.abilities", "block.attacks", "other.notes", "page.companions", "page.setup", "sheet.abilities"]);
+      assert.deepEqual([...open].sort(), ["block.abilities", "block.attacks", "other.notes", "page.companions", "page.setup", "page.uses", "sheet.abilities", "uses"]);
     }
   });
 });
@@ -222,37 +222,37 @@ describe("a character's page's folds (docs/design/design-v1-look-pass.md 3.1)", 
       const d = foldDefaults(layout);
       assert.deepEqual(
         Object.fromEntries(PAGE_FOLD_KEYS.map((k) => [k, d[k]])),
-        { "page.setup": true, "page.setupRest": false, "page.uses": false, "page.companions": true, "page.companionsNone": false, "page.notes": false, "page.image": false, "page.stats": false, "page.owners": false },
+        { "page.setup": true, "page.setupRest": false, "page.uses": true, "page.companions": true, "page.companionsNone": false, "page.notes": false, "page.image": false, "page.stats": false, "page.owners": false },
       );
     }
     for (const key of PAGE_FOLD_KEYS) assert.ok((FOLD_KEYS as readonly string[]).includes(key), `${key} is stored as the token panel's are`);
   });
 
-  test("opening the page's Uses and rest leaves the token panel's, a monster's included, as it was", () => {
+  test("folding the page's Uses and rest leaves the token panel's, a monster's included, as it was", () => {
     const s = storage();
     const folds = createPanelFolds(s);
     folds.get(NARROW);
-    folds.tap("page.uses", true, true);
+    folds.tap("page.uses", false, true);
     const now = folds.get(NARROW);
-    assert.equal(now["page.uses"], true);
-    assert.equal(now.uses, false, "the DM's own creatures', every monster's");
-    assert.deepEqual(JSON.parse(s.items.get(FOLDS_KEY)!), { "page.uses": true }, "only the page's key is stored");
-    assert.equal(resolveFolds(s, NARROW).uses, false, "and so after a reload");
+    assert.equal(now["page.uses"], false);
+    assert.equal(now.uses, true, "the DM's own creatures', every monster's");
+    assert.deepEqual(JSON.parse(s.items.get(FOLDS_KEY)!), { "page.uses": false }, "only the page's key is stored");
+    assert.equal(resolveFolds(s, NARROW).uses, true, "and so after a reload");
   });
 
   test("a device that kept Combat folded, from before its sections stood open, reads the other folds it stored", () => {
     const s = storage(JSON.stringify({ combat: false, "page.combat": false, notes: true }));
     const folds = resolveFolds(s, NARROW);
     assert.equal(folds.notes, true);
-    assert.equal(folds.uses, false);
+    assert.equal(folds.uses, true);
     assert.deepEqual(Object.keys(folds).sort(), [...FOLD_KEYS].sort());
   });
 
   test("a device that stored its folds before First steps came keeps them, with First steps open", () => {
     const s = storage();
-    writeFold(s, "page.uses", true);
+    writeFold(s, "page.uses", false);
     const folds = resolveFolds(s, NARROW);
-    assert.equal(folds["page.uses"], true);
+    assert.equal(folds["page.uses"], false);
     assert.equal(folds["page.setup"], true);
     writeFold(s, "page.setup", false);
     assert.equal(resolveFolds(s, NARROW)["page.setup"], false, "and folded once it is folded");

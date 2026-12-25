@@ -79,8 +79,8 @@ export function foldDefaults(layout: Size): Folds {
     settings: false,
     companion: false,
     owners: false,
-    // Its line says what is left of the class resources.
-    uses: false,
+    // What a turn spends and both rests, which hold the character's classes and level too: whoever looks for one of them knows no name to unfold.
+    uses: true,
     notes: false,
     position: false,
     image: false,
@@ -100,7 +100,7 @@ export function foldDefaults(layout: Size): Folds {
     "page.setup": true,
     // What is left of them for a character that came with a stat block, whose block a fight needs in view.
     "page.setupRest": false,
-    "page.uses": false,
+    "page.uses": true,
     // A character's companions are a reason to open its page.
     "page.companions": true,
     // For a character with none the part holds only its Add. A fold of its own, so it stays as it was left while the form is open in the page's place.

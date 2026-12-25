@@ -301,7 +301,8 @@ panelFile(null, () => {
     assert.equal(headings.includes("companion"), false);
     for (const name of ["Hit Points", "Conditions"]) assert.equal(await foldLine(panel, name).count(), 0, `${name} folds`);
     assert.equal(await panel.getByRole("region").count(), 0, "no part is a landmark");
-    for (const name of ["Uses and rest", "Notes", "Position", "Image", "Stats", "Token settings", "Owners"]) assert.equal(await foldLine(panel, name).getAttribute("aria-expanded"), "false", `${name} starts open`);
+    for (const name of ["Notes", "Position", "Image", "Stats", "Token settings", "Owners"]) assert.equal(await foldLine(panel, name).getAttribute("aria-expanded"), "false", `${name} starts open`);
+    assert.equal(await foldLine(panel, "Uses and rest").getAttribute("aria-expanded"), "true", "Uses and rest starts shut");
     // A shut part says what it holds on its line, and only while shut.
     const rowText = async (name: string) => ((await foldLine(panel, name).innerText()) ?? "").replace(/\s+/g, " ").trim();
     assert.equal(await rowText("Notes"), "Notes None yet");
