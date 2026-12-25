@@ -82,3 +82,10 @@ describe("Add token on a hex scene (docs/design/design-v1-hex-grids.md 4.2)", ()
     assert.equal(hexes.size, 3, "never stacked");
   });
 });
+
+test("a character's token is placed hidden from players where the DM asks", () => {
+  const state = room();
+  state.characters.varo = character("varo", { ownerIds: [] });
+  const seen = (hidden?: boolean) => pendingTokens({ kind: "character", characterId: "varo", name: "Varo", ...(hidden === undefined ? {} : { hidden }) }, { view: state, scene: state.scenes.s1!, world: { x: 2, y: 2 }, newId: () => "c1" })[0]!.visibility ?? "all";
+  assert.deepEqual([seen(), seen(false), seen(true)], ["all", "all", "dm"]);
+});

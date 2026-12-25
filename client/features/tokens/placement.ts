@@ -28,7 +28,8 @@ import type { MonsterDrop, Point } from "./factory.ts";
  */
 export type Pending =
   | { kind: "blank"; tokenKind: TokenKind }
-  | { kind: "character"; characterId: string; name: string }
+  /** `hidden` places it hidden from players, which the options row offers for a character the DM keeps out of the party. */
+  | { kind: "character"; characterId: string; name: string; hidden?: boolean }
   /** `monsterId` names one of the room's own monsters. An SRD one is known by its view's `srdId`. */
   | ({ kind: "monster"; monster: StatBlockMonster; monsterId?: string; count: number } & MonsterDrop)
   /**
@@ -218,7 +219,7 @@ export function describePending(p: Pending): string {
     case "blank":
       return `a blank ${p.tokenKind === "npc" ? "NPC" : p.tokenKind === "pc" ? "player character" : p.tokenKind}`;
     case "character":
-      return p.name;
+      return p.hidden ? `${p.name}, hidden` : p.name;
     case "monster": {
       const what = p.count === 1 ? p.monster.name : `${p.count} × ${p.monster.name}`;
       return p.hidden ? `${what}, hidden` : what;

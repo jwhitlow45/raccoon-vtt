@@ -23,7 +23,7 @@ export function pendingTokens(
     const character = view.characters[pending.characterId];
     if (!character) return [];
     const [at] = spotsRound(view, scene, { center: world, footprint: sizeFootprint(character.size) });
-    return at ? [characterToken(view, character, { id: input.newId(), sceneId: scene.id, at })] : [];
+    return at ? [{ ...characterToken(view, character, { id: input.newId(), sceneId: scene.id, at }), ...(pending.hidden ? { visibility: "dm" as const } : {}) }] : [];
   }
   const spots = spotsRound(view, scene, { center: world, footprint: sizeFootprint(pending.monster.size), count: pending.count, spill: true });
   // Read now rather than when the DM chose the monster, so an image set from another device in between is the one placed.

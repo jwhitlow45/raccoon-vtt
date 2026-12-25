@@ -777,6 +777,8 @@ The Builder tool is the DM's. Its mode picker shows every mode as an even tile w
   - Cancel places nothing and puts focus back on the button that started it.
   - What waits can be deleted on another device meanwhile. Enter then says so, such as "Thorn was deleted, so nothing was placed.", and the marker stays.
 - While Add token holds a character of the party's on a floor players have not reached, a second line in its options says "Players haven't reached Attic. Placing Thorn here opens it to them." The Place button and the marker say it too.
+- While Add token holds a character the DM keeps out of the party on a floor players have reached, the second line says "Players will see this name and picture.", or "Players will see this name." where it has no picture. The Place button and the marker say it too.
+  - **Hidden from players**, in the same options, places it hidden, as the box of that name does for a monster. The first line then reads "Tap the map to place Korvath the Spy, hidden.", and **Hidden** in the token's action bar shows it later.
 - Whatever goes in the middle of the map (Place in the middle, Place my token, a companion with no character beside it) goes in the middle of the part the bars, the tool's options and an open sheet leave clear, so it never lands under a sheet.
   - Where the scene does not reach the middle of that part, as on a phone whose fitted map lies behind the open sheet, it goes in the middle between the bars, and shows once the sheet has closed.
 - **Placing beside walls.** A token put down near a tap, a token or the middle of the map takes the nearest free space that a straight line reaches with no wall, window or closed door in the way, on squares and hexes alike, and the ghosts show the same spaces.

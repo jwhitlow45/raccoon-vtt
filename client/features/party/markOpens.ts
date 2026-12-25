@@ -81,9 +81,9 @@ export function ownedApart(view: Pick<RoomState, "tokens" | "members" | "scenes"
   return Object.values(view.tokens).some((t) => t !== undefined && "ref" in t.actor && t.actor.ref === character.id && t.partyVision !== true && anyPlayer(view, t.ownerIds) && perPlayerScene(ownEntry(view.scenes, t.sceneId)));
 }
 
-/** The characters the next tap of Add token would place. An encounter's batch names none, as its monsters open nothing. */
+/** The characters the next tap of Add token would place unhidden. An encounter's batch names none, as its monsters open nothing. */
 function placedCharacters(view: RoomState, pending: Pending): readonly string[] {
-  if (pending.kind === "character") return [pending.characterId];
+  if (pending.kind === "character") return pending.hidden ? [] : [pending.characterId];
   return pending.kind === "batch" ? (pending.party?.(view) ?? []) : [];
 }
 
@@ -91,8 +91,8 @@ function placedCharacters(view: RoomState, pending: Pending): readonly string[] 
  * What placing what Add token holds would open, or null: it holds a
  * character that counts for the party, played or marked, and the floor on
  * screen is one of the players' scene they have not reached. Add token
- * places a character unhidden, so it opens that floor. It is told in the
- * words the options row has for what waits, so its two lines never
+ * places such a character unhidden, so it opens that floor. It is told in
+ * the words the options row has for what waits, so its two lines never
  * disagree.
  */
 export function placingOpens(view: RoomState, pending: Pending, sceneId: string | null): string | null {
@@ -103,4 +103,22 @@ export function placingOpens(view: RoomState, pending: Pending, sceneId: string 
     return character !== undefined && counts(character);
   });
   return opens ? `Players haven't reached ${nameOf(floor)}. Placing ${describePending(pending)} here opens it to them.` : null;
+}
+
+/** The character Add token holds, where the DM keeps it out of the party, or null. */
+export function placesKept(view: Pick<RoomState, "characters" | "members">, pending: Pending): Character | null {
+  const character = pending.kind === "character" ? ownEntry(view.characters, pending.characterId) : undefined;
+  return character !== undefined && !partysCharacter(view, character) ? character : null;
+}
+
+/**
+ * What players read once a character the DM keeps to themselves is placed
+ * on a floor they have reached, or null: its new token carries the name and
+ * the picture of its page until the DM gives it others. Placed hidden, it
+ * shows them neither.
+ */
+export function placingShows(view: RoomState, pending: Pending, sceneId: string | null): string | null {
+  const character = placesKept(view, pending);
+  if (character === null || (pending.kind === "character" && pending.hidden) || sceneId === null || !openFloor(view, sceneId)) return null;
+  return character.defaultImage ? "Players will see this name and picture." : "Players will see this name.";
 }

@@ -7,7 +7,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView, type RoomView } from "../../state/view.ts";
 import { ChoiceRows, OptButton, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
 import { placeOnGround } from "../movement/ground.ts";
-import { placingOpens } from "../party/markOpens.ts";
+import { placesKept, placingOpens, placingShows } from "../party/markOpens.ts";
 import { placeHere, placeLine, useMarkerShown } from "../placing/PlaceRow.tsx";
 import { placedNote, placersSlot, type Placed, type Placer } from "../placing/placers.ts";
 import type { Point } from "./factory.ts";
@@ -69,12 +69,12 @@ const tokenPlacer: Placer = {
   },
   commit: placeAt,
   what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending),
-  warns: (ctx) => opensNow(ctx.getState(), ctx.scope.get(placementSlot).store.getState().pending),
+  warns: (ctx) => warnsNow(ctx.getState(), ctx.scope.get(placementSlot).store.getState().pending),
 };
 
-/** The floor the next tap would open to players, in words, or null (features/party/markOpens.ts placingOpens). */
-function opensNow(s: Pick<RoomView, "view" | "sceneId">, pending: Pending): string | null {
-  return s.view ? placingOpens(s.view, pending, s.sceneId) : null;
+/** What the next tap would show players, in words, or null: a floor it opens to them, or the name and picture of a character the DM keeps (features/party/markOpens.ts). */
+function warnsNow(s: Pick<RoomView, "view" | "sceneId">, pending: Pending): string | null {
+  return s.view ? (placingOpens(s.view, pending, s.sceneId) ?? placingShows(s.view, pending, s.sceneId)) : null;
 }
 
 export const placeTool: ToolDef = {
@@ -116,8 +116,9 @@ export const placeTool: ToolDef = {
  * What the next tap will place, and the ways to pick something else
  * (docs/design/design-v1-tool-options.md 9.7): the blank kind as a chip, then
  * Monster… and Character…, or Cancel once something is chosen. Before a
- * tap that would open a floor to players, a second line says so
- * (docs/design/design-v1-prepared-party.md 3).
+ * tap that would open a floor to players, or show them a character the DM
+ * keeps, a second line says so (docs/design/design-v1-prepared-party.md 3).
+ * Such a character may be placed hidden, as a monster may from its page.
  */
 function PlaceOptions() {
   const scope = useRoomScope();
@@ -125,15 +126,28 @@ function PlaceOptions() {
   const ui = useRoomUi();
   const marked = useMarkerShown();
   const what = describePending(pending);
-  const opens = useRoomView((s) => opensNow(s, pending));
+  const warns = useRoomView((s) => warnsNow(s, pending));
+  const kept = useRoomView((s) => s.view !== null && placesKept(s.view, pending) !== null);
   if (pending.kind !== "blank") {
     return (
       <OptionsStrip
         tool="Add token"
         task
-        line={placeLine(marked, what, { tone: "hint", content: pointerWords("Tap the map to place {what}.", { what }), worded: true, ...(opens === null ? {} : { under: opens }) })}
+        line={placeLine(marked, what, { tone: "hint", content: pointerWords("Tap the map to place {what}.", { what }), worded: true, ...(warns === null ? {} : { under: warns }) })}
         slots={[
-          placeHere(2, opens),
+          // Offered until it is placed once it is on, so a character another DM puts in the party meanwhile is never placed hidden unsaid.
+          pending.kind === "character" && (kept || pending.hidden) && {
+            id: "hidden",
+            // As high as Cancel, so a phone's row keeps it in its short form beside the warning it answers, and Place gives way.
+            priority: 1,
+            compact: true,
+            control: (
+              <OptButton pressed={pending.hidden === true} icon="hidden" short="Hidden" onClick={() => setPending(scope, { ...pending, hidden: !pending.hidden })}>
+                Hidden from players
+              </OptButton>
+            ),
+          },
+          placeHere(2, warns),
           {
             id: "cancel",
             priority: 1,
