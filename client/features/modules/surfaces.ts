@@ -864,7 +864,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/dm/controls.tsx#ConfirmAction",
   "client/features/dm/controls.tsx#FileButton",
   "client/features/dm/controls.tsx#SecretLink",
-  "client/features/dm/viewAs.tsx#PlayersMenu",
+  "client/features/dm/viewAs.tsx#PlayersSheet",
   "client/features/dm/viewAs.tsx#ViewAsButton",
   "client/features/dm/viewAs.tsx#ViewAsEye",
   "client/features/dm/viewAs.tsx#ViewAsMenu",

@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { Member, RoomState, Token } from "#shared/model.ts";
-import { Act, Go, Open } from "../../components/kinds/index.ts";
+import { Act, Go, GoRow, Open, Together } from "../../components/kinds/index.ts";
 import { Menu } from "../../components/Menu.tsx";
+import { menuAction } from "../../components/menuKeys.ts";
 import { Popover, usePopover, type PopoverSide, type Rect } from "../../components/Popover.tsx";
 import { useLayoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
@@ -111,19 +112,6 @@ function ViewAsOne(props: { player: Member }) {
   );
 }
 
-function PlayersMenu(props: { players: readonly Member[]; onPick(player: Member): void }) {
-  return (
-    <Menu
-      label={VIEW_AS_A_PLAYER}
-      sections={[{ key: "players", items: props.players.map((p) => ({ id: p.id, title: p.name, kind: "action" as const })) }]}
-      onPick={(id) => {
-        const player = props.players.find((p) => p.id === id);
-        if (player) props.onPick(player);
-      }}
-    />
-  );
-}
-
 function ViewAsMenu(props: { players: readonly Member[]; onOpen: ((open: boolean) => void) | undefined }) {
   const viewAs = useScoped(viewAsSlot);
   const menu = usePopover({ kind: "menu" });
@@ -169,35 +157,69 @@ function ViewAsMenu(props: { players: readonly Member[]; onOpen: ((open: boolean
       <Popover handle={menu} side={side} bound={viewportBound}>
         {/* Held to a side panel's width, as Attach's list is, so a long name wraps there rather than stretch the list across the screen. */}
         <div style={{ maxWidth: theme.layout.listCap }}>
-          <PlayersMenu players={props.players} onPick={(player) => viewAs.open({ memberId: player.id, name: player.name, returnFocus: anchor.current })} />
+          <Menu
+            label={VIEW_AS_A_PLAYER}
+            sections={[{ key: "players", items: props.players.map((p) => ({ id: p.id, title: p.name, kind: "action" as const })) }]}
+            onPick={(id) => {
+              const player = props.players.find((p) => p.id === id);
+              if (player) viewAs.open({ memberId: player.id, name: player.name, returnFocus: anchor.current });
+            }}
+          />
         </div>
       </Popover>
     </>
   );
 }
 
-/** A phone's list of players, in a bottom sheet. */
+/** A phone's button for the list of players, which opens in a bottom sheet. */
 function ViewAsSheet(props: { players: readonly Member[] }) {
-  const viewAs = useScoped(viewAsSlot);
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Open ref={opener} open={open} menu="menu" icon="person" data-rvtt-action={viewAsListAction(props.players)} onClick={() => setOpen(true)}>
+      <Open ref={opener} open={open} menu="dialog" icon="person" data-rvtt-action={viewAsListAction(props.players)} onClick={() => setOpen(true)}>
         {VIEW_AS_A_PLAYER}
       </Open>
-      {open ? (
-        <SheetDialog title={VIEW_AS_A_PLAYER} opener={opener} onClose={() => setOpen(false)} width={theme.layout.dialog.sm}>
-          <PlayersMenu
-            players={props.players}
-            onPick={(player) => {
-              setOpen(false);
-              viewAs.open({ memberId: player.id, name: player.name, returnFocus: opener.current });
-            }}
-          />
-        </SheetDialog>
-      ) : null}
+      {open ? <PlayersSheet players={props.players} opener={opener} onClose={() => setOpen(false)} /> : null}
     </>
+  );
+}
+
+/** The list itself. The shared Menu draws in a pop-up alone, so these are rows of the sheet, with a menu's keys: Down and Up move and wrap, Home and End go to the ends. */
+function PlayersSheet(props: { players: readonly Member[]; opener: RefObject<HTMLButtonElement | null>; onClose(): void }) {
+  const viewAs = useScoped(viewAsSlot);
+  const list = useRef<HTMLDivElement>(null);
+  const rows = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+  // The first name takes the focus, so Down and Up move at once. Here rather than in the rows, whose effects run before the sheet is shown.
+  useLayoutEffect(() => rows()[0]?.focus({ preventScroll: true }), []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const now = rows();
+    const at = now.findIndex((row) => row === document.activeElement);
+    const action = menuAction({ key: e.key, letter: null, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey }, at, now.length, false);
+    // Enter and Space are the row's own press.
+    if (action.type !== "focus") return;
+    e.preventDefault();
+    now[action.index]?.focus();
+  };
+  return (
+    <SheetDialog title={VIEW_AS_A_PLAYER} opener={props.opener} onClose={props.onClose} width={theme.layout.dialog.sm}>
+      <div ref={list} onKeyDown={onKeyDown}>
+        <Together>
+          {props.players.map((player) => (
+            <GoRow
+              key={player.id}
+              index
+              onClick={() => {
+                props.onClose();
+                viewAs.open({ memberId: player.id, name: player.name, returnFocus: props.opener.current });
+              }}
+            >
+              {player.name}
+            </GoRow>
+          ))}
+        </Together>
+      </div>
+    </SheetDialog>
   );
 }
 

@@ -93,11 +93,11 @@ describe("a token's View as button", () => {
     assert.match(markup, new RegExp(`>View as ${long}<`), "the whole name, which the button is named by");
   });
 
-  test("several player owners: View as a player opens a list of them, a menu on a computer and a sheet's on a phone", () => {
-    for (const width of [1280, 390]) {
+  test("several player owners: View as a player opens a list of them, a menu on a computer and a sheet on a phone", () => {
+    for (const [width, opens] of [[1280, "menu"], [390, "dialog"]] as const) {
       sized(width);
       const markup = button(table(), DM, token("t", { kind: "pc", ownerIds: ["p1", "p2"] }));
-      assert.match(markup, /<button[^>]*aria-haspopup="menu"[^>]*>.*View as a player<.*<\/button>/, `at ${width} px`);
+      assert.match(markup, new RegExp(`<button[^>]*aria-haspopup="${opens}"[^>]*>.*View as a player<.*</button>`), `at ${width} px`);
       assert.doesNotMatch(markup, /View as Ana|View as Ben/, `at ${width} px`);
     }
   });

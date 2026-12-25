@@ -1171,8 +1171,35 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           } else {
             await shutPages(bar, "Pack mule");
           }
+          // The panel's button opens the same names in a sheet of their own, with a menu's keys.
+          await (await barControl(bar, "Details")).click();
+          const lists = page.locator("[data-token-panel] [data-creature-header]").getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true });
+          await lists.click();
+          const sheet = page.getByRole("dialog", { name: VIEW_AS_A_PLAYER, exact: true });
+          const name = (called: string) => sheet.getByRole("button", { name: called, exact: true });
+          await name(LONG_NAME).waitFor();
+          const focused = (what: string, on: Locator) => waitFor(`${what} at ${at}`, () => on.evaluate((el) => el === el.ownerDocument.activeElement || null));
+          await focused("the focus on the first name as the sheet opens", name("Ben"));
+          await page.keyboard.press("ArrowDown");
+          await focused("Down on the next name", name(LONG_NAME));
+          await page.keyboard.press("ArrowDown");
+          await focused("Down past the last on the first", name("Ben"));
+          wrong.push(...alignmentLines(await measureAlignment(sheet), `the sheet of players at ${at}`), ...(await spills(sheet, `the sheet of players at ${at}`)));
+          await shots.take(page, `viewas-sheet-${size.name}-${Math.round(scale * 100)}`);
+          if (size.width === 390 && scale === 1) {
+            await pressSettled();
+            await name("Ben").click();
+            const seen = page.locator('dialog[aria-label="Viewing as Ben"]');
+            await seen.waitFor();
+            await sheet.waitFor({ state: "detached" });
+            await exitPreview(seen);
+          } else {
+            await page.keyboard.press("Escape");
+            await sheet.waitFor({ state: "detached" });
+          }
+          await focused("focus back on the panel's button", lists);
           await page.keyboard.press("Escape");
-          await bar.waitFor({ state: "detached" });
+          await lists.waitFor({ state: "detached" });
 
           await tapCell(page, BOUNDS, WAGON_AT);
           const wagon = page.getByRole("dialog", { name: "Wagon actions" });
