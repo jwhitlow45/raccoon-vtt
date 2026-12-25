@@ -475,14 +475,13 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
   test("SBF-5. while a file is read, Save is busy and refuses a press, a second pick is ignored, and a read the preview interrupts fills nothing", async () => {
     const editor = await newMonster();
     const input = fileInput(editor);
-    const label = editor.locator("label").filter({ has: dm.locator('input[type="file"]') });
     const save = editor.getByRole("button", { name: "Save", exact: true });
     // A draft Save would take, so a press that got through would send it.
     await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Waiting Raccoon");
     await holdReads(dm, true);
     await input.focus();
     await input.setInputFiles(statBlockFile({ name: "Slow Raccoon" }));
-    await waitFor("the label busy", async () => ((await label.getAttribute("aria-busy")) === "true" ? true : null), 5_000);
+    await waitFor("the file field busy", async () => ((await input.getAttribute("aria-busy")) === "true" ? true : null), 5_000);
     assert.equal(await input.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "focus stays on the file control through the read");
     assert.equal(await save.getAttribute("aria-busy"), "true", "Save shows busy");
     await editor.getByText("Reading the file…", { exact: true }).waitFor();
@@ -495,11 +494,11 @@ describe("raccoon-vtt stat block files", { timeout: 600_000 }, () => {
     await holdReads(dm, false);
     await releaseReads(dm);
     await valueIs(editor.getByRole("textbox", { name: "Name", exact: true }), "Slow Raccoon");
-    assert.equal(await label.getAttribute("aria-busy"), null);
+    assert.equal(await input.getAttribute("aria-busy"), null);
 
     await holdReads(dm, true);
     await input.setInputFiles(statBlockFile({ name: "Interrupted Raccoon" }));
-    await waitFor("the label busy", async () => ((await label.getAttribute("aria-busy")) === "true" ? true : null), 5_000);
+    await waitFor("the file field busy", async () => ((await input.getAttribute("aria-busy")) === "true" ? true : null), 5_000);
     await editor.getByRole("button", { name: "Preview", exact: true }).click();
     await editor.getByRole("button", { name: "Edit", exact: true }).click();
     await holdReads(dm, false);
