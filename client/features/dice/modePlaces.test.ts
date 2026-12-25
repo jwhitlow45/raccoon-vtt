@@ -183,11 +183,15 @@ describe("a mode counts wherever it stands", () => {
   });
 
   test("a long run of modes and marks is read at once", () => {
-    for (const run of ["adv ", "adv, ", "(adv) ", "no adv ", "adv - ", "adv 1", "with ", "> ", "<a ", "> , "]) for (const end of ["", "1d20", "x"]) {
-      const text = `${run.repeat(TYPED_CHARS)}`.slice(0, TYPED_CHARS - end.length) + end;
-      const start = performance.now();
-      typedRolls(text);
-      assert.ok(performance.now() - start < 1000, text);
+    for (const run of ["adv ", "adv, ", "(adv) ", "no adv ", "adv - ", "adv 1", "with ", "> ", "<a ", "> , ", " ", "\t "]) for (const start of ["", "adv", "no", ">", "1d20 adv"]) for (const end of ["", "1d20", "x", "+3 x"]) {
+      const text = start + run.repeat(TYPED_CHARS).slice(0, TYPED_CHARS - start.length - end.length) + end;
+      // The best of three, as a busy machine may stop in one of them.
+      const took = Math.min(...[1, 2, 3].map(() => {
+        const from = performance.now();
+        typedRolls(text);
+        return performance.now() - from;
+      }));
+      assert.ok(took < 60, `${Math.round(took)} ms: ${text}`);
     }
   });
 });

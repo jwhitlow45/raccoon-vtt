@@ -47,7 +47,8 @@ const wordOf = (_: string, sign: string) => ` ${SIGNS[sign as keyof typeof SIGNS
 
 /** The modes a text starts with, and the text without them, or null. `meant` says that nobody typed its 1d20: "adv", "dis -1". */
 export function modesAhead(text: string): { said: string; rest: string; meant: boolean } | null {
-  const apart = text.replace(SIGN_AHEAD, wordOf).replace(STUCK, "$& ");
+  // AHEAD can share a run of spaces out in many ways, so each run is one space for it.
+  const apart = text.replace(/\s+/g, " ").replace(SIGN_AHEAD, wordOf).replace(STUCK, "$& ");
   const ahead = AHEAD.exec(apart);
   if (!ahead) return null;
   const rest = apart.slice(ahead[0].length);
