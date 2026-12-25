@@ -693,8 +693,13 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
             ) : (
               ways(label)
             )}
-            {parts.still ? <UseStillOnly scene={scene} disabled={upload.busy} /> : null}
           </Acts>
+          {/* Not among the ways to bring an image: it brings none, and on a phone it stood alone under them. Over what they ask, which would move it. */}
+          {parts.still ? (
+            <Acts>
+              <UseStillOnly scene={scene} disabled={upload.busy} />
+            </Acts>
+          ) : null}
           {parts.step ? (
             <Together label={label}>
               <Note id={warningId}>The players are on this scene. They see the new image as soon as it uploads.</Note>

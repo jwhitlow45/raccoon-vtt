@@ -1,9 +1,8 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { MapVideo, Scene, SceneMap } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
+import { Act, ActFile, Acts } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { buttonLook } from "../../components/looks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { LOW_POWER_STOPPED, NO_FIRST_FRAME } from "./firstFrame.ts";
@@ -37,13 +36,9 @@ export function UseStillOnly(props: { scene: Scene; disabled?: boolean }) {
   const map = props.scene.map;
   if (!map?.video) return null;
   return (
-    <Button
-      size="sm"
-      disabled={props.disabled}
-      onClick={() => actions.dispatch({ t: "scene.setMap", sceneId: props.scene.id, map: stillOnly(map) })}
-    >
+    <Act disabled={props.disabled} onClick={() => actions.dispatch({ t: "scene.setMap", sceneId: props.scene.id, map: stillOnly(map) })}>
       {USE_STILL_ONLY}
-    </Button>
+    </Act>
   );
 }
 
@@ -122,46 +117,19 @@ export function StillPick(props: { pending: PendingStill; busy: boolean; onStill
       <p role="alert" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.text, overflowWrap: "anywhere" }}>
         {pending.problem ?? (pending.lowPower ? pointerWords(LOW_POWER_STOPPED) : NO_FIRST_FRAME)}
       </p>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-        <label style={{ ...PICKER, cursor: props.busy ? "default" : "pointer", ...buttonLook("secondary", { disabled: props.busy }) }}>
+      <Acts>
+        <ActFile accept="image/*" disabled={props.busy} onFiles={(files) => props.onStill(files[0]!)}>
           Pick a still image
-          <input
-            type="file"
-            accept="image/*"
-            disabled={props.busy}
-            // An empty title, or Chrome shows "No file chosen" on hover over the whole button.
-            title=""
-            style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: props.busy ? "default" : "pointer" }}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) props.onStill(f);
-            }}
-          />
-        </label>
+        </ActFile>
         {pending.lowPower && !pending.problem ? (
-          <Button size="sm" disabled={props.busy} onClick={props.onRetry}>
+          <Act disabled={props.busy} onClick={props.onRetry}>
             Try again
-          </Button>
+          </Act>
         ) : null}
-      </div>
+      </Acts>
     </div>
   );
 }
-
-/** A label over a file input wears the small secondary button's look, as the Map image row's own picker does. */
-export const PICKER: CSSProperties = {
-  position: "relative",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: theme.space(2),
-  minHeight: theme.touch,
-  padding: `0 ${theme.space(3)}px`,
-  borderRadius: theme.radius.md,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
-};
 
 /**
  * A video where a picture would be (4.6): a strip of film on the surface's
