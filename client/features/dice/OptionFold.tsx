@@ -4,8 +4,14 @@ import { Fold } from "../../components/kinds/index.ts";
 /** The folded parts of the Dice panel: a creature's groups by their fold's name, and Recent rolls. */
 export const OPTION_FOLD = "[data-option-fold]";
 
-/** The line that folds one, where focus goes. */
-export const OPTION_FOLD_LINE = `${OPTION_FOLD} [data-kind="openLine"]`;
+/** One of them by its fold's name. */
+export const optionFold = (name: string) => `[data-option-fold="${name}"]`;
+
+const FOLD_LINE = '[data-kind="openLine"]';
+
+/** The line that folds one, where focus goes: any of them, or the one named. */
+export const OPTION_FOLD_LINE = `${OPTION_FOLD} ${FOLD_LINE}`;
+export const optionFoldLine = (name: string) => `${optionFold(name)} ${FOLD_LINE}`;
 
 /**
  * A folded part of the Dice panel, one under the other with a line between

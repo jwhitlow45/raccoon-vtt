@@ -2,6 +2,8 @@ import { advantageFields, applyMode, parseFormula, type AdvantageSource } from "
 
 /** An invocation value. Never store this in panel choices or card chips. */
 export type RollModeOverride = "adv" | "dis" | "secret" | "normal";
+/** What the menu's rows stand for: one roll's mode, or the way to its typed bonus, which rolls nothing. */
+export type RollModePick = RollModeOverride | "bonus";
 export type RollVisibility = "selectable" | "request" | "creature" | "repeat";
 /**
  * `secretByDefault`: an ordinary tap here is secret already, as a DM's free
@@ -9,8 +11,11 @@ export type RollVisibility = "selectable" | "request" | "creature" | "repeat";
  * (startsSecret), and nothing presses Secret away from that, so Roll
  * secretly would send just what the tap sends and is left out
  * (D-261031-131).
+ *
+ * `bonus`: the roll goes by a bonus the viewer typed, which its button no
+ * longer asks for, so the menu holds the way to change it.
  */
-export type RollModeCapability = { d20: boolean; visibility: RollVisibility; damage?: boolean; batch?: boolean; repeat?: boolean; manual?: RollPresses; secretByDefault?: boolean };
+export type RollModeCapability = { d20: boolean; visibility: RollVisibility; damage?: boolean; batch?: boolean; repeat?: boolean; manual?: RollPresses; secretByDefault?: boolean; bonus?: boolean };
 /** The manual choices an ordinary tap here would apply, which Roll normally drops: an Adv or Dis pressed or typed (`mode`), and a Secret pressed away from where it starts (`secret`). */
 export type RollPresses = { mode?: boolean; secret?: boolean };
 export const NORMAL_HELP = "Roll normally: ignores Adv, Dis and Secret pressed for this roll. Conditions and usual visibility still apply.";
@@ -68,7 +73,7 @@ export function rollModeTo(ordinary: "all" | "dm", baseline: "all" | "dm", overr
   return override === "normal" ? baseline : override === "secret" ? "dm" : ordinary;
 }
 
-export type RollModeItem = { id: RollModeOverride; title: string; kind: "action"; disabled?: boolean; description?: string };
+export type RollModeItem = { id: RollModePick; title: string; kind: "action"; disabled?: boolean; description?: string };
 /**
  * The menu shows only the choices' titles (D-261031-080). Each description
  * is the choice's accessible description, and a note that holds for every
@@ -83,12 +88,13 @@ export function rollModeItems(capability: RollModeCapability, dm: boolean): Roll
   if (capability.d20 && !capability.damage) items.push({ id: "adv", title: "Roll with Advantage", kind: "action", description: describe() }, { id: "dis", title: "Roll with Disadvantage", kind: "action", description: describe() });
   if (offersSecret(capability)) items.push({ id: "secret", title: "Roll secretly", kind: "action", disabled: capability.visibility !== "selectable", description: describe(capability.visibility === "selectable" ? dm ? "Roll secretly: hide the dice from players." : "Roll secretly: you and the DM see the result." : FIXED_VISIBILITY[capability.visibility]) });
   if (offersNormal(capability)) items.push({ id: "normal", title: "Roll normally", kind: "action", description: describe(capability.repeat ? "Roll normally: ignores the recorded mode and keeps the formula and visibility." : NORMAL_HELP) });
+  if (capability.bonus) items.push({ id: "bonus", title: "Change the bonus…", kind: "action", description: "Opens the bonus you typed for this roll." });
   return items;
 }
 
 export function rollModeHint(capability: RollModeCapability): string | undefined {
   if (!hasRollModeMenu(capability)) return undefined;
-  const choices = [...(capability.d20 && !capability.damage ? ["Advantage", "Disadvantage"] : []), ...(capability.visibility === "selectable" && offersSecret(capability) ? ["Secret"] : []), ...(offersNormal(capability) ? ["Normal"] : [])];
+  const choices = [...(capability.d20 && !capability.damage ? ["Advantage", "Disadvantage"] : []), ...(capability.visibility === "selectable" && offersSecret(capability) ? ["Secret"] : []), ...(offersNormal(capability) ? ["Normal"] : []), ...(capability.bonus ? ["a new bonus"] : [])];
   const last = choices.pop();
   return `Hold, right-click or Shift+F10 for ${choices.length > 0 ? `${choices.join(", ")} or ${last}` : last}.`;
 }

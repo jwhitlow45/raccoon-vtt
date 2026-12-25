@@ -148,8 +148,8 @@ describe("a creature with no numbers", () => {
 
   test("its note says why no bonus shows and what a tap does", () => {
     assert.equal(noNumbersNote({ name: "Bree", hidden: false, rollsHere: false }), "No stat block, so no bonus is known. A save or check tap asks its player.");
-    assert.equal(noNumbersNote({ name: "Bree", hidden: false, rollsHere: true }), "No stat block, so no bonus is known. Type the bonus of the roll you make, then tap it.");
-    assert.equal(noNumbersNote({ name: "Thorn", hidden: true, rollsHere: true }), "Thorn's numbers are for the DM and its own players. Type the bonus of the roll you make, then tap it.");
+    assert.equal(noNumbersNote({ name: "Bree", hidden: false, rollsHere: true }), "No stat block, so no bonus is known. Tap a roll to type its bonus.");
+    assert.equal(noNumbersNote({ name: "Thorn", hidden: true, rollsHere: true }), "Thorn's numbers are for the DM and its own players. Tap a roll to type its bonus.");
   });
 });
 
@@ -501,7 +501,7 @@ describe("initiative written by the room, not the surface that rolled (ASTRA-08)
     const log: LogEntry[] = [];
     const tracker = new ReceiptTracker();
     tracker.env = { lookup: () => Promise.resolve({ parts: [] }), log: () => log };
-    const store = createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} }));
+    const store = createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, land: null, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} }));
     const sent: ClientOp[] = [];
     const env: InitiativeEnv = { tracker, store, view: () => view, dispatch: (op) => sent.push(op), dm: true };
     const land = (tag: string, total: number) => {

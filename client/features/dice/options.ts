@@ -257,7 +257,7 @@ export function routedTest(route: Route, test: D20Test): D20Test {
 
 // ------------------------------------------------------------ no numbers
 
-/** What the bonus field of a creature with no numbers reads, by parseBonus: null while empty. */
+/** What was typed as the bonus of one roll of a creature with no numbers, by parseBonus: null while empty. */
 export type TypedBonus = ReturnType<typeof parseBonus>;
 
 /**
@@ -265,8 +265,8 @@ export type TypedBonus = ReturnType<typeof parseBonus>;
  * with no stat block, or a character whose numbers go only to the DM and
  * its own players (docs/design/design-v1-pc-stats.md 4.2). Its saves, checks and
  * skills are listed all the same. An ask needs no bonus, since its player
- * answers it. A roll here, an answer included, takes the bonus typed, and
- * waits for one, so no "+0" goes that no one gave.
+ * answers it. A roll here, an answer included, takes the bonus typed for
+ * it, and asks for one first, so no "+0" goes that no one gave.
  */
 export function typedTap(route: Route["kind"], typed: TypedBonus): { bonus: number | null; waits: string | null } {
   if (route === "ask") return { bonus: null, waits: null };
@@ -282,7 +282,7 @@ export function typedText(name: string, typed: TypedBonus): string {
 /** The note over such a creature's options: why no bonus shows, and what a tap does. */
 export function noNumbersNote(input: { name: string; hidden: boolean; rollsHere: boolean }): string {
   const why = input.hidden ? `${input.name}'s numbers are for the DM and its own players.` : "No stat block, so no bonus is known.";
-  return `${why} ${pointerWords(input.rollsHere ? "Type the bonus of the roll you make, then tap it." : "A save or check tap asks its player.")}`;
+  return `${why} ${pointerWords(input.rollsHere ? "Tap a roll to type its bonus." : "A save or check tap asks its player.")}`;
 }
 
 /** The request target a `roll.dice` names: the target as the request holds it. */

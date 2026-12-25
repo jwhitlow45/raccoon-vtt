@@ -2,6 +2,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
+import type { CreatureGroup } from "./diceFolds.ts";
 
 /*
  * What the roll options remember for the page, room by room
@@ -38,6 +39,8 @@ export type OptionState = {
   focus: number;
   /** The last ask the panel scrolled for, so a later opening of the panel does not scroll again. */
   focused: number;
+  /** A sheet's Roll attacks or Roll spells asked for this creature's group (openDiceAt.ts), until its options have drawn and landed there. */
+  land: { key: string; group: CreatureGroup } | null;
   /**
    * The one open block of a player's ask for saves (docs/design/design-v1-player-save-spell.md 3.1),
    * kept here so closing the sheet to select targets on the map keeps it. Opening it pins
@@ -54,9 +57,10 @@ export type OptionState = {
    */
   castFocused: number;
   /**
-   * The bonus typed for a creature whose numbers this viewer lacks, by its
-   * key. The field stands in the creature's card and its cells in the
-   * groups below, which fold, so the text lives here and not in either.
+   * The bonus typed for each roll of a creature whose numbers this viewer
+   * lacks, by the roll's row, so a Dexterity save's never rolls a Wisdom
+   * save. It lives in this page's memory alone: it is no number of the
+   * creature's, so it is neither stored on the device nor sent but in its roll.
    */
   bonus: Record<string, string>;
   /**
@@ -106,7 +110,7 @@ export type CastBlock = {
 };
 
 export const optionSlot = scopeSlot(() =>
-  createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} })),
+  createStore<OptionState>(() => ({ tags: {}, since: {}, critical: {}, attacks: [], riders: {}, askOff: {}, picked: null, acted: {}, slots: {}, focus: 0, focused: 0, land: null, cast: null, openings: 0, castFocused: 0, bonus: {}, offers: {} })),
 );
 
 export function useOptionStore() {
@@ -115,6 +119,22 @@ export function useOptionStore() {
 
 export function useOption<T>(select: (s: OptionState) => T): T {
   return useStore(useScoped(optionSlot), select);
+}
+
+/** The store's change that keeps the bonus typed for one roll, or forgets it once the field is empty. */
+export function withBonus(s: Pick<OptionState, "bonus">, row: string, text: string): Pick<OptionState, "bonus"> {
+  const { [row]: _was, ...rest } = s.bonus;
+  return { bonus: text.trim() === "" ? rest : { ...rest, [row]: text } };
+}
+
+/** Whether any roll of a creature keeps a typed bonus. Its rows start with its key (creatureKey). */
+export function keepsBonus(s: Pick<OptionState, "bonus">, key: string): boolean {
+  return Object.keys(s.bonus).some((row) => row.startsWith(`${key}|`));
+}
+
+/** The store's change that forgets every bonus typed for one creature. */
+export function withoutBonuses(s: Pick<OptionState, "bonus">, key: string): Pick<OptionState, "bonus"> {
+  return { bonus: Object.fromEntries(Object.entries(s.bonus).filter(([row]) => !row.startsWith(`${key}|`))) };
 }
 
 /** A row's newest tag, or with `after` only one sent at or after that room seq. */

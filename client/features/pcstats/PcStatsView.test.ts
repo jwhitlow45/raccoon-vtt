@@ -2,10 +2,14 @@ import "../../components/testing/register.ts";
 import { withoutFrames } from "../../components/testing/proficiencyMarkup.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { createStore } from "zustand";
 import type { PcStats } from "#shared/model.ts";
+import { character, P1, room } from "#shared/testutil.ts";
+import type { BlockRoller } from "../dice/blockRolls.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+const { RoomProvider } = await import("../../state/view.ts");
 const { PcStatsView } = await import("./PcStatsView.tsx");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { panelFoldsSlot } = await import("../tokens/panelFolds.ts");
@@ -54,5 +58,35 @@ describe("a PC block's abilities three across (docs/design/design-v1-dice-ui.md 
     assert.equal(str[2], "+0");
     const outlined = [...markup.matchAll(/<div data-save-proficient=""[^>]*><dt[^>]*><abbr[^>]*>(\w+)<\/abbr>/g)].map((m) => m[1]);
     assert.deepEqual(outlined, ["DEX", "INT"], "Thorn's two proficient saves");
+  });
+});
+
+describe("the way from a sheet's weapons and spells to their rolls", () => {
+  const rolls: PcStats["rolls"] = [
+    { id: "r1", name: "Rapier", kind: "weapon", ability: "dex", attack: { prof: true, bonus: 0 }, dice: [{ formula: "1d8", mod: true, type: "piercing" }] },
+    { id: "s1", name: "Fire Bolt", kind: "spell", ability: "spell", level: 0, attack: { prof: true, bonus: 0 }, dice: [{ formula: "2d10", type: "fire" }] },
+  ];
+  const ROLLER: BlockRoller = { creature: { characterId: "thorn" }, tokenId: "tt", name: "Thorn", played: false };
+
+  function sheet(stats: PcStats, roll: BlockRoller | null): string {
+    const view = room({ characters: { thorn: character("thorn", { name: "Thorn", ownerIds: ["p1"], level: 5, stats }) } });
+    const store = createStore(() => ({ view, confirmed: view, roomId: "r1", connection: "open", you: P1, sceneId: "s1", local: { selectedIds: [], multi: false } }));
+    const scope = new RoomScope();
+    for (const key of ["sheet.abilities", "sheet.weapons", "sheet.spells", "sheet.other"] as const) scope.get(panelFoldsSlot).tap(key, key !== "sheet.abilities", false);
+    return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: createElement(PcStatsView, { character: { stats, level: 5 }, roll }) }) }));
+  }
+  const goes = (html: string) => [...html.matchAll(/<button[^>]*data-kind="go"[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ""));
+
+  test("Roll attacks and Roll spells stand over their lines, which stay text", () => {
+    const html = sheet({ ...THORN, rolls }, ROLLER);
+    assert.deepEqual(goes(html), ["Roll attacks", "Roll spells"]);
+    assert.ok(html.indexOf("Roll attacks") < html.indexOf("Rapier"), "over the weapon it rolls");
+    const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ""));
+    assert.deepEqual(buttons.filter((words) => /Rapier|Fire Bolt/.test(words)), []);
+  });
+
+  test("neither shows where the reader may not roll for it, nor over an empty list", () => {
+    assert.deepEqual(goes(sheet({ ...THORN, rolls }, null)), []);
+    assert.deepEqual(goes(sheet({ ...THORN, rolls: [rolls[0]!] }, ROLLER)), ["Roll attacks"]);
   });
 });

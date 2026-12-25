@@ -21,6 +21,8 @@ export type UseRollModeMenuOptions = {
   dm: boolean;
   onTap(): void;
   onRoll(override: RollModeOverride): void;
+  /** Opens the typed bonus of a roll whose capability has one. It rolls nothing. */
+  onBonus?(): void;
   /** Guards menu opening and picking only. Ordinary taps still reach their existing handler and error feedback. */
   valid?(): boolean;
   fallbackFocus?(): HTMLElement | null;
@@ -486,15 +488,16 @@ export function useRollModeMenu(options: UseRollModeMenuOptions): RollModeMenuBi
   const { tooltipHold: _hold, ...own } = buttonProps;
   return {
     buttonProps, kindProps: own, describe, open: handle.open, pressStyle: enabled ? { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" } : {},
-    menu: <>{enabled && hint ? <span hidden id={hintId}>{hint}</span> : null}{enabled ? <RollModeMenu handle={handle} name={options.name} title={handle.open ? options.title ?? rollModeTitle(handle.anchor.current?.innerText ?? "", options.name) : ""} capability={options.capability} dm={options.dm} onPick={(override) => {
+    menu: <>{enabled && hint ? <span hidden id={hintId}>{hint}</span> : null}{enabled ? <RollModeMenu handle={handle} name={options.name} title={handle.open ? options.title ?? rollModeTitle(handle.anchor.current?.innerText ?? "", options.name) : ""} capability={options.capability} dm={options.dm} onPick={(pick) => {
       const at = latest.current;
       if (openedSource.current !== at.source) return;
-      if (!rollModeItems(at.capability, at.dm).some((item) => item.id === override && !item.disabled)) return;
+      if (!rollModeItems(at.capability, at.dm).some((item) => item.id === pick && !item.disabled)) return;
       const identity = at.source;
       flushSync(() => current.current.close("pick"));
       if (identity === latest.current.source && !latest.current.disabled && at.valid?.() !== false) {
+        if (pick === "bonus") return at.onBonus?.();
         current.current.anchor.current?.dispatchEvent(new CustomEvent("rvtt-roll-mode-origin", { bubbles: true }));
-        at.onRoll(override);
+        at.onRoll(pick);
       }
     }} /> : null}</>,
   };

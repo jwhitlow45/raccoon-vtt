@@ -3,7 +3,7 @@ import { Menu, type MenuPickBy } from "../../components/Menu.tsx";
 import { Popover, type PopoverHandle } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
 import { uiScale } from "../device/settings.ts";
-import { rollModeItems, type RollModeCapability, type RollModeOverride } from "./rollMode.ts";
+import { rollModeItems, type RollModeCapability, type RollModePick } from "./rollMode.ts";
 
 const TITLE = { fontSize: theme.font.small, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, color: theme.color.textMuted } as const;
 
@@ -13,7 +13,7 @@ const TITLE = { fontSize: theme.font.small, fontWeight: theme.weight.bold, lineH
  * `onPick` hands on Menu's input kind, which a stat block's pick reads to
  * reveal the box after a key (D-261101-098).
  */
-export type RollModeMenuProps = { handle: PopoverHandle; name: string; title: string; capability: RollModeCapability; dm: boolean; onPick(override: RollModeOverride, by: MenuPickBy): void };
+export type RollModeMenuProps = { handle: PopoverHandle; name: string; title: string; capability: RollModeCapability; dm: boolean; onPick(pick: RollModePick, by: MenuPickBy): void };
 export function RollModeMenu({ handle, name, title, capability, dm, onPick }: RollModeMenuProps) {
   useLayoutEffect(() => {
     if (!handle.open) return;
@@ -48,7 +48,7 @@ export function RollModeMenuBody({ name, title, capability, dm, onPick }: Omit<R
   return (
     <div data-roll-mode-menu="" onContextMenu={(e) => e.preventDefault()}>
       <RollModeTitle>{title}</RollModeTitle>
-      <Menu label={`Roll options for ${name}`} sections={[{ key: "roll", items }]} skipDisabledOnOpen onPick={(id, by) => onPick(id as RollModeOverride, by)} />
+      <Menu label={`Roll options for ${name}`} sections={[{ key: "roll", items }]} skipDisabledOnOpen onPick={(id, by) => onPick(id as RollModePick, by)} />
     </div>
   );
 }

@@ -33,6 +33,7 @@ import { moreMenuFixture } from "./helpers/menuFixture.ts";
 import { foldLine, foldPart, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
+import { bonusPopover } from "./helpers/typedBonus.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
@@ -425,6 +426,8 @@ const SOME_SIZES: Record<string, Record<SizesFile, number>> = {
   "dp-open-save": { phones: 4, wide: 2, large: 3 },
   "dp-card-tabs": { phones: 4, wide: 2, large: 3 },
   "dp-card-wolf": { phones: 4, wide: 2, large: 3 },
+  "dp-card-typed": { phones: 4, wide: 2, large: 3 },
+  "dp-bonus-popover": { phones: 4, wide: 2, large: 3 },
   "dp-groups-wolf": { phones: 4, wide: 2, large: 3 },
   "fl6-skills-wolf": { phones: 4, wide: 2, large: 3 },
   "fl6-skills-thorn": { phones: 4, wide: 2, large: 3 },
@@ -2470,13 +2473,20 @@ async function patDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     await host.getByRole("region", { name: "Rolls for Thorn" }).waitFor();
     await sweep.measure(page, "dp-card-tabs", host.locator("[data-dice-card]"));
     await unfoldAll(host.locator("[data-roll-options]"));
-    const bonus = host.getByRole("textbox", { name: "Bonus", exact: true });
-    const before = await bonus.inputValue();
-    for (const value of ["", "-20", "+30"]) {
-      await bonus.fill(value);
-      await skillLabelScreen(sweep, page, host, "thorn");
+    await skillLabelScreen(sweep, page, host, "thorn");
+    // The widest of the skills' names with the widest bonuses, and the popover that asks for one.
+    for (const [skill, value] of [["Animal Handling", "-20"], ["Sleight of Hand", "+30"]] as const) {
+      const button = host.getByRole("button", { name: new RegExp(`^${skill} d20`) });
+      await button.click();
+      const { box, field } = bonusPopover(page, `${skill} check`);
+      await field.fill(value);
+      await sweep.measure(page, "dp-bonus-popover", box);
+      await field.press("Escape");
+      await box.waitFor({ state: "detached" });
     }
-    await bonus.fill(before);
+    await skillLabelScreen(sweep, page, host, "thorn");
+    await sweep.measure(page, "dp-card-typed", host.locator("[data-dice-card]"));
+    await host.getByRole("button", { name: "Clear the bonuses", exact: true }).click();
     await tabs.getByRole("tab", { name: "Wolf", exact: true }).click();
     await host.getByRole("region", { name: "Rolls for Wolf" }).waitFor();
     await host.getByRole("button", { name: /^(Attack[^,]*|Damage), Bite/ }).first().waitFor();

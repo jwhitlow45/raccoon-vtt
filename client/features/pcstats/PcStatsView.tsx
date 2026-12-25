@@ -6,6 +6,7 @@ import { signed } from "#shared/statBlock.ts";
 import { Fold } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import type { BlockRoller } from "../dice/blockRolls.ts";
+import { RollGroup } from "../dice/RollGroup.tsx";
 import { AbilityGrid } from "../monsters/AbilityGrid.tsx";
 import { useFold } from "../tokens/useFold.ts";
 import { defenseLinesOf, rollReading, rollTitle } from "./reading.ts";
@@ -19,7 +20,8 @@ import { defenseLinesOf, rollReading, rollTitle } from "./reading.ts";
  * modifier, initiative and Passive Perception, and defenses. Then weapons,
  * spells and the other rolls, one line per roll. React text, never Markdown. Only its six ability boxes
  * roll, and only with `roll` (docs/design/design-v1-stat-block-rolls.md). The rest
- * of the rolls are made in the Dice panel.
+ * of the rolls are made in the Dice panel, which Roll attacks and Roll
+ * spells open at them where the boxes roll.
  */
 export function PcStatsView(props: { character: Pick<Character, "stats" | "level">; roll?: BlockRoller | null | undefined }) {
   const fold = useFold();
@@ -64,6 +66,7 @@ export function PcStatsView(props: { character: Pick<Character, "stats" | "level
       </Fold>
       {weapons.length > 0 || stats.critOn ? (
         <Fold level={4} title="Weapons" value={weapons.length > 0 ? String(weapons.length) : undefined} {...fold("sheet.weapons")}>
+          {props.roll && weapons.length > 0 ? <RollGroup roller={props.roll} group="actions" /> : null}
           <Lines>
             {stats.critOn ? <Labeled label="Critical Hits">{`Weapon attacks score a Critical Hit on ${stats.critOn} or higher.`}</Labeled> : null}
             {lines(weapons)}
@@ -72,6 +75,7 @@ export function PcStatsView(props: { character: Pick<Character, "stats" | "level
       ) : null}
       {spells.length > 0 || d.spell ? (
         <Fold level={4} title="Spells" value={d.spell ? `DC ${d.spell.dc.total}, attack ${signed(d.spell.attack.total)}` : String(spells.length)} {...fold("sheet.spells")}>
+          {props.roll && spells.length > 0 ? <RollGroup roller={props.roll} group="spells" /> : null}
           <Lines>
             {d.spell ? <Labeled label="Spellcasting">{`${ABILITY_NAMES[d.spell.ability]}, save DC ${d.spell.dc.total}, attack ${signed(d.spell.attack.total)}`}</Labeled> : null}
             {lines(spells)}

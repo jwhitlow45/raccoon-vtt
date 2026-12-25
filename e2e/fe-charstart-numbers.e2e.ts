@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { bonusPopover, keepBonus } from "./helpers/typedBonus.ts";
 
 /**
  * Entering a number box selects its number, so typing replaces it
@@ -15,7 +16,7 @@ import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, side
  * - cn-1: at the desk a click in Max HP selects it, a second click places the caret, Tab selects the next box, and a drag keeps its part.
  * - cn-2: a roll's half-typed total survives turning the phone, and the next digit goes after it.
  * - cn-3: on the phone a tap in Max HP selects it, and HP change keeps its half-typed amount.
- * - cn-4: a tap in the Dice panel's Bonus selects it, sign and all.
+ * - cn-4: a roll's typed bonus opened to change it is selected, sign and all.
  * - cn-5: a light's feet: a tap, its label, letters, Up, and the fields' look at 390 px.
  * - cn-6: no page logged an error.
  *
@@ -301,19 +302,21 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
     await closePatSheet("Characters");
   });
 
-  test("cn-4. a tap in the Dice panel's Bonus selects it, sign and all", async () => {
+  test("cn-4. a roll's bonus opened to change it is selected, sign and all", async () => {
     const dice = await openPatSheet("Dice");
-    const bonus = dice.locator("[data-roll-options]").getByRole("textbox", { name: "Bonus", exact: true });
-    await bonus.scrollIntoViewIfNeeded();
-    await bonus.tap();
-    await pat.keyboard.type("+3");
-    await bonus.blur();
+    const attack = dice.locator("[data-roll-options]").getByRole("button", { name: /^Attack d20/ });
+    await attack.scrollIntoViewIfNeeded();
+    await keepBonus(pat, attack, "Attack", "+3");
     await sleep(APART_MS);
-    await bonus.tap();
-    assert.equal(await marked(bonus), "[+3]", "a tap did not select the bonus");
+    await attack.press("Shift+F10");
+    await pat.getByRole("menuitem", { name: "Change the bonus…" }).click();
+    const { box, field } = bonusPopover(pat, "Attack");
+    await field.waitFor();
+    assert.equal(await marked(field), "[+3]", "the kept bonus is not selected");
     await pat.keyboard.type("5");
-    await reads(bonus, "5", "typing after a tap did not replace the bonus");
-    await bonus.fill("");
+    await reads(field, "5", "typing did not replace the bonus");
+    await pat.keyboard.press("Escape");
+    await box.waitFor({ state: "detached" });
     await closePatSheet("Dice");
   });
 

@@ -82,3 +82,8 @@ test("where a tap is secret already, the menu and its shortcut words leave Secre
     assert.equal(rollModeHint({ ...capability, secretByDefault: false }), rollModeHint(capability));
   }
 });
+test("a roll by a typed bonus has the way to change it last in its menu", () => {
+  const capability = { d20: true, visibility: "selectable", bonus: true } as const;
+  assert.deepEqual(rollModeItems(capability, false).map((i) => i.title), ["Roll with Advantage", "Roll with Disadvantage", "Roll secretly", "Change the bonus…"]);
+  assert.equal(rollModeHint(capability), "Hold, right-click or Shift+F10 for Advantage, Disadvantage, Secret or a new bonus.");
+});

@@ -402,7 +402,7 @@ export function useAbilityMenu(options: UseAbilityMenuOptions): AbilityMenuBindi
         </span>
         <Popover handle={handle} side="above" flip bound={rollModeBound} stepBack={(reason) => ctl.stepBack(reason)} contentKey={abilityContent(loaded, view)}>
           {shown?.capability ? (
-            <RollModeMenuBody name={shown.title} title={shown.title} capability={shown.capability} dm={dm} onPick={(override, by) => ctl.pickChoice(override, by)} />
+            <RollModeMenuBody name={shown.title} title={shown.title} capability={shown.capability} dm={dm} onPick={(pick, by) => pick !== "bonus" && ctl.pickChoice(pick, by)} />
           ) : (
             <AbilityMenu
               ability={ability}

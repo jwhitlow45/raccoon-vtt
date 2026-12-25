@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { bonusPopover } from "./helpers/typedBonus.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -451,19 +452,22 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
     await waitFor("Oswin again", () => (names() === "Oswin, Old Sailor" && dmSocket.state?.characters[run.oswin]?.name === "Oswin" ? true : null));
   });
 
-  test("cs-8. a new character's save waits for a typed bonus on Pat's phone, and rolls with the one typed", async () => {
+  test("cs-8. a new character's save asks for its bonus on Pat's phone, and rolls with the one typed", async () => {
     await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
     await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Dice/ }).tap();
     const options = pat.locator('dialog[data-rvtt-sheet][aria-label="Dice"] [data-roll-options]');
     await options.waitFor();
     await openGroup(options, "Saves and checks");
     const save = options.getByRole("button", { name: /Strength save/ });
-    assert.equal(await save.isDisabled(), true, "a save rolled with a +0 nobody gave");
     await save.scrollIntoViewIfNeeded();
-    await shots.take(pat, "cs-8-waits");
-    await options.getByRole("textbox", { name: "Bonus", exact: true }).fill("+5");
-    await waitFor("the save ready", async () => ((await save.isEnabled()) ? true : null));
     await save.tap();
+    const { box, field, send } = bonusPopover(pat, "Strength save");
+    await field.waitFor();
+    assert.equal(await send.getAttribute("aria-disabled"), "true", "a save would roll with a +0 nobody gave");
+    await shots.take(pat, "cs-8-waits");
+    await field.fill("+5");
+    await send.tap();
+    await box.waitFor({ state: "detached" });
     const rolled = await waitFor("Bryn's save in the log", () => {
       const data = (patSocket.state?.log ?? []).map((e) => e.data).find((d) => d?.type === "dice");
       return data?.type === "dice" ? data.rolls[0] : null;

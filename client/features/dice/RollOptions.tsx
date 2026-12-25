@@ -12,8 +12,7 @@ import { pcSlots } from "#shared/rules/pcStats.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { ABILITY_ABBR as ABILITY_SHORT } from "#shared/rules/skills.ts";
-import { Input } from "../../components/Field.tsx";
-import { Act, PickAny, Pill, Step, TurnOn, TurnOnInBar } from "../../components/kinds/index.ts";
+import { Act, Line, PickAny, Pill, Step, TurnOn, TurnOnInBar } from "../../components/kinds/index.ts";
 import { LOOKS, wear } from "../../components/kinds/look.ts";
 import { Words } from "../../components/kinds/Press.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -30,11 +29,11 @@ import { abilityOp, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { reasonText } from "../resources/logic.ts";
-import { usePanelShown, type PanelProps } from "../panels.ts";
+import { takeOverPanelScroll, usePanelShown, type PanelProps } from "../panels.ts";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useOpenPcStats } from "../pcstats/open.ts";
-import { d20Text, parseBonus, requestRollSource } from "../rolls/card.ts";
+import { requestRollSource } from "../rolls/card.ts";
 import { editsPcStats, ownsCharacter } from "../tokens/access.ts";
 import { Note } from "../tokens/ui.tsx";
 import { creatureBlock, creatureLevelsKnown, creatureProficiency, creatureRolls, type CreatureRolls, type DiceView } from "./creature.ts";
@@ -86,14 +85,14 @@ import {
   loggedRowTag,
   type Marks,
   type Pickable,
-  type TypedBonus,
 } from "./options.ts";
 import { findRolls, rollsOf } from "./logic.ts";
-import { useOption, useOptionStore } from "./optionState.ts";
+import { keepsBonus, useOption, useOptionStore, withoutBonuses } from "./optionState.ts";
 import { presetFor } from "./presets.ts";
 import { attackRow, namedAttackKey, useRowCritical } from "./rowCritical.ts";
 import { marksTest } from "./proficiencyPresentation.ts";
-import { OptionFold } from "./OptionFold.tsx";
+import { BonusPopover, useBonusAsk, type BonusAsk } from "./BonusPopover.tsx";
+import { OptionFold, optionFold, optionFoldLine } from "./OptionFold.tsx";
 import { useDiceView } from "./useDiceView.ts";
 import { GroupOptions } from "./groupSave/GroupOptions.tsx";
 import { useStartGroupSave } from "./groupSave/start.ts";
@@ -145,7 +144,7 @@ export function RollOptions(_props: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   useCloseSettledBlock(view);
   // A panel shown afresh, as a phone's Dice sheet reopened after picking targets on the map, brings the open block back into view and takes the focus to it, as its opening did.
-  useEffect(() => () => options.setState({ castFocused: 0 }), [options]);
+  useEffect(() => () => options.setState({ castFocused: 0, land: null }), [options]);
   // A bar's Roll opens the panel on its tokens and scrolls it, after the render that lists them, once per tap (4.1).
   // Options that were not showing before this tap open already landed: a glide from the panel's top would leave them below the view while their rows are on screen, the longer on a slow device.
   const shownBefore = useRef(false);
@@ -185,20 +184,43 @@ export function RollOptions(_props: PanelProps) {
  * header (LP7-DICE-6).
  */
 function landOnModes(options: HTMLElement, smooth: boolean): void {
-  // The panel's root, not the options' parent: the section line's box stands between them, and the modes and the sticky line are outside it.
-  const panel = options.closest<HTMLElement>(DICE_PANEL);
+  const { panel, last } = stickyOver(options);
   const modes = panel?.querySelector<HTMLElement>(DICE_MODES) ?? options;
   const box = scrollBox(modes as unknown as Parameters<typeof scrollBox>[0]);
   if (!box) return;
-  const last = panel?.querySelector<HTMLElement>(DICE_LAST) ?? null;
   const card = options.querySelector<HTMLElement>(DICE_CARD) ?? options;
   const b = box.getBoundingClientRect();
   // The sticky line covers the scroller's top once it sticks, and it sticks from its first pixel of scroll.
   const covered = last ? Math.max(b.top, last.getBoundingClientRect().bottom) : b.top;
   if (modes.getBoundingClientRect().top >= covered - 0.5 && card.getBoundingClientRect().bottom <= b.bottom + 0.5) return;
-  const below = theme.space(2);
-  const margin = last && linePinned(last) ? last.offsetHeight + below : parseFloat(getComputedStyle(box as unknown as Element).paddingTop) || 0;
-  startInScrollBox(modes, margin, smooth);
+  startInScrollBox(modes, clearOf(last, box as unknown as Element), smooth);
+}
+
+/** The Dice panel's root around its options, and its newest-roll line. The root, not the options' parent: the section line's box stands between them, and the modes and the sticky line are outside it. */
+function stickyOver(options: HTMLElement): { panel: HTMLElement | null; last: HTMLElement | null } {
+  const panel = options.closest<HTMLElement>(DICE_PANEL);
+  return { panel, last: panel?.querySelector<HTMLElement>(DICE_LAST) ?? null };
+}
+
+/** What stands over the panel's scroller once it scrolls: the newest-roll line where that sticks, else the scroller's own padding. */
+function clearOf(last: HTMLElement | null, box: Element): number {
+  return last && linePinned(last) ? last.offsetHeight + theme.space(2) : parseFloat(getComputedStyle(box).paddingTop) || 0;
+}
+
+/**
+ * Lands a sheet's Roll attacks or Roll spells (openDiceAt.ts): that group at
+ * the top of the view, under the newest roll, with the focus on the line
+ * that folds it, so a reader hears the group's name and Tab goes on into its
+ * rolls. It jumps rather than glides, as the panel shows something new.
+ */
+function landOnGroup(groups: HTMLElement, group: CreatureGroup): void {
+  const fold = groups.querySelector<HTMLElement>(optionFold(group));
+  if (!fold) return;
+  const box = scrollBox(fold as unknown as Parameters<typeof scrollBox>[0]);
+  // An offset the panel had before is still being put back as it opens, and would pull the group away.
+  takeOverPanelScroll(fold);
+  if (box) startInScrollBox(fold, clearOf(stickyOver(groups).last, box as unknown as Element));
+  groups.querySelector<HTMLElement>(optionFoldLine(group))?.focus({ preventScroll: true });
 }
 
 /**
@@ -489,7 +511,6 @@ function CardBody(props: Shown) {
   const openPcStats = useOpenPcStats();
   const { rolls, dice } = ctx;
   const numbers = rolls.numbers;
-  const typed = parseBonus(useOption((s) => s.bonus[ctx.key] ?? ""));
   const init = rolls.initBonus;
   const dying = actor?.life === "dying";
   // A reminder shows under the roll it bears on, said once: what a death save's says, Initiative's line leaves out.
@@ -507,25 +528,18 @@ function CardBody(props: Shown) {
       {/* While dying, its death save is the one roll it makes, so it leads (W7B-P-19). */}
       {dying ? <DeathSaveCell ctx={ctx} bonus={init === null ? null : (numbers?.deathSave ?? 0)} /> : null}
       {deathNotes.length > 0 ? <Help>{joinSentences(deathNotes)}</Help> : null}
+      {numbers ? null : <NoNumbers ctx={ctx} addBlock={character && actor?.srdId === undefined && init !== null && editsPcStats(dice.you, character) ? () => openPcStats(character.id) : null} />}
+      {init !== null && numbers ? <InitiativeCell ctx={ctx} bonus={init} /> : null}
       {numbers ? null : (
-        <BonusField
-          ctx={ctx}
-          typed={typed}
-          addBlock={character && actor?.srdId === undefined && init !== null && editsPcStats(dice.you, character) ? () => openPcStats(character.id) : null}
-        />
+        // Side by side where both have room, as each is a tap in every fight.
+        <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1) }}>
+          <div style={{ flex: "2 1 180px", minWidth: 0 }}>{init !== null ? <InitiativeCell ctx={ctx} bonus={init} /> : <TypedInitiative ctx={ctx} />}</div>
+          <div style={{ flex: "1 1 120px", minWidth: 0 }}>
+            <TypedCell ctx={ctx} test={{ kind: "attack" }} name="Attack" />
+          </div>
+        </div>
       )}
-      {init !== null ? (
-        <>
-          <InitiativeCell ctx={ctx} bonus={init} bonusText={signedText(init)} />
-          {initReminder}
-        </>
-      ) : numbers ? null : (
-        <>
-          {/* With no known bonus it rolls by the one typed, and waits for it. */}
-          <InitiativeCell ctx={{ ...ctx, blocked: ctx.blocked ?? typedTap("roll", typed).waits }} bonus={typed?.ok ? typed.bonus : 0} bonusText={typed?.ok ? d20Text(typed.bonus) : "d20"} />
-          {initReminder}
-        </>
-      )}
+      {initReminder}
     </>
   );
 }
@@ -551,7 +565,18 @@ function OptionGroups(props: Shown) {
   const groupFold = (group: CreatureGroup) => fold(foldKey(kind, group));
   const numbers = rolls.numbers;
   const levelsKnown = creatureLevelsKnown(dice, creature);
-  const typed = parseBonus(useOption((s) => s.bonus[ctx.key] ?? ""));
+  const options = useOptionStore();
+  const land = useOption((s) => s.land);
+  const ref = useRef<HTMLDivElement>(null);
+  // Once the options stand, since the group is not on the page while they load. One for another creature ends here, or a later pick of it would land long after the press.
+  useEffect(() => {
+    if (land === null) return;
+    const frame = requestAnimationFrame(() => {
+      options.setState({ land: null });
+      if (land.key === ctx.key && ref.current) landOnGroup(ref.current, land.group);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [land, options, ctx.key]);
   const named = rolls.named.filter((r) => r.section !== "spells");
   const spells = rolls.named.filter((r) => r.section === "spells");
 
@@ -578,7 +603,7 @@ function OptionGroups(props: Shown) {
   };
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div ref={ref} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       {cast && ctx.castRow === null ? (
         <div style={{ paddingBottom: theme.space(2) }}>
           <RowCast dice={dice} creatureKey={ctx.key} creature={creature} name={props.name} blocked={ctx.blocked} named={null} rowSlot={null} blockHere />
@@ -591,7 +616,7 @@ function OptionGroups(props: Shown) {
         <Grid label="Saves" note={numbers ? saveNote : undefined}>
           {ABILITY_KEYS.map((a) =>
             !numbers ? (
-              <D20Cell key={a} ctx={ctx} test={{ kind: "save", ability: a }} bonus={0} unknown={{ typed }} text={typedText(ABILITY_SHORT[a], typed)} />
+              <TypedCell key={a} ctx={ctx} test={{ kind: "save", ability: a }} name={ABILITY_SHORT[a]} />
             ) : (
               <D20Cell key={a} ctx={ctx} test={{ kind: "save", ability: a }} bonus={numbers.abilities[a].save} text={`${ABILITY_SHORT[a]} ${signedText(numbers.abilities[a].save)}`} common={saveCommon} />
             ),
@@ -599,7 +624,7 @@ function OptionGroups(props: Shown) {
         </Grid>
         <Grid label="Checks" note={numbers ? checkNote : undefined}>
           {ABILITY_KEYS.map((a) => {
-            if (!numbers) return <D20Cell key={a} ctx={ctx} test={{ kind: "check", ability: a }} bonus={0} unknown={{ typed }} text={typedText(ABILITY_SHORT[a], typed)} />;
+            if (!numbers) return <TypedCell key={a} ctx={ctx} test={{ kind: "check", ability: a }} name={ABILITY_SHORT[a]} />;
             const bonus = bonusFor(numbers, { kind: "check", ability: a }) ?? 0;
             return <D20Cell key={a} ctx={ctx} test={{ kind: "check", ability: a }} bonus={bonus} text={`${ABILITY_SHORT[a]} ${signedText(bonus)}`} common={checkCommon} />;
           })}
@@ -630,7 +655,7 @@ function OptionGroups(props: Shown) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))", gridAutoRows: "1fr", gap: theme.space(1) }}>
           {SKILL_KEYS.map((s: SkillKey) => {
             const ability: AbilityKey = SKILLS[s].ability;
-            if (!numbers) return <D20Cell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} bonus={0} unknown={{ typed }} text={typedText(SKILLS[s].name, typed)} />;
+            if (!numbers) return <TypedCell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} name={SKILLS[s].name} />;
             const bonus = bonusFor(numbers, { kind: "check", ability, skill: s }) ?? 0;
             return <D20Cell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} bonus={bonus} text={`${SKILLS[s].name} ${signedText(bonus)}`} common={checkCommon} />;
           })}
@@ -681,53 +706,33 @@ function OptionGroups(props: Shown) {
   );
 }
 
+const NO_BONUS_YET = "No bonus is typed yet.";
+
 /**
- * What a creature whose numbers this viewer lacks needs before a roll
- * (docs/design/design-v1-pc-stats.md 4.2): why no bonus shows, Add a stat block
- * where the viewer may, and the one Bonus field every save, check, skill
- * and Initiative here rolls by. It stands in the card, above the groups
- * that fold, so its text lives in the option store.
+ * What the card of a creature whose numbers this viewer lacks says
+ * (docs/design/design-v1-roll-options.md, As built): why no bonus shows and what a tap
+ * does, Add a stat block where the viewer may, and the way to forget every
+ * typed bonus, which needs no held finger.
  */
-function BonusField(props: { ctx: Ctx; typed: TypedBonus; addBlock: (() => void) | null }) {
-  const { ctx, typed } = props;
+function NoNumbers(props: { ctx: Ctx; addBlock: (() => void) | null }) {
+  const { ctx } = props;
   const store = useOptionStore();
-  const text = useOption((s) => s.bonus[ctx.key] ?? "");
-  const hidden = ctx.rolls.initBonus === null;
+  const kept = useOption((s) => keepsBonus(s, ctx.key));
   const state = ctx.dice.view;
   const dm = ctx.dice.you.role === "dm";
-  // The field shows where some tap rolls here. A DM's Ask on a player's creature needs none, its initiative aside.
-  const rollsHere =
-    hidden || TESTS.some((test) => routeOf({ state, creature: ctx.creature, test, dm, played: ctx.played, ask: ctx.ask }).kind !== "ask");
+  const hidden = ctx.rolls.initBonus === null;
+  // Whether some save or check rolls here. A DM's Ask on a played creature sends every one to its player.
+  const rollsHere = hidden || TESTS.some((test) => routeOf({ state, creature: ctx.creature, test, dm, played: ctx.played, ask: ctx.ask }).kind !== "ask");
   return (
     <>
       <Note>{noNumbersNote({ name: ctx.name, hidden, rollsHere })}</Note>
-      {props.addBlock ? (
-        <div>
-          <Act onClick={props.addBlock}>Add a stat block</Act>
-        </div>
-      ) : null}
-      {rollsHere ? (
-        <>
-          <label style={{ display: "flex", alignItems: "center", gap: theme.space(2), fontWeight: theme.weight.strong }}>
-            Bonus
-            <Input
-              data-number=""
-              value={text}
-              placeholder="+0"
-              enterKeyHint="done"
-              autoComplete="off"
-              maxLength={3}
-              error={typed?.ok === false}
-              onChange={(e) => {
-                const next = e.target.value;
-                store.setState((s) => ({ bonus: { ...s.bonus, [ctx.key]: next } }));
-              }}
-              style={{ width: 88, flex: "none", textAlign: "center" }}
-            />
-          </label>
-          {typed?.ok === false ? <Note tone="error">{typed.error}</Note> : null}
-        </>
-      ) : null}
+      <Line>
+        {props.addBlock ? <Act onClick={props.addBlock}>Add a stat block</Act> : null}
+        {/* It stands from the start: come only with the first bonus, it would push down the next roll under a finger, and take the focus with it as it goes. */}
+        <Act why={kept ? undefined : NO_BONUS_YET} onClick={() => store.setState((s) => withoutBonuses(s, ctx.key))}>
+          Clear the bonuses
+        </Act>
+      </Line>
     </>
   );
 }
@@ -783,22 +788,30 @@ function Grid(props: { label: string; note?: string; children: ReactNode }) {
  * line of words, and has no place for the tag nor for the frame of a save or
  * skill it is proficient in.
  */
-function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?: string | undefined; name: string; title?: string; creature?: ActorTarget; row: string; disabled: string | null; onTap(override?: RollModeOverride): void; mode?: RollModeCapability; source?: string; valid?(): boolean; fill?: boolean; nowrap?: boolean; turnWait?: { waits: boolean; shown: boolean } }) {
+function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?: string | undefined; name: string; title?: string; creature?: ActorTarget; row: string; disabled: string | null; onTap(override?: RollModeOverride): void; mode?: RollModeCapability; source?: string; valid?(): boolean; fill?: boolean; nowrap?: boolean; turnWait?: { waits: boolean; shown: boolean }; asks?: { popover: BonusAsk; name: string; onRoll(bonus: number, override?: RollModeOverride): void } | undefined }) {
   const { waiting: rolling } = useRowResult(props.row);
+  const popover = props.asks?.popover;
   // A cell that sends the turn's record waits with a turn change on its way, busy to a reader at once and its mark after the shared delay.
   const waiting = rolling || props.turnWait?.waits === true;
   const marked = rolling || props.turnWait?.shown === true;
   const dm = useRoomView((s) => s.you?.role === "dm");
   // Its roll is for this creature, whose Secret start the panel reads as it rolls.
   const manual = useRollPresses(props.creature ? [props.creature] : []);
-  const menu = useRollModeMenu({ source: props.source ?? JSON.stringify([props.row, props.name, props.text, props.tag]), name: props.name, title: props.title, capability: props.mode ? { ...props.mode, manual } : { d20: false, visibility: "creature" }, disabled: waiting || props.disabled !== null, dm, valid: props.valid, onTap: () => props.onTap(), onRoll: props.onTap });
+  const menu = useRollModeMenu({ source: props.source ?? JSON.stringify([props.row, props.name, props.text, props.tag]), name: props.name, title: props.title, capability: props.mode ? { ...props.mode, manual } : { d20: false, visibility: "creature" }, disabled: waiting || props.disabled !== null, dm, valid: props.valid, onTap: () => props.onTap(), onRoll: props.onTap, onBonus: () => popover?.open() });
   const off = props.disabled !== null;
+  // With no bonus kept a tap opens the question for it, which is what the button then says it opens. The menu of a hold stays in its description.
+  const opens = popover && !popover.typed?.ok ? { "aria-haspopup": "dialog", "aria-expanded": popover.handle.open, "aria-controls": popover.handle.open ? popover.handle.contentId : undefined } as const : null;
   const { style: look, ...marks } = wear("act", off ? "off" : waiting ? "busy" : "rest");
   return (
     <>
     <button
       {...menu.kindProps}
+      {...opens}
       {...marks}
+      ref={(node) => {
+        menu.kindProps.ref(node);
+        popover?.handle.anchorProps.ref(node);
+      }}
       type="button"
       aria-label={nameShowing(props.tag ? `${props.text} ${props.tag}` : props.text, props.name)}
       aria-busy={waiting ? true : undefined}
@@ -839,6 +852,7 @@ function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?
       {props.tag ? <Words style={{ flex: "none", fontSize: theme.font.tiny, color: off ? undefined : theme.color.textMuted, whiteSpace: "nowrap" }}>{props.tag}</Words> : null}
     </button>
     {menu.menu}
+    {props.asks ? <BonusPopover ask={props.asks.popover} name={props.asks.name} blocked={props.disabled} onRoll={props.asks.onRoll} /> : null}
     </>
   );
 }
@@ -866,20 +880,22 @@ function MarkedName(props: { text: string; level: Proficiency | undefined }) {
 
 /**
  * A save, check, skill or attack button: its bonus, its preset in words, and
- * where its tap goes. With `unknown` the creature has no numbers here, and
- * the tap goes by the bonus typed (options.ts typedTap).
+ * where its tap goes. With `asks` the creature has no numbers here, and the
+ * tap goes by the bonus typed for this roll, or opens the question for one
+ * (options.ts typedTap).
  */
-function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { typed: TypedBonus }; text: string; label?: string; critOn?: 18 | 19; rowKey?: string; fill?: boolean; common?: readonly string[]; contextVersion?: string }) {
+function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; asks?: BonusAsk; text: string; label?: string; critOn?: 18 | 19; rowKey?: string; fill?: boolean; common?: readonly string[]; contextVersion?: string }) {
   const { ctx, test } = props;
   const option = useRollOption(ctx.card ? undefined : "dice");
   const liveRoom = useRoomStore();
   const route = routeOf({ state: ctx.dice.view, creature: ctx.creature, test, dm: ctx.dice.you.role === "dm", played: ctx.played, ask: ctx.ask });
   const sourceRoute = route.kind === "answer" ? [route.kind, requestRollSource(route.request, route.target), route.choice] : route;
-  const tap = props.unknown ? typedTap(route.kind, props.unknown.typed) : { bonus: props.bonus, waits: null };
+  const { asks } = props;
+  const tap = asks ? typedTap(route.kind, asks.typed) : { bonus: props.bonus, waits: null };
   // An answer rolls the request's own test, with its `spell`, so the button shows the preset its tap sends.
   const presetOf = (t: D20Test) => presetFor(ctx.dice, ctx.creature, t, { rolls: ctx.rolls });
   const preset = presetOf(routedTest(route, test));
-  const row = `${ctx.key}|${props.rowKey ?? JSON.stringify(test)}`;
+  const row = testRow(ctx, test, props.rowKey);
   const label = props.label ?? testLabel(test);
   const words = presetWords(preset);
   const how = route.kind === "answer" ? "answers the DM's request" : route.kind === "ask" ? "asks the player" : "";
@@ -890,10 +906,26 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { ty
     .filter((part) => part && !said.includes(part));
   const tag = [route.kind === "answer" ? "Asked" : "", ...own].filter(Boolean).join(" ");
   const level = marksTest(test) ? creatureProficiency(ctx.dice, ctx.creature, test) : undefined;
+  const roll = (bonus: number | null, override?: RollModeOverride) =>
+    option.d20({
+      override,
+      creature: ctx.creature,
+      test,
+      bonus,
+      ...(asks ? { typed: true } : {}),
+      preset,
+      presetOf,
+      label,
+      row,
+      played: ctx.played,
+      ask: ctx.ask,
+      ...(ctx.tokenId ? { tokenId: ctx.tokenId } : {}),
+      ...(props.critOn ? { critOn: props.critOn } : {}),
+    });
   return (
     <OptionCell
       creature={ctx.creature}
-      mode={route.kind === "ask" ? undefined : { d20: true, visibility: route.kind === "answer" ? "request" : "selectable" }}
+      mode={route.kind === "ask" ? undefined : { d20: true, visibility: route.kind === "answer" ? "request" : "selectable", ...(asks?.typed?.ok ? { bonus: true } : {}) }}
       source={JSON.stringify([row, sourceRoute, test, tap, preset, ctx.creature, ctx.ask, props.contextVersion])}
       valid={() => {
         const now = liveRoom.getState();
@@ -903,29 +935,33 @@ function D20Cell(props: { ctx: Ctx; test: D20Test; bonus: number; unknown?: { ty
       level={level}
       nowrap={test.kind === "check" && test.skill !== undefined}
       tag={tag || undefined}
-      name={[`${label}${level ? spokenProficiency(level) : ""}`, how, words].filter(Boolean).join(", ")}
+      name={[`${label}${level ? spokenProficiency(level) : ""}${asks?.typed?.ok && route.kind !== "ask" ? WITH_TYPED : ""}`, how, words].filter(Boolean).join(", ")}
       row={row}
-      disabled={ctx.blocked ?? tap.waits}
+      disabled={ctx.blocked}
       fill={props.fill}
-      onTap={(override) =>
-        option.d20({
-          override,
-          creature: ctx.creature,
-          test,
-          bonus: tap.bonus,
-          ...(props.unknown ? { typed: true } : {}),
-          preset,
-          presetOf,
-          label,
-          row,
-          played: ctx.played,
-          ask: ctx.ask,
-          ...(ctx.tokenId ? { tokenId: ctx.tokenId } : {}),
-          ...(props.critOn ? { critOn: props.critOn } : {}),
-        })
-      }
+      onTap={(override) => (tap.waits !== null ? asks?.open(override) : void roll(tap.bonus, override))}
+      asks={asks && route.kind !== "ask" ? { popover: asks, name: label, onRoll: roll } : undefined}
     />
   );
+}
+
+/** The row a d20 option's rolls are kept by, in the Dice panel and wherever else it rolls (blockRolls.ts). */
+function testRow(ctx: Pick<Ctx, "key">, test: D20Test, rowKey?: string): string {
+  return `${ctx.key}|${rowKey ?? JSON.stringify(test)}`;
+}
+
+/** What a button that rolls by a typed bonus adds to its name, since the bonus is no number of the creature's. */
+const WITH_TYPED = " with the bonus you typed";
+
+/**
+ * A roll of a creature whose numbers this viewer lacks: "DEX d20", whose tap
+ * asks for the bonus, then "DEX d20+3", which rolls at once. Each roll has a
+ * bonus of its own, and what a tap learns of the creature is nothing: the
+ * button says only what the viewer typed.
+ */
+function TypedCell(props: { ctx: Ctx; test: D20Test; name: string }) {
+  const asks = useBonusAsk(testRow(props.ctx, props.test));
+  return <D20Cell ctx={props.ctx} test={props.test} bonus={0} asks={asks} text={typedText(props.name, asks.typed)} />;
 }
 
 /** Every save, check and skill a creature lists, for whether any tap of one rolls here. */
@@ -942,11 +978,12 @@ const TESTS: readonly D20Test[] = [
  * scores "Score 12" beside "Roll instead". The value is written only to a row that still holds what
  * it held at the tap, by the room's listener, so the cell may close first.
  */
-function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
+function InitiativeCell(props: { ctx: Ctx; bonus: number } | { ctx: Ctx; bonus: null; asks: BonusAsk }) {
   const { ctx } = props;
+  const asks = props.bonus === null ? props.asks : undefined;
   const option = useRollOption("dice");
   const watch = useWatchInitiative();
-  const row = `${ctx.key}|initiative`;
+  const row = initiativeRowKey(ctx);
   const landed = useRowResult(row);
   const changed = useInitiativeChanged(landed.tag);
   const state = ctx.dice.view;
@@ -956,15 +993,16 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
   const score = entry && (dm || playersTypeTotals(state.meta.settings)) ? scoreOf(state, entry, ctx.dice.you.memberId) : null;
   const test: D20Test = { kind: "initiative" };
   const preset = presetFor(ctx.dice, ctx.creature, test, { rolls: ctx.rolls });
-  const roll = (override?: RollModeOverride) => {
-    const sent = option.d20({ override, creature: ctx.creature, test, bonus: props.bonus, preset, label: "Initiative", row, played: false, ask: false });
+  const known = asks ? (asks.typed?.ok ? asks.typed.bonus : null) : props.bonus;
+  const roll = (bonus: number, override?: RollModeOverride) => {
+    const sent = option.d20({ override, creature: ctx.creature, test, bonus, preset, label: "Initiative", row, played: false, ask: false });
     if (sent !== null && sent !== "asked" && entry) watch(sent, entry.id);
   };
-  const bonus = props.bonusText;
   const scored = score !== null && entry !== undefined;
   const does = scored ? "replaces the score" : entry ? (entry.value === null ? "sets its row" : `replaces ${entry.value}`) : "";
   const tag = initiativeTag(scored ? null : (entry ?? null), preset);
-  const text = scored ? "Roll instead" : `Initiative ${bonus}`;
+  const words = asks ? typedText("Initiative", asks.typed) : `Initiative ${signedText(props.bonus ?? 0)}`;
+  const text = scored ? "Roll instead" : words;
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ display: "grid", gridTemplateColumns: scored ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: theme.space(1) }}>
@@ -976,20 +1014,29 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number; bonusText: string }) {
         <div style={{ minWidth: 0 }}>
           <OptionCell
             creature={ctx.creature}
-            mode={{ d20: true, visibility: "selectable" }}
-            source={JSON.stringify([row, entry, props.bonus, preset])}
+            mode={{ d20: true, visibility: "selectable", ...(asks?.typed?.ok ? { bonus: true } : {}) }}
+            source={JSON.stringify([row, entry, known, preset])}
             text={text}
             tag={tag || undefined}
-            name={[scored ? "Initiative" : text, does, presetWords(preset)].filter(Boolean).join(", ")}
+            name={[`${scored ? "Initiative" : words}${asks?.typed?.ok ? WITH_TYPED : ""}`, does, presetWords(preset)].filter(Boolean).join(", ")}
             row={row}
             disabled={ctx.blocked}
-            onTap={roll}
+            onTap={(override) => (known === null ? asks?.open(override) : roll(known, override))}
+            asks={asks ? { popover: asks, name: "Initiative", onRoll: roll } : undefined}
           />
         </div>
       </div>
       {changed ? <Note>{changed}</Note> : null}
     </div>
   );
+}
+
+const initiativeRowKey = (ctx: Pick<Ctx, "key">) => `${ctx.key}|initiative`;
+
+/** Initiative of a creature whose bonus this viewer lacks, as a player lent only its token does. */
+function TypedInitiative(props: { ctx: Ctx }) {
+  const asks = useBonusAsk(initiativeRowKey(props.ctx));
+  return <InitiativeCell ctx={props.ctx} bonus={null} asks={asks} />;
 }
 
 /**

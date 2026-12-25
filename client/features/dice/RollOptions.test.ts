@@ -7,6 +7,7 @@ import type { Effect, LogEntry, PcRoll, PcStats, RollRequest, RoomState, UseMark
 import type { SceneWeather } from "#shared/weather.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { projectState } from "#shared/project.ts";
+import { ABILITY_KEYS, SKILL_KEYS } from "#shared/model.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { DM, P1, actor, character, customMonster, entry, room, token } from "#shared/testutil.ts";
 import { creatureRolls, type DiceView } from "./creature.ts";
@@ -65,6 +66,13 @@ function line(tag: string, total: number, label: string, n: number): LogEntry {
   return { id: `${n}:0`, at: "2026-10-17T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by: "p1", to: "all", rolls: [{ formula: "1d20+7", faces: [total - 7], total, label }] } };
 }
 
+/** The rows of Thorn's saves, checks, skills, Initiative and attack, each with a typed bonus of its own (optionState.ts). */
+const TYPED_ROWS = [
+  ...ABILITY_KEYS.flatMap((ability) => [{ kind: "save", ability }, { kind: "check", ability }]),
+  ...SKILL_KEYS.map((skill) => ({ kind: "check", ability: SKILLS[skill].ability, skill })),
+  { kind: "attack" },
+].map((test) => `c:thorn|${JSON.stringify(test)}`).concat("c:thorn|initiative");
+
 function render(viewer: Viewer, landed: boolean, pending = false, requests: RoomState["rolls"] = {}, open = true, typedBonus?: string, extraRolls: PcStats["rolls"] = [], weather?: SceneWeather, effects: Effect[] = []): string {
   const state = table();
   if (weather) state.scenes.s1 = { ...state.scenes.s1!, weather };
@@ -83,7 +91,7 @@ function render(viewer: Viewer, landed: boolean, pending = false, requests: Room
   const scope = new RoomScope();
   if (typedBonus !== undefined) {
     const options = scope.get(optionSlot);
-    options.setState({ bonus: { "c:thorn": typedBonus } });
+    options.setState({ bonus: Object.fromEntries(TYPED_ROWS.map((row) => [row, typedBonus])) });
     options.getInitialState = options.getState;
   }
   // Every group open, as the e2e suites store them (e2e/harness.ts diceFoldsOpen), so these read the cells: a server render reads a phone's starts.
@@ -565,10 +573,66 @@ test("actual single-creature rolls register menus without changing proficiency n
   assert.ok(ask); assert.doesNotMatch(ask, /aria-haspopup|aria-keyshortcuts/);
   const unknown = render(P1, false, false, {}, true, "");
   const unknownSave = /<button[^>]*aria-label="DEX [^"]*Dexterity save[^>]*>/.exec(unknown)?.[0];
-  assert.ok(unknownSave); assert.doesNotMatch(unknownSave, /aria-haspopup/);
+  assert.ok(unknownSave); assert.match(unknownSave, /aria-haspopup="dialog"/, "its tap asks for the bonus"); assert.doesNotMatch(unknownSave, /aria-disabled/);
+  const typedSave = /<button[^>]*aria-label="DEX [^"]*Dexterity save[^>]*>/.exec(render(P1, false, false, {}, true, "+3"))?.[0];
+  assert.ok(typedSave); assert.match(typedSave, /aria-label="DEX d20\+3, Dexterity save with the bonus you typed"/); assert.match(typedSave, /aria-haspopup="menu"/, "and with one kept the tap rolls");
   const busy = render(P1, true, true);
   const pending = /<button[^>]*aria-label="DEX [^"]*Dexterity save[^>]*>/.exec(busy)?.[0];
   assert.ok(pending); assert.doesNotMatch(pending, /aria-haspopup/);
+});
+
+describe("a creature whose numbers this viewer lacks (docs/design/design-v1-roll-options.md, As built)", () => {
+  /** Pat holds Bree's token and not Bree, whose Initiative and stat block only the DM and its players read. */
+  function lent(bonus: Record<string, string> = {}): string {
+    const state = room({ characters: { bree: character("bree", { name: "Bree", ownerIds: ["p2"], level: 5 }) } });
+    state.characters.bree!.stats = THORN;
+    state.characters.bree!.actor = { ...state.characters.bree!.actor, initBonus: 9 };
+    state.tokens.bt = token("bt", { kind: "pc", name: "Bree", ownerIds: ["p1"], actor: { ref: "bree" } });
+    const view = projectState(state, P1, { sceneId: "s1" }) as unknown as RoomState;
+    const dice: DiceView = { you: P1, view, sceneId: "s1", srd: { monsters: null, rolls: null } };
+    const creature = { tokenId: "bt" } as const;
+    const scope = new RoomScope();
+    const options = scope.get(optionSlot);
+    options.setState({ bonus });
+    options.getInitialState = options.getState;
+    for (const key of DICE_FOLD_KEYS) scope.get(diceFoldsSlot).tap(key, true, false);
+    const store = createStore(() => ({ view, roomId: "r1", connection: "open", you: P1, sceneId: "s1", local: { selectedIds: [], multi: false } }));
+    return renderToStaticMarkup(
+      createElement(RoomProvider, {
+        store: store as never,
+        actions: { dispatch: () => 1 } as never,
+        ui: {} as never,
+        assets: { url: () => "" } as never,
+        children: createElement(RoomScopeProvider, { scope, children: createElement(OptionsList, { dice, rolls: creatureRolls(dice, creature)!, creature, tokenId: "bt", name: "Bree" }) }),
+      }),
+    );
+  }
+  const names = (html: string) => [...html.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]!);
+  const tag = (html: string, name: RegExp) => [...html.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>/g)].find((m) => name.test(m[1]!))?.[0] ?? "";
+
+  test("Initiative, Attack and every save and check ask for their bonus, and none says a number of the creature's", () => {
+    const html = lent();
+    for (const name of [/^Initiative d20/, /^Attack d20/, /^DEX d20, Dexterity save$/, /^Stealth d20/]) {
+      const button = tag(html, name);
+      assert.match(button, /aria-haspopup="dialog"/, String(name));
+      assert.doesNotMatch(button, /aria-disabled/, String(name));
+    }
+    const shown = names(html);
+    assert.equal(shown.findIndex((n) => n.startsWith("Attack d20")), shown.findIndex((n) => n.startsWith("Initiative d20")) + 1, "Attack right after Initiative");
+    assert.deepEqual(shown.filter((n) => /[+−-]\d/.test(n)), [], "no bonus in any name");
+    assert.doesNotMatch(html, />[^<]*[+−-]\d[^<]*</, "nor in any words");
+    assert.match(html, /Bree&#x27;s numbers are for the DM and its own players\. (Tap|Click) a roll to type its bonus\./);
+    assert.match(html, /<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Clear the bonuses/, "nothing to clear yet");
+  });
+
+  test("a bonus typed for one roll shows on that roll alone, and can be cleared", () => {
+    const html = lent({ [`c:bree|${JSON.stringify({ kind: "attack" })}`]: "+5" });
+    assert.match(tag(html, /^Attack d20\+5/), /aria-label="Attack d20\+5, Attack with the bonus you typed"/);
+    assert.match(tag(html, /^Attack d20\+5/), /aria-haspopup="menu"/);
+    assert.match(tag(html, /^Initiative d20/), /aria-haspopup="dialog"/, "Initiative still asks");
+    assert.doesNotMatch(html, /<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Clear the bonuses/);
+    assert.match(html, />Clear the bonuses</);
+  });
 });
 
 describe("what weather and conditions remind a roll of, on the Dice panel (docs/design/design-v1-weather.md 4.2)", () => {
