@@ -12,6 +12,7 @@ import { initials } from "../../lib/tokenView.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { UsesAsks, UsesSection } from "../combat/UsesSection.tsx";
+import { NoteField } from "../edits/NoteField.tsx";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { ReactionSection, reactionFor } from "../encounter/ReactionSection.tsx";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
@@ -111,6 +112,7 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
   if (opened.id !== character.id) setOpened({ id: character.id, withBlock: character.stats !== undefined });
   const update = (patch: CharacterPatch) => actions.dispatch({ t: "character.update", characterId: character.id, patch });
   const patchActor = (patch: ActorPatch) => update({ actor: patch });
+  const noteTarget = { t: "character.update", characterId: character.id } as const;
   /** Stats holds the name, and renames the character with its tokens that go by it. */
   const rename = (name: string) => characterRename(store, actions, character.id, name);
   const nameNote = members ? pageNameNote({ members }, character) : null;
@@ -194,11 +196,11 @@ export function CharacterPage(props: { character: Character; close: PanelClose; 
         return (
           <PanelFold key={id} title="Notes" icon="notes" search="character.notes" fold={fold("page.notes")} value={noteCount === 0 ? "None yet" : `${noteCount} ${noteCount === 1 ? "note" : "notes"}`}>
             <Labeled label="On the card" hint="The DM and this character's players read it.">
-              <CardNotesField actor={actor} editable={access.canEditActor("notes")} onPatch={patchActor} label="Card notes" rows={2} />
+              <CardNotesField of={{ name: `Card notes of ${character.name}`, target: noteTarget, part: "actor.notes" }} actor={actor} editable={access.canEditActor("notes")} />
             </Labeled>
             {access.dm ? (
               <Labeled label="For DMs only" hint="Never sent to players, this character's players included.">
-                <TextField label="Note for DMs only" multiline rows={2} value={actor.dmNotes ?? ""} maxLength={4000} placeholder="Only DMs see this" onCommit={(dmNotes) => patchActor({ dmNotes })} />
+                <NoteField of={{ name: `DM notes on ${character.name}`, target: noteTarget, part: "actor.dmNotes" }} label="Note for DMs only" rows={2} value={actor.dmNotes ?? ""} maxLength={4000} placeholder="Only DMs see this" />
               </Labeled>
             ) : null}
           </PanelFold>

@@ -3,6 +3,7 @@ import type { Actor } from "#shared/model.ts";
 import type { ActorPatch } from "#shared/protocol.ts";
 import { Fold, Step, TurnOn } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
+import { NoteField, type NoteOf } from "../edits/NoteField.tsx";
 import { statRows } from "./panelDraws.ts";
 import { validSheetUrl } from "./statSummary.ts";
 import { FieldRow, Note, NumberField, TextField } from "./ui.tsx";
@@ -38,19 +39,9 @@ export function foldedSpeeds(speeds: Speeds, held: readonly OtherSpeed[] | null)
 export { validSheetUrl } from "./statSummary.ts";
 
 /** The card's notes, which the DM and the card's owners read: a field where the viewer may write them, else the text. */
-export function CardNotesField(props: { actor: Partial<Actor>; editable: boolean; onPatch(patch: ActorPatch): void; label?: string; rows?: number }) {
+export function CardNotesField(props: { of: NoteOf; actor: Partial<Actor>; editable: boolean }) {
   if (props.editable) {
-    return (
-      <TextField
-        label={props.label ?? "Notes"}
-        multiline
-        rows={props.rows}
-        value={props.actor.notes ?? ""}
-        maxLength={4000}
-        placeholder="Notes everyone with this card can read"
-        onCommit={(v) => props.onPatch({ notes: v })}
-      />
-    );
+    return <NoteField of={props.of} label="Card notes" rows={2} value={props.actor.notes ?? ""} maxLength={4000} placeholder="Notes everyone with this card can read" />;
   }
   return <Note>{props.actor.notes || "No notes."}</Note>;
 }

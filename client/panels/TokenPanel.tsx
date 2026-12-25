@@ -200,7 +200,10 @@ function TokenDetails(props: PanelProps) {
   const quickNumbers = vitals({ actor, token, fullAccess: access.full, place: "panel" });
   // The room search reads the same rule, so it offers only what this panel draws.
   const { parts, band, statCard, noAc, fromBlock, classResources, ...draws } = tokenPanelDraws({ access, memberId: you?.memberId, token, character, uses: usesPresence, reaction, attach, bandWaits });
-  const cardNotes = draws.cardNotes && actor ? <CardNotesField actor={actor} editable={access.canEditActor("notes")} onPatch={patchActor} label="Card notes" rows={2} /> : null;
+  const noteTarget = { t: "token.update", tokenId: token.id } as const;
+  // The actor's notes are saved where patchActor saves the rest of it.
+  const actorNote = { name: `Card notes of ${name}`, target: access.actorVia === "character" && character ? ({ t: "character.update", characterId: character.id } as const) : noteTarget };
+  const cardNotes = draws.cardNotes && actor ? <CardNotesField of={{ ...actorNote, part: "actor.notes" }} actor={actor} editable={access.canEditActor("notes")} /> : null;
   const relation = panelRelation(access);
   // Hit Points stand once: whole in one section, or their line and entry in the quick band and the rest under it. The search lands on whichever holds the entry.
   const hitPoints = { actor, hpVisibility: token.hpVisibility, target: { tokenId: token.id }, access, name, token, search: "token.hp" };
@@ -249,9 +252,9 @@ function TokenDetails(props: PanelProps) {
             key={id}
             notes={token.notes}
             canEdit={access.canEditToken("notes")}
-            onNotes={(notes) => update({ notes })}
+            of={{ name: `Note on ${name}`, target: noteTarget, part: "notes" }}
             card={cardNotes}
-            dm={access.dm && actor ? { notes: actor.dmNotes ?? "", onNotes: (dmNotes) => patchActor({ dmNotes }) } : null}
+            dm={access.dm && actor ? { notes: actor.dmNotes ?? "", of: { ...actorNote, name: `DM notes on ${name}`, part: "actor.dmNotes" } } : null}
           />
         );
       case "rest":

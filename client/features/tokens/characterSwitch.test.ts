@@ -16,6 +16,8 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { PanelHeaderHost } = await import("../panels.ts");
 const { characterPageSlot, openCharacterPage } = await import("./characterPage.ts");
+const { Device } = await import("../edits/testing.ts");
+const { keptEditsSlot, unsavedOf } = await import("../edits/kept.ts");
 const { panelFoldsSlot } = await import("./panelFolds.ts");
 const { default: CharactersPanel } = await import("./CharactersPanel.tsx");
 
@@ -76,6 +78,8 @@ async function anaPage() {
   const slot = scope.get(characterPageSlot);
   const folds = scope.get(panelFoldsSlot);
   for (const group of ["statBlock", "page.uses", "page.notes", "page.image", "page.stats"] as const) folds.tap(group, true, false);
+  const edits = scope.get(keptEditsSlot);
+  edits.place = { key: "edits", storage: new Device() };
   let header: PanelHeader | null = null;
   const at = place();
   const root = createRoot(at.root as never);
@@ -118,6 +122,8 @@ async function anaPage() {
     asks: () => at.root.querySelector("[data-away-row]")?.querySelector('[role="group"]')?.firstChild?.textContent ?? null,
     dialog: () => page.querySelector("dialog")?.getAttribute("aria-label") ?? null,
     shows: () => header?.title ?? null,
+    /** What was written and is not in the room, by name. */
+    unsaved: () => unsavedOf(edits.store.getState().edits).map((e) => [e.name, ...Object.values(e.parts).map((part) => part.mine)]),
     stored: (id: string) => store.store.getState().view!.characters[id],
     async deliver(): Promise<void> {
       const ops = waiting;
@@ -205,13 +211,15 @@ for (const [way, how] of ways) {
         assert.deepEqual(p.sent, [], "nothing goes while it is typed");
         await p[way]();
         assert.equal(p.shows(), "Bo");
-        // A name is sent for her and her tokens together, so with her gone there is nothing to send.
-        const none = label === "Character name" && way === "deleted";
+        // A name is sent for her and her tokens together, so with her gone there is nothing to send. Nor is a note of hers, which waits for its writer as unsaved writing.
+        const note = label === "Card notes" || label === "Note for DMs only";
+        const none = way === "deleted" && (note || label === "Character name");
         assert.equal(p.sentTo("ana").length, none ? 0 : 1, "Ana's is sent, once, and the server refuses it if she is gone");
         if (way !== "deleted") assert.equal(kept(p.stored("ana")!), typed);
         await leave();
         assert.equal(p.sentTo("ana").length, p.sent.length, "and nothing for anyone else, not even as Bo's page closes");
         assert.equal(kept(p.stored("bo")!), before);
+        assert.deepEqual(p.unsaved(), note && none ? [[label === "Card notes" ? "Card notes of Ana" : "DM notes on Ana", typed]] : []);
       });
     }
 

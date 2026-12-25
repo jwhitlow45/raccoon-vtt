@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
-import { Section, TextField } from "./ui.tsx";
+import { NoteField, type NoteOf } from "../edits/NoteField.tsx";
+import { Section } from "./ui.tsx";
 
 /**
  * A token's notes in one section (features section 5,
@@ -12,7 +13,8 @@ import { Section, TextField } from "./ui.tsx";
  * `notes`, which the DM and the token's owners write. The card's are its
  * actor's `notes`. The last is its actor's `dmNotes`, which no player
  * projection carries (design 7.3), so it shows only on a DM's device.
- * Each starts two rows tall and still resizes.
+ * Each starts two rows tall and still resizes, and none replaces what
+ * someone else wrote there meanwhile (features/edits/NoteField.tsx).
  *
  * Players who cannot write the note read it as text, and see no section at
  * all while there is nothing for them.
@@ -20,11 +22,12 @@ import { Section, TextField } from "./ui.tsx";
 export function TokenNotes(props: {
   notes: string | undefined;
   canEdit: boolean;
-  onNotes(notes: string | null): void;
+  /** Where the note for everyone is saved. */
+  of: NoteOf;
   /** The card's notes, for the DM and the card's owners whose copy holds them, as a field or as text. */
   card?: ReactNode;
   /** The DM's note, shown and written only when the viewer is a DM. */
-  dm: { notes: string; onNotes(notes: string): void } | null;
+  dm: { notes: string; of: NoteOf } | null;
 }) {
   const { notes, canEdit, dm } = props;
   if (!canEdit && !notes && !dm && !props.card) return null;
@@ -33,15 +36,7 @@ export function TokenNotes(props: {
     <Section>
       <Labeled label="For everyone" hint={canEdit ? "Every player who can see this token reads it." : undefined}>
         {canEdit ? (
-          <TextField
-            label="Note for everyone"
-            multiline
-            rows={2}
-            value={notes ?? ""}
-            maxLength={4000}
-            placeholder="What anyone at the table may know"
-            onCommit={(v) => props.onNotes(v.trim() ? v : null)}
-          />
+          <NoteField of={props.of} label="Note for everyone" rows={2} value={notes ?? ""} maxLength={4000} placeholder="What anyone at the table may know" blankIsNone />
         ) : (
           <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{notes || "None."}</p>
         )}
@@ -53,7 +48,7 @@ export function TokenNotes(props: {
       ) : null}
       {dm ? (
         <Labeled label="For DMs only" hint="Never sent to players, the token's owners included.">
-          <TextField label="Note for DMs only" multiline rows={2} value={dm.notes} maxLength={4000} placeholder="Only DMs see this" onCommit={dm.onNotes} />
+          <NoteField of={dm.of} label="Note for DMs only" rows={2} value={dm.notes} maxLength={4000} placeholder="Only DMs see this" />
         </Labeled>
       ) : null}
     </Section>
