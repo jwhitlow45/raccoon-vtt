@@ -397,7 +397,7 @@ describe("the room clock's Time panel", () => {
     const box = panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true });
     assert.equal(await box.isChecked(), true, "ticked by default");
     assert.equal(await panel.getByText(/finished a Long Rest at /).count(), 0, "no stamp yet, no note");
-    // The two only just joined the party, and Finish takes no press within half a second of a change in who rests.
+    // Finish takes no press within half a second of the card's coming up.
     await pressSettled();
     await panel.getByRole("button", { name: "Finish the Long Rest", exact: true }).click();
     await clockT(dmSocket, t0 + 8 * HOUR);
@@ -415,6 +415,7 @@ describe("the room clock's Time panel", () => {
     assert.match(await notes.innerText(), /^(Bree and Thorn|Thorn and Bree) finished a Long Rest at .+\. The next can start from .+\.$/);
     await shots.take(dm, "ck-3-rest-card");
     await box.uncheck();
+    await pressSettled();
     await panel.getByRole("button", { name: "Finish the Long Rest", exact: true }).click();
     await waitFor("both rests recorded without a clock step", () => (dmSocket.state?.characters[run.thorn]?.longRest?.at === t0 + 14 * HOUR ? true : null));
     assert.equal(dmSocket.state!.clock!.t, t0 + 14 * HOUR, "unticked, the clock stays where it was");
@@ -422,6 +423,7 @@ describe("the room clock's Time panel", () => {
     // The ticked rest again, then Undo takes the clock and both stamps back in one step.
     await panel.getByRole("button", { name: "Long Rest for the party", exact: true }).click();
     await panel.getByRole("checkbox", { name: "Move the clock on 8 hours", exact: true }).waitFor();
+    await pressSettled();
     await panel.getByRole("button", { name: "Finish the Long Rest", exact: true }).click();
     await clockT(dmSocket, t0 + 22 * HOUR);
     await waitFor("the new stamps", () => (dmSocket.state?.characters[run.thorn]?.longRest?.at === t0 + 22 * HOUR ? true : null));
