@@ -1736,7 +1736,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     });
   }
 
-  test("fe-notices-3. a whisper that comes over an open roll request shows whole above it at 320 x 568 and at 390 x 844 at 200%, and where the request reaches the screen's top, at 320 x 568 at 130%, it waits and shows once the request is put off (LP94-NOTICE-1)", async () => {
+  test("fe-notices-3. a whisper that comes over an open roll request shows whole above it at 320 x 568 and at 390 x 844 at 200%, and where the request reaches the screen's top, at 320 x 568 at 130%, it waits and shows once the request is put off, and a whisper that stands before a request folds to its row goes under the row (LP94-NOTICE-1)", async () => {
     const id = uuidv7();
     // No stat block, so the card keeps its bonus fields and stands tall.
     await ops.send({ t: "character.update", characterId: run.thorn.characterId, patch: { stats: null } });
@@ -1744,6 +1744,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     const card = player.getByRole("dialog", { name: CARD }).filter({ visible: true }).first();
     const folded = player.getByRole("button", { name: /^Roll asked:/ }).filter({ visible: true }).first();
     let folds = 0;
+    const late = uuidv7();
     try {
       for (const view of [{ width: 320, height: 568, scale: 1 }, { ...PORTRAIT, scale: 2 }, { width: 320, height: 568, scale: 1.3 }]) {
         const at = `${view.width}-${view.scale * 100}`;
@@ -1758,6 +1759,21 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
           assert.deepEqual(await rectOf(folded), row, `${at}: the row moved for the whisper`);
           assert.ok((await rectOf(under)).top >= row.bottom, `${at}: the whisper stands under the row`);
           assert.deepEqual([await shownShare(folded), await shownShare(under)], [1, 1], `${at}: a part of the row or the whisper is covered`);
+          // The other way round: the whisper stands first, and goes under the row as the request folds.
+          await ops.send({ t: "roll.close", rollIds: [id] });
+          await folded.waitFor({ state: "detached" });
+          await waitFor("the whisper's time to run out", async () => (await player.locator("[data-toast]").count()) === 0 || null, 40_000);
+          const first = await whisperToPat(`Before the row at ${at}.`);
+          const alone = await rectOf(first);
+          // Past the moment in which a toast counts as new and makes way for any card (Room.tsx cardWaitMs).
+          await player.waitForTimeout(1_000);
+          await ops.send({ t: "roll.ask", request: { id: late, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
+          await folded.waitFor();
+          await player.waitForTimeout(700);
+          await shots.take(player, `fe-notices-request-row-late-${at}`);
+          assert.deepEqual(await rectOf(folded), row, `${at}: the row does not stand at its place over the whisper that came first`);
+          assert.ok(alone.top < row.bottom && (await rectOf(first)).top >= row.bottom, `${at}: the whisper that came first did not go under the row`);
+          assert.deepEqual([await shownShare(folded), await shownShare(first)], [1, 1], `${at}: a part of the row or the whisper that came first is covered`);
           folds++;
           await folded.tap();
         }
@@ -1782,7 +1798,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       }
       assert.ok(folds > 0, "at one size the request folds to its row");
     } finally {
-      await ops.send({ t: "roll.close", rollIds: [id] });
+      await ops.send({ t: "roll.close", rollIds: [id, late] });
     }
   });
 

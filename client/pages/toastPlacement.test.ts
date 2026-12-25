@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
 import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
-import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
+import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, TOAST_MIN, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
 
@@ -673,7 +673,7 @@ describe("toasts with something open at the foot", () => {
   });
 
   test("the row counts at its usual place only, with something open or for a roll request", () => {
-    const row = { floor: 300 as number | null, request: false, stands: true, column: { top: 70 } as { top: number; row?: number } | null, laneTop: 60, lasting: null as number | null };
+    const row = { floor: 300 as number | null, request: false, stands: true, column: { top: 70 } as { top: number; row?: number } | null, laneTop: 60, lasting: null as number | null, room: 60 + SUMMARY_ROW + EDGE + TOAST_MIN - 1 };
     assert.equal(rowFootOf(row), 70 + SUMMARY_ROW);
     assert.equal(rowFootOf({ ...row, column: null }), 60 + SUMMARY_ROW, "a roll request alone gives the column no facts");
     assert.equal(rowFootOf({ ...row, column: null, lasting: 120 }), 128 + SUMMARY_ROW);
@@ -682,6 +682,19 @@ describe("toasts with something open at the foot", () => {
     assert.equal(rowFootOf({ ...row, floor: null, request: true, stands: false }), null);
     assert.equal(rowFootOf({ ...row, stands: false }), null);
     assert.equal(rowFootOf({ ...row, column: { top: 70, row: 8 } }), null, "risen over the bars");
+    // One px more, and a toast has room under a request's row, whatever a toast that stood there first has made of it.
+    const fits = { ...row, floor: null, request: true, room: row.room + 1 };
+    for (const column of [null, { top: 70 }, { top: 170 }, { top: 170, row: 8 }]) assert.equal(rowFootOf({ ...fits, column }), 60 + SUMMARY_ROW, JSON.stringify(column));
+    assert.equal(rowFootOf({ ...fits, room: row.room, column: { top: 170, row: 8 } }), null, "risen, and no room under it");
+    assert.equal(rowFootOf({ ...fits, request: false, floor: 300, column: { top: 170, row: 8 } }), null, "the row of folded cards leaves the toasts their place");
+    assert.equal(rowFootOf({ ...fits, stands: false }), null);
+  });
+
+  test("a toast that stood first goes under a folded roll request's row, where it has room there", () => {
+    const row = { ...base, was: above, restFloor: null, cardsFoot: 192, requestRow: true };
+    assert.deepEqual([...placeRoomToasts({ ...row, low: 200 }).places.values()], [{ low: 200, column: true }, { low: 200, column: true }], "one with a button too");
+    assert.deepEqual([...placeRoomToasts({ ...row, low: null }).places.values()], ["map", "map"], "without the room they keep their place");
+    assert.deepEqual([...placeRoomToasts({ ...row, low: 200, cardsFoot: null }).places.values()], ["map", "map"], "no row stands");
   });
 });
 

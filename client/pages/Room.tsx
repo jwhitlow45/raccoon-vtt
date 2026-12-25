@@ -1116,7 +1116,7 @@ function RoomPage() {
   // A toast starts below the cards only where a whole toast fits above the sheet too, so one never shows over a sheet that is open already.
   const rowInHeader = useStore(barDock, (s) => s.headerSummary !== null);
   const requestFolds = useStore(barDock, (s) => s.footYields);
-  const rowFoot = rowFootOf({ floor: lowerFloor(toastFloor, openFloor), request: requestFolds, stands: !besideLane && !folded && !underPane && !alertsOverlay && columnSummary && !rowInHeader, column: columnNow, laneTop, lasting: lastingFoot });
+  const rowFoot = rowFootOf({ floor: lowerFloor(toastFloor, openFloor), request: requestFolds, stands: !besideLane && !folded && !underPane && !alertsOverlay && columnSummary && !rowInHeader, column: columnNow, laneTop, lasting: lastingFoot, room: Math.min(optionsTop, openFloor ?? Infinity) });
   const toastLow = chrome && !underPane ? toastStartTop({ spanning: !besideLane, column: columnNow, cards: cardsShow, rowFoot, optionsTop, openFloor }) : null;
   const toastEdges = columnEdges(columnWidth);
   const toastUnderPane = chrome && underPane ? paneToastTop({ head: paneHead, optionsTop }) : null;
@@ -1398,6 +1398,7 @@ function RoomPage() {
             columnTop={columnNow?.top ?? null}
             low={toastLow}
             cardsFoot={cardsShow && columnNow?.cover ? columnNow.top + columnNow.cover : rowFoot}
+            requestRow={requestFolds}
             edges={toastEdges}
             pane={toastUnderPane}
             paneStands={underPane}
@@ -2159,6 +2160,8 @@ function Toasts(props: {
   low: number | null;
   /** Where the cards the column draws end, or the row for them (toastPlacement.ts rowFootOf), or null with neither. */
   cardsFoot: number | null;
+  /** That row stands for a roll request the screen is too short for. */
+  requestRow: boolean;
   edges: ToastEdges;
   pane: number | null;
   paneStands: boolean;
@@ -2268,7 +2271,7 @@ function Toasts(props: {
   const layerFoot = useRef<number | null>(null);
   placed.current = placeRoomToasts({
     was: placed.current, ids, recent, spanning: props.spanning, restFloor: floor, floorWas: floorWas.current, layerFoot: layerFoot.current, pushed, measured: mapMeasured.current, zoom,
-    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, fromRow: rowStood.current && !overBars, buttons, cardsFoot: props.cardsFoot, cardsWait, shown: shownIds,
+    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, fromRow: rowStood.current && !overBars, buttons, cardsFoot: props.cardsFoot, requestRow: props.requestRow, cardsWait, shown: shownIds,
   });
   floorWas.current = floor;
   const { places } = placed.current;

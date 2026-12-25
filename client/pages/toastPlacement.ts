@@ -181,6 +181,8 @@ export function placeRoomToasts(a: {
   buttons: ReadonlySet<number>;
   /** Where the cards the column draws now end, or the row that stands for them while something is open at the foot, or null with neither. */
   cardsFoot: number | null;
+  /** The row stands for a roll request the screen is too short for (barDock.ts footYields). */
+  requestRow?: boolean;
   /** Whether the column has any cards, the ones it folds or leaves out included. */
   cardsWait: boolean;
   /** The toasts that have been drawn (`shownAt`), so a toast that only waited in the very short sheet's slot is not lost with it. */
@@ -190,9 +192,11 @@ export function placeRoomToasts(a: {
    * While something is open at the foot, the column clears no toast (Room.tsx
    * Toasts), so one that stands above it, with a button or without, goes
    * under the cards or their row, or is the one row over the bars where
-   * they leave it no room.
+   * they leave it no room. Nor may one keep the place of a folded roll
+   * request's row that comes after it, where it has room under that row
+   * (rowFootOf).
    */
-  const yields = a.restFloor !== null && a.cardsFoot !== null;
+  const yields = a.cardsFoot !== null && (a.restFloor !== null || a.requestRow === true);
   // The one row stood nowhere in the stacks, so once it goes every toast takes its place as one that came now. The places from before it could push a card that came meanwhile.
   const seen = a.fromRow === true ? { ...a.was, places: new Map(), awaitCard: new Set<number>(), stays: new Set<number>(), turning: new Set<number>() } : a.slot ? a.was : unseenOutOfSheet(a.was, a.shown);
   const was = yields ? { ...seen, places: new Map([...seen.places].filter(([, place]) => place !== "map")), stays: new Set<number>() } : seen;
@@ -388,10 +392,17 @@ export function toastStartTop(a: { spanning: boolean; column: ColumnFacts | null
  * roll request the screen is too short for (`request`, barDock.ts
  * footYields) has no card to go under them with: it would rise over the
  * room's name, too narrow for its words. So they always keep under that
- * one. Raised over the bars (barDock.ts raisedRow) or in the strip's
- * header, the row leaves them their place.
+ * one, and where a toast has the room there (`room`, the foot of the
+ * toasts' room), the row's usual place is read without the column's own
+ * answer: a toast that stood there first has pushed the row down, or up
+ * over the bars, and goes under it now. Raised over the bars (barDock.ts
+ * raisedRow) for anything else, or in the strip's header, the row leaves
+ * them their place.
  */
-export function rowFootOf(a: { floor: number | null; request: boolean; stands: boolean; column: Pick<ColumnFacts, "top" | "row"> | null; laneTop: number; lasting: number | null }): number | null {
-  if (!a.stands || (a.floor === null && !a.request) || a.column?.row !== undefined) return null;
-  return (a.column?.top ?? columnTop(a.laneTop, a.lasting)) + SUMMARY_ROW;
+export function rowFootOf(a: { floor: number | null; request: boolean; stands: boolean; column: Pick<ColumnFacts, "top" | "row"> | null; laneTop: number; lasting: number | null; room: number }): number | null {
+  if (!a.stands || (a.floor === null && !a.request)) return null;
+  const usual = columnTop(a.laneTop, a.lasting) + SUMMARY_ROW;
+  if (a.request && a.room - (usual + EDGE) >= TOAST_MIN) return usual;
+  if (a.column?.row !== undefined) return null;
+  return a.column ? a.column.top + SUMMARY_ROW : usual;
 }

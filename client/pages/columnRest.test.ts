@@ -80,7 +80,7 @@ class Room {
 
   /** The foot of the row that stands for the cards, as Room gives it to the toasts. */
   get rowFoot(): number | null {
-    return rowFootOf({ floor: this.floor, request: this.screen.requestFolds === true, stands: this.waiting && this.row, column: this.column, laneTop: this.laneTop, lasting: this.lasting });
+    return rowFootOf({ floor: this.floor, request: this.screen.requestFolds === true, stands: this.waiting && this.row, column: this.column, laneTop: this.laneTop, lasting: this.lasting, room: Math.min(this.screen.height - this.screen.bottom, this.floor ?? Infinity) });
   }
 
   /** Where the drawn cards end, or their row, as Room gives it to the toasts. */
@@ -168,7 +168,7 @@ class Room {
     this.placed = placeRoomToasts({
       was: this.placed, ids, recent, spanning: true, restFloor: floor, floorWas: this.floorWas, layerFoot: this.layerFoot, pushed: now - this.noticeSeen.at < NEW_MS ? this.lasting : null, measured: this.measured, zoom: 1,
       pane: null, paneStands: false, low, columnTop: this.column?.top ?? null, layer: true, slot: false, turned: false, mapFoot: this.mapFoot, fromRow: [...this.stood.values()].includes("row") && !row,
-      buttons: new Set(this.toasts.filter((t) => t.button).map((t) => t.id)), cardsFoot, cardsWait: this.waits, shown: new Set(ids),
+      buttons: new Set(this.toasts.filter((t) => t.button).map((t) => t.id)), cardsFoot, requestRow: screen.requestFolds === true, cardsWait: this.waits, shown: new Set(ids),
     });
     this.floorWas = floor;
     this.stood = row ? new Map(ids.slice(-1).map((id) => [id, "row"])) : new Map(this.placed.places);
@@ -338,8 +338,9 @@ describe("the alerts column, the token bar's lane and the toasts come to rest", 
     }
   });
 
-  test("a toast that comes while a row stands for a folded roll request goes under it and moves it nowhere, whatever else waits", () => {
+  test("a toast and a row that stands for a folded roll request keep the toast under the row at its usual place, whichever comes first and whatever else waits", () => {
     let under = 0;
+    let first = 0;
     for (const seed of [11, 320, 1_225]) {
       const { next, between, one } = numbers(seed);
       for (let run = 0; run < 2_000; run++) {
@@ -353,7 +354,7 @@ describe("the alerts column, the token bar's lane and the toasts come to rest", 
           const kind = one(["request folds", "request folds", "request goes", "card", "card goes", "turn", "toast", "toast", "toast goes", "notice", "notice goes"] as const);
           const wait = one([0, 200, 5_000]);
           room.now += wait;
-          const before = { top: room.top, empty: room.toasts.length === 0, folds: screen.requestFolds, row: room.rowFoot };
+          const before = { top: room.top, empty: room.toasts.length === 0, folds: screen.requestFolds, row: room.rowFoot, above: [...room.stood.values()].includes("map") };
           if (kind === "request folds") screen.requestFolds = true;
           else if (kind === "request goes") screen.requestFolds = false;
           else if (kind === "card") room.cards = [{ id: `c${++id}`, kind: one(["deathSave", "notice"]), height: between(44, 260) }, ...room.cards];
@@ -369,6 +370,12 @@ describe("the alerts column, the token bar's lane and the toasts come to rest", 
           const { passes, tops, places } = room.settle(order, label);
           assert.ok(passes <= MOST_OPEN.passes && tops <= MOST_OPEN.tops && places <= MOST_OPEN.places, `${label}: ${passes} passes, the column moved ${tops} times and a toast ${places}`);
           assert.deepEqual(room.covered, [], label);
+          const usual = Math.max(room.laneTop, (room.lasting ?? 0) + EDGE) + SUMMARY_ROW;
+          if (kind === "request folds" && !before.folds && before.above && screen.height - screen.bottom - usual - EDGE >= TOAST_MIN) {
+            first++;
+            assert.equal(room.top, usual - SUMMARY_ROW, `${label}: the toasts that stood first hold the row off its place`);
+            assert.ok([...room.stood.values()].every((place) => typeof place === "object" && place.low >= usual + EDGE), `${label}: a toast that stood first is not under the row`);
+          }
           if (kind !== "toast" || !before.folds || !before.empty) continue;
           const row = before.row!;
           // Without room for one under the row it keeps the notices' top, as over cards.
@@ -379,7 +386,7 @@ describe("the alerts column, the token bar's lane and the toasts come to rest", 
         }
       }
     }
-    assert.ok(under > 500, `${under} toasts came under the row`);
+    assert.ok(under > 500 && first > 500, `${under} toasts came under the row, and ${first} rows over toasts`);
   });
 
   test("through a fight's cards, toasts and notices coming and going, at every screen height, and never with cards over a toast", () => {
