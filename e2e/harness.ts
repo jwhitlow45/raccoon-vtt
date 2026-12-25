@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { chromium, type BrowserContext, type CDPSession, type Locator, type Page, type Request } from "playwright-core";
 import pg from "pg";
 import WebSocket from "ws";
+import { OP_VERSION } from "#shared/migrate.ts";
 import type { RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
@@ -945,7 +946,7 @@ export async function measureSnapshot(input: { origin: string; roomId: string; c
     });
     ws.on("open", () => {
       readBefore = socket?.bytesRead ?? 0;
-      ws.send(JSON.stringify({ t: "hello", clientId: randomUUID(), resumeFrom: 1 }));
+      ws.send(JSON.stringify({ t: "hello", clientId: randomUUID(), resumeFrom: 1, opVersion: OP_VERSION }));
     });
     ws.on("message", (data) => {
       const text = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
@@ -1055,7 +1056,7 @@ export class OpSocket {
     ws.on("message", keep);
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("No snapshot within 10 s")), 10_000);
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", clientId: randomUUID(), resumeFrom: 1 })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", clientId: randomUUID(), resumeFrom: 1, opVersion: OP_VERSION })));
       ws.on("message", function first(data) {
         const text = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
         if ((JSON.parse(text) as { t?: unknown }).t !== "snapshot") return;

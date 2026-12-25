@@ -179,7 +179,7 @@ describe("a name or a picture an older page copies between a character and its t
   }
   const NAMES = ["Korvath", "Korvath", "Old sailor", "Bree", "Bree", "Bree"];
 
-  test("a rename is refused in every part where a token of that name keeps its own, and goes through where none does", async () => {
+  test("a rename is refused in every part, whoever sends it and whether or not a token keeps its own name", async () => {
     for (const opVersion of [undefined, 73]) {
       const r = await room(true);
       assert.deepEqual(await r.send("dm", opVersion, r.rename(r.id.korvath, "Vess", [r.id.face])), [OUT, OUT]);
@@ -192,19 +192,19 @@ describe("a name or a picture an older page copies between a character and its t
       await r.actor.shutdown({ code: 1012, snapshot: false });
 
       const open = await room(false);
-      assert.deepEqual(await open.send("player", opVersion, open.rename(open.id.bree, "Bryn", [open.id.pc, open.id.hood])), ["taken", "taken", "taken"]);
-      assert.deepEqual(open.names(), ["Korvath", "Korvath", "Old sailor", "Bryn", "Bryn", "Bryn"]);
+      for (const who of ["dm", "player"] as const) assert.deepEqual(await open.send(who, opVersion, open.rename(open.id.bree, "Bryn", [open.id.pc, open.id.hood])), [OUT, OUT, OUT]);
+      assert.deepEqual(open.names(), NAMES);
       await open.actor.shutdown({ code: 1012, snapshot: false });
     }
   });
 
-  test("a rename whose character another DM takes out of the party between its parts stays on the page", async () => {
-    const r = await room(false);
-    const [first, ...rest] = r.rename(r.id.bree, "Vess", [r.id.pc, r.id.hood]);
-    assert.deepEqual(await r.send("dm", 73, [first!]), ["taken"]);
-    assert.deepEqual(await r.send("dm", OP_VERSION, [{ t: "character.update", characterId: r.id.bree, patch: { ownerIds: [], party: false } }]), ["taken"]);
-    assert.deepEqual(await r.send("dm", 73, rest), [OUT, OUT]);
-    assert.deepEqual(r.names(), ["Korvath", "Korvath", "Old sailor", "Vess", "Bree", "Bree"]);
+  test("a name typed on a token that another DM deleted before it arrives does not reach the page", async () => {
+    const r = await room(true);
+    assert.deepEqual(await r.send("dm", OP_VERSION, [{ t: "token.delete", tokenId: r.id.hood }]), ["taken"]);
+    const sent = await r.send("dm", 73, r.rename(r.id.bree, "Vess", [r.id.hood, r.id.pc]));
+    assert.equal(sent[0], OUT);
+    assert.ok(!sent.includes("taken"), sent.join());
+    assert.deepEqual([r.state().characters[r.id.bree]!.name, r.state().tokens[r.id.pc]!.name], ["Bree", "Bree"]);
     await r.actor.shutdown({ code: 1012, snapshot: false });
   });
 
@@ -239,8 +239,6 @@ describe("a name or a picture an older page copies between a character and its t
     const cellar = uuidv7();
     const away: ClientOp[] = [{ t: "scene.create", scene: { id: cellar, name: "Cellar", bounds: { w: 20, h: 20 } } }, { t: "token.update", tokenId: r.id.hood, patch: { sceneId: cellar } }];
     for (const op of away) assert.deepEqual(await r.send("dm", OP_VERSION, [op]), ["taken"]);
-    assert.deepEqual(await r.send("player", 73, r.rename(r.id.bree, "Bryn", [r.id.pc])), ["taken", "taken"]);
-    assert.deepEqual(r.names(), ["Korvath", "Korvath", "Old sailor", "Bryn", "Bryn", "Bree"]);
     const [[unseen], [gone]] = [await r.send("player", 73, [{ t: "token.update", tokenId: r.id.hood, patch: { name: "Bree" } }]), await r.send("player", 73, [{ t: "token.update", tokenId: uuidv7(), patch: { name: "Bree" } }])];
     assert.equal(unseen, gone);
     await r.actor.shutdown({ code: 1012, snapshot: false });

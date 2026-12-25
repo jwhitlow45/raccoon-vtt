@@ -2882,8 +2882,8 @@ describe("companion stat blocks at the room actor (docs/design/design-v1-compani
     assert.ok(actor);
     try {
       const sockets = { dm: connect(actor, dm), player: connect(actor, player, "player") };
-      await hello(actor, sockets.dm.conn, { clientId: "c1", resumeFrom: 1 });
-      await hello(actor, sockets.player.conn, { clientId: "c2", resumeFrom: 1 });
+      await hello(actor, sockets.dm.conn, { clientId: "c1", resumeFrom: 1, opVersion: OP_VERSION });
+      await hello(actor, sockets.player.conn, { clientId: "c2", resumeFrom: 1, opVersion: OP_VERSION });
       await run(actor, sockets);
     } finally {
       db.freeze();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { PARTY_SNAPSHOT_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
+import { OP_VERSION, PARTY_SNAPSHOT_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import type { RoomState } from "#shared/model.ts";
 import { applyChanges, stableStringify, type ProjectedState } from "#shared/project.ts";
 import type { Change, Op, ServerMessage } from "#shared/protocol.ts";
@@ -28,7 +28,7 @@ let connections = 0;
 
 /** Each connection is a client of its own, since the server takes a client's op numbers once. */
 async function seat(name: string, socket: Socket, role: "dm" | "player", display = false, sceneId: string | null = null): Promise<Seat> {
-  const snap = await socket.snapshot(`${name}-${++connections}`, undefined, sceneId ?? undefined);
+  const snap = await socket.snapshot(`${name}-${++connections}`, undefined, sceneId ?? undefined, OP_VERSION);
   return { name, socket, view: snap.state as ProjectedState, memberId: snap.you.memberId, role, display, sceneId };
 }
 

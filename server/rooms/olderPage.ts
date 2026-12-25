@@ -17,30 +17,18 @@ type State = Pick<RoomState, "members" | "characters" | "tokens">;
  * players read without it (shared/players.ts coveredToken), so the page is
  * asked to reload:
  *
- * - A name or a picture for a covered token, whatever it holds.
- * - A name for the character, or for any of its tokens, while one of them
- *   is covered. A rename is the same ops whether it was typed on the page
- *   or in a token's header, the covered one's too. A re-sync's name comes
- *   with what else it changes, and goes to the page alone.
- *
- * `may` is whether the sender may do an op, so the answer goes by the
- * tokens they may rename themselves and tells them of no other.
+ * - A name for a character, or for any token of one. A rename is the same
+ *   ops whether it was typed on the page or in a token's header, and
+ *   another DM may change either before it arrives. A re-sync's name
+ *   comes with what else it changes, and goes to the page alone.
+ * - A picture for a covered token, whatever it holds.
  */
-export function olderPageJoins(op: Op, state: State, may: (op: Op) => boolean): boolean {
-  if (op.t === "character.update") {
-    const character = ownEntry(state.characters, op.characterId);
-    return character !== undefined && op.fromToken === undefined && Object.keys(op.patch).join() === "name" && hasCovered(state, character, may);
-  }
-  if (op.t !== "token.update" || op.fromPage || (op.patch.name === undefined && op.patch.image === undefined)) return false;
+export function olderPageJoins(op: Op, state: State): boolean {
+  if (op.t === "character.update") return op.fromToken === undefined && Object.keys(op.patch).join() === "name";
+  if (op.t !== "token.update" || op.fromPage) return false;
   const token = ownEntry(state.tokens, op.tokenId);
-  const character = token && playedBy(state, token);
-  if (!token || !character) return false;
-  return coveredToken(state, token) || (op.patch.name !== undefined && hasCovered(state, character, may));
-}
-
-/** Whether the character has a covered token that the sender may rename. */
-function hasCovered(state: State, character: Character, may: (op: Op) => boolean): boolean {
-  return Object.values(state.tokens).some((token) => playedBy(state, token) === character && coveredToken(state, token) && may({ t: "token.update", tokenId: token.id, patch: { name: token.name } }));
+  if (!token || !playedBy(state, token)) return false;
+  return op.patch.name !== undefined || (op.patch.image !== undefined && coveredToken(state, token));
 }
 
 function playedBy(state: State, token: Pick<Token, "actor">): Character | undefined {

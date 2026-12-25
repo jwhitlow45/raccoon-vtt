@@ -402,8 +402,8 @@ export class Socket {
     return n;
   }
 
-  hello(clientId: string, resumeFrom = this.#n + 1, sceneId?: string): void {
-    this.send({ t: "hello", clientId, resumeFrom, ...(sceneId ? { sceneId } : {}) });
+  hello(clientId: string, resumeFrom = this.#n + 1, sceneId?: string, opVersion?: number): void {
+    this.send({ t: "hello", clientId, resumeFrom, ...(sceneId ? { sceneId } : {}), ...(opVersion !== undefined ? { opVersion } : {}) });
   }
 
   /** The next message that matches, from the backlog first, within `timeoutMs`. */
@@ -430,8 +430,8 @@ export class Socket {
     }
   }
 
-  async snapshot(clientId: string, resumeFrom?: number, sceneId?: string): Promise<Extract<ServerMessage, { t: "snapshot" }>> {
-    this.hello(clientId, resumeFrom, sceneId);
+  async snapshot(clientId: string, resumeFrom?: number, sceneId?: string, opVersion?: number): Promise<Extract<ServerMessage, { t: "snapshot" }>> {
+    this.hello(clientId, resumeFrom, sceneId, opVersion);
     return this.next("snapshot");
   }
 

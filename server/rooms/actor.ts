@@ -2966,7 +2966,7 @@ export class RoomActor {
       return;
     }
     // Only once the op is permitted too, for the same reason: this reads the character's tokens. A redo or an undo puts back what the room took already.
-    if (!restoredFrom && olderPage(conn) && olderPageJoins(op, this.#staged.state, (asked) => canApply(asked, viewer, this.#staged.state, deps).ok)) {
+    if (!restoredFrom && olderPage(conn) && olderPageJoins(op, this.#staged.state)) {
       this.#refuse(key, wm, n, "invalid", ID_TIME_REFUSED, admitted);
       return;
     }
