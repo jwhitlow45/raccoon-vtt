@@ -66,6 +66,9 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  *   and a tie is judged both ways. A row whose parts all stretch places
  *   none of them, so it passes when they share either their middles or
  *   their first lines.
+ * - A name over smaller words in one control is set by its letters, from the
+ *   first line's capitals to the last line's baseline, and is judged by them.
+ *   Its two line boxes hold unlike room.
  * - A `role="img"` is one picture, its insides drawn on purpose (the AC
  *   shield sets its number above its middle).
  * - Content placed absolutely beside content in the flow (a badge, a
@@ -1026,6 +1029,32 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
   };
 
   /**
+   * A line of a name over smaller words (client/globals.css [data-lines]).
+   * The two are set by their letters: the room over the first line's capitals
+   * is the room under the last line. Their line boxes hold unlike room over
+   * and under the letters, so a stack in the middle would read as half that
+   * difference off it. Each line is its letters, from the top of its capitals
+   * to its baseline, with the stack's own room on either side. Null for any
+   * other line.
+   */
+  function stackedLine(r: DomRect, words: DomElement): { t: number; b: number } | null {
+    const stack = words.parentElement;
+    const look = style(words);
+    if (stack?.getAttribute("data-lines") !== "" || look.getPropertyValue("text-box-trim") !== "trim-both") return null;
+    const zoom = zoomOf(words);
+    const line = parseFloat(look.lineHeight) * zoom;
+    const { inner, pad } = boxes(words);
+    const top = inner.t + pad.t;
+    const height = inner.b - pad.b - top;
+    // From the first line's capitals to the last line's baseline: a whole line for each one after the first, and one line's capitals, which are lower than a line.
+    const after = Math.ceil(height / line) - 1;
+    const capitals = height - after * line;
+    const at = Math.min(after, Math.max(0, Math.round(((r.top + r.bottom) / 2 - top - capitals / 2) / line)));
+    const room = boxes(stack).pad.t;
+    return { t: top + at * line - room, b: top + at * line + capitals + room };
+  }
+
+  /**
    * A text fragment's line box. In a block that lays its lines from its
    * top, it is that block's line: its content box's top and a line-height
    * per line. Elsewhere it is the fragment's content area grown by the
@@ -1034,6 +1063,8 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
    * to whole pixels, which can set the content area a pixel off its line.
    */
   function lineBox(r: DomRect, parent: DomElement): { t: number; b: number } {
+    const stacked = stackedLine(r, parent);
+    if (stacked) return stacked;
     const lh = parseFloat(style(parent).lineHeight);
     if (!Number.isFinite(lh)) return { t: r.top, b: r.bottom };
     const lhPx = lh * zoomOf(parent);

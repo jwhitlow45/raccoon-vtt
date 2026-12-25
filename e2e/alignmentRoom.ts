@@ -4299,6 +4299,11 @@ const CASES = `
   .nudge { background: #333; height: 44px; padding: 0 10px; display: flex; align-items: center; }
   .fixed { flex: none; width: 60px; overflow: hidden; white-space: nowrap; padding: 0; }
   .box { background: #333; }
+  /* A name over smaller words, as client/globals.css [data-lines] sets them. */
+  .over { display: flex; flex-direction: column; gap: 2px; font-weight: 600; line-height: 1.2; text-align: start; padding-block: calc((1lh - 1cap) / 2); }
+  .over > span { text-box: trim-both cap alphabetic; }
+  .over > :first-child { padding-bottom: calc((1lh - 1cap) / 2); }
+  .over > :last-child { padding-top: calc((1lh - 1cap) / 2); }
 </style>
 <!-- First, so the board stays inside the window for the pill cases. -->
 <div id="board" style="width: 300px; height: 160px; background: #111"></div>
@@ -4584,6 +4589,8 @@ const CASES = `
 </div>
 <div data-case="zoom-narrow" style="zoom: 1.3"><div role="button" style="display: flex; align-items: center; justify-content: center; width: 10.5px; height: 60px; border-top: 40px solid #888"><span style="width: 4px; height: 6px; background: #eee"></span></div></div>
 <div data-case="zoom-narrow-off" style="zoom: 1.3"><div role="button" style="display: flex; align-items: flex-start; justify-content: center; width: 10.5px; height: 60px; border-top: 40px solid #888"><span style="width: 4px; height: 6px; margin-top: 5px; background: #eee"></span></div></div>
+<div data-case="name-over-line"><button style="display: flex; align-items: center; height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px"><span class="over" data-lines=""><span>Restrained</span><span style="font-size: 13px; font-weight: 400; line-height: 1.4">Until the end of the turn</span></span></button></div>
+<div data-case="name-over-line-low"><button style="display: flex; align-items: center; height: auto; min-height: 44px; padding-top: 9px; padding-bottom: 6px"><span class="over" data-lines=""><span>Restrained</span><span style="font-size: 13px; font-weight: 400; line-height: 1.4">Until the end of the turn</span></span></button></div>
 <div data-case="hidden-row"><div data-bar-row="play" style="display: none"><button>Attach</button></div></div>
 <div data-case="label-alone" style="width: 250px">
   <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px">
@@ -5242,6 +5249,16 @@ export function helperTest(): void {
       // At 130% a box's zoom is read as the browser reports it. Its drawn size over its whole-pixel offset size reads a 10.5 px box as 10 or 11, which moves a 40 px border's inside by 2.4 px and a 20 px line's box by half a pixel.
       await passes("tick-zoomed");
       await passes("zoom-narrow");
+      // A name over smaller words, trimmed to their letters, stands in the middle by those letters at every size, and 3 px more over it are caught.
+      for (const zoom of [1, 1.3, 2]) {
+        for (const name of ["name-over-line", "name-over-line-low"]) {
+          await page.locator(`[data-case="${name}"]`).evaluate((el, z) => {
+            (el as unknown as { style: { zoom: string } }).style.zoom = String(z);
+          }, zoom);
+        }
+        await passes("name-over-line");
+        await caught("name-over-line-low", "center");
+      }
       await caught("zoom-narrow-off", "center");
       await passes("edge-group");
       await caught("edge-indent", "edge");
