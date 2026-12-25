@@ -31,6 +31,7 @@ import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { accessibleName, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { HoldRepeat, type RepeatValue } from "../../lib/holdRepeat.ts";
+import { ownClick } from "../../lib/ownClick.ts";
 import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
 import { linesIn } from "../../pages/lineReserve.ts";
@@ -276,7 +277,8 @@ export function StripWait(props: { text: string }) {
  * inert measuring layer, in each of its forms, and its widths are read in
  * layout px before paint. The fit runs again whenever the room, the slots
  * or a width change. It holds while a press that began on the row is
- * down and while ⋯ is open, never moves the focused control or the anchor
+ * down, whose click counts only for the control it began on
+ * (lib/ownClick.ts), and while ⋯ is open, never moves the focused control or the anchor
  * of an open popover out of the row, and when the focused control leaves,
  * focus goes to the slot in its place, never to the page (6.4).
  */
@@ -363,8 +365,10 @@ export function OptionsStrip(props: {
   const rowEl = useRef<HTMLDivElement | null>(null);
   const focus = useFocusKeeper({ fit, order: inRow.map((s) => s.id), row: rowEl, moreButton, toolButton, onFocused: setFocused });
 
-  // The row refits once the press that began on it ends.
-  const onPointerDown = () => {
+  // The row refits once the press that began on it ends, which is before its click.
+  const [own] = useState(ownClick);
+  const onPointerDown = (e: ReactPointerEvent) => {
+    own.down(e.nativeEvent);
     if (pressed) return;
     setPressed(true);
     const end = () => {
@@ -425,6 +429,7 @@ export function OptionsStrip(props: {
           data-options-row=""
           hidden={tucked}
           onPointerDownCapture={onPointerDown}
+          onClickCapture={own.click}
           onFocusCapture={focus.onFocus}
           onBlurCapture={focus.onBlur}
           style={{ position: "relative", display: tucked ? "none" : "flex", alignItems: "center", gap: SLOT_GAP, minWidth: 0, minHeight: theme.touch }}

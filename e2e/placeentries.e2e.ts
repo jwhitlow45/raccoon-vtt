@@ -56,6 +56,7 @@ const dmSocket = new SocketWatch("dm");
 const patSocket = new SocketWatch("pat");
 const dmConsole = new ConsoleWatch("dm");
 const patConsole = new ConsoleWatch("pat");
+const phoneConsole = new ConsoleWatch("phone");
 
 const run = {
   roomId: "",
@@ -248,7 +249,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
 
   after(async () => {
     if (process.env.E2E_DEBUG === "1") {
-      for (const c of [dmConsole, patConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
+      for (const c of [dmConsole, patConsole, phoneConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
@@ -615,7 +616,45 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     assert.equal(pins().length, LIMITS.pinsPerScene);
   });
 
+  test("fe3n-16a. a tap on a phone's options row does what the button under the finger said as it went down, though another device changes the row before the lift", async () => {
+    await clearMap();
+    const korvath = uuidv7();
+    await ops.send({ t: "character.create", character: { id: korvath, name: "Korvath", size: "medium", ownerIds: [], actor: actor(30), level: 3, party: true } });
+    const context = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: await dmContext.storageState() });
+    try {
+      const page = await context.newPage();
+      phoneConsole.attach(page);
+      await page.goto(`${server.origin}/r/${run.roomId}`);
+      await page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await page.locator(".konvajs-content").first().waitFor();
+      const cdp = await context.newCDPSession(page);
+      const row = page.getByRole("toolbar", { name: "Add token options" });
+      const place = row.getByRole("button", { name: "Place in the middle", exact: true });
+      const hidden = row.locator("[data-options-line]").getByText("to place Korvath, hidden.");
+      // The row before the press, the finger's place on the button, and what the row says once the other device has changed it.
+      for (const [party, part] of [[true, 0.15], [false, 0.85]] as const) {
+        const says = party ? "in the party, then out of it" : "out of the party, then in it";
+        await ops.send({ t: "character.update", characterId: korvath, patch: { party } });
+        await (await openCharacter(page, "Korvath")).getByRole("button", { name: "Place a token", exact: true }).tap();
+        await place.waitFor();
+        await hidden.waitFor({ state: party ? "detached" : "visible" });
+        const box = (await place.boundingBox())!;
+        const at = { x: box.x + box.width * part, y: box.y + box.height / 2 };
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 1 }] });
+        await ops.send({ t: "character.update", characterId: korvath, patch: { party: !party } });
+        await hidden.waitFor({ state: party ? "visible" : "detached" });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        const token = await waitFor(`one token of a character ${says}`, () => tokensNamed("Korvath")[0], 5_000);
+        assert.equal(token.visibility, "dm", says);
+        await selectInUse(page);
+        await clearMap();
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
   test("fe3n-17. no console errors", () => {
-    assert.deepEqual([...dmConsole.errors, ...patConsole.errors], []);
+    assert.deepEqual([...dmConsole.errors, ...patConsole.errors, ...phoneConsole.errors], []);
   });
 });

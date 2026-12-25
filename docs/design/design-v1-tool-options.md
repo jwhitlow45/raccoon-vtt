@@ -214,7 +214,7 @@ The row draws its inline slots in display order with 4 px between them, then ⋯
 
 **Holds.** The split between the row and ⋯ holds while:
 
-- a press that began on the row is down: the refit waits for the press to end.
+- a press that began on the row is down: the refit waits for the press to end. Its click comes after that, so it counts only for the control the press began on: one that lands elsewhere because the row changed goes back to that control, or to nothing where it is gone (`client/lib/ownClick.ts`).
 - the ⋯ popover is open: no slot crosses between the row and ⋯. A slot that goes leaves from wherever it is. A slot that appears joins ⋯ at its place in the display order. ⋯ itself stays, even if nothing waits any more, until the popover closes. Then the row refits once.
 
 **Pins.** The fit never moves two slots out of the row: the one holding focus and the anchor of an open popover. Only an inline control's focus pins its slot: focus inside a popover is the popover's, its anchor's own pin holds the chip while it is open, and once focus leaves for ⋯, a popover or anything outside the row, no slot is pinned for it. They go inline first (step 2). Where the room cannot hold a pinned slot and ⋯ (a rotation to a much narrower room), the pin breaks: an open popover closes, and focus follows the next rule.
