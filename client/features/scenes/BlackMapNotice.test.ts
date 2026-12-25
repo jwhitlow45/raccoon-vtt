@@ -9,6 +9,7 @@ import { NO_ARRIVAL } from "./arrival.ts";
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { BlackMapBox, blackMapScene, blackMapWords } = await import("./BlackMapNotice.tsx");
+const { TOOLS } = await import("../tools.ts");
 
 const table = (over: (s: RoomState) => void = () => undefined): RoomState => {
   const state = room({ scenes: { s1: scene("s1", { name: "Crypt", fogEnabled: true }) } });
@@ -33,11 +34,13 @@ test("it is the DM's alone, goes after Not now for that scene, and gives way to 
   assert.equal(blackMapScene(page(there), moved, new Set()), "s1");
 });
 
-test("it is away while the Fog tool is out where the DM reveals by hand, and stays where the party's sight decides", () => {
-  assert.equal(blackMapScene(page(table(), DM, "fog"), NO_ARRIVAL, new Set()), null);
-  assert.equal(blackMapScene(page(table(), DM, "ruler"), NO_ARRIVAL, new Set()), "s1");
+test("it is away while any tool but Select is out, whatever keeps the map black", () => {
   const sight = table((s) => (s.scenes.s1!.vision = { on: true, light: "dark" }));
-  assert.equal(blackMapScene(page(sight, DM, "fog"), NO_ARRIVAL, new Set()), "s1", "the Fog tool alone doesn't end this black");
+  for (const tool of TOOLS.map((t) => t.id)) {
+    const shown = tool === "select" ? "s1" : null;
+    assert.equal(blackMapScene(page(table(), DM, tool), NO_ARRIVAL, new Set()), shown, tool);
+    assert.equal(blackMapScene(page(sight, DM, tool), NO_ARRIVAL, new Set()), shown, `${tool}, in the dark`);
+  }
 });
 
 test("the words and the button of each reason", () => {

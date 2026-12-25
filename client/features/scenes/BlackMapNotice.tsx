@@ -9,7 +9,7 @@ import { canFocus, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
-import type { RoomView } from "../../state/types.ts";
+import { DEFAULT_TOOL, type RoomView } from "../../state/types.ts";
 import { useIsDisplay, useRoomUi, useRoomView } from "../../state/view.ts";
 import { announcerSlot } from "../announce/service.ts";
 import { useLayoutSize } from "../device/layout.ts";
@@ -30,15 +30,15 @@ export const blackMapSlot = scopeSlot(() => createStore<{ dismissed: ReadonlySet
 
 /**
  * The scene the notice is for, or null. It gives way to the arrival notice,
- * which places the party and so often ends the black by itself. On a scene
- * the DM reveals by hand it is away while the Fog tool is out: the DM is at
- * what it asks for, and it would stand over the map they draw on.
+ * which places the party and so often ends the black by itself. While any
+ * tool is out it is away: whoever reveals, draws, builds or lines up the
+ * grid is preparing the scene, and it would stand over the map they work on.
  */
 export function blackMapScene(s: Pick<RoomView, "view" | "confirmed" | "sceneId" | "online" | "you"> & { local: Pick<RoomView["local"], "tool"> }, record: ArrivalRecord, dismissed: ReadonlySet<string>): string | null {
   if (s.you?.role !== "dm") return null;
   const id = blackForPlayers(s as Parameters<typeof blackForPlayers>[0]);
   if (id === null || dismissed.has(id)) return null;
-  if (s.local.tool === "fog" && !visionOn(s.view!.scenes[id]!)) return null;
+  if (s.local.tool !== DEFAULT_TOOL) return null;
   return arrivalShown(record, s.view!, s.confirmed ?? null, s.sceneId) === null ? id : null;
 }
 

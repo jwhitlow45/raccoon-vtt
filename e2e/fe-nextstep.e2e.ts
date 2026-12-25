@@ -1019,6 +1019,9 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
 
       await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
       await ops.send({ t: "scene.update", sceneId: vault, patch: { vision: { on: true, light: "dark" } } });
+      await sleep(4_000);
+      await gone("the Fog tool is still out");
+      await tool("Select");
       await says("nobody", "Players can't see any of Vault: nobody of the party is there.");
       assert.deepEqual(await names(), ["Not now"]);
       const token = await putCharacter(thistle, "Thistle", { x: 4, y: 4 }, vault);
