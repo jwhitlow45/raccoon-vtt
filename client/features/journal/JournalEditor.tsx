@@ -93,6 +93,13 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const set = (patch: Partial<PageDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setBlock = (index: number, patch: Partial<PageDraft["blocks"][number]>) =>
     setDraft((d) => ({ ...d, blocks: d.blocks.map((b, i) => (i === index ? { ...b, ...patch } : b)) }));
+  /** The block just added takes the focus, since it is there to be typed in. On the button, the first space typed would add one more. */
+  const added = useRef<string | null>(null);
+  const addBlock = (text: string, secret: boolean) => {
+    const id = newBlockId();
+    added.current = id;
+    setDraft((d) => ({ ...d, blocks: [...d.blocks, { id, text, secret }] }));
+  };
   const full = draft.blocks.length >= LIMITS.journalBlocksPerPage;
   const blockIds = draft.blocks.map((b) => b.id);
   const moveFocus = useMovedFocus(blockIds);
@@ -282,6 +289,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                       count={draft.blocks.length}
                       text={block.text}
                       secret={block.secret}
+                      added={block.id === added.current}
                       onText={(text) => setBlock(i, { text })}
                       onSecret={(secret) => setBlock(i, { secret })}
                       onMove={(delta) => {
@@ -300,12 +308,12 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
             <Together>
               <div style={ADDS}>
                 <Line>
-                  <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: false }] }))}>
+                  <Add disabled={full} onClick={() => addBlock("", false)}>
                     Add text
                   </Add>
                 </Line>
                 <Line>
-                  <Add disabled={full} onClick={() => setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text: "", secret: true }] }))}>
+                  <Add disabled={full} onClick={() => addBlock("", true)}>
                     Add a secret
                   </Add>
                 </Line>
@@ -318,8 +326,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                       onClick={() => {
                         const view = store.getState().view;
                         if (!view?.clock) return;
-                        const text = dateHeading(view.clock, view.encounter);
-                        setDraft((d) => ({ ...d, blocks: [...d.blocks, { id: newBlockId(), text, secret: false }] }));
+                        addBlock(dateHeading(view.clock, view.encounter), false);
                       }}
                     >
                       Add the date
@@ -351,6 +358,8 @@ function BlockEditor(props: {
   count: number;
   text: string;
   secret: boolean;
+  /** It comes up under the focus. */
+  added: boolean;
   onText(text: string): void;
   onSecret(secret: boolean): void;
   onMove(delta: -1 | 1): void;
@@ -391,6 +400,7 @@ function BlockEditor(props: {
         value={props.text}
         maxLength={LIMITS.journalBlockChars}
         rows={5}
+        autoFocus={props.added}
         placeholder={props.secret ? "What players learn when you reveal it" : "What the page says"}
         onChange={(e) => props.onText(e.target.value)}
       />

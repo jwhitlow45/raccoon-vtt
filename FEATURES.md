@@ -2124,7 +2124,7 @@ The DM asks players for a saving throw or an ability check, and each player roll
 
 - The Journal panel holds pages in folders. The DM writes them, and picks who can read each one: DM only, Everyone, or one player.
 - Pages use Markdown: bold, italic, headings, lists, numbered lists, quotes and https links.
-- A page is made of blocks, and any block can be a secret. Players don't see a secret until the DM taps Reveal on it, and Hide takes it back. Revealed secrets read as ordinary text.
+- A page is made of blocks, and any block can be a secret. Players don't see a secret until the DM taps Reveal on it, and Hide takes it back. Revealed secrets read as ordinary text. A block just added has the focus, so what is typed next goes into it.
 - **Add the date**, beside Add a secret while the room has a clock, adds a heading with the date and time (see Date and time).
 - When a page a player can read is new or changes, the Journal button shows a dot and the page reads "New" or "Updated".
 - **Map pins**: the Pin tool (DM) places a pin with a tap. Its pane sets a label, a linked page, a color and "DM only", and says who will see the pin. If the server refuses a change, the pane keeps it and says why. Tap a pin to open its pane, or drag it to move it. A page's "Pin to the map" places a pin linked to that page. Both take the placement marker by keyboard (see Tokens), and the new pin's pane opens with the cursor in its label.

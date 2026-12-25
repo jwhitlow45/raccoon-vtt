@@ -242,6 +242,14 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       await dm.keyboard.press("Enter");
       await focusIs(after, "after a block is gone");
     }
+    // What is typed right after goes into the new box. On the button, each space would add one more.
+    for (const [add, label] of [["Add a secret", "Secret 1"], ["Add text", "Text 2"]] as const) {
+      await button(editor, add).focus();
+      await dm.keyboard.press("Enter");
+      await dm.keyboard.type("Under the old mill");
+      assert.equal(await editor.getByRole("textbox", { name: label, exact: true }).inputValue(), "Under the old mill");
+    }
+    assert.equal(await editor.getByRole("textbox", { name: /^(Secret|Text) \d$/ }).count(), 2);
     await dm.keyboard.press("Escape");
     await dm.waitForTimeout(PAST);
     await button(editor, "Discard").click();
