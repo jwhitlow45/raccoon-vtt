@@ -1193,69 +1193,72 @@ function NamedRow(props: { ctx: Ctx; named: NamedRoll }) {
         ) : null}
       </div>
       <div style={BUTTONS}>
-        {named.attack !== undefined ? (
-          <D20Cell
-            ctx={ctx}
-            contextVersion={JSON.stringify([crit, [...on], slot])}
-            test={attackTest(named)}
-            bonus={named.attack}
-            text="Attack"
-            label={named.name}
-            rowKey={`${props.named.key}|attack`}
-            fill
-            {...(named.critOn ? { critOn: named.critOn } : {})}
-          />
-        ) : null}
-        {named.save && ctx.dice.you.role === "dm" ? <GroupSaveButton ctx={ctx} named={named} spend={rechargeUse ? markRecharge : null} /> : null}
-        {named.save && player ? <AskForSavesButton ref={askRef} spec={{ key: ctx.key, creature: ctx.creature, spell: props.named.name, roll: props.named.key }} /> : null}
-        {hasDamage ? (
-          <OptionCell
-            creature={ctx.creature}
-            text="Damage"
-            mode={{ d20: false, damage: true, visibility: "selectable" }}
-            source={JSON.stringify([damageRow, ctx.creature, named, crit, [...on]])}
-            name={`Damage, ${named.name}${canCrit && crit ? `, ${CRIT_WORDS[critRule]}` : ""}`}
-            row={damageRow}
-            disabled={ctx.blocked}
-            fill
-            onTap={(override) => {
-              const rolls = damageRolls(named, { on, critical: canCrit && crit, creature: ctx.creature });
-              const tag = option.rolls(rolls.map((roll) => ({ ...roll, modeEligible: false })), damageRow, override);
-              if (tag !== null) {
-                if (crit) takeCrit();
-                markRecharge(option.wentSecret(tag));
-              }
-            }}
-          />
-        ) : null}
-        {named.heal ? (
-          <OptionCell
-            creature={ctx.creature}
-            text="Heal"
-            mode={{ d20: false, visibility: "selectable" }}
-            source={JSON.stringify([healRow, ctx.creature, named.heal, slot])}
-            name={`${named.name} healing`}
-            row={healRow}
-            disabled={ctx.blocked}
-            fill
-            onTap={(override) => option.rolls([namedRoll(named.heal!.formula, `${named.name} healing`, ctx.creature)], healRow, override)}
-          />
-        ) : null}
-        {named.dice ? (
-          <OptionCell text="Roll" creature={ctx.creature} mode={{ d20: acceptsRollMode(named.dice), visibility: "selectable" }} source={JSON.stringify([diceRow, ctx.creature, named.dice, slot])} name={`${named.name}, ${named.dice}`} title={`${named.name} ${named.dice}`} row={diceRow} disabled={ctx.blocked} fill onTap={(override) => option.rolls([namedRoll(named.dice!, named.name, ctx.creature)], diceRow, override)} />
-        ) : null}
-        {rechargeUse ? (
-          <OptionCell
-            text="Recharge"
-            name={`Recharge, ${named.name}, 1d6`}
-            row={rechargeRow}
-            disabled={ctx.blocked}
-            fill
-            turnWait={turnWait}
-            // Rolled on the server, where a success gives the mark back, and settling the turn's open prompt for it (2.3).
-            onTap={() => option.recharge(ctx.creature, rechargeUse, rechargeRow, openRecord(ctx.dice.view.encounter, ctx.actor, `recharge:${rechargeUse.key}`, turnWait.waits))}
-          />
-        ) : null}
+        {/* The rolls keep one line of their own where Critical has no room beside them, and it then stands under them all. */}
+        <div style={{ ...BUTTONS, flex: "1 1 auto", minWidth: 0 }}>
+          {named.attack !== undefined ? (
+            <D20Cell
+              ctx={ctx}
+              contextVersion={JSON.stringify([crit, [...on], slot])}
+              test={attackTest(named)}
+              bonus={named.attack}
+              text="Attack"
+              label={named.name}
+              rowKey={`${props.named.key}|attack`}
+              fill
+              {...(named.critOn ? { critOn: named.critOn } : {})}
+            />
+          ) : null}
+          {named.save && ctx.dice.you.role === "dm" ? <GroupSaveButton ctx={ctx} named={named} spend={rechargeUse ? markRecharge : null} /> : null}
+          {named.save && player ? <AskForSavesButton ref={askRef} spec={{ key: ctx.key, creature: ctx.creature, spell: props.named.name, roll: props.named.key }} /> : null}
+          {hasDamage ? (
+            <OptionCell
+              creature={ctx.creature}
+              text="Damage"
+              mode={{ d20: false, damage: true, visibility: "selectable" }}
+              source={JSON.stringify([damageRow, ctx.creature, named, crit, [...on]])}
+              name={`Damage, ${named.name}${canCrit && crit ? `, ${CRIT_WORDS[critRule]}` : ""}`}
+              row={damageRow}
+              disabled={ctx.blocked}
+              fill
+              onTap={(override) => {
+                const rolls = damageRolls(named, { on, critical: canCrit && crit, creature: ctx.creature });
+                const tag = option.rolls(rolls.map((roll) => ({ ...roll, modeEligible: false })), damageRow, override);
+                if (tag !== null) {
+                  if (crit) takeCrit();
+                  markRecharge(option.wentSecret(tag));
+                }
+              }}
+            />
+          ) : null}
+          {named.heal ? (
+            <OptionCell
+              creature={ctx.creature}
+              text="Heal"
+              mode={{ d20: false, visibility: "selectable" }}
+              source={JSON.stringify([healRow, ctx.creature, named.heal, slot])}
+              name={`${named.name} healing`}
+              row={healRow}
+              disabled={ctx.blocked}
+              fill
+              onTap={(override) => option.rolls([namedRoll(named.heal!.formula, `${named.name} healing`, ctx.creature)], healRow, override)}
+            />
+          ) : null}
+          {named.dice ? (
+            <OptionCell text="Roll" creature={ctx.creature} mode={{ d20: acceptsRollMode(named.dice), visibility: "selectable" }} source={JSON.stringify([diceRow, ctx.creature, named.dice, slot])} name={`${named.name}, ${named.dice}`} title={`${named.name} ${named.dice}`} row={diceRow} disabled={ctx.blocked} fill onTap={(override) => option.rolls([namedRoll(named.dice!, named.name, ctx.creature)], diceRow, override)} />
+          ) : null}
+          {rechargeUse ? (
+            <OptionCell
+              text="Recharge"
+              name={`Recharge, ${named.name}, 1d6`}
+              row={rechargeRow}
+              disabled={ctx.blocked}
+              fill
+              turnWait={turnWait}
+              // Rolled on the server, where a success gives the mark back, and settling the turn's open prompt for it (2.3).
+              onTap={() => option.recharge(ctx.creature, rechargeUse, rechargeRow, openRecord(ctx.dice.view.encounter, ctx.actor, `recharge:${rechargeUse.key}`, turnWait.waits))}
+            />
+          ) : null}
+        </div>
         {ownLine ? null : critPill}
       </div>
       {ownLine ? (

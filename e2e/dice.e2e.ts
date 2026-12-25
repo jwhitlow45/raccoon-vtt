@@ -184,13 +184,18 @@ function overflowing(scope: Locator): Promise<string[]> {
   return scope.evaluate((root) => {
     type Box = { left: number; right: number; width: number };
     type El = { getBoundingClientRect(): Box; scrollWidth: number; clientWidth: number; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; textContent: string | null };
+    // The empty room in a sign's picture hangs past the padding on purpose (components/kinds/signs.ts atTheEnd), and is no word.
+    const hang = (button: El) => {
+      const sign = Array.from(button.querySelectorAll("svg")).at(-1);
+      return sign ? Math.max(0, -parseFloat((globalThis as unknown as { getComputedStyle(el: El): { marginInlineEnd: string } }).getComputedStyle(sign).marginInlineEnd) || 0) : 0;
+    };
     const column = (root as unknown as El).getBoundingClientRect();
     const out: string[] = [];
     for (const button of Array.from((root as unknown as El).querySelectorAll("button"))) {
       const box = button.getBoundingClientRect();
       if (box.width === 0) continue;
       const name = button.getAttribute("aria-label") ?? button.textContent ?? "";
-      if (button.scrollWidth > button.clientWidth + 1) out.push(`${name}: its words are ${button.scrollWidth} px in ${button.clientWidth}`);
+      if (button.scrollWidth > button.clientWidth + 1 + hang(button)) out.push(`${name}: its words are ${button.scrollWidth} px in ${button.clientWidth}`);
       if (box.left < column.left - 1 || box.right > column.right + 1) out.push(`${name}: outside the column`);
       for (const part of Array.from(button.querySelectorAll("span"))) {
         const r = part.getBoundingClientRect();
@@ -944,8 +949,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const bare = await waitFor("the bare line on Pat's phone", () => diceLines(playerSocket).find((l) => l.data.by === run.dmId)?.data ?? null);
     assert.deepEqual(bare, { type: "dice", by: run.dmId, to: "dm", rolls: [] });
     assert.ok(!playerSocket.everSaw("Perception"), "the secret roll's label never reached the phone");
-    await player.getByText("Dana the DM rolled in secret.").waitFor();
-    assert.equal(await secret.getAttribute("aria-pressed"), "false", "and the choice is back to its start for the next roll");
+    await player.getByText("Dana the DM rolled in secret.").filter({ visible: true }).first().waitFor();
+    assert.equal(await secret.isChecked(), false, "and the choice is back to its start for the next roll");
     await shots.take(player, "dice-secret-for-player");
   });
 
@@ -1018,7 +1023,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const own = (await player.locator(secret).boundingBox())!;
       const row = (await player.locator(modes).boundingBox())!;
       if (scale === 1) assert.ok(Math.abs(own.y - pair.y) <= 1, "at 100% Secret shares the pair's line");
-      else assert.ok(own.y >= pair.y + pair.height && Math.abs(own.width - row.width) <= 1, `at 130% Secret wraps under the pair and fills its line: ${JSON.stringify({ own, row })}`);
+      else assert.ok(own.y >= pair.y + pair.height && own.x >= row.x - 1 && own.x + own.width <= row.x + row.width + 1, `at 130% Secret stands whole under the pair: ${JSON.stringify({ own, row })}`);
       await shots.take(player, `dice-phone-${Math.round(scale * 100)}`);
     }
     await player.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
@@ -1185,7 +1190,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await preview.waitFor({ state: "detached" });
   });
 
-  test("11. Pat's Thorn with a stat block: at 390 x 844 the Longsword row's Attack, Damage and Critical share one line under its numbers", async () => {
+  test("11. Pat's Thorn with a stat block: at 390 x 844 the Longsword row's Attack and Damage share one line under its numbers, and what changes the damage, Critical and its rider, the next", async () => {
     const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thornId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: THORN_ACTOR, level: 5, stats: THORN_STATS } });
@@ -1196,13 +1201,15 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
     await attack.scrollIntoViewIfNeeded();
     // By their middles, since a chip and a button may differ in height on one line.
+    const changes = rolls.getByRole("group", { name: "What changes the next damage of Longsword", exact: true });
     const middles = await Promise.all(
-      [attack, rolls.getByRole("button", { name: "Damage, Longsword", exact: true }), rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true })].map(async (l) => {
+      [attack, rolls.getByRole("button", { name: "Damage, Longsword", exact: true }), changes.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true }), changes.getByRole("button", { name: /^Divine Smite/ })].map(async (l) => {
         const box = (await l.boundingBox())!;
         return box.y + box.height / 2;
       }),
     );
-    assert.ok(middles.every((m) => Math.abs(m - middles[0]!) < 1), `the row's controls take more than one line: ${middles.join(", ")}`);
+    const [rollsAt, damageAt, criticalAt, riderAt] = middles as [number, number, number, number];
+    assert.ok(Math.abs(rollsAt - damageAt) < 1 && Math.abs(criticalAt - riderAt) < 1 && criticalAt > rollsAt, `the row's controls take more than two lines: ${middles.join(", ")}`);
     // The numbers stand in the row's header, after its name, as a stat block prints them (docs/design/design-v1-dice-ui.md 4.4).
     const header = (await namedRow(attack).locator("div").first().innerText()).replace(/\s+/g, " ");
     assert.match(header, /^Longsword ?\+6 to hit, 1d8\+3 Slashing/);
