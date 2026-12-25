@@ -13,6 +13,7 @@ import { parseFormula } from "#shared/dice/formula.ts";
 const SPACED = /(?:([+\-\u2212]|(?<![\p{L}\p{N}])(?:plus|minus)(?=\s))(\s*))?(?<![\p{L}\p{N}.])(\d+)(\s*)d(\s*)(\d+|%)((?:[kd][hl]?\d*)?)(?![\p{L}\p{N}])/giu;
 const STARTS = /^\d+(?:\s+d|d\s)/i;
 const STARTS_D20 = /^\d*\s*d\s*20(?!\d)/i;
+const ANY_D20 = /d\s*20(?!\d)/i;
 /** An amount: a number at the start or after a sign that counts no dice. */
 const AMOUNT = /(?:^|[+\-\u2212]\s*|(?<![\p{L}\p{N}])(?:plus|minus)\s+)\d+(?![\p{L}\p{N}]|\s*d\s*(?:\d|%))/giu;
 /** A number that belongs to a name, "AC 15", at the end. */
@@ -30,10 +31,15 @@ export function holdsThreat(words: string): boolean {
   return [...said.matchAll(DICE_AMONG)].some((die) => AGAINST.test(said.slice(0, die.index)));
 }
 
-/** Whether dice behind these words are the ones a save is rolled against. Whoever reads the text finds them only without their spaces. */
-const threatNext = (before: string) => AGAINST.test(before) && !holdsThreat(before);
+/**
+ * Whether dice behind these words are the ones a save is rolled against.
+ * Whoever reads the text finds them only without their spaces. A d20 behind
+ * "vs" is no threat but somebody's own roll, "grapple vs 1 d20", and what
+ * other dice are against is a name, "8d6 fire vs 3 d6 goblins".
+ */
+const threatNext = (before: string, sides: string) => sides !== "20" && ANY_D20.test(before) && AGAINST.test(before) && !holdsThreat(before);
 /** One threat die without its number, "save against d 6 fire". */
-const ONE_THREAT = /(?<![\p{L}\p{N}.]|\d\s+)d\s+(?=(?:\d+|%)(?![\p{L}\p{N}]))/giu;
+const ONE_THREAT = /(?<![\p{L}\p{N}.]|\d\s+)d\s+(\d+|%)(?![\p{L}\p{N}])/giu;
 
 /** What the number of spaced dice behind a sign is. */
 type Counts = "dice" | "amount" | "either";
@@ -61,13 +67,13 @@ function counts(typed: string, before: string, n: number, sides: number, spaces:
 
 /** The text with every "4 d6" as 4d6 that is one for certain. `either` is the text with all of them so, and `write` the words that ask which is meant. */
 export function spacedDice(text: string): { text: string; either?: { text: string; write: string } } {
-  const typed = text.trimStart().replace(ONE_THREAT, (die: string, at: number, all: string) => (threatNext(all.slice(0, at)) ? "d" : die));
+  const typed = text.trimStart().replace(ONE_THREAT, (die: string, sides: string, at: number, all: string) => (threatNext(all.slice(0, at), sides) ? `d${sides}` : die));
   let write: string | undefined;
   const joined = (all: boolean) =>
     typed.replace(SPACED, (dice: string, sign: string | undefined, space: string | undefined, n: string, spaces: string, _: string, sides: string, keep: string, at: number) => {
       const tight = `${sign ?? ""}${space ?? ""}${n}d${sides}${keep}`;
       const before = typed.slice(0, at);
-      if (sign === undefined) return STARTS.test(typed) || threatNext(before) ? tight : dice;
+      if (sign === undefined) return STARTS.test(typed) || threatNext(before, sides) ? tight : dice;
       const meant = counts(typed, before, Number(n), Number(sides), spaces, space !== "" && /\s$/.test(before));
       if (meant === "dice" || (all && meant === "either")) return tight;
       if (meant === "amount" || (!STARTS.test(typed) && TABLE_AHEAD.test(typed.slice(at + dice.length)))) return dice;

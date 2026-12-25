@@ -118,9 +118,20 @@ describe("a number before dice with a space between them", () => {
     assert.deepEqual(spacedDice("1d20+5 d20 test"), { text: "1d20+5 d20 test" });
   });
 
+  test("leaves what is behind vs as typed where no save is rolled against it", () => {
+    for (const [text, dice, label] of [["1d20+5 grapple vs 1 d20", "1d20+5", "grapple vs 1 d20"], ["1d20+5 Athletics vs 1 d20+3", "1d20+5", "Athletics vs 1 d20+3"], ["1d20 vs 1 d20", "1d20", "vs 1 d20"], ["1d20+5 vs d 20", "1d20+5", "vs d 20"], ["8d6 fire vs 3 d6 goblins", "8d6", "fire vs 3 d6 goblins"], ["2d6 vs d 6 goblins", "2d6", "vs d 6 goblins"], ["1d20 save vs 1.5 d 6", "1d20", "save vs 1.5 d 6"], ["1d20 save vs word 6", "1d20", "save vs word 6"], ["1d20 vs the d 6ft", "1d20", "vs the d 6ft"]] as const) {
+      const rolls = typedRolls(text);
+      assert.deepEqual(rolls.ok && rolls.rolls.map((roll) => [roll.formula, roll.label]), [[dice, label]], text);
+    }
+  });
+
+  test("says which part of a text with a threat is not understood", () => {
+    for (const [text, words] of [["1d20 vs 8 d6 + 1d 4", "+ 1d 4"], ["1d20 vs 2 d% + 1d 4", "+ 1d 4"], ["1d20 vs 3 d 6 + 1d 4", "+ 1d 4"], ["1d20 save vs world 6 d 6 + 1d 4", "+ 1d 4"], ["1d20 attack d %-5", "-5"], ["1d200 save vs 8 d6", "save vs 8 d6"]] as const) assert.equal(read(typedRolls(text)), `Not understood: ${words}`, text);
+  });
+
   test("never adds what a save is rolled against to the save, however it is spaced", () => {
     const seen = { alone: 0, refused: 0 };
-    for (const lead of ["1d20", "1d20+3", "d20 - 1", "1 d20", "2d20kh1+3"]) for (const save of ["Dex save against", "save vs", "save vs.", "vs", "vs the", "save or take"]) for (const threat of ["8 d6", "3d 6", "3 d 6", "8d6", "2 d%", "2 d %", "d6", "d 6", "d %"]) {
+    for (const lead of ["1d20", "1d20+3", "d20 - 1", "1 d20", "1 d 20+3", "2d20kh1+3"]) for (const save of ["Dex save against", "save vs", "save vs.", "vs", "vs the", "save or take"]) for (const threat of ["8 d6", "3d 6", "3 d 6", "8d6", "2 d%", "2 d %", "d6", "d 6", "d %"]) {
       for (const type of ["", " fire", " cold,"]) for (const join of [" + ", "+", " - ", " minus ", " and ", ", "]) for (const more of ["1d4", "1d 4", "1 d4", "1 d 4", "4"]) for (const end of ["", " fire", " Fireball"]) {
         const text = `${lead} ${save} ${threat}${type}${join}${more}${end}`;
         const rolls = typedRolls(text);
