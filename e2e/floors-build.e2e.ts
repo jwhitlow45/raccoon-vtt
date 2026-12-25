@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { floorRoot } from "../client/features/floors/ids.ts";
-import { ConsoleWatch, expandBar, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, openSceneMenu, type Server } from "./harness.ts";
+import { ConsoleWatch, expandBar, goToFloor, OpSocket, openSceneGroup, openSideTab, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, openSceneMenu, type Server } from "./harness.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
@@ -95,10 +95,7 @@ async function showFloorNamed(name: string): Promise<void> {
   const back = dm.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" });
   if ((await back.count()) > 0) await back.click();
   await floorRow(group, name).click();
-  const go = dm.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor", exact: true });
-  // The floor the DM looks at already says so in the same place.
-  await go.or(dm.locator(floorRoot("page")).getByRole("button", { name: "On your screen", exact: true })).waitFor();
-  if ((await go.count()) > 0) await go.click();
+  await goToFloor(dm.locator(floorRoot("page")));
   await dm.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" }).click();
   await waitFor(`${name} on screen`, async () => ((await floorRow(group, name).getAttribute("aria-label"))?.includes(", on screen") ? true : null));
 }

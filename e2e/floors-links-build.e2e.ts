@@ -9,7 +9,7 @@ import type { FloorLink, RoomState, Scene } from "#shared/model.ts";
 import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, dragCells, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
 /**
@@ -100,7 +100,7 @@ async function showFloorNamed(name: string): Promise<void> {
   const back = dm.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" });
   if ((await back.count()) > 0) await back.click();
   await group.getByRole("button", { name: new RegExp(`^${name},`) }).click();
-  await dm.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor" }).click();
+  await goToFloor(dm.locator(floorRoot("page")));
   await dm.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" }).click();
   await waitFor(`${name} on screen`, async () => ((await group.getByRole("button", { name: new RegExp(`^${name},`) }).getAttribute("aria-label"))?.includes(", on screen") ? true : null));
 }

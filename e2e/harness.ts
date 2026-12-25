@@ -869,6 +869,13 @@ export async function openSceneMenu(page: Page, name: string): Promise<Locator> 
   return menu;
 }
 
+/** Shows the DM the floor whose page is open. The floor they look at already says so in the button's place. */
+export async function goToFloor(page: Locator): Promise<void> {
+  const go = page.getByRole("button", { name: "Go to this floor", exact: true });
+  await go.or(page.getByRole("button", { name: "On your screen", exact: true })).waitFor();
+  if ((await go.count()) > 0) await go.click();
+}
+
 /** Deletes the journal page that is open, past the question at its end, which takes no answer for its first half second. */
 export async function deletePage(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Delete page…", exact: true }).click();

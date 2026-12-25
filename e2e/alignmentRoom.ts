@@ -20,7 +20,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import { SKILLS } from "../shared/rules/skills.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "../shared/srd/monsters.ts";
 import { trapPreset } from "../shared/srd/traps.ts";
-import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
+import { assertCanvasAt, barControl, ConsoleWatch, dragCells, expandBar, multiSelect, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, pressFit, pressOption, reopenRoom, ROOT, sceneGroup, sceneGroupFold, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, wholeInReach, type Server, newSceneFromVtt, openNewScene } from "./harness.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
@@ -9533,7 +9533,7 @@ function floorsRootTests(): void {
             const back = scenes.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" });
             if ((await back.count()) > 0) await back.click();
             await scenes.locator(floorRoot("group")).getByRole("button", { name: new RegExp(`^${name},`) }).click();
-            await scenes.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor" }).click();
+            await goToFloor(scenes.locator(floorRoot("page")));
             await scenes.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" }).click();
             await closeSheets(page);
           };
@@ -10407,7 +10407,7 @@ export function partyAlignmentTests(): void {
             const back = scenes.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" });
             if ((await back.count()) > 0) await back.click();
             await scenes.locator(floorRoot("group")).getByRole("button", { name: new RegExp(`^${name},`) }).click();
-            await scenes.locator(floorRoot("page")).getByRole("button", { name: "Go to this floor" }).click();
+            await goToFloor(scenes.locator(floorRoot("page")));
             await scenes.locator(floorRoot("page")).getByRole("button", { name: "Back to Floors" }).click();
           };
           await viewScene(await openDmPanel(page, "Scenes"), keep);
