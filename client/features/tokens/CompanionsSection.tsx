@@ -407,7 +407,7 @@ export function CompanionForm(props: {
         >
           {!leave.asking ? "Cancel" : cancel.line ? DISCARD_WORD : DISCARD}
         </Button>
-        {cancel.line ? <AskingLine>{DISCARD}</AskingLine> : null}
+        {cancel.line ? <AskingLine side={cancel.line}>{DISCARD}</AskingLine> : null}
       </div>
       {where ? <Help id="companion-where">{where}</Help> : null}
       {choosing ? <ChooseBlockDialog character={character} name={draft.name} onChoose={choose} onClose={() => setChoosing(false)} /> : null}

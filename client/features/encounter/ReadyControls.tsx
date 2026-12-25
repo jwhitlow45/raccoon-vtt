@@ -80,7 +80,7 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
           >
             {confirmDrop && !dropPlace.line ? pointerWords("Tap again to drop it") : "Drop it"}
           </Button>
-          {dropPlace.line ? <AskingLine>{pointerWords("Tap again to drop it")}</AskingLine> : null}
+          {dropPlace.line ? <AskingLine side={dropPlace.line}>{pointerWords("Tap again to drop it")}</AskingLine> : null}
         </div>
       </div>
     );

@@ -594,7 +594,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
         >
           {!leave.asking ? "Cancel" : cancel.line ? DISCARD_WORD : DISCARD}
         </Button>
-        {cancel.line ? <AskingLine>{DISCARD}</AskingLine> : null}
+        {cancel.line ? <AskingLine side={cancel.line}>{DISCARD}</AskingLine> : null}
       </div>
     </div>
   );

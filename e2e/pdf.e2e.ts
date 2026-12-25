@@ -1583,8 +1583,11 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     // Cleanup's last delete takes its button away: focus goes to its section, which says what was deleted.
     const cleanUp = library.getByRole("button", { name: /^Delete \d+ not in use/ });
     await cleanUp.waitFor();
+    const { width } = (await cleanUp.boundingBox())!;
     await cleanUp.click();
-    await library.getByRole("button", { name: /^Delete (it|all \d+)\?$/ }).click();
+    const asks = library.getByRole("button", { name: /^Delete (it|all \d+)\?$/ });
+    assert.ok((await asks.boundingBox())!.width >= width - 1, "a second click on its end still finds the button, though it asks in fewer words");
+    await asks.click();
     await library.getByText(/^Deleted \d+ images?\.$/).waitFor();
     assert.equal(await cleanUp.count(), 0, "images left not in use");
     await waitFor("focus on the Cleanup section", () =>

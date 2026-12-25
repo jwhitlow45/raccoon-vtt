@@ -255,6 +255,13 @@ async function longNameFits(page: Page, panel: Locator, characterId: string, nam
   });
   assert.deepEqual(wide, [], `${where}: content wider than its box`);
   await shots.take(page, `characters-long-name-${where.replace(/[^a-z0-9]+/gi, "-")}`);
+  // Its question is far shorter, and a second tap where the first came down must still find it.
+  const was = await boxOf(button);
+  await button.click();
+  const asks = panel.getByRole("button", { name: await pointerText(panel, "Tap again to delete"), exact: true });
+  const now = await boxOf(asks);
+  assert.ok(now.width >= was.width - 1 && now.bottom - now.top >= was.bottom - was.top - 1, `${where}: Delete shrinks from ${was.width} x ${was.bottom - was.top} to ${now.width} x ${now.bottom - now.top} px as it asks`);
+  await asks.waitFor({ state: "detached" });
 }
 
 describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {

@@ -812,6 +812,31 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await pat.keyboard.press("Escape");
   });
 
+  test("md-10b. Remove model asks on Pat's narrow phone without moving, though its question makes the sheet taller", async () => {
+    await pat.setViewportSize({ width: 360, height: 800 });
+    await tapAt(pat, { x: 2, y: 7 });
+    await (await barControl(bar(pat, "Thorn"), "Details")).click();
+    const panel = tokenPanel(pat);
+    await openGroup(panel, "Image");
+    await panel.getByRole("button", { name: "3D model", exact: true }).click();
+    const sheet = modelSheet(pat);
+    await sheet.getByRole("img", { name: /^The model, seen from / }).waitFor();
+    const remove = (await sheet.getByRole("button", { name: "Remove model", exact: true }).elementHandle())!;
+    const heading = sheet.getByRole("heading", { name: "3D model" });
+    const [was, top] = [(await remove.boundingBox())!, (await heading.boundingBox())!.y];
+    await remove.click();
+    await sheet.getByRole("button", { name: "Tap again to remove", exact: true }).waitFor();
+    const now = (await remove.boundingBox())!;
+    assert.ok((await heading.boundingBox())!.y < top - 10, "the question has a line of its own, else this step shows nothing");
+    assert.ok(Math.abs(now.y - was.y) <= 1 && Math.abs(now.x - was.x) <= 1, `Remove model stood at ${was.x}, ${was.y} and asks at ${now.x}, ${now.y}`);
+    await shots.take(pat, "md-10b-pat-remove-asks");
+    await pat.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    assert.ok(modelOf(patSocket, run.thorn), "one press took the model");
+    await pat.keyboard.press("Escape");
+    await pat.setViewportSize(PHONE);
+  });
+
   test("md-11. Wild Shape: wearing Thorn's other image swaps in its model, and wearing his own again swaps it back", async () => {
     const own = tokenOf(patSocket, run.thorn)!.image!;
     const wolfSheet = await upload("model", await flatSheet(30));

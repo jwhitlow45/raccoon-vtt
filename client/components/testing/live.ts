@@ -117,7 +117,7 @@ export class LivePage {
 }
 
 // Whatever listens to the window hears nothing here: a test's keys and presses go to the page's own nodes.
-if (!("getComputedStyle" in globalThis)) Object.defineProperty(globalThis, "getComputedStyle", { value: () => ({ width: "0px" }), configurable: true, writable: true });
+if (!("getComputedStyle" in globalThis)) Object.defineProperty(globalThis, "getComputedStyle", { value: () => ({ width: "0px", height: "0px" }), configurable: true, writable: true });
 if (!("window" in globalThis)) Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true, writable: true });
 
 type Reconciler = {

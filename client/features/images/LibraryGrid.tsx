@@ -847,9 +847,15 @@ function Thumb(props: { id: string; disabled?: boolean; front?: boolean }) {
   return <img src={assets.url(props.id, "thumb")} alt="" loading="lazy" onError={() => setFailed(true)} style={tileImageLook(props.disabled === true)} />;
 }
 
-/** Red text at rest, armed with the red outline for 4 s after the first tap, busy while the delete runs. */
+/**
+ * Red text at rest, armed with the red outline for 4 s after the first tap,
+ * busy while the delete runs. It never gets narrower as it asks: "Delete all
+ * 12?" is shorter than what it stands for, and a second tap on the end of
+ * the button would hit nothing.
+ */
 function TwoTapDelete(props: { busy: boolean; confirm: string; onConfirm(): void; children: ReactNode; buttonRef?: Ref<HTMLButtonElement> }) {
   const [armed, setArmed] = useState(false);
+  const [width, setWidth] = useState(0);
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(false), 4000);
@@ -862,8 +868,12 @@ function TwoTapDelete(props: { busy: boolean; confirm: string; onConfirm(): void
       variant="danger"
       armed={armed && !props.busy}
       busy={props.busy}
-      onClick={() => {
-        if (!armed) return setArmed(true);
+      style={armed ? { minWidth: width } : undefined}
+      onClick={(e) => {
+        if (!armed) {
+          setWidth(e.currentTarget.getBoundingClientRect().width);
+          return setArmed(true);
+        }
         setArmed(false);
         props.onConfirm();
       }}

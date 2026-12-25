@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Box } from "./useAskingPlace.tsx";
 
-const { askingWay } = await import("./useAskingPlace.tsx");
+const { askingWay, lineGoesOver } = await import("./useAskingPlace.tsx");
 
 const box = (left: number, width: number, top = 0): Box => ({ left, right: left + width, top, bottom: top + 44 });
 const ROW = box(0, 300);
@@ -34,5 +34,13 @@ describe("how a button asks in place", () => {
     line(last, grown, [{ was: box(208, 44), now: box(208, 44, 48) }], "pushed down");
     line(last, grown, [{ was: box(100, 100), now: box(100, 88) }], "squeezed at its end");
     line(last, grown, [{ was: box(100, 80), now: box(112, 68) }], "squeezed at its start");
+  });
+
+  test("with that line over the row, where a line under it lifts the button with its sheet", () => {
+    assert.equal(lineGoesOver(0, 26), false, "a panel holds its place");
+    assert.equal(lineGoesOver(26, 26), true, "a sheet at the foot of the screen rises by the whole line");
+    assert.equal(lineGoesOver(13, 26), false, "a card in the middle by half of it, on either side");
+    assert.equal(lineGoesOver(20, 26), true, "one that comes to its tallest");
+    assert.equal(lineGoesOver(6, 26), false);
   });
 });

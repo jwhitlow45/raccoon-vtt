@@ -590,8 +590,8 @@ export function ConfirmButton(props: {
           setArmed(false);
           props.onConfirm();
         } else {
-          // A row it fills, or wraps in, has its place already.
-          if (!props.grow && !props.wrap) place.note();
+          // A row it fills has its place already.
+          if (!props.grow) place.note();
           setArmed(true);
         }
       }}
@@ -607,7 +607,7 @@ export function ConfirmButton(props: {
   return (
     <>
       {button}
-      {place.line ? <AskingLine>{confirm}</AskingLine> : null}
+      {place.line ? <AskingLine side={place.line}>{confirm}</AskingLine> : null}
     </>
   );
 }

@@ -317,7 +317,7 @@ describe("every question asked in place", () => {
     // One that has the place notes it before it asks, and draws the line it may need.
     for (const f of files.filter((f) => /\buseAskingPlace\(\w/.test(f.text) && f.path !== "client/components/useAskingPlace.tsx")) {
       const name = /const (\w+) = useAskingPlace\(/.exec(f.text)![1]!;
-      for (const part of [`ref={${name}.button}`, `${name}.note()`, `...${name}.box`, `{${name}.line ? <AskingLine>`]) assert.ok(f.text.includes(part) || (part.startsWith("...") && f.text.includes(`style={${name}.box}`)), `${f.path}: ${part}`);
+      for (const part of [`ref={${name}.button}`, `${name}.note()`, `...${name}.box`, `{${name}.line ? <AskingLine side={${name}.line}>`]) assert.ok(f.text.includes(part) || (part.startsWith("...") && f.text.includes(`style={${name}.box}`)), `${f.path}: ${part}`);
     }
   });
 

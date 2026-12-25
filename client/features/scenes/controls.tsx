@@ -203,8 +203,8 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
           setArmed(false);
           props.onConfirm();
         } else {
-          // One that gives way in its line, or wraps in it, has its place already.
-          if (!props.shrink && !props.wrap) place.note();
+          // One that gives way in its line has its place already.
+          if (!props.shrink) place.note();
           setArmed(true);
         }
       }}
@@ -212,7 +212,7 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
         props.shrink
           ? { flex: "0 1 auto", minWidth: 0, maxWidth: "100%" }
           : props.wrap
-            ? { flex: "none", minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" }
+            ? { flex: "none", minWidth: 0, maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center", ...place.box }
             : { flex: "none", whiteSpace: "nowrap", ...place.box }
       }
     >
@@ -222,7 +222,7 @@ export function ConfirmButton(props: { label: string; confirm: string; worded?: 
   return (
     <>
       {button}
-      {place.line ? <AskingLine>{confirm}</AskingLine> : null}
+      {place.line ? <AskingLine side={place.line}>{confirm}</AskingLine> : null}
     </>
   );
 }
