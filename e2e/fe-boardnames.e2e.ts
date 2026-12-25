@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { after, before, describe, test } from "node:test";
-import type { Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { mapCanvasBox, pickTool, readCamera, restingCamera, waitFor } from "./harness.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 
@@ -18,7 +18,7 @@ const PHONE = { width: 390, height: 844, scale: 1 };
 const LAPTOP = { width: 1280, height: 800, scale: 1 };
 type Cell = { x: number; y: number };
 
-const scenes = { hall: uuidv7(), waste: uuidv7(), dark: uuidv7(), crowd: uuidv7(), later: uuidv7(), night: uuidv7(), moor: uuidv7(), keep: uuidv7(), loft: uuidv7() };
+const scenes = { hall: uuidv7(), waste: uuidv7(), dark: uuidv7(), crowd: uuidv7(), later: uuidv7(), night: uuidv7(), moor: uuidv7(), keep: uuidv7(), loft: uuidv7(), pit: uuidv7() };
 const WASTE = { w: 60, h: 40 };
 
 const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(2)}, not ${b.toFixed(2)}`);
@@ -172,6 +172,12 @@ async function pairDisplay(tv: Page): Promise<void> {
   await tv.locator(".konvajs-content").first().waitFor();
 }
 
+/** Signs a table display out and closes it. A room takes four, and one that only closes keeps its place. */
+async function closeDisplay(context: BrowserContext): Promise<void> {
+  await context.request.delete(`${server.origin}/api/display/session`, { headers: { Origin: server.origin } });
+  await context.close();
+}
+
 /** The same, set to follow the DM. */
 async function pairFollowing(tv: Page): Promise<void> {
   await pairDisplay(tv);
@@ -247,6 +253,8 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     await scene(scenes.later, "The road", WASTE);
     await scene(scenes.night, "The night", WASTE, { fogEnabled: true });
     await scene(scenes.moor, "The moor", WASTE);
+    // Small enough that a phone's fit of it in Isometric is close enough for heights to stand (client/lib/view.ts STAND_MIN_PX).
+    await scene(scenes.pit, "The pit", { w: 16, h: 12 }, { fogEnabled: true });
     await scene(scenes.keep, "The keep", WASTE);
     await ops.send({ t: "scene.create", scene: { id: scenes.loft, name: "The keep", bounds: WASTE }, floor: { beside: scenes.keep, side: "above", besideName: "Ground floor", name: "Loft" } });
     await thornOn(scenes.waste, wasteThorn.id, wasteThorn);
@@ -521,7 +529,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await ops.send({ t: "view.follow", follow: false });
       if (dmSocket.state?.tokens[roc]) await ops.send({ t: "token.delete", tokenId: roc });
       await showView(false);
-      await tvContext.close();
+      await closeDisplay(tvContext);
       await viewChoice(dm, null);
     }
   });
@@ -586,7 +594,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       for (const id of [ground, up]) if (dmSocket.state?.tokens[id]) await ops.send({ t: "token.delete", tokenId: id });
       await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
       await showView(false);
-      await tvContext.close();
+      await closeDisplay(tvContext);
     }
   });
 
@@ -626,7 +634,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await ops.send({ t: "view.follow", follow: false });
       await ops.send({ t: "encounter.end" });
       for (const tokenId of [mine, goblin]) await ops.send({ t: "token.delete", tokenId });
-      await tvContext.close();
+      await closeDisplay(tvContext);
     }
   });
 
@@ -684,7 +692,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await ops.send({ t: "pin.remove", pinId: pin });
       for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
       await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
-      await tvContext.close();
+      await closeDisplay(tvContext);
     }
   });
 
@@ -749,16 +757,16 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await ops.send({ t: "view.follow", follow: false });
       for (const tokenId of [mine, lurker]) await ops.send({ t: "token.delete", tokenId });
       await ops.send({ t: "floor.open", sceneId: scenes.loft, open: false });
-      await tvContext.close();
+      await closeDisplay(tvContext);
     }
   });
 
   test("4l. ground the DM raises under the fog changes nothing that goes out of a saved view, Fit the map or a turn of the view, though the DM's own map stands by it", async () => {
     const mine = uuidv7();
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const hill = Array.from({ length: 144 }, (_, i) => `${34 + (i % 12)},${4 + Math.floor(i / 12)}`);
-    await thornOn(scenes.night, mine, { x: 10, y: 12 });
-    await ops.send({ t: "scene.update", sceneId: scenes.night, patch: { defaultView: { x: 40, y: 10, zoom: 33 } } });
+    const hill = Array.from({ length: 25 }, (_, i) => `${9 + (i % 5)},${2 + Math.floor(i / 5)}`);
+    await thornOn(scenes.pit, mine, { x: 3, y: 8 });
+    await ops.send({ t: "scene.update", sceneId: scenes.pit, patch: { defaultView: { x: 11, y: 4, zoom: 33 } } });
     await ops.send({ t: "view.follow", follow: true });
     await showView(true);
     try {
@@ -766,8 +774,10 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await pairFollowing(tv);
       /** What goes out and where the DM's own map stands, after each step. */
       const goes = async (height: number) => {
-        await ops.send({ t: "build.height", sceneId: scenes.night, cells: hill, height });
-        await openedOn(scenes.night);
+        await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height });
+        // The room is opened in Top-down, whose board the page's set-up waits for.
+        await viewChoice(dm, null);
+        await openedOn(scenes.pit);
         let from = dmSocket.sent.length;
         await viewChoice(dm, "isometric");
         const steps: { what: string; own: { x: number; y: number }; sent: Record<string, Sent> }[] = [];
@@ -789,17 +799,17 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         return steps;
       };
       const flat = await goes(0);
-      const raised = await goes(100);
+      const raised = await goes(40);
       assert.deepEqual(raised.map((s) => [s.what, s.sent]), flat.map((s) => [s.what, s.sent]));
       for (const i of [0, 1, 3]) assert.ok(Math.abs(raised[i]!.own.y - flat[i]!.own.y) > 4, `${flat[i]!.what}: the DM's own map stands by the ground they raised`);
     } finally {
       await viewChoice(dm, null);
       await showView(false);
       await ops.send({ t: "view.follow", follow: false });
-      await ops.send({ t: "build.height", sceneId: scenes.night, cells: hill, height: 0 });
-      await ops.send({ t: "scene.update", sceneId: scenes.night, patch: { defaultView: null } });
+      await ops.send({ t: "build.height", sceneId: scenes.pit, cells: hill, height: 0 });
+      await ops.send({ t: "scene.update", sceneId: scenes.pit, patch: { defaultView: null } });
       await ops.send({ t: "token.delete", tokenId: mine });
-      await tvContext.close();
+      await closeDisplay(tvContext);
     }
   });
 
@@ -891,7 +901,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await only("a scene change");
     } finally {
       await desk.close();
-      await tvContext.close();
+      await closeDisplay(tvContext);
     }
   });
 
