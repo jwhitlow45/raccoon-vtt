@@ -60,6 +60,7 @@ You don't need most of the app on day one. Read the [Quick start](#quick-start),
   - [The Log and its history](#the-log-and-its-history)
   - [Room settings for fights and maps](#room-settings-for-fights-and-maps)
   - [Undo, Redo and Setup history](#undo-redo-and-setup-history)
+  - [When two people change the same text](#when-two-people-change-the-same-text)
 - Scenarios
   - [A forest road ambush](#a-forest-road-ambush)
   - [A dungeon crawl in the dark](#a-dungeon-crawl-in-the-dark)
@@ -1198,7 +1199,7 @@ The **Encounters** panel (DM only) lets you prepare fights ahead of time: which 
 
 You don't have to finish an encounter in one go. If you switch to another panel, say to set a level on a character's card, or close the sheet on your phone, **Encounters** shows the editor as you left it when you come back. The back button is how you leave the editor, and it asks "Discard changes?" first when you have changes you haven't saved. **Leave room** asks too, but reloading the page loses those changes, so save before you do.
 
-If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save** if you want to keep them, because your list replaces theirs.
+If you run the game with another DM, you can both have the same encounter open. What they save shows up in your editor, except in a part you are changing yourself. When you have both changed the monsters, your list stays and a message names what they saved that yours doesn't have, such as "Ogre ×1". Add those monsters to your list before you press **Save** if you want to keep them, because your list replaces theirs. If their save arrives while yours is on its way, yours waits, and the same message shows first.
 
 **Placing an encounter.** Open the encounter, then press **Place on the map** at the foot of the panel and tap the map (or [use the marker](#monsters)). **Placement** holds the ways to do it:
 
@@ -2608,7 +2609,7 @@ Up next changes only the music that is playing now, never the playlist itself. T
 
 Nothing is saved until you press **Create playlist**, or **Save** for a playlist you already had, so you can try an order out and change your mind. Both close the maker once they have saved. **Cancel**, the close button and `Escape` close it at once when you have changed nothing. With changes, they first ask "Throw away your changes?". **Discard** throws them away, and **Keep editing** goes back to them, as the close button or `Escape` does while the question stands. On a phone, a swipe down, or **Put away sheet** with a mouse, closes the maker when it holds no changes. With changes it springs back and keeps what you made, without asking anything, so a slip of the finger loses nothing.
 
-Saving sends only what you changed, so if another DM renamed the playlist while you were reordering it, both changes stand. Creating or saving a playlist is one step in Setup history. **Play** saves the playlist and starts it straight away, as it stands once saved, so another DM's change to anything you left alone plays too. A change to a playlist that is playing takes effect the next time it starts. To change what plays right now, use Up next. **Delete playlist**, at the end of the maker, asks first, and tells you when scenes use the playlist as their sound. The tracks stay in the library.
+Saving sends only what you changed, so if another DM renamed the playlist while you were reordering it, both changes stand. Tracks you both added or took out are put together (see [When two people change the same text](#when-two-people-change-the-same-text)). Creating or saving a playlist is one step in Setup history. **Play** saves the playlist and starts it straight away, as it stands once saved, so another DM's change to anything you left alone plays too. A change to a playlist that is playing takes effect the next time it starts. To change what plays right now, use Up next. **Delete playlist**, at the end of the maker, asks first, and tells you when scenes use the playlist as their sound. The tracks stay in the library.
 
 To add one track to a playlist you already have, you don't need the maker at all: choose **Add to playlist…** from the track's More menu in Library, then pick the playlist. A playlist that already holds the track, or holds 100, is greyed out with the reason, and **New playlist with this track** opens the maker with the track already in it.
 
@@ -2835,6 +2836,24 @@ The line's **Undo** has no Redo and no second notice. An older line keeps its **
 ### Re-sync
 
 A re-sync from D&D Beyond is a Setup step, and so is the dialog's **Undo the re-sync**. Pressing **Undo setup** after that Undo puts the sync back, which is the one time Undo setup repeats something. The top bar's **Undo** never touches either. A player who re-syncs their own character has only the dialog's Undo, and it ends when they close the dialog.
+
+## When two people change the same text
+
+A co-DM fixes a typo in a journal page while you add a paragraph to it. A player writes in the notes on their character's card while you do. You have the same stat block open on your laptop and your phone. In all of these the app keeps both people's work.
+
+While your editor is open, a line under its title tells you when someone else has saved a change: "This page has changed. Saving keeps those changes and adds yours." Nothing you are typing moves. When you save, the app puts the two changes together, line by line in a text, and entry by entry in a stat block, a list of classes or a playlist.
+
+If you both changed the same line, the app can't know which one is right, so it asks. The room's version and yours stand together with the changed lines marked:
+
+- **Keep both** puts your line under theirs.
+- **Use yours** replaces their line with yours, and **Use the room's** leaves theirs.
+- **Discard yours** drops everything you changed.
+
+In an editor with a window of its own, **Back to editing** returns you to the fields as you left them. What either of you changed elsewhere in the same text is kept with the first three. The app doesn't say who made the other change, since it could be you on another device or your own Undo. A name, a number or a switch, such as a scene's name, simply takes the newest change. The lines of a stat block are the exception, and the app asks about those too.
+
+**When a save doesn't get through.** What you save stays on your device until the room has it. If your connection is gone, close the editor and carry on: the change goes out when you are back online. If you close the page first, the app offers you the change when you open the room again, and sends nothing by itself. If someone changed the same line in the meantime, or the room refused the change, you see "Not saved: Card notes of Thorn. Your version is still here." with **Show**. That opens **Unsaved writing**, which you also find in the Menu for as long as something waits there.
+
+Unsaved writing belongs to you in this room. Another player who uses the same device doesn't see it. It is kept for 30 days, and it goes when you sign out, when you are removed from the room and when the room is deleted. A player who can no longer change something, such as a character that now belongs to someone else, can still copy the text they wrote.
 
 # Scenarios
 
