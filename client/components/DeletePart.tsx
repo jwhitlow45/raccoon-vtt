@@ -30,6 +30,8 @@ export function LossRow(props: { lost?: string; children: ReactElement }) {
 export function DeletePart(props: { about: string; lost: string; why?: string | null; children: string; ask: string; deed: string; search?: string; onRemove(): void }) {
   const [asked, setAsking] = useState(false);
   const asking = asked && !props.why;
+  // A reason ends the question, or it would come back unasked once the reason goes.
+  if (asked && !asking) setAsking(false);
   const { around, step, again } = useQuestionUnder(asking ? "delete" : null);
   return (
     <div {...around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(3), paddingTop: theme.space(4), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
