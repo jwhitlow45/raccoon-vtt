@@ -69,7 +69,8 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
 
   const step = useMemo(() => stepOf({ view, you, sceneId }, false, { dismissed, away }), [view, you, sceneId, dismissed, away]);
   const taken = useMemo(() => stepOf({ view: confirmed, you, sceneId }, false, { dismissed, away }), [confirmed, you, sceneId, dismissed, away]);
-  const black = step?.kind === "black" ? step.subject : null;
+  // By the scene: words that change while the notice stands show the new ones at once. A Dismiss ends the count, so the next reason has to last too.
+  const black = step?.kind === "black" ? sceneId : null;
   const stood = useStood(black, BLACK_MS);
   const panel = step && panelOf(step.kind);
   const drawn = step && (black === null || stood) && others === 0 && !props.covered && !(panel && props.shows(panel)) ? step : null;

@@ -226,7 +226,7 @@ describe("what the notice gives way to", () => {
     stood = false;
     try {
       assert.equal(seat.draw(black), "");
-      assert.deepEqual(waited, { id: "black:s1", ms: 3_000 });
+      assert.deepEqual(waited, { id: "s1", ms: 3_000 });
       assert.deepEqual(seat.said, [], "nor is it said");
       assert.notEqual(new Seat().draw(table()), "");
       assert.equal(waited.id, null);

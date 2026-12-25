@@ -45,7 +45,7 @@ export type StepButton = {
 
 export type NextStep = {
   kind: StepKind;
-  /** What a Dismiss keeps away: the player's want of a character, their tokens on the players' scene, one creature (creatureKey) for the fight, or one scene's black map. */
+  /** What a Dismiss keeps away: the player's want of a character, their tokens on the players' scene, one creature (creatureKey) for the fight, or one reason for one scene's black map. */
   subject: string;
   /** Said and described, with whole names. */
   words: string;
@@ -115,15 +115,20 @@ export function nextStep(input: StepInput): NextStep | null {
  * Dark scene it names the first character of theirs there that a light would
  * help. Anything else, such as a wall, a blindfold or a darkness the DM laid,
  * gets the same words, so they never tell which it is.
+ *
+ * A Dismiss holds for what these words said and not for the scene, so once
+ * the DM turns a map they were showing by hand into a dark one, the player
+ * hears of it. The subject is therefore no finer than the words: it would
+ * come back as one hidden cause gave way to another, and tell so.
  */
 function blackStep(input: StepInput, view: StepView, scene: Scene): NextStep | null {
   if (!mapIsBlack(view, scene)) return null;
-  const subject = `black:${scene.id}`;
-  if (!visionOn(scene)) return plain("black", subject, "You can't see any of this map yet. The DM shows it as you go.");
+  const about = (words: "reveal" | "dark" | "other") => `black:${words}:${scene.id}`;
+  if (!visionOn(scene)) return plain("black", about("reveal"), "You can't see any of this map yet. The DM shows it as you go.");
   const inDark = lightOf(scene) === "dark" ? Object.values(view.tokens).filter((t) => t.sceneId === scene.id && ownCharacter(view, input.memberId, t) && helpedByLight(view, t)) : [];
   const [first] = inDark.map((t) => ({ id: t.id, label: labelOf(input.labels, t) })).sort((a, b) => labelText(a.label).localeCompare(labelText(b.label)) || (a.id < b.id ? -1 : 1));
-  if (first) return named("black", subject, first.label, (name) => `It's too dark for ${name} to see. To carry a light, choose Light on ${name}'s token.`, []);
-  return plain("black", subject, "You can't see any of this map yet. If that seems wrong, ask the DM.");
+  if (first) return named("black", about("dark"), first.label, (name) => `It's too dark for ${name} to see. To carry a light, choose Light on ${name}'s token.`, []);
+  return plain("black", about("other"), "You can't see any of this map yet. If that seems wrong, ask the DM.");
 }
 
 /**

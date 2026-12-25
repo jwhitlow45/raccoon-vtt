@@ -505,14 +505,35 @@ describe("a map that is all black (LP101-DARK-WHY)", () => {
     assert.deepEqual(read(unseen(elsewhere, (view) => (view.tokens.ash = placed("ash", "ash", { name: "Ash", sceneId: "s2" }) as never))), ["black", ASK]);
   });
 
-  test("it comes last, after a character, a token and the fight, and a Dismiss keeps it away on that scene", () => {
+  test("it comes last, after a character, a token and the fight, and a Dismiss keeps what it said away on that scene", () => {
     const off = fogged("dark", (s) => delete s.tokens.thi);
     assert.equal(step(off)?.kind, "place");
     assert.deepEqual(read(step(off, { kept: { dismissed: new Set(["token:s1"]) } })), ["black", ASK], "nobody of theirs stands in the dark");
     const fighting = fight(fogged("dark", (s) => (s.tokens.gob = goblin())), "gob");
     assert.equal(step(fighting)?.kind, "join");
-    assert.equal(step(fogged(null), { kept: { dismissed: new Set(["black:s1"]) } }), null);
-    assert.equal(step(fogged(null), { kept: { dismissed: new Set(["black:s2"]) } })?.kind, "black");
+    const dismissed = new Set([step(fogged(null))!.subject]);
+    assert.equal(step(fogged(null), { kept: { dismissed } }), null);
+    const other = table((s) => {
+      s.scenes.s2 = scene("s2", { fogEnabled: true });
+      s.meta.playerSceneId = "s2";
+    });
+    assert.equal(step(other, { sceneId: "s2", kept: { dismissed: new Set([...dismissed, "token:s2", "char"]) } })?.kind, "black");
+  });
+
+  test("after a Dismiss another reason on the same scene speaks, and never a cause that its words keep to themselves", () => {
+    const dismissed = new Set([step(fogged(null))!.subject]);
+    const dark = step(fogged("dark"), { kept: { dismissed } });
+    assert.match(dark?.words ?? "", /^It's too dark for Thistle to see\./, "the map the DM was showing by hand is now a dark one to explore");
+    dismissed.add(dark!.subject);
+    assert.equal(step(fogged("dark"), { kept: { dismissed } }), null);
+    const blinded = fogged("dark", eyes({ effects: effect("blinded") }));
+    assert.deepEqual(read(step(blinded, { kept: { dismissed } })), ["black", ASK]);
+    dismissed.add(step(blinded)!.subject);
+    for (const [why, state] of Object.entries({
+      unconscious: fogged("dark", eyes({ effects: effect("unconscious") })),
+      "blinded in daylight": fogged("bright", eyes({ effects: effect("blinded") })),
+      "hidden by the DM": fogged("dark", (s) => (s.tokens.thi = placed("thi", "thistle", { visibility: "dm" }))),
+    })) assert.equal(step(state, { kept: { dismissed } }), null, `${why}: the same words again would tell that the cause has changed`);
   });
 
   test("never with no fog, in a blackout, for a DM or in View as a player", () => {

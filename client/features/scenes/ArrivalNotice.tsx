@@ -23,6 +23,7 @@ import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
 import { howStarted } from "../placing/start.ts";
 import { focusOnceDrawn, startPlacing } from "../tokens/placement.ts";
 import { arrivalLine, arrivalNow, arrivalRoomChanged, arrivalRoomSlot, arrivalShown, arrivalSlot, arrivalWords, dismissArrival, madeStands, partyPending, placeLabel, type ArrivalShown } from "./arrival.ts";
+import { nobodyThereHeard } from "./blackForPlayers.ts";
 import { moveQuestion, MOVING_PLAYERS } from "./movePlayers.ts";
 import { useMovePlayers } from "./useMovePlayers.ts";
 
@@ -193,7 +194,10 @@ export function ArrivalNotice() {
       onMove={(floor) => move(floor, question !== null)}
       onPlace={place}
       onLeave={() => {
-        if (question === null) return dismissArrival(scope);
+        if (question === null) {
+          if (shown.t === "arrived") nobodyThereHeard(scope, { view, confirmed });
+          return dismissArrival(scope);
+        }
         standing.current = null;
         setAsked(null);
       }}

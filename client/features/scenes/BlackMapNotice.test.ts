@@ -22,24 +22,22 @@ const page = (state: RoomState, you = DM, tool = "select") => {
 };
 const says = (reason: Parameters<typeof blackMapWords>[0]) => Object.values(blackMapWords(reason, { name: "Crypt" })).join("");
 
-test("it is the DM's alone, goes after Not now for that scene, and gives way to the arrival notice", () => {
-  assert.equal(blackMapScene(page(table()), NO_ARRIVAL, new Set()), "s1");
-  assert.equal(blackMapScene(page(table(), P1 as never), NO_ARRIVAL, new Set()), null);
-  assert.equal(blackMapScene(page(table()), NO_ARRIVAL, new Set(["s1"])), null);
-  assert.equal(blackMapScene(page(table()), NO_ARRIVAL, new Set(["s2"])), "s1");
+test("it is the DM's alone, and gives way to the arrival notice", () => {
+  assert.equal(blackMapScene(page(table()), NO_ARRIVAL), "s1");
+  assert.equal(blackMapScene(page(table(), P1 as never), NO_ARRIVAL), null);
   const moved = { ...NO_ARRIVAL, moved: { gen: 1, sceneId: "s1", left: null } } as typeof NO_ARRIVAL;
   const missing = table((s) => (s.characters.thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"] })));
-  assert.equal(blackMapScene(page(missing), moved, new Set()), null, "Thistle has no token there, which the arrival notice says and mends");
+  assert.equal(blackMapScene(page(missing), moved), null, "Thistle has no token there, which the arrival notice says and mends");
   const there = table((s) => ((s.characters.thistle = character("thistle", { ownerIds: ["p1"] })), (s.tokens.thi = token("thi", { kind: "pc", actor: { ref: "thistle" } }))));
-  assert.equal(blackMapScene(page(there), moved, new Set()), "s1");
+  assert.equal(blackMapScene(page(there), moved), "s1");
 });
 
 test("it is away while any tool but Select is out, whatever keeps the map black", () => {
   const sight = table((s) => (s.scenes.s1!.vision = { on: true, light: "dark" }));
   for (const tool of TOOLS.map((t) => t.id)) {
     const shown = tool === "select" ? "s1" : null;
-    assert.equal(blackMapScene(page(table(), DM, tool), NO_ARRIVAL, new Set()), shown, tool);
-    assert.equal(blackMapScene(page(sight, DM, tool), NO_ARRIVAL, new Set()), shown, `${tool}, in the dark`);
+    assert.equal(blackMapScene(page(table(), DM, tool), NO_ARRIVAL), shown, tool);
+    assert.equal(blackMapScene(page(sight, DM, tool), NO_ARRIVAL), shown, `${tool}, in the dark`);
   }
 });
 

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useStore } from "zustand";
-import { createStore } from "zustand/vanilla";
 import { ownEntry } from "#shared/records.ts";
 import type { Scene } from "#shared/model.ts";
 import { Go, Leave, Line } from "../../components/kinds/index.ts";
@@ -8,7 +7,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { canFocus, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
-import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
+import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { DEFAULT_TOOL, type RoomView } from "../../state/types.ts";
 import { useIsDisplay, useRoomUi, useRoomView } from "../../state/view.ts";
 import { announcerSlot } from "../announce/service.ts";
@@ -22,22 +21,20 @@ import { visionOn } from "../vision/sightMode.ts";
 import { usePartyReport } from "../vision/usePartyReport.ts";
 import { useStood } from "../vision/useStood.ts";
 import { arrivalShown, arrivalSlot, type ArrivalRecord } from "./arrival.ts";
-import { blackForPlayers, blackReason, type BlackReason } from "./blackForPlayers.ts";
+import { blackForPlayers, blackMapSlot, blackReason, blackSubject, dismissBlack, type BlackReason } from "./blackForPlayers.ts";
 import { SCENE_GROUP_LABELS } from "./settingsFolds.ts";
 
-/** The scenes this page's DM pressed Not now for. Per Room page, for as long as it lives. */
-export const blackMapSlot = scopeSlot(() => createStore<{ dismissed: ReadonlySet<string> }>(() => ({ dismissed: new Set() })));
-
 /**
- * The scene the notice is for, or null. It gives way to the arrival notice,
- * which places the party and so often ends the black by itself. While any
- * tool is out it is away: whoever reveals, draws, builds or lines up the
- * grid is preparing the scene, and it would stand over the map they work on.
+ * The scene the notice is for, or null, whatever its DM has put away. It
+ * gives way to the arrival notice, which places the party and so often ends
+ * the black by itself. While any tool is out it is away: whoever reveals,
+ * draws, builds or lines up the grid is preparing the scene, and it would
+ * stand over the map they work on.
  */
-export function blackMapScene(s: Pick<RoomView, "view" | "confirmed" | "sceneId" | "online" | "you"> & { local: Pick<RoomView["local"], "tool"> }, record: ArrivalRecord, dismissed: ReadonlySet<string>): string | null {
+export function blackMapScene(s: Pick<RoomView, "view" | "confirmed" | "sceneId" | "online" | "you"> & { local: Pick<RoomView["local"], "tool"> }, record: ArrivalRecord): string | null {
   if (s.you?.role !== "dm") return null;
   const id = blackForPlayers(s as Parameters<typeof blackForPlayers>[0]);
-  if (id === null || dismissed.has(id)) return null;
+  if (id === null) return null;
   if (s.local.tool !== DEFAULT_TOOL) return null;
   return arrivalShown(record, s.view!, s.confirmed ?? null, s.sceneId) === null ? id : null;
 }
@@ -65,25 +62,33 @@ export function BlackMapNotice() {
   const display = useIsDisplay();
   const preview = usePreview() !== null;
   const record = useStore(useScoped(arrivalSlot));
-  const dismissed = useStore(useScoped(blackMapSlot), (s) => s.dismissed);
-  const id = useRoomView((s) => (display || preview ? null : blackMapScene(s, record, dismissed)));
-  const stood = useStood(id, BLACK_MS);
-  return id !== null && stood ? <Told key={id} sceneId={id} /> : null;
+  const id = useRoomView((s) => (display || preview ? null : blackMapScene(s, record)));
+  return id === null ? null : <Black key={id} sceneId={id} />;
 }
 
-function Told(props: { sceneId: string }) {
+/** The notice while the scene is black: told once that has lasted, for a reason the DM has not put away. */
+function Black(props: { sceneId: string }) {
   const { sceneId } = props;
-  const scope = useRoomScope();
-  const ui = useRoomUi();
-  const announcer = useScoped(announcerSlot);
-  const store = useScoped(blackMapSlot);
-  const slot = useModalSlot("quiet");
-  const { width, height } = useLayoutSize();
+  const dismissed = useStore(useScoped(blackMapSlot), (s) => s.dismissed);
   const scene = useRoomView((s) => (s.view ? ownEntry(s.view.scenes, sceneId) : undefined));
   const { rows } = usePartyReport(sceneId, scene !== undefined && visionOn(scene));
   const reason = scene ? blackReason(scene, rows) : null;
-  const words = scene && reason ? blackMapWords(reason, scene) : null;
-  const line = words ? `${words.lead}${words.name}${words.rest}` : null;
+  const open = reason !== null && !dismissed.has(blackSubject(sceneId, reason));
+  // By the scene: a reason that changes while the notice stands shows the new words at once. Not now ends the count, so the next reason has to last too.
+  const stood = useStood(open ? sceneId : null, BLACK_MS);
+  return open && stood ? <Told scene={scene!} reason={reason} /> : null;
+}
+
+function Told(props: { scene: Scene; reason: BlackReason }) {
+  const { scene, reason } = props;
+  const sceneId = scene.id;
+  const scope = useRoomScope();
+  const ui = useRoomUi();
+  const announcer = useScoped(announcerSlot);
+  const slot = useModalSlot("quiet");
+  const { width, height } = useLayoutSize();
+  const words = blackMapWords(reason, scene);
+  const line = `${words.lead}${words.name}${words.rest}`;
   const now = useRef<string | null>(null);
   useLayoutEffect(() => {
     now.current = line;
@@ -92,11 +97,12 @@ function Told(props: { sceneId: string }) {
     };
   }, [line]);
   useEffect(() => {
-    if (line) announcer.say([{ key: `black-map:${sceneId}:${reason}`, text: line, channel: "room", kind: "notice", read: () => now.current }]);
+    announcer.say([{ key: `black-map:${sceneId}:${reason}`, text: line, channel: "room", kind: "notice", read: () => now.current }]);
   }, [announcer, sceneId, reason]);
-  if (!words || !reason) return null;
   return inModal(
     <BlackMapBox
+      // Another reason has other buttons, which stand where these did, so it comes up as a notice of its own and takes no press at first (components/Notice.tsx `float`).
+      key={reason}
       reason={reason}
       words={words}
       compact={height < SHORT_LANDSCAPE_MAX}
@@ -106,7 +112,7 @@ function Told(props: { sceneId: string }) {
         if (width < theme.layout.wideMinWidth) ui.closeSheets();
       }}
       onSettings={() => openAt(scope, ui, { panel: "scenes", section: "players", anchor: "scenes.players" })}
-      onLeave={() => store.setState((s) => ({ dismissed: new Set([...s.dismissed, sceneId]) }))}
+      onLeave={() => dismissBlack(scope, sceneId, reason)}
     />,
     slot,
   );

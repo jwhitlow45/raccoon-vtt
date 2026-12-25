@@ -35,6 +35,7 @@ import { addSound } from "./soundRoom.ts";
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
  * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size and in a phone's sheet.
  * - fe-notices-7: Dana, looking at that scene, is told so too, with the reason and the way to what changes it.
+ * - fe-notices-8: a Dismiss and a Not now hold for the scene and its reason, so the next reason speaks, and that nobody of the party is there is told once, by the arrival notice or by this one.
  * - fe-nextstep-16: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus ninety-seven, one file
@@ -1067,6 +1068,77 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await openSideTab(dm, "Scenes");
       await dm.getByRole("tabpanel", { name: /^Scenes/ }).getByRole("button", { name: /^Road(?! \()/ }).first().click();
+      await ops.send({ t: "scene.delete", sceneId: vault });
+    }
+  });
+
+  test("fe-notices-8. a Dismiss and a Not now hold for the reason they answered, so the scene's next reason speaks, and a missing party is told of once (LP109-4, LP109-6)", async () => {
+    await fresh();
+    await patAt(PHONE, 1);
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 24, h: 16 }, fogEnabled: true } });
+    const thistle = await give("Thistle");
+    const token = await putCharacter(thistle, "Thistle", { x: 4, y: 4 }, vault);
+    const told = dm.locator("[data-rvtt-black-map]").filter({ visible: true });
+    const reason = (name: string) => dm.locator(`[data-rvtt-black-map="${name}"]`).filter({ visible: true });
+    const arrival = dm.locator("[data-rvtt-arrival]").filter({ visible: true });
+    const notNow = async (notice: Locator) => {
+      await notice.getByRole("button", { name: "Not now", exact: true }).click();
+      // Longer than a black map lasts before anybody is told.
+      await sleep(4_000);
+      assert.equal(await told.count(), 0, `after Not now it says ${await told.allTextContents()}`);
+    };
+    const light = (vision: Record<string, unknown>) => ops.send({ t: "scene.update", sceneId: vault, patch: { vision } });
+    const scenes = () => dm.getByRole("tabpanel", { name: /^Scenes/ });
+    /** Moves the players from Scenes, and answers the question a scene with no fog asks first. */
+    const move = async (name: string, id: string) => {
+      await scenes().getByRole("button", { name: `Move players to ${name}`, exact: true }).click();
+      const anyway = scenes().getByRole("button", { name: "Move anyway", exact: true });
+      await waitFor(`Pat on the ${name}`, async () => {
+        if (patSocket.state?.meta.playerSceneId === id) return true;
+        if (await anyway.isVisible()) {
+          await pressSettled();
+          await anyway.click();
+        }
+        return null;
+      });
+    };
+    try {
+      await openSideTab(dm, "Scenes");
+      await scenes().getByRole("button", { name: /^Vault(?! \()/ }).first().click();
+      await move("Vault", vault);
+      // Shown by hand, then dark, for Pat and for Dana.
+      await stepIs("black", UNREVEALED);
+      await press("Dismiss");
+      await reason("reveal").waitFor();
+      await notNow(told);
+      await noStep("dismissed");
+      await light({ on: true, light: "dark" });
+      await stepIs("black", TOO_DARK);
+      await reason("dark").waitFor();
+      await press("Dismiss");
+      await notNow(told);
+      await noStep("dismissed too");
+      await light({ on: false, light: "dark" });
+      await sleep(4_000);
+      assert.deepEqual([await step().count(), await told.count()], [0, 0], "the first reason was put away before");
+
+      // Nobody there: the arrival notice says so, and once is enough.
+      await move("Road", run.road);
+      await ops.send({ t: "token.delete", tokenId: token });
+      await light({ on: true, light: "bright" });
+      await move("Vault", vault);
+      await arrival.filter({ hasText: "Thistle has no token here." }).waitFor();
+      await shots.take(dm, "fe-notices-nobody-told-once");
+      await notNow(arrival);
+      // Blinded before it stands there, so Thistle never sees a spot of it.
+      await ops.send({ t: "actor.effect.add", target: { characterId: thistle }, effect: { id: uuidv7(), key: "blinded" } });
+      await putCharacter(thistle, "Thistle", { x: 4, y: 4 }, vault);
+      await reason("unseeing").waitFor();
+      await notNow(told);
+    } finally {
+      await scenes().getByRole("button", { name: /^Road(?! \()/ }).first().click();
+      if (dmSocket.state!.meta.playerSceneId !== run.road) await ops.send({ t: "room.setPlayerScene", sceneId: run.road });
       await ops.send({ t: "scene.delete", sceneId: vault });
     }
   });

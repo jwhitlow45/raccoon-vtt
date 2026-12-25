@@ -5,7 +5,8 @@ import { projectState } from "#shared/project.ts";
 import { actor, character, DM, room, scene, token } from "#shared/testutil.ts";
 import { mapIsBlack } from "../vision/blackMap.ts";
 import { partyReport } from "../vision/sources.ts";
-import { blackForPlayers, blackReason } from "./blackForPlayers.ts";
+import { RoomScope } from "../../state/scope.ts";
+import { blackForPlayers, blackMapSlot, blackReason, blackSubject, dismissBlack, nobodyThereHeard } from "./blackForPlayers.ts";
 
 /* Whether players see nothing but black on a scene, and why, read from the copy the server's own projection sends the DM. */
 
@@ -100,5 +101,38 @@ describe("why it is black", () => {
     const dark = { vision: { on: true, light: "dark" as const } };
     assert.equal(blackReason(dark, [row, row]), "dark");
     assert.equal(blackReason(dark, [row, { ...row, light: { bright: 20, dim: 20 } }]), "unseeing", "somebody there has a light");
+  });
+});
+
+describe("what Not now keeps away", () => {
+  const away = (scope: RoomScope) => [...scope.get(blackMapSlot).getState().dismissed];
+
+  test("one reason on one scene, so the next reason speaks", () => {
+    const scope = new RoomScope();
+    dismissBlack(scope, "s1", "nobody");
+    assert.deepEqual(away(scope), [blackSubject("s1", "nobody")]);
+    assert.equal(new Set([blackSubject("s1", "nobody"), blackSubject("s1", "dark"), blackSubject("s2", "nobody")]).size, 3);
+  });
+
+  test("the arrival notice's Not now covers nobody being there only where all of the party is missing", () => {
+    const after = (change: (s: RoomState) => void) => {
+      const scope = new RoomScope();
+      const view = dmView(table(change));
+      nobodyThereHeard(scope, { view, confirmed: view });
+      return away(scope);
+    };
+    const bramble = (s: RoomState) => (s.characters.bramble = character("bramble", { name: "Bramble", ownerIds: ["p2"] }));
+    assert.deepEqual(after((s) => (bramble(s), delete s.tokens.thi)), [blackSubject("s1", "nobody")]);
+    assert.deepEqual(after(bramble), [], "Thistle stands there, so nobody was told that nobody does");
+    const upstairs = after((s) => {
+      s.scenes.s1!.floor = { of: "s1", name: "Ground floor", level: 0 } as never;
+      s.scenes.up = scene("up", { floor: { of: "s1", name: "Upper floor", level: 1 } as never });
+      s.openFloors = { up: { sceneId: "up", rev: 0 } } as never;
+      s.tokens.thi!.sceneId = "up";
+    });
+    assert.deepEqual(upstairs, [], "nor with Thistle upstairs");
+    const scope = new RoomScope();
+    nobodyThereHeard(scope, { view: null, confirmed: null });
+    assert.deepEqual(away(scope), []);
   });
 });
