@@ -15,10 +15,14 @@ import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
+import { editNews } from "../edits/news.ts";
+import { pageNow, pageParts } from "../edits/parts.ts";
+import { useEditorSave } from "../edits/useEditorSave.ts";
+import { VersionsPage } from "../edits/Versions.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { dateHeading } from "../clock/ties.ts";
-import { draftDirty, draftOf, emptyDraft, moveBlock, newBlockId, saveAnswer, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
+import { draftDirty, draftFields, draftOf, emptyDraft, moveBlock, newBlockId, saveAnswer, saveDraft, sizeNote, type PageDraft } from "./draft.ts";
 import { closedAnswerText, editDraft, pendingCloseText, saveAnswered, saveNotSent, saveSent, saveState } from "./pendingSave.ts";
 
 const EMPTY_MEMBERS: Record<string, Member> = {};
@@ -38,8 +42,12 @@ const SIZED_ID = "00000000-0000-7000-8000-000000000000";
  * move up and down, and delete.
  *
  * The whole page is one draft and Save sends one op, so an edit is one undo
- * step. Leaving with unsaved changes asks once. Whether a secret is revealed
- * is not the editor's: Reveal and Hide on the page itself are their own op.
+ * step. A page someone else saved meanwhile says so under the title, and
+ * Save keeps their change beside this one, block by block and paragraph by
+ * paragraph. Where both changed the same one, it shows both versions to
+ * choose from (edits/kept.ts). Leaving with unsaved changes asks once.
+ * Whether a secret is revealed is not the editor's: Reveal and Hide on the
+ * page itself are their own op.
  *
  * While a save is pending, the fields sit in a held group and take
  * the disabled look, and Save, outside it in the footer, shows busy.
@@ -55,7 +63,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const initial = useMemo(() => (props.page ? draftOf(props.page) : emptyDraft()), [props.page]);
   // The draft locks while a save is pending (pendingSave.ts), so nothing typed then is lost when the acknowledgment closes the editor.
   const [state, setState] = useState(() => saveState<PageDraft>(initial));
-  const { draft, pending: saving, failure } = state;
+  const { draft, failure } = state;
   const setDraft = (change: (d: PageDraft) => PageDraft) => setState((s) => editDraft(s, change));
   const [problems, setProblems] = useState<string[]>([]);
   const [leaving, setLeaving] = useState(false);
@@ -71,6 +79,20 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const pageId = props.page?.id ?? newPageId ?? "";
   // The page as it stands now: a new page once a save of it went through, or the page after other edits since this one opened.
   const live = useRoomView((s) => s.view?.journal[pageId]);
+  // The page its Save is an edit of: the one it opened with, or a new one that landed unheard.
+  const from = props.page ?? live ?? null;
+  const edit = useEditorSave({
+    name: `Journal page ${from?.title}`,
+    target: { t: "journal.update", pageId },
+    onSaved: () => props.onSaved(pageId),
+    onProblem: (why, refusal) => {
+      const answer = refusal ? saveAnswer("refused", refusal) : why !== undefined ? saveAnswer("refused", { code: "invalid", message: why, text: why }) : saveAnswer("unknown");
+      if (answer.kind === "kept") setState((s) => saveNotSent(s, answer.problem));
+    },
+    onDiscard: props.onClose,
+  });
+  const { clash } = edit;
+  const saving = state.pending || edit.saving;
   const connected = useRoomView((s) => s.connection === "open");
   const folderList = useId();
   const accessHelp = useId();
@@ -133,7 +155,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     // A new page whose earlier save went through, unheard, is now an edit of that page.
     const id = props.page?.id ?? newPageRef.current ?? actions.newId();
     const savedId = () => props.page?.id ?? newPageRef.current ?? id;
-    const result = saveDraft(props.page ?? live ?? null, draft, id, live ?? props.page);
+    const result = saveDraft(from, draft, id, live ?? props.page);
     if (result.kind === "invalid") {
       setProblems(result.problems);
       return;
@@ -143,6 +165,11 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
       return;
     }
     setProblems([]);
+    if (result.op.t === "journal.update") {
+      setState((s) => ({ ...s, failure: null }));
+      edit.save(pageParts(from!, result.op.patch));
+      return;
+    }
     const n = actions.dispatch(result.op, {
       quiet: true,
       onAnswer: (answer, refusal) => {
@@ -186,6 +213,8 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
         <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard
         </AskRow>
+      ) : clash ? (
+        <ActionRow leave={<Leave onClick={edit.back}>Back to editing</Leave>} />
       ) : (
         <ActionRow
           leave={<Leave onClick={close}>{saving ? "Close" : "Cancel"}</Leave>}
@@ -198,14 +227,24 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
       )}
     </div>
   );
+  const news = useMemo(() => (from && live && !saving && !clash ? editNews("This page has", { t: "journal.update", pageId }, pageNow(from, live, draftFields(draft))) : null), [from, live, saving, clash, draft, pageId]);
   const status = leaving ? (
     <DiscardQuestion />
   ) : saving ? (
     <Loading text={connected ? "Saving the page…" : "Waiting for the connection to save…"} />
   ) : null;
 
+  const dialog = { title: props.page ? `Edit ${props.page.title}` : "New page", width: "md", phone: "fill", onClose: close, backClose: true, news, footer, status } as const;
+  if (clash)
+    return (
+      <Dialog {...dialog}>
+        <Held held={saving} aria-busy={saving}>
+          <VersionsPage edit={clash} onSettle={edit.settle} />
+        </Held>
+      </Dialog>
+    );
   return (
-    <Dialog title={props.page ? `Edit ${props.page.title}` : "New page"} width="md" phone="fill" onClose={close} backClose footer={footer} status={status}>
+    <Dialog {...dialog}>
       {/* Disabled as a whole while a save is pending: every field, picker and block button at once, as editDraft refuses their edits. */}
       <Held held={saving} aria-busy={saving}>
         <Parts>

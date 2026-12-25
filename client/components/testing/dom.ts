@@ -301,7 +301,8 @@ function matchesOne(el: PageElement, selector: string, scope: PageElement): bool
 }
 
 export class PageInput extends PageElement {
-  #value = "";
+  /** Null until it is set or typed in: a field shows its default until then. */
+  #value: string | null = null;
   #start = 0;
   #end = 0;
   defaultValue = "";
@@ -319,11 +320,11 @@ export class PageInput extends PageElement {
     return this.hasAttribute("readonly");
   }
   get value(): string {
-    return this.#value;
+    return this.#value ?? this.defaultValue;
   }
   /** Another value drawn in drops the selection and leaves the caret at the end. */
   set value(value: string) {
-    if (value === this.#value) return;
+    if (value === this.value) return;
     this.#value = String(value);
     this.#start = this.#end = this.#value.length;
   }
@@ -334,13 +335,13 @@ export class PageInput extends PageElement {
     return this.#end;
   }
   setSelectionRange(start: number, end: number): void {
-    this.#start = Math.min(start, this.#value.length);
-    this.#end = Math.min(end, this.#value.length);
+    this.#start = Math.min(start, this.value.length);
+    this.#end = Math.min(end, this.value.length);
   }
   /** One key's text, over what is selected, as the browser puts it in before the page hears of it. */
   typed(text: string): void {
     const at = this.#start + text.length;
-    const next = this.#value.slice(0, this.#start) + text + this.#value.slice(this.#end);
+    const next = this.value.slice(0, this.#start) + text + this.value.slice(this.#end);
     // The prototype's own setter, past the one React keeps on the element to know its writes from a person's.
     Object.getOwnPropertyDescriptor(PageInput.prototype, "value")!.set!.call(this, next);
     this.setSelectionRange(at, at);

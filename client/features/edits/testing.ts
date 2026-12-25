@@ -19,6 +19,7 @@ import { keptEditsSlot, openKept, saveEdit, unsavedOf, type EditHost, type KeptE
 export const NOTES: EditTarget = { t: "character.update", characterId: "bree" };
 export const TOKEN: EditTarget = { t: "token.update", tokenId: "wolf" };
 export const MONSTER: EditTarget = { t: "monster.update", monsterId: "m1" };
+export const PAGE: EditTarget = { t: "journal.update", pageId: "crypt" };
 export const START = "one\ntwo\nthree";
 
 /** Where the DM's windows keep what they wrote. */
@@ -50,6 +51,7 @@ export class Server {
   state: RoomState = room({
     characters: { bree: character("bree", { name: "Bree", ownerIds: ["p1"], actor: actor({ notes: START, dmNotes: START }) }) },
     monsters: { m1: { ...emptyStatBlock(), id: "m1", rev: 1, name: "Dire Wolf", ac: 14, actions: [{ name: "Bite", text: START }] } },
+    journal: { crypt: { id: "crypt", rev: 1, title: "The crypt", access: "dm", blocks: [{ id: "block1block1", text: START }, { id: "block2block2", text: "Behind the altar.", secret: { revealed: false } }] } },
     companionBlocks: { owl: companionBlock("owl", "bree", { name: "Owl", ac: 11 }) },
     tokens: { wolf: token("wolf", { actor: { inline: actor({}) }, notes: START, ownerIds: ["p1"], sceneId: "s1" }) },
   });

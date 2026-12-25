@@ -77,6 +77,11 @@ function sentBlocks(draft: PageDraft): { id: string; text: string; secret?: true
     .map((b) => (b.secret ? { id: b.id, text: b.text, secret: true as const } : { id: b.id, text: b.text }));
 }
 
+/** The draft's fields as a save sends them, whether or not it may be sent as it is. */
+export function draftFields(draft: PageDraft): { title: string; folder: string | null; access: JournalAccess; blocks: ReturnType<typeof sentBlocks> } {
+  return { title: cleanTitle(draft.title), folder: cleanFolderName(draft.folder.trim()), access: draft.access, blocks: sentBlocks(draft) };
+}
+
 export type SaveResult =
   | { kind: "op"; op: Extract<ClientOp, { t: "journal.create" | "journal.update" }> }
   /** Nothing changed, so Save sends nothing and leaves no empty step to undo. */
