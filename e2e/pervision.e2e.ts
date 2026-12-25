@@ -421,6 +421,7 @@ type El = {
   textContent: string | null;
   contains(n: El): boolean;
   querySelectorAll(s: string): Iterable<El>;
+  getAttribute(name: string): string | null;
 };
 
 /** The buttons and items in `root` whose words run past their own box or out of `root`'s sides (HXVA-ASTRA-02). */
@@ -431,7 +432,12 @@ async function spills(root: Locator, at: string): Promise<string[]> {
       const out: string[] = [];
       for (const c of (el as unknown as El).querySelectorAll("button, [role='menuitem']")) {
         const r = c.getBoundingClientRect();
-        if (c.scrollWidth > c.clientWidth + 1 || r.left < box.left - 1 || r.right > box.right + 1) out.push(`${at}: "${(c.textContent ?? "").slice(0, 20)}" runs past its box`);
+        const words = [...c.querySelectorAll("[data-words]")].map((w) => w.getBoundingClientRect());
+        const past = words.length > 0 ? words.some((w) => w.left < r.left - 1 || w.right > r.right + 1) : c.scrollWidth > c.clientWidth + 1;
+        // Words without a box keep their tap area around them, past the row's own sides (client/components/kinds/Go.tsx).
+        const seen = c.getAttribute("data-kind") === "go" ? words : [r];
+        const outside = seen.some((s) => s.left < box.left - 1 || s.right > box.right + 1);
+        if (past || outside) out.push(`${at}: "${(c.textContent ?? "").slice(0, 20)}" runs past its box`);
       }
       return out;
     },
@@ -445,11 +451,11 @@ async function spills(root: Locator, at: string): Promise<string[]> {
  * and the boxes of the header, its name, its quick numbers, its actions
  * row and the part after it.
  */
-type HeaderLayout = { rows: number; actions: string[]; header: Box; name: Box; numbers: Box | null; row: Box | null; next: Box | null };
+type HeaderLayout = { rows: number; actions: string[]; header: Box; picture: Box; name: Box; numbers: Box | null; row: Box | null; next: Box | null };
 
 async function headerLayout(header: Locator): Promise<HeaderLayout> {
   return header.evaluate((el) => {
-    type Node = El & { nextElementSibling: Node | null; querySelector(s: string): Node | null; children: Iterable<Node> };
+    type Node = El & { nextElementSibling: Node | null; querySelector(s: string): Node | null; children: ArrayLike<Node> };
     const { getComputedStyle } = globalThis as unknown as { getComputedStyle(e: unknown): { gridTemplateRows: string } };
     const h = el as unknown as Node;
     const box = (n: Node | null): Box | null => {
@@ -460,8 +466,9 @@ async function headerLayout(header: Locator): Promise<HeaderLayout> {
     const row = h.querySelector("[data-header-actions]");
     return {
       rows: getComputedStyle(h).gridTemplateRows.trim().split(/\s+/).length,
-      actions: row ? [...row.children].map((c) => (c.textContent ?? "").trim()) : [],
+      actions: row ? Array.from(row.children).map((c) => (c.textContent ?? "").trim()) : [],
       header: box(h)!,
+      picture: box(h.children[0]!)!,
       name: box(h.querySelector("h3"))!,
       numbers: box(h.querySelector("[data-quick-numbers]")),
       row: box(row),
@@ -937,7 +944,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     assert.match(kind, /^Companion of Ivy · /, "the hawk's kind line");
     await dm.keyboard.press("Escape");
 
-    // The page draws its row where the panel does: as far under the numbers, from the same edge.
+    // The page draws its row where the panel does: as far under what stands over it, from the same edge. That is the picture there, since the page's name stands in the panel's header.
     await openSideTab(dm, "Characters");
     const characters = dm.getByRole("tabpanel", { name: sideTabName("Characters") });
     await characters.locator(`[data-opener="character:${run.ivyId}"]`).click();
@@ -946,8 +953,8 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     const page = await headerLayout(header);
     wrong.push(...actionsRowWrong("Ivy's page", page, ["Place a token"]));
     if (page.row && page.numbers && thorn.row && thorn.numbers) {
-      const under = (l: HeaderLayout) => l.row!.top - l.numbers!.bottom;
-      if (Math.abs(under(page) - under(thorn)) > 1) wrong.push(`Ivy's page sets its row ${under(page).toFixed(1)} px under the numbers, the panel ${under(thorn).toFixed(1)}`);
+      const under = (l: HeaderLayout) => l.row!.top - Math.max(l.numbers!.bottom, l.picture.bottom);
+      if (Math.abs(under(page) - under(thorn)) > 1) wrong.push(`Ivy's page sets its row ${under(page).toFixed(1)} px under its head, the panel ${under(thorn).toFixed(1)}`);
     }
     await shots.take(dm, "dp-4a-page-ivy");
     // In the panel's own header, outside its tab panel.
@@ -1077,7 +1084,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await shots.take(ana, "pervision-ana-pooled");
   });
 
-  test("va-3. a token with two player owners lists them from its bar and its panel's header, at 1440 x 900 on the side with room and over a notice, and in a phone's sheet, measured, an unbroken 80-letter name inside every control, and Ben picked shows Ben's view", async () => {
+  test("va-3. a token with two player owners lists them from its bar and its panel's header, at 1440 x 900 on the side with room and over a notice, and on a phone's card, measured, an unbroken 80-letter name inside every control, and Ben picked shows Ben's view", async () => {
     const longContext = await browser.newContext();
     try {
       run.longId = await join(longContext, LONG_NAME, "#ffb224");
@@ -1148,23 +1155,21 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           await tapCell(page, BOUNDS, MULE_AT);
           const bar = page.getByRole("dialog", { name: "Pack mule actions" });
           await bar.waitFor();
-          await expandBar(bar);
-          const opener = bar.getByRole("group", { name: "Read more" }).getByRole("button", { name: VIEW_AS_A_PLAYER, exact: true });
-          await opener.scrollIntoViewIfNeeded();
-          await opener.click();
-          const sheet = page.getByRole("dialog", { name: VIEW_AS_A_PLAYER, exact: true });
-          await sheet.waitFor();
-          wrong.push(...alignmentLines(await measureAlignment(sheet), `the players' sheet at ${at}`), ...(await spills(sheet, `the players' sheet at ${at}`)));
-          await shots.take(page, `viewas-sheet-${size.name}-${Math.round(scale * 100)}`);
+          const pages = await pagesOf(bar, "Pack mule");
+          const inRow = (await bar.getByRole("group", { name: "Read more", exact: true }).count()) > 0;
+          const ben = pages.getByRole(inRow ? "button" : "menuitem", { name: "View as Ben", exact: true });
+          await ben.scrollIntoViewIfNeeded();
+          wrong.push(...alignmentLines(await measureAlignment(pages), `the mule's players at ${at}`), ...(await spills(pages, `the mule's players at ${at}`)));
+          await shots.take(page, `viewas-players-${size.name}-${Math.round(scale * 100)}`);
           if (size.width === 390 && scale === 1) {
-            await sheet.getByRole("menuitem", { name: "Ben", exact: true }).click();
+            await ben.click();
             const preview = page.locator('dialog[aria-label="Viewing as Ben"]');
             await preview.waitFor();
             await exitPreview(preview);
-            await waitFor(`focus back on View as a player at ${at}`, () => opener.evaluate((el) => el === el.ownerDocument.activeElement || null));
+            const opener = inRow ? ben : bar.getByRole("button", { name: "More for Pack mule", exact: true });
+            await waitFor(`focus back on what opened the view at ${at}`, () => opener.evaluate((el) => el === el.ownerDocument.activeElement || null));
           } else {
-            await page.keyboard.press("Escape");
-            await sheet.waitFor({ state: "detached" });
+            await shutPages(bar, "Pack mule");
           }
           await page.keyboard.press("Escape");
           await bar.waitFor({ state: "detached" });
