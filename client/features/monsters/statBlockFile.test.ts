@@ -241,9 +241,9 @@ describe("reads and saves never overlap", () => {
 
   test("a companion save pending holds a pick and a drop, and its answer frees them", () => {
     const draft: StatBlock = { ...emptyStatBlock(), name: "Moth Spirit" };
-    const planned = planSave(openSave(null), draft, { stored: undefined, snapshots: 1 });
+    const planned = planSave(openSave(null), { stored: undefined, snapshots: 1 });
     assert.ok(planned.intent.kind === "create");
-    const sent: BlockSave = markSent(planned.save, planned.intent);
+    const sent: BlockSave = markSent(planned.save, draft);
     const gate = (save: BlockSave): ReadGate => ({ ...open, held: saveHeld(save) });
     assert.equal(startRead(NO_READS, gate(sent)), null, "a pick waits out the save");
     const win = new FakeWindow();

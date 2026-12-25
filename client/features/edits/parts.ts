@@ -71,6 +71,12 @@ export function blockParts(base: StatBlock, draft: StatBlock): Partial<Record<Sa
   return Object.fromEntries(Object.entries(monsterPatch(base, draft)).map(([line, mine]) => [line, { base: base[line as keyof StatBlock] ?? null, mine }]));
 }
 
+/** Every line of a stat block as its editor opened it, as the room holds it now, and as a draft has it. */
+export function blockNow(base: StatBlock, now: StatBlock, draft: StatBlock): { part: SavedPart; base: unknown; now: unknown; mine: unknown }[] {
+  const lines = Object.keys({ ...base, ...now }).filter((line): line is keyof StatBlock & SavedPart => knownPart("monster.update", line));
+  return lines.map((part) => ({ part, base: base[part] ?? null, now: now[part] ?? null, mine: draft[part] ?? null }));
+}
+
 /** Items named by what they are, the second of a name by its place among them. */
 function numbered<T>(list: readonly T[], name: (item: T) => string): Map<T, string> {
   const seen = new Map<string, number>();

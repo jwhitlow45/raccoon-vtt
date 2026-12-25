@@ -1,9 +1,7 @@
-import { fakeWindow, page, PageEvent, PageInput, place, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { page, PageEvent, PageInput, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import type { FunctionComponent } from "react";
 import type { ClassLevel } from "#shared/model.ts";
-import { trackNumberEntry } from "../../lib/numberEntry.ts";
 import { P1 } from "#shared/testutil.ts";
 import { endKept, type KeptEdit } from "./kept.ts";
 import { Device, NOTES, Server, START, Window } from "./testing.ts";
@@ -11,51 +9,15 @@ import { Device, NOTES, Server, START, Window } from "./testing.ts";
 /** The fields and sheets that save through the edits this device keeps, on a page over a room other people change (testing.ts). */
 
 const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { RoomProvider, useRoomView } = await import("../../state/view.ts");
-const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { useRoomView } = await import("../../state/view.ts");
+const { button, clear, draw, words, write } = await import("./drawing.testing.ts");
 const { ClassesSheet } = await import("../slots/ClassesSheet.tsx");
 const { ResourceSheet } = await import("../resources/ResourceSheet.tsx");
 const { ASKS, KEEPS, NoteField } = await import("./NoteField.tsx");
 const { LastWords } = await import("./Unsaved.tsx");
 const { Versions } = await import("./Versions.tsx");
 
-trackNumberEntry(page as never, fakeWindow as never);
-Object.assign(globalThis, { HTMLInputElement: PageInput });
-
-let leave: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const go of leave) await go();
-  leave = [];
-});
-
-/** Draws `what` over the window's room. The answer takes it off the page again. */
-async function draw(w: Window, what: FunctionComponent): Promise<() => Promise<void>> {
-  const at = place();
-  const root = createRoot(at.root as never);
-  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: w.ui as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(what) }) }));
-  await settled();
-  let on = true;
-  const go = async () => {
-    if (!on) return;
-    on = false;
-    root.unmount();
-    await settled();
-    at.remove();
-  };
-  leave.push(go);
-  return go;
-}
-
-const button = (words: string) => page.querySelectorAll("button").find((b) => b.textContent.startsWith(words)) as PageElement | undefined;
-/** Puts `text` in a field in place of all it holds, as a person does who selects it first. */
-async function write(field: PageInput, text: string): Promise<void> {
-  field.focus();
-  field.setSelectionRange(0, field.value.length);
-  field.typed(text);
-  await settled();
-}
-const words = () => page.querySelectorAll('[role="status"]').map((e) => e.textContent).filter((t) => t !== "");
+afterEach(clear);
 const bree = (w: Window) => w.server.state.characters.bree!;
 
 describe("a note as a field", () => {

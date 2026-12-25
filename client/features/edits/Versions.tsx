@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Act, Acts, aboutOf, Remove } from "../../components/kinds/index.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
@@ -11,15 +11,22 @@ import { useEdits } from "./useEdits.ts";
 /**
  * One text or list its writer saved and the room does not hold: why, their
  * version, and beside it the room's where both changed the same thing, with
- * the ways to settle it. In the field it was typed in, and in the dialog
- * Unsaved writing (Unsaved.tsx).
+ * the ways to settle it. In the field it was typed in, in the dialog
+ * Unsaved writing (Unsaved.tsx), and in an editor whose Save it met, which
+ * sees to the choice itself (`onSettle`).
  */
-export function Versions(props: { edit: KeptEdit }) {
+export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): void }) {
   const { edit } = props;
   const { kept, host } = useEdits();
   const room = useRoomView((s) => s.view);
   const you = useRoomView((s) => s.you);
   if (!room) return null;
+  const settle = props.onSettle ?? ((choice: Choice) => settleEdit(kept, host, edit, choice));
+  const discard = (
+    <Remove about={aboutOf(edit.id)} onRemove={() => settle("discard")}>
+      Discard yours
+    </Remove>
+  );
   const parts = (Object.entries(edit.parts) as [SavedPart, { base: unknown; mine: unknown }][]).map(([part, { base, mine }]) => {
     const now = partNow(room, edit.target, part);
     return { part, base, mine, now, clashes: now !== undefined && joinPart(part, base, now, mine) === null };
@@ -33,10 +40,9 @@ export function Versions(props: { edit: KeptEdit }) {
   if (gone || mayNot)
     return (
       <Yours edit={edit} why={gone ? GONE : NOT_YOURS}>
-        <DiscardYours edit={edit} />
+        {discard}
       </Yours>
     );
-  const settle = (choice: Choice) => settleEdit(kept, host, edit, choice);
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
@@ -57,18 +63,20 @@ export function Versions(props: { edit: KeptEdit }) {
         ) : mine ? (
           <Act onClick={() => settle("mine")}>Save yours</Act>
         ) : null}
-        <DiscardYours edit={edit} />
+        {discard}
       </Acts>
     </div>
   );
 }
 
-function DiscardYours(props: { edit: KeptEdit }) {
-  const { kept, host } = useEdits();
+/** The page of an editor whose Save met someone else's change of the same thing. It takes the focus, since the Save that brought it up is gone. */
+export function VersionsPage(props: { edit: KeptEdit; onSettle(choice: Choice): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
   return (
-    <Remove about={aboutOf(props.edit.id)} onRemove={() => settleEdit(kept, host, props.edit, "discard")}>
-      Discard yours
-    </Remove>
+    <div ref={box} tabIndex={-1} role="group" aria-label="Not saved" style={{ outline: "none" }}>
+      <Versions {...props} />
+    </div>
   );
 }
 

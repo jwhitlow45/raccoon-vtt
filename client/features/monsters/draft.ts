@@ -55,9 +55,9 @@ export function tidy(typed: StatBlock): StatBlock {
 /**
  * The lines an edit changed, for `monster.update` or `companionBlock.update`.
  * `before` is the block as the editor opened it, never as it is now: a line
- * another DM or a co-owner changed meanwhile is then kept unless this draft
- * changed the same line, where the later save wins
- * (docs/design/design-v1-companion-stat-blocks.md 6.2). An edit that changed
+ * another DM or a co-owner changed meanwhile is then kept, and one both
+ * changed is seen as such (edits/kept.ts,
+ * docs/design/design-v1-companion-stat-blocks.md 6.2). An edit that changed
  * nothing sends nothing.
  */
 export function monsterPatch(before: StatBlock, after: StatBlock): MonsterPatch {
