@@ -232,7 +232,6 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
   test("2b. a tool picked while the scene still opens leaves the map where it stands, on a phone and a laptop", async () => {
     const page = await slowPage();
     try {
-      // A map that shows whole, as the hall does on the laptop, goes on giving way to a row that covers its edge.
       for (const [sceneId, view] of [[scenes.hall, PHONE], [scenes.waste, PHONE], [scenes.waste, LAPTOP]] as const) {
         await open(page, sceneId, view);
         const opened = await restingCamera(page);
@@ -241,6 +240,17 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
         await page.waitForTimeout(300);
         assert.deepEqual(await restingCamera(page), opened, `${view.width} px`);
       }
+      // A map that shows whole gives way to a row that covers its edge, the same then as long after it opened.
+      const underTheRow = async (at: Page, wait: number) => {
+        await open(at, scenes.hall, LAPTOP);
+        await at.waitForTimeout(wait);
+        const opened = await restingCamera(at);
+        await pickTool(at, "Area");
+        await at.getByRole("toolbar", { name: "Area options" }).waitFor();
+        await at.waitForTimeout(300);
+        return { opened, under: await restingCamera(at) };
+      };
+      assert.deepEqual(await underTheRow(page, 0), await underTheRow(dm, 2000));
     } finally {
       await page.close();
     }
