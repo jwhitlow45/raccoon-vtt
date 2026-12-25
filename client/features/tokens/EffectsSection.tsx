@@ -6,7 +6,7 @@ import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
 import { fieldStyle, Input } from "../../components/Field.tsx";
-import { Act, ActionRow, Add, Leave, Line, Main, Open, Step, TickBox } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox } from "../../components/kinds/index.ts";
 import { buttonLook } from "../../components/looks.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -40,6 +40,7 @@ import {
   type SelfRef,
   type SpanUnit,
 } from "./durations.ts";
+import { conditionLoss } from "./conditionLoss.ts";
 import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
@@ -448,6 +449,8 @@ function EffectDetail(props: {
     props.onDone();
   };
 
+  /** What a player's Remove asks about, null where it acts at once. */
+  const loss = !dm && existing ? conditionLoss([existing]) : null;
   const remove = () => {
     if (existing) actions.dispatch({ t: "actor.effect.remove", target, effectId: existing.id });
     props.onDone();
@@ -473,8 +476,14 @@ function EffectDetail(props: {
           {info.rules ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>SRD 5.2.1, {info.rules.source}</div> : null}
         </div>
         {canEdit && existing ? (
-          // Away from Save, which ends the form, and at the right, where what removes always stands. It does what the cross on the pill does, so it has no bin and no red either.
-          <Act onClick={remove}>Remove</Act>
+          // Away from Save, which ends the form, and at the right, where what removes always stands. A plain condition is one tap to put back, so it has no bin and no red.
+          loss !== null ? (
+            <Remove about={loss} onRemove={remove}>
+              Remove
+            </Remove>
+          ) : (
+            <Act onClick={remove}>Remove</Act>
+          )
         ) : null}
       </Line>
       <p style={{ margin: 0, fontSize: theme.font.body14 }}>{info.summary}</p>

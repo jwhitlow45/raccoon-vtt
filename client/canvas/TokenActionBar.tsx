@@ -14,7 +14,10 @@ import { Button } from "../components/Button.tsx";
 import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon } from "../components/Icon.tsx";
 import { IconButton } from "../components/IconButton.tsx";
+import { asked, asQuestion } from "../components/kinds/asking.ts";
 import { aboutOf, Act, Go, Line, Open, Step, Together, TurnOn, TurnOnInBar } from "../components/kinds/index.ts";
+import { LOOKS } from "../components/kinds/look.ts";
+import { useAsking } from "../components/kinds/useAsking.ts";
 import { ACCENT_FILL } from "../components/looks.ts";
 import { Help } from "../components/Panel.tsx";
 import { inPopoverBox } from "../components/Popover.tsx";
@@ -81,6 +84,7 @@ import { noteConditionUsed, recentConditions } from "../features/tokens/recentCo
 import { GroupHpEntry, useGroupHp } from "../features/tokens/GroupHpEntry.tsx";
 import { GroupMoreSheet } from "../features/tokens/GroupMoreSheet.tsx";
 import { DeathSaves, HpCardHead, HpEntry, oneTarget } from "../features/tokens/HpSection.tsx";
+import { conditionLoss } from "../features/tokens/conditionLoss.ts";
 import { pathNow } from "../features/measure/movement.ts";
 import { customWords } from "../features/tokens/resize.ts";
 import { useDuplicate, type DuplicateFocus } from "../features/tokens/useDuplicate.ts";
@@ -88,6 +92,7 @@ import { useResize } from "../features/tokens/useResize.ts";
 import { REVIVE_NOTE, offersRevive } from "../features/tokens/Revive.tsx";
 import { barTokenIds, lastMoveSlot, offered, offersMarkUndo, offersUndo, undoOf } from "../features/tokens/undoMove.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
+import { ESCAPE_FIRST } from "../lib/escapeFirst.ts";
 import { handFocusOn } from "../lib/handFocus.ts";
 import { KEY_REPEATS } from "../lib/heldKey.ts";
 import { holdMapPress, useReturnOnClose } from "../lib/opener.ts";
@@ -603,7 +608,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
           {goes.length > 0 || play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
             <Together dense>
               <PlayRow goes={goes} acts={play.filter((id) => !leaves(id)).map(button)} />
-              {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} onToggle={toggleEffect} {...drawers.grid} /> : null}
+              {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} loses={access.dm ? undefined : (key) => conditionLoss(effects.filter((e) => e.key === key))} onToggle={toggleEffect} {...drawers.grid} /> : null}
               {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
               {/* Under the row and what it opened: a condition put on or taken off there moves no button and no tile. */}
               <OnIt effects={effects} hidden={hiding ? "Hidden from players" : null} />
@@ -1003,7 +1008,7 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
                 ]}
               />
               {drawer === "conditions" && offers.conditions ? (
-                <QuickConditions lit={(key) => conditionLit(creatures, key)} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />
+                <QuickConditions lit={(key) => conditionLit(creatures, key)} loses={offers.dm ? undefined : (key) => conditionLoss(creatures.flatMap((c) => c.effects.filter((e) => e.key === key)))} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />
               ) : null}
               <OnIt effects={[]} hidden={hidden === "none" ? null : allHidden ? "Hidden from players" : `${count((t) => t.visibility === "dm")} of ${tokens.length} hidden from players`} />
             </Together>
@@ -2371,13 +2376,21 @@ export function ScrollForMore(props: { inset?: number; edge?: "top" | "foot" }) 
   );
 }
 
+/** One of the drawer's tiles. A condition used of late has two, one in each row, and only the one that was tapped asks. */
+type Tile = `${"recent" | "all"} ${Effect["key"]}`;
+
+/** What taps on a condition's tile that asks do. */
+const TAKE_OFF = "Remove";
+
 /**
  * One tap adds or removes. Each button shows its name under the icon,
  * since a touch screen has no hover to read a title from. Levels, spells,
  * durations and the rules text live in Details, so the bar, which loads
- * with the map for everyone, carries no SRD text.
+ * with the map for everyone, carries no SRD text. `loses` says what goes
+ * with a condition that this viewer cannot undo (conditionLoss.ts): its
+ * tile turns into the question, and the second tap takes it off.
  */
-function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Effect["key"]): void } & GridKeys) {
+export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(key: Effect["key"]): string | null; onToggle(key: Effect["key"]): void } & GridKeys) {
   // In a window shrunk short the drawer opens under the row, out of sight without this (docs/design/design-v1-token-window.md 5.7).
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -2390,6 +2403,12 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
    */
   const [recent] = useState(() => recentConditions());
   const preview = usePreview() !== null;
+  /** What a tap on this condition's tile asks about, null where it acts at once. */
+  const question = (key: Effect["key"]) => (props.lit(key) === "all" ? (props.loses?.(key) ?? null) : null);
+  const asking = useAsking<Tile>(
+    (tile) => question(tile.slice(tile.indexOf(" ") + 1) as Effect["key"]),
+    (_, target) => ref.current?.querySelector(`[${ESCAPE_FIRST}]`)?.contains(target) === true,
+  );
   const toggle = (key: Effect["key"]) => {
     // Put on, not taken off. "View as a player" changes nothing on this device.
     if (props.lit(key) !== "all" && !preview) noteConditionUsed(key);
@@ -2404,7 +2423,7 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
   }, [focusFirst, onFocused]);
   // What a condition adds stands under the tiles, so they keep still. In a card that hangs from a bottom corner it moves them all up.
   const guard = usePressInPlace();
-  const group = (title: string, keys: readonly Effect["key"][]) => (
+  const group = (title: string, row: "recent" | "all", keys: readonly Effect["key"][]) => (
     <div role="group" aria-label={title} style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{title}</div>
       {/* Three across leaves room for the longest names ("Incapacitated") on one line at the bar's 304 px. Two-word names such as "Heroic Inspiration" can still take two lines, so every row is as tall as the tallest (QE2-OLD). */}
@@ -2415,12 +2434,31 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
           // Half lit: some of a group have it. A dashed edge, so it never reads as on or off by color alone.
           const some = lit === "some";
           const name = effectChip({ key }).label;
+          const tile: Tile = `${row} ${key}`;
+          const armed = asking.asks === tile;
           return (
             <button
               key={key}
               type="button"
               aria-pressed={some ? "mixed" : active}
-              onClick={() => toggle(key)}
+              aria-label={armed ? `${name}. ${asQuestion(TAKE_OFF)}` : undefined}
+              {...{ [ESCAPE_FIRST]: armed ? "" : undefined }}
+              onBlur={armed ? asking.letGo : undefined}
+              onKeyDown={(e) => {
+                if (!armed || e.key !== "Escape") return;
+                // Takes the question back and nothing else: the drawer stays open.
+                e.preventDefault();
+                e.stopPropagation();
+                asking.letGo();
+              }}
+              onClick={(e) => {
+                if (question(key) !== null) {
+                  // iOS Safari gives a tapped button no focus, and the question goes as the focus leaves.
+                  e.currentTarget.focus({ preventScroll: true });
+                  if (asking.tap(tile, e.timeStamp, e.detail === 0 ? "key" : "pointer") !== "remove") return;
+                }
+                toggle(key);
+              }}
               style={{
                 minHeight: 50,
                 display: "grid",
@@ -2429,9 +2467,9 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
                 gap: theme.space(0.5),
                 padding: `${theme.space(1)}px ${theme.space(0.5)}px`,
                 borderRadius: theme.radius.sm,
-                border: `${theme.line.strong}px ${some ? "dashed" : "solid"} ${active || some ? theme.color.accent : "transparent"}`,
-                background: active ? theme.color.accentTint : theme.color.surfaceRaised,
-                color: active || some ? theme.color.text : theme.color.textMuted,
+                border: `${theme.line.strong}px ${some ? "dashed" : "solid"} ${armed ? LOOKS.remove.armed.borderColor : active || some ? theme.color.accent : "transparent"}`,
+                background: armed ? LOOKS.remove.armed.backgroundColor : active ? theme.color.accentTint : theme.color.surfaceRaised,
+                color: armed ? LOOKS.remove.armed.color : active || some ? theme.color.text : theme.color.textMuted,
                 fontSize: theme.font.tiny,
                 fontWeight: theme.weight.strong,
                 lineHeight: 1.15,
@@ -2440,7 +2478,7 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
               }}
             >
               <EffectIcon effect={{ key }} size={22} />
-              {name}
+              {armed ? asQuestion(TAKE_OFF) : name}
             </button>
           );
         })}
@@ -2459,9 +2497,12 @@ function QuickConditions(props: { lit(key: Effect["key"]): Lit; onToggle(key: Ef
       }}
       style={{ display: "grid", gap: theme.space(2) }}
     >
-      {recent.length > 0 ? group("Recent", recent) : null}
-      {group("Conditions", CONDITION_KEYS)}
-      {group("Other statuses", STATUS_KEYS)}
+      {recent.length > 0 ? group("Recent", "recent", recent) : null}
+      {group("Conditions", "all", CONDITION_KEYS)}
+      {group("Other statuses", "all", STATUS_KEYS)}
+      <span role="status" style={VISUALLY_HIDDEN}>
+        {asking.asks === null ? "" : asked(TAKE_OFF)}
+      </span>
     </div>
   );
 }

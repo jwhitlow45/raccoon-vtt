@@ -53,6 +53,7 @@ sized("offsetParent", (el) => el.closest("[data-quick-band]"));
 const observers = new Set<() => void>();
 Object.assign(globalThis, {
   HTMLInputElement: PageInput,
+  CSS: { escape: (id: string) => id },
   ResizeObserver: class {
     readonly run: () => void;
     constructor(run: () => void) {
@@ -1153,5 +1154,25 @@ describe("Uses and rest while it is shut", () => {
     p.folds.tap("uses", false, false);
     await settled();
     assert.match(p.pane.querySelector(LINE)?.textContent ?? "", /Legendary Actions 2\/3, Legendary Resistance 3\/3/);
+  });
+});
+
+describe("Remove in a condition's form", () => {
+  const conditions = { effects: [{ id: "plain", key: "poisoned" }, { id: "saved", key: "restrained", save: { ability: "str", dc: 13 } }] } as Partial<Actor>;
+  const removes = (sent: readonly ClientOp[]) => sent.flatMap((op) => (op.t === "actor.effect.remove" ? [op.effectId] : []));
+
+  test("asks a player where a save goes with it, and takes a plain one off at once, as the DM's does with either", async () => {
+    for (const [you, name, asks] of [[P1, "Poisoned", false], [P1, "Restrained", true], [DM, "Restrained", false]] as const) {
+      const p = await panel({ token: "t1" }, you, { characters: { mira: mira({}, conditions) } });
+      await pointer(p.button(name)!);
+      await pointer(p.button("Remove")!);
+      const how = `${you.role}, ${name}`;
+      assert.equal(removes(p.sent).length, asks ? 0 : 1, how);
+      if (asks) {
+        await pointer(p.button("Remove?")!, { at: performance.now() + 1_000 });
+        assert.deepEqual(removes(p.sent), ["saved"], how);
+      }
+      await leave();
+    }
   });
 });

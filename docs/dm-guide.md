@@ -1319,7 +1319,7 @@ Damage to a creature already at 0 HP counts as a failed Death Saving Throw. For 
 
 Every HP change during a fight goes into the fight's **HP changes** list, where you can take back any single change. See [Initiative](#initiative).
 
-**Conditions.** **Conditions**, in the action bar, opens a grid of the 15 conditions of the 2024 rules and other common statuses: Concentrating, Hidden, Flying, Dodging, Raging, Blessed, Baned, Hasted, Hunter's Mark, Hexed, Heroic Inspiration, Surprised, Marked and Readied action. One tap adds a condition or removes it. Exhaustion goes on at level 1. The grid starts with a **Recent** row of the three conditions this device added last, so Prone is a tap away in a fight full of knockdowns, and the `C` key opens the grid for the selected tokens.
+**Conditions.** **Conditions**, in the action bar, opens a grid of the 15 conditions of the 2024 rules and other common statuses: Concentrating, Hidden, Flying, Dodging, Raging, Blessed, Baned, Hasted, Hunter's Mark, Hexed, Heroic Inspiration, Surprised, Marked and Readied action. One tap adds a condition or removes it. A player is asked once more before they remove one that carries a duration, a save, a number or a note, since players have no Undo for it. Exhaustion goes on at level 1. The grid starts with a **Recent** row of the three conditions this device added last, so Prone is a tap away in a fight full of knockdowns, and the `C` key opens the grid for the selected tokens.
 
 > [!NOTE]
 > The **Hidden** status in this grid means the creature took the Hide action. It is not the same as **Hide from players** in the action bar, which hides the token itself.

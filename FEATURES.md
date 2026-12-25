@@ -1060,7 +1060,7 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
 - Exhaustion levels 1 to 6, with a level badge.
 - Common statuses: Concentrating (with the spell), Hidden, Flying, Dodging, Raging, Blessed, Baned, Hasted, Hunter's Mark, Hexed, Marked, Surprised, Heroic Inspiration and Readied action. Bloodied shows on its own from HP, Dying (with Death Save pips) and Dead come from HP and Mark dead, and Reaction used is a switch on the Initiative row and under the conditions in the creature's Token panel and on a character's page, for the DM and the row's owner while the creature is in the fight. A companion that shares its character's turn has a Reaction of its own there.
 - Custom statuses take an emoji or a letter, a color and a label.
-- A token's action bar has a quick Conditions grid, each condition named under its icon.
+- A token's action bar has a quick Conditions grid, each condition named under its icon. One tap adds or removes one. For a player, removing one that has a length of time, a save, a number or words of its own asks once more, there and in its form, since a player has no Undo for it.
   - Layout: Each grid's rows are as tall as its tallest tile, so a name on two lines, such as Heroic Inspiration, leaves its row even.
 - **C opens the Conditions** of the selected tokens, with the first condition focused. Escape closes the grid and puts focus back on the Conditions button, with the bar still open.
   - On a phone, C grows a resting bar with the grid open, and Escape rests the bar again with focus on its Conditions. Where the resting bar has no room for Conditions, as on the creature's own turn, Escape leaves the bar grown instead, focus on its Conditions.
