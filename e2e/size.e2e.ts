@@ -179,7 +179,9 @@ async function assertNoSideScroll(dialog: Locator, label: string): Promise<void>
  * The shell of docs/design/design-v1-visual.md 2.3, which components/Dialog.tsx
  * draws for every dialog: the card is the dialog's first `section`, right
  * inside it; the card holds the header, one body that scrolls, and the
- * footer when there is one, in that order; the header holds the title and
+ * footer when there is one, in that order, with the place for news of the
+ * thing it edits under the header in an editor two people may have open
+ * (Dialog.tsx `news`); the header holds the title and
  * a close button whose name starts with "Close". The X-card is the one
  * dialog with no title row (`titleless`), since its card is its own
  * message: it has a body alone.
@@ -194,14 +196,14 @@ async function checkShell(dialog: Locator, label: string, titleless: boolean): P
     const header = children.find((c) => c.tagName === "HEADER") ?? null;
     return {
       cardInDialog: card?.parentElement === root,
-      tags: children.map((c) => c.tagName.toLowerCase()),
+      tags: children.map((c) => (c.getAttribute("role") === "status" ? "news" : c.tagName.toLowerCase())),
       scrolls: children.map((c) => ["auto", "scroll"].includes(styleOf(c).overflowY)),
       title: header?.querySelector("h2, h3") ? true : false,
       closes: header ? Array.from(header.querySelectorAll("button")).map((b) => b.getAttribute("aria-label") ?? "") : [],
     };
   });
   assert.ok(shell.cardInDialog, `${label}: the card is not the dialog's own first section`);
-  const expected = titleless ? ["div"] : shell.tags.at(-1) === "footer" ? ["header", "div", "footer"] : ["header", "div"];
+  const expected = titleless ? ["div"] : ["header", ...(shell.tags.includes("news") ? ["news"] : []), "div", ...(shell.tags.at(-1) === "footer" ? ["footer"] : [])];
   assert.deepEqual(shell.tags, expected, `${label}: the card's parts`);
   assert.deepEqual(
     shell.scrolls.map((s, i) => (s ? shell.tags[i] : null)).filter(Boolean),
