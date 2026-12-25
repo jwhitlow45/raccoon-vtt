@@ -18,7 +18,7 @@ import { RoomScope, RoomScopeProvider } from "../state/scope.ts";
  * Every kind of control in every state, at `/dev/kit?page=kinds`
  * (components/kinds/index.ts names them). The first of each row works, and
  * the rest hold one state still, so all can be seen and measured at once
- * (e2e/kinds.e2e.ts).
+ * (e2e/kinds.e2e.ts and e2e/kinds-taps.e2e.ts).
  *
  * `&gray=1` draws a gray bar in place of every word, for the test that a look
  * alone must pass: somebody who has never seen the page says what a tap on

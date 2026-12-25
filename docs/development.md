@@ -321,8 +321,8 @@ other workflows while a run is at its peak.
 A file that takes much over 5 minutes in CI holds its shard up, so a long
 one is split into files that each build their own room from a module they
 share, as `e2e/alignmentRoom.ts` does for the alignment sweep's six files,
-`e2e/barrestRoom.ts` for the resting bar's four and `e2e/tokenpanelRoom.ts`
-for the token panel's four. The new alignment and token-panel splits have
+`e2e/barrestRoom.ts` for the resting bar's four, `e2e/tokenpanelRoom.ts`
+for the token panel's four and `e2e/kindsPage.ts` for the controls' two. The new alignment and token-panel splits have
 initial planning estimates in `e2e/durations.json`, pending measured CI
 times. Keep every test when splitting and check each resulting file stays
 under five minutes.

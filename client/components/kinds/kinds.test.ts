@@ -14,7 +14,8 @@ const { Icon } = await import("../Icon.tsx");
 
 /*
  * What each kind says to a screen reader and keeps from a caller, in its
- * markup. Sizes, the ring and the keys need a browser: e2e/kinds.e2e.ts.
+ * markup. Sizes and the ring need a browser: e2e/kinds.e2e.ts. So do the
+ * keys: e2e/kinds-taps.e2e.ts.
  */
 
 const go = () => {};
