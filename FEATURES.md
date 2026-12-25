@@ -2291,7 +2291,7 @@ Music, background sounds and effects the DM plays for the room, starting within 
 
 ## Safety: the X-card
 
-- "X-card" sits at the top of the Menu, for the DM and every player. A tap opens a small card over the lines under it, and a tap on its large X sends it, so a stray tap never does. Once it goes out, the sender's Menu closes, so their screen looks like everyone else's.
+- "X-card" sits at the top of the Menu, for the DM and every player. A tap opens a small card over the lines under it, and a tap on its large X sends it, so a stray tap never does. Cancel, Escape and the focus moving on to another control fold the small card away. Once it goes out, the sender's Menu closes, so their screen looks like everyone else's.
 - Every device in the room then shows the same calm card, the sender's included: "Someone used the X-card. Edit out what just happened, with no questions asked." It reads the same on every device, a phone and a mouse alike. It shows on table displays too.
 - Nothing covers the card. On a member's device, a handout the DM shows while it is up, or one that comes back when a pause ends, waits until the card is dismissed. On a table display the handout opens under the card, and a tap closes the card first.
 - A player behind the pause screen still has the X-card there, and the card shows to them as to everyone.
