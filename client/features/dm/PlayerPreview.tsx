@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
-import { Leave } from "../../components/kinds/index.ts";
+import { Act } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
 import { ROOM_PREVIEW } from "../../lib/handBack.ts";
@@ -168,7 +168,8 @@ export function PlayerPreview(props: {
       role="status"
       lead={`Viewing as ${name}.`}
       action={
-        <Leave onClick={onExit}>Exit</Leave>
+        // On the cream a Leave's plain words would be light on light. An Act brings a ground of its own.
+        <Act onClick={onExit}>Exit</Act>
       }
     >
       {flash ? <strong>Read-only: nothing you do here is saved.</strong> : "Nothing here is saved."} Whispers between players are not shown.
