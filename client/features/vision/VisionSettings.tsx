@@ -230,7 +230,7 @@ export function VisionSettings(props: { scene: Scene; wallless: boolean }) {
       {on ? <Sources sceneId={scene.id} perPlayer={perPlayer} /> : null}
       {perPlayer ? <MountNotes sceneId={scene.id} /> : null}
 
-      {/* A part of the group that folds, so a Section's fold: chevron first, its capitals label a level under the group's (docs/design/design-v1-design-pass.md 4.1).
+      {/* A part of the group that folds, so a Section's fold: chevron first, its label a level under the group's (docs/design/design-v1-design-pass.md 4.1).
           "Switches", since the group's own name already says Fog and vision (D-261102-931): its summary names the two. */}
       <Section
         label="Switches"

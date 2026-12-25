@@ -372,7 +372,7 @@ export const theme = {
   },
   weight: { regular: 400, strong: 600, bold: 700 },
   leading: { tight: 1.2, body: 1.4 },
-  /** The letter spacing of a capitals section label. */
+  /** The letter spacing of small capitals: the search's groups and the ability short names. */
   caps: "0.04em",
   /** Icons drawn by components/Icon.tsx, inside a 44 px target. */
   icon: { sm: 16, md: 20, lg: 24 },

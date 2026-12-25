@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
+import { titleLook } from "../../components/Panel.tsx";
 import { Pill, PILL_FOCUS, PILL_HOST, PillButton } from "../../components/HeaderRow.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
@@ -337,11 +338,7 @@ const headingButton: CSSProperties = {
   padding: 0,
   background: "transparent",
   border: "none",
-  color: theme.color.textMuted,
-  fontSize: theme.font.small,
-  fontWeight: theme.weight.bold,
-  letterSpacing: theme.caps,
-  textTransform: "uppercase",
+  ...titleLook(),
   fontFamily: theme.font.body,
   textAlign: "left",
   cursor: "pointer",

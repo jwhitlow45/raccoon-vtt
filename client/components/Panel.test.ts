@@ -4,9 +4,23 @@ import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { GROUP_BOX, GROUP_FOLD, Group, Section, summaryClip } = await import("./Panel.tsx");
+const { GROUP_BOX, GROUP_FOLD, Group, Section, SectionLabel, summaryClip } = await import("./Panel.tsx");
+const { Part } = await import("./kinds/index.ts");
 const { SettingRow } = await import("./SettingRow.tsx");
 const { Tag } = await import("./Tag.tsx");
+
+describe("a section's title", () => {
+  test("has one look, on a section, on one that folds and on a Part of the kinds", () => {
+    const type = (markup: string, tag: string) => {
+      const style = new RegExp(`<${tag}[^>]* style="([^"]*)"`).exec(markup)?.[1] ?? "";
+      return style.split(";").filter((rule) => /^(font-size|font-weight|line-height|letter-spacing|text-transform):/.test(rule)).sort();
+    };
+    const part = type(renderToStaticMarkup(createElement(Part, { title: "Basics", children: "inside" })), "h3");
+    assert.equal(part.length, 3, "a size, a weight and a line height, and no capitals");
+    assert.deepEqual(type(renderToStaticMarkup(createElement(SectionLabel, { children: "All scenes" })), "h3"), part);
+    assert.deepEqual(type(renderToStaticMarkup(createElement(Section, { label: "Export", fold: { open: false, onToggle: () => {} }, children: "inside" })), "button"), part);
+  });
+});
 
 /** A panel's groups (docs/design/design-v1-dice-ui.md 3.2, docs/design/design-v1-token-panel-groups.md 4), as markup. */
 describe("Group", () => {

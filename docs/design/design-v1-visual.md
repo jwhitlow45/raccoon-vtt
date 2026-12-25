@@ -153,7 +153,7 @@ export const theme = {
   },
   weight: { regular: 400, strong: 600, bold: 700 },
   leading: { tight: 1.2, body: 1.4 },
-  /** The letter spacing of a capitals section label. */
+  /** The letter spacing of small capitals: the search's groups and the ability short names. */
   caps: "0.04em",
   /** Icons drawn by components/Icon.tsx, inside a 44 px target. */
   icon: { sm: 16, md: 20, lg: 24 },
@@ -326,7 +326,7 @@ Busy: the button that started the work shows `busy`. A form that waits on it (Jo
 
 - A panel body has padding `space(4)`.
 - Sections are separated by a 1 px `border` line with `space(4)` above and below.
-- A section opens with a SectionLabel: 13 px, weight 700, capitals, `caps` tracking, `textMuted`, with an optional action at the right.
+- A section opens with a SectionLabel: 16 px, weight 600, `text`, the look of every section's title, with an optional action at the right. It was 13 px muted capitals until the controls by kind.
 - A section about something that cannot be undone (the DM link, deleting the room, today's red 15 px headings at `features/dm/controls.tsx:13`) uses the SectionLabel's danger tone: `dangerText`, 5.9:1 on a surface.
 - Help: 13 px muted, leading 1.4. Note: Help in the warning tone.
 - These replace the five Groups, four Sections, five Notes, Help, two Hints and Muted, and `panels/parts.tsx`.

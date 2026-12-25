@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./Icon.tsx";
 
 /**
  * The parts every panel lays itself out with (docs/design/design-v1-visual.md
- * 2.3): sections split by a line, each opened by a capitals label, and the
+ * 2.3): sections split by a line, each opened by its title, and the
  * muted help and warning notes under a control. They replace the five
  * Groups, four Sections, five Notes, the Help, two Hints and Muted that
  * panels each drew their own way.
@@ -17,10 +17,10 @@ import { Icon, type IconName } from "./Icon.tsx";
  */
 
 /**
- * A section's label: 13 px, weight 700, capitals, muted. The danger tone
- * is for a section about something that cannot be undone (the DM link,
- * deleting the room), in `dangerText`, 5.9:1 on a surface. `action` sits
- * at the right, such as "Reorder" beside "All scenes".
+ * A section's label, in the look every section's title has (`titleLook`).
+ * The danger tone is for a section about something that cannot be undone
+ * (the DM link, deleting the room), in `dangerText`, 5.9:1 on a surface.
+ * `action` sits at the right, such as "Reorder" beside "All scenes".
  *
  * `data-section-label` marks the label for the spacing check
  * (e2e/helpers/spacing.ts): on the heading when it stands alone, on its
@@ -49,7 +49,7 @@ export function SectionLabel(props: {
       aria-describedby={props.describedBy}
       data-search={props.search}
       data-section-label={props.action ? undefined : ""}
-      style={{ flex: "1 1 auto", minWidth: 0, margin: 0, ...sectionLabelLook(props.tone) }}
+      style={{ flex: "1 1 auto", minWidth: 0, margin: 0, ...titleLook(props.tone) }}
     >
       {props.children}
     </Heading>
@@ -64,18 +64,27 @@ export function SectionLabel(props: {
   );
 }
 
+/** The one look of a section's title: 16 px, weight 600, as a Part draws it (kinds/Parts.tsx), so a page of the older parts and one of the kinds head their sections alike. */
+export function titleLook(tone?: "danger"): CSSProperties {
+  return {
+    fontSize: theme.font.input,
+    fontWeight: theme.weight.strong,
+    lineHeight: theme.leading.tight,
+    overflowWrap: "break-word",
+    color: tone === "danger" ? theme.color.dangerText : theme.color.text,
+  };
+}
+
 /**
- * A section label's look without its heading element, for a label that
- * must not be a heading: a popover's title and a menu's group labels
+ * The small label of a few things together, below a section's title and
+ * quieter: a popover's title and a menu's group labels
  * (components/Popover.tsx, components/Menu.tsx), where a heading would
- * break the menu's roles.
+ * break the menu's roles, and the words beside a row of choices.
  */
 export function sectionLabelLook(tone?: "danger"): CSSProperties {
   return {
     fontSize: theme.font.small,
     fontWeight: theme.weight.bold,
-    letterSpacing: theme.caps,
-    textTransform: "uppercase",
     lineHeight: theme.leading.tight,
     color: tone === "danger" ? theme.color.dangerText : theme.color.textMuted,
   };
@@ -181,7 +190,7 @@ export function Section(props: {
  * A foldable section's label: a heading holding one full-width 44 px
  * button with a chevron and the label, `aria-expanded`, named by the label
  * alone so its name never changes with its state (Button.tsx). The look
- * is the section label's: 13 px, weight 700, capitals, muted. Whatever a
+ * is the section label's (`titleLook`), its chevron muted. Whatever a
  * caller adds after it, a summary, stays outside the button.
  */
 function FoldLabel(props: { id: string; label: ReactNode; tone?: "danger"; fold: NonNullable<Parameters<typeof Section>[0]["fold"]>; level: 3 | 4; search?: string }) {
@@ -211,18 +220,14 @@ function FoldLabel(props: { id: string; label: ReactNode; tone?: "danger"; fold:
             padding: 0,
             background: "transparent",
             border: "none",
-            color: held ? theme.color.textDisabled : props.tone === "danger" ? theme.color.dangerText : theme.color.textMuted,
-            fontSize: theme.font.small,
-            fontWeight: theme.weight.bold,
-            letterSpacing: theme.caps,
-            textTransform: "uppercase",
-            lineHeight: theme.leading.tight,
+            ...titleLook(props.tone),
+            ...(held ? { color: theme.color.textDisabled } : null),
             fontFamily: theme.font.body,
             textAlign: "left",
             cursor: held ? "default" : "pointer",
           }}
         >
-          <Icon name={fold.open ? "chevronDown" : "chevronRight"} size="sm" />
+          <Icon name={fold.open ? "chevronDown" : "chevronRight"} size="sm" style={held || props.tone === "danger" ? undefined : { color: theme.color.textMuted }} />
           {props.label}
         </button>
       </Heading>
@@ -349,8 +354,8 @@ export type GroupProps = {
  * name and the summary's least beside it, the summary takes a line of its
  * own under the name, and the row grows by that line. Groups
  * part by a 1 px line, and the sections inside part by `space(4)`, keeping
- * their capitals labels as h4 under the group's h3, so the two levels never
- * look alike. A group of fields rather than sections spaces them as a
+ * their labels as h4 under the group's h3. Only the group has a line over
+ * it, a chevron and an icon, which tells the two levels apart. A group of fields rather than sections spaces them as a
  * Section does. A group is no landmark: its heading is enough to move by, and
  * the Token panel held up to eight regions when each was one (Section).
  */

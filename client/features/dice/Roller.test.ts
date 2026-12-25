@@ -53,7 +53,7 @@ describe("the roll modes: Next roll, Adv and Dis joined, Secret apart (4)", () =
     const label = /<span aria-hidden="true" style="([^"]*)">Next roll<\/span>/.exec(markup);
     assert.ok(label, "the visible words, hidden from a screen reader, which hears the group's name");
     assert.match(label[1]!, new RegExp(`font-size:${theme.font.small}px;font-weight:${theme.weight.bold}`));
-    assert.match(label[1]!, /text-transform:uppercase/);
+    assert.doesNotMatch(label[1]!, /text-transform/, "bold words, as every heading");
     assert.match(markup, /^<div[^>]*style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"/, "the label centered on the controls' middle, 8 px apart");
   });
 

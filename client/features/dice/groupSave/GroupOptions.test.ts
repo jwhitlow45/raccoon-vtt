@@ -152,7 +152,7 @@ describe("several selected: the card and the groups (5.3)", () => {
     const label = /<h4 id="([^"]+)" data-section-label="" style="([^"]*)">Saves for 2<\/h4>/.exec(markup);
     assert.ok(label, "the saves' label, an h4 under the group's h3");
     assert.match(label[2]!, new RegExp(`font-size:${theme.font.small}px;font-weight:${theme.weight.bold}`));
-    assert.match(label[2]!, /text-transform:uppercase/);
+    assert.doesNotMatch(label[2]!, /text-transform/, "bold words, as every heading");
     assert.match(markup, new RegExp(`<div role="group" aria-labelledby="${label[1]}"`), "the grid named by its label");
     assert.match(markup, /<h4[^>]*>Checks for 2<\/h4>/);
   });

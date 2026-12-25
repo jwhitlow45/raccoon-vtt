@@ -44,8 +44,7 @@ import { useRoomActions, useRoomView } from "../state/view.ts";
  * everyone the moment the DM taps. Typed values apply on Save.
  *
  * Laid out as every panel's settings are (docs/design/design-v1-visual.md 2.3):
- * a capitals label over each group, so a group's title no longer reads
- * at the size of the settings under it, and one setting row per setting.
+ * a label over each group and one setting row per setting.
  */
 export default function SettingsPanel(_props: PanelProps) {
   const role = useRoomView((s) => s.you?.role);
