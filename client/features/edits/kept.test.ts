@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { P1 } from "#shared/testutil.ts";
+import { DM, P1 } from "#shared/testutil.ts";
 import { chosen, endKept, mayStillSave, NOT_SENT, reread, saveEdit, settleEdit, TOO_LONG_TOGETHER } from "./kept.ts";
 import { Device, KEY, MONSTER, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
 import { forgetKeptEdits, keyOfEdits, KEPT_DAYS, MOST_KEPT, sweepKeptEdits } from "./device.ts";
@@ -138,7 +138,7 @@ describe("a save someone else crosses", () => {
     }
     assert.equal(w.sent.length, 6);
     assert.equal(w.unsaved().length, 1);
-    assert.deepEqual(w.unsaved()[0]!.parts["actor.notes"], { base: START, mine: "one\ntwo\nthree, mine" });
+    assert.deepEqual(w.unsaved()[0]!.parts["actor.notes"], { base: "one 4\ntwo\nthree", mine: "one 4\ntwo\nthree, mine" }, "their own change and nothing else");
   });
 
   test("that is too long together says so and keeps what was typed", () => {
@@ -496,5 +496,95 @@ describe("whose it is, and how long this device keeps it", () => {
     server.change({ t: "character.update", characterId: "bree", patch: { ownerIds: ["p2"], actor: { notes: "ONE\ntwo\nthree" } } });
     w.answerAll();
     assert.deepEqual([w.sent.length, w.unsaved().length, server.notes()], [1, 1, "ONE\ntwo\nthree"]);
+  });
+});
+
+/**
+ * Many random runs of two people's windows on one note, the first of them on
+ * two devices' worth of pages loaded again: saves with and without a word of
+ * the other's change, answers that come, that are lost, and that come late.
+ * Everyone only ever adds words, so whatever was joined, refused or sent
+ * again, each word saved is in the room at the end or waits as unsaved for
+ * the one who wrote it. And whoever chooses Keep both for all that waits
+ * finds every word in the room.
+ */
+describe("two people write one note, through random sequences (process rule: state machines)", () => {
+  function seeded(seed: number): () => number {
+    let x = seed;
+    return () => {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      return (x >>> 0) / 0x1_0000_0000;
+    };
+  }
+
+  function run(seed: number): { unsaved: number; joined: number } {
+    const random = seeded(seed * 7919);
+    const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+    const server = new Server();
+    const devices = [new Device(), new Device()];
+    const windows = devices.map((device, i) => {
+      const w = new Window(server, device, i === 0 ? DM : P1);
+      w.predicts = random() < 0.8;
+      return w;
+    });
+    // What each person's field was opened on, as in NoteField: the note of a moment ago, for a while.
+    const base = windows.map((w) => w.shown());
+    const words: string[] = [];
+    const trace: string[] = [];
+    let joined = 0;
+    const fail = (message: string): never => assert.fail(`seed ${seed}: ${message}\n${trace.join("\n")}\nroom: ${JSON.stringify(server.notes())}`);
+    for (let step = 0; step < 40; step++) {
+      const i = random() < 0.5 ? 0 : 1;
+      const w = windows[i]!;
+      const event = pick(["open", "save", "save", "answer", "answer", "answer", "lose", "hear", "reload"] as const);
+      trace.push(`${step} ${i} ${event}`);
+      if (event === "open") base[i] = w.shown();
+      else if (event === "save") {
+        const word = `w${words.length}`;
+        words.push(word);
+        const lines = base[i]!.split("\n");
+        const at = Math.floor(random() * lines.length);
+        if (random() < 0.7) lines[at] += ` ${word}`;
+        else lines.splice(at, 0, word);
+        w.save(lines.join("\n"), base[i]);
+        // The field shows the note again, however the save ended.
+        base[i] = w.shown();
+      } else if (event === "answer" && w.waiting.length > 0) w.answer();
+      else if (event === "lose" && w.waiting.length > 0) w.loseAnswer();
+      else if (event === "hear") w.hear();
+      else if (event === "reload" && w.waiting.length === 0) {
+        joined += w.ends.filter((e) => e.kind === "saved" && e.joined).length;
+        windows[i] = new Window(server, devices[i], w.who);
+        base[i] = windows[i]!.shown();
+      }
+    }
+    for (const w of windows) w.answerAll();
+    for (const w of windows) w.hear();
+    const has = (text: unknown, word: string) => String(text).split(/\s+/).includes(word);
+    const waiting = windows.flatMap((w) => w.unsaved().map((edit) => edit.parts["actor.notes"]!.mine));
+    for (const word of words) if (!has(server.notes(), word) && !waiting.some((text) => has(text, word))) fail(`${word} is lost. Unsaved: ${JSON.stringify(waiting)}`);
+    for (const w of windows)
+      for (let edit = w.unsaved()[0]; edit; edit = w.unsaved()[0]) {
+        const was = server.notes();
+        settleEdit(w.kept, w, edit, "both");
+        w.answerAll();
+        for (const other of windows) other.hear();
+        trace.push(`chosen ${JSON.stringify(edit.parts["actor.notes"])} over ${JSON.stringify(was)} gives ${JSON.stringify(server.notes())}`);
+      }
+    for (const word of words) if (!has(server.notes(), word)) fail(`${word} is lost once all is chosen`);
+    joined += windows.flatMap((w) => w.ends).filter((e) => e.kind === "saved" && e.joined).length;
+    return { unsaved: waiting.length, joined };
+  }
+
+  test("3000 random runs", () => {
+    let [unsaved, joined] = [0, 0];
+    for (let seed = 1; seed <= 3000; seed++) {
+      const seen = run(seed);
+      unsaved += seen.unsaved;
+      joined += seen.joined;
+    }
+    assert.ok(unsaved > 300 && joined > 300, `${unsaved} waited for their writer, ${joined} were joined`);
   });
 });

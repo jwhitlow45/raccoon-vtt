@@ -38,11 +38,11 @@ export type KeptEdit = {
   /** Why the room did not take it, in the room's words, unless a change made meanwhile is the reason. */
   readonly why?: string;
 };
-/** `base` is what the part held where the edit began, and `mine` what it became here, before any join. */
+/** `base` is what the part held where the edit began, and `mine` what it became here. Once sent, `base` is what the room held then and `mine` what was sent, with whatever was joined to it, so that the two always differ by what this person changed and nothing else. */
 export type KeptParts = Readonly<Partial<Record<SavedPart, { readonly base: unknown; readonly mine: unknown }>>>;
 
 /** How a save ended. `joined`: someone else's change is in it too. */
-export type SaveEnd = { kind: "saved"; joined: boolean } | { kind: "unsaved"; edit: KeptEdit };
+export type SaveEnd = { kind: "saved"; joined: boolean } | { kind: "unsaved"; edit: KeptEdit; refusal?: OpRefusal };
 
 /** Sees to the end itself where it answers true: nothing is said, and an unsaved edit is no longer kept here. */
 export type OnSaveEnd = (end: SaveEnd) => boolean | void;
@@ -177,12 +177,14 @@ export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit
   flight.onEnd = onEnd;
   flight.joined ||= partsOf(edit.parts).some(([part, { base }]) => !samePart(base, nowOf(part)));
   kept.flights.set(fresh.id, flight);
-  const parts: Record<string, { base: unknown; mine: unknown }> = { ...before?.parts };
-  for (const part of Object.keys(values) as SavedPart[]) parts[part] = before?.parts[part] ? { base: before.parts[part].base, mine: values[part] } : edit.parts[part]!;
-  send(kept, host, { ...fresh, parts }, values, nowOf);
+  const typed: KeptParts = { ...before?.parts, ...edit.parts };
+  send(kept, host, { ...fresh, parts: { ...before?.parts, ...asSent(values, (part) => (before?.parts[part] ? before.parts[part].base : nowOf(part))) } }, typed, values, nowOf);
 }
 
-function send(kept: KeptEdits, host: EditHost, edit: KeptEdit, values: Values, nowOf: (part: SavedPart) => unknown): void {
+const asSent = (values: Values, base: (part: SavedPart) => unknown): KeptParts => Object.fromEntries(Object.entries(values).map(([part, mine]) => [part, { base: base(part as SavedPart), mine }]));
+
+/** `typed` is what stays with its writer where the op can't even go out. */
+function send(kept: KeptEdits, host: EditHost, edit: KeptEdit, typed: KeptParts, values: Values, nowOf: (part: SavedPart) => unknown): void {
   const view = host.room.getState().view!;
   const flight = kept.flights.get(edit.id)!;
   flight.sends.push(values);
@@ -195,7 +197,7 @@ function send(kept: KeptEdits, host: EditHost, edit: KeptEdit, values: Values, n
   const n = host.actions.dispatch(saveOp(view, edit.target, values, expect), { quiet: true, onAnswer: (answer, refusal, unknown) => answered(kept, host, edit.id, values, answer, refusal, unknown) });
   if (n !== null) return;
   flight.sends = flight.sends.filter((s) => s !== values);
-  if (flight.sends.length === 0) ask(kept, host, edit, flight.joined ? TOO_LONG_TOGETHER : NOT_SENT, flight.onEnd);
+  if (flight.sends.length === 0) ask(kept, host, { ...edit, parts: typed }, flight.joined ? TOO_LONG_TOGETHER : NOT_SENT, flight.onEnd);
 }
 
 function answered(kept: KeptEdits, host: EditHost, id: string, sent: Values, answer: OpAnswer, refusal: OpRefusal | undefined, unknown: UnknownCause | undefined): void {
@@ -210,7 +212,7 @@ function answered(kept: KeptEdits, host: EditHost, id: string, sent: Values, ans
   }
   if (answer === "taken") return end(kept, host, edit, flight.onEnd);
   const stale = answer === "refused" && (refusal?.message === EDIT_CHANGED || refusal?.message === CHARACTER_CHANGED);
-  if (answer === "refused" && !stale) return ask(kept, host, edit, refusal?.text ?? NOT_SENT, flight.onEnd);
+  if (answer === "refused" && !stale) return ask(kept, host, edit, refusal?.text ?? NOT_SENT, flight.onEnd, refusal);
   // Dropped for its age ahead of a snapshot, which alone says whether the room took it (openKept).
   if (unknown === "expired") return;
   const room = host.room.getState().confirmed;
@@ -221,7 +223,7 @@ function answered(kept: KeptEdits, host: EditHost, id: string, sent: Values, ans
   if (values === null || !stale || (flight.tries += 1) > MOST_TRIES) return ask(kept, host, edit, undefined, flight.onEnd);
   flight.joined = flight.joined || partsOf(edit.parts).some(([part, { base }]) => !samePart(base, partNow(room, edit.target, part)));
   const nowOf = (part: SavedPart) => partNow(room, edit.target, part);
-  send(kept, host, edit, values, nowOf);
+  send(kept, host, { ...edit, parts: asSent(values, nowOf) }, edit.parts, values, nowOf);
 }
 
 /** The room holds it. */
@@ -233,12 +235,12 @@ function end(kept: KeptEdits, host: EditHost, edit: KeptEdit, onEnd: OnSaveEnd |
 }
 
 /** Leaves it for its writer, who is told. */
-function ask(kept: KeptEdits, host: EditHost, edit: KeptEdit, why: string | undefined, onEnd: OnSaveEnd | undefined): void {
+function ask(kept: KeptEdits, host: EditHost, edit: KeptEdit, why: string | undefined, onEnd: OnSaveEnd | undefined, refusal?: OpRefusal): void {
   const { why: _was, ...rest } = edit;
   const unsaved: KeptEdit = { ...rest, state: "unsaved", ...(why === undefined ? {} : { why }) };
   kept.flights.delete(edit.id);
   // A preview sends nothing and says so itself, but what waits for the answer hears of it there too.
-  if (onEnd?.({ kind: "unsaved", edit: unsaved }) || !kept.place) return forget(kept, edit.id);
+  if (onEnd?.({ kind: "unsaved", edit: unsaved, ...(refusal ? { refusal } : {}) }) || !kept.place) return forget(kept, edit.id);
   put(kept, unsaved);
   tell(kept, host, [unsaved]);
 }
@@ -278,6 +280,14 @@ export function mayStillSave(room: EditRoom, you: Viewer | null, edit: Pick<Kept
   return canApply(saveOp(room, edit.target, values, {}) as Op, you, room as RoomState, { canUseAsset: () => true }).ok;
 }
 
+/** Whether the room and the edit changed the same thing, so that only its writer can say what stands there. */
+export function meets(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">): boolean {
+  return partsOf(edit.parts).some(([part, { base, mine }]) => {
+    const now = partNow(room, edit.target, part);
+    return now !== undefined && joinPart(part, base, now, mine) === null;
+  });
+}
+
 /** The unsaved edits, oldest first. */
 export const unsavedOf = (edits: readonly KeptEdit[]): KeptEdit[] => edits.filter((e) => e.state === "unsaved");
 
@@ -302,14 +312,15 @@ export function chosen(room: EditRoom, edit: Pick<KeptEdit, "target" | "parts">,
   return nothing(values) || partsFit(room, edit.target, values) ? out : null;
 }
 
-export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice): void {
+export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choice: Choice, onEnd?: OnSaveEnd): void {
   const room = host.room.getState().view;
   const parts = choice === "discard" ? {} : room && chosen(room, edit, choice);
   if (!parts) return;
   forget(kept, edit.id);
   const left = unsavedOf(kept.store.getState().edits).length;
   for (const toast of host.room.getState().toasts) if (toast.action?.mark === MARK && (left === 0 || toast.text === unsavedText([edit]))) host.ui.dismissToast(toast.id);
-  if (Object.keys(parts).length > 0) saveEdit(kept, host, { name: edit.name, target: edit.target, parts });
+  if (Object.keys(parts).length > 0) saveEdit(kept, host, { name: edit.name, target: edit.target, parts }, onEnd);
+  else onEnd?.({ kind: "saved", joined: false });
 }
 
 /**
