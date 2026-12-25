@@ -22,6 +22,12 @@ test("a plain condition loses nothing, and one with a length, a save, a spell, w
   for (const over of lossy) assert.notEqual(conditionLoss([effect(), effect({ id: "e2", ...over })]), null, JSON.stringify(over));
 });
 
+test("a group's conditions are the same ones in whatever order its creatures draw, and others with another among them", () => {
+  const [one, two, three] = ["e1", "e2", "e3"].map((id) => effect({ id, duration: LASTS }));
+  assert.equal(conditionLoss([two!, one!]), conditionLoss([one!, two!]));
+  assert.notEqual(conditionLoss([one!, three!]), conditionLoss([one!, two!]));
+});
+
 describe("a tap on a lit tile of the action bar's Conditions", async () => {
   const { createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");

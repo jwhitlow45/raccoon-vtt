@@ -444,7 +444,7 @@ function FolderRename(props: { folder: string; folders: readonly string[]; onLea
   useUnsavedInput(draft !== folder);
   const merge = renameMergesInto(props.folders, folder, draft);
   // Another DM may give a folder this very name while the form is open, and Save would then merge the two unread.
-  const read = useAnswersOnceRead(aboutOf(props.folders));
+  const read = useAnswersOnceRead(aboutOf([...props.folders].sort()));
   const save = (pressedAt: number) => {
     if (!read(pressedAt)) return;
     const name = cleanFolderName(draft);

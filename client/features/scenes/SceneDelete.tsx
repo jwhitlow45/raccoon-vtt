@@ -45,7 +45,8 @@ export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: 
     blocked: deleteBlocked(scenes, scene.id),
     floors: floorIds.length,
     playersHere,
-    about: aboutOf(scene.id, floorIds, playersHere),
+    // Floors that only change places are the same floors.
+    about: aboutOf(scene.id, [...floorIds].sort(), playersHere),
     remove: (named) => {
       const next = sceneAfterDelete(scenes, scene.id);
       const now = store.getState().view;

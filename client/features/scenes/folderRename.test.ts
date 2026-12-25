@@ -63,6 +63,18 @@ describe("a folder's new name", () => {
     d.page.unmount();
   });
 
+  test("is saved at once after another DM moves the folders about", () => {
+    const [one, two] = [scene("crypt", { name: "Crypt", order: 1, folder: "Act one" }), scene("keep", { name: "Keep", order: 2, folder: "Act two" })];
+    const d = list([hall, one, two]);
+    d.page.click(button(d.page, "Rename folder Act one"), performance.now());
+    d.page.type(d.page.page.body.all().find((n) => n.type === "input")!, "Prologue");
+    const typed = performance.now();
+    d.change([hall, { ...two, order: 1 }, { ...one, order: 2 }]);
+    d.page.click(button(d.page, "Save"), typed + PRESS_AGAIN_MS);
+    assert.ok(d.sent.length > 0);
+    d.page.unmount();
+  });
+
   test("is there again half typed once the folder is folded and opened", () => {
     const d = list([hall, scene("crypt", { name: "Crypt", order: 1, folder: "Act one" })]);
     const field = () => d.page.page.body.all().find((n) => n.type === "input");

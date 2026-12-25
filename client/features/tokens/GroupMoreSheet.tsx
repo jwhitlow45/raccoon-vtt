@@ -80,7 +80,8 @@ export function GroupMoreSheet(props: { tokens: readonly Token[]; onClose(): voi
   const size = shared(tokens, (t) => t.size);
   const layer = shared(tokens, (t) => t.layer);
   const { same: sameImages, image } = sharedImage(tokens);
-  const images = useMemo(() => tokens.map((t) => t.image), [tokens]);
+  // By id, not as they draw: a resize would trade their places, and a question about their images would close over it.
+  const images = useMemo(() => [...tokens].sort((a, b) => (a.id < b.id ? -1 : 1)).map((t) => t.image), [tokens]);
   const roster = useMemo(
     () => Object.values(members ?? {}).sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "player" ? -1 : 1)),
     [members],

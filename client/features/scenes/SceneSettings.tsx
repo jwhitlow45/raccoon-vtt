@@ -719,7 +719,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           {parts.fogHelp ? <Help>Fog turns on with the first map, as for a scene made from a map.</Help> : null}
           {map ? (
             <LossRow lost={phaseCount > 1 ? `Removing it takes all ${phaseCount} map phases with it.` : undefined}>
-              <Remove about={aboutOf(scene.id, map.assetId, scene.phases?.map((p) => p.id))} onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
+              <Remove about={aboutOf(scene.id, map.assetId, scene.phases?.map((p) => p.id).sort())} onRemove={() => actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: null })}>Remove map image</Remove>
             </LossRow>
           ) : null}
         </Together>

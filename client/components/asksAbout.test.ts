@@ -5,9 +5,9 @@ import { afterEach, describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
-import type { PartyGroup, RoomState } from "#shared/model.ts";
+import type { MapPhase, PartyGroup, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { DM, member, room, scene } from "#shared/testutil.ts";
+import { DM, member, room, scene, token } from "#shared/testutil.ts";
 import { clientFiles } from "../../scripts/style-drift.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { openingTag } from "./testing/jsx.ts";
@@ -26,6 +26,8 @@ const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
 const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
 const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
 const { SceneList } = await import("../features/scenes/SceneList.tsx");
+const { SceneSettings } = await import("../features/scenes/SceneSettings.tsx");
+const { GroupMoreSheet } = await import("../features/tokens/GroupMoreSheet.tsx");
 const { ArrivalNotice } = await import("../features/scenes/ArrivalNotice.tsx");
 const { sceneMade } = await import("../features/scenes/arrival.ts");
 const { escapeStepsSlot } = await import("../lib/escape.ts");
@@ -65,7 +67,7 @@ async function drawn(first: ReactNode, view: RoomState = room({ members: { dm1: 
   const scope = new RoomScope();
   const actions = { dispatch: (op: ClientOp) => sent.push(op), switchScene() {}, newId: () => "new" };
   const show = async (child: ReactNode) => {
-    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify() {}, holdReload() {} } as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
+    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify() {}, holdReload() {} } as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
     await settled();
   };
   await show(first);
@@ -289,6 +291,59 @@ describe("the room changes under a question", () => {
     assert.deepEqual(r.sent, [], "the DM has not read that yet");
     await press(r.button("Delete scene"));
     assert.deepEqual(r.sent, [{ t: "scene.delete", sceneId: "s1", leavePlayers: true }]);
+  });
+
+  test("a scene's floors that only change places leave the question about them, and one swapped for another closes it", async () => {
+    const floor = (id: string, level: number) => scene(id, { name: "Tower", floor: { of: "s1", level, name: id, ...(level === 0 ? {} : { height: 10 }) } });
+    const at = (...upper: string[]) => {
+      const r = room({ members: { dm1: member("dm1", "dm") }, scenes: { ...Object.fromEntries(["s1", ...upper].map((id, level) => [id, floor(id, level)])), hall: scene("hall", { name: "Hall", order: 1 }) } });
+      return { ...r, meta: { ...r.meta, playerSceneId: "hall" } };
+    };
+    const { s1, hall } = at("attic", "roof").scenes;
+    const r = await drawn(createElement(SceneDeletePart, { scene: s1!, scenes: [s1!, hall!] }), at("attic", "roof"));
+    const asks = () => /Delete Tower and its 3 floors\?/.test(r.root.textContent);
+    await press(r.button(/^Delete scene/), 0);
+    await r.room(at("roof", "attic"));
+    assert.ok(asks(), "the same three floors");
+    await r.room(at("roof", "loft"));
+    assert.ok(!asks(), "the loft was not asked about");
+    await press(r.button(/^Delete scene/), 2 * LATER);
+    await r.room(at("loft", "roof"));
+    await press(r.button("Delete scene"), 3 * LATER);
+    assert.deepEqual(r.sent, [{ t: "scene.delete", sceneId: "s1" }]);
+  });
+
+  test("so does the map image's Remove as its phases change places", async () => {
+    const map = { assetId: "day", widthPx: 700, heightPx: 700, cellPx: 70, originPx: { x: 0, y: 0 } };
+    const phases: MapPhase[] = ["day", "night"].map((id) => ({ id, name: id, assetId: id, widthPx: 700, heightPx: 700 }));
+    const settings = (list: MapPhase[]) => {
+      const one = scene("s1", { name: "Hall", map, phases: list });
+      return [createElement(SceneSettings, { scene: one, scenes: [one], close() {} } as never), room({ members: { dm1: member("dm1", "dm") }, scenes: { s1: one } })] as const;
+    };
+    const [first, view] = settings(phases);
+    const r = await drawn(first, view);
+    await press(r.button(/^Map and grid/), 0);
+    const gone = () => press(r.button(/^Remove map image/));
+    await gone();
+    const [turned, next] = settings([...phases].reverse());
+    await r.room(next);
+    await r.show(turned);
+    await new Promise((later) => setTimeout(later, LATER));
+    await gone();
+    assert.deepEqual(r.sent.map((op) => op.t), ["scene.setMap"]);
+  });
+
+  test("and so does the 3D models' Remove as the creatures that wear them draw in another order", async () => {
+    const wears = (id: string) => ({ assetId: id, crop: { cx: 0.5, cy: 0.5, zoom: 1 }, model: { assetId: `${id}-model`, side: 1, anchorY: 0.5, boxes: [] } });
+    const pair = ["goblin", "ogre"].map((id) => token(id, { image: wears(id) }));
+    const sheet = (tokens: typeof pair) => createElement(GroupMoreSheet, { tokens, onClose() {}, opener: { current: null } });
+    const r = await drawn(sheet(pair));
+    await press(r.button(/^3D model/), 0);
+    const remove = () => r.button(/^Remove model$|again to remove$/);
+    await press(remove());
+    await r.show(sheet([...pair].reverse()));
+    await press(remove(), 2 * LATER);
+    assert.deepEqual(r.sent.map((op) => op.t), ["token.update", "token.update"]);
   });
 
   test("the notice's move, whose warning goes away and comes back, asks anew with a time of its own to read it", async () => {
