@@ -1141,7 +1141,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       });
       const previewView = preview.getByRole("button", { name: "View: Isometric", exact: true });
       await previewView.waitFor();
-      await waitFor("FU39-B: the preview turned halfway", async () => ((await previewView.locator("svg").evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform)) === "scale(-1, -1)" ? true : null));
+      await waitFor("FU39-B: the preview turned halfway", async () => ((await previewView.locator("svg").first().evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform)) === "scale(-1, -1)" ? true : null));
       assert.equal(await dm.evaluate((id) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(`rvtt.view.${id}`), run.roomId), savedView, "FU39-B: preview hook overwrote the DM's view");
       // The shared preview check measures the Top-down stage, kept at zero size in Isometric.
       await dm.evaluate(() => (globalThis as unknown as { __rvttIsoHook: { pick(p: string): void } }).__rvttIsoHook.pick("topDown"));

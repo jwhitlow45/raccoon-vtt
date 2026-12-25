@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
-import { fitKey, fitStep, nameSteps, sameRecord, shapeOf, stepsFor, WORD_STEPS, type BarContent, type BarStep, type FitMeasure, type FitRecord } from "./topBarFit.ts";
+import { fitKey, fitStep, nameSteps, sameRecord, shapeOf, SIGN_STEPS, stepsFor, WORD_STEPS, type BarContent, type BarStep, type FitMeasure, type FitRecord } from "./topBarFit.ts";
 
 /*
  * A bar that is not roomy (topBarFit.ts roomyBar) gives way exactly as it
@@ -101,11 +101,11 @@ function wideBefore(c: BarContent): BarStep[] {
 }
 
 describe("a bar from 900 px up", () => {
-  test("has its words' steps first, then the steps it had, in their order", () => {
+  test("has its words' steps first, then the arrow beside the floor's name, then the steps it had, in their order", () => {
     holds(
       fc.property(wideContents, (c) => {
         const words = WORD_STEPS.filter((step) => ({ wordsFind: c.find, wordsFit: c.fit, wordsView: c.view })[step]);
-        assert.deepEqual(stepsFor(c), [...words, ...wideBefore(c)]);
+        assert.deepEqual(stepsFor(c), [...words, ...(c.floor ? SIGN_STEPS : []), ...wideBefore(c)]);
         assert.deepEqual(nameSteps(c), WORD_STEPS);
       }),
       500,

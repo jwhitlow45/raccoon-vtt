@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Icon } from "../../components/Icon.tsx";
 import { wear } from "../../components/kinds/look.ts";
+import { SIGNS } from "../../components/kinds/signs.ts";
 import { Popover, usePopover, type Rect } from "../../components/Popover.tsx";
 import { addsWords, useTooltip } from "../../components/Tooltip.tsx";
 import { useLayoutSize } from "../device/layout.ts";
@@ -17,8 +18,9 @@ import { FLOORS_GROUP, floorButtonLabel, floorTip } from "./words.ts";
  * The top bar's Floor (docs/design/design-v1-floors.md 7.2, 18.6): just
  * before View, after Find my token on a player's bar, while this device
  * holds more than one floor of its scene. It shows the `floors` icon and
- * the floor's name where the bar has room (`form` "name"), else the icon
- * alone, and a phone always the icon. Its name stays "Floor: Upper floor.
+ * the floor's name where the bar has room (`form` "name"), with an arrow
+ * where there is room for that too (`arrow`), else the icon alone, and a
+ * phone always the icon. Its name stays "Floor: Upper floor.
  * Show another floor" in every form. It opens Floors, a pop-up from 900 px
  * up and a sheet below. Where the bar gives way further it folds with View
  * into the Menu panel (pages/topBarFit.ts viewFold, panels/MenuPanel.tsx).
@@ -38,15 +40,15 @@ export function useFloorKeys(): { keys: { below: string; above: string } | null;
   return { keys, tip: floorTip(keys), aria: below && above ? `${below.aria} ${above.aria}` : undefined };
 }
 
-export function FloorButton(props: { form: "name" | "icon"; onOpen?(open: boolean): void }) {
+export function FloorButton(props: { form: "name" | "icon"; arrow?: boolean; onOpen?(open: boolean): void }) {
   const floor = useShownFloor();
   const wide = useLayoutSize().width >= theme.layout.wideMinWidth;
   if (!floor) return null;
   const name = floor.floor?.name ?? floor.name;
-  return wide ? <FloorPopover name={name} form={props.form} onOpen={props.onOpen} /> : <FloorSheet name={name} />;
+  return wide ? <FloorPopover name={name} form={props.form} arrow={props.arrow} onOpen={props.onOpen} /> : <FloorSheet name={name} />;
 }
 
-function FloorPopover(props: { name: string; form: "name" | "icon"; onOpen?(open: boolean): void }) {
+function FloorPopover(props: { name: string; form: "name" | "icon"; arrow?: boolean; onOpen?(open: boolean): void }) {
   const handle = usePopover({ kind: "dialog" });
   const { onOpen } = props;
   const open = handle.open;
@@ -58,7 +60,7 @@ function FloorPopover(props: { name: string; form: "name" | "icon"; onOpen?(open
   const { onClick, ...anchor } = handle.anchorProps;
   return (
     <>
-      <FloorFace name={props.name} form={props.form} onClick={onClick} anchor={anchor} />
+      <FloorFace name={props.name} form={props.form} arrow={props.arrow} onClick={onClick} anchor={anchor} />
       <Popover handle={handle} side="below" bound={viewportBound} title={FLOORS_GROUP}>
         <FloorsMenuBody onDone={() => handle.close("pick")} />
       </Popover>
@@ -88,7 +90,7 @@ function FloorSheet(props: { name: string }) {
 
 type Anchor = { ref?(el: HTMLElement | null): void; "aria-haspopup"?: "dialog" | "menu" | boolean; "aria-expanded"?: boolean; "aria-controls"?: string; onKeyDown?(e: KeyboardEvent): void };
 
-function FloorFace(props: { name: string; form: "name" | "icon"; onClick(e: { detail: number }): void; anchor: Anchor }) {
+function FloorFace(props: { name: string; form: "name" | "icon"; arrow?: boolean; onClick(e: { detail: number }): void; anchor: Anchor }) {
   const label = floorButtonLabel(props.name);
   const keys = useFloorKeys();
   const tooltip = useTooltip(keys.tip, { describes: addsWords(keys.tip, label) });
@@ -113,6 +115,7 @@ function FloorFace(props: { name: string; form: "name" | "icon"; onClick(e: { de
             {props.name}
           </span>
         ) : null}
+        {withName && props.arrow ? <Icon name={props.anchor["aria-expanded"] ? SIGNS.opened : SIGNS.opens} size="sm" /> : null}
       </button>
       {tooltip.tip}
     </span>
@@ -122,5 +125,5 @@ function FloorFace(props: { name: string; form: "name" | "icon"; onClick(e: { de
 /** 44 px high and at least as wide, as the bar's other buttons, which wear an Act's icon alone too (pages/RoomChrome.tsx). */
 const FACE: CSSProperties = { flex: "none", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", padding: 0 };
 
-/** The icon and the floor's name, as wide as the name, up to FLOOR_NAME_MAX_PX of it. */
+/** The icon, the floor's name, up to FLOOR_NAME_MAX_PX of it, and its arrow. */
 const NAMED: CSSProperties = { gap: theme.space(1.5), padding: `0 ${theme.space(2)}px`, fontSize: theme.font.body14, fontWeight: theme.weight.strong };

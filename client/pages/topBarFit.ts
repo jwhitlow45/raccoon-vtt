@@ -72,10 +72,13 @@ export type FloorForm = "name" | "icon" | "menu";
  */
 export const WORD_STEPS = ["wordsFind", "wordsFit", "wordsView"] as const;
 
+/** The arrow beside the floor's name leaves next: it is a sign that the name opens a menu, and every part that does something is worth more. */
+export const SIGN_STEPS = ["floorArrow"] as const;
+
 /**
  * The steps from 900 px up, in the order the bar takes them, after the
- * words beside icons (WORD_STEPS) (design-v1-qol.md
- * 4, The give-way, 0 to 12, with step 10's two halves apart). Each but
+ * words beside icons (WORD_STEPS) and the floor's arrow (SIGN_STEPS)
+ * (design-v1-qol.md 4, The give-way, 0 to 12, with step 10's two halves apart). Each but
  * Search's puts what left the bar into the DM menu. Floor's name leaves
  * right after the Phase menu (`floorIcon`, docs/design/design-v1-floors.md
  * 18.6), its icon staying, and Floor folds with View. After step 12 a player's
@@ -89,6 +92,7 @@ export const WORD_STEPS = ["wordsFind", "wordsFit", "wordsView"] as const;
  */
 export type WideStep =
   | (typeof WORD_STEPS)[number]
+  | (typeof SIGN_STEPS)[number]
   | "searchIcon"
   | "facesThree"
   | "clockOff"
@@ -110,6 +114,7 @@ export type WideStep =
 
 export const WIDE_STEPS: readonly WideStep[] = [
   ...WORD_STEPS,
+  ...SIGN_STEPS,
   "searchIcon",
   "facesThree",
   "clockOff",
@@ -277,6 +282,7 @@ export function stepsFor(c: BarContent): BarStep[] {
     wordsFind: c.find,
     wordsFit: c.fit,
     wordsView: c.view,
+    floorArrow: c.floor,
     searchIcon: c.search,
     facesThree: strip && c.faces > STRIP_FACES_FEW,
     clockOff: c.clock,
@@ -312,8 +318,7 @@ export type FitRecord = { key: string; width: number; taken: number; nameCap: nu
  * content overflows it by, and the turn chip's name as drawn, null while
  * it draws none. `chipCut` is what the row cuts off the player's own
  * name in their chip, which shrinks rather than overflow the row.
- * `chipSliver` is that name drawn narrower than a letter and its ellipsis,
- * on a phone.
+ * `chipSliver` is that name drawn narrower than a letter and its ellipsis.
  * `nameCut` is what a roomy row, or one from 900 px up, cuts off the room's
  * name, which shrinks before anything else does.
  */
@@ -356,18 +361,22 @@ export function fitStep(record: FitRecord | null, key: string, m: FitMeasure, st
   return giveWay(m.width < drawn.width ? { ...drawn, width: m.width } : drawn, m, steps, names);
 }
 
+/** Once no step is left for the player's own name and it still is a sliver, the chip draws as its dot (LP33-B-CHIP-1). */
+function dotForSliver(r: FitRecord, m: FitMeasure): FitRecord {
+  return m.chipSliver === true && !r.chipDot ? { ...r, chipDot: true } : r;
+}
+
 function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: readonly BarStep[]): FitRecord {
   if (m.overflow <= 0) {
     if (nameNeedsStep(r, m, steps, names)) return { ...r, taken: r.taken + 1 };
-    // The name steps are all taken and the name is still a sliver: the chip draws as its dot (LP33-B-CHIP-1).
-    return m.chipSliver === true && !r.chipDot ? { ...r, chipDot: true } : r;
+    return dotForSliver(r, m);
   }
-  // The name gives way by what the row lacks, and again where a pixel's rounding left the row short, until it fits or leaves.
-  if (steps[r.taken - 1] === "turnName" && r.nameCap !== null && r.nameCap > 0) return { ...r, nameCap: nameCapFor(m) };
-  const step = steps[r.taken];
-  if (step === undefined) return r;
-  // A step makes room the chip's name may use, so the dot is judged again after it: a fresh page takes the steps before the dot.
+  // What gives way makes room the chip's name may use, so the dot is judged again after it: a fresh page takes the steps before the dot.
   const { chipDot: _judged, ...rest } = r;
+  // The name gives way by what the row lacks, and again where a pixel's rounding left the row short, until it fits or leaves.
+  if (steps[r.taken - 1] === "turnName" && r.nameCap !== null && r.nameCap > 0) return { ...rest, nameCap: nameCapFor(m) };
+  const step = steps[r.taken];
+  if (step === undefined) return dotForSliver(r, m);
   return { ...rest, taken: r.taken + 1, nameCap: step === "turnName" ? nameCapFor(m) : r.nameCap };
 }
 
@@ -441,6 +450,8 @@ export type BarShape = {
   /** The speaker on the bar. Folded, the DM menu or the You menu holds its Volume. */
   volume: boolean;
   floor: FloorForm | null;
+  /** The arrow beside the floor's name. */
+  floorArrow: boolean;
   /** The turn chip's name's cap, 0 once it has left, null before step 11. */
   nameCap: number | null;
   /** An overrun timer's short form, "+1:25". */
@@ -478,6 +489,7 @@ export function shapeOf(c: BarContent, key: string, record: FitRecord | null): B
     fitWords: !c.phone && c.fit && !has("wordsFit"),
     volume: c.volume && !has("volumeFold"),
     floor: !c.floor ? null : has("viewFold") ? "menu" : c.phone || has("floorIcon") ? "icon" : "name",
+    floorArrow: !c.phone && c.floor && !has("floorArrow"),
     nameCap: has("turnName") ? (drawn?.nameCap ?? 0) : null,
     timerShort: has("timerShort"),
     yourTurn: c.yourTurn && !has("yourTurnOff"),

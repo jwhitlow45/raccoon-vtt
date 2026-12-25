@@ -134,7 +134,7 @@ async function stored(page: Page, key: string): Promise<unknown> {
 async function shownView(page: Page): Promise<string> {
   const button = viewButton(page);
   const name = (await button.getAttribute("aria-label")) ?? "";
-  const flip = await button.locator("svg").evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform);
+  const flip = await button.locator("svg").first().evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform);
   const turn = { "": 0, "scaleY(-1)": 1, "scale(-1, -1)": 2, "scaleX(-1)": 3 }[flip];
   return name === "View: Isometric" ? `isometric ${turn}` : name === "View: Top-down" ? `top-down${flip ? ` ${flip}` : ""}` : name;
 }

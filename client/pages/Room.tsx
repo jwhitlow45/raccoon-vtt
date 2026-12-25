@@ -1963,8 +1963,8 @@ function TopBar(props: {
     const cutOff = (el: HTMLElement) => (props.compact ? el.scrollWidth - el.clientWidth : textCut(el));
     const chipName = row.querySelector<HTMLElement>("[data-chip-name]");
     const chipCut = chipName ? cutOff(chipName) : 0;
-    // On a phone, less than a letter and its ellipsis (about 1.5 em) reads as a stray stroke, not a name, so the chip draws its dot alone instead (LP33-B-CHIP-1).
-    const chipSliver = props.compact && chipName !== null && chipCut > 0 && chipName.clientWidth < 1.5 * (parseFloat(getComputedStyle(chipName).fontSize) || 0);
+    // Less than a letter and its ellipsis (about 1.5 em) reads as a stray stroke, not a name, and with none of it left the caret stands outside the chip's box. So the chip draws its dot alone instead (LP33-B-CHIP-1).
+    const chipSliver = chipName !== null && chipCut > 0 && chipName.clientWidth < 1.5 * (parseFloat(getComputedStyle(chipName).fontSize) || 0);
     // The room's name shrinks before anything else, so a part joining a roomy bar, or words beside a wide one's icons, would cut it with the row never overflowing.
     const nameCut = (props.roomy || !props.compact) && headingRef.current ? cutOff(headingRef.current) : 0;
     const next = fitStep(record, key, { width: row.clientWidth, overflow, name: turnName, chipCut, chipSliver, nameCut }, steps, names);
@@ -2054,7 +2054,7 @@ function TopBar(props: {
         {shape.phase ? <PhaseMenu /> : null}
         {props.placement === "bar" ? <InitiativeStrip placement="bar" notice={notice} stripRef={setStrip} fit={stripFit} onTurn={onTurn} /> : null}
         {props.canFit && role === "player" ? <FindButton words={shape.findWords} /> : null}
-        {shape.floor === "name" || shape.floor === "icon" ? <FloorButton form={shape.floor} onOpen={setFloorOpen} /> : null}
+        {shape.floor === "name" || shape.floor === "icon" ? <FloorButton form={shape.floor} arrow={shape.floorArrow} onOpen={setFloorOpen} /> : null}
         {content.view ? <ViewButton onOpen={setViewOpen} folded={shape.viewFold} words={shape.viewWords} /> : null}
         {props.canFit ? <FitButton tuck={!beforeFullscreen} words={shape.fitWords} /> : null}
         {shape.fullscreen ? <FullscreenButton /> : null}

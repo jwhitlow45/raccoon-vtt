@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useStore } from "zustand";
 import { clockNow } from "#shared/calendar.ts";
 import { sightOf } from "#shared/keys.ts";
+import { CHIP_CLASS, CHIP_TARGET, chipBox } from "../components/barChip.ts";
 import { Go, Line, Part } from "../components/kinds/index.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
@@ -74,9 +75,6 @@ import { memberDotStyle } from "./onBoard.ts";
  * menu's asking and answers, and opens what an item opens.
  */
 
-/** The box's height inside the chip's 44 px target (docs/design/design-v1-visual.md 3.2). */
-const CHIP_PX = 28;
-
 function viewportBound(): Rect {
   const scale = uiScale();
   return { left: 0, top: 0, right: window.innerWidth / scale, bottom: window.innerHeight / scale };
@@ -84,10 +82,8 @@ function viewportBound(): Rect {
 
 /**
  * A chip that opens a menu or a popover (design-v1-qol.md 4, The chips' look, D-261106-129): the
- * 28 px box in a 44 px tall target, its words, then a caret that says it
- * opens, up and with a bright edge while it is open, as an Open has it.
- * Its corners are square: a round one is a tag, which only says something.
- * `alert` is what the table must not miss, in red. The round forms, a member's dot or the crossed eye, stand where
+ * box (components/barChip.ts) in a 44 px tall target, its words, then a
+ * caret that says it opens, up while it is open. The round forms, a member's dot or the crossed eye, stand where
  * the bar is shortest, so their caret is smaller and tighter: 32 px
  * against the plain dot's 28, as design-v1-qol.md 4, The chips' look, has it. Where its words are
  * cut, `tip` shows on hover and keyboard focus (useTooltip).
@@ -127,36 +123,18 @@ export function ChipButton(props: {
         {...anchor}
         ref={ref}
         aria-label={props.label}
-        style={{
-          flex: props.shrink ? "0 1 auto" : "none",
-          minWidth: props.shrink ? 32 : undefined,
-          display: "flex",
-          alignItems: "center",
-          height: theme.touch,
-          padding: 0,
-          background: "transparent",
-          border: 0,
-          color: props.alert ? theme.color.dangerText : theme.color.text,
-          cursor: "pointer",
-          font: "inherit",
-        }}
+        className={CHIP_CLASS}
+        style={{ ...CHIP_TARGET, ...(props.shrink ? { flex: "0 1 auto", minWidth: 32 } : null) }}
       >
         <span
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: props.round ? 1 : theme.space(1),
-            minWidth: 0,
-            boxSizing: "border-box",
-            height: CHIP_PX,
-            padding: props.slim ? `0 ${SLIM_PAD}px` : props.round ? `0 1px 0 ${theme.space(1.5)}px` : `0 ${theme.space(1.5)}px 0 ${theme.space(2.5)}px`,
-            borderRadius: theme.radius.sm,
-            border: `${theme.line.border}px solid ${props.alert ? theme.color.danger : open ? theme.color.text : theme.color.controlBorder}`,
-            background: theme.color.surfaceRaised,
-            fontSize: theme.font.small,
-            fontWeight: theme.weight.bold,
-            whiteSpace: "nowrap",
-          }}
+          {...chipBox(
+            "open",
+            {
+              paddingInline: props.slim ? SLIM_PAD : props.round ? `${theme.space(1.5)}px 1px` : `${theme.space(2.5)}px ${theme.space(1.5)}px`,
+              ...(props.round ? { gap: 1 } : null),
+            },
+            { open, alert: props.alert },
+          )}
         >
           {props.children}
           {props.slim ? null : <Icon name="caret" size={props.round ? 14 : "sm"} style={open ? { transform: "rotate(180deg)" } : undefined} />}

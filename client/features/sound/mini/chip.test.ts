@@ -182,7 +182,7 @@ describe("where focus goes as the chip's card or sheet closes (5.1)", () => {
 });
 
 describe("the chip's forms and names (5.2)", () => {
-  test("in full: Pause, a line, then the name with a caret in one pill, its opener named for what plays", async () => {
+  test("in full: Pause, then the name with a caret, each in a box of its own, the opener named for what plays", async () => {
     await serverSays(true);
     const html = drawChip(inRoom(playing({ music: music() })));
     assert.match(html, /data-chip="nowPlaying" data-chip-form="full" data-chip-state="playing"/);
@@ -212,7 +212,7 @@ describe("the chip's forms and names (5.2)", () => {
     assert.match(html, />2 background sounds<\/span>/);
   });
 
-  test("compact: one target, the music icon in a round pill, named as in full", async () => {
+  test("compact: one target, the music icon alone in its box, named as in full", async () => {
     await serverSays(true);
     const html = drawChip(inRoom(playing({ music: music() })), { form: "compact" });
     assert.match(html, /<button[^>]*data-chip="nowPlaying" data-chip-form="compact"/);

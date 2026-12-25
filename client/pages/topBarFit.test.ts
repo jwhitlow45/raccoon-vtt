@@ -35,7 +35,7 @@ const CHIP_CHROME = 36;
 const LETTER_AND_ELLIPSIS = 20;
 
 /** Find my token, View and Fit the map with their words beside the icon (RoomChrome.tsx IconButton), at 14 px. */
-const WORDS_PX = { find: 130, view: 76, fit: 110 };
+const WORDS_PX = { find: 130, view: 98, fit: 110 };
 
 const GAP = { wide: 12, wideTight: 6, phone: 6, phoneTight: 2 };
 
@@ -49,7 +49,7 @@ function drawn(bar: Bar, shape: BarShape): { parts: { w: number; min: number }[]
   if (dm) parts.push(fixed(shape.eye ? (shape.eyeSlim ? 32 : 40) : shape.dmDot ? 32 : 72));
   else if (c.role === "player") {
     // A phone's player chip keeps its dot while the strip is in the row (Room.tsx chipDot).
-    const dot = c.phone ? stripInRow || shape.chipDot : c.words[2]!.endsWith("true");
+    const dot = shape.chipDot || (c.phone ? stripInRow : c.words[2]!.endsWith("true"));
     parts.push(dot ? fixed(32) : { w: words.youName, min: 32 });
   }
   if (shape.blackout) parts.push(fixed(149));
@@ -75,7 +75,7 @@ function drawn(bar: Bar, shape: BarShape): { parts: { w: number; min: number }[]
   }
   if (c.find) parts.push(fixed(shape.findWords ? WORDS_PX.find : 44));
   // Floor: its icon and the floor's name up to FLOOR_NAME_MAX_PX, inside 8 px each side, or the 44 px icon.
-  if (shape.floor === "name") parts.push(fixed(16 + 20 + 6 + Math.min(words.floor ?? 0, FLOOR_NAME_MAX_PX)));
+  if (shape.floor === "name") parts.push(fixed(16 + 20 + 6 + Math.min(words.floor ?? 0, FLOOR_NAME_MAX_PX) + (shape.floorArrow ? 6 + 16 : 0)));
   if (shape.floor === "icon") parts.push(fixed(44));
   if (c.view && !shape.viewFold) parts.push(fixed(shape.viewWords ? WORDS_PX.view : 44));
   if (c.fit) parts.push(fixed(shape.fitWords ? WORDS_PX.fit : 44));
@@ -105,7 +105,7 @@ function measure(bar: Bar, shape: BarShape, width: number): FitMeasure {
     : shared(room!, player ? chip : { w: 0, min: 0 }, lacks);
   // The chip's name is what its drawn width leaves after its dot, gaps and caret.
   const chipRoom = chip ? chip.w - chipCut - CHIP_CHROME : 0;
-  const chipSliver = bar.content.phone && chipCut > 0 && chipRoom < LETTER_AND_ELLIPSIS;
+  const chipSliver = chipCut > 0 && chipRoom < LETTER_AND_ELLIPSIS;
   const nameCut = bar.content.roomy || !bar.content.phone ? roomCut : 0;
   return { width, overflow: natural <= width ? 0 : Math.max(0, least - width), name, chipCut, chipSliver, nameCut };
 }
@@ -379,12 +379,14 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.equal(measure(bar, small.shape, 230).chipCut, 0);
   });
 
-  test("a phone's player chip whose cut name would be under a letter and its ellipsis draws as its dot, after the name steps and never before (LP33-B-CHIP-1)", () => {
+  test("a player's chip whose cut name would be under a letter and its ellipsis draws as its dot, after the name steps and never before (LP33-B-CHIP-1)", () => {
     fc.assert(
       fc.property(
-        bars.filter((b) => b.content.phone && b.content.role === "player"),
+        bars.filter((b) => b.content.role === "player"),
         fc.integer({ min: 240, max: 899 }),
-        (bar, width) => {
+        fc.integer({ min: 900, max: 1600 }),
+        (bar, narrow, wide) => {
+          const width = bar.content.phone ? narrow : wide;
           const key = fitKey(bar.content);
           const steps = stepsFor(bar.content);
           const { record, shape } = settle(bar, width, null);
@@ -534,6 +536,7 @@ describe("the top bar's give-way (topBarFit)", () => {
       "wordsFind",
       "wordsFit",
       "wordsView",
+      "floorArrow",
       "searchIcon",
       "facesThree",
       "clockOff",
@@ -566,13 +569,15 @@ describe("the top bar's give-way (topBarFit)", () => {
     const w: Words = { room: 150, youName: 60, clock: 135, phase: 130, turnName: 120, nowPlaying: 200, timer: 40, floor: 90 };
     const dm: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: true, gaps: true, find: false, view: true, fit: true, volume: true, floor: true, strip: "none", faces: 0, timerOver: false, yourTurn: false, words: ["Tower", "Upper floor:3"] };
     const steps = stepsFor(dm);
-    assert.deepEqual(steps, ["wordsFit", "wordsView", "searchIcon", "clockOff", "dmDot", "fullscreenOff", "phaseOff", "floorIcon", "tightGaps", "viewFold", "volumeFold"]);
+    assert.deepEqual(steps, ["wordsFit", "wordsView", "floorArrow", "searchIcon", "clockOff", "dmDot", "fullscreenOff", "phaseOff", "floorIcon", "tightGaps", "viewFold", "volumeFold"]);
     const bar: Bar = { content: dm, words: w, fight: false };
     assert.equal(settle(bar, 1440, null).shape.floor, "name", "a wide bar has room for the floor's name");
     // Narrower and narrower, each form in its turn, never one with the next part's step taken first.
     const forms = [1440, 900, 760, 700, 640, 600, 560, 520, 480, 440, 400, 360, 320, 280, 240].map((width) => settle(bar, width, null).shape);
     const order = forms.map((f) => f.floor);
     assert.deepEqual([...new Set(order)], ["name", "icon", "menu"]);
+    assert.equal(settle(bar, 1440, null).shape.floorArrow, true, "and for its arrow");
+    for (const f of forms) if (f.floorArrow) assert.deepEqual([f.search, f.clock, f.fullscreen, f.phase], ["field", true, true, true], "the arrow leaves before anything that does something");
     for (const f of forms) if (f.floor !== "name") assert.equal(f.phase, false, "the floor's name leaves only after the Phase menu");
     for (const f of forms) if (f.phase) assert.equal(f.floor, "name", "and never before it");
     for (const f of forms) assert.equal(f.floor === "menu", f.viewFold, "Floor folds with View, at one step");

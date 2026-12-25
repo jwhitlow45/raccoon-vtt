@@ -1,4 +1,7 @@
 import { clockNow } from "#shared/calendar.ts";
+import { CHIP_CLASS, CHIP_TARGET, chipBox } from "../../components/barChip.ts";
+import { Icon } from "../../components/Icon.tsx";
+import { SIGNS } from "../../components/kinds/signs.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { chipName, chipText } from "./words.ts";
@@ -13,9 +16,9 @@ export function useClockChipText(): string | null {
 
 /**
  * The clock in the top bar from 900 px up (docs/design/design-v1-calendar.md
- * 4.8): "Day 4, 6:00 AM", a button that opens Time. The pill is
- * 28 px like the other chips, inside a 44 px touch target. The top bar
- * steps it aside first when the row overflows (pages/Room.tsx TopBar).
+ * 4.8): "Day 4, 6:00 AM", a Go to Time, with the arrow of one, where the
+ * DM's opens its steps (pages/ChipMenus.tsx DmClockChip). The top bar steps
+ * it aside first when the row overflows (pages/Room.tsx TopBar).
  */
 export function ClockChip(props: { onOpen(): void }) {
   const clock = useRoomView((s) => s.view?.clock);
@@ -29,34 +32,12 @@ export function ClockChip(props: { onOpen(): void }) {
       aria-label={name}
       title={name}
       onClick={props.onOpen}
-      style={{
-        flex: "none",
-        display: "flex",
-        alignItems: "center",
-        height: theme.touch,
-        padding: 0,
-        background: "transparent",
-        border: 0,
-        color: theme.color.text,
-        cursor: "pointer",
-        font: "inherit",
-      }}
+      className={CHIP_CLASS}
+      style={CHIP_TARGET}
     >
-      <span
-        style={{
-          display: "flex",
-          alignItems: "center",
-          boxSizing: "border-box",
-          height: 28,
-          padding: `0 ${theme.space(2.5)}px`,
-          borderRadius: theme.radius.pill,
-          border: `${theme.line.border}px solid ${theme.color.border}`,
-          fontSize: theme.font.small,
-          fontWeight: theme.weight.bold,
-          whiteSpace: "nowrap",
-        }}
-      >
+      <span {...chipBox("go", { paddingInline: `${theme.space(2)}px ${theme.space(1)}px`, gap: theme.space(0.5) })}>
         {chipText(now, clock.calendar)}
+        <Icon name={SIGNS.goes} size="sm" style={{ color: theme.color.textMuted }} />
       </span>
     </button>
   );

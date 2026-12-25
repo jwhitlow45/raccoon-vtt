@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { CHIP_CLASS, CHIP_PX, CHIP_TARGET, chipBox } from "../../../components/barChip.ts";
 import { Icon } from "../../../components/Icon.tsx";
 import { LoadBoundary } from "../../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../../components/LoadFailed.tsx";
@@ -39,8 +40,6 @@ import { CHIP_PAUSE, CHIP_PLAY, chipName, chipText, OPENING_PLAYER, PLAYER_FAILE
 export const POPOVER_BODY_PX = 340;
 /** The name gives way to "…" past this (5.2). */
 export const NAME_CAP_PX = 180;
-/** The pill inside the chip's 44 px row (docs/design/design-v1-visual.md 3.2), as the other chips draw it. */
-const PILL_PX = 28;
 /** The mark the chip's opener carries, so its player's card hands focus back to it (returnTo). */
 export const NOW_OPENER = "data-now-open";
 
@@ -169,9 +168,9 @@ function viewportBound(): Rect {
 }
 
 /**
- * The chip (5.2): in full, Pause or Play on its own, a thin line, then the
- * track's name with a caret, one 28 px pill holding two 44 px tall
- * targets. Compact, the music icon alone in a round pill. Its player opens
+ * The chip (5.2): in full, Pause or Play, then the track's name with a
+ * caret, each in a box of its own, since one acts and the other opens.
+ * Compact, the music icon alone in a box. Its player opens
  * as a popover from 900 px up (`popover`) and as a card or a sheet below
  * (`openDialog`, ChipDialogs). It tells the bar what it shows
  * (`onShows`, showsKey) and draws only in the form the bar gives it
@@ -242,7 +241,9 @@ export function NowChip(props: {
         onClick: () => props.openDialog(chip.el),
       };
   const state = shows.t === "music" ? (shows.paused ? "paused" : "playing") : shows.t;
-  const muted = shows.t === "music" && shows.paused;
+  const open = opener["aria-expanded"] === true;
+  /** Music that is paused reads quieter than what plays. */
+  const quiet = shows.t === "music" && shows.paused ? { color: theme.color.textMuted } : null;
   const popover = props.popover ? (
     <Popover handle={pop} side="below" flip bound={viewportBound} title={PLAYER_TITLE} contentKey={`${drawnBody}:${shows.t}:${loops}`}>
       <div style={{ width: POPOVER_BODY_PX, maxWidth: "100%", minWidth: 0 }}>
@@ -271,9 +272,10 @@ export function NowChip(props: {
           {...opener}
           ref={openerRef}
           aria-label={chipName(shows)}
+          className={CHIP_CLASS}
           style={TARGET}
         >
-          <span style={{ ...PILL, width: PILL_PX, padding: 0, justifyContent: "center", color: muted ? theme.color.textMuted : theme.color.text }}>
+          <span {...chipBox("open", { width: CHIP_PX, paddingInline: 0, justifyContent: "center", ...quiet }, { open })}>
             <Icon name="music" size="sm" />
           </span>
         </button>
@@ -293,27 +295,21 @@ export function NowChip(props: {
             {...pauseTip.anchor()}
             aria-label={music.paused ? CHIP_PLAY : CHIP_PAUSE}
             onClick={() => send(actions, music.paused ? { t: "music.resume", run: actions.newId() } : { t: "music.pause" })}
+            className={CHIP_CLASS}
             style={{ ...TARGET, minWidth: PAUSE_PX, width: PAUSE_PX }}
           >
-            <span style={{ ...PILL, width: "100%", justifyContent: "center", borderRight: 0, borderRadius: `${theme.radius.pill}px 0 0 ${theme.radius.pill}px` }}>
+            <span {...chipBox("act", { width: CHIP_PX, paddingInline: 0, justifyContent: "center" })}>
               <Icon name={music.paused ? "play" : "pause"} size="sm" />
             </span>
           </button>
         ) : null}
-        <button type="button" data-now-open="" {...(cut ? tip.anchor() : null)} {...opener} ref={openerRef} aria-label={chipName(shows)} style={{ ...TARGET, color: muted ? theme.color.textMuted : theme.color.text }}>
-          <span
-            style={{
-              ...PILL,
-              gap: theme.space(1),
-              padding: music ? `0 ${theme.space(1.5)}px 0 0` : `0 ${theme.space(1.5)}px 0 ${theme.space(2.5)}px`,
-              ...(music ? { borderLeft: 0, borderRadius: `0 ${theme.radius.pill}px ${theme.radius.pill}px 0` } : null),
-            }}
-          >
-            {music ? <span aria-hidden style={DIVIDER} /> : <Icon name="music" size="sm" />}
+        <button type="button" data-now-open="" {...(cut ? tip.anchor() : null)} {...opener} ref={openerRef} aria-label={chipName(shows)} className={CHIP_CLASS} style={TARGET}>
+          <span {...chipBox("open", { paddingInline: `${theme.space(2.5)}px ${theme.space(1.5)}px`, ...quiet }, { open })}>
+            {music ? null : <Icon name="music" size="sm" />}
             <span ref={nameRef} style={NAME}>
               {text}
             </span>
-            <Icon name="caret" size="sm" />
+            <Icon name="caret" size="sm" style={open ? { transform: "rotate(180deg)" } : undefined} />
           </span>
         </button>
       </span>
@@ -361,41 +357,7 @@ export function NowPlayerDialog(props: { opener: RefObject<HTMLElement | null>; 
   );
 }
 
-const TARGET: CSSProperties = {
-  flex: "none",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  height: theme.touch,
-  minWidth: theme.touch,
-  padding: 0,
-  background: "transparent",
-  border: 0,
-  color: theme.color.text,
-  cursor: "pointer",
-  font: "inherit",
-};
-/**
- * The pill, as tall as the other chips' (CHIP_PX in pages/ChipMenus.tsx),
- * drawn inside each 44 px target as the other chips draw theirs: in full
- * its two halves meet into one pill. A pill drawn around both targets
- * would stand in the bar's row beside the connection dot as a painted box
- * of another height, which the alignment check refuses.
- */
-const PILL: CSSProperties = {
-  flex: "none",
-  display: "flex",
-  alignItems: "center",
-  boxSizing: "border-box",
-  height: PILL_PX,
-  borderRadius: theme.radius.pill,
-  border: `${theme.line.border}px solid ${theme.color.border}`,
-  fontSize: theme.font.small,
-  fontWeight: theme.weight.bold,
-  whiteSpace: "nowrap",
-};
-/** The thin line between Pause and the name, with the name's own room after it. */
-const DIVIDER: CSSProperties = { flex: "none", width: theme.line.border, height: 16, marginRight: theme.space(1), background: theme.color.border };
+const TARGET: CSSProperties = { ...CHIP_TARGET, minWidth: theme.touch };
 /** Pause's target: 44 px tall as every target, and 36 px wide as the design measured the split chip, which only a computer's bar draws. */
 const PAUSE_PX = 36;
 const NAME: CSSProperties = { minWidth: 0, maxWidth: NAME_CAP_PX, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };

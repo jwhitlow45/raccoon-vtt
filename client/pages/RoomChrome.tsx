@@ -6,6 +6,7 @@ import { fitSlot } from "../canvas/fitSlot.ts";
 import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { wear } from "../components/kinds/look.ts";
+import { SIGNS } from "../components/kinds/signs.ts";
 import { Popover, usePopover, type Rect } from "../components/Popover.tsx";
 import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
@@ -362,6 +363,8 @@ function IconButton(props: {
   // Words that say all the tooltip would need none.
   const tipped = tip !== props.words;
   const { style, ...marks } = wear("actIcon", props.disabled ? "off" : "rest");
+  // Beside words the arrow says that they open something, as on the bar's chips. An icon alone has no room for one.
+  const opens = props.words !== undefined && props.anchor?.["aria-haspopup"] !== undefined;
   return (
     <>
       <button
@@ -396,6 +399,7 @@ function IconButton(props: {
           </svg>
         )}
         {props.words}
+        {opens ? <Icon name={props.anchor?.["aria-expanded"] ? SIGNS.opened : SIGNS.opens} size="sm" /> : null}
       </button>
       {tipped ? tooltip.tip : null}
     </>

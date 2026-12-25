@@ -200,17 +200,20 @@ dialog[data-rvtt-sheet]:not([open]) {
    data-taps while it is at rest and can be tapped). An inline style cannot
    say "under a mouse", and these must win over the inline look at rest.
    The mouse's half stands under hover: hover, or a touch screen would keep
-   it on after a tap. They stand before the focus rules, so a ring's halo on
+   it on after a tap. A chip of the top bar is a low box in a target of full
+   height (components/barChip.ts), so the box follows its target. They stand before the focus rules, so a ring's halo on
    the board still wins. */
 @media (hover: hover) {
-  [data-taps]:hover {
+  [data-taps]:hover,
+  .rvtt-chip:hover > [data-taps] {
     background-color: var(--kind-hover-fill) !important;
     border-color: var(--kind-hover-edge) !important;
     color: var(--kind-hover-words) !important;
     box-shadow: var(--kind-hover-line) !important;
   }
 }
-[data-taps]:active {
+[data-taps]:active,
+.rvtt-chip:active > [data-taps] {
   background-color: var(--kind-press-fill) !important;
   border-color: var(--kind-press-edge) !important;
   color: var(--kind-press-words) !important;

@@ -528,19 +528,19 @@ function chip(props: Record<string, unknown>, children: string): string {
 }
 
 describe("a chip that opens a menu", () => {
-  test("is a 44 px tall menu button named for its options, its pill 28 px with the caret after its words", () => {
+  test("is a 44 px tall menu button named for its options, its box 28 px with the caret after its words", () => {
     const html = chip({ label: "DM options", data: { "data-chip": "dm" } }, "DM");
     assert.match(html, /^<button type="button" data-chip="dm" aria-haspopup="menu" aria-expanded="false"/);
     assert.match(html, /aria-label="DM options"/);
     assert.match(html, new RegExp(`height:${theme.touch}px`));
     assert.match(html, /height:28px/);
-    assert.match(html, /DM<svg/, "the caret follows the words inside the pill");
+    assert.match(html, /DM<svg/, "the caret follows the words inside the box");
   });
 
   test("the crossed eye keeps the blackout in its name, and only a chip whose words are cut has a tooltip", () => {
     const eye = chip({ label: "DM options. Players see black", tip: "DM options. Players see black", round: true }, "");
     assert.match(eye, /aria-label="DM options\. Players see black"/);
-    assert.match(eye, /padding:0 1px 0 6px/, "the round forms' tight caret");
+    assert.match(eye, /padding-inline:6px 1px/, "the round forms' tight caret");
     const full = chip({ label: "Players see black", alert: true }, "Players see black");
     assert.match(full, />Players see black<svg/);
     assert.doesNotMatch(full, /aria-describedby/);
@@ -553,7 +553,7 @@ describe("a chip that opens a menu", () => {
     const slim = chip({ label: "DM options. Players see black", tip: "DM options. Players see black", round: true, slim: true }, "");
     assert.match(slim, /aria-haspopup="menu"/);
     assert.match(slim, /aria-label="DM options\. Players see black"/);
-    assert.match(slim, /padding:0 7px/, "16 px for the eye, 7 px each side and the borders: 32 px, the dot's width");
+    assert.match(slim, /padding-inline:7px/, "16 px for the eye, 7 px each side and the borders: 32 px, the dot's width");
     assert.doesNotMatch(slim, /<svg/, "no caret");
     assert.match(chip({ label: "DM options", round: true }, ""), /<svg/, "the round forms keep theirs otherwise");
   });
@@ -562,7 +562,7 @@ describe("a chip that opens a menu", () => {
 describe("a chip while its menu is open", () => {
   const parts = (open: boolean, props: Record<string, unknown> = {}) => {
     const html = renderToStaticMarkup(createElement(ChipButton, { anchor: { ...anchor, "aria-expanded": open }, label: "DM options", ...props } as never, "DM"));
-    return { edge: /border:(\d+px solid [^;"]+)/.exec(html)?.[1], turned: /rotate\(180deg\)/.test(html), height: /height:28px/.test(html), padding: /padding:([^;"]+)/.exec(html)?.[1] };
+    return { edge: /border-color:([^;"]+)/.exec(html)?.[1], turned: /rotate\(180deg\)/.test(html), height: /[";]height:28px/.test(html), padding: /padding-inline:([^;"]+)/.exec(html)?.[1] };
   };
 
   test("its edge and its arrow say so, and its size does not change", () => {
