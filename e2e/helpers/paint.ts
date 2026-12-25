@@ -85,7 +85,7 @@ function find([root, EDGE]: [string, number]): Found {
     }
   }
   // A field's words are the browser's, with no box of their own to ask for.
-  const FIELD = 'input:not([type="radio"], [type="checkbox"], [type="range"])';
+  const FIELD = 'input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"])';
   for (const field of dom.document.querySelectorAll(FIELD)) field.value = "HHH";
   for (const el of all) {
     const { y, height } = rectOf(el);
