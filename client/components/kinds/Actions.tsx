@@ -65,14 +65,16 @@ export function Act(props: OwnProps & Busy & Faces & Why & { children: string; s
 }
 
 /**
- * Backs out or closes, and changes nothing: Cancel, Back, Close, Dismiss,
- * and Done where everything is saved already. Words alone, so it stands
- * beside another control or in a header. What throws work away is a Remove,
- * and what saves is a Main.
+ * Backs out or closes, and saves and deletes nothing: Cancel, Back, Close,
+ * Dismiss, and Done where everything is saved already. Words alone, so it
+ * stands beside another control or in a header. What throws work away is a
+ * Remove, and what saves is a Main.
  *
  * `sign` is the form of a header: the arrow or the cross alone, with
  * `children` as its name. A question that asks before a deed has the words
- * and no cross.
+ * and no cross. The cross also ends a row of a list that is not saved yet,
+ * and takes the row out of it, such as a track out of a playlist before its
+ * Save. The track itself stays in the library.
  */
 export function Leave(props: OwnProps & { children: string; sign?: "back" | "close" }) {
   const { children, sign, ...rest } = props;

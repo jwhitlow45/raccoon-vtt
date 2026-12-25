@@ -8,7 +8,7 @@
  *   in, where the button's own words are not enough, is a RemoveStep under it
  *   or a RemoveDialog over the page. AskRow is their two buttons alone, for a
  *   dialog's own foot that asks.
- * - Leave backs out or closes, and changes nothing.
+ * - Leave backs out or closes, and saves and deletes nothing.
  * - Add puts in an empty place to fill, and saves nothing yet.
  * - Open and OpenLine show or hide more right here.
  * - Go, GoRow and GoLink take you to something else, and change nothing.
