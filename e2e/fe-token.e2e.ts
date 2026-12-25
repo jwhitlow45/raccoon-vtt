@@ -369,8 +369,10 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       await revive.waitFor();
       await dm.waitForTimeout(200);
       const mark = was.at(-1)!;
+      // Mark dead's words end on the column's edge, its tap area past it, and Revive's box ends where the row under it does.
+      const edge = was[1]!.x + was[1]!.width;
       const back = (await revive.boundingBox())!;
-      assert.deepEqual([...(await Promise.all([field, ...["Damage", "Heal", "Temp HP", "Set HP"].map((name) => button(at, name))].map((el) => el.boundingBox()))), back.y, back.x + back.width], [...was.slice(0, -1), mark.y, mark.x + mark.width], `${what}: dead`);
+      assert.deepEqual([...(await Promise.all([field, ...["Damage", "Heal", "Temp HP", "Set HP"].map((name) => button(at, name))].map((el) => el.boundingBox()))), back.y, back.x + back.width], [...was.slice(0, -1), mark.y, edge], `${what}: dead`);
       await ops.send({ t: "actor.life", target: { tokenId: run.boss.id }, life: "alive" } as never);
       await ops.send({ t: "actor.hp", target: { tokenId: run.boss.id }, change: { kind: "set", cur } } as never);
       await button(at, "Mark dead").waitFor();

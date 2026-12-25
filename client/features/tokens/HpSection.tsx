@@ -1003,7 +1003,7 @@ function DeadOrBack(props: Pick<HpSectionProps, "actor" | "target"> & { describe
   return (
     <span ref={place} data-dead-or-back="" data-line="" {...guard} style={{ display: "flex", marginInlineStart: "auto" }}>
       {dead ? (
-        <Act quiet icon="revive" aria-describedby={props.describedBy} onClick={() => press("alive")}>
+        <Act icon="revive" aria-describedby={props.describedBy} onClick={() => press("alive")}>
           Revive
         </Act>
       ) : (
