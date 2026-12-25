@@ -126,8 +126,14 @@ function blackStep(input: StepInput, view: StepView, scene: Scene): NextStep | n
   return plain("black", subject, "You can't see any of this map yet. If that seems wrong, ask the DM.");
 }
 
-/** A character awake and with open eyes that carries no light and has no sense for the dark. */
+/**
+ * A character awake and with open eyes that carries no light and has no
+ * sense for the dark. Not one the DM has hidden from the players: it sees
+ * nothing for them, with a light or without (shared/rules/vision.ts), and it
+ * gets the same words as any other cause.
+ */
 function helpedByLight(view: StepView, token: Token): boolean {
+  if (token.visibility !== "all") return false;
   const actor = entryActor(view, { tokenId: token.id });
   if (!actor || actor.life !== "alive" || actor.effects?.some((e) => e.key === "unconscious" || e.key === "blinded")) return false;
   return needsLight({ light: token.light, senses: sensesOf(actor) });

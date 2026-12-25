@@ -475,6 +475,8 @@ describe("a map that is all black (LP101-DARK-WHY)", () => {
       "unconscious in the dark": fogged("dark", eyes({ effects: effect("unconscious") })),
       "dying in the dark": fogged("dark", eyes({ life: "dying" })),
       "blinded in daylight": fogged("bright", eyes({ effects: effect("blinded") })),
+      "hidden by the DM in the dark, where a light shows them nothing": fogged("dark", (s) => (s.tokens.thi = placed("thi", "thistle", { visibility: "dm" }))),
+      "hidden by the DM with a light": fogged("dark", (s) => (s.tokens.thi = placed("thi", "thistle", { visibility: "dm", light: { bright: 20, dim: 20 } }))),
     })) assert.deepEqual(read(step(state)), ["black", ASK], why);
   });
 
