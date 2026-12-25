@@ -49,6 +49,7 @@ const { ViewingNotice } = await import("../features/floors/ViewingNotice.tsx");
 const { QuietLoadNotice } = await import("./QuietLoadNotice.tsx");
 const { HistoryLoading } = await import("./RoomChrome.tsx");
 const { UpdateNotice } = await import("./UpdateNotice.tsx");
+const { NOTICE_URGENT } = await import("./noticesFit.ts");
 
 /** The markup of one notice on P1's page and how many it says stand, before and after it leaves. */
 function drawn(notice: FunctionComponent, state: Record<string, unknown> = {}, view: RoomState = room()): { markup: string; count: number; left: number } {
@@ -76,6 +77,11 @@ describe("which lasting notices say they stand", () => {
   test("a life notice", () => {
     const life = (l: "alive" | "dying") => room({ characters: { thistle: character("thistle", { name: "Thistle", actor: actor({ life: l }) }) } });
     counts(drawn(LifeNotice, {}, life("dying")), drawn(LifeNotice, {}, life("alive")));
+  });
+
+  test("a character who is dying is urgent, and one who is stable or dead can wait for a tool", () => {
+    const urgent = (l: "dying" | "stable" | "dead") => drawn(LifeNotice, {}, room({ characters: { thistle: character("thistle", { name: "Thistle", actor: actor({ life: l }) }) } })).markup.includes(`${NOTICE_URGENT}=""`);
+    assert.deepEqual([urgent("dying"), urgent("stable"), urgent("dead")], [true, false, false]);
   });
 
   test("the Viewing notice, on a floor other than the one followed", () => {

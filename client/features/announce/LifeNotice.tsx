@@ -25,8 +25,10 @@ import { noticeWords } from "./words.ts";
  * phone's sheet, upright or very short, it stands in the sheet's notices, as
  * the room's other lasting notices do, cut short so the panel keeps its
  * body (D-261222-885). Behind any other modal it waits on the page.
+ * `line` cuts it to one line on any screen, where a tool's options leave
+ * the notices less than that (pages/noticesFit.ts).
  */
-export function LifeNotice() {
+export function LifeNotice(props: { line?: boolean }) {
   const preview = usePreview();
   const confirmed = useRoomView((s) => s.confirmed ?? null) as View | null;
   const you = useRoomView((s) => s.you);
@@ -37,7 +39,7 @@ export function LifeNotice() {
   const short = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
   // The DM's roll request stands at a small phone's foot and needs the room under the notice.
   const rollAsked = useStore(useScoped(barDockSlot), (s) => s.cardAt !== null);
-  const compact = short || slot !== null || rollAsked;
+  const compact = short || slot !== null || rollAsked || props.line === true;
   const me = you?.role === "player" && preview === null ? you.memberId : null;
   useEffect(() => {
     if (me !== null) acks.load(roomId, me);
@@ -86,7 +88,7 @@ export function LifeNotice() {
           </Button>
         );
         return (
-          <div key={life.characterId} data-rvtt-life-notice={life.characterId} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>
+          <div key={life.characterId} data-rvtt-life-notice={life.characterId} data-rvtt-notice-urgent={life.life === "dying" ? "" : undefined} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice }}>
             {/* OK is the action in both forms, so it keeps its focus as the DM's roll request comes and goes. */}
             <Notice float wraps compact={compact} tone={life.life === "stable" ? "warning" : "danger"} lead={words.lead} action={button}>
               {words.rest}

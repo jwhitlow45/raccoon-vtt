@@ -154,7 +154,7 @@ import { SplitBar } from "./SplitBar.tsx";
 import { readSplit, roomForTwo, sameSplit, ScrollKeep, shareOf, splitPanes, swapFocus, writeSplit, type SplitEntry } from "./splitPanes.ts";
 import { clockLinesShown, playerWaits } from "./timeSound.ts";
 import { inModal, ModalSlots, useModalSlot } from "./modalSlot.tsx";
-import { noticesIn, noticesRoom, settleNotices } from "./noticesFit.ts";
+import { NOTICE_URGENT, noticesIn, noticesRoom, settleNotices } from "./noticesFit.ts";
 import { useLasting } from "./lasting.ts";
 import {
   besideChat,
@@ -1032,7 +1032,7 @@ function RoomPage() {
     return () => previewNotice.slot(null);
   }, [previewNotice, previewSlot]);
   const lastingRef = useRef<HTMLDivElement>(null);
-  const { px: noticesPx, waits: noticesWait } = noticesRoom({ map: height - safe.top - safe.bottom - topInset - TOOLBAR, above: previewPush, row: optionsBox.row / zoom, controls: optionsBox.controls / zoom });
+  const { px: noticesPx, row: noticesOverRow, waits: noticesWait } = noticesRoom({ map: height - safe.top - safe.bottom - topInset - TOOLBAR, above: previewPush, row: optionsBox.row / zoom, controls: optionsBox.controls / zoom });
   const laneTop = free.top;
   const previewBottom = previewPush > 0 ? laneTop + previewPush - EDGE : null;
   useLayoutEffect(() => {
@@ -1044,7 +1044,7 @@ function RoomPage() {
     const measure = () => {
       const area = lasting.parentElement?.parentElement?.getBoundingClientRect();
       let bottom: number | null = previewBottom;
-      for (const notice of settleNotices(lasting, { px: noticesPx, waits: noticesWait }, zoom)) {
+      for (const notice of settleNotices(lasting, { px: noticesPx, row: noticesOverRow, waits: noticesWait }, zoom)) {
         const r = notice.getBoundingClientRect();
         if (area && r.height > 0) bottom = Math.max(bottom ?? -Infinity, (r.bottom - area.top) / zoom);
       }
@@ -1067,13 +1067,14 @@ function RoomPage() {
     };
     watch();
     const changes = new MutationObserver(watch);
-    changes.observe(lasting, { childList: true, subtree: true });
+    // "Reconnecting…" becomes "You are offline" in the same box.
+    changes.observe(lasting, { childList: true, subtree: true, attributes: true, attributeFilter: [NOTICE_URGENT] });
     return () => {
       observer.disconnect();
       changes.disconnect();
     };
     // The observers hear sizes only, so what moves the stack or changes its room measures again: the turn band coming or going, the notch, the preview's notice, the tool's options.
-  }, [barDock, besideLane, previewBottom, zoom, role, topInset, safe.top, laneTop, noticesPx, noticesWait]);
+  }, [barDock, besideLane, previewBottom, zoom, role, topInset, safe.top, laneTop, noticesPx, noticesOverRow, noticesWait]);
   // A map pane's card with no room beside the lane has the column's row stand for its cards too (fold.ts drawsPaneRow), so what arrives meanwhile is read out here.
   const columnSummary = useStore(barDock, (s) => s.bar?.lane === "summary" || s.footYields || s.columnCramped || s.columnPaneRow) && summary !== null;
   /*
@@ -1137,7 +1138,7 @@ function RoomPage() {
   const toastEdges = columnEdges(columnWidth);
   const toastUnderPane = chrome && underPane ? paneToastTop({ head: paneHead, optionsTop }) : null;
   const [toastLayer, setToastLayer] = useState<HTMLDivElement | null>(null);
-  // Where the row's line would stand above the last lasting notice's foot, it hides from sight as below. The notices end above the row and above a line with a reading (noticesFit.ts), so only a hint is lost, which stays a live region. Whatever still reaches the row stands under it, so the tool's controls stay in reach (8).
+  // Where the row's line would stand above the last lasting notice's foot, it hides from sight as below. The notices end above the row and above a line with a reading (noticesFit.ts), so only a hint is lost, which stays a live region, and a reading only to an urgent notice on the shortest maps. Whatever still reaches the row stands under it, so the tool's controls stay in reach (8).
   const lastingBottom = lastingFoot;
   const overNotice = chrome !== null && lastingBottom !== null && height - chrome.bottom < lastingBottom;
   // The line floats over the map. Where the map between the top bars and the row is shorter than the line, as at 480 x 320 at 130% in a fight, it would cover the turn band's End turn, so there it hides from sight as under a popover and stays a live region (8). It counts with its words on one line, the fewest a short map leaves it (lineRoom). Its reserve keeps its last measure while hidden, so this never flips back and forth.
@@ -1396,8 +1397,8 @@ function RoomPage() {
         >
           {/* The notices that last, measured together: the alerts column starts below them while they span the map. An opened one ends over the toolbar, and over the tool's options where they stand on it (noticesFit.ts). */}
           <div ref={lastingRef} data-rvtt-lasting="" style={{ [NOTICE_ROOM as string]: `${noticesPx}px`, position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space(2), width: "100%" }}>
-            <Banner />
-            <LifeNotice />
+            <Banner line={noticesWait === "all"} />
+            <LifeNotice line={noticesWait === "all"} />
             {role === "dm" ? <FrameViewBar /> : null}
             {role === "dm" ? <ArrivalNotice /> : null}
             {role === "dm" ? <BlackMapNotice /> : null}
@@ -2088,20 +2089,20 @@ function useFontsLoaded(): number {
   return loaded;
 }
 
-/** The connection banner, on one line on a short screen. Inside a phone's sheet, upright or very short, while one shows, its 3 s count kept here (pages/modalSlot.tsx). */
-function Banner() {
+/** The connection banner, on one line on a short screen. Inside a phone's sheet, upright or very short, while one shows, its 3 s count kept here (pages/modalSlot.tsx). `line` is LifeNotice's. */
+function Banner(props: { line: boolean }) {
   const connection = useRoomView((s) => s.connection);
   const due = useReconnectDue(connection);
   // The server answered with a wait and holds the first snapshot, so the connection works and the map says "Still loading…".
   const held = useRoomView((s) => s.connection === "connecting" && s.sceneLoad?.requested === null && s.sceneLoad.slow);
   const slot = useModalSlot("connection");
-  const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX;
+  const compact = useLayoutSize().height < SHORT_LANDSCAPE_MAX || props.line;
   const shows = due && !held;
   useLasting(shows);
   // Nothing at all while it is not due: an empty box would still take a gap in the stack, 8 px a short screen does not have.
   if (!shows) return null;
   return inModal(
-    <div style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
+    <div data-rvtt-notice-urgent={connection === "offline" ? "" : undefined} style={{ pointerEvents: "auto", width: "100%", maxWidth: theme.layout.notice, minWidth: 0 }}>
       <ReconnectNotice state={connection} compact={compact} />
     </div>,
     slot,

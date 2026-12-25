@@ -11,10 +11,18 @@ import { focusThere, pageHome } from "../lib/opener.ts";
  * first there, and the notice is back once the tool is put away. With no
  * tool's options out, two notices at once ran over the toolbar, so the
  * later one waits for the first.
+ *
+ * "You are offline" and "Thorn is dying" are no tips: whoever goes on
+ * drawing has to know. So the first of these stands in one line also where
+ * that leaves less than half the map, alone (D-261225-398).
  */
 
-/** `px` is the height the notices have together. `waits` says which stay unseen where they do not fit: those after the first, any past that height, or all of them. */
-export type NoticesRoom = { px: number; waits: "later" | "past" | "all" };
+/**
+ * `px` is the height the notices have together. `waits` says which stay
+ * unseen where they do not fit: those after the first, any past that height,
+ * or all of them but the first urgent one, which may have `row` px.
+ */
+export type NoticesRoom = { px: number; row: number; waits: "later" | "past" | "all" };
 
 /**
  * The notices' room, in the chrome's own px. `map` is the height between
@@ -23,26 +31,36 @@ export type NoticesRoom = { px: number; waits: "later" | "past" | "all" };
  * `controls` how far up the options reach with a reading or a warning in
  * their line. The notices end above both. Where even one of a single line
  * would leave less than half the map that the bars and the row leave, all
- * of them wait.
+ * but an urgent one wait. That one ends above the reading too where it
+ * fits there, and else above the row alone (`row`), over the reading, which
+ * then hides from sight as a hint does (Room.tsx overNotice).
  */
 export function noticesRoom(input: { map: number; above: number; row: number; controls: number }): NoticesRoom {
   const { map, above, row, controls } = input;
   const options = Math.max(row, controls);
   const left = map - above - options;
-  return { px: Math.max(0, left - 2 * EDGE), waits: options === 0 ? "later" : left - NOTICE_LINE < (map - row) / 2 ? "all" : "past" };
+  const px = (room: number) => Math.max(0, room - 2 * EDGE);
+  return { px: px(left), row: px(map - above - row), waits: options === 0 ? "later" : left - NOTICE_LINE < (map - row) / 2 ? "all" : "past" };
 }
 
-/** A notice as `fitNotices` asks for it: its height where it may grow to `room`, 0 for one that draws nothing, and whether it was opened with More. */
-export type FittedNotice = { height(room: number): number; opened: boolean };
+/** A notice as `fitNotices` asks for it: its height where it may grow to `room`, 0 for one that draws nothing, whether it was opened with More, and whether it is urgent. */
+export type FittedNotice = { height(room: number): number; opened: boolean; urgent: boolean };
 
 /**
  * The room of each notice from the top, or null for one that waits. Each
  * grows into what those above it leave, and a lower one after a notice too
  * tall for that still shows. One opened with More never waits for another:
  * where it does not fit beside them, it has the room alone until Less.
+ * Where all wait, the first urgent one does so only with no room for a line
+ * between the bars and the options' row, as on the smallest phone held
+ * sideways in a fight.
  */
 export function fitNotices(notices: readonly FittedNotice[], room: NoticesRoom): (number | null)[] {
-  if (room.waits === "all") return notices.map(() => null);
+  if (room.waits === "all") {
+    const urgent = notices.find((n) => n.urgent);
+    const own = [room.px, room.row].find((px) => urgent && urgent.height(px) <= px + 0.5) ?? null;
+    return notices.map((n) => (n === urgent ? own : null));
+  }
   let taken = 0;
   const rooms: (number | null)[] = [];
   for (const notice of notices) {
@@ -62,6 +80,9 @@ export function fitNotices(notices: readonly FittedNotice[], room: NoticesRoom):
 
 /** On a notice that waits. It keeps its words for a screen reader and its size to be measured, and takes no room, press or focus (globals.css). */
 export const NOTICE_WAITS = "data-rvtt-notice-waits";
+
+/** On a notice that says so itself: "You are offline" (Room.tsx Banner) and a character who is dying (LifeNotice.tsx). */
+export const NOTICE_URGENT = "data-rvtt-notice-urgent";
 
 /** The notices in the stack, each of a player's fallen characters for itself. */
 export function noticesIn(stack: HTMLElement): HTMLElement[] {
@@ -84,7 +105,7 @@ export function settleNotices(stack: HTMLElement, room: NoticesRoom, zoom: numbe
         if (opened) growTo(el, `${px}px`);
         return el.getBoundingClientRect().height / zoom + (opened ? 0 : rowsUnder(el));
       };
-      return { height, opened };
+      return { height, opened, urgent: el.hasAttribute(NOTICE_URGENT) };
     }),
     room,
   );
