@@ -153,13 +153,13 @@ export function ImageField(props: {
             {model || props.extra?.beside ? <Acts>{inPairs([model, props.extra?.beside])}</Acts> : null}
             {props.extra?.below}
             {remove ? (
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: GAPS.group }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: GAPS.group }}>
                 {hasModel ? (
                   <span style={{ flex: "1 1 140px", minWidth: 0 }}>
                     <Help id={removeHelp}>Removes the picture and its 3D model.</Help>
                   </span>
                 ) : null}
-                <span style={{ display: "flex", marginInlineStart: "auto" }}>{remove}</span>
+                <span style={{ display: "flex" }}>{remove}</span>
               </div>
             ) : null}
             {/* Always drawn, a box only while it holds the line, so a Show's focus still finds the button from the line's place once the line goes (ShowFocus.tsx). */}
