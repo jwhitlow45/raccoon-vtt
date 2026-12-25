@@ -661,6 +661,14 @@ describe("the focus plate", () => {
     }
   });
 
+  test("takes a side with a label's gap before one that only misses what stands there, and that one before covering", () => {
+    const near = { ...under, box: { ...under.box, y0: select([]).box.y1 + 1 } };
+    assert.equal(select([near]).plate.side, "above");
+    const { plate, box } = select([near, over, right, left]);
+    assert.deepEqual([plate.side, plate.covers], ["below", undefined]);
+    assert.ok(!overlaps(box, near.box));
+  });
+
   test("keeps off a mark, a pill and a label on the map as it does a body, and its own token's marks", () => {
     for (const kind of ["mark", "pill", "map"] as const) assert.equal(select([{ ...under, kind }]).plate.side, "above", kind);
     // Its own HP bar hangs under the token, which a plate below stands clear of by a hair.

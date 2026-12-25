@@ -539,8 +539,10 @@ const STEP_Y = 4;
  * is the part of the screen the bars leave clear, in the same pixels, where
  * the viewer has one.
  *
- * A plate tries the four sides of its token, the one it held first, and
- * where none is clear lies below, slid inside `within`, over what is there.
+ * A plate tries the four sides of its token, the one it held first, then
+ * the first with a label's gap from everything, then the first that covers
+ * nothing, and where none does lies below, slid inside `within`, over what
+ * is there.
  */
 export function placeLabels(
   inputs: readonly LabelInput[],
@@ -590,12 +592,24 @@ export function placeLabels(
     };
     if (input.plate) {
       const { lines, bounds } = input.plate;
+      /** `still`, with room for one step's jump of the plate, which grows away from its token: the edge beside the token's marks stands where it did. */
+      const spared: Fits = (box) => {
+        const x = ((box.x1 - box.x0) / s.namePx) * s.stepPx;
+        const y = STEP_Y * s.stepPx;
+        const [left, right] = [box.x1 <= input.box.x0, box.x0 >= input.box.x1];
+        const [above, below] = [box.y1 <= input.box.y0, box.y0 >= input.box.y1];
+        const grown = { x0: box.x0 - (left ? x : right ? 0 : x / 2), y0: box.y0 - (below ? 0 : y), x1: box.x1 + (right ? x : left ? 0 : x / 2), y1: box.y1 + (above ? 0 : y) };
+        return still(box) && !placed.some((p) => overlaps(grown, p)) && !obstacles.some((o) => o.owner !== input.id && overlaps(grown, o.box));
+      };
       const { width, height } = linesSize(lines, s, measure);
       const at = (side: Side) => boxAt(input, side, width, height);
       const last = previous?.get(input.id);
       const kept = last?.source === PLATE_SOURCE ? last : undefined;
       const held = kept && still(bounds(at(kept.side))) ? kept.side : undefined;
-      const side = held ?? PLATE_SIDES.find((x) => (kept?.covers ? clearly : fits)(bounds(at(x))));
+      // Beside creatures shoulder to shoulder no side has a label's whole gap, since the plate's own padding takes most of it over its token's marks.
+      // So a side that only misses them all comes next, before one that covers.
+      const tests = kept?.covers ? [clearly, spared] : [fits, still];
+      const side = held ?? tests.flatMap((test) => PLATE_SIDES.find((x) => test(bounds(at(x)))) ?? [])[0];
       const below = at("below");
       const box = side ? at(side) : within ? slidInside(below, bounds(below), within) : below;
       placed.push(bounds(box));
