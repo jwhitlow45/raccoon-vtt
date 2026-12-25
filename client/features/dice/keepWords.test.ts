@@ -469,3 +469,11 @@ describe("dice dropped or kept in words", () => {
     ] as const) assert.deepEqual(typedRolls(text), { ok: false, error }, text);
   });
 });
+
+test("a phone's curly apostrophe turns a verb around as the straight one does", () => {
+  for (const not of ["don't", "can't"]) {
+    const straight = typedRolls(`4d6 ${not} drop lowest`);
+    assert.equal(straight.ok, false, not);
+    assert.deepEqual(typedRolls(`4d6 ${not.replace("'", "\u2019")} drop lowest`), straight, not);
+  }
+});

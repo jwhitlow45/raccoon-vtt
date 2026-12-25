@@ -36,7 +36,7 @@ const VERBS = new Map<string, Verb>([...KEEPS.map((word) => [word, "k"] as const
 /** Verbs that mean dice also with a name around them, "Strength drop lowest", and with a number alone, "keep 3". "use highest slot" and "lose 2 turns" are names. */
 const PLAIN_VERBS = /^(?:keep|drop)/;
 /** Words before a verb that turn it around: "do not drop lowest". */
-const NEGATIONS = new Set(listed("not don't don\u2019t dont never no without cannot can't can\u2019t"));
+const NEGATIONS = new Set(listed("not don't dont never no without cannot can't"));
 const NUMBERS = listed("one two three four five six seven eight nine ten");
 export const NUMBER_WORD = `(?:${NUMBERS.join("|")})`;
 /** A number before one of these counts rolls and no dice: "drop lowest 3 times a day". */
@@ -83,7 +83,7 @@ function chainsOf(text: string): Chain[] {
 /** Words, numbers and signs from `from` to `to`. A number tight to letters before it is one, "best3", and before them is none, "3rd". "K7QH" is one word, and so is "10 min". */
 function tokensOf(text: string, from: number, to: number): Token[] {
   return [...text.slice(from, to).matchAll(/w\/o\b|(?<![\p{L}\d]|[+\-\u2212]\s*)(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*min\b|\p{L}+\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\p{L}[\p{L}'\u2019]*|\d+(?!(?:dice|die)\b)\p{L}[\p{L}\p{N}]*|\d+|\S/giu)].map((token) => {
-    const word = token[0].toLowerCase();
+    const word = token[0].toLowerCase().replace(/\u2019/g, "'");
     const n = /^\d+$/.test(word) ? Number(word) : NUMBERS.includes(word) ? NUMBERS.indexOf(word) + 1 : undefined;
     return { at: from + token.index, end: from + token.index + token[0].length, word, ...(n !== undefined ? { n } : {}) };
   });

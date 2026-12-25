@@ -617,7 +617,7 @@ export function Roller() {
             {error}
           </span>
         ) : reading?.asks ? (
-          <span id={readingId} style={{ display: "flex", gap: "0.5ch", minWidth: 0, color: theme.color.textMuted }}>
+          <span id={readingId} style={{ display: "flex", gap: theme.space(1), minWidth: 0, color: theme.color.textMuted }}>
             <span style={{ flex: "none", color: theme.color.text }}>{reading.asks}</span>
             {reading.ok ? <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{reading.text}</span> : null}
           </span>
