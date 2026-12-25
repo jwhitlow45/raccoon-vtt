@@ -88,7 +88,7 @@ describe("the combat log of HP changes", () => {
     for (const you of [DM, P1]) {
       const view = projectState(state, you, { sceneId: "s1" });
       const store = createStore(() => ({ view, you }));
-      const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(HpLog) }));
+      const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(HpLog, { all: false, onAll() {} }) }));
       assert.doesNotMatch(markup, /Undo this change|Immune|Resists/);
       assert.match(markup, you.role === "dm" ? /The DM applied 0 damage to [^<]+, 20\/20 left\./ : /The DM applied damage to [^<]+ \(Healthy\)\./);
     }
@@ -126,7 +126,7 @@ describe("the combat log of HP changes", () => {
     const view = projectState(state, DM, { sceneId: "s1" });
     const markup = (seq: number, panel: "tracker" | "log") => {
       const store = createStore(() => ({ roomId: "room", view, you: DM, sceneId: "s1", seq, pending: [] }));
-      const child = panel === "tracker" ? createElement(HpLog) : createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} });
+      const child = panel === "tracker" ? createElement(HpLog, { all: false, onAll() {} }) : createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} });
       return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }) }));
     };
     for (const panel of ["tracker", "log"] as const) {

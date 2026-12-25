@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { LogEntry } from "#shared/model.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { Act, Line, Open, Together } from "../../components/kinds/index.ts";
@@ -23,13 +23,14 @@ export function useHpChanges(): string {
 /**
  * The fight's HP changes, newest first (features section 10): "The DM
  * applied 7 damage to Goblin 2, 3/7 left." The DM can take any of them
- * back while the creature is as that change left it.
+ * back while the creature is as that change left it. `all` shows every one
+ * of them, and is the page's to keep, since the fold around them closes.
  */
-export function HpLog() {
+export function HpLog(props: { all: boolean; onAll(all: boolean): void }) {
+  const { all } = props;
   const you = useYou();
   const log = useRoomView((s) => s.view?.log ?? EMPTY);
   const confirmedSeq = useConfirmedSeq();
-  const [all, setAll] = useState(false);
   const names = useLogNames();
   const lines = useMemo(() => fightHpLines(log), [log]);
   if (lines.length === 0) return <Empty>No HP changes yet this fight.</Empty>;
@@ -43,7 +44,7 @@ export function HpLog() {
       </ol>
       {lines.length > FIRST_LINES ? (
         <Line>
-          <Open open={all} onClick={() => setAll((a) => !a)}>
+          <Open open={all} onClick={() => props.onAll(!all)}>
             {all ? "Show fewer" : `Show all ${lines.length}`}
           </Open>
         </Line>

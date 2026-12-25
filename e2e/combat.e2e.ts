@@ -1193,8 +1193,13 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const FOLDED = ["Add creatures", "Initiative values", "HP changes", "Fight settings"];
     assert.deepEqual((await headings(dm)).filter((h) => FOLDED.some((f) => h.startsWith(f))).map((h) => FOLDED.find((f) => h.startsWith(f))), FOLDED);
     await trackerFold(dm, "Initiative values");
-    // Twelve goblins with values: re-roll them, and the card of what it rolled sits under the button.
-    await dm.getByRole("checkbox", { name: "Re-roll monsters that have a value" }).check();
+    // Twelve goblins with values: re-roll them, and the card of what it rolled sits under the button. The choice outlasts the part's folding, and the roll reads it.
+    const reroll = dm.getByRole("checkbox", { name: "Re-roll monsters that have a value" });
+    await reroll.check();
+    await trackerFold(dm, "Initiative values", false);
+    await reroll.waitFor({ state: "detached" });
+    await trackerFold(dm, "Initiative values");
+    assert.equal(await reroll.isChecked(), true, "the choice to re-roll stands after a fold");
     await dm.getByRole("button", { name: /^Auto Initiative \(\d+\)/ }).click();
     const card = dm.getByRole("region", { name: "Auto Initiative results" });
     await card.waitFor();

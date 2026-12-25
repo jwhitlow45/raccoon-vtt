@@ -190,13 +190,26 @@ const MODES: { mode: RollMode; label: string; hint: string }[] = [
   { mode: "all", label: "One for all", hint: "One roll for every monster, so they all act together." },
 ];
 
+/** "Re-roll monsters that have a value", and what a roll that read it does next. */
+export type Reroll = { on: boolean; set(on: boolean): void; read(): void };
+
+/**
+ * The choice to re-roll, for the page around the fold the controls stand in:
+ * folded and opened again they still show it. Only Auto Initiative reads it,
+ * so a sheet's swipe springs back once it is on, folded or not. A roll
+ * leaves it as it is, and it counts from there (docs/design/design-v1-sheet-swipe.md 4.5).
+ */
+export function useReroll(): Reroll {
+  const [on, set] = useState(false);
+  const read = useUnsavedSince(on);
+  return { on, set, read };
+}
+
 /** The controls in the tracker's "Auto initiative" section. */
-export function AutoInitiativeControls() {
+export function AutoInitiativeControls(props: { reroll: Reroll }) {
   const { mode, setMode } = useAuto();
   const { rows, skipped } = useRollRows(useSortedEntries());
-  const [reroll, setReroll] = useState(false);
-  // Only Auto initiative reads the choice, so a sheet's swipe springs back once it is on. A roll leaves it on screen, and it counts from there (docs/design/design-v1-sheet-swipe.md 4.5).
-  const restart = useUnsavedSince(reroll);
+  const reroll = props.reroll.on;
   const scores = useRoomView((s) => s.view?.meta.settings.monsterInitScore ?? false);
   const online = useRoomView((s) => s.connection === "open");
   const waiting = useRollBusy();
@@ -212,7 +225,7 @@ export function AutoInitiativeControls() {
         <Help>{chosen.hint}</Help>
       </Together>
       {/* A checkbox, not a switch: it changes nothing until Auto initiative reads it (docs/design/design-v1-visual.md 3.7). */}
-      <TickBox label="Re-roll monsters that have a value" help="Off rolls only monsters still waiting for one, such as a monster added mid-fight." checked={reroll} onChange={setReroll} />
+      <TickBox label="Re-roll monsters that have a value" help="Off rolls only monsters still waiting for one, such as a monster added mid-fight." checked={reroll} onChange={props.reroll.set} />
       <Line>
         <InitiativeButton
           source={JSON.stringify([rows, mode, reroll])}
@@ -224,7 +237,7 @@ export function AutoInitiativeControls() {
             if (waiting || !online) return;
             // Without re-roll, monsters with a value keep it, and a waiting one may join its group's.
             press(toRoll, mode, reroll ? [] : rows.filter((r) => r.value !== null), override);
-            restart();
+            props.reroll.read();
           }}
         >
           {`Auto Initiative (${toRoll.length})`}

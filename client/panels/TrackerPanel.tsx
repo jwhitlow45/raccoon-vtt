@@ -10,7 +10,7 @@ import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { Help } from "../components/Panel.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { useSoundOn, setSoundOn } from "../features/encounter/alerts.ts";
-import { AutoInitiativeControls, AutoInitiativeResult, useStartFight } from "../features/encounter/AutoInitiative.tsx";
+import { AutoInitiativeControls, AutoInitiativeResult, useReroll, useStartFight, type Reroll } from "../features/encounter/AutoInitiative.tsx";
 import { pressAfter, useShownRoll, useStartRoll, useStartWaiting, type StartFrom, type StartPress } from "../features/encounter/autoState.ts";
 import { initiativeFoldsSlot } from "../features/encounter/folds.ts";
 import { HpLog, useHpChanges } from "../features/encounter/HpLog.tsx";
@@ -987,13 +987,14 @@ function JoinFailed(props: { candidates: Record<AddMode, Token[]>; stateOf(token
  * What the DM uses beside the order, each part folded with its state in its
  * line: who may still join, the values, the HP changes and the settings.
  */
-function DmFolds(props: { selectedTokenId: string | null; editingValues: boolean; onEditValues(): void }) {
+export function DmFolds(props: { selectedTokenId: string | null; editingValues: boolean; onEditValues(): void }) {
   const actions = useRoomActions();
   const candidates = useCandidates(props.selectedTokenId);
   const entries = useSortedEntries();
   const fold = useFolds(initiativeFoldsSlot);
   const unset = entries.filter((e) => e.value === null).length;
   useValuesOpen(unset > 0);
+  const reroll = useReroll();
   const join = useJoinBatches(candidates);
   const add = (tokens: Token[]) => {
     for (const batch of join.batches(tokens)) actions.dispatch({ t: "encounter.add", entries: batch });
@@ -1008,7 +1009,7 @@ function DmFolds(props: { selectedTokenId: string | null; editingValues: boolean
         <JoinFailed candidates={candidates} stateOf={join.stateOf} />
       </Fold>
       <Fold title="Initiative values" value={unset === 0 ? "All set" : `${unset} not set`} {...fold("values")}>
-        <Values editing={props.editingValues} onEdit={props.onEditValues} />
+        <Values editing={props.editingValues} reroll={reroll} onEdit={props.onEditValues} />
       </Fold>
       <HpChangesFold />
       <Fold title="Fight settings" value={useSettingsWords()} {...fold("settings")}>
@@ -1036,7 +1037,7 @@ function useValuesOpen(unset: boolean): void {
  * The ways to set values: Auto Initiative with the card of what it rolled
  * under its button, where the DM just pressed, then the rest.
  */
-function Values(props: { editing: boolean; onEdit(): void }) {
+function Values(props: { editing: boolean; reroll: Reroll; onEdit(): void }) {
   const actions = useRoomActions();
   const entries = useSortedEntries();
   const facts = useRowFacts();
@@ -1049,7 +1050,7 @@ function Values(props: { editing: boolean; onEdit(): void }) {
   return (
     <div {...guard}>
       <Part>
-        <AutoInitiativeControls />
+        <AutoInitiativeControls reroll={props.reroll} />
         <AutoInitiativeResult />
         <Acts>
           <Act search="tracker.initiative.values" disabled={props.editing || entries.length === 0} onClick={props.onEdit}>
@@ -1082,9 +1083,10 @@ function Values(props: { editing: boolean; onEdit(): void }) {
 
 function HpChangesFold() {
   const fold = useFolds(initiativeFoldsSlot);
+  const [all, setAll] = useState(false);
   return (
     <Fold title="HP changes" value={useHpChanges()} {...fold("hp")}>
-      <HpLog />
+      <HpLog all={all} onAll={setAll} />
     </Fold>
   );
 }

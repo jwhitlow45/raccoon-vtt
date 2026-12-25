@@ -41,7 +41,7 @@ const { DeathSaveCard } = await import("../combat/DeathSaveCard.tsx");
 const { optionSlot } = await import("../dice/optionState.ts");
 const { receiptsSlot } = await import("../dice/useReceipt.ts");
 const { PreviewContext } = await import("../dm/previewContext.ts");
-const { AutoInitiativeControls } = await import("../encounter/AutoInitiative.tsx");
+const { AutoInitiativeControls, useReroll } = await import("../encounter/AutoInitiative.tsx");
 const { DeathSaves } = await import("../tokens/HpSection.tsx");
 const { EntryRow } = await import("../encounter/Row.tsx");
 const { RechargeCard } = await import("../encounter/RechargeCard.tsx");
@@ -352,7 +352,7 @@ test("fight cards fit added mode words while HP retains its base cancellation te
 test("auto initiative sources ignore unrelated movement and follow the rolled creature's modifier", () => {
   const state = fixture(); state.tokens.goblin = token("goblin"); state.tokens.other = token("other");
   state.encounter!.entries.push(entry("eg", { tokenId: "goblin", value: null }));
-  const source = () => provide(state, createElement(AutoInitiativeControls)).menus[0]!.source;
+  const source = () => provide(state, createElement(() => createElement(AutoInitiativeControls, { reroll: useReroll() }))).menus[0]!.source;
   const before = source(); state.tokens.other!.x++;
   assert.equal(source(), before);
   assert.ok("inline" in state.tokens.goblin!.actor); state.tokens.goblin!.actor.inline.initBonus++;

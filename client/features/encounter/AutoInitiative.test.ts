@@ -11,7 +11,12 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { useAuto } = await import("./autoState.ts");
-const { AutoInitiativeControls, AutoInitiativeResult, RowRollTools, useAutoInitiativeFor } = await import("./AutoInitiative.tsx");
+const { AutoInitiativeControls, AutoInitiativeResult, RowRollTools, useAutoInitiativeFor, useReroll } = await import("./AutoInitiative.tsx");
+
+/** The controls on a page that holds their choice. */
+function Controls() {
+  return createElement(AutoInitiativeControls, { reroll: useReroll() });
+}
 
 for (const route of ["auto", "row", "selection"] as const) test(`one-roll ${route} initiative keeps fixed secrecy and panel choices`, () => {
   for (const override of ["adv", "dis", "normal"] as const) {
@@ -34,8 +39,8 @@ for (const route of ["auto", "row", "selection"] as const) test(`one-roll ${rout
     }
     function Probe() {
       if (route === "selection") roll = useAutoInitiativeFor(["g"]).press;
-      else collect(route === "auto" ? AutoInitiativeControls() : RowRollTools({ entry: view.encounter!.entries[0]! }));
-      return route === "auto" ? createElement(AutoInitiativeControls) : route === "row" ? createElement(RowRollTools, { entry: view.encounter!.entries[0]! }) : null;
+      else collect(route === "auto" ? AutoInitiativeControls({ reroll: useReroll() }) : RowRollTools({ entry: view.encounter!.entries[0]! }));
+      return route === "auto" ? createElement(Controls) : route === "row" ? createElement(RowRollTools, { entry: view.encounter!.entries[0]! }) : null;
     }
     const html = renderToStaticMarkup(createElement(RoomProvider, {
       store: store as never, actions: { dispatch: (op: ClientOp) => sent.push(op) } as never, ui: { notify() {} } as never, assets: { url: () => "" } as never,
@@ -91,7 +96,7 @@ test("Auto Initiative offers no menu when every waiting monster joins a kept val
   const store = createStore(() => ({ view, roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: [], multi: false } }));
   const html = renderToStaticMarkup(createElement(RoomProvider, {
     store: store as never, actions: { dispatch: () => 1 } as never, ui: {} as never, assets: { url: () => "" } as never,
-    children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(AutoInitiativeControls) }),
+    children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(Controls) }),
   }));
   assert.match(html, /Auto Initiative \(1\)/);
   assert.doesNotMatch(html, /aria-haspopup="menu"/);

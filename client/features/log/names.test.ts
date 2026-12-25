@@ -43,7 +43,7 @@ function warriors(): RoomState {
 function render(state: RoomState, viewer: Viewer, panel: "log" | "hp", copy: "own" | "dm" = "own"): string {
   const view = copy === "own" ? projectState(state, viewer, { sceneId: "s1" }) : state;
   const store = createStore(() => ({ roomId: "room", view, floorView: view, you: viewer, sceneId: "s1", local: { selectedIds: [], multi: false } }));
-  const child = panel === "log" ? createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) : createElement(HpLog);
+  const child = panel === "log" ? createElement(LogPanel, { selectedTokenId: null, shown: true, close() {} }) : createElement(HpLog, { all: false, onAll() {} });
   const markup = renderToStaticMarkup(
     createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }) }),
   );
