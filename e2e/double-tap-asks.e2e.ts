@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { uuidv7 } from "#shared/ids.ts";
+import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
+import { expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
+
+/**
+ * A question asked in place, such as "Tap again to delete", takes no answer
+ * from the second half of a double tap (client/components/useAnswers.ts),
+ * and one a moment later in the same spot (client/components/
+ * useAskingPlace.tsx). The rest of the double tap's steps are in
+ * double-tap-over.e2e.ts.
+ *
+ * - DO6: Cancel in a changed Set the date and time stops at "Discard
+ *   changes?", and never presses Set.
+ * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
+ *   and Enter twice on what opens the card rests nobody.
+ * - DO22 to DO25: a question asked in place, such as "Tap again to delete",
+ *   takes no answer from the second half of a double tap: on a token's bar, a
+ *   character's page and a scene's menu, on Reveal all and End the fight, on a
+ *   move that warns, and by Enter in the search.
+ * - DO26: a question in a line beside its button takes none either, where
+ *   another's stood there before or a screen reader makes both presses.
+ * - DO27: a trash can that asks in the Journal still stands under the finger,
+ *   however little room its line has, so a second tap a moment later answers.
+ * - DO28: so does Cancel in a dialog and in a panel's form, where Set, Create
+ *   or Add and place came to stand under it.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
+ * variables are the smoke run's (smoke.e2e.ts).
+ */
+
+doubleTapFile("double tap: a question asked in place waits for a tap that is meant, under the finger that asked", () => {
+  test("do-6. two taps on Cancel in a changed Set the date and time stop at its question", async () => {
+    for (const [size, scale] of [[SMALL, 1.3], [TALL, 1]] as const) {
+      await at(dm, size, scale);
+      const dialog = await openSetTime();
+      await dialog.getByLabel("Day", { exact: true }).fill("9");
+      // The question takes a line of its own, and Cancel asks where it stood.
+      assert.deepEqual(await tapTwice(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? /), ["Cancel"], `${size.width} px`);
+      assert.ok(await dialog.isVisible(), `${size.width} px: the second tap threw the change away`);
+      // A tap of its own answers the question.
+      await tap(dialog.getByRole("button", { name: /^Discard changes/ }).first());
+      await dialog.waitFor({ state: "detached" });
+    }
+  });
+
+  test("do-17. two taps on Finish in the party's Long Rest rest once and leave its card shut, and Enter twice on what opens it rests nobody", async () => {
+    // A list longer than its sheet, which scrolls up as the card at its end goes.
+    const others = ["Bree", "Cade", "Dorn", "Elia", "Finn"].map((name) => ({ name, id: uuidv7() }));
+    for (const { id, name } of others) await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: { ...actor(20), effects: [] } } });
+    await at(dm, TALL, 1);
+    const sheet = await openSheet(dm, "Characters");
+    const open = sheet.getByRole("button", { name: "Long Rest for the party", exact: true });
+    await tap(open);
+    const finish = sheet.getByRole("button", { name: "Finish the Long Rest", exact: true });
+    await finish.evaluate((el) => {
+      const scroller = (el as unknown as { closest(s: string): { scrollTop: number; scrollHeight: number } | null }).closest("[data-pane-body]");
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    await tapTwice(dm, finish, /^Long Rest for the party/);
+    assert.equal(thorn().actor.hp.cur, thorn().actor.hp.max, "the party rested");
+    assert.equal(await open.count(), 1, "and its card is shut");
+    await open.focus();
+    await dm.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await enter(dm, first);
+    await waitFor("Finish to have the focus", async () => ((await finish.count()) === 1 && (await finish.evaluate((el) => (el as unknown as { matches(s: string): boolean }).matches(":focus"))) ? true : null));
+    await enter(dm, first + TAPS_APART_S);
+    await dm.waitForTimeout(800);
+    assert.equal(await finish.count(), 1, "the card still waits for its answer");
+    for (const { id } of others) await ops.send({ t: "character.delete", characterId: id });
+  });
+
+  test("do-22. two taps on Delete, on a token's bar, a character's page or a scene's menu, delete nothing", async () => {
+    await at(dm, TALL, 1);
+    const outliner = await openSheet(dm, "Outliner");
+    await tap(outliner.getByRole("treeitem", { name: /^Goblin/ }).first());
+    const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
+    await expandBar(bar);
+    await asksTwice(dm, bar.getByRole("button", { name: "Delete", exact: true }), /^Tap again to delete/);
+    assert.ok(state().tokens[run.goblin], "the goblin stays");
+
+    const tempo = uuidv7();
+    await ops.send({ t: "character.create", character: { id: tempo, name: "Tempo", size: "medium", ownerIds: [run.ana], actor: { ...actor(20), effects: [] } } });
+    await at(ana, TALL, 1);
+    const characters = await openSheet(ana, "Characters");
+    const remove = characters.getByRole("button", { name: "Delete Tempo", exact: true });
+    await tap(characters.getByRole("button", { name: /^Tempo/ }).first());
+    await remove.waitFor();
+    await asksTwice(ana, remove, /^Tap again to delete/);
+    assert.ok(state().characters[tempo], "Tempo, who could not come back, stays");
+    await tap(characters.getByRole("button", { name: "Tap again to delete", exact: true }));
+    await waitFor("one more tap, a second later, to delete it", () => (state().characters[tempo] ? null : true));
+
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 } } });
+    await at(dm, TALL, 1);
+    const scenes = await openSheet(dm, "Scenes");
+    await tap(scenes.getByRole("button", { name: "More for Vault", exact: true }));
+    await asksTwice(dm, dm.getByRole("dialog", { name: "Vault", exact: true }).getByRole("button", { name: /^Delete/ }), /^Tap again to delete/);
+    assert.ok(state().scenes[vault], "the scene stays");
+    await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-23. two taps on Reveal all show the players nothing, and two on End the fight go on fighting", async () => {
+    await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: true } });
+    await at(dm, TALL, 1);
+    await tap(dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Fog/ }));
+    await tap(dm.getByRole("toolbar", { name: "Fog options" }).getByRole("button", { name: "More options" }));
+    const covered = JSON.stringify(state().fogTiles);
+    await asksTwice(dm, dm.getByRole("dialog", { name: "More Fog options" }).getByRole("button", { name: "Reveal all", exact: true }), /Tap again: reveal all.* @ More Fog options/);
+    assert.equal(JSON.stringify(state().fogTiles), covered, "the fog lies as it did");
+    await ops.send({ t: "scene.update", sceneId: run.scene, patch: { fogEnabled: false } });
+
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }, { id: uuidv7(), tokenId: run.goblin, value: 5 }] });
+    await at(dm, TALL, 1);
+    const sheet = await openSheet(dm, "Initiative");
+    await asksTwice(dm, sheet.getByRole("button", { name: "End the fight", exact: true }), /^Tap again to end the fight/);
+    assert.ok(state().encounter, "the fight goes on");
+    await ops.send({ t: "encounter.end" });
+  });
+
+  test("do-24. two taps on Move players, onto a scene whose fog is off, ask and move nobody", async () => {
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 }, fogEnabled: false } });
+    await at(dm, TALL, 1);
+    const scenes = await openSheet(dm, "Scenes");
+    await asksTwice(dm, scenes.getByRole("button", { name: "Move players to Vault", exact: true }), /^Move players to Vault/);
+    await scenes.getByRole("button", { name: "Move anyway", exact: true }).waitFor();
+    assert.equal(state().meta.playerSceneId, run.scene);
+    await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-25. at a computer, Enter twice on Move players here in the search asks and moves nobody", async () => {
+    const vault = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: vault, name: "Vault", bounds: { w: 20, h: 20 }, fogEnabled: false } });
+    const desk = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() })).newPage();
+    deskWatch.attach(desk);
+    await openPage(desk, `${server.origin}/r/${run.roomId}`);
+    await at(desk, { width: 1440, height: 900 }, 1);
+    await openSideTab(desk, "Scenes");
+    await desk.getByRole("button", { name: /^Vault/ }).first().click();
+    await desk.getByRole("button", { name: "Move players to Vault", exact: true }).waitFor();
+    await desk.keyboard.press("Control+k");
+    const search = desk.locator("dialog[data-search-sheet]");
+    await search.locator("[data-search-field]").fill("move players here");
+    const row = search.locator('[data-search-row="item:movePlayers"]');
+    await row.waitFor();
+    for (let i = 0; i < 20 && (await row.getAttribute("aria-selected")) !== "true"; i++) await desk.keyboard.press("ArrowDown");
+    await desk.waitForTimeout(SETTLED_MS);
+    const first = Date.now() / 1000;
+    await enter(desk, first);
+    await row.getByText("Move players anyway").waitFor();
+    await enter(desk, first + TAPS_APART_S);
+    await desk.waitForTimeout(800);
+    assert.ok(await row.getByText("Move players anyway").isVisible(), "it still asks");
+    assert.equal(state().meta.playerSceneId, run.scene);
+    // An arrow puts the question away.
+    await desk.keyboard.press("ArrowUp");
+    await row.getByText("Move players anyway").waitFor({ state: "detached" });
+    await activateTwice(row);
+    assert.ok(await row.getByText("Move players anyway").isVisible(), "and asks a screen reader's double press");
+    assert.equal(state().meta.playerSceneId, run.scene);
+    await desk.context().close();
+    await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-26. two presses on Move players ask and move nobody, though another scene's question stood there, nor do a screen reader's, and its two on a changed dialog's cross throw nothing away", async () => {
+    const [vault, crypt] = [uuidv7(), uuidv7()];
+    for (const [id, name] of [[vault, "Vault"], [crypt, "Crypt"]] as const) await ops.send({ t: "scene.create", scene: { id, name, bounds: { w: 20, h: 20 }, fogEnabled: false } });
+    await at(dm, TALL, 1);
+    const scenes = await openSheet(dm, "Scenes");
+    const move = (name: string) => scenes.getByRole("button", { name: `Move players to ${name}`, exact: true });
+    const anyway = (scene: string) => scenes.locator(`[data-search-page="scene:${scene}"]`).getByRole("button", { name: "Move anyway", exact: true });
+    await tap(move("Crypt"));
+    await anyway(crypt).waitFor();
+    await asksTwice(dm, move("Vault"), /^Move players to Vault/);
+    assert.ok(await anyway(vault).isVisible(), "it asks about Vault");
+    assert.equal(state().meta.playerSceneId, run.scene, "and nobody moved");
+    await activateTwice(move("Crypt"));
+    assert.ok(await anyway(crypt).isVisible(), "it asks about Crypt");
+    assert.equal(state().meta.playerSceneId, run.scene, "and nobody moved");
+    for (const sceneId of [vault, crypt]) await ops.send({ t: "scene.delete", sceneId });
+
+    await at(dm, TALL, 1);
+    const dialog = await openSetTime();
+    await dialog.getByLabel("Day", { exact: true }).fill("9");
+    await activateTwice(dialog.getByRole("button", { name: /^Close/ }));
+    assert.ok(await dialog.getByText("Throw away your changes?").isVisible(), "the change stays");
+    await tap(dialog.getByRole("button", { name: /^Close/ }));
+    await dialog.waitFor({ state: "detached" });
+  });
+
+  test("do-27. a page's and a block's trash can in the Journal ask under the finger, at 390 px at 100%, 130% and 200%, and a tap a moment later answers", async () => {
+    for (const scale of [1, 1.3, 2]) {
+      const page = uuidv7();
+      const block = (n: number) => ({ id: page.replaceAll("-", "").slice(-11) + n, text: `Part ${n}` });
+      await ops.send({ t: "journal.create", page: { id: page, title: "Lost letter", access: "dm", blocks: [block(1), block(2)] } });
+      await at(dm, TALL, scale);
+      const journal = await openSheet(dm, "Journal");
+      await tap(journal.getByRole("button", { name: /^Lost letter/ }));
+      const editor = dm.getByRole("dialog", { name: "Edit Lost letter", exact: true });
+      await tap(journal.getByRole("button", { name: "Edit", exact: true }));
+      await answersInPlace(dm, editor.getByRole("button", { name: "Delete block 1", exact: true }), /^Delete it\? @/, `do-27-block-${scale * 100}`);
+      await editor.getByRole("region", { name: "Block 2" }).waitFor({ state: "detached" });
+      await tap(editor.getByRole("button", { name: "Save", exact: true }));
+      await editor.waitFor({ state: "detached" });
+      await answersInPlace(dm, journal.getByRole("button", { name: "Delete page", exact: true }), /^Delete the page\? @/, `do-27-page-${scale * 100}`);
+      await waitFor("the page to go", () => (state().journal[page] ? null : true));
+    }
+  });
+
+  test("do-28. Cancel asks where it stood in a dialog and in a panel's form, and a second tap there a moment later leaves", async () => {
+    const characters = Object.keys(state().characters).length;
+    const tokens = Object.keys(state().tokens).length;
+    for (const scale of [1, 1.3, 2]) {
+      await at(dm, TALL, scale);
+      const dialog = await openSetTime();
+      const time = JSON.stringify(state().clock);
+      await dialog.getByLabel("Day", { exact: true }).fill("9");
+      await answersInPlace(dm, dialog.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-time-${scale * 100}`);
+      await dialog.waitFor({ state: "detached" });
+      assert.equal(JSON.stringify(state().clock), time, "the time stands");
+
+      await at(dm, TALL, scale);
+      const sheet = await openSheet(dm, "Characters");
+      await tap(sheet.getByRole("button", { name: /^New character/ }).first());
+      await sheet.getByLabel("Name", { exact: true }).fill("Nobody");
+      await answersInPlace(dm, sheet.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-character-${scale * 100}`);
+      await sheet.getByLabel("Name", { exact: true }).waitFor({ state: "detached" });
+
+      await at(ana, TALL, scale);
+      const thorn = await openThorn();
+      await tap(thorn.getByRole("button", { name: "Add a companion", exact: true }));
+      await thorn.getByLabel("Name", { exact: true }).fill("Wolf");
+      await answersInPlace(ana, thorn.getByRole("button", { name: "Cancel", exact: true }), /^Discard changes\? @/, `do-28-companion-${scale * 100}`);
+      await thorn.getByRole("button", { name: "Add a companion", exact: true }).waitFor();
+    }
+    assert.equal(Object.keys(state().characters).length, characters, "nobody was made");
+    assert.equal(Object.keys(state().tokens).length, tokens, "nor placed");
+  });
+});
