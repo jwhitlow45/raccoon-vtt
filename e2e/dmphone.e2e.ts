@@ -210,10 +210,12 @@ function barFrame(page: Page): Locator {
 }
 
 /** Sets the window, the safe areas and the interface size, then loads the room again. */
-async function setUp(view: { width: number; height: number; scale: number; top?: number; side?: number; bottom?: number }): Promise<void> {
+async function setUp(view: { width: number; height: number; scale: number; top?: number; side?: number; bottom?: number; keepChecks?: true }): Promise<void> {
   await dmCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: view.top ?? 0, bottom: view.bottom ?? 0, left: view.side ?? 0, right: view.side ?? 0 } });
   await dm.setViewportSize({ width: view.width, height: view.height });
   await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
+  // A reload keeps the concentration checks the tab still showed, which each test but kc-1 starts without.
+  if (!view.keepChecks) await dm.evaluate(() => Object.keys(sessionStorage).forEach((key) => key.startsWith("rvtt.checks.") && sessionStorage.removeItem(key)));
   await reopenRoom(dm);
   await dm.getByRole("status", { name: "Connected" }).first().waitFor();
   await dm.locator(".konvajs-content").first().waitFor();
@@ -691,6 +693,34 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       assert.ok(await wholeInReach(check.getByRole("button", { name, exact: true })), `${label}: ${name} is cut off or takes no tap after the row's tap`);
     }
     await check.getByRole("button", { name: "Passed", exact: true }).tap();
+  });
+
+  test("kc-1. a reload keeps the concentration checks still open, and none that was answered", async () => {
+    const checks = dm.locator('[data-alert="concentration"]');
+    const waiting = async (count: number, what: string) => waitFor(`${count} open, ${what}`, async () => ((await checks.count()) === count ? true : null));
+    await setUp({ width: 390, height: 844, scale: 1 });
+    await waiting(0, "every check so far answered");
+    await hurtHag();
+    await hurtHag();
+    await waiting(2, "as the damage lands");
+    await setUp({ width: 390, height: 844, scale: 1, keepChecks: true });
+    await waiting(2, "after a reload");
+    const row = dm.getByRole("button", { name: /^Concentration save/ });
+    if (!(await checks.first().isVisible())) await row.tap();
+    await checks.first().getByRole("button", { name: "Passed", exact: true }).tap();
+    await waiting(1, "one answered");
+    await setUp({ width: 390, height: 844, scale: 1, keepChecks: true });
+    await waiting(1, "after another reload");
+    await shots.take(dm, "dmphone-check-after-reload-390x844");
+    if (!(await checks.first().isVisible())) await row.tap();
+    await checks.first().getByRole("button", { name: "Passed", exact: true }).tap();
+    await waiting(0, "both answered");
+    await setUp({ width: 390, height: 844, scale: 1, keepChecks: true });
+    // Hurt once more, so the page has read the whole Log by the time that one check shows.
+    await hurtHag();
+    await waiting(1, "the new one alone");
+    if (!(await checks.first().isVisible())) await row.tap();
+    await checks.first().getByRole("button", { name: "Passed", exact: true }).tap();
   });
 
   test("fd-13d. at 844 x 390 in a fight, with a check waiting and four traps going off, no alert and no toast stands over what the Trap pane or a journal page asks for on the map, as none does over a reading", async () => {

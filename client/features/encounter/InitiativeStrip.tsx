@@ -37,6 +37,7 @@ import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../stat
 import { announceTurn, unlockAudioOnTap } from "./alerts.ts";
 import { AutoRollWatch } from "./autoState.ts";
 import { BAND_MAX_DISKS, bandFit, STRIP_FACES, STRIP_NAME_PX, STRIP_NAME_YOURS_PX, TURN_BAND_PX, useTopBars, type BandTimer, type TurnPlacement } from "./band.ts";
+import { checksAgain, checksKey, keepChecks, loadChecks } from "./checksKept.ts";
 import { clockText, type TimerState } from "./timer.ts";
 import { useConfirmedSeq, useRowFacts, useSortedEntries, useTurnTimer, useYou } from "./hooks.ts";
 import {
@@ -1836,7 +1837,8 @@ function useTimeUp(): { text: string | null; key: string; dismiss(): void } {
 /**
  * Concentration checks and expiry notices, from the log (design 9.5 and
  * 9.6). Only entries that arrive while the page is open count: the log a
- * snapshot carries is history, and the Log panel shows it. A turn's
+ * snapshot carries is history, and the Log panel shows it, except the
+ * checks this tab still had open before a reload (checksKept.ts). A turn's
  * prompts come from its turn record instead (combat/alerts.ts), so a
  * reload or a second device shows the same cards.
  */
@@ -1852,12 +1854,20 @@ function useLogAlerts() {
   const [prompts, setPrompts] = useState<ConcentrationPrompt[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const told = useRef(0);
+  const roomId = useRoomView((s) => s.roomId);
+  // As for a handout, a preview keeps nothing for the tab, or the next look as this player would open with the last one's checks.
+  const preview = usePreview();
+  const keptKey = roomId && !preview ? checksKey(roomId, you.memberId) : null;
+  const read = useRef("0:0");
 
   useEffect(() => {
     if (!log) return;
     const confirmed = log.filter((e) => seqOf(e) <= confirmedSeq);
+    read.current = confirmed.at(-1)?.id ?? read.current;
     if (!seen.current) {
       seen.current = new Set(confirmed.map((e) => e.id));
+      const again = checksAgain(confirmed, loadChecks(keptKey)).filter((prompt) => answersPrompt(factsRef.current.view, you, prompt));
+      if (again.length > 0) setPrompts(again);
       return;
     }
     const fresh = confirmed.filter((e) => !seen.current!.has(e.id));
@@ -1879,7 +1889,12 @@ function useLogAlerts() {
     }
     if (newPrompts.length > 0) setPrompts((p) => [...p, ...newPrompts]);
     if (newNotices.length > 0) setNotices((n) => [...n, ...newNotices].slice(-MAX_NOTICES));
-  }, [log, confirmedSeq, you]);
+  }, [log, confirmedSeq, you, keptKey]);
+
+  // After the effect above, which reads what the tab kept before this writes over it.
+  useEffect(() => {
+    if (seen.current) keepChecks(keptKey, { read: read.current, open: prompts.map((prompt) => prompt.logId) });
+  }, [prompts, log, confirmedSeq, keptKey]);
 
   const sceneId = useRoomView((s) => s.sceneId);
   const held = useRef<HeldRoom | null>(null);
