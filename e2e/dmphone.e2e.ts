@@ -904,7 +904,9 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       if (inPanel) await (await barControl(bar, "Details")).click();
       const home = inPanel ? dm.getByRole("tabpanel", { name: "Token", exact: true }).or(dm.getByRole("region", { name: "Token", exact: true })) : bar;
       const opener = inPanel ? home.locator("[data-away-row]").getByRole("button", { name: "Delete…", exact: true }) : await barControl(bar, "Delete…");
-      await opener.scrollIntoViewIfNeeded();
+      // At the panel's foot, where the question has the least room under it.
+      if (inPanel) await opener.evaluate((el) => (el as unknown as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: "end" }));
+      else await opener.scrollIntoViewIfNeeded();
       // The panel or the open part came up under the last tap, and takes none for a moment.
       await dm.waitForTimeout(700);
       const was = await rectOf(opener);
