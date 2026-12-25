@@ -18,7 +18,7 @@ const PHONE = { width: 390, height: 844, scale: 1 };
 const LAPTOP = { width: 1280, height: 800, scale: 1 };
 type Cell = { x: number; y: number };
 
-const scenes = { hall: uuidv7(), waste: uuidv7(), dark: uuidv7(), crowd: uuidv7() };
+const scenes = { hall: uuidv7(), waste: uuidv7(), dark: uuidv7(), crowd: uuidv7(), later: uuidv7(), night: uuidv7() };
 const WASTE = { w: 60, h: 40 };
 
 const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(2)}, not ${b.toFixed(2)}`);
@@ -95,6 +95,43 @@ async function open(page: Page, sceneId: string, view: { width: number; height: 
   await restingCamera(page);
 }
 
+/** The view this device picks for the room (client/features/view/store.ts), or none with null, and a page that opens in it. */
+async function viewChoice(page: Page, pick: "topDown" | "isometric" | null): Promise<void> {
+  await page.evaluate(
+    ([key, value]) => {
+      const g = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
+      if (value === null) g.localStorage.removeItem(key);
+      else g.localStorage.setItem(key, value);
+    },
+    [`rvtt.view.${run.roomId}`, pick && JSON.stringify({ v: 1, pick, turns: [] })] as const,
+  );
+  await page.reload();
+  await page.getByRole("status", { name: "Connected" }).first().waitFor();
+}
+
+/** The camera at rest of the board that shows, whichever view it is. */
+async function shownCamera(page: Page): Promise<{ x: number; y: number; scale: number }> {
+  let last = "";
+  return waitFor("a board at rest", async () => {
+    await page.waitForTimeout(300);
+    const cam = await page.evaluate(() => {
+      type Stage = { width(): number; visible(): boolean; listening(): boolean; x(): number; y(): number; scaleX(): number };
+      const main = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva.stages.find((s) => s.width() > 0 && s.visible() && s.listening());
+      return main ? { x: main.x(), y: main.y(), scale: main.scaleX() } : null;
+    });
+    const was = last;
+    last = JSON.stringify(cam);
+    return cam && was === last ? cam : null;
+  });
+}
+
+/** Both on a scene on a phone. The DM's camera there. */
+async function openedOn(sceneId: string) {
+  await open(player, sceneId, PHONE);
+  await setUp(dm, PHONE);
+  return restingCamera(dm);
+}
+
 /** Drags the map by so many px, whatever lies under the point. */
 async function pan(page: Page, dx: number, dy: number, from: Cell): Promise<void> {
   const was = await restingCamera(page);
@@ -107,6 +144,18 @@ async function pan(page: Page, dx: number, dy: number, from: Cell): Promise<void
   assert.equal(now.scale, was.scale);
   near(now.x - was.x, dx, 2, "the map went with the drag, across");
   near(now.y - was.y, dy, 2, "the map went with the drag, down");
+}
+
+/** A DM's page whose clock runs 20 times slower, so a scene's first second lasts through the steps on any machine. */
+async function slowPage(): Promise<Page> {
+  const page = await dmContext.newPage();
+  await page.goto(server.origin);
+  await page.addInitScript(() => {
+    const { performance } = globalThis as unknown as { performance: { now(): number } };
+    const now = performance.now.bind(performance);
+    performance.now = () => now() / 20;
+  });
+  return page;
 }
 
 const crowd = [
@@ -133,6 +182,8 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     await scene(scenes.waste, "The waste", WASTE);
     await scene(scenes.dark, "The dark", { w: 30, h: 20 }, { fogEnabled: true });
     await scene(scenes.crowd, "The gate", { w: 30, h: 20 });
+    await scene(scenes.later, "The road", WASTE);
+    await scene(scenes.night, "The night", WASTE, { fogEnabled: true });
     await thornOn(scenes.waste, wasteThorn.id, wasteThorn);
     await token(scenes.waste, boss.id, boss.name, boss);
     await token(scenes.waste, ghost.id, ghost.name, ghost, { visibility: "dm" });
@@ -164,15 +215,8 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
   });
 
   test("2a. Fit the map pressed while the scene still opens is a fit like any other: a tool's options move it no more than they do later", async () => {
-    const page = await dmContext.newPage();
+    const page = await slowPage();
     try {
-      await page.goto(server.origin);
-      // The page's clock runs 20 times slower, so its first second lasts through the steps on any machine.
-      await page.addInitScript(() => {
-        const { performance } = globalThis as unknown as { performance: { now(): number } };
-        const now = performance.now.bind(performance);
-        performance.now = () => now() / 20;
-      });
       await open(page, scenes.hall, PHONE);
       await page.getByRole("button", { name: "Fit the map to the screen" }).click();
       const fitted = await restingCamera(page);
@@ -180,6 +224,23 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await pickTool(page, "Area");
       await page.getByRole("toolbar", { name: "Area options" }).waitFor();
       assert.deepEqual(await restingCamera(page), fitted);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("2b. a tool picked while the scene still opens leaves the map where it stands, on a phone and a laptop", async () => {
+    const page = await slowPage();
+    try {
+      // A map that shows whole, as the hall does on the laptop, goes on giving way to a row that covers its edge.
+      for (const [sceneId, view] of [[scenes.hall, PHONE], [scenes.waste, PHONE], [scenes.waste, LAPTOP]] as const) {
+        await open(page, sceneId, view);
+        const opened = await restingCamera(page);
+        await pickTool(page, "Area");
+        await page.getByRole("toolbar", { name: "Area options" }).waitFor();
+        await page.waitForTimeout(300);
+        assert.deepEqual(await restingCamera(page), opened, `${view.width} px`);
+      }
     } finally {
       await page.close();
     }
@@ -222,6 +283,89 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     } finally {
       await ops.send({ t: "view.follow", follow: false });
       await ops.send({ t: "encounter.end" });
+    }
+  });
+
+  test("4a. a map the players' screens come to follow opens anew where nobody has moved it, and nothing hidden moves its middle, in Isometric too", async () => {
+    const cameraWith = async (view: "topDown" | "isometric", follow: boolean) => {
+      await ops.send({ t: "view.follow", follow });
+      await waitFor("Follow me", () => dmSocket.state?.meta.view.follow === follow || null);
+      await viewChoice(dm, view);
+      return shownCamera(dm);
+    };
+    // Up in the air over Thorn's own square, and next to it a stranger who plays one of the party without a name.
+    const over = uuidv7();
+    const mask = uuidv7();
+    await open(dm, scenes.waste, PHONE);
+    try {
+      const known = { topDown: await cameraWith("topDown", true), isometric: await cameraWith("isometric", true) };
+      await token(scenes.waste, over, "Roc", { x: wasteThorn.x, y: wasteThorn.y }, { visibility: "dm", elevation: 60 });
+      await token(scenes.waste, mask, "Nobody", { x: wasteThorn.x + 6, y: wasteThorn.y }, { nameHidden: true, ownerIds: [playerSocket.you!.memberId] });
+      for (const view of ["topDown", "isometric"] as const) assert.deepEqual(await cameraWith(view, true), known[view], `${view}, with the Roc over Thorn`);
+      // With nobody following it opens on the party as the DM has it, and on Thorn alone as Follow me goes on.
+      const own = await cameraWith("topDown", false);
+      assert.notDeepEqual(own, known.topDown, "the DM's own copy counts the nameless one");
+      await ops.send({ t: "view.follow", follow: true });
+      await waitFor("the map opened anew", async () => (JSON.stringify(await shownCamera(dm)) === JSON.stringify(known.topDown) ? true : null));
+      // A map the DM has moved is theirs, and goes as it is.
+      await cameraWith("topDown", false);
+      await pan(dm, 40, 60, { x: 60, y: 200 });
+      const moved = await restingCamera(dm);
+      await ops.send({ t: "view.follow", follow: true });
+      await dm.waitForTimeout(500);
+      assert.deepEqual(await restingCamera(dm), moved);
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+      for (const tokenId of [over, mask]) if (dmSocket.state?.tokens[tokenId]) await ops.send({ t: "token.delete", tokenId });
+      await viewChoice(dm, null);
+    }
+  });
+
+  test("4b. a player on a scene with nothing of theirs sees all of it, until their token comes or the first ground is revealed", async () => {
+    const whole = (390 - 48) / WASTE.w;
+    await open(player, scenes.later, PHONE);
+    near((await readCamera(player))!.scale, whole, 0.05, "the whole road");
+    await token(scenes.later, uuidv7(), "Bandit", { x: 5, y: 5 });
+    await player.waitForTimeout(400);
+    near((await readCamera(player))!.scale, whole, 0.05, "a bandit is nothing of theirs");
+    const mine = uuidv7();
+    await thornOn(scenes.later, mine, { x: 40, y: 24 });
+    await waitFor("the map opens on Thorn", async () => ((await restingCamera(player)).scale > 32 ? true : null));
+    await assertCentered(player, { x: 40, y: 24 }, "Thorn");
+    await shots.take(player, "boardnames-token-came-390");
+    // Once: the next one is found with Find my token.
+    const opened = await restingCamera(player);
+    await ops.send({ t: "token.update", tokenId: mine, patch: { x: 12, y: 12 } });
+    await player.waitForTimeout(400);
+    assert.deepEqual(await restingCamera(player), opened);
+
+    await open(player, scenes.night, PHONE);
+    near((await readCamera(player))!.scale, whole, 0.05, "all of the night");
+    // Under a finger it waits for the lift.
+    await player.mouse.move(195, 420);
+    await player.mouse.down();
+    await ops.send({ t: "fog.live", sceneId: scenes.night, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 44, y: 28, w: 8, h: 8 } }] });
+    await player.waitForTimeout(500);
+    near((await readCamera(player))!.scale, whole, 0.05, "all of the night, with a finger on it");
+    await player.mouse.up();
+    await waitFor("the map opens on the room", async () => ((await restingCamera(player)).scale > 32 ? true : null));
+    await assertCentered(player, { x: 47.5, y: 31.5 }, "the revealed room");
+    await shots.take(player, "boardnames-ground-came-390");
+  });
+
+  test("4c. a map the viewer has moved stays where it is as their token comes, and a DM's opens on the first of the party", async () => {
+    const opened = await openedOn(scenes.hall);
+    await pan(player, 30, 60, { x: 60, y: 200 });
+    const moved = await restingCamera(player);
+    const mine = uuidv7();
+    await thornOn(scenes.hall, mine, { x: 24, y: 3 });
+    try {
+      await waitFor("the DM's map opens on Thorn", async () => (JSON.stringify(await restingCamera(dm)) !== JSON.stringify(opened) ? true : null));
+      const r = await cellRect(dm, { x: 24, y: 3 });
+      assert.ok(within(r, await clearOf(dm)), "Thorn shows on the DM's map");
+      assert.deepEqual(await restingCamera(player), moved);
+    } finally {
+      await ops.send({ t: "token.delete", tokenId: mine });
     }
   });
 
