@@ -360,9 +360,9 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     let release = await hold();
     await reopen();
     await download.tap();
-    await popup.getByRole("button", { name: "Downloading…" }).waitFor();
+    await popup.getByRole("button", { name: "Downloading" }).waitFor();
     await reopen();
-    await popup.getByRole("button", { name: "Downloading…" }).waitFor();
+    await popup.getByRole("button", { name: "Downloading" }).waitFor();
     const finished = player.waitForEvent("download");
     release();
     const late = await finished;
@@ -389,7 +389,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     release = await hold();
     await reopen();
     await download.tap();
-    await popup.getByRole("button", { name: "Downloading…" }).waitFor();
+    await popup.getByRole("button", { name: "Downloading" }).waitFor();
     release();
     await popup.getByRole("button", { name: "Share", exact: true }).tap();
     assert.equal((await waitFor("the share sheet after the second tap", () => sharedFile(player))).name, "Strange letter.webp");
