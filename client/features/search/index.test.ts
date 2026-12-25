@@ -305,6 +305,15 @@ describe("a typed dice formula", () => {
     }
   });
 
+  test("a mode in front of the dice, stuck to them or behind a mark has its row, and one alone has none, as names begin with it", () => {
+    for (const [text, title] of [["adv 1d20+5", "Roll 1d20+5 adv"], ["dis: 1d20+3 Stealth", "Roll 1d20+3 dis Stealth"], ["1d20adv+5", "Roll 1d20 adv +5"], ["1d20+5, dis", "Roll 1d20+5 dis"]] as const) {
+      const row = diceRow(text);
+      assert.equal(row?.title, title);
+      if (row?.act.t === "roll") assert.deepEqual(typedRolls(row.act.text), typedRolls(text));
+    }
+    for (const text of ["adv", "dis", "advantage", "adv +5", "dis -1", "Disengage"]) assert.equal(diceRow(text), null, text);
+  });
+
   test("its row comes first, above the entries the words match", () => {
     const view = DM_VIEW();
     const catalog: Catalog = { entries: [{ id: "action:loot", kind: "action", title: "Roll 2d6 for loot", where: "", icon: "dice", act: { t: "open", route: { panel: "dice" } } }], fields: [], panels: {} };

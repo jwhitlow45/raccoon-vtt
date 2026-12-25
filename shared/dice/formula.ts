@@ -87,7 +87,7 @@ const APART = `(?!${BLANK}(?:[([{]|[)\\]}]${BLANK}${MODE}))`;
  * them, "adv | dis". A comma and other words part them: "no adv, dis",
  * "adv but dis canceled".
  */
-const MODES_JOINED = new RegExp(`${MODE}(?:${APART}(?:${BLANK}[)\\]}](?<=${HELD}))?${JOIN}(?:(?=${HELD})[([{]${BLANK})?${MODE})*`, "giu");
+export const MODES_JOINED = new RegExp(`${MODE}(?:${APART}(?:${BLANK}[)\\]}](?<=${HELD}))?${JOIN}(?:(?=${HELD})[([{]${BLANK})?${MODE})*`, "giu");
 /** Marks between a mode and the words about it. */
 const OPENED = "[\\s([{*_~<>|#=]";
 /** What stands before a mode that is refused: "no", "without any (", "no longer at a". In "no, adv" and "No Man's Land adv" nothing refuses it. */

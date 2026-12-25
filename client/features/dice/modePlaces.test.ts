@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { readingOf, TYPED_CHARS, typedRolls } from "./logic.ts";
+import { addTypedDie, modesAhead, modesApart } from "./modePlaces.ts";
+
+/** What the line under the field says of a text, without its range. */
+function read(text: string): string {
+  const reading = readingOf(text)!;
+  return reading.ok ? reading.text.slice(0, -reading.range.length) : reading.error;
+}
+const same = (cases: readonly (readonly [text: string, reading: string])[]) => {
+  for (const [text, reading] of cases) assert.equal(read(text), reading, text);
+};
+const OTHER = "Try 1d20+5 or 2d6+3 fire.";
+
+describe("a mode counts wherever it stands", () => {
+  test("in front of the dice, as if it stood behind them", () => {
+    same([
+      ["adv 1d20+5", "1d20+5 with Advantage"],
+      ["adv d20+7 to hit", "1d20+7 with Advantage, to hit"],
+      ["dis: 1d20+3", "1d20+3 with Disadvantage"],
+      ["with adv 1d20+5 Stealth", "1d20+5 with Advantage, Stealth"],
+      ["advantage 1d20", "1d20 with Advantage"],
+      ["(DIS) 1d20+5 Lost Mine check", "1d20+5 with Disadvantage, Lost Mine check"],
+      ["adv - 1d20+5", "1d20+5 with Advantage"],
+      ["dis - 1 d 20", "1d20 with Disadvantage"],
+      ["adv. 1d20", "1d20 with Advantage"],
+      [" adv1d20+5", "1d20+5 with Advantage"],
+      ["disd20", "1d20 with Disadvantage"],
+      ["adv 1 d20+5", "1d20+5 with Advantage"],
+      ["adv 1d20+5 attack + 1d4 bless", "1d20+5+1d4 with Advantage, attack, bless"],
+      ["no adv 1d20+5 Stealth", "1d20+5, no adv Stealth"],
+    ]);
+  });
+
+  test("stuck to the dice or behind one mark", () => {
+    same([
+      ["1d20adv+5", "1d20+5 with Advantage"],
+      ["1d20adv+1", "1d20+1 with Advantage"],
+      ["1d20 adv +1 (cover)", "1d20+1 with Advantage, cover"],
+      ["1d20adv+1 longsword", "1d20 with Advantage, +1 longsword"],
+      ["1d20+5adv", "1d20+5 with Advantage"],
+      ["d20dis", "1d20 with Disadvantage"],
+      ["1d20+5(dis) Stealth", "1d20+5 with Disadvantage, Stealth"],
+      ["1d20+5, dis", "1d20+5 with Disadvantage"],
+      ["1d20+5/adv", "1d20+5 with Advantage"],
+      ["1d20+5 - dis", "1d20+5 with Disadvantage"],
+      ["1d20 + adv + 5", "1d20+5 with Advantage"],
+      ["1d20+5: adv Stealth", "1d20+5 with Advantage, Stealth"],
+    ]);
+  });
+
+  test("alone, or with a number to add, it is said of 1d20", () => {
+    same([
+      ["adv", "1d20 with Advantage"],
+      [" Dis ", "1d20 with Disadvantage"],
+      ["advantage", "1d20 with Advantage"],
+      ["disadvantage", "1d20 with Disadvantage"],
+      ["adv +5", "1d20+5 with Advantage"],
+      ["adv+5", "1d20+5 with Advantage"],
+      ["dis \u22121", "1d20-1 with Disadvantage"],
+      ["dis -1 Stealth", "1d20-1 with Disadvantage, Stealth"],
+      ["adv +5+1d4", "1d20+5+1d4 with Advantage"],
+      ["dis -1 Dex save", "1d20-1 with Disadvantage, Dex save"],
+      ["adv +5 dis round 20", "1d20+5, round 20"],
+    ]);
+  });
+
+  test("both kinds cancel, wherever each of them stands", () => {
+    for (const text of ["adv dis 1d20+5", "adv/dis: 1d20+5", "adv, dis 1d20+5", "adv 1d20+5 dis", "dis 1d20+5adv", "adv 1d20+5, dis", "adv dis +5"]) {
+      assert.deepEqual(typedRolls(text), { ok: true, rolls: [{ formula: "1d20+5", sources: text.indexOf("adv") < text.indexOf("dis") ? ["adv", "dis"].map((kind) => ({ kind, from: "typed" })) : ["dis", "adv"].map((kind) => ({ kind, from: "typed" })) }] }, text);
+    }
+  });
+
+  test("a slip of one is asked about there too", () => {
+    same([["advantge 1d20+5", "Did you mean advantage?"], ["1d20+5, disadvantge", "Did you mean disadvantage?"]]);
+  });
+
+  test("what the other words of the text ask or refuse still stands", () => {
+    same([
+      ["1d20adv x3", "One roll at a time, not x3."],
+      ["adv 1d20 x3", "One roll at a time, not x3."],
+      ["adv 1d20+5 d4 guidance", "Write +5d4 or +5+d4."],
+      ["1d20+5, adv 2d6 fire", "Two rolls. Roll the d20 first."],
+      ["adv 2d6 fire", "Adv or Dis needs one d20."],
+      ["adv +1d4", "Adv or Dis needs one d20."],
+      ["adv +15d6", "Adv or Dis needs one d20."],
+      ["adv d%", "Adv or Dis needs one d20."],
+      ["no adv - 2d20+3", "Adv or Dis needs one d20."],
+    ]);
+  });
+
+  test("names that begin like one, and what could be read in two ways, are refused as before", () => {
+    for (const text of ["Disengage", "Adventuring gear", "dis-ease 1d20", "adv's 1d20", "\"adv\" 1d20", "adv Stealth", "adv 5", "adv Stealth 1d20", "adv - 2d6", "no adv - 2d6+3", "no adv - d200", "adv +5 + 1d20", "adv 1d20+5, Stealth", "1d20+5,/ adv", "adv - 1d4 + 1d20", "1d20+5, Stealth", "1d20+5, no adv+1"]) assert.equal(read(text), OTHER, text);
+  });
+
+  test("a text that rolled before is not touched", () => {
+    for (const text of ["1d20+5 adv", "1d20 adv +5", "1d20+5 , dis", "1d20+5 Stealth, dis", "2d6+3 fire", "4d6, drop lowest", "+5+1d20 adv"]) {
+      assert.equal(modesAhead(text), null, text);
+      assert.equal(modesApart(text), text, text);
+    }
+  });
+
+  test("a long run of modes and marks is read at once", () => {
+    for (const run of ["adv ", "adv, ", "(adv) ", "no adv ", "adv - ", "adv 1", "with "]) for (const end of ["", "1d20", "x"]) {
+      const text = `${run.repeat(TYPED_CHARS)}`.slice(0, TYPED_CHARS - end.length) + end;
+      const start = performance.now();
+      typedRolls(text);
+      assert.ok(performance.now() - start < 1000, text);
+    }
+  });
+});
+
+test("a quick die leaves a mode in front and loses none stuck to the dice", () => {
+  for (const [text, sides, next] of [
+    ["1d20+5 Stealth", 4, "1d20+5+1d4 Stealth"],
+    ["adv 1d20+5 Stealth", 4, "adv 1d20+5+1d4 Stealth"],
+    ["adv 1d20", 20, "adv 2d20"],
+    ["dis 1d20adv", 4, "dis 1d20+1d4 adv"],
+    ["adv", 20, "adv 1d20"],
+    ["adv", 4, "adv 1d20+1d4"],
+    ["dis -1", 20, "dis 1d20-1"],
+    ["dis -1", 6, "dis 1d20-1+1d6"],
+    ["1d20+5 - dis", 4, "1d20+5+1d4 dis"],
+    ["1d20adv", 4, "1d20+1d4 adv"],
+    ["", 20, "1d20"],
+  ] as const) assert.equal(addTypedDie(text, sides), next, text);
+});

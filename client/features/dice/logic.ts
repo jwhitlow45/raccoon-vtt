@@ -12,6 +12,7 @@ import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
+import { modesAhead, modesApart, modesBehind } from "./modePlaces.ts";
 import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
@@ -340,7 +341,8 @@ type ReadText = { text: string; write?: string };
  * not say for certain which dice they mean. What stands in quotes is a
  * name, whatever words it holds, so letters stand in for it until `shown`
  * puts it back. A damage type alone in quotes stays one. Whoever splits a
- * typed text reads this. `either` is the other reading of dice with a space
+ * typed text reads this. A mode in front of the dice goes behind them, "adv
+ * 1d20" as "1d20 adv", and one alone is said of 1d20. `either` is the other reading of dice with a space
  * in them (spacedDice.ts), and `ask` the words that ask which is meant.
  */
 export function typedText(typed: string): ReadText & { either?: ReadText & { ask: string }; shown(words: string): string } {
@@ -349,10 +351,12 @@ export function typedText(typed: string): ReadText & { either?: ReadText & { ask
     if (typeWord(quote.slice(1, -1).trim()) !== undefined || quotes.length > 0xff || typed.search(QUOTE_LETTERS) >= 0) return quote;
     return String.fromCharCode(QUOTE_LETTER + quotes.push(quote) - 1).repeat(quote.length);
   });
-  const { text, either } = spacedDice(signedText(masked));
+  const ahead = modesAhead(masked);
+  const { text, either } = spacedDice(signedText(ahead?.rest ?? masked));
   const read = (spaced: string): ReadText => {
-    const kept = keepWords(spaced);
-    return { ...kept, text: signedText(kept.text) };
+    const kept = keepWords(modesApart(spaced));
+    const signed = signedText(kept.text);
+    return { ...kept, text: ahead ? modesBehind(signed, ahead.said) : signed };
   };
   return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}), shown: (words) => (quotes.length === 0 ? words : words.replace(QUOTE_LETTERS, (run, letter: string) => quotes[letter.charCodeAt(0) - QUOTE_LETTER]?.slice(0, run.length) ?? run)) };
 }
@@ -411,6 +415,8 @@ function holdsMore(words: string, rolled: Formula): boolean {
   if (NEAR_DICE.test(left) || (type && AMOUNT_AHEAD.test(left.slice(type[0].length)))) return true;
   if (!isTest(rolled) && AMOUNT_LATER.test(left)) return true;
   if (less && (!less[1] || Number(less[2]) <= Number(less[1]))) return true;
+  // With no name before or after it, "1d20 adv +1", it is no item's.
+  if (/^\s*\+\d+\s*(?:$|[^\s\p{L}\d])/u.test(words)) return true;
   return [...left.matchAll(/\+(\s*)(?!\d+(?:st|nd|rd|th)\b)(\d+)/gi)].some(([, space, n]) => space !== "" || Number(n) > 3);
 }
 

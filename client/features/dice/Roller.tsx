@@ -1,6 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useStore } from "zustand";
-import { addDie, formatFormula } from "#shared/dice/formula.ts";
+import { formatFormula } from "#shared/dice/formula.ts";
 import { labelText } from "#shared/logText.ts";
 import type { DiceRoll, LogEntry } from "#shared/model.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
@@ -22,6 +22,7 @@ import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
 import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, TYPED_CHARS, typedRolls, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
+import { addTypedDie } from "./modePlaces.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeOverride } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
 import { critical } from "./options.ts";
@@ -631,7 +632,7 @@ export function Roller() {
       </div>
       <ScrollStrip aria-label="Quick dice" gap={theme.space(1)} edge={QUICK_EDGE} style={{ marginInline: -QUICK_EDGE }}>
         {QUICK_DICE.map((sides) => (
-          <Button key={sides} size="sm" aria-label={`Add a d${sides}`} onClick={() => change(addDie(text, sides))} style={{ flex: "none", minWidth: theme.touch }}>
+          <Button key={sides} size="sm" aria-label={`Add a d${sides}`} onClick={() => change(addTypedDie(text, sides))} style={{ flex: "none", minWidth: theme.touch }}>
             d{sides}
           </Button>
         ))}
