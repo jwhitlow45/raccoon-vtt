@@ -118,9 +118,8 @@ export function ImageField(props: {
       Remove
     </Remove>
   ) : (
-    <Remove asks="undo" onRemove={gone}>
-      Remove
-    </Remove>
+    // The picture stays in the library, so the word stands alone, without a bin or red.
+    <Act onClick={gone}>Remove</Act>
   );
   // A row of its own under Remove, and only while a part hides here, so the column keeps its gaps.
   const hiddenHere = useHiddenHere("images").length > 0;

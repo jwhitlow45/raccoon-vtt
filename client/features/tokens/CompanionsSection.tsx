@@ -6,7 +6,7 @@ import { playersToken } from "#shared/project.ts";
 import { SIX_SIZES } from "#shared/rules/resize.ts";
 import type { ClientOp, TokenPatch } from "#shared/protocol.ts";
 import { ErrorText, Input } from "../../components/Field.tsx";
-import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Main, Remove } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Acts, Add, ChooseOne, Go, GoRow, Leave, Main } from "../../components/kinds/index.ts";
 import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
@@ -441,10 +441,8 @@ function BlockField(props: {
             <Act ref={props.changeRef} onClick={props.onChoose}>
               Change…
             </Act>
-            {/* Nothing is saved yet, and Choose brings it back. */}
-            <Remove asks="undo" onRemove={props.onRemove}>
-              Remove
-            </Remove>
+            {/* Only the choice goes, and the stat block stays where it was chosen from, so no bin and no red. */}
+            <Act onClick={props.onRemove}>Remove</Act>
           </div>
         </>
       ) : (
