@@ -232,7 +232,7 @@ A scene is one map, together with its image or build, its grid, its fog and the 
 
 Each row tells you whether the scene has a map image, its size and whether its fog is on, such as "Map, 30 × 20, fog on", or "Grid, 30 × 20, fog off" for a scene with no image. The size is in squares, or on a hex scene in the whole hexes it holds, such as "30 × 22 hexes", the same count its **Size and view** settings give.
 
-**Viewing a scene and moving the players.** Tapping a scene's row shows that scene to you alone. The players stay where they are, so you can prepare the next scene while they play this one. When you are ready to bring them along, press **Move players** under the scene's row. Every player is sent there, and that row is then marked **Players here**.
+**Viewing a scene and moving the players.** Tapping a scene's row shows that scene to you alone. The players stay where they are, so you can prepare the next scene while they play this one. When you are ready to bring them along, press **Move players** on the scene's card. Every player is sent there, and that card is then marked **Players here**.
 
 When you make a scene, copy one or import one, you see it and your players don't. A notice over the map tells you so, such as "Only you see Crypt level 1. Players are on Battle mat." With a co-DM in the room it says "Only DMs see" instead. Press **Move players here** to bring them at once, or **Not now** to go on preparing. The notice doesn't return after that, and **Move players** is still in the list when you are ready.
 

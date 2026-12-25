@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -170,7 +170,7 @@ export function SceneList(props: {
     // While arranging, two arrows stand beside the name, so the spinner's place is kept for it only once it turns.
     const work: Busy = arranging && scene.id !== loadingId ? {} : { busy: scene.id === loadingId, busyWords: "Loading" };
     return (
-      <li key={scene.id} data-search-page={recordPage("scene", scene.id)}>
+      <li key={scene.id} data-search-page={recordPage("scene", scene.id)} style={CARD}>
         <Together dense>
           <GoRow
             index
@@ -423,6 +423,8 @@ function SceneThumb(props: { scene: Scene }) {
 
 /** The thumbnail's width. */
 const THUMB_WIDTH = 64;
+/** Around all that is a scene's: its row, its dots, its Move players and the question that one asks. */
+const CARD: CSSProperties = { padding: theme.space(2), borderRadius: theme.radius.lg, outline: `${theme.line.border}px solid ${theme.color.border}`, outlineOffset: -theme.line.border };
 
 /**
  * The new name of a folder, at the end of its scenes where Rename folder
