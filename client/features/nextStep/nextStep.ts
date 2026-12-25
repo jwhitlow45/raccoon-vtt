@@ -1,5 +1,5 @@
 import type { Character, InitEntry, MemberId, RoomState, Scene, Token } from "#shared/model.ts";
-import { coveredToken } from "#shared/players.ts";
+import { coveredToken, tokenOpenness } from "#shared/players.ts";
 import { floorsOf, sameScene } from "#shared/rules/floors.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { cutName } from "../../lib/boardText.ts";
@@ -155,11 +155,14 @@ function joinStep(input: StepInput, view: StepView, scene: Scene): NextStep | nu
     .filter((t) => !isDefeated(entryActor(view, { tokenId: t.id })));
   const owned = candidates.filter((t) => ownCharacter(view, memberId, t));
   const own = owned.find((t) => !coveredToken(view, t)) ?? owned[0];
-  const token = own ?? candidates[0];
+  const first = own ?? candidates[0];
   const inAlready = rows.some((e) => !isDefeated(entryActor(view, e)) && (own ? ownCharacterRow(view, memberId, e) : ownsEntry(view, memberId, e)));
-  if (!token || inAlready) return null;
-  const creature = creatureKey(view, { tokenId: token.id });
+  if (!first || inAlready) return null;
+  const keyOf = (t: Token) => creatureKey(view, { tokenId: t.id });
+  const creature = keyOf(first);
   if (creature === undefined || staysAway(input.away, creature)) return null;
+  // Each floor offers a creature by the token that says most of whose it is (ownCandidates), and another floor may have one that says more.
+  const token = candidates.filter((t) => keyOf(t) === creature).reduce((best, t) => (tokenOpenness(view, t) > tokenOpenness(view, best) ? t : best), first);
   const label = labelOf(labels, token);
   const join: StepButton = {
     does: { t: "join", tokenId: token.id },

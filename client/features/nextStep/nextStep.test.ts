@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { RoomState } from "#shared/model.ts";
+import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, apply, character, DM, numbered, P1, room, scene, token } from "#shared/testutil.ts";
 import type { JoinsAway } from "../encounter/joinAway.ts";
@@ -261,6 +261,24 @@ describe("who is asked into the fight", () => {
     assert.deepEqual(joins(state), [{ t: "join", tokenId: "open" }]);
     delete state.tokens.open;
     assert.deepEqual(joins(state), [{ t: "join", tokenId: "thi" }]);
+  });
+
+  test("a creature lent to them, as the token that says most of whose it is, on whichever floor", () => {
+    const joins = (party: boolean, upstairs: Partial<Token>) => {
+      const state = table((s) => {
+        twoFloors(s);
+        s.characters.spy = character("spy", { name: "Korvath", ownerIds: [], ...(party ? { party: true } : {}) });
+        s.tokens.hood = mule({ id: "hood", name: "Korvath", nameHidden: true, publicName: "Masked guard", actor: { ref: "spy" } });
+        s.tokens.face = mule({ id: "face", name: "Harbor master", sceneId: "up", actor: { ref: "spy" }, ...upstairs });
+        s.tokens.gob = goblin();
+      });
+      return ["s1", "up"].map((sceneId) => step(fight(state, "gob"), { sceneId })?.buttons.map((b) => b.does));
+    };
+    const [hood, face] = ["hood", "face"].map((tokenId) => [{ t: "join", tokenId }]);
+    for (const party of [true, false]) {
+      assert.deepEqual(joins(party, {}), [face, face], `in the party: ${party}`);
+      assert.deepEqual(joins(party, { nameHidden: true, publicName: "Hooded figure" }), [hood, hood], `both hide a name, in the party: ${party}`);
+    }
   });
 
   test("their own before a lent creature or a companion that comes first by name, and never those once it is in", () => {
