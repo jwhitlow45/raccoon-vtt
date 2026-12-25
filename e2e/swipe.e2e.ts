@@ -770,7 +770,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await companion.inputValue(), "Ash the wolf");
     // Typed, Cancel asks before it throws the name away (docs/design/design-v1-look-pass.md 3.1).
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-    await sheet.getByRole("button", { name: "Discard changes?" }).last().click();
+    await sheet.getByRole("button", { name: "Discard", exact: true }).click();
     await add.click();
     await companion.waitFor();
     await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
@@ -874,7 +874,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.equal(await settled(sheet), "rest", "a companion's HP being typed let the sheet close");
     assert.equal(await hp.inputValue(), "7", "the HP typed was lost");
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-    await asks.last().click();
+    await sheet.getByRole("button", { name: "Discard", exact: true }).click();
     await add.waitFor();
     await swipe(dmCdp, await headerPoint(sheet), far(await steadyRect(sheet)));
     assert.equal(await settled(sheet), "gone", "Thorn's page with nothing typed kept the sheet open");

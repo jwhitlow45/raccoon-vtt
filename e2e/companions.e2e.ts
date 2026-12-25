@@ -228,11 +228,10 @@ async function openCard(page: Page, characterId: string): Promise<void> {
   await blocks.waitFor();
 }
 
-/** Leaves the add form, whose block or fields were changed, by its Cancel and then Discard changes? (docs/design/design-v1-look-pass.md 3.1). */
+/** Leaves the add form, whose block or fields were changed, by its Cancel and then the Discard it brings (docs/design/design-v1-look-pass.md 3.1). */
 async function discardForm(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
-  // The header's Back asks the same question: the form's own button is the last.
-  await page.getByRole("button", { name: "Discard changes?" }).last().click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   await page.getByRole("button", { name: "Add and place" }).waitFor({ state: "detached" });
 }
 
@@ -793,15 +792,16 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     await hp.fill("7");
     await back.dispatchEvent("click");
     await asks.first().waitFor();
-    assert.equal(await asks.count(), 2, "Back and Cancel both ask");
+    const discard = ana.getByRole("button", { name: "Discard", exact: true });
+    assert.deepEqual([await asks.count(), await discard.count()], [1, 1], "Back asks, and so does the form's own row");
     assert.equal(await focusedLabel(), "HP", "the field kept focus");
     await hp.fill("8");
     await back.waitFor();
-    assert.equal(await asks.count(), 0, "a number changed after the question takes it back");
+    assert.deepEqual([await asks.count(), await discard.count()], [0, 0], "a number changed after the question takes it back");
     await ana.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
     await asks.first().waitFor();
     await ana.waitForTimeout(APART_MS);
-    await asks.last().dispatchEvent("click");
+    await discard.dispatchEvent("click");
     await add.waitFor();
     assert.equal(await ana.getByRole("heading", { name: "Add a companion for Bree" }).count(), 0, "the second press left");
   });

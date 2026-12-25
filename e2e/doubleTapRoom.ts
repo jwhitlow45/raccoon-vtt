@@ -186,9 +186,9 @@ export async function openSheet(page: Page, title: string): Promise<Locator> {
 /** Thorn's page in Ana's Characters. */
 export async function openThorn(): Promise<Locator> {
   const sheet = await openSheet(ana, "Characters");
-  const rest = sheet.getByText("Long Rest", { exact: true }).first();
+  const heading = sheet.locator("[data-creature-heading]").first();
   await ana.waitForTimeout(SETTLED_MS);
-  if (!(await rest.isVisible())) await tap(sheet.getByRole("button", { name: /^Thorn/ }).first());
+  if (!(await heading.isVisible())) await tap(sheet.getByRole("button", { name: /^Thorn/ }).first());
   return sheet;
 }
 
@@ -242,16 +242,14 @@ function askedBy(button: unknown): Asked {
   return { words: el.textContent, box: [left, top, right, bottom], line: line ? { words: line.textContent, read: read(at!.top + 2) && read(at!.bottom - 2) } : null };
 }
 
-/** How far a control beside a button that asks may move toward the finger, or off its own far edge. */
+/** How far a dialog's main button may give way as Cancel becomes Discard. */
 const GIVES_PX = 12;
 
 /**
  * Taps a button that asks in place, sees its question under the same spot,
  * with the controls beside it whole and where they were, and answers with a
- * second tap there a moment later. A main that takes what the way out leaves
- * of their row (client/components/kinds/ActionRow.tsx) may give way to a
- * longer question, away from the finger. A question on a line of its own can
- * be read, and leaves the button its box. Gives what showed as it asked.
+ * second tap there a moment later. A question on a line of its own can be
+ * read, and leaves the button its box. Gives what showed as it asked.
  */
 export async function answersInPlace(page: Page, control: Locator, question: string, what: string): Promise<Asked> {
   const spot = await middleOf(control);
@@ -272,8 +270,7 @@ export async function answersInPlace(page: Page, control: Locator, question: str
   for (const [i, now] of (await neighbors()).entries()) {
     const was = before[i]!;
     assert.ok(now.whole, `${what}: the question covers ${was.words}`);
-    const [near, far] = was.left >= spot.x ? [was.left - now.left, now.right - was.right] : [now.right - was.right, now.left - was.left];
-    assert.ok(near <= GIVES_PX && Math.abs(far) <= GIVES_PX, `${what}: ${was.words} moved from ${was.left}..${was.right} to ${now.left}..${now.right}`);
+    assert.ok(Math.abs(now.left - was.left) <= GIVES_PX && Math.abs(now.right - was.right) <= GIVES_PX, `${what}: ${was.words} moved from ${was.left}..${was.right} to ${now.left}..${now.right}`);
   }
   await shots.take(page, what);
   await page.waitForTimeout(SETTLED_MS);
@@ -304,6 +301,24 @@ export async function asksTwice(page: Page, control: Locator, question: RegExp):
   const spot = await middleOf(control);
   await tapSpotTwice(page, spot, question);
   assert.match(await standsAt(page, spot), question, "it still waits for its answer");
+}
+
+/** Two taps on a form's Cancel with something typed: the question stands whole in the page, its Discard clear of the finger, and the form is still there. Gives Discard. */
+export async function cancelAsks(page: Page, form: Locator, what: string): Promise<Locator> {
+  const cancel = form.getByRole("button", { name: "Cancel", exact: true });
+  const spot = await middleOf(cancel);
+  await tapTwice(page, cancel, / @/);
+  const question = form.getByText("Throw away your changes?", { exact: true });
+  const keep = form.getByRole("button", { name: "Keep editing", exact: true });
+  const discard = form.getByRole("button", { name: "Discard", exact: true });
+  for (const part of [question, keep, discard]) {
+    const { x, y, width, height } = (await part.boundingBox())!;
+    for (const top of [y + 3, y + height - 3]) assert.ok(await part.evaluate((el, at) => (el as unknown as PageEl).contains((el as unknown as PageEl).ownerDocument.elementFromPoint(at.x, at.y)!), { x: x + width / 2, y: top }), `${what}: ${await part.textContent()} can be seen`);
+  }
+  const red = (await discard.boundingBox())!;
+  assert.ok(spot.x < red.x || spot.x > red.x + red.width || spot.y < red.y || spot.y > red.y + red.height, `${what}: Discard stands under the finger`);
+  await shots.take(page, what);
+  return discard;
 }
 
 /** Two taps on a creature's Delete: its question stands open under the button, and its red button nowhere near the finger. Gives the question. */

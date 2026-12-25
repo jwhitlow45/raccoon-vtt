@@ -11,7 +11,6 @@ import { Spinner } from "../../components/Loading.tsx";
 import { GROUP_BOX, Help } from "../../components/Panel.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { Tag } from "../../components/Tag.tsx";
-import { AskingLine, useAskingPlace } from "../../components/useAskingPlace.tsx";
 import { SOURCE_TAG_PX } from "../monsters/MonsterList.tsx";
 import { layoutSize } from "../device/layout.ts";
 import { uiScale } from "../device/settings.ts";
@@ -58,6 +57,7 @@ import {
   type CompanionDraft,
   type CompanionWhat,
 } from "./companions.ts";
+import { LeaveRow } from "./LeaveRow.tsx";
 import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
 import { SIZE_WORDS } from "./resize.ts";
 import { FieldRow, NumberField, Select } from "./ui.tsx";
@@ -229,8 +229,6 @@ export function CompanionForm(props: {
   const focusChange = useRef(false);
   // Typed changes ask first, but not once Add sent them: then leaving throws nothing away.
   const leave = useLeaveForm(formId, typed, !waiting && JSON.stringify(typed) !== start, props.onDone, props.opened, props.since);
-  // Cancel turns into the question it asks, so a double tap on it asks and throws nothing away.
-  const guard = useSwapGuard(leave.asking ? "question" : "cancel");
   usePanelHeader({
     title: `Add a companion for ${character.name}`,
     parent: character.name,
@@ -393,16 +391,14 @@ export function CompanionForm(props: {
         initials={initials(draft.name || "?")}
       />
       <ErrorText>{error}</ErrorText>
-      <div {...guard}>
-        <ActionRow
-          main={
-            <Main busy={waiting} busyWords="Adding" disabled={!placement?.ok} aria-describedby="companion-where" onClick={add}>
-              Add and place
-            </Main>
-          }
-          leave={<Leave onClick={leave.press}>{leave.asking ? DISCARD : "Cancel"}</Leave>}
-        />
-      </div>
+      <LeaveRow
+        leave={leave}
+        main={
+          <Main busy={waiting} busyWords="Adding" disabled={!placement?.ok} aria-describedby="companion-where" onClick={add}>
+            Add and place
+          </Main>
+        }
+      />
       {where ? <Help id="companion-where">{where}</Help> : null}
       {choosing ? <ChooseBlockDialog character={character} name={draft.name} onChoose={choose} onClose={() => setChoosing(false)} /> : null}
     </div>

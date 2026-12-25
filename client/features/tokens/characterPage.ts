@@ -240,7 +240,7 @@ export type LeaveFor = "back" | "page";
  * Leaving a form of the Characters panel (docs/design/design-v1-look-pass.md 3.1):
  * with typed changes the first press of Back or Cancel asks DISCARD and the
  * second leaves. A change in between takes the question back, since it was
- * asked of the draft as it stood. `draft` is what the form holds, compared
+ * asked of the draft as it stood, and so does `stay`. `draft` is what the form holds, compared
  * as JSON, with what its number fields would commit (usePendingNumbers).
  *
  * A page opened from outside (`opened`, the slot's count) asks the same
@@ -254,7 +254,7 @@ export type LeaveFor = "back" | "page";
  * remount, such as a turn across 900 px, never meets it again: a form kept
  * after its question asks only when Back or Cancel is pressed.
  */
-export function useLeaveForm(formId: string, draft: unknown, changed: boolean, leave: (to: LeaveFor) => void, opened: number, since: number): { asking: boolean; press(): void } {
+export function useLeaveForm(formId: string, draft: unknown, changed: boolean, leave: (to: LeaveFor) => void, opened: number, since: number): { asking: boolean; press(): void; stay(): void } {
   const store = useScoped(characterPageSlot);
   const now = JSON.stringify(draft);
   const [asked, setAsked] = useState<{ at: string; to: LeaveFor } | null>(null);
@@ -270,7 +270,7 @@ export function useLeaveForm(formId: string, draft: unknown, changed: boolean, l
     patchForm(store, formId, (form) => ({ ...form, opened }));
     press("page", false);
   });
-  return { asking, press: () => press("back", true) };
+  return { asking, press: () => press("back", true), stay: () => setAsked(null) };
 }
 
 /**

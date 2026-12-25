@@ -1553,7 +1553,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     // What was typed was never taken, so Cancel asks before it throws it away (docs/design/design-v1-look-pass.md 3.1).
     await preview.getByRole("button", { name: "Cancel" }).first().click();
     await pressSettled();
-    await preview.getByRole("button", { name: "Discard changes?" }).last().click();
+    await preview.getByRole("button", { name: "Discard", exact: true }).click();
     await preview.getByRole("button", { name: /^Wildfire Spirit\. Show it on the map/ }).click();
     const b = preview.getByRole("dialog", { name: "Wildfire Spirit actions" });
     await (await barControl(b, "Dismiss…")).click();

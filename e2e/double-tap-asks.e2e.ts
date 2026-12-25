@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
+import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, cancelAsks, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { barControl, expandBar, openPage, openSideTab, waitFor } from "./harness.ts";
 
@@ -25,8 +25,9 @@ import { barControl, expandBar, openPage, openSideTab, waitFor } from "./harness
  *   another's stood there before or a screen reader makes both presses.
  * - DO27: a trash can that asks in the Journal still stands under the finger,
  *   however little room its line has, so a second tap a moment later answers.
- * - DO28: so does Cancel in a dialog and in a panel's form, where Set, Create
- *   or Add and place came to stand under it.
+ * - DO28: so does Cancel in a dialog and in New character, where Set or Create
+ *   came to stand under it. In Add a companion the row turns into the
+ *   question's own two buttons, and a double tap on Cancel answers neither.
  * - DO29: at the foot of a panel Drop it asks in its own box, and at the foot
  *   of a dialog the question's own line shows and the button stays.
  *
@@ -214,7 +215,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     }
   });
 
-  test("do-28. Cancel asks where it stood in a dialog and in a panel's form, and a second tap there a moment later leaves", async () => {
+  test("do-28. Cancel asks where it stood in a dialog and in New character, and a second tap there a moment later leaves. In a form with the new controls its question brings Discard clear of the finger", async () => {
     const characters = Object.keys(state().characters).length;
     const tokens = Object.keys(state().tokens).length;
     for (const scale of [1, 1.3, 2]) {
@@ -238,7 +239,11 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
       await openGroup(thorn, "Companions");
       await tap(thorn.getByRole("button", { name: "Add a companion", exact: true }));
       await thorn.getByLabel("Name", { exact: true }).fill("Wolf");
-      await answersInPlace(ana, thorn.getByRole("button", { name: "Cancel", exact: true }), "Discard changes?", `do-28-companion-${scale * 100}`);
+      const discard = await cancelAsks(ana, thorn, `do-28-companion-${scale * 100}`);
+      await tap(thorn.getByRole("button", { name: "Keep editing", exact: true }));
+      assert.equal(await thorn.getByLabel("Name", { exact: true }).inputValue(), "Wolf", "Keep editing keeps what was typed");
+      await tap(thorn.getByRole("button", { name: "Cancel", exact: true }));
+      await tap(discard);
       await thorn.getByRole("button", { name: "Add a companion", exact: true }).waitFor();
     }
     assert.equal(Object.keys(state().characters).length, characters, "nobody was made");
