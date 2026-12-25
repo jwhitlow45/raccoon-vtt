@@ -47,6 +47,8 @@ import { foldLine, openGroup } from "./helpers/groups.ts";
  * - DO31: a creature that slides away under the finger as its card opens
  *   stays picked, and neither the ground nor the creature that comes to lie
  *   there takes the second tap.
+ * - DO32: in Multi-select a double tap adds a creature and does not take it
+ *   out again, and quick taps on two side by side add both.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -514,5 +516,33 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     for (const step of [1, 2, 3, 4]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x, y: from.y - 20 * step, id: 1 }], timestamp: start + 0.02 * step });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: start + 0.1 });
     await waitFor("the drag to move the map", async () => ((await readCamera(dm))!.y < slid.y - 40 ? true : null), 3_000);
+  });
+
+  test("do-32. in Multi-select two taps on a creature add it once, and quick taps on two side by side add both", async () => {
+    const bounds = { w: 11, h: 20 };
+    const sceneId = uuidv7();
+    await ops.send({ t: "scene.create", scene: { id: sceneId, name: "Attic", bounds, fogEnabled: false } });
+    for (const [name, x, y] of [["Ash", 2, 3], ["Birch", 8, 3], ["Cedar", 4, 7], ["Dill", 5, 7]] as const) {
+      await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "monster", name, size: "medium", actor: { inline: { ...actor(7), effects: [] } }, x, y, disposition: "hostile", visibility: "all" } });
+    }
+    await ops.send({ t: "room.setPlayerScene", sceneId });
+    await at(dm, TALL, 1);
+    const spotOf = (x: number, y: number) => pagePoint(dm, bounds, { x: x + 0.5, y: y + 0.5 });
+    const selected = (count: number) => dm.getByRole("dialog", { name: `${count} selected tokens` }).filter({ visible: true });
+    await dm.waitForTimeout(SETTLED_MS);
+    await touch(dm, await spotOf(2, 3), Date.now() / 1000);
+    const card = dm.getByRole("dialog", { name: "Ash actions" }).filter({ visible: true });
+    await card.waitFor();
+    await multiSelect(card);
+
+    await tapSpotTwice(dm, await spotOf(8, 3), / @ the map$/);
+    assert.equal(await selected(2).count(), 1, "Birch is in");
+
+    const [cedar, dill] = [await spotOf(4, 7), await spotOf(5, 7)];
+    const first = Date.now() / 1000;
+    await touch(dm, cedar, first);
+    await touch(dm, dill, first + TAPS_APART_S);
+    await selected(4).waitFor({ timeout: 5_000 });
+    await shots.take(dm, "do-32-four-selected");
   });
 });

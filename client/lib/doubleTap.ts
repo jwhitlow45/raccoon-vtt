@@ -41,7 +41,7 @@ export function isAlwaysPressed(el: Pick<PressEl, "closest"> | null): boolean {
 
 const echoes = new WeakSet<Event>();
 
-/** Whether a press on the map is the second half of a double tap that another control, or a creature that has since slid away, took the first of: the map may be dragged or pinched with it, and its tap means nothing to what it lands on. */
+/** Whether a press on the map is the second half of a double tap that another control, or a creature, took the first of: the map may be dragged or pinched with it, and its tap means nothing. */
 export function isEcho(pointerdown: Event): boolean {
   return echoes.has(pointerdown);
 }

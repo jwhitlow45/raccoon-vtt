@@ -134,7 +134,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - On the tightest bar during a blackout, the crossed eye drops its caret to take the dot's width, keeping its name and tooltip.
   - Undo, Redo, the Search icon, the turn chip's round, face and timer, Next and Fit never leave.
 - Tapping a token opens its action bar.
-  - The second tap of a double tap counts for the same token, also when the map has slid to make room for the action bar. It never deselects the token or selects another.
+  - The second tap of a double tap does nothing, also in Multi-select and when the map has slid to make room for the action bar. It never deselects the token or selects another.
   - On a screen 600 px or wider, or a phone on its side, it opens as a window at the top right of the map instead of under the token, so its name, HP and HP entry are in one place whichever token you tap. On a map 600 px tall or taller a row over it stays free, where the fight's alerts fold.
   - Drag it by its header, or by the grip at the header's start ("Move window"). With the grip focused, the arrow keys move it, and Shift moves it further.
   - On a computer, drag the round handle at its free corner, or an edge beside it, to resize it ("Resize window"), and with the handle focused the arrow keys resize it.

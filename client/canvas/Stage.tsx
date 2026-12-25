@@ -1469,9 +1469,16 @@ export function MapStage(props: {
     () =>
       followSecondTaps(secondTap, {
         picks: (e) => isMapTarget(e.target) && !toolRef.current.pointer && popovers.current() === null && e.button === 0 && !mousePans(e, spaceRef.current),
-        camera: () => liveCam.camera,
-        several: (e) => multiRef.current || addsToSelection(e, APPLE),
-        selected: (id) => tokensByIdRef.current.has(id) && store.getState().local.selectedIds.includes(id),
+        now: (e) => ({
+          camera: liveCam.camera,
+          several: multiRef.current || addsToSelection(e, APPLE),
+          under: () => {
+            const stage = shownRef.current.kind === "isometric" ? isoStageRef.current : stageRef.current;
+            const r = stage?.container().getBoundingClientRect();
+            return (r && stage?.getIntersection({ x: e.clientX - r.left, y: e.clientY - r.top })?.findAncestor(".token", true)?.id()) || null;
+          },
+          selected: (id) => store.getState().local.selectedIds.includes(id),
+        }),
       }),
     [secondTap, popovers, liveCam, store],
   );
@@ -1887,8 +1894,6 @@ export function MapStage(props: {
       }
       // Read before the box, which needs to know whether its press was held until it pinged.
       const { tapOnEmpty, held } = gesture.up(e.pointerId, c);
-      const again = secondTap.lifted(e.pointerId, echoed && !held && e.type !== "pointercancel");
-      if (again !== null) onSelectRef.current(again, addsToSelection(e, APPLE));
       const box = boxRef.current;
       if (box && box.pointerId === e.pointerId) {
         const p = local(e);
@@ -1976,7 +1981,7 @@ export function MapStage(props: {
     };
     // The listeners read the camera and the tool through refs, so they
     // attach once, when the stage first exists, and again to a remounted one.
-  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed, secondTap]);
+  }, [hasStage, stageKey, scheduleCam, stopTokenDrag, popovers, isoShown, isoStage, syncGesture, owed, settleOwed]);
 
   // Safari's own pinch-zoom of the page would fight the canvas pinch. The
   // Room page prevents it for the whole room (Room.tsx useNoPageZoom).
@@ -2225,9 +2230,10 @@ export function MapStage(props: {
       },
       select(id, add) {
         if (suppressSelectRef.current || toolRef.current.pointer) return;
-        const picked = add || multiRef.current ? id : tappedAgain(id);
-        secondTap.picked(picked, liveCam.camera);
-        onSelectRef.current(picked, add);
+        const tapped = add || multiRef.current ? id : tappedAgain(id);
+        const { camera } = liveCam;
+        onSelectRef.current(tapped, add);
+        secondTap.tapped(tapped, camera, store.getState().local.selectedIds.includes(tapped));
       },
       menu(id) {
         // While selecting several, a click adds or removes, and the menu would undo it.
@@ -2235,7 +2241,6 @@ export function MapStage(props: {
       },
       dragStart(node, token) {
         longPressRef.current.cancel();
-        secondTap.forget();
         // A hover plate would travel with the drag and cover the squares it crosses.
         setHoveredId(null);
         // Dragging a selected token moves the rest of the selection with it, those this member may move, and everything each of them carries.
