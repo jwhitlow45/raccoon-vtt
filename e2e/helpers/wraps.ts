@@ -4,13 +4,9 @@ type Dom = { createRange(): { selectNodeContents(n: unknown): void; getClientRec
 type Node = { textContent: string | null };
 type Root = Node & { querySelectorAll(selector: string): ArrayLike<Node> };
 
-/** How many lines an element's text lays out in: the distinct tops of its text boxes. */
-export function textLines(el: Locator): Promise<number> {
-  return el.evaluate((node) => {
-    const range = (globalThis as unknown as { document: Dom }).document.createRange();
-    range.selectNodeContents(node);
-    return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
-  });
+/** How many lines an element's text lays out in. The words alone count: a control's own boxes around them start higher. */
+export async function textLines(el: Locator): Promise<number> {
+  return (await wordLines(el)).length;
 }
 
 /** The buttons under `root` whose text starts with `prefix`: how many, and the texts of those that wrap. */
