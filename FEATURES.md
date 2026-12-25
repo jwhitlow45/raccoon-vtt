@@ -237,6 +237,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - An open editor says at once that someone changed what it edits, and nothing in it moves: "This page has changed. Saving keeps those changes and adds yours."
   - Changes to different lines, entries, blocks or tracks are put together. A message says so: "Card notes of Thorn had changed meanwhile. Both changes are saved."
   - Where both changed the same line, both versions show with the changed lines marked, and the person picks **Keep both**, **Use yours** or **Discard yours**. **Use the room's** joins them where the person changed something else too, and keeps that. A number or a name has no Keep both.
+  - What a DM wrote on a journal page for DMs alone is not saved into a page shared meanwhile until that DM agrees: "Everyone can read this page now. Saving shows them what you wrote." The same goes for a secret revealed meanwhile, and for sharing a page whose text someone else has changed.
   - A short name, a number or a switch takes the newest change, as before. A stat block is the exception: its lines are asked about too.
 - What a person saves stays on their device until the room has it: with no connection, with the editor or the page closed, and when the room refuses it.
   - "Not saved: Card notes of Thorn. Your version is still here." offers **Show**, which opens **Unsaved writing**. The Menu has a row for it while something is unsaved. The page sends nothing by itself after a reload.
