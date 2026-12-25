@@ -5,9 +5,9 @@ import { createStore } from "zustand/vanilla";
 import { DM, room } from "#shared/testutil.ts";
 
 /*
- * The folded turn card's chevron leads its words inside one button, named
- * "Show {title}". That label hid the count the words carry, so the count
- * is the button's description (ICONS2-ASTRA-05).
+ * The folded turn card is one button, named "Show {title}", whose arrow ends
+ * its line as every fold's does. That label hid the count the words carry,
+ * so the count is the button's description (ICONS2-ASTRA-05).
  */
 
 const { createElement } = await import("react");
@@ -31,8 +31,9 @@ describe("a folded turn card", () => {
       assert.match(button, /aria-label="Show Adult Red Dragon&#x27;s turn"/);
       const id = /aria-describedby="([^"]+)"/.exec(button)?.[1];
       assert.ok(id, "described");
-      assert.match(markup, new RegExp(`<span id="${id}">${words}</span>`));
-      assert.match(markup, new RegExp(`Adult Red Dragon&#x27;s turn: <span id="${id}">`), "the words read as before");
+      assert.match(markup, new RegExp(`<span id="${id}"[^>]*>${words}</span>`));
+      assert.match(markup, new RegExp(`Adult Red Dragon&#x27;s turn: <span id="${id}"`), "the words read as before");
+      assert.match(markup, /<\/span><svg[^>]*>.*<\/svg><\/button>/, "the arrow is the line's last thing");
     });
   }
 });
@@ -40,7 +41,7 @@ describe("a folded turn card", () => {
 describe("a folded turn card of a creature with attacks (QOL audit Q1)", () => {
   for (const [count, attacks, words] of [[0, 2, "2 attacks"], [3, 1, "1 attack, 3 uses"], [0, 0, "0 uses"]] as const) {
     test(`says "${words}"`, () => {
-      assert.match(folded(count, attacks), new RegExp(`<span id="[^"]+">${words}</span>`));
+      assert.match(folded(count, attacks), new RegExp(`<span id="[^"]+"[^>]*>${words}</span>`));
     });
   }
 });

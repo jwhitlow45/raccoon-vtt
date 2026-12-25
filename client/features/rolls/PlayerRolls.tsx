@@ -51,6 +51,7 @@ import { editsPcStats } from "../tokens/access.ts";
 import { announceTurn } from "../encounter/alerts.ts";
 import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layout.ts";
 import { uiScale, useUiScale } from "../device/settings.ts";
+import { useAskCardStands } from "./askCard.ts";
 import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, rollArrival } from "./rollFocus.ts";
 import { rollCardFoldsSlot } from "./cardFolds.ts";
@@ -417,6 +418,7 @@ export function PlayerRolls() {
   const published = requests.length > 0 ? rollsSummary(requests, opens) : null;
   const drawnIds = playerDrawnIds({ shown, cardDrawn: width >= CARD_MIN_WIDTH && !cardHidden && !yieldsToBar, chips: chips.slice(0, stack.shown), button: stack.button !== null });
   useAlertsSummary(published ? { ...published, requests: requests.length, drawnIds, open } : null);
+  useAskCardStands(shown !== undefined && needs.get(shown.id) === true && !cardHidden && !yieldsToBar);
 
   // The card is the first place focus returns to once a sheet that was hiding it closes (3.2.1). A request put off with Later has no card, so it is never a target.
   useSheetReturnFocus(cardRef, RETURN_RANK.rollCard, shown !== undefined && foldsUnderSheet);

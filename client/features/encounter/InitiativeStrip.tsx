@@ -3,8 +3,10 @@ import { createPortal, flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Effect, InitEntry, LogEntry } from "#shared/model.ts";
-import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Leave } from "../../components/kinds/index.ts";
+import { wear } from "../../components/kinds/look.ts";
+import { atTheEnd, SIGNS } from "../../components/kinds/signs.ts";
 import { RollResultLine } from "../rolls/card.ts";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
@@ -64,6 +66,7 @@ import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./par
 import { useTurnOver } from "./turnOver.ts";
 import { pressTurn, turnCameUp, turnShown } from "./turnPress.ts";
 import { useTooltip } from "../../components/Tooltip.tsx";
+import { useAskCardOpen } from "../rolls/askCard.ts";
 import { RollAlerts } from "../rolls/RollAlerts.tsx";
 import { knownOrTyped } from "../rolls/card.ts";
 import { CARD_MIN_WIDTH } from "../rolls/logic.ts";
@@ -224,8 +227,8 @@ export function useYourTurnNotice(): boolean {
 
 /**
  * The top bar's turn chip: the round, who acts, the turn timer and for the
- * DM the next few, in an outlined pill like the bar's other chips, with a
- * player's End Turn beside it on their turn.
+ * DM the next few, in the look of a Go, since a tap on it takes you to the
+ * tracker, with a player's End turn or the DM's Next beside it.
  */
 function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: StripFit; onTurn?(turn: TurnFacts): void }) {
   const labels = useLabels();
@@ -254,15 +257,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
   return (
     // The room name beside it gives way instead, so the strip never cuts a picture in half.
     <div ref={props.stripRef} style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(2) }}>
-      <div
-        style={{
-          ...chip(yours),
-          gap: theme.space(1.5),
-          height: TURN_PILL_PX,
-          // "Your turn" brings its own padding, so the chip's end holds its pill by the gap above and below it.
-          padding: `0 ${yours && props.fit.yourTurn ? (TURN_PILL_PX - TURN_FACE_PX) / 2 : theme.space(3)}px 0 ${theme.space(3)}px`,
-        }}
-      >
+      <div {...chip(yours)}>
         <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={(theme.touch - TURN_PILL_PX) / 2} tip={cut ? tip : undefined} />
         <span aria-hidden style={roundStyle}>
           R{round}
@@ -309,6 +304,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
             ))}
           </span>
         ) : null}
+        <Icon name={SIGNS.goes} size="sm" style={{ color: theme.color.textMuted, ...atTheEnd(SIGNS.goes) }} />
       </div>
       {you.role === "player" ? <EndTurnButton /> : <NextButton start={activeEntryId === null} empty={entries.length === 0} />}
     </div>
@@ -449,17 +445,27 @@ function useTurnFloor(current: Pick<InitEntry, "tokenId" | "characterId"> | null
   });
 }
 
-/** The turn chip's outline, like the top bar's other chips, lit on the player's own turn as the tracker lights the active row. */
-function chip(lit: boolean): CSSProperties {
+/** The turn chip's box: that of a Go which is a card, lower than one, and lit on the player's own turn as the tracker lights the active row. */
+function chip(lit: boolean) {
+  const { style, ...marks } = wear("goRow");
+  const { "data-taps": taps, ...still } = marks;
   return {
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-    borderRadius: theme.radius.pill,
-    border: `${theme.line.border}px solid ${lit ? theme.color.accentSoft : theme.color.border}`,
-    background: lit ? theme.color.turnTint : "transparent",
-    color: theme.color.text,
-    fontFamily: theme.font.body,
+    // Lit, it keeps its light under a mouse.
+    ...(lit ? still : { ...still, "data-taps": taps }),
+    style: {
+      ...style,
+      ...(lit ? { borderColor: theme.color.accentSoft, backgroundColor: theme.color.turnTint } : null),
+      position: "relative" as const,
+      display: "flex",
+      alignItems: "center",
+      boxSizing: "border-box" as const,
+      minWidth: 0,
+      minHeight: 0,
+      height: TURN_PILL_PX,
+      padding: `0 ${theme.space(2)}px 0 ${theme.space(3)}px`,
+      gap: theme.space(1.5),
+      borderRadius: theme.radius.sm,
+    },
   };
 }
 
@@ -761,6 +767,10 @@ function FightAlerts() {
    * card alone is left out of the column, and the same uses stay in the
    * row's options and the bar. Its unfolded height is the last one drawn,
    * measured while it shows unfolded.
+   *
+   * It folds too while a card asks this player for a roll, so the answer is
+   * the one thing to do in the column. Shown meanwhile, it stays open for as
+   * long as that card stands, and after it the card is as it was before.
    */
   const turnRef = useRef<HTMLElement | null>(null);
   const turnOpenHeight = useRef(0);
@@ -780,7 +790,10 @@ function FightAlerts() {
    */
   const [mapFold, setMapFold] = useState<{ id: string; folds: boolean } | null>(null);
   const foldedForMap = combat.turn !== null && mapFold?.id === combat.turn.id && mapFold.folds;
-  const turnFolded = !turnShown && (narrow || foldedForMap || turnFit !== "open");
+  const asking = useAskCardOpen();
+  const [shownBesideAsk, setShownBesideAsk] = useState(false);
+  if (shownBesideAsk && !asking) setShownBesideAsk(false);
+  const turnFolded = asking ? !shownBesideAsk : !turnShown && (narrow || foldedForMap || turnFit !== "open");
   const turnHidden = !turnShown && turnFit === "hidden";
   // A roll card folded at the screen's foot, for a compact bar or a screen too short for it, needs the row to stand for it, room or not (PlayerRolls.tsx).
   const forFootCard = !folded && footYields && barSummary !== null;
@@ -1380,8 +1393,11 @@ function FightAlerts() {
             cardRef={turnRef}
             model={combat.turn}
             folded={turnFolded}
-            foldable={!turnHidden && (narrow || foldedForMap || turnFit !== "open")}
-            onShow={(on) => combat.turn && local.show(combat.turn.id, on)}
+            foldable={!turnHidden && (asking || narrow || foldedForMap || turnFit !== "open")}
+            onShow={(on) => {
+              if (asking) setShownBesideAsk(on);
+              else if (combat.turn) local.show(combat.turn.id, on);
+            }}
             onDismiss={() => combat.turn && dismissCard(combat.turn.id, TURN_MARK)}
           />
         ) : null}
@@ -1692,7 +1708,7 @@ function AlertLine(props: { kind: "timeUp" | "notice"; id?: string; text: string
       <p role="status" style={{ flex: 1, minWidth: 0, margin: 0, fontSize: theme.font.body14 }}>
         <RollResultLine text={props.text} suffix={props.suffix} />
       </p>
-      <Button size="sm" variant="quiet" icon="close" iconOnly="always" aria-label={`Dismiss ${props.text.replace(/[.!]+$/, "")}`} onClick={props.onDismiss} />
+      <Leave sign="close" onClick={props.onDismiss}>{`Dismiss ${props.text.replace(/[.!]+$/, "")}`}</Leave>
     </section>
   );
 }

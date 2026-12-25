@@ -2196,6 +2196,76 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
   });
 
+  test("kt-1. while the DM's ask for a roll stands open on Pat's turn, its Roll is the one solid button: End turn is outlined in the same place and size and the turn card folds to its line, and both are as before once Pat puts it off or has rolled, at 390 x 844 and 1280 x 800", async () => {
+    await ops.send({ t: "character.update", characterId: run.thorn.characterId, patch: { level: 5, stats: THORN_WEAPONS } });
+    newEntryIds();
+    await ops.send({ t: "encounter.start", entries: [{ id: run.thorn.entryId, tokenId: run.thorn.id, value: 18 }, { id: run.goblin.entryId, tokenId: run.goblin.id, value: 10 }] });
+    await ops.send({ t: "encounter.next" });
+    await waitFor("Thorn's turn on Pat's page", () => playerSocket.state?.encounter?.activeEntryId === run.thorn.entryId || null);
+    const asked: string[] = [];
+    try {
+      for (const view of [PORTRAIT, { width: 1280, height: 800 }]) {
+        const wide = view.width >= 900;
+        const at = `${view.width} x ${view.height}`;
+        await setUp({ ...view, scale: 1 });
+        const turn = player.locator('[data-alert="turn"]');
+        const attacks = turn.getByRole("group", { name: "Thorn's attacks" });
+        const end = player.locator("header").getByRole("button", { name: "End turn", exact: true });
+        await end.waitFor();
+        const pill = async () => ({ kind: await end.locator("[data-pill]").getAttribute("data-kind"), box: await end.locator("[data-pill]").boundingBox() });
+        /** The solid buttons in view that are not off. */
+        const solid = () => player.locator('[data-kind="main"]:not([data-off])').filter({ visible: true }).evaluateAll((all) => (all as unknown as { innerText: string }[]).map((el) => el.innerText.trim().replace(/\s+/g, " ")));
+        const before = await pill();
+        assert.equal(before.kind, "main", `${at}: End turn is solid`);
+        const card = player.locator('[aria-label="The DM asks for a roll"]');
+
+        // Wide, Pat's focus is in the open turn card as the request folds it.
+        if (wide) await attacks.getByRole("button", { name: /^Attack, Longsword$/ }).focus();
+        const id = uuidv7();
+        asked.push(id);
+        await ops.send({ t: "roll.ask", request: { id, test: { kind: "check", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
+        await card.waitFor();
+        const show = turn.getByRole("button", { name: "Show Thorn's turn" });
+        await show.waitFor();
+        if (wide) assert.equal(await show.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "the line that stands for the card has the focus");
+        assert.deepEqual(await pill(), { ...before, kind: "act" }, `${at}: End turn is outlined where it stood`);
+        assert.deepEqual((await solid()).filter((words) => !/^Roll /.test(words)), [], `${at}: Roll is the one solid button`);
+        await shots.take(player, `kt-1-asked-${view.width}`);
+
+        // Pat may open the turn card meanwhile, and a double tap on its arrow does not dismiss it.
+        await pressSettled();
+        const line = await show.boundingBox();
+        assert.ok(line);
+        await player.touchscreen.tap(line.x + line.width - 8, line.y + line.height / 2);
+        await player.touchscreen.tap(line.x + line.width - 8, line.y + line.height / 2);
+        await turn.getByRole("button", { name: "Collapse Thorn's turn" }).waitFor();
+        await attacks.waitFor();
+        await shots.take(player, `kt-1-shown-beside-${view.width}`);
+
+        // Put off, the request leaves End turn solid. The turn card is as it was before the ask: open wide, its line on a phone.
+        await card.getByRole("button", { name: "Later, fold it into a chip" }).tap();
+        await card.waitFor({ state: "detached" });
+        assert.deepEqual(await pill(), before, `${at}: End turn is solid again after Later`);
+        await (wide ? attacks : show).waitFor();
+
+        await player.getByRole("button", { name: /^WIS check: / }).tap();
+        await card.waitFor();
+        assert.equal((await pill()).kind, "act");
+        await show.waitFor();
+        await pressSettled();
+        await card.getByRole("button", { name: /^Roll .*for Thorn$/ }).tap();
+        await waitFor("the roll", () => playerSocket.state?.rolls[id]?.targets[0]?.dice ?? null);
+        assert.deepEqual(await pill(), before, `${at}: End turn is solid again once rolled`);
+        await ops.send({ t: "roll.close", rollIds: [id] });
+        await card.waitFor({ state: "detached" });
+      }
+    } finally {
+      await ops.send({ t: "roll.close", rollIds: asked.filter((id) => dmSocket.state?.rolls[id] !== undefined) }).catch(() => {});
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      await setUp({ ...PORTRAIT, scale: 1 });
+    }
+  });
+
   test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Damage lands it, then the bar's says it is already applied and sends nothing until Damage again (docs/design/design-v1-roll-clarity.md C8)", async () => {
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
     const patContext = player.context();

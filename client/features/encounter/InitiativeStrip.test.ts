@@ -34,9 +34,8 @@ test("your turn's flare fills with the fixed cream and settles into the turn's t
  * In the top bar's turn chip "Your turn" sits in one row with the acting
  * face, both painted while it flares, so they share a height
  * (measureAlignment's row-height check, which the 20 px pill beside the
- * 26 px face failed by 6 px for its 4 s). The chip's end then holds the
- * pill as its top and bottom do. Under the name in the band, nothing
- * painted shares its row.
+ * 26 px face failed by 6 px for its 4 s). Under the name in the band,
+ * nothing painted shares its row.
  */
 test("the bar's inline your turn is as tall as the acting face, in its flare and after, and the band's keeps its own line", () => {
   for (const notice of [true, false]) {
@@ -46,8 +45,6 @@ test("the bar's inline your turn is as tall as the acting face, in its flare and
   }
   const strip = readFileSync(new URL("./InitiativeStrip.tsx", import.meta.url), "utf8");
   assert.ok(strip.includes("<Portrait entry={current} size={TURN_FACE_PX}"), "the chip draws the acting face at that size");
-  assert.ok(strip.includes("${yours && props.fit.yourTurn ? (TURN_PILL_PX - TURN_FACE_PX) / 2 : theme.space(3)}px"), "the chip's end is the pill's gap above and below");
-  assert.equal((TURN_PILL_PX - TURN_FACE_PX) / 2, 5);
 });
 
 /*

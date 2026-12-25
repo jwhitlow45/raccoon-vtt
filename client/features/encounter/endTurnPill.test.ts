@@ -128,3 +128,34 @@ test("the DM's Next is busy at once while a turn change waits, enabled and deaf 
   assert.equal(idle.tap(), 1, "a tap when idle sends");
   assert.match(nextPill({ busy: false, spinner: false, disabled: true }).markup, /<button[^>]* disabled=""/, "an empty fight's Start is off");
 });
+
+/*
+ * While a card asks this player for a roll, its Roll is the one solid button
+ * in view. End turn is outlined meanwhile, in the same place and size.
+ */
+test("End turn is solid, and outlined at the same size while the card that asks for a roll stands open", async () => {
+  const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+  const { askCardSlot } = await import("../rolls/askCard.ts");
+  const drawn = (open: boolean, stack: boolean) => {
+    const scope = new RoomScope();
+    const store = scope.get(askCardSlot);
+    store.setState({ open });
+    store.getInitialState = store.getState;
+    const markup = renderToStaticMarkup(createElement(RoomScopeProvider, { scope, children: createElement(EndTurnPill, { waiting: false, stack, onClick() {} }) }));
+    const [, attrs, style] = /<span data-pill=""([^>]*?) style="([^"]*)"/.exec(markup)!;
+    const size = style!.split(";").filter((d) => /^(padding|height|min-|border-width|border-radius|font|box-sizing|line-height)/.test(d));
+    return { kind: /data-kind="(\w+)"/.exec(attrs!)![1], size };
+  };
+  for (const stack of [false, true]) {
+    const [solid, outlined] = [drawn(false, stack), drawn(true, stack)];
+    assert.deepEqual([solid.kind, outlined.kind], ["main", "act"]);
+    assert.ok(solid.size.some((d) => d.startsWith("height")), `measured: ${solid.size.join(";")}`);
+    assert.deepEqual(outlined.size, solid.size);
+  }
+});
+
+test("the DM's Next is an Act's box, off where there is nothing to start", () => {
+  assert.match(nextPill({ busy: false, spinner: false }).markup, /<span data-pill="" data-kind="act" data-taps=""/);
+  const off = nextPill({ busy: false, spinner: false, disabled: true }).markup;
+  assert.match(off, /<span data-pill="" data-kind="act" data-off=""/);
+});

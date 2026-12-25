@@ -761,6 +761,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/combat/TurnCard.tsx#NextRoll",
   "client/features/combat/TurnCard.tsx#ReachBlock",
   "client/features/combat/TurnCard.tsx#ReachRow",
+  "client/features/combat/TurnCard.tsx#TurnBody",
   "client/features/combat/TurnCard.tsx#TurnCard",
   "client/features/combat/UsesSection.tsx#UsesAsks",
   "client/features/combat/UsesSection.tsx#UsesSection",

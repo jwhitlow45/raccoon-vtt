@@ -2,6 +2,7 @@ import { Fragment, useId, type CSSProperties, type MouseEvent, type ReactNode } 
 import type { Effect, InitEntry } from "#shared/model.ts";
 import { PILL_FOCUS } from "../../components/HeaderRow.tsx";
 import { Line } from "../../components/kinds/index.ts";
+import { wear } from "../../components/kinds/look.ts";
 import { rises } from "../../components/rowsInPlace.ts";
 import { Spinner as SharedSpinner } from "../../components/Loading.tsx";
 import { TAG_TONES, type TagTone } from "../../components/tones.ts";
@@ -13,6 +14,7 @@ import { labelOf } from "../../lib/labels.ts";
 import { DISPOSITION_RING, effectChip, initials, initialsLook, initialsOf } from "../../lib/tokenView.ts";
 import { useKeyHint, withKey } from "../../state/shortcuts.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
+import { useAskCardOpen } from "../rolls/askCard.ts";
 import { entryName, onAnotherScene, portraitDisposition, type HpView } from "./logic.ts";
 import { clockText, type TimerState } from "./timer.ts";
 import { isAssetImage } from "#shared/imageRef.ts";
@@ -314,17 +316,46 @@ export function Spinner(props: { size?: number; label?: string }) {
   return <SharedSpinner size={props.size ?? theme.icon.sm} label={props.label ?? "Waiting for the server"} />;
 }
 
-/** How tall the turn strip's chip and End Turn's pill look. Their targets stay 44 px. */
+/** How tall the turn strip's chip and the boxes of End turn and Next look. Their targets stay 44 px. */
 export const TURN_PILL_PX = 36;
+
+/**
+ * The box of End turn and of Next, inside the target that takes the tap: a
+ * Main's or an Act's look, lower than theirs, as the bar and the band leave
+ * it. `side` is what it keeps beside its words.
+ */
+function turnBox(kind: "main" | "act", state: "rest" | "busy" | "off", side: number): { style: CSSProperties } & Record<string, unknown> {
+  const { style, ...marks } = wear(kind, state);
+  return {
+    ...marks,
+    style: {
+      ...style,
+      display: "inline-flex",
+      alignItems: "center",
+      boxSizing: "border-box",
+      minWidth: 0,
+      minHeight: 0,
+      height: TURN_PILL_PX,
+      paddingBlock: 0,
+      paddingInline: side,
+      borderRadius: theme.radius.sm,
+      fontWeight: theme.weight.bold,
+      whiteSpace: "nowrap",
+      cursor: "inherit",
+    },
+  };
+}
 
 /** End turn's description and hover text, since players waited to press it after the DM's Next had already moved the turn. */
 export const END_TURN_HINT = "The DM can also move the turn on.";
 
 /**
- * A player's End Turn, in the turn strip and in the tracker: a solid accent
- * pill the height of the strip's chip, so it reads as part of the turn UI
- * rather than a card over the map. The pill sits inside a transparent 44 px
- * target. While the op waits for the server it spins and takes no second
+ * A player's End turn, in the turn strip and on a phone's token bar: the
+ * solid look of a Main, the height of the strip's chip, so it reads as part
+ * of the turn UI rather than a card over the map. While a card asks this
+ * player for a roll, its Roll is the one solid button in view, and End turn
+ * wears an Act's outline in the same place and size. The box sits inside a
+ * transparent 44 px target. While the op waits for the server it spins and takes no second
  * tap, at full strength so the spinner reads. `stack` puts its two words
  * on two lines, for the phone's turn band when its row is short of room
  * (band.ts bandFit), as the timer stacks "Time's up" over the time past.
@@ -336,6 +367,8 @@ export const END_TURN_HINT = "The DM can also move the turn on.";
 export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(press: MouseEvent): void }) {
   const keys = useKeyHint("turn");
   const hintId = useId();
+  const second = useAskCardOpen();
+  const box = turnBox(second ? "act" : "main", props.waiting ? "busy" : "rest", (props.stack ? theme.space(2.5) : theme.space(4)) - theme.line.border);
   const button = (
     <button
       // It comes up as the turn does, where a finger may be on its way to the tracker.
@@ -362,28 +395,13 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
         minHeight: theme.touch,
         padding: 0,
         border: "none",
-        borderRadius: theme.radius.pill,
+        borderRadius: theme.radius.sm,
         background: "transparent",
         fontFamily: theme.font.body,
         cursor: props.waiting ? "default" : "pointer",
       }}
     >
-      <span
-        data-pill=""
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: theme.space(2),
-          height: TURN_PILL_PX,
-          padding: `0 ${props.stack ? theme.space(2.5) : theme.space(4)}px`,
-          borderRadius: theme.radius.pill,
-          background: theme.color.accent,
-          color: theme.color.onAccent,
-          fontSize: theme.font.body14,
-          fontWeight: theme.weight.bold,
-          whiteSpace: "nowrap",
-        }}
-      >
+      <span data-pill="" {...box}>
         <span style={{ position: "relative", display: "grid", placeItems: "center" }}>
           {/* Before the words, so the button's name reads "Ending your turn End turn" while it waits. */}
           {props.waiting ? (
@@ -413,8 +431,8 @@ export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(
 /**
  * The DM's Next on the turn chip and the phone's band
  * (docs/design/design-v1-qol.md 4, C3): "Next", or "Start" before the first
- * turn. It is the End turn pill's outline twin, so a glance tells the DM's
- * button from a player's solid one. It sends what N and the tracker's Next
+ * turn. It is an Act, where a player's End turn is solid, so a glance tells
+ * the two apart. It sends what N and the tracker's Next
  * send, never predicted. `busy` from the moment a turn change waits for
  * its answer: `aria-busy`, and a tap does nothing, while the pill keeps its
  * focus and its look, as the house busy button does. `spinner` once the
@@ -426,7 +444,7 @@ export function NextPill(props: { busy: boolean; spinner: boolean; start: boolea
   const keys = useKeyHint("turn");
   const word = props.start ? "Start" : "Next";
   const off = props.disabled === true && !props.busy;
-  const idle = off && !props.spinner;
+  const box = turnBox("act", off && !props.spinner ? "off" : props.spinner ? "busy" : "rest", theme.space(3.5));
   return (
     <button
       type="button"
@@ -453,29 +471,13 @@ export function NextPill(props: { busy: boolean; spinner: boolean; start: boolea
         minHeight: theme.touch,
         padding: 0,
         border: "none",
-        borderRadius: theme.radius.pill,
+        borderRadius: theme.radius.sm,
         background: "transparent",
         fontFamily: theme.font.body,
         cursor: props.busy || props.disabled ? "default" : "pointer",
       }}
     >
-      <span
-        data-pill=""
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          height: TURN_PILL_PX,
-          boxSizing: "border-box",
-          padding: `0 ${theme.space(3.5)}px`,
-          borderRadius: theme.radius.pill,
-          border: `${theme.line.border}px solid ${idle ? theme.color.controlBorder : theme.color.accent}`,
-          background: "transparent",
-          color: idle ? theme.color.textDisabled : theme.color.accentSoft,
-          fontSize: theme.font.body14,
-          fontWeight: theme.weight.bold,
-          whiteSpace: "nowrap",
-        }}
-      >
+      <span data-pill="" {...box}>
         <span style={{ position: "relative", display: "grid", placeItems: "center" }}>
           {props.spinner ? (
             <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
