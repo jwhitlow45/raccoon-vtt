@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { EDIT_WINDOW_MS } from "#shared/chatEdits.ts";
 import type { LogEntry } from "#shared/model.ts";
+import { TIMER_MAX_MS } from "../../lib/atTime.ts";
 import type { ToastAction } from "../../state/types.ts";
 
 /*
@@ -188,6 +189,22 @@ describe("Edit on a message of one's own", () => {
       { id: "2:0", at: ahead(2 ** 32), kind: "chat", from: "pat", text: "Two" },
     ]);
     assert.equal(p.names("Edit your message").length, 0);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
+    assert.equal(p.names("Edit your message").length, 1);
+  });
+
+  test("comes to a message whose time is further ahead than a timer waits, as that is due", async (t) => {
+    const at = new Date(Date.now() + EDIT_WINDOW_MS + 2 * TIMER_MAX_MS + 400).toISOString();
+    // The longest wait passes at once here, and the clock with it.
+    const [real, clock] = [globalThis.setTimeout, Date.now.bind(Date)];
+    let passed = 0;
+    t.mock.method(Date, "now", () => clock() + passed);
+    t.mock.method(globalThis, "setTimeout", ((run: () => void, ms?: number) => real(ms === TIMER_MAX_MS ? () => ((passed += ms), run()) : run, ms === TIMER_MAX_MS ? 0 : ms)) as never);
+    const p = await chat([{ id: "1:0", at, kind: "chat", from: "pat", text: "One" }]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
+    assert.deepEqual([passed, p.names("Edit your message").length], [2 * TIMER_MAX_MS, 0]);
     await new Promise((resolve) => setTimeout(resolve, 600));
     await settled();
     assert.equal(p.names("Edit your message").length, 1);

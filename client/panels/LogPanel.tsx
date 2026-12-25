@@ -34,6 +34,7 @@ import type { PanelProps } from "../features/panels.ts";
 import { historyKey, HistoryWindow, type HistoryState } from "./historyWindow.ts";
 import { logPage, pageErrorText } from "./olderLog.ts";
 import { memberInk } from "../lib/accent.ts";
+import { atTime } from "../lib/atTime.ts";
 import { effectiveZoom } from "../features/device/layout.ts";
 import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
@@ -61,8 +62,6 @@ const EDITED_OUT = 4;
 const EDITED_ROOM = EDITED_LINE + EDITED_OUT + 2;
 /** The least the lines keep while one of them is edited, less than LINE_ROOM: the writer's name and most of the message's first line, on a phone on its side. */
 const EDITING_ROOM = 40;
-/** The longest a browser's timer waits. A longer one runs at once. */
-const TIMER_MAX_MS = 2 ** 31 - 1;
 
 const visuallyHidden: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
@@ -181,9 +180,7 @@ export default function LogPanel(props: PanelProps) {
   const turnsAt = turn === null ? null : Math.ceil(now + turn);
   useEffect(() => {
     if (turnsAt === null) return;
-    // An imported line can lie any time ahead.
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(Math.max(0, turnsAt - serverNow({ serverOffset })), TIMER_MAX_MS));
-    return () => clearTimeout(timer);
+    return atTime(turnsAt, () => serverNow({ serverOffset }), () => setTick((n) => n + 1));
   }, [turnsAt, serverOffset]);
   const buttons = buttonNames(folded, (message) => canEdit(message, edits), time, (id) => personName(names.members, id));
 
