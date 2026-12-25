@@ -77,7 +77,7 @@ describe("sendFilledEntry, a filled entry's apply (LP32-POLISH g)", () => {
     assert.deepEqual(env.applies.getState().rolls[KEY]?.waits, ["token:g1"], "busy on every surface until the answer");
     sent[0]!.onAnswer!("refused");
     assert.deepEqual(marked, []);
-    assert.deepEqual(env.applies.getState().rolls[KEY], CLEAR, "a refused creature is free again");
+    assert.deepEqual(env.applies.getState().rolls[KEY], { ...CLEAR, news: { "token:g1": 1 } }, "a refused creature is free again");
     sendFilledEntry(env, targets, parsed.change, false, chip);
     sent[1]!.onAnswer!("taken");
     assert.deepEqual(marked, [chip.lineIds]);
@@ -548,7 +548,7 @@ describe("applyNow, the DM's chip", () => {
     const refusal: OpRefusal = { code: "invalid", message: "that creature is gone", text: "Not saved. That creature is gone." };
     sent[0]!.onAnswer!("refused", refusal);
     assert.equal(await refused, "That creature is gone.");
-    assert.deepEqual(env.applies.getState().rolls[KEY], { busy: null, said: "That creature is gone.", applied: [] });
+    assert.deepEqual(env.applies.getState().rolls[KEY], { busy: null, said: "That creature is gone.", applied: [], news: { "character:c-thorn": 1 } });
     const lost = applyNow(env, chip, thorn);
     sent[1]!.onAnswer!("unknown");
     assert.equal(await lost, APPLY_UNKNOWN);

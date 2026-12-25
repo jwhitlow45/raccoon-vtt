@@ -40,7 +40,7 @@ const linesFor = (asPlayer: boolean): Record<"triple" | "single", LogEntry[]> =>
 const ROLLS = ["triple", "single"] as const;
 type Roll = (typeof ROLLS)[number];
 
-/** What an Apply's words said of each creature: that the roll landed, was on its way or was lost, and how many landings and losses had come by then. */
+/** What an Apply's words said of each creature: that the roll landed, was on its way or was lost, and how many changes had landed, been refused or been lost by then. */
 type Said = Map<string, { kind: "landed" | "going" | "lost"; news: number }>;
 type Entry = { place: HpPlace; picks: string[]; state: HpEntryState; /** The roll that filled its amount, by the test's own account: nobody edited it since. */ from: Roll | null; /** What its last words said of each creature while nothing was sent. */ told: Said | null; quiet: number | null };
 type Send = { roll: Roll | null; holder: string; group: number; state: OpAnswer | "waits" | "undone"; answer: OnAnswer };
@@ -136,12 +136,12 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   const going = (roll: Roll, holder: string) => of(roll, holder).some(waits);
   const landed = (roll: Roll, holder: string) => of(roll, holder).some((s) => s.state === "taken" && !waits(s));
   const free = (roll: Roll, holder: string) => !going(roll, holder) && !landed(roll, holder) && !lost.has(at(roll, holder));
-  /** How many times the roll landed on a creature or its answer was lost. */
+  /** How many changes to a creature landed, were refused or were lost. */
   const news = new Map<string, number>();
   const hear = (key: string) => news.set(key, (news.get(key) ?? 0) + 1);
   /** What the words of an Apply pressed now say of each of these creatures. */
   const say = (roll: Roll, holders: readonly string[]): Said => new Map(holders.map((h) => [h, { kind: landed(roll, h) ? "landed" : going(roll, h) ? "going" : "lost", news: news.get(at(roll, h)) ?? 0 }]));
-  /** Whether an Apply may go to a creature: the roll is free to, or the last words told of every landing and loss it has now. A change they said was on its way may have landed since. */
+  /** Whether an Apply may go to a creature: the roll is free to, or the last words told of all that happened to it. A change they said was on its way may have landed since. */
   const may = (roll: Roll, holder: string, said: Said | null) => {
     const was = said?.get(holder);
     if (free(roll, holder) || !was) return free(roll, holder);
@@ -163,7 +163,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
     if (its.some((s) => s.state === "waits")) return;
     for (const s of its) {
       if (s.roll === null) continue;
-      if (s.state === "taken" || s.state === "unknown") hear(at(s.roll, s.holder));
+      hear(at(s.roll, s.holder));
       if (s.state === "taken") lost.delete(at(s.roll, s.holder));
       if (s.state === "unknown") lose(at(s.roll, s.holder), g);
     }
@@ -279,7 +279,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         s.state = state;
         unlose(key, s.group);
         if (state === "unknown") lose(key, s.group);
-        if (state === "taken" || state === "unknown") hear(key);
+        if (state === "taken" || state === "unknown" || state === "refused") hear(key);
       }
       if (state === "undone") recorded(save, "undone");
       else if (step.do === "redo") recorded(save, "applied");

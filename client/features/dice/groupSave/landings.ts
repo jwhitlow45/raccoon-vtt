@@ -108,7 +108,7 @@ export function moveOutcome(applies: StoreApi<Applies>, plan: string, phase: Sav
     lost: lost.length > 0 ? lost : undefined,
   };
   if (phase === "landed") Object.assign(next, wordsOnLanding(roll), { applied: [...next.applied!, ...outcome.to] });
-  if (phase === "landed" || phase === "lost") next.news = heardOf(roll, holders);
+  if (phase === "landed" || phase === "lost" || phase === "refused") next.news = heardOf(roll, holders);
   if (phase === "waits") next.waits = [...(next.waits ?? []), ...holders];
   if (phase === "lost") Object.assign(next, { again: undefined, said: APPLY_UNKNOWN, lost: [...lost, ...holders.map((holder) => ({ holder, by: plan }))] });
   patchRoll(applies, outcome.key, next);

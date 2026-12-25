@@ -250,6 +250,38 @@ describe("a save's Apply asks about its damage roll first", () => {
     });
   }
 
+  for (const by of ["an HP entry", "another save"] as const) {
+    test(`${by} told that a change is on its way, that one refused and another sent: its Apply asks again, on its way and landed`, () => {
+      for (const from of ["a save", "a chip"] as const) {
+        for (const landed of [false, true]) {
+          const t = table();
+          const hp = t.entry("Goblin 1");
+          const other = t.save("other");
+          const apply = () => (by === "an HP entry" ? hp.apply() : other.apply(["Goblin 1"]));
+          const send = (id: string) => {
+            if (from === "a chip") {
+              const i = t.sent.length;
+              void t.press("Goblin 1");
+              return { refused: () => t.answer(i, "refused", { code: "invalid", message: "no", text: "No." }), taken: () => t.answer(i, "taken") };
+            }
+            const save = t.save(id);
+            assert.equal(save.apply(["Goblin 1"]), null);
+            return save;
+          };
+          const first = send("s");
+          assert.match(apply()!, /^Already applying to Goblin 1\./);
+          first.refused();
+          const second = send("s2");
+          if (landed) second.taken();
+          const before = t.sent.length;
+          assert.match(apply() ?? "it sent", landed ? /^Already applied to Goblin 1\./ : /^Already applying to Goblin 1\./, `${from}, ${landed}`);
+          assert.equal(t.sent.length, before);
+          assert.equal(apply(), null, "the go-ahead for the second");
+        }
+      }
+    });
+  }
+
   test("an entry told that a save is on its way: that save landed and undone, the next one's landing asks again", () => {
     const t = table();
     const hp = t.entry("Goblin 1");

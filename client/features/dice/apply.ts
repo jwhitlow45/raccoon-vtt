@@ -52,7 +52,7 @@ export type RollApplied = {
   waits?: readonly string[];
   /** The creatures whose answer never came, until a press was told so. */
   lost?: readonly Lost[];
-  /** How many times the roll landed on each creature or its answer was lost, so an Apply's words are never taken for a later landing or loss (Told). */
+  /** How many changes to each creature came to an end, landed, refused or lost, so an Apply's words are never taken for a later one (Told). */
   news?: Readonly<Record<string, number>>;
   /** When each creature's lost answer was last said, on the page's clock (Event.timeStamp). */
   told?: Readonly<Record<string, number>>;
@@ -196,10 +196,10 @@ export type Claim = { free: string[]; landed: string[]; going: string[]; lost: s
 
 /**
  * What an Apply's words said of each creature it kept back, as the record
- * stood then: its state, and how many landings and losses had come. The
- * next Apply is a go-ahead for a creature only while that still holds
- * (holds), so it never sends past a landing or a lost answer that no words
- * told of.
+ * stood then: its state, and how many changes had come to an end. The next
+ * Apply is a go-ahead for a creature only while that still holds (holds),
+ * so it never sends past a landing, a lost answer or another change on its
+ * way that no words told of.
  */
 export type Told = Readonly<Record<string, { kind: keyof Claim; news: number }>>;
 
@@ -219,7 +219,7 @@ function holds(told: Told[string], now: Told[string]): boolean {
   return now.kind === told.kind && now.news === told.news;
 }
 
-/** The count of landings and losses with one more for each of these creatures. */
+/** The count of ended changes with one more for each of these creatures. */
 export function heardOf(roll: RollApplied, holders: readonly string[]): RollApplied["news"] {
   return holders.length === 0 ? roll.news : { ...roll.news, ...Object.fromEntries(holders.map((holder) => [holder, (roll.news?.[holder] ?? 0) + 1])) };
 }
@@ -340,7 +340,7 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
       ...(unknown.length > 0 ? { again: undefined, said: APPLY_UNKNOWN } : {}),
       waits: without(roll.waits, free),
       lost: lostNow(roll, unknown, taken.map((t) => t.holder)),
-      news: heardOf(roll, [...unknown, ...taken.map((t) => t.holder)]),
+      news: heardOf(roll, queued),
       applied: landings(roll.applied, taken),
     });
   };
@@ -439,7 +439,7 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget, at: numbe
         ...(words === null ? wordsOnLanding(roll) : { again: undefined, said: words }),
         busy: null,
         lost: lostNow(roll, words === APPLY_UNKNOWN ? [to.holder] : [], words === null ? [to.holder] : []),
-        news: heardOf(roll, words === null || words === APPLY_UNKNOWN ? [to.holder] : []),
+        news: heardOf(roll, [to.holder]),
         applied: words === null ? landings(roll.applied, [{ holder: to.holder, name: to.name, tokenId: to.tokenId }]) : roll.applied,
       });
       // As Use does: the HP entry's chip for this roll goes too.
