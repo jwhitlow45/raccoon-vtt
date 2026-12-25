@@ -346,9 +346,9 @@ export function sendFilledEntry(env: Pick<ApplyEnv, "actions" | "applies" | "mar
   return { ...result, sent: queued, words: queued.length > 0 ? result.words : null };
 }
 
-/** Who is lost once these answers are in: the unknown join, and the taken leave. */
+/** Who is lost once these answers are in: the unknown join, and the taken leave. One a group save lost too is lost twice, since that save's answer or its Undo settles only its own. */
 function lostNow(roll: RollApplied, unknown: readonly string[], settled: readonly string[]): readonly Lost[] | undefined {
-  const joining = unknown.filter((holder) => !wasLost(roll, holder)).map((holder) => ({ holder }));
+  const joining = unknown.filter((holder) => !roll.lost?.some((l) => l.holder === holder && l.by === undefined)).map((holder) => ({ holder }));
   const lost = [...(roll.lost ?? []), ...joining].filter((l) => !settled.includes(l.holder));
   return lost.length > 0 ? lost : undefined;
 }

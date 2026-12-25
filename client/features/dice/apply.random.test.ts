@@ -346,7 +346,8 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
         e.from = null;
         continue;
       }
-      const words = e.state.told!.words;
+      assert.ok(e.state.told, `nothing says that ${kept.join(" and ")} got nothing`);
+      const words = e.state.told.words;
       const names = kept.map((h) => h.slice("token:".length));
       if (!/of these creatures/.test(words)) for (const name of CREATURES) assert.equal(words.includes(name), names.includes(name), `${words} names exactly whom it did not send to`);
       e.quiet = now;
@@ -366,6 +367,14 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
   }
   stop();
   assert.ok(APPLY_BUSY.length > 0);
+}
+
+/** A press whose `b` divides by 13 is one the room would not queue, as while a DM views it as a player. */
+for (const [way, b] of [["sent", 1], ["that could not be queued", 0]] as const) {
+  test(`a save's outcome and then an entry's Apply both lost, the save sent again, taken and undone: the next Apply, ${way}, still says the entry's may have happened`, () => {
+    const step = (what: Step["do"], b = 0, wait = 0): Step => ({ do: what, a: 0, b, wait });
+    play(false, [step("use"), step("save"), step("outcome", 3), step("again"), step("again", 1, 2_000), step("answer", 3), step("resave"), step("outcome"), step("unsave"), step("use"), step("again", b)]);
+  });
 }
 
 test("no roll changes one creature's HP twice without a press that said so, and nothing else is held back", () => {

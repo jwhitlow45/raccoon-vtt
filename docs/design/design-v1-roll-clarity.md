@@ -65,7 +65,7 @@ The changes of drafts 2 to 4 that still hold are part of the text below.
   - **A group save's Apply** (D-261222-049 r3). The page sends one outcome for everyone, so it cannot send to the free creatures only. Before it sends, it asks the record about the creatures its plan deals damage to, under the key of the roll in its Damage field. A typed total has no roll and asks nothing.
     - **All free:** it reserves them and sends. Only creatures the plan deals damage to are recorded, so one that was skipped or took nothing keeps a free chip.
     - **Any already hit, on its way or lost:** it sends nothing and says "Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1." The next Apply sends the whole outcome. The words go when the creatures, their marks or the damage change. The half a second and the held key count here too.
-    - **Apply again after a lost answer** never asks. It sends the same plan, which the server applies at most once.
+    - **Apply again after a lost answer** never asks. It sends the same plan, which the server applies at most once. What becomes of it, an Undo included, settles only its own lost answer: one of a chip's or an entry's on the same creature is still said.
     - **Undo of the outcome** takes back only the landings that this outcome recorded, and Redo puts them back. The record keeps each landing with what sent it, so a creature that a chip or an entry also hit, before the outcome or after it, stays recorded, and the next Apply from any control asks about it. Unlike a chip (C6), the page knows which outcome the Undo took back, and it offers "apply again" itself.
   - **Limits, as today:** the record is this page's memory. A reload, another device or a second DM starts without it.
 

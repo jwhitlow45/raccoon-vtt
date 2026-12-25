@@ -277,6 +277,28 @@ describe("an Undo takes back what its own outcome landed, and nothing else", () 
     assert.equal(t.save("other").apply(["Goblin 1"]), asked("This may have happened to Goblin 1. Check the log."));
   });
 
+  for (const settled of ["undone", "refused"] as const) {
+    test(`a lost entry after a lost save stays lost once the save is ${settled}, and the creature the save alone lost is free`, async () => {
+      const t = table();
+      const save = t.save("s");
+      save.apply(["Goblin 1", "Goblin 2"]);
+      await save.lost();
+      const entry = t.entry("Goblin 1");
+      const lost = "This may have happened to Goblin 1. Check the log. Press Apply again to send it anyway.";
+      assert.deepEqual([entry.apply(), entry.apply(), t.sent.length], [lost, null, 1]);
+      t.answer(0, "unknown");
+      save.again();
+      if (settled === "refused") save.refused();
+      else {
+        save.taken();
+        save.record("applied");
+        save.record("undone");
+      }
+      assert.deepEqual([t.entry("Goblin 1").apply(), t.sent.length], [lost, 1], "the entry's own change may still have happened");
+      assert.deepEqual([t.entry("Goblin 2").apply(), t.sent.length], [null, 2]);
+    });
+  }
+
   test("the room's record before the receipt, and an Undo whose receipt still reads committed", () => {
     const t = table();
     const save = t.save("s");
