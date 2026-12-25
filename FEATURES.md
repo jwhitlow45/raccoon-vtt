@@ -240,7 +240,7 @@ The app's Docs page (/docs) lists every written doc. To learn the tools as a DM,
   - What a DM wrote on a journal page for DMs alone is not saved into a page shared meanwhile until that DM agrees: "Everyone can read this page now. Saving shows them what you wrote." The same goes for a secret revealed meanwhile, and for sharing a page whose text someone else has changed.
   - A short name, a number or a switch takes the newest change, as before. A stat block is the exception: its lines are asked about too.
 - What a person saves stays on their device until the room has it: with no connection, with the editor or the page closed, and when the room refuses it.
-  - "Not saved: Card notes of Thorn. Your version is still here." offers **Show**, which opens **Unsaved writing**. The Menu has a row for it while something is unsaved. The page sends nothing by itself after a reload.
+  - "Not saved: Card notes of Thorn. Your version is still here." offers **Show**, which opens **Unsaved writing**. The message is left out while the versions are on the screen under the field. The Menu has a row for it while something is unsaved. The page sends nothing by itself after a reload.
   - It is kept for 30 days, and only for the person who wrote it: another person who joins the room on the same device does not see it. Signing out, being removed from the room and the room's deletion clear it from the device. A page that was open then still shows the text to copy.
   - Someone who may no longer change the thing, such as a player whose character was given to another, can copy their text or discard it.
 - A page whose person was removed from the room while its connection was down says so once the network is back.
