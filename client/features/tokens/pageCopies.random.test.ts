@@ -185,6 +185,6 @@ test("each part of a page's change that arrives does what the slow model says, i
       for (const who of [0, 1, 2] as const) while (waiting[who]!.length > 0) await arrive(who);
       await h.actor.shutdown({ code: 1012, snapshot: false });
     }),
-    { numRuns: Number(process.env.PAGE_COPY_RUNS ?? 40) },
+    { numRuns: Number(process.env.PAGE_COPY_RUNS ?? 80) },
   );
 });

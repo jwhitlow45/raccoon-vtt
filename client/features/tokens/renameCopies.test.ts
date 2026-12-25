@@ -354,5 +354,13 @@ test("a token with a 3D model of its own keeps it as the page's picture and mode
     const gone = uuidv7();
     for (const op of characterPictureOps(h.actor.committed.state, r.f.bree, null)) await dm.apply(op, gone);
     assert.deepEqual(now(), [undefined, before[1], undefined], `${sent}, the page's removed`);
+    await dm.restore("setup");
+    // Another DM hides the token's name between the page's part and the token's.
+    const late = uuidv7();
+    const [page, ...copies] = characterPictureOps(h.actor.committed.state, r.f.bree, next);
+    await dm.apply(page, late);
+    await dm.apply({ t: "token.update", tokenId: r.f.pc, patch: { nameHidden: true, publicName: "Masked guard" } });
+    for (const op of copies) await dm.apply(op, late);
+    assert.deepEqual(now(), [next, before[1], next], `${sent}, hidden meanwhile`);
   }
 });
