@@ -56,10 +56,16 @@ export function sameImage(a: ImageRef | null | undefined, b: ImageRef | null | u
   return a.assetId === b.assetId && a.crop.cx === b.crop.cx && a.crop.cy === b.crop.cy && a.crop.zoom === b.crop.zoom;
 }
 
-/** Whether an image still shows the old one's picture, whatever its crop, color or model: the same upload, or the same icon. */
-export function samePicture(image: ImageRef, old: ImageRef | undefined): boolean {
-  if (!old) return false;
-  return isAssetImage(image) ? isAssetImage(old) && image.assetId === old.assetId : !isAssetImage(old) && image.icon === old.icon;
+/**
+ * Whether a token's image goes by its character's: the very same picture,
+ * crop and color included, or none where the character has none. A 3D
+ * model of the token's own is no change of picture. A color, a crop or no
+ * picture at all that the character's page does not have was given to the
+ * token itself, as a model taken off it was.
+ */
+export function goesBy(image: ImageRef | null | undefined, source: ImageRef | null | undefined): boolean {
+  if (sameImage(image, source)) return true;
+  return Boolean(image && source && ownModel(image, source)) && sameImage(withoutModel(image!), withoutModel(source!));
 }
 
 /** The 3D model an image wears that its source does not, or undefined where it wears none or the source's. */

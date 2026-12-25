@@ -41,7 +41,7 @@ import { RoomIdKeys } from "./idKeys.ts";
 import { reidDue, reidRoom, renamedOp } from "./reid.ts";
 import { newV7Ids } from "./newIdPaths.ts";
 import { olderPageJoins, olderPagePlaces } from "./olderPage.ts";
-import { settledCopy, type PageBefore } from "./pageCopies.ts";
+import { PageCopies } from "./pageCopies.ts";
 import { isDiceOp, resolveDice } from "./dice.ts";
 import { rideEndOps } from "./rideEnd.ts";
 import { cancelLost, cancelPreviews, holdsPreview, Outbox, rejudgePreviews, routeEphemeral, sweepPreviews } from "./ephemeral.ts";
@@ -981,8 +981,8 @@ export class RoomActor {
    * gesture again.
    */
   #hits = new Map<ClientKey, { group: string; by: Map<string, Hit> }>();
-  /** What the characters' pages each client's latest gesture changed said before it, for the copies that follow in the gesture (pageCopies.ts). */
-  #pagesBefore = new Map<ClientKey, { group: string; by: Map<string, PageBefore> }>();
+  /** Which tokens are behind their character's page, for the copies that follow a new name or picture on it. */
+  readonly #pageCopies = new PageCopies();
   /** Each client's last Undo or Redo refused with FORGET_ASK, and the step it asked about (docs/design/design-v1-map-discovery.md 5.3). */
   #forgetAsks = new Map<ClientKey, { n: number; head: string }>();
   /**
@@ -2990,8 +2990,7 @@ export class RoomActor {
     }
     // A live op only: a restore puts back what was stored.
     if (!restoredFrom) {
-      const pages = this.#pagesBefore.get(key);
-      const settled = settledCopy(op, before, pages?.group === cmd.group ? pages?.by : undefined, viewer.role === "player");
+      const settled = this.#pageCopies.settle(op, before, key, cmd.group);
       if (settled === null) {
         this.#takeIdle(key, wm, n, conn.ackDetails ? { scope: actionScope, changed: false, recorded: false } : null);
         return;
@@ -3074,7 +3073,7 @@ export class RoomActor {
     const detail: Hit["detail"] = conn.ackDetails ? { scope: actionScope, changed: reduced.changed, recorded: recording === "recorded", ...(recording === "too-large" ? { tooLarge: true as const } : {}) } : null;
     if (detail) push(batch.ackDetails, key, { n, ...detail });
     this.#keepHit(key, cmd.group, op, before, detail);
-    if (!restoredFrom) this.#keepPage(key, cmd.group, op, before);
+    if (!restoredFrom) this.#pageCopies.took(op, key, cmd.group);
     this.#scheduleCommit();
   }
 
@@ -3108,15 +3107,6 @@ export class RoomActor {
     let kept = this.#hits.get(key);
     if (kept?.group !== group) this.#hits.set(key, (kept = { group, by: new Map() }));
     if (!kept.by.has(hit.creature)) kept.by.set(hit.creature, { target: hit.target, detail });
-  }
-
-  #keepPage(key: ClientKey, group: string | undefined, op: Op, before: RoomState): void {
-    if (group === undefined || op.t !== "character.update" || (op.patch.name === undefined && op.patch.defaultImage === undefined)) return;
-    const was = ownEntry(before.characters, op.characterId);
-    if (!was) return;
-    let kept = this.#pagesBefore.get(key);
-    if (kept?.group !== group) this.#pagesBefore.set(key, (kept = { group, by: new Map() }));
-    if (!kept.by.has(was.id)) kept.by.set(was.id, { name: was.name, defaultImage: was.defaultImage });
   }
 
   /** Every key a recorded id may have been made under: each current member's and the room's server key. */
@@ -3530,6 +3520,7 @@ export class RoomActor {
     this.#tag(record);
     if (result.state.meta.name !== before.meta.name) batch.nameFrom = this.#origin;
     this.#staged = { state: result.state, seq };
+    this.#pageCopies.applied(before, result.state, result.touched);
     this.#sizes.accept(result.state);
     // Ids recorded without the gate are the server's rows, outside every budget and every device's ask. Only a version 7
     // or 8 id the gate does not hold yet gets one: no other can come back in a live create, and a plan applied again keeps

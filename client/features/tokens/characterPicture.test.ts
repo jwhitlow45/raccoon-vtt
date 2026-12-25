@@ -7,12 +7,13 @@ import { characterPictureOps, pagePictureNote } from "./characterPicture.ts";
 const OLD: ImageRef = { icon: "lorc/wolf-head", color: "#336699" };
 const NEW: ImageRef = { icon: "lorc/stone-sphere", color: "#2a2a32" };
 
-/** Hero with a token in the old picture, one with none, one in disguise and one that hides its name. */
+/** Hero with a token in the old picture, one in another color, one with none, one in disguise and one that hides its name. */
 function fixture(party: boolean, hood = true): RoomState {
   const state = room();
   state.characters.hero = character("hero", { name: "Hero", ownerIds: [], defaultImage: OLD, ...(party ? { party: true } : {}) });
   const plays = { actor: { ref: "hero" } };
-  state.tokens.old = token("old", { ...plays, image: { ...OLD, color: "#000000" } });
+  state.tokens.old = token("old", { ...plays, image: { ...OLD } });
+  state.tokens.red = token("red", { ...plays, image: { ...OLD, color: "#aa0000" } });
   state.tokens.bare = token("bare", plays);
   state.tokens.disguise = token("disguise", { ...plays, image: { icon: "lorc/cowled", color: "#ffffff" } });
   if (hood) state.tokens.hood = token("hood", { ...plays, nameHidden: true, publicName: "Masked guard" });
@@ -23,8 +24,11 @@ function fixture(party: boolean, hood = true): RoomState {
 const sent = (state: RoomState, image: ImageRef | null) =>
   characterPictureOps(state, "hero", image).map((op) => (op.t === "token.update" ? [op.tokenId, op.patch.image, op.fromPage] : op.t === "character.update" ? [op.characterId, op.patch.defaultImage] : op.t));
 
-test("a page's new picture goes on its tokens that show the old one or none, and on none that hides its name", () => {
-  for (const image of [NEW, null]) assert.deepEqual(sent(fixture(true), image), [["hero", image], ["old", image, true], ["bare", image, true]]);
+test("a page's new picture goes on its tokens that show the very one it had, and on none that hides its name", () => {
+  for (const image of [NEW, null]) assert.deepEqual(sent(fixture(true), image), [["hero", image], ["old", image, true]]);
+  const first = fixture(true);
+  delete first.characters.hero!.defaultImage;
+  assert.deepEqual(sent(first, NEW), [["hero", NEW], ["bare", NEW, true]], "the page's first goes on the ones with none");
   assert.deepEqual(characterPictureOps(fixture(true), "gone", NEW), []);
 });
 

@@ -235,13 +235,32 @@ test("a name another DM just gave a token stays on it, whether the character is 
   }
 });
 
-test("a name typed in a token's header after another DM gave that token, or the page, a name of its own stays on the token", async (t) => {
+test("a name typed in a token's header after another DM gave that token a name of its own stays on it, and one typed after they renamed the page alone is the later name for all", async (t) => {
   const r = await open(t);
   await behind(r, { t: "token.update", tokenId: r.f.pc, patch: { name: "Decoy" } }, (seen) => tokenRenameOps(seen, you(r.f), r.f.pc, "Vess"));
   assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Bree", "Vess", "Bree"]);
   const o = await open(t);
   await behind(o, { t: "character.update", characterId: o.f.bree, patch: { name: "Bryn" } }, (seen) => tokenRenameOps(seen, you(o.f), o.f.pc, "Vess"));
-  assert.deepEqual(names(o.state(), o.f), ["Korvath", "Korvath", "Bryn", "Vess", "Bree"]);
+  assert.deepEqual(names(o.state(), o.f), ["Korvath", "Korvath", "Vess", "Vess", "Vess"]);
+});
+
+test("a player's late name for their character stays off a token the DM hid and gave a name of its own", async (t) => {
+  for (const hid of ["before the page's change", "after it"] as const)
+    for (const own of [true, false]) {
+      const r = await open(t);
+      const seen = projectState(r.state(), { memberId: r.f.player.id, role: "player" }, { sceneId: r.f.sceneId }) as unknown as RoomState;
+      const ops = characterRenameOps(seen, { role: "player", memberId: r.f.player.id }, r.f.bree, "Rose");
+      const late = ops.find((op) => op.t === "token.update" && op.tokenId === r.f.pc)!;
+      const hide = () => r.dm.apply({ t: "token.update", tokenId: r.f.pc, patch: { nameHidden: true, publicName: "Masked guard", ...(own ? { name: "Decoy" } : {}) } });
+      const group = uuidv7();
+      if (hid === "before the page's change") await hide();
+      await r.player.apply(ops[0]!, group);
+      if (hid === "after it") await hide();
+      await r.player.apply(late, group);
+      assert.deepEqual([r.state().characters[r.f.bree]!.name, r.state().tokens[r.f.pc]!.name], ["Rose", own ? "Decoy" : "Rose"], hid);
+      // Whoever may send the copy owns the token and reads its own name, so an answer that nothing changed tells them nothing new.
+      if (own) assert.ok(JSON.stringify(r.player.sent).includes("Decoy"));
+    }
 });
 
 test("the last of two names typed on one page goes on its tokens too", async (t) => {
@@ -251,6 +270,55 @@ test("the last of two names typed on one page goes on its tokens too", async (t)
   for (const op of characterRenameOps(seen, you(r.f), r.f.bree, "Bryn")) await r.other.apply(op, group);
   await r.rename(characterRenameOps(seen, you(r.f), r.f.bree, "Brenna"));
   assert.deepEqual(names(r.state(), r.f), ["Korvath", "Korvath", "Brenna", "Brenna", "Brenna"]);
+});
+
+for (const [what, change, read] of [
+  ["name", (seen: RoomState, f: Fixture, to: string) => characterRenameOps(seen, you(f), f.bree, to), (state: RoomState, f: Fixture) => [state.characters[f.bree]!.name, state.tokens[f.pc]!.name]],
+  ["picture", (seen: RoomState, f: Fixture, to: string) => characterPictureOps(seen, f.bree, { icon: `lorc/${to.toLowerCase()}`, color: "#112233" }), (state: RoomState, f: Fixture) => [state.characters[f.bree]!.defaultImage, state.tokens[f.pc]!.image]],
+  ["name typed in the token's header", (seen: RoomState, f: Fixture, to: string) => tokenRenameOps(seen, you(f), f.pc, to), (state: RoomState, f: Fixture) => [state.characters[f.bree]!.name, state.tokens[f.pc]!.name]],
+] as const)
+  test(`two DMs' changes of one page whose parts arrive between each other's leave the token with the page's ${what}`, async (t) => {
+    // Which DM's part arrives next. The second DM either had not heard of the first's change, or had heard of the page's alone and sends its page's part.
+    for (const [order, heard] of [["1212", false], ["1221", false], ["1122", false], ["121", true]] as const) {
+      const r = await open(t);
+      const first = change(structuredClone(r.state()), r.f, "Bryn").filter((op) => op.t !== "token.update" || op.tokenId === r.f.pc);
+      const second = heard ? characterPage(change(structuredClone(r.state()), r.f, "Rose")) : change(structuredClone(r.state()), r.f, "Rose").filter((op) => op.t !== "token.update" || op.tokenId === r.f.pc);
+      const [one, two] = [uuidv7(), uuidv7()];
+      for (const who of order) {
+        if (who === "1") await r.dm.apply(first.shift()!, one);
+        else await r.other.apply(second.shift()!, two);
+      }
+      const [page, token] = read(r.state(), r.f);
+      assert.deepEqual(token, page, order);
+      assert.ok(JSON.stringify(page).toLowerCase().includes("rose"), order);
+    }
+  });
+
+/** The part of a change that goes on the page, from a device whose view no longer shows the token going by it. */
+const characterPage = (ops: readonly ClientOp[]): ClientOp[] => ops.flatMap((op) => (op.t === "character.update" ? [{ t: op.t, characterId: op.characterId, patch: op.patch }] : []));
+
+test("a token that kept its own name and picture while its character was the DM's own keeps them once the character is of the party again", async (t) => {
+  for (const what of ["name", "picture"] as const) {
+    const r = await open(t);
+    const seen = structuredClone(r.state());
+    await r.other.apply(brees(r, false));
+    await r.other.apply({ t: "character.update", characterId: r.f.bree, patch: what === "name" ? { name: "Vess" } : { defaultImage: { ...NEW, color: "#445566" } } });
+    await r.other.apply(brees(r, true));
+    await r.rename(what === "name" ? characterRenameOps(seen, you(r.f), r.f.bree, "Bryn") : characterPictureOps(seen, r.f.bree, NEW));
+    const pc = r.state().tokens[r.f.pc]!;
+    assert.deepEqual([pc.name, pc.image], ["Bree", undefined]);
+  }
+});
+
+test("a picture another DM took off a token, or gave another color or crop, stays as it is when the page gets a new one", async (t) => {
+  const cowled = { icon: "lorc/cowled", color: "#ffffff" } as const;
+  for (const own of [null, { ...cowled, color: "#aa0000" }]) {
+    const r = await open(t);
+    await r.rename(characterPictureOps(r.state(), r.f.bree, cowled));
+    assert.deepEqual(r.state().tokens[r.f.pc]!.image, cowled);
+    await behind(r, { t: "token.update", tokenId: r.f.pc, patch: { image: own } }, (seen) => characterPictureOps(seen, r.f.bree, NEW));
+    assert.deepEqual([r.state().characters[r.f.bree]!.defaultImage, r.state().tokens[r.f.pc]!.image ?? null], [NEW, own]);
+  }
 });
 
 test("a picture another DM just gave a token stays on it when the page gets a new one", async (t) => {
