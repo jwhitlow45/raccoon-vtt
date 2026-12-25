@@ -319,7 +319,8 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
                 ]}
                 onChange={pickMode}
               />
-              <Help id={accessHelp}>{mode === "dm" ? "Players do not see this page or any pin linked to it." : mode === "all" ? "Every player can read this page, but not its secrets until you reveal them." : "Only that player and the DM can read it. Secrets stay hidden until you reveal them."}</Help>
+              {/* About as long as each other, so a page shared meanwhile does not move the text below by a line. */}
+              <Help id={accessHelp}>{mode === "dm" ? "Only DMs can read this page. Players do not see it or any pin linked to it." : mode === "all" ? "Every player can read this page, but not its secrets until you reveal them." : "Only that player and the DM can read it. Secrets stay hidden until you reveal them."}</Help>
               {mode === "member" ? (
                 players.length > 0 ? (
                   <ChooseLong label="Player" value={typeof draft.access === "object" ? draft.access.member : ""} onChange={(e) => choose({ member: e.target.value })}>

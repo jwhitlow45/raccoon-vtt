@@ -343,11 +343,15 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await ops.send({ t: "journal.update", pageId: page, patch: { access: "dm" } });
     await waitFor("the page is the DMs' own", () => (dmSocket.state?.journal[page]?.access === "dm" ? true : null));
     const last = await editor(beside);
-    await last.getByRole("textbox", { name: "Text 1" }).fill("The innkeeper dug the crypt.");
+    const typed = last.getByRole("textbox", { name: "Text 1" });
+    await typed.fill("The innkeeper dug the crypt.");
+    const was = (await typed.boundingBox())!.y;
     await ops.send({ t: "journal.update", pageId: page, patch: { access: "all" } });
     await last.getByText("Everyone can read this page now. Saving shows them what you wrote.").waitFor();
     await shots.take(beside, "lt-page-shared-phone");
     assert.ok(await last.getByRole("radio", { name: "Everyone" }).isChecked(), "the field says who reads the page by now");
+    const moved = (await typed.boundingBox())!.y - was;
+    assert.ok(Math.abs(moved) <= 1, `the text typed in moved by ${moved} px`);
     await last.getByRole("button", { name: "Cancel" }).click();
     // The question takes no press for half a second after it came up.
     await pressSettled();
