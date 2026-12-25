@@ -10,7 +10,7 @@ import { modulesFor, type ModuleId } from "../client/features/modules/registry.t
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, pagePoint, pickTool, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, touchSwipe, waitFor, TURN_BOX, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart, openGroup as openFold } from "./helpers/groups.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 
 /**
@@ -134,11 +134,14 @@ async function openFeatures(page: Page, phone: boolean): Promise<Locator> {
   return menu;
 }
 
+/** The page's groups, by the first words of each one's line. */
+const foldNames = (menu: Locator) => menu.locator('[data-kind="openLine"]').evaluateAll((lines) => lines.map((el) => (el as unknown as { querySelector(s: string): { textContent: string } }).querySelector("[data-words]").textContent));
+
 /** A part's switch on the Features page, its group unfolded first. */
 async function partSwitch(menu: Locator, group: string, name: string): Promise<Locator> {
   const sw = menu.getByRole("switch", { name, exact: true });
   if (!(await sw.isVisible())) {
-    const fold = menu.locator("[data-group-fold]").filter({ has: menu.page().locator("[data-group-name]", { hasText: new RegExp(`^${group}$`) }) });
+    const fold = foldLine(menu, group);
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
   }
   await sw.waitFor();
@@ -572,14 +575,14 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await menu.getByText(words, { exact: true }).first().waitFor();
     }
     assert.equal(await menu.getByRole("radio", { name: "Everything" }).isChecked(), true);
-    assert.deepEqual(await menu.locator("[data-group-name]").allTextContents(), ["Characters", "Tools", "Panels", "Visuals", "Always shown"]);
+    assert.deepEqual(await foldNames(menu), ["Characters", "Tools", "More panels", "Visuals", "Always shown"]);
     assert.deepEqual(alignmentLines(await measureAlignment(menu), "the Features page folded on a phone"), []);
     await shots.take(player, "ft-1-features-phone");
     await ownerShot(player, "features-phone-upright");
 
     // Ruler and Journal hidden from their switches: the row's value says so, and the presets give way to the viewer's own choice.
     await (await partSwitch(menu, "Tools", "Ruler")).click();
-    await (await partSwitch(menu, "Panels", "Journal")).click();
+    await (await partSwitch(menu, "More panels", "Journal")).click();
     await menu.getByText("Your own choice: 2 parts hidden.").waitFor();
     assert.deepEqual(alignmentLines(await measureAlignment(menu), "the Features page with two groups open on a phone"), []);
     await player.getByRole("button", { name: /^Back to This device/ }).click();
@@ -619,7 +622,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     // The computer: the page in the side panel, every group open, in line.
     menu = await openFeatures(dm, false);
     await menu.getByText("For your DM rooms on this device.").waitFor();
-    assert.deepEqual(await menu.locator("[data-group-name]").allTextContents(), ["Characters", "Tools", "Maps", "Panels", "Visuals", "Always shown"]);
+    assert.deepEqual(await foldNames(menu), ["Characters", "Tools", "Maps", "More panels", "Visuals", "Always shown"]);
     assert.equal(await menu.getByRole("switch").count(), 24);
     assert.deepEqual(alignmentLines(await measureAlignment(menu), "the Features page on a computer"), []);
     await shots.take(dm, "ft-1-features-computer");
@@ -644,7 +647,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     await dm.keyboard.press("Escape");
 
     // More stays while a panel part hides, even with every tab in the row, and holds its Show.
-    await (await partSwitch(menu, "Panels", "Journal")).click();
+    await (await partSwitch(menu, "More panels", "Journal")).click();
     const more = dm.getByRole("tablist", { name: "Panels" }).locator('[role="tab"][aria-haspopup="menu"]');
     await more.waitFor();
     await more.click();
@@ -805,8 +808,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     await menu.getByRole("radio", { name: "Simple" }).check();
     await menu.getByRole("radio", { name: "Everything" }).check();
     for (const sw of await menu.getByRole("switch").all()) await sw.click();
-    await menu.getByRole("button", { name: "Reset all" }).click();
-    await menu.getByRole("button", { name: /again to show every part, as the DM and as a player$/ }).click();
+    await removeTwice(menu, "Reset all");
     await waitFor("every part back", async () => ((await storedChoices(dm)) === JSON.stringify({ v: 1, dm: {}, player: {} }) ? true : null));
     assert.deepEqual(opsSince(dmSocket, from), [], "a choice is this device's alone");
   });
@@ -1356,8 +1358,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
   test("ft-8. Reset all shows every part for both roles, and a second window follows each choice at once, ending its active tool", async () => {
     await setChoices(dm, { dm: { journal: false }, player: { ruler: false } });
     const menu = await openFeatures(dm, false);
-    await menu.getByRole("button", { name: "Reset all" }).click();
-    await menu.getByRole("button", { name: /again to show every part, as the DM and as a player$/ }).click();
+    await removeTwice(menu, "Reset all");
     await waitFor("both roles cleared", async () => ((await storedChoices(dm)) === JSON.stringify({ v: 1, dm: {}, player: {} }) ? true : null));
     const second = await dmContext.newPage();
     try {

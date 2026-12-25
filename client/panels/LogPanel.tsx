@@ -4,12 +4,12 @@ import { useStore } from "zustand";
 import type { LogEntry } from "#shared/model.ts";
 import { describeEvent, displayLog, secretRunText } from "#shared/logText.ts";
 import { MAX_CHAT, type ClientOp } from "#shared/protocol.ts";
-import { Button } from "../components/Button.tsx";
 import { Empty } from "../components/Empty.tsx";
-import { Input, Select } from "../components/Field.tsx";
+import { Select } from "../components/Field.tsx";
+import { Icon } from "../components/Icon.tsx";
+import { Act, ActionRow, Acts, Leave, Line, Main, Remove, TurnOnInBar, TypeAlone } from "../components/kinds/index.ts";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { stickyPaneFoot } from "../components/Sheet.tsx";
-import { Switch } from "../components/Switch.tsx";
 import {
   mergeLog,
   personName,
@@ -53,8 +53,7 @@ import type { ToastAction } from "../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
-/** How far a quiet button's words stand in from its own edge, taken back so that they end where the lines do. */
-const QUIET_INSET = theme.space(3) + theme.line.border;
+const NO_EXPORT = "Not available while viewing as a player.";
 
 /** The least height the composer leaves the lines while it sticks to the pane's foot: a chat line under its name, and the gap to the composer. */
 const LINE_ROOM = 52;
@@ -257,7 +256,7 @@ export default function LogPanel(props: PanelProps) {
     for (const { id } of waiting) {
       const row = rowOf(listRef.current, id);
       const box = row?.getBoundingClientRect();
-      const words = row?.querySelector("[data-words]")?.getBoundingClientRect();
+      const words = row?.querySelector("[data-message-words]")?.getBoundingClientRect();
       // Seen by its beginning, down to the first line of its words, and in a low list by as much of that as fits. 2 px are rounding.
       if (box && words && box.top > pane.top - 2 && bottom - box.top > Math.min(words.top + WORDS_LINE * zoom - box.top, fits) - 2) seen.add(id);
       else up ??= box !== undefined && box.top < pane.top;
@@ -570,21 +569,14 @@ export default function LogPanel(props: PanelProps) {
         ) : null}
         <div style={{ flex: 1 }} />
         {/* One part of the row, so on a phone it goes to the next line whole and leaves neither alone there. */}
-        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-          <Button
-            size="sm"
-            variant="quiet"
-            icon="download"
-            disabled={preview !== null}
-            title={preview ? "Not available while viewing as a player." : "Save the log as a Markdown file."}
-            onClick={() => setExporting(true)}
-          >
-            Export
-          </Button>
-          <div style={{ flex: "none" }}>
-            <Switch label="Messages only" search="log.chat-only" checked={chatOnly} onChange={setChatOnly} />
-          </div>
-        </div>
+        <Line>
+          <Act icon="download" why={preview ? NO_EXPORT : undefined} title={preview ? NO_EXPORT : "Save the log as a Markdown file."} onClick={() => setExporting(true)}>
+            Export…
+          </Act>
+          <TurnOnInBar search="log.chat-only" on={chatOnly} onChange={setChatOnly}>
+            Messages only
+          </TurnOnInBar>
+        </Line>
       </div>
       {entries.length === 0 ? <Empty>No messages yet. Messages, whispers and the log of what happens at the table show here.</Empty> : null}
       <ol ref={listRef} aria-label={apart ? "Log history" : "Log"} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
@@ -698,9 +690,9 @@ function Older(props: { state: HistoryState; startRef: Ref<HTMLParagraphElement>
   }
   return (
     <>
-      <Button size="sm" onClick={props.onLoad} busy={state.loading === "older"} disabled={state.loading === "newer"}>
-        {state.loading === "older" ? "Loading…" : "Show older"}
-      </Button>
+      <Act onClick={props.onLoad} busy={state.loading === "older"} busyWords="Loading" disabled={state.loading === "newer"}>
+        Show older
+      </Act>
       <Failed state={state} dir="older" />
     </>
   );
@@ -711,14 +703,16 @@ function Newer(props: { state: HistoryState; latestRef: Ref<HTMLButtonElement>; 
   const { state } = props;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
-      {!state.end ? (
-        <Button size="sm" onClick={props.onNewer} busy={state.loading === "newer"} disabled={state.loading === "older"}>
-          {state.loading === "newer" ? "Loading…" : "Show newer"}
-        </Button>
-      ) : null}
-      <Button ref={props.latestRef} size="sm" variant="quiet" icon="arrowDown" onClick={props.onLatest}>
-        Back to latest
-      </Button>
+      <Acts>
+        {!state.end ? (
+          <Act onClick={props.onNewer} busy={state.loading === "newer"} busyWords="Loading" disabled={state.loading === "older"}>
+            Show newer
+          </Act>
+        ) : null}
+        <Act ref={props.latestRef} icon="arrowDown" onClick={props.onLatest}>
+          Back to latest
+        </Act>
+      </Acts>
       <Failed state={state} dir="newer" />
     </div>
   );
@@ -798,7 +792,7 @@ function EntryRow(props: EntryRowProps) {
         <span style={{ fontSize: theme.font.small, color: theme.color.textMuted, fontStyle: "italic" }}>Edit of an earlier message</span>
       ) : null}
       {/* At a large size of text the buttons go under the name. */}
-      <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: theme.space(2) }}>
         <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: theme.space(2) }}>
           <span style={{ minWidth: 0, display: "flex", alignItems: "baseline", gap: theme.space(2), overflowWrap: "anywhere" }}>
             <strong style={{ color: memberInk(from?.color, scheme) }}>{personName(names.members, entry.from)}</strong>
@@ -807,29 +801,24 @@ function EntryRow(props: EntryRowProps) {
             </time>
           </span>
           {mark && buttons?.edited ? (
-            <Button
-              size="sm"
-              variant="quiet"
-              icon={earlier ? "chevronDown" : "chevronRight"}
-              aria-label={buttons.edited}
-              aria-expanded={earlier}
-              aria-controls={earlier ? earlierId : undefined}
-              data-edited=""
-              onClick={() => setEarlier((on) => !on)}
-              style={{ ...ROW_ACT, marginInlineStart: -QUIET_INSET, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}
-            >
+            <button type="button" aria-label={buttons.edited} aria-expanded={earlier} aria-controls={earlier ? earlierId : undefined} data-edited="" onClick={() => setEarlier((on) => !on)} style={{ ...WORDS_ALONE, ...ROW_ACT, color: theme.color.textMuted, fontSize: theme.font.small }}>
               Edited
-            </Button>
+              <Icon name={earlier ? "chevronUp" : "chevronDown"} size="sm" />
+            </button>
           ) : null}
         </span>
         {reply ? <ReplyTo memberId={from.id} name={personName(names.members, from.id)} me={me} /> : null}
         {buttons?.edit ? (
-          <Button size="sm" variant="quiet" icon="edit" aria-label={buttons.edit} data-edit="" onClick={props.onEdit} style={{ ...ROW_ACT, marginInlineEnd: -QUIET_INSET }}>
-            Edit
-          </Button>
+          <div style={ROW_ACT}>
+            <Line>
+              <Act quiet icon="edit" aria-label={buttons.edit} data-edit="" onClick={props.onEdit}>
+                Edit
+              </Act>
+            </Line>
+          </div>
         ) : null}
-      </span>
-      <span data-words="" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+      </div>
+      <span data-message-words="" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {entry.text}
       </span>
       {mark && earlier ? (
@@ -849,6 +838,14 @@ function EntryRow(props: EntryRowProps) {
 const ROW_ACT: CSSProperties = { flex: "none", marginBlock: -theme.space(3) };
 
 /**
+ * Two controls here are drawn by hand. "Edited" stands in a line of small
+ * text, where the box of an Open would be larger than what it is about. The
+ * way to a waiting whisper must stay one line high, since the room it needs
+ * is known before it is drawn (WAITING_LINE), and so cuts a long name.
+ */
+const WORDS_ALONE: CSSProperties = { display: "inline-flex", alignItems: "center", gap: theme.space(1), minWidth: theme.touch, minHeight: theme.touch, padding: 0, border: "none", borderRadius: theme.radius.sm, background: "transparent", color: theme.color.text, font: "inherit", textAlign: "start", cursor: "pointer" };
+
+/**
  * Reply on a whisper to this member, as on its toast (useLogUnread.ts),
  * which never comes while Chat shows.
  */
@@ -856,9 +853,13 @@ function ReplyTo(props: { memberId: string; name: string; me: string }) {
   const { memberId, name, me } = props;
   const slot = useScoped(chatComposerSlot);
   return (
-    <Button size="sm" variant="quiet" icon="reply" aria-label={`Reply to ${name}`} data-rvtt-action={`reply:${memberId}`} data-reply="" onClick={() => compose(slot, me, (s) => replying(s, memberId, name), true)} style={{ ...ROW_ACT, marginInlineEnd: -QUIET_INSET }}>
-      Reply
-    </Button>
+    <div style={ROW_ACT}>
+      <Line>
+        <Act quiet icon="reply" aria-label={`Reply to ${name}`} data-rvtt-action={`reply:${memberId}`} data-reply="" onClick={() => compose(slot, me, (s) => replying(s, memberId, name), true)}>
+          Reply
+        </Act>
+      </Line>
+    </div>
   );
 }
 
@@ -866,14 +867,30 @@ function ReplyTo(props: { memberId: string; name: string; me: string }) {
 function WaitingLine(props: { waiting: readonly LogEntry[]; up: boolean; members: LogNames["members"]; onShow(): void }) {
   const { waiting, up, members } = props;
   return (
-    <Button size="sm" variant="quiet" icon={up ? "arrowUp" : "arrowDown"} aria-label={waitingPlace(waiting, members, up)} data-waiting="" onClick={props.onShow} style={{ justifySelf: "start", maxWidth: `calc(100% + ${2 * QUIET_INSET}px)`, marginInline: -QUIET_INSET }}>
+    <button type="button" aria-label={waitingPlace(waiting, members, up)} data-waiting="" onClick={props.onShow} style={{ ...WORDS_ALONE, justifySelf: "start", maxWidth: "100%", fontWeight: theme.weight.strong }}>
+      <Icon name={up ? "arrowUp" : "arrowDown"} size="sm" />
       <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{waitingText(waiting, members)}</span>
-    </Button>
+    </button>
   );
 }
 
-/** The widest a column's Cancel and Save get. */
-const FORM_COLUMN = 480;
+/** The way out of an edit and its Save, under the field. */
+function EditActions(props: { saving: boolean; ready: boolean; onCancel(): void }) {
+  return (
+    <ActionRow
+      leave={
+        <Leave aria-label="Cancel editing" onClick={props.onCancel}>
+          Cancel
+        </Leave>
+      }
+      main={
+        <Main submit aria-label="Save edit" busy={props.saving} busyWords="Saving" disabled={!props.ready && !props.saving}>
+          Save
+        </Main>
+      }
+    />
+  );
+}
 
 /** What an edit's line calls its message. */
 function editWhat(edit: EditLayer): string {
@@ -895,7 +912,7 @@ function FieldLine(props: { id?: string; of: ComposerLayer; text: string; alert:
         </span>
         {props.aside ? <span style={{ color: theme.color.textMuted }}>{props.aside}</span> : null}
       </div>
-      {props.children}
+      {props.children ? <Line>{props.children}</Line> : null}
     </div>
   );
 }
@@ -1038,23 +1055,23 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
       <div {...guard} style={{ display: "contents" }}>
         {back[0] ? (
           <FieldLine of={back[0]} text={back[0].said} alert aside={back.length > 1 ? `${back.length - 1} more ${back.length === 2 ? "was" : "were"} not sent either.` : null}>
-            <Button size="sm" variant="quiet" icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!), members), true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
+            <Act quiet icon="undo" aria-label={`Put back ${back[0].what}`} onClick={() => compose(slot, me, (s) => putBack(s, layerKey(back[0]!), members), true)}>
               Put back
-            </Button>
+            </Act>
           </FieldLine>
         ) : null}
         {reply && line ? (
           <FieldLine id={lineId} of={reply} text={line.text} alert={line.gone} aside={aside}>
-            <Button size="sm" variant="quiet" icon="close" aria-label={`End reply to ${replyName(reply, members)}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
+            <Leave aria-label={`End reply to ${replyName(reply, members)}`} onClick={() => end(true)}>
               End reply
-            </Button>
+            </Leave>
           </FieldLine>
         ) : null}
         {returned ? (
           <FieldLine id={lineId} of={returned} text={returnedLine(returned, members, me)} alert aside={aside}>
-            <Button size="sm" variant="quiet" icon="delete" aria-label={`Discard ${returned.what}`} onClick={() => end(true)} style={{ flex: "none", marginInlineEnd: -QUIET_INSET }}>
+            <Remove quiet about={layerKey(returned)} aria-label={`Discard ${returned.what}`} onRemove={() => end(true)}>
               Discard
-            </Button>
+            </Remove>
           </FieldLine>
         ) : null}
         {edit ? <FieldLine id={lineId} of={edit} text={`Editing your ${editWhat(edit)} from ${time(edit.message.at)}. It goes to the same people.`} alert={false} aside={aside} /> : null}
@@ -1079,26 +1096,27 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
           </span>
         ) : null}
         <div style={{ display: "flex", gap: theme.space(2) }}>
-          <Input
-            // Each layer has a field of its own, so the browser's undo never brings the words of one into another.
-            key={key}
-            ref={inputRef}
-            search="log.message"
-            aria-label={name ?? (whisper ? "Whisper" : "Message")}
-            aria-describedby={edit && (why || waitsForLine) ? `${lineId} ${whyId}` : addressee?.kind === "message" ? undefined : lineId}
-            value={layer.text}
-            readOnly={edit?.state === "saving"}
-            maxLength={MAX_CHAT}
-            enterKeyHint={edit ? "done" : "send"}
-            placeholder={name ?? (whisper ? "Whisper" : "Message everyone")}
-            onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value))}
-            onKeyDown={onKeyDown}
-            style={{ flex: 1, minWidth: 0 }}
-          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <TypeAlone
+              // Each layer has a field of its own, so the browser's undo never brings the words of one into another.
+              key={key}
+              ref={inputRef}
+              search="log.message"
+              aria-label={name ?? (whisper ? "Whisper" : "Message")}
+              aria-describedby={edit && (why || waitsForLine) ? `${lineId} ${whyId}` : addressee?.kind === "message" ? undefined : lineId}
+              value={layer.text}
+              readOnly={edit?.state === "saving"}
+              maxLength={MAX_CHAT}
+              enterKeyHint={edit ? "done" : "send"}
+              placeholder={name ?? (whisper ? "Whisper" : "Message everyone")}
+              onChange={(e) => compose(slot, me, (s) => typed(s, key, e.target.value))}
+              onKeyDown={onKeyDown}
+            />
+          </div>
           {edit ? null : (
-            <Button type="submit" variant="primary" disabled={!ready}>
+            <Main submit disabled={!ready}>
               Send
-            </Button>
+            </Main>
           )}
         </div>
         {edit && (why || waitsForLine) ? (
@@ -1111,19 +1129,10 @@ function Composer(props: { names: LogNames; me: string; shown: boolean; saved: b
             {waitsForLine ? <span style={{ color: theme.color.textMuted }}>{edit.state === "saving" ? "Your edit is saved once the connection is back." : "Editing needs a connection."}</span> : null}
           </div>
         ) : null}
-        {edit ? (
-          <div style={{ display: "flex", gap: theme.space(2), width: "100%", maxWidth: FORM_COLUMN, justifySelf: "end" }}>
-            <Button aria-label="Cancel editing" onClick={cancel} style={{ flex: "none" }}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" aria-label="Save edit" busy={edit.state === "saving"} disabled={!ready && edit.state !== "saving"} style={{ flex: 1 }}>
-              Save
-            </Button>
-          </div>
-        ) : null}
+        {edit ? <EditActions saving={edit.state === "saving"} ready={ready} onCancel={cancel} /> : null}
         {/* An edit's own words, since its end moves focus to a row that reads as any other. */}
         <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
-          {edit?.state === "saving" ? "Saving" : props.saved ? "Message edited." : ""}
+          {props.saved ? "Message edited." : ""}
         </span>
       </div>
     </form>

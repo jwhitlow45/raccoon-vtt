@@ -73,7 +73,7 @@ function actor(hp: number) {
 
 const floorButton = (page: Page) => page.locator("header[data-rvtt-topbar]").first().locator('[data-floors="button"]');
 const outliner = (page: Page) => page.getByRole("tabpanel", { name: "Outliner" }).or(page.locator('section[aria-label="Outliner"]')).first();
-const chip = (page: Page, name: RegExp) => outliner(page).getByRole("group", { name: "Show one group" }).getByRole("button", { name });
+const chip = (page: Page, name: RegExp) => outliner(page).getByRole("radiogroup", { name: "Show one group" }).getByRole("radio", { name });
 const otherRows = (page: Page) => outliner(page).locator("[data-other-floor]");
 
 /** Opens the outliner in the side panel at a desk, or from the Panels sheet on a phone. */

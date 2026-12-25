@@ -80,7 +80,7 @@ async function chat(log: LogEntry[] = [], options: { preview?: boolean } = {}) {
     outlined: () => (at.root.querySelectorAll("li[data-log-id]") as (PageElement & { style: { outline?: string } })[]).filter((r) => r.style.outline).map((r) => r.getAttribute("data-log-id")),
     field: () => at.root.querySelector("input[maxlength]")! as PageElement & { value: string; readOnly: boolean },
     submit: async () => (at.root.querySelector("form")!.dispatchEvent(new PageEvent("submit")), settled()),
-    status: () => (at.root.querySelector("form")!.querySelectorAll('[role="status"]') as PageElement[]).map((s) => s.textContent).join(),
+    status: () => (at.root.querySelector("form")!.querySelectorAll('[role="status"]') as PageElement[]).map((s) => s.textContent).filter(Boolean).join(),
     picker: () => at.root.querySelector('select[aria-label="Send to"]'),
     text: () => at.root.textContent,
     home: () => at.root.querySelector("[data-focus-home]"),
@@ -114,7 +114,7 @@ describe("Edit on a message of one's own", () => {
     assert.equal(p.button("Save edit")!.disabled, false);
     // What Enter in the field and a press of Save both do.
     await p.submit();
-    assert.deepEqual([p.field().readOnly, p.button("Save edit")!.getAttribute("aria-busy"), p.status()], [true, "true", "Saving"]);
+    assert.deepEqual([p.field().readOnly, p.button("Save edit")!.getAttribute("aria-busy"), p.status()], [true, "true", ""], "a quick save says only how it ended");
     assert.match(p.row(id).textContent, /I rolled a 51/);
     await p.arrive();
     assert.match(p.row(id).textContent, /EditedEditI rolled a 15$/);

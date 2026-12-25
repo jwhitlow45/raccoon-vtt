@@ -1,13 +1,10 @@
 import { useId, useState, type ReactNode } from "react";
-import { Input } from "../../components/Field.tsx";
-import { Group, Help } from "../../components/Panel.tsx";
-import { RadioCards } from "../../components/RadioCards.tsx";
-import { GoRow } from "../../components/kinds/index.ts";
-import { Switch } from "../../components/Switch.tsx";
+import { ChooseCards, Fold, GoRow, Part, Parts, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { featuresFoldsSlot, useFolds, type FeaturesSection } from "../../lib/folds.ts";
+import { featuresFoldsSlot, useFolds } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
-import { ConfirmButton } from "../scenes/controls.tsx";
+import { EndRow } from "../dm/EndRow.tsx";
 import { hiddenModules, moduleShown, presetOf, unmetNeeds } from "./gate.ts";
 import { useFeaturesHere } from "./Gate.tsx";
 import { CORE_PARTS, helpFor, MODULE_GROUPS, modulesFor, moduleById, type ModuleDef, type ModuleId, type Role } from "./registry.ts";
@@ -65,8 +62,7 @@ export const FEATURES_WORDS = {
   find: "Find a part",
   core: "Always shown",
   reset: "Reset all",
-  resetConfirm: "Tap again to show every part, as the DM and as a player",
-  resetHelp: "Shows every part again on this device, for the DM and for players.",
+  resetHelp: "Shows every part again on this device, as the DM and as a player.",
 } as const;
 
 /** "1 part" or "3 parts". */
@@ -157,13 +153,9 @@ export function useDiceAnimationSwitch(): { on: boolean; set(on: boolean): void 
 function PartSwitch(props: { part: ModuleDef; role: Role; choices: FeatureChoices }) {
   const { part, role, choices } = props;
   return (
-    <Switch
-      label={part.name}
-      search={SWITCH_ANCHORS[part.id].search}
-      help={switchHelp(part, role, choices)}
-      checked={moduleShown(part.id, role, choices)}
-      onChange={(on) => (on ? showModule(part.id, role) : setModuleShown(part.id, role, false))}
-    />
+    <TurnOn search={SWITCH_ANCHORS[part.id].search} help={switchHelp(part, role, choices)} on={moduleShown(part.id, role, choices)} onChange={(on) => (on ? showModule(part.id, role) : setModuleShown(part.id, role, false))}>
+      {part.name}
+    </TurnOn>
   );
 }
 
@@ -180,70 +172,84 @@ export default function FeaturesPage() {
   const preset = presetOf(role, choices);
   const groups = MODULE_GROUPS.map((g) => ({ ...g, parts: modulesFor(role).filter((m) => m.group === g.id) })).filter((g) => g.parts.length > 0);
   const shownGroups = searching ? groups.filter((g) => g.parts.some((m) => found.has(m.id))) : groups;
-  // While a search runs, the groups it finds open for it alone, and the viewer's own folds come back once the field is empty.
-  const groupFold = (id: FeaturesSection, summary: string) => (searching ? { summary } : { ...fold(id), summary });
   const said = searching ? (found.size > 0 ? partsWord(found.size) : core === null ? `No part matches "${query.trim()}".` : core) : "";
+  const switches = (parts: readonly ModuleDef[]) => (
+    <Together>
+      {parts.map((m) => (
+        <PartSwitch key={m.id} part={m} role={role} choices={choices} />
+      ))}
+    </Together>
+  );
   return (
-    <div style={{ display: "grid" }}>
-      <div style={{ display: "grid", gap: theme.space(1), paddingBottom: theme.space(3) }}>
+    <Parts>
+      <div style={{ display: "grid", gap: theme.space(1) }}>
         <Help>{FEATURES_WORDS.help}</Help>
         <Help>{FEATURES_WORDS.role[role]}</Help>
       </div>
-      <div style={{ paddingBottom: theme.space(3) }}>
-        <RadioCards<Preset>
-          legend={FEATURES_WORDS.startFrom}
-          value={preset}
-          options={[
-            { value: "everything", label: FEATURES_WORDS.everything, help: FEATURES_WORDS.everythingHelp },
-            { value: "simple", label: FEATURES_WORDS.simple, help: FEATURES_WORDS.simpleHelp[role] },
-          ]}
-          status={preset === null ? <Help>{ownChoiceLine(role, choices)}</Help> : undefined}
-          onChange={(next) => applyPreset(role, next)}
-        />
-      </div>
-      <div style={{ display: "grid", gap: theme.space(1), paddingBottom: theme.space(3) }}>
+      <ChooseCards<Preset>
+        legend={FEATURES_WORDS.startFrom}
+        value={preset}
+        options={[
+          { value: "everything", label: FEATURES_WORDS.everything, help: FEATURES_WORDS.everythingHelp },
+          { value: "simple", label: FEATURES_WORDS.simple, help: FEATURES_WORDS.simpleHelp[role] },
+        ]}
+        status={preset === null ? <Help>{ownChoiceLine(role, choices)}</Help> : undefined}
+        onChange={(next) => applyPreset(role, next)}
+      />
+      <div style={{ display: "grid", gap: theme.space(1) }}>
         <label htmlFor={findId} style={{ fontSize: theme.font.body14, fontWeight: theme.weight.strong }}>
           {FEATURES_WORDS.find}
         </label>
-        <Input id={findId} type="search" enterKeyHint="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%" }} />
+        <TypeAlone id={findId} type="search" enterKeyHint="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
         {/* How many parts the words find, said politely as they change, and shown where none or a core part is found. */}
         <p role="status" style={searching && found.size === 0 ? { margin: 0, fontSize: theme.font.small, color: theme.color.textMuted } : VISUALLY_HIDDEN}>
           {said}
         </p>
       </div>
-      {shownGroups.map((g) => (
-        <Group key={g.id} label={g.name} foldName={g.id === "panels" ? "Panels parts" : undefined} keep {...groupFold(g.id, groupSummary(g.parts, role, choices))}>
-          {g.parts
-            .filter((m) => !searching || found.has(m.id))
-            .map((m) => (
-              <PartSwitch key={m.id} part={m} role={role} choices={choices} />
-            ))}
-        </Group>
-      ))}
-      {searching ? null : (
-        <Group label={FEATURES_WORDS.core} keep {...fold("core")}>
-          <ul style={{ margin: 0, padding: `0 0 ${theme.space(2)}px`, listStyle: "none", display: "grid", gap: theme.space(2) }}>
-            {CORE_PARTS.map((c) => (
-              <li key={c.line} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.text }}>
-                {c.line}
-              </li>
-            ))}
-          </ul>
-        </Group>
+      {/* While a search runs, the groups it finds stand open for it alone, and the viewer's own folds come back once the field is empty. */}
+      {searching ? (
+        shownGroups.map((g) => (
+          <Part key={g.id} title={g.name}>
+            {switches(g.parts.filter((m) => found.has(m.id)))}
+          </Part>
+        ))
+      ) : (
+        <div>
+          {shownGroups.map((g) => (
+            <Fold key={g.id} title={g.name} keep value={groupSummary(g.parts, role, choices)} {...fold(g.id)}>
+              {switches(g.parts)}
+            </Fold>
+          ))}
+          <Fold title={FEATURES_WORDS.core} keep {...fold("core")}>
+            <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: theme.space(2) }}>
+              {CORE_PARTS.map((c) => (
+                <li key={c.line} style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.text }}>
+                  {c.line}
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        </div>
       )}
       <ResetAll />
-    </div>
+    </Parts>
   );
 }
 
 /** Reset all (section 5, D-261127-116): both roles' choices go, after a second press. */
 function ResetAll(): ReactNode {
-  const helpId = useId();
   return (
-    <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start", paddingTop: theme.space(3), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
-      <Help id={helpId}>{FEATURES_WORDS.resetHelp}</Help>
-      {/* Every one of this device's choices, whichever they are by then. */}
-      <ConfirmButton about="every feature" label={FEATURES_WORDS.reset} confirm={FEATURES_WORDS.resetConfirm} wrap onConfirm={resetAllFeatures} />
+    <div style={{ paddingTop: theme.space(4), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+      <EndRow
+        end={
+          // Every one of this device's choices, whichever they are by then.
+          <Remove about="every feature" onRemove={resetAllFeatures}>
+            {FEATURES_WORDS.reset}
+          </Remove>
+        }
+      >
+        <Help>{FEATURES_WORDS.resetHelp}</Help>
+      </EndRow>
     </div>
   );
 }

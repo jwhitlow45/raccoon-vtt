@@ -339,7 +339,7 @@
   },
   "Time, Sound, Initiative, Log, Members / the Log / dm": {
     "button \"Show older\"": "core",
-    "button \"Export\"": "core",
+    "button \"Export…\"": "core",
     "button[role=switch] \"Messages only\" @log.chat-only": "core",
     "select \"Send to\" @log.send-to": "core",
     "input[text] \"Message\" @log.message": "core",
@@ -347,7 +347,7 @@
   },
   "Time, Sound, Initiative, Log, Members / the Log / player": {
     "button \"Show older\"": "core",
-    "button \"Export\"": "core",
+    "button \"Export…\"": "core",
     "button[role=switch] \"Messages only\" @log.chat-only": "core",
     "select \"Send to\" @log.send-to": "core",
     "input[text] \"Message\" @log.message": "core",

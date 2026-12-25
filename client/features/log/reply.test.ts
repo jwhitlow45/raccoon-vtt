@@ -26,6 +26,7 @@ const { default: LogPanel } = await import("../../panels/LogPanel.tsx");
 const { ChatHold } = await import("./chatHold.ts");
 const { chatComposerSlot } = await import("./composer.ts");
 const { useLogUnread } = await import("./useLogUnread.ts");
+const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 
 const person = (id: string, name: string, kind: Member["kind"]): Member => ({ ...member(id, kind), name });
 const MEMBERS = { morgan: person("morgan", "Morgan", "dm"), jake: person("jake", "Jake", "dm"), pat: person("pat", "Pat", "player"), alex: person("alex", "Alex", "player"), alex2: person("alex2", "Alex", "player") };
@@ -123,6 +124,13 @@ async function pats(options: { preview?: boolean } = {}) {
     alert: () => at.root.querySelector('[role="alert"]')?.textContent ?? null,
     field: () => at.root.querySelector("input[maxlength]")! as PageElement & { value: string },
     button: (name: string) => (at.root.querySelectorAll("button") as PageElement[]).find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name) ?? null,
+    /** Both presses of a Discard: it asks, and answers once the question can have been read. */
+    discard: async (name: string) => {
+      const press = async (time?: number) => pointer((at.root.querySelectorAll("button") as PageElement[]).find((b) => b.getAttribute("aria-label")?.startsWith(name))!, { at: time });
+      await press();
+      await new Promise((done) => setTimeout(done, PRESS_AGAIN_MS));
+      await press(performance.now());
+    },
     names: () => (at.root.querySelectorAll("button") as PageElement[]).map((b) => b.getAttribute("aria-label") ?? b.textContent),
     home: () => at.root.querySelector("[data-focus-home]"),
     picker: () => at.root.querySelector('select[aria-label="Send to"]'),
@@ -386,11 +394,11 @@ describe("words the room did not take", () => {
     assert.equal(p.sent.length, 1, "it went out again by itself");
     assert.deepEqual(p.toasts.map((t) => t.text), ["Morgan whispers: One"], "Chat says it, so no toast does");
     assert.deepEqual(p.held(), { until: "send or clear your message in Chat", chat: true });
-    await pointer(p.button("Discard your reply to Morgan")!);
+    await p.discard("Discard your reply to Morgan");
     assert.deepEqual([p.field().value, p.held()], ["", null]);
   });
 
-  test("one after another give their line the same button, and it says whose it is, so a double tap on Discard ends one", async () => {
+  test("one after another give their line the same button, and it says whose it is, so Discard asks again for the next", async () => {
     const p = await pats();
     await p.run((await p.whisper("morgan", "One")).action);
     for (const text of ["He lies", "Twice"]) {
@@ -409,7 +417,7 @@ describe("words the room did not take", () => {
     await pointer(p.button("Put back your reply to Morgan")!);
     const discard = p.button("Discard your reply to Morgan")!;
     const [text, over] = [p.field().value, shows("Discard your reply to Morgan")];
-    await pointer(discard);
+    await p.discard("Discard your reply to Morgan");
     assert.equal(p.button("Discard your reply to Morgan"), discard);
     assert.notEqual(shows("Discard your reply to Morgan"), over);
     assert.deepEqual([text, p.field().value].sort(), ["He lies", "Twice"]);

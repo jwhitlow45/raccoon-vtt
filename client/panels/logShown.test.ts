@@ -92,7 +92,7 @@ test("shown again, it is at its newest line, and a window that had parted from t
   Object.assign(body, { scrollHeight: 3000, clientHeight: 400 });
   watched.get(body)!();
   scrolled(100);
-  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent.startsWith("Show older"))!);
   assert.match(at.root.textContent, /Line 8/);
   scrolled(100);
   // Hidden, the live log moves on past everything the panel holds, as after a long sleep.
@@ -149,7 +149,7 @@ test("newer rows that come in under a reader leave them there, and no change of 
   const { at, view, store, draw, box, scrolled, end } = mounted();
   await draw(true);
   const body = box();
-  const press = async (name: string) => pointer(at.root.querySelectorAll("button").find((b) => b.textContent === name)!);
+  const press = async (name: string) => pointer(at.root.querySelectorAll("button").find((b) => b.textContent.startsWith(name))!);
   await press("Show older");
   Object.assign(body, { scrollHeight: 600, clientHeight: 400 });
   watched.get(body)!();
@@ -183,7 +183,7 @@ test("apart from the live log, a message further back shows the words of an edit
   Object.assign(body, { scrollHeight: 600, clientHeight: 400 });
   watched.get(body)!();
   scrolled(100);
-  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent.startsWith("Show older"))!);
   scrolled(100);
   store.setState({ view: view([100, 101].map(line)) } as never);
   await settled();
@@ -226,7 +226,7 @@ test("an edit whose message comes with an older page goes into it, and the lines
     watched.get(body)!();
     scrolled(0);
     const before = held === "9:0" ? top("11:0") : top(held);
-    await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+    await pointer(at.root.querySelectorAll("button").find((b) => b.textContent.startsWith("Show older"))!);
     assert.deepEqual(ids(), ["8:0", "9:0", "10:0", "12:0", "13:0"]);
     assert.match(rows()[1]!.textContent, /Line 9, corrected$/);
     assert.equal(top(held), before, `${held} moved at ${zoom * 100}%`);
@@ -401,7 +401,7 @@ test("with older pages open, the way to a whisper that waits goes back to the li
   Object.assign(at.root.querySelector("form")!, { offsetHeight: 129, getBoundingClientRect: () => ({ top: 271, bottom: 400, left: 0, right: 300, width: 300, height: 129 }) });
   watched.get(body)!();
   scrolled(100);
-  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent.startsWith("Show older"))!);
   scrolled(100);
   const whisper: LogEntry = { ...line(101), kind: "whisper", from: "dm1", to: ["p1"] };
   store.setState({ view: view([line(100), whisper]) } as never);

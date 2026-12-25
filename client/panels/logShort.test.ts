@@ -113,7 +113,7 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       const bottom = 100 + ((this as unknown as { style: Record<string, string> }).style.position === "sticky" ? Math.min(ends, tall) : ends) * zoom;
       return { top: bottom - form() * zoom, bottom, left: 0, right: 300 * zoom, width: 300 * zoom, height: form() * zoom };
     }
-    if (this.getAttribute("data-words") !== null) {
+    if (this.getAttribute("data-message-words") !== null) {
       const row = this.parentElement!.getBoundingClientRect();
       return { ...row, top: row.top! + NAME * zoom, height: row.height! - NAME * zoom };
     }

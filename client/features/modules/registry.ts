@@ -53,7 +53,7 @@ export const MODULE_GROUPS: readonly { id: ModuleGroup; name: string }[] = [
   { id: "characters", name: "Characters" },
   { id: "tools", name: "Tools" },
   { id: "maps", name: "Maps" },
-  { id: "panels", name: "Panels" },
+  { id: "panels", name: "More panels" },
   { id: "visuals", name: "Visuals" },
 ];
 

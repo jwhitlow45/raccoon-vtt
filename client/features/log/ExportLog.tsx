@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { Button } from "../../components/Button.tsx";
+import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { buttonLook } from "../../components/looks.ts";
+import { Act, Acts, Line, Main } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { api, FileTooLargeError, logExportUrl, type LogRange } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
@@ -145,41 +144,26 @@ export function ExportLog(props: { onClose(): void }) {
             {label}
           </span>
           {/* Every row's button says Export, so its name adds its row's evening: "Export Thursday, October 15, …". */}
-          <Button
-            id={buttonId}
-            aria-labelledby={`${buttonId} ${labelId}`}
-            size="sm"
-            busy={mine && job.kind === "busy"}
-            icon="download"
-            disabled={busy && !mine}
-            onClick={() => void run(key, range)}
-          >
-            {mine && job.kind === "busy" ? "Preparing…" : "Export"}
-          </Button>
+          <Act id={buttonId} aria-labelledby={`${buttonId} ${labelId}`} busy={mine && job.kind === "busy"} busyWords="Preparing the log" icon="download" disabled={busy && !mine} onClick={() => void run(key, range)}>
+            Export
+          </Act>
         </div>
-        {mine && job.kind === "busy" ? <Loading text="Preparing the log…" /> : null}
         {mine && job.kind === "error" ? <ErrorText>{job.message}</ErrorText> : null}
         {mine && job.kind === "large" ? (
-          <div ref={largeRef} style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
-            <Help>{LARGE_FILE_NOTE}</Help>
-            {/* The browser's own download streams the file to disk, and the server names it. */}
-            <a href={job.href} download style={linkButton}>
-              Download
-            </a>
+          <div ref={largeRef}>
+            <LargeFile href={job.href} />
           </div>
         ) : null}
         {mine && job.kind === "made" ? (
           <div style={{ display: "grid", gap: theme.space(1) }}>
-            <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
+            <Acts>
               {job.made.share ? (
-                <Button variant="primary" size="sm" busy={sharing} onClick={() => void share(job.made.file)}>
+                <Main busy={sharing} busyWords="Sharing" onClick={() => void share(job.made.file)}>
                   Save or share
-                </Button>
+                </Main>
               ) : null}
-              <a href={job.made.url} download={job.made.file.name} style={linkButton}>
-                Download
-              </a>
-            </div>
+              <Act onClick={() => download(job.made.url, job.made.file.name)}>Download</Act>
+            </Acts>
             <Help>{job.made.share ? `Ready: ${job.made.file.name}.` : `Saved ${job.made.file.name} to your downloads.`}</Help>
             {shareFailed ? <ErrorText>Sharing did not work here. Use Download instead.</ErrorText> : null}
           </div>
@@ -201,9 +185,9 @@ export function ExportLog(props: { onClose(): void }) {
             {list.sessions.map((s, i) => row(sessionKey(s), i, sessionLabel(s), sessionRange(s)))}
             {list.next !== null ? (
               <li style={{ display: "grid", gap: theme.space(1), justifyItems: "start", padding: `${theme.space(2)}px 0`, borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
-                <Button size="sm" busy={list.more.kind === "busy"} onClick={() => void older()}>
-                  {list.more.kind === "busy" ? "Loading…" : "Older sessions"}
-                </Button>
+                <Act busy={list.more.kind === "busy"} busyWords="Loading" onClick={() => void older()}>
+                  Older sessions
+                </Act>
                 {list.more.kind === "error" ? <ErrorText>{list.more.message}</ErrorText> : null}
               </li>
             ) : null}
@@ -216,8 +200,20 @@ export function ExportLog(props: { onClose(): void }) {
   );
 }
 
-/** Starts the browser's own download of a file this page made. */
-function download(url: string, name: string): void {
+/** A log too large to hold in the page: the browser's own download streams it to disk, and the server names it. */
+function LargeFile(props: { href: string }) {
+  return (
+    <div style={{ display: "grid", gap: theme.space(1) }}>
+      <Help>{LARGE_FILE_NOTE}</Help>
+      <Line>
+        <Main onClick={() => download(props.href)}>Download</Main>
+      </Line>
+    </div>
+  );
+}
+
+/** Starts the browser's own download: of a file this page made, under `name`, or of one the server names. */
+function download(url: string, name = ""): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -226,18 +222,3 @@ function download(url: string, name: string): void {
   a.click();
   a.remove();
 }
-
-/** The download link, dressed as a small secondary button so it is a 44 px target too. */
-const linkButton: CSSProperties = {
-  display: "inline-grid",
-  placeItems: "center",
-  minHeight: theme.touch,
-  minWidth: theme.touch,
-  padding: `0 ${theme.space(3)}px`,
-  borderRadius: theme.radius.md,
-  fontSize: theme.font.body14,
-  fontWeight: theme.weight.strong,
-  textDecoration: "none",
-  whiteSpace: "nowrap",
-  ...buttonLook("secondary"),
-};

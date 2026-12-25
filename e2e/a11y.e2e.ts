@@ -84,13 +84,6 @@ const KNOWN: { rule: string; surface?: RegExp; node?: RegExp; kind: "false posit
     reason: "A fold's name is its group's name and never changes as it folds (components/Panel.tsx Group). Putting the summary in the name renames the control about 100 locators and the controls golden look up, and speech input still matches the start of the name, which is what a speaker says. The summary it shows folded (All shown, One floor) describes it, as aria-describedby, and is not a label.",
   },
   {
-    rule: "label-content-name-mismatch",
-    surface: /^player 390x844: Features$/,
-    node: /named "Panels parts" showing "Panels/,
-    kind: "choice",
-    reason: "A phone's toolbar has a Panels button, so the Features page's Panels group is named Panels parts (D-261222-745). The name begins with the shown words, and the folded summary describes it, as on every fold.",
-  },
-  {
     rule: "label-title-only",
     surface: /: Room settings$/,
     node: /Feet per square/,
@@ -634,7 +627,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
   // The main dialogs.
   await surface(page, at("Export the log"), async () => {
     const panel = await openPanel(page, "Chat", phone);
-    await press(panel.getByRole("button", { name: "Export", exact: true }).first(), phone);
+    await press(panel.getByRole("button", { name: "Export…", exact: true }).first(), phone);
     await page.getByRole("dialog", { name: "Export the log" }).waitFor();
   }, reset, "dialog");
   if (role === "dm") {

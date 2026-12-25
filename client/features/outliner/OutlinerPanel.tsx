@@ -2,10 +2,9 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Focu
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
 import { gridOfScene } from "#shared/project.ts";
-import { Chip, ChipRow } from "../../components/Chip.tsx";
 import { Empty } from "../../components/Empty.tsx";
-import { Input } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { ChooseOne, TypeAlone } from "../../components/kinds/index.ts";
 import { Tag } from "../../components/Tag.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { frameWords } from "../../lib/cellWords.ts";
@@ -157,7 +156,7 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
 
   return (
     <div style={{ display: "grid", gap: theme.space(2) }}>
-      <Input
+      <TypeAlone
         ref={searchRef}
         type="search"
         value={query}
@@ -167,19 +166,14 @@ function Outliner(props: { sceneId: string; role: "dm" | "player"; close(): void
         aria-keyshortcuts={searchKey?.aria}
         autoComplete="off"
         spellCheck={false}
-        style={{ width: "100%" }}
       />
       {dm ? (
-      <ChipRow label="Show one group">
-        <Chip count={rows.length === 0 ? null : filterRows(rows, query, null).length} pressed={group === null} onClick={() => setGroup(null)}>
-          All
-        </Chip>
-        {GROUPS.filter((g) => g.id !== "other" || floors).map((g) => (
-          <Chip key={g.id} count={counts.get(g.id) ?? 0} pressed={group === g.id} onClick={() => setGroup(group === g.id ? null : g.id)}>
-            {g.chip}
-          </Chip>
-        ))}
-      </ChipRow>
+        <ChooseOne
+          label="Show one group"
+          value={group ?? "all"}
+          choices={[{ value: "all", label: rows.length === 0 ? "All" : `All ${filterRows(rows, query, null).length}` }, ...GROUPS.filter((g) => g.id !== "other" || floors).map((g) => ({ value: g.id, label: `${g.chip} ${counts.get(g.id) ?? 0}` }))]}
+          onChange={(next) => setGroup(next === "all" ? null : next)}
+        />
       ) : null}
       {rows.length === 0 ? (
         <Empty>{dm ? "Nothing on this scene yet. Tokens, labels, pins, lights, doors and drawings list here as you add them." : "Nothing in view yet. The creatures and objects you can see list here."}</Empty>

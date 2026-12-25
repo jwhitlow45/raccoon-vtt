@@ -152,7 +152,7 @@ async function readDownload(download: Download): Promise<string> {
 
 /**
  * Exports the whole log from an open Export sheet. A computer downloads it
- * at once. A phone that prefers the share sheet shows a Download link
+ * at once. A phone that prefers the share sheet shows a Download button
  * instead, which this taps.
  */
 async function exportEverything(page: Page): Promise<string> {
@@ -162,12 +162,12 @@ async function exportEverything(page: Page): Promise<string> {
   const auto = page.waitForEvent("download", { timeout: 5_000 }).catch(() => null);
   // Each row's button is named by its row, so a list of them reads apart (LPD-DESK-10).
   await everything.getByRole("button", { name: /^Export Everything, \d+ lines?$/ }).click();
-  const link = everything.getByRole("link", { name: "Download" });
-  await link.waitFor();
+  const button = everything.getByRole("button", { name: "Download" });
+  await button.waitFor();
   const downloaded = await auto;
   if (downloaded) return readDownload(downloaded);
   const again = page.waitForEvent("download");
-  await link.click();
+  await button.click();
   return readDownload(await again);
 }
 
@@ -532,7 +532,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
   test("10. the log exports as Markdown, the player's without the hidden monster", async () => {
     // The Dice tab took the Log's place in the row, so the Log may stand behind More (docs/design/design-v1-dice.md 8.1).
     await openSideTab(dm, "Chat");
-    await dm.getByRole("button", { name: "Export", exact: true }).click();
+    await dm.getByRole("button", { name: "Export…", exact: true }).click();
     const dmFile = await exportEverything(dm);
     assert.match(dmFile, new RegExp(`^# ${run.roomName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: log`));
     assert.ok(dmFile.includes("Thorn rolled 15 on a Dexterity saving throw against DC 12: pass."), dmFile);
@@ -541,7 +541,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await dm.keyboard.press("Escape");
 
     await openPhonePanel(player, "Chat");
-    await player.getByRole("button", { name: "Export", exact: true }).tap();
+    await player.getByRole("button", { name: "Export…", exact: true }).tap();
     const playerFile = await exportEverything(player);
     assert.ok(playerFile.includes("Thorn rolled 15 on a Dexterity saving throw against DC 12: pass."), playerFile);
     assert.ok(!playerFile.includes(SHADOW), "the player's file names the hidden monster");
@@ -700,7 +700,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
       const body = before === null ? { sessions: sessions(30, 6), lines: 1234, nextSessionsBefore: "60:0" } : { sessions: sessions(5, 1), lines: 1234, nextSessionsBefore: null };
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
-    await dm.getByRole("button", { name: "Export", exact: true }).click();
+    await dm.getByRole("button", { name: "Export…", exact: true }).click();
     const sheet = dm.getByRole("dialog", { name: "Export the log" });
     const list = sheet.getByRole("list", { name: "Sessions" });
     const exports = list.getByRole("button", { name: /^Export / });
@@ -731,18 +731,18 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await everything.getByRole("button", { name: /^Export Everything/ }).click();
     await everything.getByText("This file is large. Use Download to save it. Download uses another export request.", { exact: true }).waitFor();
     // The note scrolls itself into view, Download whole within the sheet (D-261030-580).
-    const download = everything.getByRole("link", { name: "Download", exact: true });
+    const download = everything.getByRole("button", { name: "Download", exact: true });
     await waitFor("Download in view", async () => {
       const [box, frame] = [await download.boundingBox(), await sheet.boundingBox()];
       return box && frame && box.y >= frame.y && box.y + box.height <= frame.y + frame.height + 0.5 ? true : null;
     }, 3_000);
     await dm.unroute(file);
     await shots.take(dm, "logc-export-large");
-    const link = everything.getByRole("link", { name: "Download", exact: true });
-    assert.match((await link.getAttribute("href")) ?? "", /^\/api\/rooms\/[0-9A-Z]{8}\/log\/export\?tz=/);
-    const saved = dm.waitForEvent("download");
-    await link.click();
-    const text = await readDownload(await saved);
+    const saving = dm.waitForEvent("download");
+    await download.click();
+    const saved = await saving;
+    assert.match(new URL(saved.url()).pathname + new URL(saved.url()).search, /^\/api\/rooms\/[0-9A-Z]{8}\/log\/export\?tz=/);
+    const text = await readDownload(saved);
     assert.match(text, new RegExp(`^# ${run.roomName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: log`));
     assert.ok(text.includes("History line 560"), "the browser's own download holds the whole log");
     await dm.keyboard.press("Escape");

@@ -18,7 +18,7 @@ describe("the parts registry", () => {
     assert.equal(modulesFor("dm").length, 24);
     assert.equal(modulesFor("player").length, 17);
     const groups = MODULE_GROUPS.map((g) => g.id);
-    assert.deepEqual(MODULE_GROUPS.map((g) => g.name), ["Characters", "Tools", "Maps", "Panels", "Visuals"]);
+    assert.deepEqual(MODULE_GROUPS.map((g) => g.name), ["Characters", "Tools", "Maps", "More panels", "Visuals"]);
     for (const m of MODULES) assert.ok(groups.includes(m.group), m.id);
     // The page lists the registry's order, so each group's parts stand together.
     const order = MODULES.map((m) => groups.indexOf(m.group));

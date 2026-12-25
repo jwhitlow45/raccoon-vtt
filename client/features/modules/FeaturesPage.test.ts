@@ -44,8 +44,7 @@ describe("the Features page's words", () => {
     assert.deepEqual(FEATURES_WORDS.role, { dm: "For your DM rooms on this device.", player: "For the rooms you play in on this device." });
     assert.equal(FEATURES_WORDS.simpleHelp.dm, "The map, tokens, monsters, fog, dice and turns, with Ruler, Areas, Draw and Ping.");
     assert.equal(FEATURES_WORDS.simpleHelp.player, "Your character's HP, conditions and rolls, turns, Ruler and Ping, and what the DM shares.");
-    assert.equal(FEATURES_WORDS.resetConfirm, "Tap again to show every part, as the DM and as a player");
-    assert.equal(FEATURES_WORDS.resetHelp, "Shows every part again on this device, for the DM and for players.");
+    assert.equal(FEATURES_WORDS.resetHelp, "Shows every part again on this device, as the DM and as a player.");
   });
 
   test("the row's value and the own choice line: Everything, Simple, or how many hide", () => {
@@ -108,9 +107,9 @@ describe("the Features page as it draws", () => {
     resetAllFeatures();
     const html = draw("dm");
     for (const words of [FEATURES_WORDS.help.replace("'", "&#x27;"), FEATURES_WORDS.role.dm, "Start from", "Every part shows.", "Find a part", "Always shown", "Reset all", FEATURES_WORDS.resetHelp]) assert.ok(html.includes(words), words);
-    for (const group of ["Characters", "Tools", "Maps", "Panels", "Visuals"]) assert.ok(html.includes(`>${group}<`), group);
+    for (const group of ["Characters", "Tools", "Maps", "More panels", "Visuals"]) assert.ok(html.includes(`>${group}<`), group);
     assert.equal((html.match(/role="switch"/g) ?? []).length, 24);
-    assert.equal((html.match(/role="switch" aria-checked="true"/g) ?? []).length, 24);
+    assert.equal((html.match(/role="switch"[^>]*aria-checked="true"/g) ?? []).length, 24);
     assert.match(html, /checked="" value="everything"/);
     assert.ok(html.includes(`data-search="${switchAnchor("tableDisplay")}"`));
   });
@@ -127,7 +126,7 @@ describe("the Features page as it draws", () => {
     resetAllFeatures();
     setModuleShown("builder", "dm", false);
     const html = draw("dm");
-    assert.equal((html.match(/role="switch" aria-checked="false"/g) ?? []).length, 2, "Map builder and the Dungeon generator, which needs it");
+    assert.equal((html.match(/role="switch"[^>]*aria-checked="false"/g) ?? []).length, 2, "Map builder and the Dungeon generator, which needs it");
     assert.ok(html.includes("Turning it on shows Map builder too."));
     assert.ok(html.includes("Your own choice: 2 parts hidden."));
     assert.doesNotMatch(html, /type="radio"[^>]*checked=""/, "neither preset is picked");

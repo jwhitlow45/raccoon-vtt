@@ -141,7 +141,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/panel/SoundPanel.tsx", sites: 28, ...ROOM_PANELS },
   { file: "client/features/sound/panel/StorageLine.tsx", sites: 1, ...ROOM_PANELS },
   { file: "client/features/sound/panel/controls.tsx", sites: 2, ...ROOM_PANELS },
-  { file: "client/panels/LogPanel.tsx", sites: 25, ...ROOM_PANELS },
+  { file: "client/panels/LogPanel.tsx", sites: 26, ...ROOM_PANELS },
   { file: "client/panels/MembersPanel.tsx", sites: 11, ...ROOM_PANELS },
   { file: "client/panels/TrackerPanel.tsx", sites: 53, ...ROOM_PANELS },
   // Characters
@@ -263,7 +263,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/encounters/EncountersPanel.tsx", sites: 30, ...ENCOUNTERS },
   { file: "client/features/encounters/PartyEditor.tsx", sites: 6, ...ENCOUNTERS },
   // ft-2: the Outliner panel
-  { file: "client/features/outliner/OutlinerPanel.tsx", sites: 4, ...OUTLINER },
+  { file: "client/features/outliner/OutlinerPanel.tsx", sites: 3, ...OUTLINER },
   // models.e2e.ts: the 3D model sheet, a monster page's 3D model button and the Library's 3D models
   { file: "client/features/models/ModelPreview.tsx", sites: 3, ...MODEL_SHEET },
   { file: "client/features/models/ModelSheet.tsx", sites: 23, ...MODEL_SHEET },
@@ -482,7 +482,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/handouts/HandoutViewer.tsx", sites: 9, ...LOG },
   { file: "client/features/handouts/HandoutsSection.tsx", sites: 18, ...LOG },
   { file: "client/features/handouts/pdf/JobBlock.tsx", sites: 19, ...LOG },
-  { file: "client/features/log/ExportLog.tsx", sites: 6, ...LOG },
+  { file: "client/features/log/ExportLog.tsx", sites: 7, ...LOG },
   // Joining and members
   { file: "client/features/dm/Access.tsx", sites: 33, ...MEMBERS },
   { file: "client/features/dm/JoinRequests.tsx", sites: 8, ...MEMBERS },
@@ -508,7 +508,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/DmGuide.tsx", sites: 11, ...CHROME },
   { file: "client/pages/Docs.tsx", sites: 2, ...CHROME },
   { file: "client/panels/AboutPanel.tsx", sites: 12, ...CHROME },
-  { file: "client/panels/SetupHistory.tsx", sites: 11, ...CHROME },
+  { file: "client/panels/SetupHistory.tsx", sites: 9, ...CHROME },
   // Room settings
   { file: "client/features/settings/ExportSection.tsx", sites: 3, ...SETTINGS },
   { file: "client/features/settings/ImportRoomCard.tsx", sites: 9, ...SETTINGS },
@@ -1021,6 +1021,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/lights/LightPaneHost.tsx#LightPane",
   "client/features/lights/LightPaneHost.tsx#LightPaneHost",
   "client/features/log/ExportLog.tsx#ExportLog",
+  "client/features/log/ExportLog.tsx#LargeFile",
   "client/features/mapexport/MapExport.tsx#ImageExport",
   "client/features/mapexport/MapExport.tsx#MapExport",
   "client/features/mapexport/UvttExport.tsx#UvttExport",
@@ -1523,6 +1524,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/LibraryPanel.tsx#LibraryPanel",
   "client/panels/LibraryPanel.tsx#ShowingHandouts",
   "client/panels/LogPanel.tsx#Composer",
+  "client/panels/LogPanel.tsx#EditActions",
   "client/panels/LogPanel.tsx#EntryRow",
   "client/panels/LogPanel.tsx#LogPanel",
   "client/panels/LogPanel.tsx#Newer",

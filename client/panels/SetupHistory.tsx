@@ -1,11 +1,11 @@
 import { FORGET_ASK } from "#shared/protocol.ts";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryDirection, HistoryHead, HistoryScope } from "#shared/undoContract.ts";
-import { Button } from "../components/Button.tsx";
 import { Dialog } from "../components/Dialog.tsx";
+import { aboutOf, Act, ActionRow, Leave, Line, Main, Open, Part, Parts, Remove, RemoveDialog, Together } from "../components/kinds/index.ts";
 import { Loading } from "../components/Loading.tsx";
+import { EndRow } from "../features/dm/EndRow.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
-import { theme } from "../lib/theme.ts";
 import { blockerText, EMPTY_HISTORY, HISTORY_LOADING } from "../state/history.ts";
 import { setupHistoryShortcut, useSurfaceKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../state/view.ts";
@@ -74,52 +74,91 @@ export function SetupHistory(props: { scope?: HistoryScope; direction?: HistoryD
         onFocus={() => { focusInside.current = true; }}
         onBlur={(event) => { if (event.relatedTarget && !body.current?.contains(event.relatedTarget as Node)) focusInside.current = false; }}
         data-setup-history={scope}
-        style={{ outline: "none", display: "grid", gap: theme.space(4), minWidth: 0, overflowWrap: "anywhere" }}>
-        <p style={{ margin: 0 }}>{scope === "setup" ? "Your saved definitions and configuration have their own history. Play and board changes stay in Undo." : "Your play and board changes have their own history. Saved definitions and configuration stay in Setup history."}</p>
-        {!connected ? <p role="status">Connect to use history.</p> : <Loading text={HISTORY_LOADING} active={!history.ready || history.pending > 0} />}
-        {(["undo", "redo"] as const).map((direction) => {
-          const head = history.summary?.[scope]?.[direction].head;
-          const verb = direction === "undo" ? "Undo" : "Redo";
-          const label = `${verb}${scope === "setup" ? " setup" : ""}`;
-          const key = scope === "setup" ? direction === "undo" ? undoKey : redoKey : null;
-          return (
-            <section key={direction} aria-label={`${label} step`} style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
-              <p id={`history-${scope}-${direction}`} style={{ margin: 0, whiteSpace: "normal" }}>{head?.label ?? (history.ready ? `Nothing to ${direction}.` : "Waiting for history.")}</p>
-              <Button disabled={blocked || (history.ready && !head)} busy={busy} data-rvtt-action={scope === "play" ? direction : undefined} title={withKey(label, key)} aria-keyshortcuts={key?.aria} aria-describedby={`history-${scope}-${direction}`} onClick={(event) => actions[direction]({ scope, control: `history-${scope}-${direction}`, detail: event.detail })}>{label}</Button>
-              {head?.retained ? (
-                <div data-history-review style={{ display: "grid", gap: theme.space(2), minWidth: 0 }}>
-                  <p style={{ margin: 0 }}>{blockerText(head.retained)}</p>
-                  <Button expanded={review === direction} onClick={() => setReview(review === direction ? null : direction)}>Review step</Button>
-                  {review === direction ? <>
-                    <Button disabled={blocked} busy={busy} onClick={(event) => actions[direction]({ scope, expected: head.id, control: `retry-${scope}-${direction}`, detail: event.detail })}>Retry</Button>
-                    <Button variant="danger" disabled={disabled} onClick={() => setDiscard({ direction, head })}>Discard this step</Button>
-                  </> : null}
+        style={{ outline: "none", overflowWrap: "anywhere" }}>
+        <Parts>
+          <p style={{ margin: 0 }}>{scope === "setup" ? "Your saved definitions and configuration have their own history. Play and board changes stay in Undo." : "Your play and board changes have their own history. Saved definitions and configuration stay in Setup history."}</p>
+          {/* A command on its way shows in the buttons: a line here would push them away under the finger. */}
+          {!connected ? <p role="status" style={{ margin: 0 }}>Connect to use history.</p> : history.ready ? null : <Loading text={HISTORY_LOADING} />}
+          {(["undo", "redo"] as const).map((direction) => {
+            const head = history.summary?.[scope]?.[direction].head;
+            const verb = direction === "undo" ? "Undo" : "Redo";
+            const label = `${verb}${scope === "setup" ? " setup" : ""}`;
+            const key = scope === "setup" ? direction === "undo" ? undoKey : redoKey : null;
+            return (
+              <section key={direction} aria-label={`${label} step`}>
+                <Part>
+                  <EndRow
+                    end={
+                      <Act disabled={blocked || (history.ready && !head)} busy={busy} busyWords="Working" data-rvtt-action={scope === "play" ? direction : undefined} title={withKey(label, key)} aria-keyshortcuts={key?.aria} aria-describedby={`history-${scope}-${direction}`} onClick={(event) => actions[direction]({ scope, control: `history-${scope}-${direction}`, detail: event.detail })}>
+                        {label}
+                      </Act>
+                    }
+                  >
+                    <p id={`history-${scope}-${direction}`} style={{ margin: 0, whiteSpace: "normal" }}>{head?.label ?? (history.ready ? `Nothing to ${direction}.` : "Waiting for history.")}</p>
+                  </EndRow>
+                  {head?.retained ? (
+                    <div data-history-review>
+                      <Together>
+                        <p style={{ margin: 0 }}>{blockerText(head.retained)}</p>
+                        <Line>
+                          <Open open={review === direction} onClick={() => setReview(review === direction ? null : direction)}>
+                            Review step
+                          </Open>
+                        </Line>
+                        {review === direction ? (
+                          <EndRow
+                            end={
+                              <Remove asks="step" disabled={disabled} onRemove={() => setDiscard({ direction, head })}>
+                                Discard this step
+                              </Remove>
+                            }
+                          >
+                            <Act disabled={blocked} busy={busy} busyWords="Working" onClick={(event) => actions[direction]({ scope, expected: head.id, control: `retry-${scope}-${direction}`, detail: event.detail })}>
+                              Retry
+                            </Act>
+                          </EndRow>
+                        ) : null}
+                      </Together>
+                    </div>
+                  ) : null}
+                </Part>
+              </section>
+            );
+          })}
+          {/* ToastVoice announces each terminal answer once. Keep its words visible here without a second live region. */}
+          {result ? (
+            <Together>
+              <p data-history-result style={{ margin: 0 }}>{result}</p>
+              {result === FORGET_ASK && forget?.action ? (
+                <div data-history-forget>
+                  <ActionRow
+                    leave={<Leave onClick={() => ui.dismissToast(forget.id)}>Cancel</Leave>}
+                    main={<Main disabled={disabled || forget.action.ready?.() === false} onClick={() => { forget.action?.run(); ui.dismissToast(forget.id); }}>{forget.action.label}</Main>}
+                  />
                 </div>
               ) : null}
-            </section>
-          );
-        })}
-        {/* ToastVoice announces each terminal answer once. Keep its words visible here without a second live region. */}
-        {result ? <p data-history-result style={{ margin: 0 }}>{result}</p> : null}
-        {result === FORGET_ASK && forget?.action ? <div data-history-forget style={{ display: "grid", gap: theme.space(2) }}>
-          <Button disabled={disabled || forget.action.ready?.() === false} onClick={() => { forget.action?.run(); ui.dismissToast(forget.id); }}>{forget.action.label}</Button>
-          <Button onClick={() => ui.dismissToast(forget.id)}>Cancel</Button>
-        </div> : null}
+            </Together>
+          ) : null}
+        </Parts>
       </div>
       {discard ? (
-        <Dialog title="Discard this step" phone="sheet" width="sm" onClose={() => setDiscard(null)} footer={<>
-          {/* Each fills the line it stands on, so the pair wrapped on a narrow phone keeps one edge (docs/design/design-v1-polish.md R6). */}
-          <Button onClick={() => setDiscard(null)} style={{ flex: "1 1 auto" }}>Cancel</Button>
-          <Button variant="danger" disabled={disabled} style={{ flex: "1 1 auto" }} onClick={(event) => {
-            actions[discard.direction]({ scope, expected: discard.head.id, discard: true, control: `discard-${scope}-${discard.direction}`, detail: event.detail });
+        <RemoveDialog
+          about={aboutOf(discard.head.id)}
+          title="Discard this step?"
+          lost={
+            <div data-history-discard style={{ overflowWrap: "anywhere" }}>
+              <p style={{ margin: 0 }}>{discard.head.label}</p>
+              <p style={{ margin: 0 }}>The game stays as it is.</p>
+            </div>
+          }
+          onLeave={() => setDiscard(null)}
+          onRemove={() => {
+            actions[discard.direction]({ scope, expected: discard.head.id, discard: true, control: `discard-${scope}-${discard.direction}` });
             setDiscard(null);
-          }}>Discard this step</Button>
-        </>}>
-          <div data-history-discard style={{ overflowWrap: "anywhere" }}>
-            <p>Discard this undo step? The game stays as it is.</p>
-            <p>{discard.head.label}</p>
-          </div>
-        </Dialog>
+          }}
+        >
+          Discard step
+        </RemoveDialog>
       ) : null}
     </Dialog>
   );

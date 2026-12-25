@@ -10667,18 +10667,18 @@ export function undoScopeAlignmentTests(names: readonly string[]): void {
           await retained.waitFor();
           await retained.getByRole("button", { name: "Review step", exact: true }).click();
           await sweep.measure(page, "undo-scope-retained", retained);
-          for (const name of ["Retry", "Discard this step"]) {
+          for (const name of ["Retry", "Discard this step…"]) {
             const control = retained.getByRole("button", { name, exact: true });
             await control.scrollIntoViewIfNeeded();
             assert.ok(await wholeInReach(control), `${name} is not obscured at ${sweep.at}`);
             assert.ok((await control.boundingBox())!.height >= 44, `${name} has a touch target`);
           }
-          await retained.getByRole("button", { name: "Discard this step", exact: true }).click();
-          const confirmation = page.getByRole("dialog", { name: "Discard this step", exact: true });
-          await confirmation.getByText("Discard this undo step? The game stays as it is.", { exact: true }).waitFor();
+          await retained.getByRole("button", { name: "Discard this step…", exact: true }).click();
+          const confirmation = page.getByRole("dialog", { name: "Discard this step?", exact: true });
+          await confirmation.getByText("The game stays as it is.", { exact: true }).waitFor();
           await sweep.measure(page, "undo-scope-discard", confirmation);
           await shots.take(page, `undo-scope-${name}-${scale}-discard`);
-          const confirm = confirmation.getByRole("button", { name: "Discard this step", exact: true });
+          const confirm = confirmation.getByRole("button", { name: "Discard step", exact: true });
           await confirm.scrollIntoViewIfNeeded();
           assert.ok(await wholeInReach(confirm), "confirmation stays reachable on short screens");
           await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -11454,21 +11454,21 @@ export function logHistoryTests(): void {
         try {
           const log = await openPanel(page, "Chat");
           // The Log's header is measured by fe-source.e2e.ts src-10, so the sweep measures what this work drew: the list, Show older or
-          // its Loading…, and the row under a parted window with Show newer, Back to latest and a failure's words.
+          // its spinner, and the row under a parted window with Show newer, Back to latest and a failure's words.
           // The room's own live log may be empty, an empty list drawing nothing: the live screen's list is measured where it shows.
           const logParts = async (screen: string) => {
             await sweep.measure(page, `${screen}-list`, log.getByRole("list", { name: /^Log( history)?$/ }), { optional: screen === "log-live" });
-            await sweep.measure(page, `${screen}-older`, log.getByRole("button", { name: /^(Show older|Loading…)$/ }), { optional: true });
+            await sweep.measure(page, `${screen}-older`, log.getByRole("button", { name: "Show older", exact: true }), { optional: true });
             await sweep.measure(page, `${screen}-newer`, log.getByRole("button", { name: "Back to latest", exact: true }).locator(".."), { optional: true });
           };
           await logParts("log-live");
           const older = log.getByRole("button", { name: "Show older", exact: true });
           const latest = log.getByRole("button", { name: "Back to latest", exact: true });
 
-          // A page on its way: Show older says Loading… and the rows stay. A turning spinner is measured still, as reduced motion draws it.
+          // A page on its way: Show older turns its spinner and the rows stay. A turning spinner is measured still, as reduced motion draws it.
           hold = true;
           await older.click();
-          await log.getByRole("button", { name: "Loading…", exact: true }).waitFor();
+          await log.locator("button[aria-busy]").filter({ hasText: "Show older" }).waitFor();
           await page.emulateMedia({ reducedMotion: "reduce" });
           await logParts("log-older-loading");
           await page.emulateMedia({ reducedMotion: null });
@@ -11476,7 +11476,7 @@ export function logHistoryTests(): void {
           await older.waitFor();
           for (let i = 0; i < 14 && !(await visible(latest)); i++) {
             await older.click();
-            await older.waitFor();
+            await log.locator("button[aria-busy]").waitFor({ state: "detached" });
           }
           await log.getByRole("list", { name: "Log history" }).waitFor();
           await logParts("log-history");
@@ -11494,7 +11494,7 @@ export function logHistoryTests(): void {
 
           // The export sheet: finding the sessions, 25 of them with Older sessions, then the file too large to hold.
           hold = true;
-          await log.getByRole("button", { name: "Export", exact: true }).click();
+          await log.getByRole("button", { name: "Export…", exact: true }).click();
           const sheet = page.getByRole("dialog", { name: "Export the log" });
           await sheet.getByText("Finding the sessions…", { exact: true }).waitFor();
           await page.emulateMedia({ reducedMotion: "reduce" });

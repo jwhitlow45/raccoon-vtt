@@ -172,7 +172,7 @@ describe("Where things are, in words", { concurrency: false }, () => {
     );
     const lines = await items(pat).evaluateAll((els) => els.map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim()));
     assert.deepEqual(lines, ["Creatures and objects2", "GoblinMonster, D5", "ThornCharacter, C4"], "one group, no assassin, no marks");
-    assert.equal(await panelOf(pat).getByRole("group", { name: "Show one group" }).count(), 0, "no group chips for a player");
+    assert.equal(await panelOf(pat).getByRole("radiogroup", { name: "Show one group" }).count(), 0, "no group chips for a player");
     await shots.take(pat, "fp-1-player-outliner");
   });
 

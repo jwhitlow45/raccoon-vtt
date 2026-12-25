@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import type { Effect } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { Icon } from "../../components/Icon.tsx";
+import { Leave } from "../../components/kinds/index.ts";
 import { ReloadButton } from "../../components/LoadBoundary.tsx";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
@@ -70,8 +71,7 @@ export const SEARCH_WORDS = {
   results: "Results",
   noMatch: (typed: string) => `No match for “${typed}”.`,
   cancel: "Cancel",
-  /** The close button shows the Esc key alone, so its name starts with it. */
-  close: "Esc, close search",
+  close: "Close search",
   loadingDm: "Loading the DM's results…",
   loadingMonsters: "Loading monsters…",
   failed: "Some results could not load.",
@@ -81,6 +81,7 @@ export const SEARCH_WORDS = {
   move: "Move",
   go: "Go or do",
   goOnly: "Only go there",
+  leave: "Close",
   /** The key on the top bar's Search, as a keyboard prints it. */
   keycap: (apple: boolean) => (apple ? "⌘K" : "Ctrl K"),
 } as const;
@@ -832,16 +833,14 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
         value={text}
         onChange={(e) => change(e.target.value)}
         data-search-field=""
-        style={{ flex: "1 1 auto", minWidth: 0, height: theme.touch, padding: 0, border: "none", outline: "none", background: "transparent", color: theme.color.text, fontFamily: theme.font.body, fontSize: theme.font.input }}
+        style={{ flex: "1 1 0", minWidth: 0, height: theme.touch, padding: 0, border: "none", outline: "none", background: "transparent", color: theme.color.text, fontFamily: theme.font.body, fontSize: theme.font.input }}
       />
       {sheet ? (
-        <button type="button" onClick={close} style={{ ...BARE, height: theme.touch, minWidth: theme.touch, padding: `0 ${theme.space(3)}px`, color: theme.color.text, fontSize: theme.font.input, fontWeight: theme.weight.strong }}>
-          {SEARCH_WORDS.cancel}
-        </button>
+        <Leave onClick={close}>{SEARCH_WORDS.cancel}</Leave>
       ) : (
-        <button type="button" aria-label={SEARCH_WORDS.close} aria-keyshortcuts="Escape" onClick={close} style={{ ...BARE, display: "grid", placeItems: "center", height: theme.touch, minWidth: theme.touch }}>
-          <Keycap>Esc</Keycap>
-        </button>
+        <Leave sign="close" aria-keyshortcuts="Escape" onClick={close}>
+          {SEARCH_WORDS.close}
+        </Leave>
       )}
     </div>
   );
@@ -871,6 +870,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
       <Hint keys={["↑", "↓"]}>{SEARCH_WORDS.move}</Hint>
       <Hint keys={["Enter"]}>{SEARCH_WORDS.go}</Hint>
       <Hint keys={["Shift Enter"]}>{SEARCH_WORDS.goOnly}</Hint>
+      <Hint keys={["Esc"]}>{SEARCH_WORDS.leave}</Hint>
     </div>
   );
 
