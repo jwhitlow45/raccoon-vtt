@@ -471,7 +471,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await preview.getByRole("tabpanel", { name: "Chat" }).getByRole("textbox").first().focus();
     await dm.keyboard.press("Escape");
     await preview.waitFor({ state: "detached" });
-    await focusIs(dm, "focus on View", (f) => f.tag === "button" && f.name === "View");
+    await focusIs(dm, "focus on View", (f) => f.tag === "button" && f.name === "View as Pat");
   });
 
   test("fe-39 more. More panels by Enter opens on its first panel, and by a click keeps focus until Up goes to the last", async () => {
