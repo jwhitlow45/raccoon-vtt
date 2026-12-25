@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import type { OrderReveal } from "#shared/model.ts";
-import { ConsoleWatch, LoadWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server, TURN_BOX } from "./harness.ts";
+import { ConsoleWatch, LoadWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server, TURN_BOX, wholeInReach } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { brokenWords } from "./helpers/words.ts";
@@ -19,6 +19,7 @@ import { brokenWords } from "./helpers/words.ts";
  * desk, Pat on a phone playing Thistle, with a mule Dana lent them. Wren
  * and a goblin fight, and neither of Pat's creatures does.
  * - fe-joinfight-1: the line under Pat's order is the one for the room's "Initiative order players see", and Dana's tracker has none and keeps Add creatures.
+ * - fe-joinfight-1b: before the first turn Pat's round stands over the order, with no foot over the line, and in the foot from the first turn on.
  * - fe-joinfight-2: Pat's whole tracker reads the same with a goblin in the fight that Pat cannot see as with none, and the line holds no number.
  * - fe-joinfight-3: Dana's "View as a player" shows the line as Pat gets it.
  * - fe-joinfight-4: a creature Dana hid is not offered, and is again once shown.
@@ -206,6 +207,29 @@ describe("fe-joinfight: the line under a player's order, and the way into a figh
     await tracker.getByText(LINES.party, { exact: true }).waitFor();
     await tracker.getByText(JOIN_HELP, { exact: true }).waitFor();
     await shots.take(pat, "fe-joinfight-1-tracker");
+  });
+
+  test("fe-joinfight-1b. before the first turn Pat's round stands over the order and the line shows whole, with no foot over it, and the foot comes with the first turn (LPL-C2)", async () => {
+    const fight = async () => {
+      if (dmSocket.state?.encounter) await ops.send({ t: "encounter.end" });
+      await waitFor("no fight on Pat's phone", () => (patSocket.state?.encounter ? null : true));
+      await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.tokens.wren, value: 18 }] } as never);
+      await waitFor("a fight with no turn yet on Pat's phone", () => (patSocket.state?.encounter?.activeEntryId === null ? true : null));
+    };
+    await fight();
+    await patAt(PHONE, 1);
+    const tracker = await patsTracker();
+    const foot = tracker.locator("[data-turn-foot]");
+    const line = tracker.getByText(LINES.party, { exact: true });
+    await line.waitFor();
+    await tracker.locator("[data-round-header]").getByText("The fight has not started yet", { exact: true }).waitFor();
+    assert.equal(await foot.count(), 0, "Pat has a foot before the first turn");
+    // The sheet slides in, and the line is whole once it rests.
+    await waitFor("the line whole in the sheet", async () => ((await wholeInReach(line)) ? true : null));
+    await shots.take(pat, "fe-joinfight-1b-not-started");
+    await ops.send({ t: "encounter.next" });
+    await foot.getByText("Wren", { exact: false }).waitFor();
+    assert.equal(await tracker.locator("[data-round-header]").count(), 0, "the round shows twice");
   });
 
   test("fe-joinfight-2. Pat's whole tracker reads the same with a goblin in the fight that Pat cannot see as with none, and the line holds no number", async () => {

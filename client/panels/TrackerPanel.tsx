@@ -97,7 +97,9 @@ export default function TrackerPanel(props: PanelProps) {
 
   // A start and an end change all the panel holds, under the finger that pressed.
   const guard = usePressGuard([running ? "fight" : "rest"]);
-  const foot = useTurnFoot(box);
+  const started = useRoomView((s) => (s.view?.encounter ? hasStarted(s.view.encounter) : false));
+  // Before the first turn a player's foot would hold nothing to press and take the order's room.
+  const foot = useTurnFoot(box) && (dm || started);
 
   if (!running) {
     return (
