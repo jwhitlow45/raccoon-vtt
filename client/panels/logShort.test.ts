@@ -1,4 +1,4 @@
-import { page, PageElement, PageEvent, place, pointer, settled, type } from "../components/testing/dom.ts";
+import { fakeWindow, page, PageElement, PageEvent, place, pointer, settled, type } from "../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -36,7 +36,18 @@ const { chatComposerSlot, compose } = await import("../features/log/composer.ts"
 const { editing, endEdit, openEdit } = await import("../features/log/editSession.ts");
 const { useLogUnread } = await import("../features/log/useLogUnread.ts");
 const { speechRootsSlot } = await import("../lib/modalDialog.ts");
+const { subscribeKeyboard } = await import("../lib/keyboardInset.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
+
+const viewport = { height: 800, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} };
+Object.assign(fakeWindow, { innerHeight: viewport.height, visualViewport: viewport });
+// The room listens for as long as it stands.
+subscribeKeyboard(() => {});
+/** The on-screen keyboard comes up for the field that has the focus, or goes. */
+const keyboard = (up: boolean) => {
+  viewport.height = up ? 500 : 800;
+  for (const { fn } of [...fakeWindow.listeners.get("resize")!]) fn(new PageEvent("resize"));
+};
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "dm1", text: `Line ${n}` });
 
@@ -334,10 +345,11 @@ test("where the composer all but fits under the newest line, a reader at it stay
   await l.end();
 });
 
-test("in a short pane a sent message shows itself, wherever the focus is, and the replies after it, until its writer types on", async () => {
+test("in a short pane over the keyboard a sent message shows itself, wherever the focus is, and the replies after it, until the keyboard goes or its writer types on", async () => {
   for (const by of ["Enter", "Send", "a tap that leaves the field"] as const) {
     const l = await log(20, 119);
     l.field().focus();
+    keyboard(true);
     await l.scroll(100_000);
     await type("Hold the door.");
     assert.equal(l.left(), 0);
@@ -352,15 +364,46 @@ test("in a short pane a sent message shows itself, wherever the focus is, and th
     assert.equal(l.newest(), 4, `${by}: their own line stayed out of view`);
     await l.say();
     assert.equal(l.newest(), 4, `${by}: the reply stayed out of view`);
-    // The keyboard goes.
-    await l.resize(160);
-    assert.equal(l.newest(), 4, `${by}: the line went with the keyboard`);
-    await l.resize(119);
     l.field().focus();
     await type("Now!");
     assert.equal(l.left(), 0, `${by}: the field stayed out of view of whoever types on`);
     await l.say();
     assert.equal(l.left(), 0, `${by}: a line took the field from whoever types on`);
+    send.dispatchEvent(new PageEvent("click", { bubbles: true }));
+    l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
+    await settled();
+    await l.say();
+    assert.equal(l.newest(), 4);
+    keyboard(false);
+    await l.resize(160);
+    assert.equal(l.left(), 0, `${by}: the field and Send stood cut in half once the keyboard had gone`);
+    await l.end();
+  }
+});
+
+test("in a short pane with no keyboard over the page the field and Send stay whole after a send and the replies to it, until the writer goes back to the lines", async () => {
+  const NEWEST = 52 + 20 * 49 - 4;
+  for (const by of ["touchmove", "wheel"] as const) {
+    const l = await log(20, 119);
+    l.field().focus();
+    await l.scroll(100_000);
+    await type("Hold the door.");
+    const send = l.composer().querySelectorAll("button").at(-1)!;
+    send.focus();
+    send.dispatchEvent(new PageEvent("click", { bubbles: true }));
+    l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
+    await settled();
+    await l.say();
+    assert.equal(l.left(), 0, "their own line pushed the field out of view");
+    await l.say();
+    assert.equal(l.left(), 0, "the reply did");
+    // A notice over the log grows and goes.
+    await l.resize(100);
+    await l.resize(119);
+    assert.equal(l.left(), 0, "the notice did");
+    await l.drag(NEWEST + 49, by);
+    await l.say();
+    assert.equal(l.newest(), 4, "they read on, so the new line shows");
     await l.end();
   }
 });
@@ -479,9 +522,11 @@ test("in a short pane a line that comes while somebody writes leaves them at the
     await l.say();
     assert.equal(l.left(), 0, `${count} lines, ${how}: the field left the view`);
     await type("Hold the door.");
+    keyboard(true);
     l.composer().dispatchEvent(new PageEvent("submit", { bubbles: true, cancelable: true }));
     await settled();
     await l.say();
+    keyboard(false);
     assert.equal(l.newest(), 4, `${count} lines, ${how}: their own line stayed out of view`);
     await l.scroll(0);
     if (count > 0) {

@@ -38,6 +38,7 @@ import { logPage, pageErrorText } from "./olderLog.ts";
 import { memberInk } from "../lib/accent.ts";
 import { atTime } from "../lib/atTime.ts";
 import { effectiveZoom } from "../features/device/layout.ts";
+import { keyboardViewNow } from "../lib/keyboardInset.ts";
 import { startInScrollBox } from "../lib/reveal.ts";
 import { useScheme } from "../lib/scheme.ts";
 import { isComposing } from "../lib/composing.ts";
@@ -213,7 +214,9 @@ export default function LogPanel(props: PanelProps) {
    * one with a notice over the log. There the composer scrolls with the
    * lines, and the log's end has the newest line at the pane's top with the
    * composer under it. A reader who went on to the composer, to write, stays
-   * at it. With no line yet, the end is wherever the pane stands.
+   * at it, and so does one who has just sent: Message and Send stood whole
+   * there, and cut in half they look broken. With no line yet, the end is
+   * wherever the pane stands.
    */
   const [short, setShort] = useState(false);
   const [roomForWaiting, setRoomForWaiting] = useState(false);
@@ -221,6 +224,9 @@ export default function LogPanel(props: PanelProps) {
   const atComposer = useRef(false);
   // Whether the focus in the composer means somebody writes there. A phone's Back hides the keyboard and leaves the focus, so a drag or a wheel in the pane ends it, as sending does, until the field is focused, tapped or typed in again (as lib/keyboardInset.ts useFieldInView).
   const atField = useRef(false);
+  // Whether a send was the last thing done here. Over the on-screen keyboard the message that went shows, since typing on brings the field back. Without one the field stays.
+  const sent = useRef(false);
+  const staysAtField = () => sent.current && keyboardViewNow() === null;
   const underEdit = useRef(false);
   underEdit.current = inField !== null;
   const editedRow = useRef((): HTMLElement | null => null);
@@ -319,16 +325,18 @@ export default function LogPanel(props: PanelProps) {
     if (!el || !foot) return;
     const taken = () => {
       atField.current = true;
+      sent.current = false;
     };
     // A sent message showed itself, and whoever goes on typing sees the field again.
     const typed = () => {
-      atField.current = true;
+      taken();
       if (!shortRef.current || !atEnd.current || atComposer.current) return;
       atComposer.current = true;
       toEnd(el);
     };
     const dragged = () => {
       atField.current = false;
+      sent.current = false;
     };
     atField.current = foot.contains(document.activeElement);
     let height = 0;
@@ -345,7 +353,7 @@ export default function LogPanel(props: PanelProps) {
       const next = room < (underEdit.current ? EDITING_ROOM : LINE_ROOM);
       setRoomForWaiting(room >= WAITING_LINE + WAITING_ROOM);
       // Under the keyboard, which comes up for the field, and in a panel opened for a reply, the field stays in view. Just made short, as by a phone's turn, the pane has its newest line in view.
-      const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === wasShort && atComposer.current);
+      const writing = (atField.current && foot.contains(document.activeElement)) || (height !== 0 && next === wasShort && atComposer.current) || staysAtField();
       height = el.clientHeight;
       footHeight = foot.offsetHeight;
       shortRef.current = next;
@@ -421,8 +429,8 @@ export default function LogPanel(props: PanelProps) {
       stopped.current = { ...stop, at: el.scrollTop };
       return;
     }
-    // Somebody who writes stays at the composer, whatever the last scroll told, and who has sent sees the message go in.
-    if (writing || sentRef.current) atComposer.current = writing;
+    // Somebody who writes stays at the composer, whatever the last scroll told, and who has sent sees the message go in, over the composer where that scrolls.
+    if (writing || sentRef.current) atComposer.current = writing || staysAtField();
     if (el && (atEnd.current || sentRef.current)) toEnd(el);
     sentRef.current = false;
   }, [entries, folded, history.rows]);
@@ -629,6 +637,7 @@ export default function LogPanel(props: PanelProps) {
         onSend={() => {
           sentRef.current = true;
           atField.current = false;
+          sent.current = true;
           // A message goes to the live log, so the reader goes there with it.
           if (apart) win.latest();
         }}

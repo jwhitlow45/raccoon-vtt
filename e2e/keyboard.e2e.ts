@@ -266,8 +266,9 @@ async function wholeInView(sheet: Locator, controls: Record<string, Locator>, wh
   // The body scrolls after the sheet lays out for the keyboard, a frame later.
   await waitFor(`${what}: in view`, async () => {
     for (const control of Object.values(controls)) {
-      const b = await box(control);
-      if (b.top < Math.max(0, body.top) - 0.5 || b.bottom > Math.min(seen, body.bottom) + 0.5) return null;
+      // None for a moment, as the server's line takes the place of the one drawn on sending.
+      const b = await box(control).catch(() => null);
+      if (b === null || b.top < Math.max(0, body.top) - 0.5 || b.bottom > Math.min(seen, body.bottom) + 0.5) return null;
     }
     return true;
   }, 5_000).catch(async () => {
@@ -1144,13 +1145,13 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
         await send.tap();
         await sheet.getByText(`Hold the door, ${view.width}.`).waitFor({ state: "attached" });
         assert.equal(await message.inputValue(), "", `${where}: the message stayed in the field`);
-        // The tap left the focus on Send, and what was said shows, with the keyboard up and once it is gone.
+        // The tap left the focus on Send. What was said shows with the keyboard up, and the field and Send stand whole again once it is gone (LP109-3).
         const said = sheet.getByRole("listitem").filter({ hasText: `Hold the door, ${view.width}.` });
         await wholeInView(sheet, { "the sent message": said }, `${where}, sent`);
         await closeKeys(pat, view);
         // wholeInView reads the body once, so the sheet has to stand first.
         await pat.waitForTimeout(400);
-        await wholeInView(sheet, { "the sent message": said }, `${where}, sent, the keyboard gone`);
+        await wholeInView(sheet, { Message: message, Send: send }, `${where}, sent, the keyboard gone`);
       } finally {
         await closeKeys(pat, view);
       }
@@ -1513,6 +1514,67 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const took = parts.filter((el) => (el.focus(), page.activeElement === el)).map((el) => `${el.tagName} ${el.textContent}`);
     had.focus();
     return took;
+  });
+
+  test("fe-notices-9. with a notice in Chat's sheet at 320 x 568 and at 844 x 390 at 130%, Message and Send stay whole after a send, by the button and by Enter, also once the keyboard has gone (LP109-3)", async () => {
+    const moss = uuidv7();
+    await ops.send({ t: "character.create", character: { id: moss, name: "Moss", size: "medium", ownerIds: [run.patId], actor: actor(9), level: 1 } });
+    for (let n = 1; n <= 12; n++) await ops.send({ t: "log.chat", text: `The candles gutter, ${n}.` });
+    const hp = (kind: "damage" | "heal") => ops.send({ t: "actor.hp", target: { characterId: moss }, change: { kind, amount: 9 } });
+    // In the sheet on an upright phone, over the map beside it on one held sideways.
+    const notice = pat.locator("[data-rvtt-life-notice]");
+    try {
+      for (const view of [
+        { width: 320, height: 568, scale: 1.3, keyboard: 216 },
+        { width: 844, height: 390, scale: 1.3, keyboard: 200 },
+      ] satisfies View[]) {
+        const where = viewName(view);
+        await setUp(pat, view);
+        await pat.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+        await pat.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Chat/ }).click();
+        const sheet = pat.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
+        const field = { Message: sheet.getByLabel("Message", { exact: true }), Send: sheet.getByRole("button", { name: "Send", exact: true }) };
+        const said = (words: string) => sheet.getByRole("listitem").filter({ hasText: words });
+        // A page that loads tells of nobody who is down already.
+        await hp("damage");
+        await notice.waitFor();
+        for (const by of ["Send", "Enter"] as const) {
+          const words = `Hold the door, ${view.width} by ${by}.`;
+          await field.Message.tap();
+          await field.Message.fill(words);
+          if (by === "Send") await field.Send.tap();
+          else await field.Message.press("Enter");
+          await said(words).waitFor({ state: "attached" });
+          // Longer than whatever moves the lines once more takes.
+          await pat.waitForTimeout(1_500);
+          await wholeInView(sheet, field, `${where}, sent by ${by}`);
+          await ops.send({ t: "log.chat", text: `It holds, ${view.width} by ${by}.` });
+          await said(`It holds, ${view.width} by ${by}.`).waitFor({ state: "attached" });
+          await pat.waitForTimeout(300);
+          await wholeInView(sheet, field, `${where}, sent by ${by}, and answered`);
+        }
+        await shots.take(pat, `fe-notices-sent-${view.width}-130`);
+        const last = `The door holds, ${view.width}.`;
+        await field.Message.tap();
+        try {
+          await openKeys(pat, view);
+          await field.Message.fill(last);
+          await field.Send.tap();
+          await said(last).waitFor({ state: "attached" });
+          // The server's line takes the place of the one drawn on sending.
+          await pat.waitForTimeout(300);
+          await wholeInView(sheet, { "the sent message": said(last) }, `${where}, sent over the keyboard`);
+        } finally {
+          await closeKeys(pat, view);
+        }
+        await notice.waitFor();
+        await pat.waitForTimeout(400);
+        await wholeInView(sheet, field, `${where}, the keyboard gone`);
+        await hp("heal");
+      }
+    } finally {
+      await ops.send({ t: "character.delete", characterId: moss });
+    }
   });
 
   test("fe-notices-1. at 568 x 320 at 130% over a 150 px keyboard, a notice that comes while Pat types in Chat waits unseen, so Message stays in view, and shows whole once the keyboard closes (LP95-NOTICE-2)", async () => {
