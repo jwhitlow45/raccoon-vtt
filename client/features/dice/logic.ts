@@ -223,31 +223,45 @@ const TYPES = DAMAGE_TYPES.join("|");
 const PLUS_WORD = /\bplus\s+(?=\d|d\d|d%)/gi;
 /** Dice, with a number before them or not: "2d6", "d8", "3 + 1d6". */
 const DICE_NEXT = "(?:\\d+\\s*[+\\-\\u2212]\\s*)*\\d*d(?:\\d|%)";
+/** The start of a number, which "2nd" is not. */
+const NUMBER_NEXT = "(?!\\d+(?:st|nd|rd|th)\\b)\\d";
+/** What parts the rolls of a text. The "&" of "D&D" and "D&D5e" is a letter of its word. */
+const COMMA = "(?:[,;]|(?!(?<=\\ba?d)&d)&)";
+/** Everything a next part may follow with no operator. */
+const APART = `(?:\\s|${COMMA}|and\\b|with\\b)`;
 /** A type with its "damage", at the start of the words left to read. */
 const TYPE_AHEAD = new RegExp(`^(${TYPES})\\b(?:\\s+(?:damage|dmg)\\b)?`, "i");
-/** After a type, a number that is added or has a type of its own: "fire + 3", "fire and 5 cold". "fire 3 targets" is neither. */
-const AMOUNT_AHEAD = new RegExp(`^\\s*[+\\-\\u2212]\\s*\\d|^(?:[\\s,;&]|and\\b|plus\\b)*\\d+\\s+(?:${TYPES})\\b`, "i");
+/** After a type, a number that is added or has a type of its own: "fire + 3", "fire, +3", "fire and 5 cold". "fire 3 targets" and "slashing, +1 longsword" are neither. */
+const AMOUNT_AHEAD = new RegExp(
+  [
+    `^\\s*[+\\-\\u2212]\\s*${NUMBER_NEXT}`,
+    `^${APART}+(?!\\+[1-3]\\s+(?!(?:and|plus|with|damage|dmg|${TYPES})\\b)\\p{L})[+\\-\\u2212]\\s*${NUMBER_NEXT}`,
+    `^(?:${APART}|plus\\b)*\\d+\\s+(?:${TYPES})\\b`,
+  ].join("|"),
+  "iu",
+);
 /** The next part, right where the last one ends: an operator before dice or a number, or a comma, "and", "with" or a space before dice or a typed number. */
-const JOIN_AHEAD = new RegExp(`^(?:[\\s,;&]|and\\b|with\\b)*(?:([+\\-\\u2212])\\s*(?:(?:an?|the|my)\\s+)?(?=\\d|d\\d|d%)|(?:(?:an?|the|my)\\s+)?(?=${DICE_NEXT})|(?=\\d+\\s+(?:${TYPES})\\b))`, "i");
+const JOIN_AHEAD = new RegExp(`^(${APART}*)(?:([+\\-\\u2212])\\s*(?:(?:an?|the|my)\\s+)?(?=${NUMBER_NEXT}|d\\d|d%)|(?:(?:an?|the|my)\\s+)?(?=${DICE_NEXT})|(?=\\d+\\s+(?:${TYPES})\\b))`, "i");
 /** The next part after words, where a space joins nothing and a tight "+1" to "+3" is the name's. */
 const JOIN_LATER = new RegExp(
   [
-    `(?:\\s*[+,;&]|\\s+(?:and|with)\\b|\\s+[-\\u2212])(?:[\\s+,;&]|and\\b)*(?:(?:an?|the|my)\\s+)?(?=\\d*d(?:\\d|%))`,
-    `(?:\\s*[,;&]|\\s+(?:and|with)\\b)\\s*(?:(?:an?|the|my)\\s+)?(?=${DICE_NEXT}|\\d+\\s+(?:${TYPES})\\b)`,
-    `\\s*\\+(?=\\s+\\d|[4-9]|\\d\\d)|(?<=\\))\\s*\\+(?=\\d)`,
-    `\\s+[-\\u2212]\\s*(?=\\d+$|${DICE_NEXT})`,
+    `(?:\\s*(?:\\+|${COMMA})|\\s+(?:and|with)\\b|\\s+[-\\u2212])(?:\\s|\\+|${COMMA}|and\\b)*(?:(?:an?|the|my)\\s+)?(?=\\d*d(?:\\d|%))`,
+    `(?:\\s*${COMMA}|\\s+(?:and|with)\\b)\\s*(?:(?:an?|the|my)\\s+)?(?=(?:[+\\-\\u2212]\\s*)?(?:${DICE_NEXT}|\\d+\\s+(?:${TYPES})\\b))`,
+    `\\s*\\+(?!\\s*\\d+(?:st|nd|rd|th)\\b)(?=\\s+\\d|[4-9]|\\d\\d)|(?<=\\))\\s*\\+(?=\\d)`,
+    // "Stealth - 2 goblins" is two names.
+    `(?:\\s+|\\s*${COMMA}\\s*)[-\\u2212]\\s*(?=\\d+\\s*(?:$|[+,;&]|(?:and|with)\\b)|${DICE_NEXT})`,
   ].join("|"),
-  "i",
+  "gi",
 );
 /** Right after a type, a tight "+1" to "+3" before a name: "slashing +1 longsword" may count it already. */
-const MAGIC_AHEAD = new RegExp(`^\\s*\\+[1-3]\\s+(?!(?:and|plus|with|${TYPES})\\b)\\p{L}`, "iu");
-/** A number with a type of its own, joined on after words: "fire burn, 3 cold". */
-const AMOUNT_LATER = new RegExp(`(?:[,;&]|\\b(?:and|plus|with)\\b)\\s*\\d+\\s+(?:${TYPES})\\b`, "i");
+const MAGIC_AHEAD = new RegExp(`^${APART}*\\+[1-3]\\s+(?!(?:and|plus|with|${TYPES})\\b)\\p{L}`, "iu");
+/** A number with a type of its own, joined on after words: "fire burn, 3 cold", "fire burn +3 cold". The one type after "Longsword +2 slashing" is the dice's. */
+const AMOUNT_LATER = new RegExp(`(?:[,;&]|\\s[-\\u2212]|\\b(?:and|plus|with)\\b|\\b(?:${TYPES})\\b.*(?=\\+))\\s*(?:[+\\-\\u2212]\\s*)?\\d+\\s+(?:${TYPES})\\b`, "i");
 const ANY_TYPE = new RegExp(`\\b(?:${TYPES})\\b`, "i");
 /** Words after dice that are no damage. */
 const NO_DAMAGE = /^\s*(?:rounds?|turns?|minutes?|hours?|days?|weeks?)\b|\b(?:heal\w*|temp\w*|hp|hit points?)\b/i;
 /** Dice among the words, with a number added to them: how many, and their sides. */
-const DICE_AMONG = /(?<![\p{L}\p{N}])(\d*)d(\d+|%)(?:[kd][hl]\d*)?(?:\s*[+\-\u2212]\s*\d+(?!\d*d))?/giu;
+const DICE_AMONG = /(?<![\p{L}\p{N}])(?<!\ba?d&)(\d*)d(\d+|%)(?:[kd][hl]\d*)?(?:\s*[+\-\u2212]\s*\d+(?!\d*d))?/giu;
 /** Right before dice that are added to the roll. */
 const ADDED = /(?:[+\-\u2212,;&]|\b(?:and|plus|with))\s*(?:(?:a|an|the|my)\s+)?$/i;
 /** Before dice that a d20 is rolled against: "vs 8d6 fire", "save or take 8d6 fire". */
@@ -258,17 +272,18 @@ const INSTEAD = /\b(?:or|instead of)\s+(?:(?:a|an|the)\s+)?$/i;
 const TIME_AHEAD = /^\s*(?:rounds?|turns?|minutes?|hours?|days?|weeks?)\b/i;
 /** Right after a die that names a table: "d100 wild magic table". */
 const TABLE_AHEAD = /^\s*(?:\S+\s+){0,3}(?:table|chart|list)\b/i;
-/** Joined to the roll and dice but for a slip: "+ dX", "- 2dd8", "and 1dx", "+ ld8", "+ dQ cold". */
-const NEAR_DICE = new RegExp(
-  `(?:[+,;&]|(?<=^|\\s)[-\\u2212]|\\b(?:and|plus|with)\\b)\\s*(?:${[
-    `[\\p{L}\\d?]{0,2}d+\\p{L}?\\d`,
-    `(?:[\\dx?]*d+[\\dx?]+|[\\dx?]+d+)(?![\\p{L}\\p{N}])`,
-    `\\d+d(?!ays?\\b)\\p{L}+`,
-    // A single letter for the sides. "DC", "do" and "Dr" are words, but not right before a type.
-    `d(?:\\p{L}(?=\\s+(?:${TYPES})\\b)|(?![aceijmoru])\\p{L}(?![\\p{L}\\p{N}'\\u2019])|(?![\\p{L}\\p{N}'\\u2019]))`,
-  ].join("|")})`,
-  "iu",
-);
+/** Before a type, a die that lacks its sides is still a die: "dQ cold", "d#+1 cold". */
+const TYPE_NEXT = `(?:\\s*[+\\-\\u2212]\\s*\\d+)*\\s+(?:${TYPES})\\b`;
+/** Dice but for a slip, as a whole word that no name is: "2dd8", "1dx", "3d", "ld8", "dQ cold". */
+const SLIP = [
+  `\\d[\\dlox?]*d+(?!ays?\\b)[\\p{L}\\d?]*`,
+  `(?:an?\\s*|[liox?])?d+\\d`,
+  `(?:(?:an?|the|my)\\s+)?[\\dliox?]*d+(?:[lio]?[\\dx?#]|\\p{L})?(?=${TYPE_NEXT})`,
+].join("|");
+/** An operator adds, so sides that are none are a slip there too: "+ dQ", "- d". "DC", "do" and "Dr" are words, and the "D" of "D&D" or "D. Smith" is no die. */
+const SLIP_ADDED = `(?:[liox?]?d+[lio]?[\\dx?#][\\dliox?#]*|d+(?:(?![aceijmoru])\\p{L})?)(?![\\p{L}\\p{N}'\\u2019.]|\\s?&|[-/]\\p{L})`;
+/** Joined to the roll and dice but for a slip. After a comma or "and" a name may follow, "History, D&D lore", so only what is no word counts there. */
+const NEAR_DICE = new RegExp(`(?:\\+|(?<=^|[\\s,;&])[-\\u2212]|\\bplus\\b)\\s*(?:${SLIP}|${SLIP_ADDED})|(?:${COMMA}|\\b(?:and|with)\\b)\\s*(?:${SLIP})`, "iu");
 
 /**
  * Whether words hold something their writer expects to be rolled: dice, or
@@ -307,17 +322,32 @@ function holdsMore(words: string, rolled: Formula): boolean {
   }
   left += said.slice(end);
   const type = TYPE_AHEAD.exec(left);
-  const less = /(\d*)\s[-\u2212]\s*(\d+)\s*$/.exec(left);
+  const less = /(?:(\d*)\s|[,;&])[-\u2212]\s*(\d+)\s*$/.exec(left);
   if (NEAR_DICE.test(left) || (type && AMOUNT_AHEAD.test(left.slice(type[0].length)))) return true;
-  if (!sizes.has(20) && AMOUNT_LATER.test(left)) return true;
-  if (less && (less[1] === "" || Number(less[2]) <= Number(less[1]))) return true;
-  return [...left.matchAll(/\+(\s*)(\d+)/g)].some(([, space, n]) => space !== "" || Number(n) > 3);
+  if (!acceptsRollMode(formatFormula(rolled)) && AMOUNT_LATER.test(left)) return true;
+  if (less && (!less[1] || Number(less[2]) <= Number(less[1]))) return true;
+  return [...left.matchAll(/\+(\s*)(?!\d+(?:st|nd|rd|th)\b)(\d+)/gi)].some(([, space, n]) => space !== "" || Number(n) > 3);
 }
 
 /** Whether a word is one slip from a damage type, "cld" or "radient". A short type needs a letter lost, added or swapped, since "hold" and "gold" are words. */
 function nearType(word: string): boolean {
   const letters = (of: string) => [...of].sort().join("");
   return DAMAGE_TYPES.some((type) => word[0] === type[0] && distance(word, type, 1) === 1 && (type.length > 5 || word.length !== type.length || letters(word) === letters(type)));
+}
+
+/** Where the next part starts after words, or -1. A range is the name's own, "AC 15 - 17". */
+function nextPart(words: string): number {
+  for (const join of words.matchAll(JOIN_LATER)) {
+    const from = /\d+$/.exec(words.slice(0, join.index));
+    const to = /^\s+[-\u2212]\s*(\d+)(?!d)\b/i.exec(words.slice(join.index));
+    if (!from || !to || Number(to[1]) <= Number(from[0])) return join.index;
+  }
+  return -1;
+}
+
+/** Whether an operator takes a part from the one before it, "- 1d8 cold", so it can have no type of its own. The dice of "-3+1d8 cold" still count. */
+function takenAway(terms: Formula): boolean {
+  return terms[0]!.sign === -1 && (terms.find((term) => term.kind === "dice") ?? terms[0]!).sign === -1;
 }
 
 /** The type that the words after a part's dice name, undefined for none, or null where they cannot be told: two types, a slip in one, a time, healing or more dice. */
@@ -348,22 +378,24 @@ function severalRolls(first: Formula, words: string): TypedRolls {
     const part = parts.at(-1)!;
     const typed = TYPE_AHEAD.exec(rest);
     if (typed) {
-      if (part.terms[0]!.sign === -1) return unread(rest);
+      if (takenAway(part.terms)) return unread(rest);
       part.type = typed[1]!.toLowerCase() as DamageType;
       part.said = typed[0];
       rest = rest.slice(typed[0].length);
       if (MAGIC_AHEAD.test(rest)) return unread(rest);
     }
     if (rest.trim() !== "" && !JOIN_AHEAD.test(rest)) {
-      const next = rest.search(JOIN_LATER);
+      const next = nextPart(rest);
       const name = next < 0 ? rest : rest.slice(0, next);
       const type = nameType(name, part);
+      // A slip is told by the type after it, ", dQ + 1 cold", where the name is cut before that.
+      const slip = rest.replace(/\([^)]*\)/g, (remark) => " ".repeat(remark.length)).search(NEAR_DICE);
       // "2d6 fire, 3 fire giants" counts giants, so a number is only named after an operator.
-      if (type === null || part.count || (type !== undefined && part.terms[0]!.sign === -1)) return unread(rest);
+      if (type === null || (slip >= 0 && slip < name.length) || part.count || (type !== undefined && takenAway(part.terms))) return unread(rest);
       // The first dice have no type before them to go with.
       if (type === undefined && part === parts[0]) return !acceptsRollMode(formatFormula(first)) && ANY_TYPE.test(rest) ? refused("Needs a type", name) : unread(rest);
       if (type) part.type = type;
-      part.name = name.replace(/^[\s,;&]+/, "").trim().replace(/^\(([^()]*)\)$/, "$1");
+      part.name = name.replace(/^[\s,;&+]+|[\s,;&]+$/g, "").trim().replace(/^\(([^()]*)\)$/, "$1");
       rest = rest.slice(name.length);
     }
     if (rest.trim() === "") break;
@@ -371,11 +403,12 @@ function severalRolls(first: Formula, words: string): TypedRolls {
     const read = join ? scan(rest.slice(join[0].length)) : null;
     if (!join || !read || read.error || read.terms.length === 0) return unread(rest);
     const [head, ...more] = read.terms;
-    const terms: Formula = join[1] === undefined || join[1] === "+" ? read.terms : [{ ...head!, sign: head!.sign === 1 ? -1 : 1 }, ...more];
-    // "fire + 3 + 1d8 cold" reads as one formula, and its 3 is the fire's. Without an operator, "fire, 3+1d8 cold", it is the cold's own.
-    const dice = join[1] === undefined ? 0 : Math.max(0, terms.findIndex((term) => term.kind === "dice"));
+    const [, apart, operator] = join;
+    const terms: Formula = operator === undefined || operator === "+" ? read.terms : [{ ...head!, sign: head!.sign === 1 ? -1 : 1 }, ...more];
+    // "fire + 3 + 1d8 cold" reads as one formula, and its 3 is the fire's. After a comma or "and" it is the cold's own, "fire, 3+1d8 cold", and so is its sign, "fire, +3+1d8 cold".
+    const dice = operator === undefined || apart!.trim() !== "" ? 0 : Math.max(0, terms.findIndex((term) => term.kind === "dice"));
     part.terms = [...part.terms, ...terms.slice(0, dice)];
-    parts.push({ terms: terms.slice(dice), count: join[1] === undefined && diceCount(terms) === 0 });
+    parts.push({ terms: terms.slice(dice), count: operator === undefined && diceCount(terms) === 0 });
     rest = read.rest.trimStart();
   }
   if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return unread(words);

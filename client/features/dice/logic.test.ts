@@ -280,6 +280,7 @@ describe("the field", () => {
     ] as const) assert.deepEqual(severalFor(text).rolls, rolls, text);
     assert.equal(severalFor("2d6 fire (blade) + 1d8 cold hex").labels[0], "Fire and Cold damage (blade, hex), Fire");
     assert.equal(severalFor("2d6 fire, burning (hot) + 1d4 bless").labels[0], "fire (burning (hot), bless)");
+    assert.equal(severalFor("2d6 fire burn, + 3").labels[0], "fire (burn)");
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
   });
 
@@ -306,6 +307,26 @@ describe("the field", () => {
       "2d6 fire 3+1d8 cold": "2d6 fire | 3+1d8 cold",
       "2d6 fire, 3-1d8 cold": "2d6 fire | 3-1d8 cold",
       "2d6 fire, 3+1d8": "2d6+3+1d8 fire",
+      // Whatever sign the part after a comma or "and" starts with is its own.
+      "2d6 fire, +3+1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire, -3+1d8 cold": "2d6 fire | -3+1d8 cold",
+      "2d6 fire and + 3 + 1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire burn, +3+1d8 cold": "2d6 fire | 3+1d8 cold",
+      "2d6 fire burn,-3+1d8 cold": "2d6 fire | -3+1d8 cold",
+      "2d6 fire, +3": "2d6+3 fire",
+      "2d6 fire and +3": "2d6+3 fire",
+      "2d6 fire burn,-3": "2d6-3 fire",
+      "2d6 fire, +3 cold": "Needs dice: 3 Cold",
+      "2d6 fire burn, +3 cold": "Needs dice: 3 Cold",
+      "2d6 fire burn +3 cold": "Not understood: burn +3 cold",
+      "2d6 fire - 3-1d8 cold": "Not understood: cold",
+      "1d8+4 Longsword +2 slashing": "1d8+4 slashing",
+      "1d8+4 slashing, +1 longsword": '1d8+4 "slashing, +1 longsword"',
+      "2d6 slashing, +1 longsword + 1d6 fire": "Not understood: , +1 longsword + \u2026",
+      // A number taken off after a name, and a range.
+      "2d6 fire burn - 2, 1d8 cold": "2d6-2 fire | 1d8 cold",
+      "2d6 fire DC 15 - 2, 1d8 cold": "2d6-2 fire | 1d8 cold",
+      "2d6 fire + 1d8 cold AC 15 - 17": "2d6 fire | 1d8 cold",
       "2d6 fire + 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
       "2d6 fire+3+1d8 cold": "2d6+3 fire | 1d8 cold",
       "2d6 fire plus 3 + 1d8 cold": "2d6+3 fire | 1d8 cold",
@@ -326,8 +347,19 @@ describe("the field", () => {
       "2d6 fire + d1 cold": "Not understood: + d1 cold",
       "2d6 fire + d5000 cold": "Not understood: + d5000 cold",
       "2d6 fire + 1d8 cold + dQ acid": "Not understood: + dQ acid",
+      "2d6 fire, dQ + 1 cold": "Not understood: , dQ + 1 cold",
+      "2d6 fire with a dQ cold": "Not understood: with a dQ cold",
+      "2d6 fire, ld8": "Not understood: , ld8",
       // Words that begin with a d are words.
       "2d6 fire + DC 15 save": '2d6 "fire + DC 15 save"',
+      "1d20+5 History, D&D lore": '1d20+5 "History, D&D lore"',
+      "1d20+5 History + D&D5e lore": '1d20+5 "History + D&D5e lore"',
+      "1d20+5 Stealth, DC15": '1d20+5 "Stealth, DC15"',
+      "1d20+5 Persuasion and D": '1d20+5 "Persuasion and D"',
+      "1d20+5 Perception - odd noise": '1d20+5 "Perception - odd noise"',
+      "1d20+5 attack + 2nd try": '1d20+5 "attack + 2nd try"',
+      "2d6 fire + 1d8 cold burn + 2nd hit": "2d6 fire | 1d8 cold",
+      "2d6 fire AD&D & d10 cold": "2d6 fire | 1d10 cold",
       "2d6 fire and drow poison": '2d6 "fire and drow poison"',
       "2d6 fire, dead goblins": '2d6 "fire, dead goblins"',
       "2d6 fire, d\u2019Artagnan": '2d6 "fire, d\u2019Artagnan"',
@@ -361,6 +393,97 @@ describe("the field", () => {
       assert.deepEqual(typed.rolls.flatMap((r) => dice(r.formula)).sort(), terms.flatMap(dice).sort(), text);
     }
     assert.ok(read > 1000, `${read} of 4000 were read`);
+  });
+
+  /** Names that are no dice, though they hold a D, a number or both. */
+  const NAMES = ["D&D lore", "AD&D", "D&D 5e", "D&D5e rules", "DC 15", "DC15 save", "2nd try", "d'oh", "D. Smith", "D-Day", "DM's call", "Red12", "old blade"];
+  /** What a formula adds up, whatever way it is written: "+3+1d8" and "1d8 + 3" are the same sum. */
+  const sum = (formula: string) => (formula.replace(/\s/g, "").match(/-?(?:\d*d\d+|\d+)/g) ?? []).map((term) => term.replace(/^(-?)d/, "$11d")).sort().join(" ");
+
+  test("texts built from parts roll what the parts add up to, or refuse where a part says so", () => {
+    let seed = 11;
+    const pick = <T,>(from: readonly T[]): T => {
+      seed = (seed * 48271) % 2147483647;
+      return from[seed % from.length]!;
+    };
+    const oneIn = (n: number) => pick(Array.from({ length: n }, (_, k) => k)) === 0;
+    const tally = { sums: 0, refusals: 0 };
+    for (let i = 0; i < 20000; i++) {
+      let text = "";
+      let refused = false;
+      let type = "";
+      let named = false;
+      let bare = false;
+      const sums = new Map<string, string[]>();
+      const add = (terms: readonly string[]) => sums.set(type, [...(sums.get(type) ?? []), ...terms]);
+      for (let n = 0; n < 2 + (i % 3); n++) {
+        // Dice and an operator after dice with no word between them are one formula, which a part's own terms cover.
+        let join = n === 0 ? "" : pick([", ", ",", "; ", " & ", " and ", ", and ", " and a ", " with ", ...(bare ? [] : [" + ", "+", " - ", " plus "])]);
+        // An operator is the sign of what follows it. After a comma or a word, a part has a sign of its own.
+        const operator = /[-+]|plus/.exec(join)?.[0];
+        const sign = operator === undefined && !join.endsWith("a ") ? pick(["", "+", "-"]) : operator === "-" ? "-" : "+";
+        const flat = `${pick([1, 2, 3, 5, 12])}`;
+        const sides = pick([4, 6, 8, 10, 12, 20]);
+        // The words after a first lone d20 are the name of a test.
+        const count = n === 0 && sides === 20 ? "2" : pick(["", "1", "2", "3"]);
+        // A slip stands right before a type here: after a comma, "dQ" alone could be a name.
+        const slip = n > 0 && !text.endsWith("D") && oneIn(24) ? pick(["dQ", "d", "2dd8", "1dx", "3d", "ld8", "dl0"]) : undefined;
+        const die = slip ?? `${count}d${sides}`;
+        const [head, ...tail] = pick([[die], [flat, `+${die}`], [die, `+${flat}`], [die, `-${flat}`], [die, `+${flat}`, "-1d4"], [flat, `+${die}`, "+2d6"], ...(n > 0 ? [[flat]] : [])]);
+        const number = tail.length === 0 && head === flat;
+        const ownType = n === 0 || slip !== undefined || oneIn(2) ? pick(["fire", "cold", "acid", "necrotic"]) : undefined;
+        // A number before a name may count it: "- 2 goblins", "+1 longsword".
+        const name = !number && oneIn(3) ? pick(NAMES) : "";
+
+        const gap = pick(["", " "]);
+        // A tight "+3" after a name is a magic item's, and "3 targets" after a comma counts them.
+        if (join === "+" && named) join = " + ";
+        if (number) join = join.replace(/a $/, "");
+        text += join + (operator !== undefined || join.endsWith("a ") ? "" : number && sign !== "-" ? "+ " : sign);
+        text += [head, ...tail.map((term) => `${gap}${term[0]}${gap}${term.slice(1)}`)].join("");
+        const words = [ownType && `${ownType}${pick(["", "", " damage", " dmg"])}`, name && oneIn(5) ? `(${name})` : name];
+        if (slip === undefined && oneIn(4)) words.reverse();
+        text += words.filter(Boolean).map((word) => ` ${word}`).join("");
+        named = name !== "";
+        bare = !named && ownType === undefined;
+
+        const first = `${sign === "-" ? "-" : ""}${head}`;
+        // An operator adds a number that leads to the part before it.
+        const leads = operator !== undefined && head === flat && tail.length > 0;
+        if (leads) add([first]);
+        const own = leads ? tail : [first, ...tail];
+        if (slip !== undefined && !number) refused = true;
+        // A lone d20 is a test and no damage.
+        if ([first, ...tail].some((term) => /^\+?1?d20$/.test(term))) refused = true;
+        // What is taken away has no type of its own.
+        if (ownType !== undefined && own[0]!.startsWith("-") && (head !== flat || number)) refused = true;
+        type = ownType ?? type;
+        add(own);
+      }
+      // A number of a type with no dice is no roll.
+      if ([...sums.values()].some((terms) => !terms.join("").includes("d"))) refused = true;
+      const typed = typedRolls(text);
+      if (refused) {
+        assert.equal(typed.ok, false, `${text} is refused`);
+        tally.refusals++;
+        continue;
+      }
+      assert.deepEqual(typed.ok ? typed.rolls.map((roll) => [roll.type, sum(roll.formula)]) : typed.error, [...sums].map(([of, terms]) => [of, sum(terms.join(" ").replace(/ (?=[^-+])/g, "+"))]), text);
+      tally.sums++;
+    }
+    assert.ok(tally.sums > 8000 && tally.refusals > 8000, JSON.stringify(tally));
+  });
+
+  test("a name takes nothing from its roll and never refuses it, however it is joined on", () => {
+    for (const roll of ["1d20+5 History", "1d20 Stealth", "2d6 fire", "2d6+3 slashing damage", "1d8 Longsword"]) {
+      for (const join of [", ", " and ", " + ", " - ", " plus ", "; ", " & ", " with ", " ", " ("]) {
+        for (const name of NAMES) {
+          const text = `${roll}${join}${name}${join === " (" ? ")" : ""}`;
+          const typed = typedRolls(text);
+          assert.deepEqual(typed.ok ? typed.rolls.map((r) => sum(r.formula)) : typed.error, [sum(roll.split(" ")[0]!)], text);
+        }
+      }
+    }
   });
 
   test("dice that only say what the roll is for stay its name, and the roll is whole", () => {
