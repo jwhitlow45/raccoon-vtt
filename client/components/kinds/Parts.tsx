@@ -26,8 +26,13 @@ export function Parts(props: { children: ReactNode }) {
  * One section: a title, a line that says what the section is about, and its
  * groups. Without a title it is the page's first section, whose name is the
  * page's.
+ *
+ * `search` is the room search's anchor id (features/search/entry.ts). It
+ * stands on the title, which takes focus from script, so the search lands on
+ * the section's name: on a box around the section it would land in the first
+ * control, and a field there brings a phone's keyboard up.
  */
-export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 | 4; children: ReactNode }) {
+export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 | 4; search?: string; children: ReactNode }) {
   const id = useId();
   const Heading = `h${props.level ?? 3}` as const;
   const groups = <div data-column="" style={column(GAPS.groups)}>{props.children}</div>;
@@ -35,7 +40,7 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
   return (
     <section aria-labelledby={id} style={column(GAPS.group)}>
       <div style={column(GAPS.label)}>
-        <Heading id={id} style={{ margin: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
+        <Heading id={id} data-search={props.search} tabIndex={props.search ? -1 : undefined} style={{ margin: 0, fontSize: theme.font.input, fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
           {props.title}
         </Heading>
         {props.about ? <div style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "break-word" }}>{props.about}</div> : null}

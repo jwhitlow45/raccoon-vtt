@@ -7,7 +7,7 @@ import type { RemoveSign } from "./signs.ts";
 
 const { createElement: h } = await import("react");
 const { renderToStaticMarkup: html } = await import("react-dom/server");
-const { Act, ActFile, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
+const { Act, ActFile, ActionRow, Add, ChooseLong, ChooseOne, FillIn, Go, GoLink, GoRow, Leave, Main, Open, OpenLine, Part, Pill, Remove, RemoveStep, Step, SwitchView, TurnOn, TurnOnInBar, TurnOnMark, Type, TypeAlone, TypeLong } = await import("./index.ts");
 const { StandContext } = await import("./stand.ts");
 const { Held } = await import("../Held.tsx");
 const { Icon } = await import("../Icon.tsx");
@@ -39,6 +39,16 @@ function heard(markup: string): string {
 }
 
 const tagOf = (markup: string) => /<(?:button|a|input)[^>]*>/.exec(markup)![0];
+
+describe("a section", () => {
+  test("that the room's search finds takes its anchor on the title, which takes focus from script and stays out of the tab order", () => {
+    const found = html(h(Part, { title: "Player password", search: "menu.members.password", children: "Words" }));
+    assert.match(found, /<h3 [^>]*data-search="menu\.members\.password"[^>]*tabindex="-1"[^>]*>Player password<\/h3>/);
+    assert.equal(found.split("data-search").length, 2, "on the title alone");
+    const plain = html(h(Part, { title: "Player password", children: "Words" }));
+    assert.ok(!plain.includes("data-search") && !plain.includes("tabindex"), "a title no search goes to takes no focus");
+  });
+});
 
 describe("a control that can be busy", () => {
   test("keeps its words and stays in reach of the keyboard, and has a place beside it for what is said once the work has lasted a moment", () => {
