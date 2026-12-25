@@ -792,7 +792,7 @@ describe("the list's trouble line: the newest failure of its own rolls, on the t
   test("A refused, then B refused or unknown, in one open list: B's, whether or not the tap that rolled B silenced A", () => {
     // A refused, then a tap on B's Roll recharge silences what the line shows.
     assert.deepEqual(line({ answers: { [A]: "A was settled meanwhile." }, turn: T1 }).shown, { tag: A, text: "A was settled meanwhile." });
-    for (const b of ["B was settled meanwhile.", "This may have happened. Check the log."]) {
+    for (const b of ["B was settled meanwhile.", "This may have happened. Check Chat."]) {
       const answers = { [A]: "A was settled meanwhile.", [B]: b };
       assert.deepEqual(line({ answers, turn: T1, silenced: [A], seen: [A] }).shown, { tag: B, text: b }, "A silenced");
       assert.deepEqual(line({ answers, turn: T1 }).shown, { tag: B, text: b }, "the newest, not the first row's");
@@ -813,12 +813,12 @@ describe("the list's trouble line: the newest failure of its own rolls, on the t
   });
 
   test("a failure that comes once its turn passed is not shown but passed on for a toast, unless a list showed it or it was in before the list opened", () => {
-    const answers = { [A]: "A was settled meanwhile.", [B]: "This may have happened. Check the log." };
+    const answers = { [A]: "A was settled meanwhile.", [B]: "This may have happened. Check Chat." };
     const late = line({ answers, turn: T2 });
     assert.equal(late.shown, null);
     assert.deepEqual(late.passed, [
       { tag: A, text: "A was settled meanwhile." },
-      { tag: B, text: "This may have happened. Check the log." },
+      { tag: B, text: "This may have happened. Check Chat." },
     ]);
     assert.deepEqual(line({ answers, turn: T2, seen: [A] }).passed.map((p) => p.tag), [B], "A shown on its turn, or told already");
     assert.deepEqual(line({ answers, turn: T2, opened: { failed: [A, B] } }).passed, [], "both in before the list opened, as the receipts' own toast told them");

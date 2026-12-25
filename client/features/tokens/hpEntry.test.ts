@@ -507,7 +507,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry(0).apply();
     t.answer(0, "unknown");
     t.entry(1).apply();
-    assert.equal(t.entry(1).said(), "This may have happened to Thistle. Check the log. Press Apply again to send it anyway.");
+    assert.equal(t.entry(1).said(), "This may have happened to Thistle. Check Chat. Press Apply again to send it anyway.");
     assert.equal(t.sent.length, 1);
     t.entry(1).apply();
     assert.equal(t.sent.length, 2);

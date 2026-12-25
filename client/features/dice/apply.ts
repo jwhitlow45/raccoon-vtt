@@ -76,7 +76,7 @@ export const applySlot = scopeSlot(() => createStore<Applies>(() => ({ rolls: {}
 export const NOTHING_YET: RollApplied = { applied: [], busy: null, said: null };
 
 /** Words for a change whose answer was lost with the connection, as a roll's are (Roller.tsx). */
-export const APPLY_UNKNOWN = "This may have happened. Check the log.";
+export const APPLY_UNKNOWN = "This may have happened. Check Chat.";
 /** A chip whose creature left the map between the draw and the tap. */
 export const APPLY_GONE = "That creature is no longer on the map.";
 /** A change the store would not queue. */
@@ -283,13 +283,13 @@ export function claimWords(kept: Pick<Claim, "landed" | "going" | "lost">, nameO
   const said: string[] = [];
   if (kept.landed.length > 0) said.push(`Already applied to ${named(kept.landed)}.`);
   if (kept.going.length > 0) said.push(`Already applying to ${named(kept.going)}.`);
-  if (kept.lost.length > 0) said.push(`This may have happened to ${named(kept.lost)}. Check the log.`);
+  if (kept.lost.length > 0) said.push(`This may have happened to ${named(kept.lost)}. Check Chat.`);
   return said;
 }
 
 /** What a chip or a toast's button says of a creature whose answer was lost, before a press that sends. */
 export function lostWords(name: string): string {
-  return `This may have happened to ${name}. Check the log, then press again.`;
+  return `This may have happened to ${name}. Check Chat, then press again.`;
 }
 
 /** What one Apply of a filled entry did: the creatures whose ops were queued, what it says of those it left out, and the words that say so, null where nothing it tried to send was queued. */

@@ -1450,7 +1450,7 @@ function resultLine(kind: "attack" | "damage", result: CardResult, critical: boo
   if (result.tag === null || !receipt) return null;
   if (waiting) return <Loading small text="Rolling…" active live={false} />;
   if (receipt.state === "refused") return <span style={{ color: theme.color.dangerText }}>{receipt.text || receipt.message}</span>;
-  if (receipt.state === "unknown") return <span style={{ color: theme.color.textMuted }}>This may have happened. Check the log.</span>;
+  if (receipt.state === "unknown") return <span style={{ color: theme.color.textMuted }}>This may have happened. Check Chat.</span>;
   if (receipt.state !== "committed" || !committed.first || !committed.head) return <span style={{ color: theme.color.textMuted }}>Rolled. Its result is no longer in the log.</span>;
   // "Normal" says nothing a plain number does not, and resultWords already says an Advantage and a Disadvantage that cancelled. Advantage, Disadvantage and Secret stay.
   const mode = effectiveRollMode(committed.first, committed.secret).split(", ").filter((part) => part !== "" && !part.startsWith("Normal"));

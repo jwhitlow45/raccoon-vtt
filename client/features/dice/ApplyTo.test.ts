@@ -212,7 +212,7 @@ describe("one press is one press", () => {
     assert.equal(refused.sent.length, 2, "another creature's chip is no second half");
 
     const lost = halves(DM, (t) => t.answer(0, "unknown"));
-    assert.deepEqual([lost.sent.length, lost.row().line], [1, "This may have happened. Check the log."]);
+    assert.deepEqual([lost.sent.length, lost.row().line], [1, "This may have happened. Check Chat."]);
 
     const player = halves(ANA, (t) => t.page.settled(() => t.scope.get(hpFillSlot).setState({ fill: null })));
     assert.equal(player.fill(), null, "a player's entry is filled once");
@@ -234,10 +234,10 @@ describe("one press is one press", () => {
       const t = mount(table(CREW.slice(0, 2)));
       t.press(t.row().chip("Thistle"));
       t.answer(0, "unknown");
-      assert.equal(t.row().line, "This may have happened. Check the log.");
+      assert.equal(t.row().line, "This may have happened. Check Chat.");
       t.page.key(t.row().chip("Thistle"), key, 5_000);
       for (let at = 5_030; at < 6_500; at += 30) t.page.key(t.row().chip("Thistle"), key, at, true);
-      assert.deepEqual([t.row().line, t.sent.length], ["This may have happened to Thistle. Check the log, then press again.", 1]);
+      assert.deepEqual([t.row().line, t.sent.length], ["This may have happened to Thistle. Check Chat, then press again.", 1]);
       t.page.key(t.row().chip("Thistle"), key, 7_000);
       assert.equal(t.sent.length, 2);
     }

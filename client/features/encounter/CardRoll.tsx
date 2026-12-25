@@ -58,7 +58,7 @@ export function useCardRoll(row: string, after?: number) {
 export function rollTrouble(receipt: ReceiptState | null, unsent: boolean): string | null {
   if (unsent) return "That roll could not be sent. Try again.";
   if (receipt?.state === "refused") return receipt.text || receipt.message;
-  if (receipt?.state === "unknown") return "This may have happened. Check the log.";
+  if (receipt?.state === "unknown") return "This may have happened. Check Chat.";
   return null;
 }
 

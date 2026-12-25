@@ -290,7 +290,7 @@ export function BlockHeader(props: { outcome: BlockOutcome; host: ThrowHost | nu
   // The dice are in the air: the line stays as it was, "Rolling…" only where the wait was long enough to say it, so at once.
   else if (receipt.state === "committed" && holding) body = <Loading text={ROLLING} active={thrown.rolling} delay={0} live={false} />;
   else if (receipt.state === "refused") body = <Words alert={speaks} text={receipt.text || receipt.message} color={theme.color.dangerText} />;
-  else if (receipt.state === "unknown") body = <Words text="This may have happened. Check the log." color={muted} />;
+  else if (receipt.state === "unknown") body = <Words text="This may have happened. Check Chat." color={muted} />;
   else if (!first || !head) body = <Words text="Rolled. Its result is no longer in the log." color={muted} />;
   else {
     const label = head.label !== undefined ? labelText(head.label) : outcome.sent.label;

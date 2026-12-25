@@ -305,7 +305,7 @@ export function phaseOf(state: ReceiptState | null, inView: boolean): CastPhase 
 /** The words a refused or unknown send shows, doc 1's for an unknown (8.7). */
 export function sendSays(state: ReceiptState | null): string | null {
   if (state?.state === "refused") return state.text || state.message;
-  if (state?.state === "unknown") return "This may have happened. Check the log.";
+  if (state?.state === "unknown") return "This may have happened. Check Chat.";
   return null;
 }
 

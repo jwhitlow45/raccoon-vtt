@@ -159,7 +159,7 @@ describe("a save's Apply asks about its damage roll first", () => {
     void t.press("Goblin 2");
     t.answer(1, "unknown");
     void t.press("Goblin 3");
-    assert.equal(t.save("s").apply(GOBLINS), asked("Already applied to Goblin 1. Already applying to Goblin 3. This may have happened to Goblin 2. Check the log.", "them"));
+    assert.equal(t.save("s").apply(GOBLINS), asked("Already applied to Goblin 1. Already applying to Goblin 3. This may have happened to Goblin 2. Check Chat.", "them"));
     t.answer(2, "taken");
     void t.press("Goblin 4");
     t.answer(3, "taken");
@@ -206,7 +206,7 @@ describe("a save's Apply asks about its damage roll first", () => {
         const second = t.save("s2");
         assert.equal(second.apply(["Goblin 1"]), null, "the Undo freed it");
         await second[came]();
-        assert.match(apply()!, came === "taken" ? /^Already applied to Goblin 1\. Press Apply again/ : /^This may have happened to Goblin 1\. Check the log\. Press Apply again/);
+        assert.match(apply()!, came === "taken" ? /^Already applied to Goblin 1\. Press Apply again/ : /^This may have happened to Goblin 1\. Check Chat\. Press Apply again/);
         assert.equal(apply(), null, "the go-ahead");
         assert.deepEqual([t.sent.length, t.roll().waits], [by === "an HP entry" ? 1 : 0, ["token:Goblin 1"]]);
       });
@@ -275,7 +275,7 @@ describe("a save's Apply asks about its damage roll first", () => {
     assert.equal(save.apply(["Goblin 1", "Goblin 2"]), null);
     await save.lost();
     assert.match(t.line(), /may/, "the row says the answer never came");
-    assert.equal(t.save("other").apply(["Goblin 1"]), asked("This may have happened to Goblin 1. Check the log."));
+    assert.equal(t.save("other").apply(["Goblin 1"]), asked("This may have happened to Goblin 1. Check Chat."));
     save.again();
     assert.equal(t.save("other").apply(["Goblin 1"]), asked("Already applying to Goblin 1."));
     save.taken();
@@ -351,7 +351,7 @@ describe("an Undo takes back what its own outcome landed, and nothing else", () 
     save.record("applied");
     assert.equal(t.save("other").apply(["Goblin 1"]), asked("Already applied to Goblin 1."));
     save.record("undone");
-    assert.equal(t.save("other").apply(["Goblin 1"]), asked("This may have happened to Goblin 1. Check the log."));
+    assert.equal(t.save("other").apply(["Goblin 1"]), asked("This may have happened to Goblin 1. Check Chat."));
   });
 
   for (const settled of ["undone", "refused"] as const) {
@@ -361,7 +361,7 @@ describe("an Undo takes back what its own outcome landed, and nothing else", () 
       save.apply(["Goblin 1", "Goblin 2"]);
       await save.lost();
       const entry = t.entry("Goblin 1");
-      const lost = "This may have happened to Goblin 1. Check the log. Press Apply again to send it anyway.";
+      const lost = "This may have happened to Goblin 1. Check Chat. Press Apply again to send it anyway.";
       assert.deepEqual([entry.apply(), entry.apply(), t.sent.length], [lost, null, 1]);
       t.answer(0, "unknown");
       save.again();

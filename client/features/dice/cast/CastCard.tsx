@@ -59,7 +59,7 @@ export function CastCard(props: { ask: CastAsk; open: boolean; onToggle(): void;
         onAnswer: (answer, refusal) => {
           setDismissing(false);
           if (answer === "refused") setError(refusal?.text || refusal?.message || "It was not set aside.");
-          else if (answer === "unknown") setError("This may have happened. Check the log.");
+          else if (answer === "unknown") setError("This may have happened. Check Chat.");
         },
       },
     );

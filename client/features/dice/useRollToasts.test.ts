@@ -51,7 +51,7 @@ describe("others' rolls as toasts", () => {
     assert.equal(ownResultText({ state: "committed", lines: [line({ by: "p1", rolls: [crit] })] }), "Rolled 25 (12 max + 13): Scimitar critical damage, slashing.");
     assert.equal(ownResultText({ state: "committed", lines: [] }), "Rolled. Its result is no longer in the log.");
     assert.equal(ownResultText({ state: "refused", code: "quota", message: "x", text: "Not saved. You are going too fast. Wait a few seconds." }), "Not saved. You are going too fast. Wait a few seconds.");
-    assert.equal(ownResultText({ state: "unknown" }), "A roll may have happened. Check the log.");
+    assert.equal(ownResultText({ state: "unknown" }), "A roll may have happened. Check Chat.");
   });
 
   test("the switch is on by default and off only when turned off", () => {

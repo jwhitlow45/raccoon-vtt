@@ -221,7 +221,7 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   // The dice are in the air: the line stays as it was, "Rolling…" only where the wait was long enough to say it, so at once.
   else if (receipt.state === "committed" && holding) body = <Loading text={ROLLING} active={thrown.rolling} delay={0} live={false} />;
   else if (receipt.state === "refused") body = <span {...(speaks ? { role: "alert" } : {})} style={{ color: theme.color.dangerText }}>{receipt.text || receipt.message}</span>;
-  else if (receipt.state === "unknown") body = <span style={{ color: theme.color.textMuted }}>This may have happened. Check the log.</span>;
+  else if (receipt.state === "unknown") body = <span style={{ color: theme.color.textMuted }}>This may have happened. Check Chat.</span>;
   else if (!first || !head) body = <span style={{ color: theme.color.textMuted }}>Rolled. Its result is no longer in the log.</span>;
   else {
     const verdict = shownVerdict(first, data);

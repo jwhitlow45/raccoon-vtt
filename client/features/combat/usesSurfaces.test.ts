@@ -256,7 +256,7 @@ describe("a Roll recharge from the list that did not land says why in the list's
     // With no server to ask, the lookup settles the part unknown.
     await tracker.lookup("r2");
     assert.equal(tracker.state("r2")?.state, "unknown");
-    assert.equal(statusOf(listAfter(scope, "r2")), "This may have happened. Check the log.");
+    assert.equal(statusOf(listAfter(scope, "r2")), "This may have happened. Check Chat.");
   });
 
   test("a roll it sent that landed says its result while the mark agrees, and gives way to a spend after it (CCB-ASTRA-01)", () => {
@@ -340,7 +340,7 @@ describe("the list's trouble line on a creature with two recharges, and a remoun
       refuse(tracker, A, "Fire Breath was settled meanwhile.");
       await lose(tracker, B);
     };
-    assert.equal(await statusAfter({ answer, round: 1, silenced: [A] }), "This may have happened. Check the log.");
+    assert.equal(await statusAfter({ answer, round: 1, silenced: [A] }), "This may have happened. Check Chat.");
   });
 
   test("A refused, then the list opened in a later turn, or again once a list showed it: nothing", async () => {
@@ -363,7 +363,7 @@ describe("the list's trouble line on a creature with two recharges, and a remoun
     tellPassed([A, B], local, tracker, notify);
     assert.deepEqual(told, [
       ["Fire Breath was settled meanwhile.", "error"],
-      ["A roll may have happened. Check the log.", "info"],
+      ["A roll may have happened. Check Chat.", "info"],
     ]);
     assert.deepEqual([...local.getState().seen], [A, B], "no list shows them after");
   });

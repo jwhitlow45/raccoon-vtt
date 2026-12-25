@@ -892,7 +892,7 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
     : receipt?.state === "refused"
       ? receipt.text || receipt.message
       : receipt?.state === "unknown"
-        ? "This may have happened. Check the log."
+        ? "This may have happened. Check Chat."
         : rolls.length > 0
           ? resultWords(rolls, "d20")
           : null;

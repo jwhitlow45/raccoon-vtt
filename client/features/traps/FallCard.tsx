@@ -84,7 +84,7 @@ export function FallCard(props: { card: Fall; open: boolean; onToggle(): void; t
         onAnswer: (answer, refusal) => {
           setBusy(null);
           if (answer === "refused") setError(refusal?.text || refusal?.message || "It was refused.");
-          else if (answer === "unknown") setError("This may have happened. Check the log.");
+          else if (answer === "unknown") setError("This may have happened. Check Chat.");
         },
       },
     );

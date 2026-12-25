@@ -67,7 +67,7 @@ export function TrapCard(props: { trap: Trap & Pick<ProjectedTrap, "away">; due:
       onAnswer: (answer, refusal) => {
         setBusy(null);
         if (answer === "refused") setError(refusal?.text || refusal?.message || "It was refused.");
-        else if (answer === "unknown") setError("This may have happened. Check the log.");
+        else if (answer === "unknown") setError("This may have happened. Check Chat.");
       },
     });
     if (n === null) {

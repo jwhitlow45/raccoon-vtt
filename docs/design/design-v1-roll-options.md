@@ -202,7 +202,7 @@ Apply is enabled when every row not skipped has a result, no roll is pending, an
 
 - **Taken**: Applied, and a toast: "Fireball: 5 took damage, 3 are Frightened. Undo takes it all back."
 - **Refused**: nothing applied. Its reason on the page, the rows as they were, and Apply builds a new plan.
-- **Unknown**: `useReceipt` asks doc 1's receipt for the plan's tag (doc 1 1.2). Committed is Applied, refused is Refused. Still unknown, the page reads doc 1's "This may have happened. Check the log.", and only the DM's "Apply again" resends the same frozen plan under the same tag, offered within doc 1's 12 hours. The server answers a duplicate tag from its receipt for 24 hours, so the plan applies at most once, and nothing is ever recomputed against a change it made.
+- **Unknown**: `useReceipt` asks doc 1's receipt for the plan's tag (doc 1 1.2). Committed is Applied, refused is Refused. Still unknown, the page reads doc 1's "This may have happened. Check Chat.", and only the DM's "Apply again" resends the same frozen plan under the same tag, offered within doc 1's 12 hours. The server answers a duplicate tag from its receipt for 24 hours, so the plan applies at most once, and nothing is ever recomputed against a change it made.
 
 ### 5.6 Fills: an area, an action, a caster
 
@@ -232,7 +232,7 @@ At 375 x 667 the sheet's body shows about 344 px at 100% and about 248 at 130% (
 
 The page lives on the DM's device, never in the room's state: the server holds every roll, request and outcome. It keeps a draft in session storage, `rvtt.groupSave.<roomId>`, inside try and catch: the phase, source, test, DC, switches, rows, each result as it lands, the copied answers, the marks and amounts, the outcome, the tags, the requests' ids, the frozen plan, and when it first rolled. A reload restores it and drops rows whose creature is gone.
 
-- **An unknown is settled by receipt, never guessed.** A row with no result and no line of its tag in the view, or an Applying page, reads "Checking…" while `useReceipt(tag)` asks doc 1's lookup (`GET /api/rooms/:roomId/receipts/:tag`, doc 1 1.2, 8.7), which answers each batch's `part`. Committed fills the batch's rows from its lines. Refused reads "Not rolled" with Roll them for those rows. A part with no receipt is unknown: its rows read "This may have happened. Check the log." and offer Type and the marks, and Roll again only as the DM's explicit act under a new tag. Nothing rolls or applies again on its own. The plan follows 5.5.
+- **An unknown is settled by receipt, never guessed.** A row with no result and no line of its tag in the view, or an Applying page, reads "Checking…" while `useReceipt(tag)` asks doc 1's lookup (`GET /api/rooms/:roomId/receipts/:tag`, doc 1 1.2, 8.7), which answers each batch's `part`. Committed fills the batch's rows from its lines. Refused reads "Not rolled" with Roll them for those rows. A part with no receipt is unknown: its rows read "This may have happened. Check Chat." and offer Type and the marks, and Roll again only as the DM's explicit act under a new tag. Nothing rolls or applies again on its own. The plan follows 5.5.
 - **Its scene**: while the DM views another scene, the page reads "This group save is on Cellar. Go back to it to apply.", its rows stay, and Roll and Apply wait, since the DM's view holds one scene's tokens.
 - Another DM device sees the requests on doc 4's live cards and the lines, and has no page of its own.
 

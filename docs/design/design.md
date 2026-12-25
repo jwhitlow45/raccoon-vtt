@@ -1937,7 +1937,7 @@ docs/design/design-v1-dm-tools.md 3.7 to 3.11.
 - **Place.** A panel for everyone, after Party and before Log, so the side panel's row of three holds Token, Initiative and Dice, and Log moves into More with its badge.
 - **The roller.** The newest panel roll sticks to the scroller's top (`paneBodyPadding`), with its dice, a natural 20 or 1 marked and dropped dice struck through, and Again. Under it the formula field and Roll (Enter rolls, Up and Down walk this device's last 20 formulas, `rvtt.diceHistory.<roomId>`), the field's reading ("2d6+3, fire: 5 to 15"), quick dice and the one-roll choices Adv, Dis and Secret, which the tap that rolls takes (`useDicePanel().take()`), so two taps never share one Advantage and a late answer never clears a newer choice. A DM's Secret starts pressed.
 - **Feedback.** Every surface that rolls shows its answer at the control that sent it, through one hook over the tag's receipt (`useReceipt`: sending, committed, refused, checking, unknown). An answer a reconnect swallowed is looked up once (section 10.8), and unknown never rolls again on its own. A roll whose surface closed before its answer comes as a toast, and so do others' rolls while the panel is not on screen.
-- **Recent rolls.** Every dice line and rolled answer in the viewer's log, newest first, one row per roller and batch, with Again on the viewer's own. Its foot opens the Log.
+- **Recent rolls.** Every dice line and rolled answer in the viewer's log, newest first, one row per roller and batch, with Again on the viewer's own. Its foot opens Chat.
 
 ## 15. Deployment
 

@@ -414,7 +414,7 @@ export function rollSettled(page: Page, tag: string, settled: { state: "committe
     if (!row || next.states[holder]?.batch?.tag !== tag) continue;
     const hit = found.get(key(row.target)) ?? (row.askRef ? found.get(key(row.askRef)) : undefined);
     if (hit) next = withState(next, holder, { rolled: hit, status: undefined, says: undefined }, row);
-    else if (settled.state === "unknown") next = withState(next, holder, { status: "unknown", says: "This may have happened. Check the log." }, row);
+    else if (settled.state === "unknown") next = withState(next, holder, { status: "unknown", says: "This may have happened. Check Chat." }, row);
     else {
       const says = settled.state === "refused" ? settled.says : (settled.refused ?? "Not rolled.");
       next = withState(next, holder, { status: "notRolled", says: `Not rolled: ${says}` }, row);
@@ -632,7 +632,7 @@ export function closedMeanwhile(cast: Pick<PageCast, "who">): string {
 }
 
 export const RESOLVED_ELSEWHERE = "Resolved on another device.";
-export const CLOSED_UNREAD = "This ask was closed. Check the log.";
+export const CLOSED_UNREAD = "This ask was closed. Check Chat.";
 
 /**
  * Close the ask: where Apply would change nothing (Hold Person, and every

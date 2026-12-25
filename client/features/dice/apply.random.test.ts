@@ -321,7 +321,7 @@ function play(asPlayer: boolean, steps: readonly Step[]): void {
       if (twice) assert.equal(rollApplied(env.applies, chip.roll!), before, "the second half of a double tap changes nothing, the words included");
       if (wasLost && !quiet && !(other && !asPlayer)) {
         assert.deepEqual([went, filled], [[], false], "a lost answer's words come before a second send");
-        if (step.do === "chip") assert.equal(said, `This may have happened to ${name}. Check the log, then press again.`);
+        if (step.do === "chip") assert.equal(said, `This may have happened to ${name}. Check Chat, then press again.`);
         lost.delete(at(roll, holder));
         credit(roll, holder);
         chipQuiet.set(at(roll, holder), now);

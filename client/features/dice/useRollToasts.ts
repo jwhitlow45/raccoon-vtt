@@ -85,7 +85,7 @@ export function unseenGroups(groups: DiceLine[][], seen: Map<string, number>, no
 /** This device's own roll nobody saw land: its total, its refusal, or that it may have happened. */
 export function ownResultText(state: Exclude<ReceiptState, { state: "sending" | "checking" }>): string {
   if (state.state === "refused") return state.text || state.message;
-  if (state.state === "unknown") return "A roll may have happened. Check the log.";
+  if (state.state === "unknown") return "A roll may have happened. Check Chat.";
   const rolls = rollsOf(state.lines);
   const first = rolls[0];
   if (!first) return "Rolled. Its result is no longer in the log.";

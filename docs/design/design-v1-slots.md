@@ -181,7 +181,7 @@ FEATURES: "Other players see only the name, conditions and whatever HP the DM al
 
 ### UI checklist
 
-- Loading: Use, Restore, the folded row's level buttons, Roll, Spend and the slot offer's buttons busy until the answer and deaf to a second tap (useAnyPending). Save busy. Roll busy while the shape's numbers load. A roll that never lands reads "This may have happened. Check the log." (rollTrouble).
+- Loading: Use, Restore, the folded row's level buttons, Roll, Spend and the slot offer's buttons busy until the answer and deaf to a second tap (useAnyPending). Save busy. Roll busy while the shape's numbers load. A roll that never lands reads "This may have happened. Check Chat." (rollTrouble).
 - Focus: a Use that empties its row keeps focus with its reason. Removing a class row hands focus to the next row's Class, else Add a class. The sheet gives focus back to Edit classes or Add your classes. The second-tap Save keeps focus.
 - Sizes: every new screen in the alignment sweep (section 13) at 1440 x 900, 390 x 844 and 320 x 568, 100% and 130%, at most 1 px off.
 - Words: sections 3, 6, 7 and 8, verbatim. One phrasing for full HP, "Thorn's HP is full.", on the button and in the refusal.

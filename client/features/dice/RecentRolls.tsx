@@ -28,7 +28,7 @@ import { useProficiency } from "./useProficiency.ts";
 /**
  * Recent rolls (docs/design/design-v1-dice.md 8.3): every roll in the viewer's
  * log, newest first, one row per roller and batch, with what each drew.
- * Its foot opens the Log, which holds the older ones. It folds as the
+ * Its foot opens Chat, which holds the older ones. It folds as the
  * panel's other groups do, one fold for the device whoever the panel
  * rolls for (docs/design/design-v1-dice-pass.md 6.3).
  */

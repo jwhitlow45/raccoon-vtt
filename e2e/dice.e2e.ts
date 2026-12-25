@@ -3365,7 +3365,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await closeAll(player);
   });
 
-  test("trh-8. at 320 x 568 at 130% a roll whose op the server never saw, with a snapshot that covers it, reads \"This may have happened. Check the log.\" on two lines in the 44 px row, and the boxes stay", async () => {
+  test("trh-8. at 320 x 568 at 130% a roll whose op the server never saw, with a snapshot that covers it, reads \"This may have happened. Check Chat.\" on two lines in the 44 px row, and the boxes stay", async () => {
     const page = await playerContext.newPage();
     const quiet = new ConsoleWatch("pat-unknown");
     // The failed receipt lookup is logged as a failed resource.
@@ -3425,7 +3425,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("the receipt lookup", () => (lost.gets.length > 0 ? true : null), 20_000);
       assert.ok(lost.gets[0]!.endsWith(`/receipts/${lost.tag}`), `the lookup asked for the roll's tag: ${lost.gets[0]}`);
       assert.equal(lost.snapshots > 0, true, "the reconnect's snapshot covered the op");
-      await header.getByText("This may have happened. Check the log.").waitFor();
+      await header.getByText("This may have happened. Check Chat.").waitFor();
       const words = await headerWords(header);
       assert.equal(words.lines, 2, `the words take two lines: ${JSON.stringify(words)}`);
       assert.equal(words.row, 44, "the row stays 44 px");

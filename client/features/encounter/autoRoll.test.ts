@@ -569,7 +569,7 @@ describe("settling a press", () => {
     const settled = settleRoll(press, { state: "unknown" }, atTap);
     assert.deepEqual(settled?.ops, []);
     assert.equal(settled?.press.error, MAY_HAVE_HAPPENED);
-    assert.equal(settled?.press.error, "This may have happened. Check the log.");
+    assert.equal(settled?.press.error, "This may have happened. Check Chat.");
     assert.equal(settleRoll(settled!.press, { state: "unknown" }, atTap), null);
   });
 

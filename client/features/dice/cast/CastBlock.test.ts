@@ -216,7 +216,7 @@ describe("a block whose group is folded (docs/design/design-v1-dice-pass.md 6.6)
   test("an unknown answer shows above the card, and the folded line stops naming the block", async () => {
     const markup = await settled({ picked: "c:thorn-c", cast: HOLD, folded: true, hold: "unknown" });
     assert.match(list(markup), /Hold Person: the ask may have gone\./);
-    assert.match(markup, /This may have happened\. Check the log\./);
+    assert.match(markup, /This may have happened\. Check Chat\./);
     assert.doesNotMatch(markup, /Ask for saves waiting/);
   });
 

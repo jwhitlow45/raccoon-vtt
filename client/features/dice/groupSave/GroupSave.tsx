@@ -803,7 +803,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       </div>
     ) : page.apply === "unknown" ? (
       <div {...{ [SHOWS_ATTR]: "unknown" }} style={{ display: "grid", gap: theme.space(1) }}>
-        <Note tone="error">This may have happened. Check the log.</Note>
+        <Note tone="error">This may have happened. Check Chat.</Note>
         {mayApplyAgain(page, Date.now()) ? (
           <Button variant="primary" onClick={() => run(applyAgain(pageRef.current))} disabled={blocked !== null}>
             Apply again
@@ -1038,7 +1038,7 @@ function OutcomePanel(props: {
   const rolledText =
     damageState?.state === "committed" && damageState.amounts
       ? secretDamage && !page.secret ? "Rolled, Secret" : "Rolled"
-      : damageState?.state === "sending" ? "Rolling…" : damageState?.state === "refused" ? damageState.says : damageState?.state === "unknown" ? "This may have happened. Check the log." : null;
+      : damageState?.state === "sending" ? "Rolling…" : damageState?.state === "refused" ? damageState.says : damageState?.state === "unknown" ? "This may have happened. Check Chat." : null;
   const damageParts = amountsOf(page, page.fill?.damageType);
   const summaryParts = damageParts ?? (props.parsed?.ok ? props.parsed.parts : []);
   const hasDice = props.parsed?.ok === true && props.parsed.parts.some((p) => "formula" in p);

@@ -424,9 +424,9 @@ export function totalsHelp(reveal: OrderReveal): string {
 }
 
 /** An answer that never came back, which the receipt could not settle. Nothing is sent again on its own (docs/design/design-v1-dice.md 8.7). */
-export const MAY_HAVE_HAPPENED = "This may have happened. Check the log.";
+export const MAY_HAVE_HAPPENED = "This may have happened. Check Chat.";
 /** Lines that do not answer the press's rolls one to one (valuesFrom). */
-export const NOT_READ = "The dice landed, but their lines could not be read here. Nothing was set. Check the log.";
+export const NOT_READ = "The dice landed, but their lines could not be read here. Nothing was set. Check Chat.";
 
 /** The words of a refused roll: nothing was set, and the server's reason. */
 export function notSet(reason: string): string {

@@ -216,7 +216,7 @@ describe("the line", () => {
     const unknown = scopeWith([]);
     unknown.tracker.sending("U", 0);
     await unknown.tracker.lookup("U");
-    assert.match(render(unknown.scope, sent("U")), /This may have happened\. Check the log\./);
+    assert.match(render(unknown.scope, sent("U")), /This may have happened\. Check Chat\./);
     const gone = scopeWith([]);
     gone.tracker.answer("G", 0, "taken");
     assert.match(render(gone.scope, sent("G")), /Rolled\. Its result is no longer in the log\./);
