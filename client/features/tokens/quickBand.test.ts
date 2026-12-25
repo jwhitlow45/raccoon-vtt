@@ -184,8 +184,6 @@ async function panel(on: { token: string } | "page", you: Viewer = DM, state: Pa
     field: (label: string, inside: PageElement | null = pane) => all(`[aria-label="${label}"]`, inside).find((el) => el instanceof PageInput) as PageInput | undefined,
     sticks: () => band()?.getAttribute("data-quick-band") === "sticks",
     covers: () => (band()?.parentElement?.style as Record<string, unknown> | undefined)?.["--quick-band-covers"],
-    /** Every op is refused as it is sent, as a view as a player does. */
-    queuesNothing: () => void Object.assign(store, { dispatch: () => null }),
     /** The pencil: the Max HP and Temp HP fields come up under the band. */
     async edit(): Promise<void> {
       await pointer(this.button("Edit Max HP and Temp HP")!);
@@ -322,6 +320,13 @@ describe("who gets a quick band", () => {
     const p = await panel({ token: "t1" }, P2, { tokens: { t1: token("t1", { kind: "pc", name: "Mira", ownerIds: ["p2"], actor: { ref: "mira" } as never }) } });
     assert.ok(p.band());
     assert.equal(p.button(/Slots/), null);
+  });
+
+  test("a character without spell slots has no line for them, which would keep a gap of its own", async () => {
+    const slots = (p: Awaited<ReturnType<typeof panel>>) => p.band()!.querySelectorAll("[data-band-slots]").length;
+    assert.equal(slots(await panel("page")), 1);
+    await leave();
+    assert.equal(slots(await panel("page", DM, { characters: { mira: mira({ classes: [{ id: "fighter", level: 3 }] }) } })), 0);
   });
 
   test("a creature with no HP has none, and gets one as its Max HP is set", async () => {
@@ -831,7 +836,7 @@ const damage = (seq: number, by: string, total: number, label: string): LogEntry
     data: { type: "dice", by, to: "all", rolls: [{ formula: "2d6", faces: [total - 4], total: total - 4, label, type: "fire" }, { formula: "1d4", faces: [4], total: 4, label, type: "cold" }] },
   }) as LogEntry;
 
-describe("where focus is after Apply", () => {
+describe("where focus is after the button that sends an amount", () => {
   const typed = async (text: string) => {
     const p = await panel({ token: "t1" });
     p.field("HP change")!.focus();
@@ -842,26 +847,36 @@ describe("where focus is after Apply", () => {
   test("by keys it goes to the empty field, where a second Enter has nothing to send", async () => {
     const p = await typed("9");
     await press("Tab");
-    assertFocus(p.button("Apply"));
-    await p.apply();
+    assertFocus(p.button("Damage")!);
+    await press("Enter");
     assert.equal(p.sent.length, 1);
     assertFocus(p.field("HP change")!);
     assert.equal(p.field("HP change")!.value, "");
-    assert.equal(p.button("Apply")!.disabled, true);
+    await p.apply();
+    assert.equal(p.sent.length, 1);
   });
 
-  test("an amount it refuses leaves it on Apply", async () => {
+  test("an amount it refuses leaves it on the button", async () => {
     const p = await typed("abc");
     await press("Tab");
-    await p.apply();
+    await press("Enter");
     assert.deepEqual(p.sent, []);
-    assertFocus(p.button("Apply"));
+    assertFocus(p.button("Damage")!);
+  });
+
+  test("one that queues nothing, as under View as a player, leaves it on the button and the amount in the field", async () => {
+    const p = await typed("9");
+    await press("Tab");
+    p.queuesNothing();
+    await press("Enter");
+    assert.deepEqual(p.sent, []);
+    assertFocus(p.button("Damage")!);
+    assert.equal(p.field("HP change")!.value, "9");
   });
 
   test("a click or a tap opens no field, and so no on-screen keyboard", async () => {
     const p = await typed("9");
-    await pointer(p.button("Apply")!);
-    await p.apply();
+    await pointer(p.button("Damage")!);
     assert.equal(p.sent.length, 1);
     assert.ok(page.activeElement !== p.field("HP change"));
   });

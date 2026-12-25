@@ -9,6 +9,7 @@ import { theme } from "../../lib/theme.ts";
 import { effectiveZoom } from "../device/layout.ts";
 import { useRollHeaderHeight } from "../dice/BlockHeader.tsx";
 import { useModule } from "../modules/Gate.tsx";
+import { slotChoices } from "../slots/logic.ts";
 import { SlotsMenu } from "../slots/SlotsMenu.tsx";
 import { bandCovers, bandMost, holdBand, panelShape, restToScroll, type BandHold } from "./bandSticks.ts";
 import { HpBand, type HpSectionProps } from "./HpSection.tsx";
@@ -95,7 +96,7 @@ export function QuickBand(props: HpSectionProps & { character?: Character | unde
             ...(most === null ? null : { maxHeight: most, overflowY: "auto", overscrollBehavior: "contain", marginInline: -RING, paddingInline: RING, boxSizing: "border-box" }),
           }}
         >
-          <HpBand {...hp} sticks={sticks} onDrawn={settle} onUsed={answered} slots={slots && character ? <SlotsMenu character={character} /> : null} />
+          <HpBand {...hp} sticks={sticks} onDrawn={settle} onUsed={answered} slots={slots && character && slotChoices(character) ? <SlotsMenu character={character} /> : null} />
         </div>
       </div>
     </>
