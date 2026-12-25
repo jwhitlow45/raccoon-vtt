@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Locator } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, cancelAsks, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, run, server, SETTLED_MS, shots, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
+import { activateTwice, actor, ana, answersInPlace, asksTwice, at, browser, cancelAsks, deleteAsksUnder, deskWatch, dm, dmContext, doubleTapFile, enter, openSetTime, openSheet, openThorn, ops, reached, run, server, SETTLED_MS, shots, SMALL, state, TALL, tap, TAPS_APART_S, tapTwice, thorn } from "./doubleTapRoom.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } from "./harness.ts";
 
@@ -29,6 +30,8 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, waitFor } 
  * - DO28: so does Cancel in a dialog and in New character, where Set or Create
  *   came to stand under it. In Add a companion the row turns into the
  *   question's own two buttons, and a double tap on Cancel answers neither.
+ * - DO30: nor does End the fight or a menu's Delete encounter from two quick
+ *   presses of Enter, and a press a moment later answers each.
  * - DO29: at the foot of a panel Drop it asks in its own box, and so does a
  *   trash can at the foot of a dialog.
  *
@@ -169,6 +172,48 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     assert.equal(state().meta.playerSceneId, run.scene);
     await desk.context().close();
     await ops.send({ t: "scene.delete", sceneId: vault });
+  });
+
+  test("do-30. at a computer, two quick presses of Enter end no fight and delete no encounter, however short the time between them, and one a moment later does", async () => {
+    const crypt = uuidv7();
+    await ops.send({ t: "savedEncounter.create", encounter: { id: crypt, name: "Crypt", monsters: [{ srdId: "goblin-warrior", count: 2 }] } });
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }, { id: uuidv7(), tokenId: run.goblin, value: 5 }] });
+    const desk = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await dmContext.storageState() })).newPage();
+    deskWatch.attach(desk);
+    await openPage(desk, `${server.origin}/r/${run.roomId}`);
+    await at(desk, { width: 1440, height: 900 }, 1);
+
+    /** Enter twice by the keyboard itself, since `keyboard.press` waits out the half second between two presses (helpers/pace.ts). */
+    const asksEach = async (what: string, button: Locator, asking: Locator, stands: () => boolean) => {
+      for (const apart of [0.03, 0.15, 0.4]) {
+        await button.focus();
+        await desk.waitForTimeout(SETTLED_MS);
+        const first = Date.now() / 1000;
+        await enter(desk, first);
+        await reached(desk, first + apart);
+        await enter(desk, first + apart);
+        await asking.waitFor();
+        await desk.waitForTimeout(800);
+        assert.ok(stands() && (await asking.isVisible()), `${what}: still asks after two presses ${apart * 1000} ms apart`);
+        await desk.keyboard.press("Escape");
+        await asking.waitFor({ state: "detached" });
+      }
+      await button.focus();
+      await desk.keyboard.press("Enter");
+      await asking.waitFor();
+      await desk.waitForTimeout(SETTLED_MS);
+      await desk.keyboard.press("Enter");
+      await waitFor(`${what}: done by a press of its own`, () => !stands() || null);
+    };
+
+    await openSideTab(desk, "Initiative");
+    await asksEach("End the fight", desk.getByRole("button", { name: "End the fight", exact: true }), desk.getByRole("button", { name: "End the fight?", exact: true }), () => state().encounter !== null);
+
+    await openSideTab(desk, "Encounters");
+    await desk.getByRole("tabpanel").getByRole("button", { name: /^Crypt/ }).click();
+    await desk.getByRole("button", { name: "More for this encounter", exact: true }).click();
+    await asksEach("Delete encounter", desk.getByRole("menuitem", { name: "Delete encounter", exact: true }), desk.getByRole("menuitem", { name: /^Delete encounter\?/ }), () => crypt in state().savedEncounters);
+    await desk.context().close();
   });
 
   test("do-26. two presses on Move players ask and move nobody, though another scene's question stood there, nor do a screen reader's, and its two on a changed dialog's cross throw nothing away", async () => {

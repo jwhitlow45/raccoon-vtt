@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator } from "playwright-core";
+import { pressKeyFast } from "./helpers/pace.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { box, browser, comesTo, consoleWatch, figure, hasFocus, kindsFile, letters, open, page, past, SCREENS, shots, turnTo, type Dom, type El } from "./kindsPage.ts";
 
@@ -198,6 +199,42 @@ kindsFile("the controls by kind, what they do", () => {
     await pressSettled();
     await page.keyboard.press("Enter");
     assert.equal(await gone(), "2", "and so do two presses of Enter");
+  });
+
+  test("5d. two quick presses of Enter or Space ask and take nothing away, nor does one that is held, on a button and on a menu's line", async () => {
+    await open(1280);
+    const cdp = await page.context().newCDPSession(page);
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+    const holds = async () => {
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...enter });
+      for (let i = 0; i < 30; i++) {
+        await page.waitForTimeout(40);
+        await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...enter, autoRepeat: true });
+      }
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...enter, text: undefined });
+    };
+    const twice = (key: string, apart: number) => async () => {
+      await pressKeyFast(page, key);
+      await page.waitForTimeout(apart);
+      await pressKeyFast(page, key);
+    };
+    const remove = figure("Remove", "Live").getByRole("button");
+    const dots = figure("Open", "Dots over a menu").getByRole("button", { name: "More of the Goblin ambush" });
+    const line = page.getByRole("menu", { name: "The Goblin ambush" }).getByRole("menuitem", { name: /^Delete encounter\??$/ });
+    for (const [what, control, sample] of [
+      ["the button", remove, figure("Remove", "Live")],
+      ["the line", line, figure("Open", "Dots over a menu")],
+    ] as const) {
+      for (const [how, press] of [["Enter twice at once", twice("Enter", 0)], ["Enter twice, 30 ms apart", twice("Enter", 30)], ["Space twice, 150 ms apart", twice(" ", 150)], ["Enter held for a second", holds]] as const) {
+        if (control === line && (await line.count()) === 0) await dots.click();
+        await control.focus();
+        await pressSettled();
+        await press();
+        await pressSettled();
+        assert.deepEqual([await sample.locator("[data-gone]").getAttribute("data-gone"), await control.getAttribute("data-escape-first")], ["0", ""], `${what}: ${how}`);
+        await page.keyboard.press("Escape");
+      }
+    }
   });
 
   test("5a. a question put by a key stands as long as the button keeps the focus, one put by a tap 10 seconds, on a button and on a menu's line", async () => {
