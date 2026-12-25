@@ -383,23 +383,18 @@ export function afterPpLines(lines: Locator, at: string): Promise<string[]> {
 }
 
 /**
- * Each line of a button row that grows its buttons ends at the row's end,
- * so no button keeps its own width where the others fill theirs (FU31
- * review F9). `button` names one button in the row.
+ * Each line of a row of buttons that stand under each other ends where its
+ * longest line does, so no button is narrower than the ones over it.
+ * `button` names one button in the row.
  */
-export function unfilledLines(button: Locator, at: string): Promise<string[]> {
+export function unevenLines(button: Locator, at: string): Promise<string[]> {
   return button.locator("xpath=..").evaluate((row, at) => {
     type R = { top: number; bottom: number; right: number };
     type E = { textContent: string | null; getBoundingClientRect(): R };
-    const box = (row as unknown as E).getBoundingClientRect();
-    const buttons = Array.from((row as unknown as { children: ArrayLike<E> }).children);
-    const out: string[] = [];
-    for (const b of buttons) {
-      const r = b.getBoundingClientRect();
-      const later = buttons.filter((o) => o !== b && Math.abs(o.getBoundingClientRect().top - r.top) < 1 && o.getBoundingClientRect().right > r.right);
-      if (later.length === 0 && box.right - r.right > 1) out.push(`${at}: "${(b.textContent ?? "").trim()}" ends its line ${(box.right - r.right).toFixed(1)} px short of the row's end`);
-    }
-    return out;
+    const buttons = Array.from((row as unknown as { children: ArrayLike<E> }).children).map((b) => ({ words: (b.textContent ?? "").trim(), at: b.getBoundingClientRect() }));
+    const lasts = buttons.filter((b) => !buttons.some((o) => o !== b && Math.abs(o.at.top - b.at.top) < 1 && o.at.right > b.at.right));
+    const end = Math.max(...lasts.map((b) => b.at.right));
+    return lasts.filter((b) => end - b.at.right > 1).map((b) => `${at}: "${b.words}" ends its line ${(end - b.at.right).toFixed(1)} px short of the longest`);
   }, at);
 }
 

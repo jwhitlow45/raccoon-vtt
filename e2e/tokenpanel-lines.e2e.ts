@@ -4,22 +4,24 @@ import { uuidv7 } from "#shared/ids.ts";
 import { test } from "node:test";
 import { barControl, openSideTab, waitFor } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
-import { actor, atLp22Sizes, bar, cell, DESK, dm, dmCdp, dmSocket, focusedText, groupIn, measureIn, ops, panelFile, panelOf, player, playerSocket, run, setUp, shots, TABLET, tapToken, unfilledLines } from "./tokenpanelRoom.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
+import { actor, atLp22Sizes, bar, cell, DESK, dm, dmCdp, dmSocket, focusedText, groupIn, measureIn, ops, panelFile, panelOf, player, playerSocket, run, setUp, shots, TABLET, tapToken, unevenLines } from "./tokenpanelRoom.ts";
 
 /** FU39-C: a separate room for focus and group lines (CISPEED-F6, E2E-SPLIT). */
 panelFile("focus and group lines", () => {
-  test("fu31-l. by keyboard on a desk, the DM's Delete this token hands focus to the empty panel's line (LP22-SECT-1)", async () => {
+  test("fu31-l. by keyboard on a desk, the DM's Delete hands focus to the empty panel's line (LP22-SECT-1)", async () => {
     const doomed = { id: uuidv7(), at: cell(6, 4) };
     await setUp(dm, dmCdp, DESK, null);
     await ops.send({ t: "token.create", token: { id: doomed.id, sceneId: run.sceneId, size: "medium", visibility: "all", x: doomed.at.x, y: doomed.at.y, disposition: "hostile", kind: "monster", name: "Doomed Wolf", actor: { inline: actor({ ac: 13, srdId: "wolf", hp: { cur: 11, max: 11, temp: 0 } }) } } });
     await waitFor("the doomed wolf", () => dmSocket.state?.tokens[doomed.id]);
     try {
       const panel = await panelOf(dm, doomed.at, "Doomed Wolf");
-      await openGroup(panel, "Token settings");
-      // Armed by the first press, deleted by the second.
-      await panel.getByRole("button", { name: "Delete this token" }).focus();
+      await panel.locator("[data-away-row]").getByRole("button", { name: "Delete…", exact: true }).focus();
       await dm.keyboard.press("Enter");
-      await dm.keyboard.press("Enter");
+      const sure = panel.getByRole("group", { name: /^Delete Doomed Wolf\?/ }).getByRole("button", { name: "Delete", exact: true });
+      await sure.waitFor();
+      await pressSettled();
+      await sure.press("Enter");
       await waitFor("the wolf deleted", () => (dmSocket.state?.tokens[doomed.id] ? null : true));
       await panel.getByText(await pointerText(panel, "Tap a token to see it here.")).waitFor();
       await waitFor("focus on the empty line", async () => ((await focusedText(dm)).includes(await pointerText(dm, "Tap a token to see it here.")) ? true : null), 5_000).catch(async () => assert.fail(`after Delete focus is on ${await focusedText(dm)}`));
@@ -70,7 +72,7 @@ panelFile("focus and group lines", () => {
       const page = dm.getByRole("tabpanel", { name: "Characters" });
       await page.locator(`[data-opener="character:${run.thorn.characterId}"]`).click();
       await openGroup(page, "Players");
-      await groupIn(page, "Players").getByText("Pat", { exact: true }).waitFor();
+      await groupIn(page, "Players").locator("label").getByText("Pat", { exact: true }).waitFor();
       return [...lines, ...(await measureIn(groupIn(page, "Players"), `Thorn's Players at ${at}`))];
     });
     assert.deepEqual(off, [], "out of line by more than 1 px");
@@ -115,7 +117,7 @@ panelFile("focus and group lines", () => {
     assert.deepEqual(off, [], "out of line by more than 1 px");
   });
 
-  test("fu31-g. a Stat block's Copy, Change and Detach leave no button alone under the others and all fill the lines they take: Pat's wolf companion and the DM's goblin, in line within 1 px at live play 22's sizes (LP22-ALIGN-3, FU31 review F9)", async () => {
+  test("fu31-g. a Stat block's Copy, Change and Detach stand on one line or in a column of one width: Pat's wolf companion and the DM's goblin, in line within 1 px at live play 22's sizes (LP22-ALIGN-3, FU31 review F9)", async () => {
     const wolf = { id: uuidv7(), at: cell(6, 4) };
     await ops.send({ t: "token.create", token: { id: wolf.id, sceneId: run.sceneId, size: "medium", visibility: "all", x: wolf.at.x, y: wolf.at.y, disposition: "ally", kind: "monster", name: "Wolf", companion: { of: run.thorn.characterId, turn: "shared" }, actor: { inline: actor({ ac: 13, srdId: "wolf", hp: { cur: 11, max: 11, temp: 0 } }) } } });
     await waitFor("Pat's wolf", () => playerSocket.state?.tokens[wolf.id]);
@@ -124,12 +126,12 @@ panelFile("focus and group lines", () => {
         const goblin = await panelOf(dm, run.goblin.at, "Goblin 4");
         await openGroup(goblin, "Stat block");
         const lines = await measureIn(groupIn(goblin, "Stat block"), `the goblin's Stat block at ${at}`);
-        lines.push(...(await unfilledLines(groupIn(goblin, "Stat block").getByRole("button", { name: /^Copy to/ }), `the goblin's Stat block at ${at}`)));
+        lines.push(...(await unevenLines(groupIn(goblin, "Stat block").getByRole("button", { name: /^Copy to/ }), `the goblin's Stat block at ${at}`)));
         const pet = await panelOf(player, wolf.at, "Wolf");
         await openGroup(pet, "Stat block");
         await groupIn(pet, "Stat block").getByRole("button", { name: "Detach", exact: true }).waitFor();
         await shots.take(player, `fu31-wolf-block-${at.replace(/ /g, "")}`);
-        lines.push(...(await unfilledLines(groupIn(pet, "Stat block").getByRole("button", { name: /^Copy to/ }), `Pat's wolf's Stat block at ${at}`)));
+        lines.push(...(await unevenLines(groupIn(pet, "Stat block").getByRole("button", { name: /^Copy to/ }), `Pat's wolf's Stat block at ${at}`)));
         return [...lines, ...(await measureIn(groupIn(pet, "Stat block"), `Pat's wolf's Stat block at ${at}`))];
       }, true);
       assert.deepEqual(off, [], "out of line by more than 1 px");
