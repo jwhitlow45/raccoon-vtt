@@ -412,6 +412,14 @@ function signedWords(words: string): string {
   });
 }
 
+/** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3)". */
+const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:[+\\-\\u2212]\\s*)?(?:\\d*d(?:\\d|%)|\\d+\\s*(?:[)+\\-\\u2212]|(?:${TYPES})\\b))`, "i");
+const OPERATOR_BEFORE = new RegExp(`(?:\\+|${DASH}|\\b(?:plus|minus))\\s*$`, "i");
+/** Words with their remarks in parentheses blanked, so every place in them stays. */
+function noRemarks(words: string): string {
+  return words.replace(/\([^)]*\)/g, (remark, at: number) => (OPERATOR_BEFORE.test(words.slice(0, at)) && PART_IN_REMARK.test(remark) ? remark.replace(/[()]/g, " ") : " ".repeat(remark.length)));
+}
+
 /**
  * Whether words hold something their writer expects to be rolled: dice, or
  * a number that is added. Everything else is the roll's name, and a refusal
@@ -422,7 +430,7 @@ function signedWords(words: string): string {
  * a name is a magic item's ("Longsword +1").
  */
 function holdsMore(words: string, rolled: Formula): boolean {
-  const said = signedWords(words.replace(/\([^)]*\)/g, " "));
+  const said = signedWords(noRemarks(words));
   const sizes = new Set(rolled.map((term) => (term.kind === "dice" ? term.sides : 0)));
   let left = "";
   let end = 0;
@@ -467,7 +475,7 @@ function holdsMore(words: string, rolled: Formula): boolean {
  * one dash inside a word or between two ("ra-1", "Stealth - 2 goblins").
  */
 function signLeft(words: string, end: number, alone: boolean): number {
-  const said = words.replace(/\([^)]*\)/g, (remark) => " ".repeat(remark.length));
+  const said = noRemarks(words);
   const kept = new Set([...said.matchAll(SPAN)].flatMap((span) => (Number(span[3]) > Number(span[1]) ? [span.index + span[1]!.length + span[2]!.length] : [])));
   for (const item of said.matchAll(MAGIC)) kept.add(item.index);
   let against = said.length;
@@ -576,7 +584,7 @@ function rollsApart(parts: readonly TypedPart[]): TypedRolls | null {
   const tests = dice.filter((part) => acceptsRollMode(formatFormula(part.terms)));
   if (tests.length > 1) return ONE_AT_A_TIME;
   // Dice added to a d20 are its bonus unless they are damage or healing.
-  const apart = dice.some((part) => part !== tests[0] && (part === parts[0] || !part.added || part.type !== undefined || ["damage", "healing"].includes(madeOf(part) ?? "")));
+  const apart = dice.some((part) => part !== tests[0] && (!part.added || part.type !== undefined || ["damage", "healing"].includes(madeOf(part) ?? "")));
   if (tests.length === 1) return apart ? D20_FIRST : null;
   return dice.some((part) => part !== parts[0] && !part.added) ? ONE_AT_A_TIME : null;
 }
@@ -614,8 +622,8 @@ function severalRolls(first: Formula, words: string): TypedRolls {
       // "2d6 fire, 3 fire giants" counts giants, so a number is only named after an operator.
       if ((slip >= 0 && slip < name.length) || (!part.added && diceCount(part.terms) === 0) || (type && takenAway(part.terms))) return unread(rest);
       if (type === null) {
-        // "1d20+5 to hit 2d6+3 slashing", with nothing between the two.
-        const dice = test && part === parts[0] ? [...name.matchAll(DICE_AMONG)].find((other) => !AGAINST.test(name.slice(0, other.index))) : undefined;
+        // "1d20+5 to hit 2d6+3 slashing", with nothing between the two. In parentheses, "+ (1d4 bless)", they are meant for the d20.
+        const dice = test && part === parts[0] ? [...name.matchAll(DICE_AMONG)].find((other) => !AGAINST.test(name.slice(0, other.index)) && !/\(\s*[+\-\u2212]?\s*$/.test(name.slice(0, other.index))) : undefined;
         return !dice ? unread(rest) : /^1?d20$/i.test(`${dice[1]}d${dice[2]}`) ? ONE_AT_A_TIME : D20_FIRST;
       }
       if (typeof type === "object") return { ok: false, error: meant(type.near), asks: meant(type.near) };

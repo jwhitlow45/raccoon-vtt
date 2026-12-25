@@ -271,6 +271,26 @@ describe("the field", () => {
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
   });
 
+  test("an operator before parentheses that hold dice or a number refuses the roll, and other remarks stay in the name", () => {
+    for (const [text, from] of [
+      ["2d6 fire damage plus (1d4 cold)", "plus (1d4 cold)"],
+      ["2d6 fire + (1d4 cold)", "+ (1d4 cold)"],
+      ["2d6 fire + ((1d4 cold))", "+ ((1d4 cold))"],
+      ["2d6 fire + (+1d4 cold)", "+ (+1d4 cold)"],
+      ["2d6 fire - (1d4)", "- (1d4)"],
+      ["2d6 fire \u2013 (1d4)", "\u2013 (1d4)"],
+      ["2d6 fire + (3)", "+ (3)"],
+      ["2d6 fire + (3 cold)", "+ (3 cold)"],
+      ["2d6 plus (1d4)", "plus (1d4)"],
+      ["1d20+5 attack + (1d4 bless)", "attack + (1d4 b\u2026"],
+      ["1d20+3 save vs 8d6 + (1d4)", "save vs 8d6 + (\u2026"],
+    ] as const) assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${from}` }, text);
+    for (const text of ["1d8 Longsword + (magic)", "1d8 Longsword + (2 handed)", "1d8 Longsword - (2nd try)", "1d20+5 Longsword (1d8+3 slashing)", "1d8 Longsword, (1d4 each)", "1d8 Longsword (+1)"]) {
+      const [formula] = text.split(" ");
+      assert.deepEqual(sentFor(text), { formula, label: text.slice(formula!.length + 1), sources: [] }, text);
+    }
+  });
+
   test("a d20 and damage in one text are told to be two rolls, and rolls in a list to go one at a time", () => {
     for (const text of [
       "1d20+5 to hit, 2d6+3 slashing",
@@ -290,7 +310,8 @@ describe("the field", () => {
     ]) assert.deepEqual(typedRolls(text), { ok: false, error: "Two rolls. Roll the d20 first." }, text);
     for (const text of ["1d6 goblins, 1d4 wolves", "1d20+5, 1d20+7", "1d20+5 Longsword and 1d20+5 Shortsword", "1d20+5 Longsword 1d20+5 Shortsword", "2d6 1d8", "1d20 fire + 1d20 cold", "1d20+5, 1d20+5, 2d6 fire"])
       assert.deepEqual(typedRolls(text), { ok: false, error: "Roll these one at a time." }, text);
-    // Not two rolls: a number of a type, and dice that may belong to the save.
+    // Not two rolls: a number of a type, dice that may belong to the save, and how long the first part lasts.
+    assert.deepEqual(typedRolls("1d6 goblins + 1d4 rounds"), { ok: false, error: "Not understood: goblins + 1d4 r…" });
     assert.deepEqual(typedRolls("1d20+5 attack + 3 fire"), { ok: false, error: "Not understood: attack + 3 fire" });
     assert.deepEqual(typedRolls("1d20+3 save vs 8d6 + 1d4 bless"), { ok: false, error: "Not understood: save vs 8d6 + 1…" });
     // A comma after the first dice stays the typo it is where the rest is one roll with them.
@@ -328,7 +349,7 @@ describe("the field", () => {
     for (const name of [
       "Frida", "Fred", "Cole", "Colt", "Colm", "Cody", "Aid", "gold", "hold", "bold", "wire", "potion", "person", "prison", "slaying", "psyche", "thinner", "forge", "five", "fir tree", "frie goblins", "cld one",
       // With the type beside it, the slip is a name.
-      "frie fire", "fire",
+      "frie fire", "fire frie", "fire",
     ]) {
       const typed = typedRolls(`2d6 ${name}`);
       assert.ok(typed.ok && typed.asks === undefined, name);
