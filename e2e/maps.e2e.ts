@@ -1008,7 +1008,9 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const menu = await openMenu(last!.name);
     const row = menu.getByRole("menuitem", { name: /^Delete scene…/ });
     assert.equal(await row.getAttribute("aria-disabled"), "true");
-    await menu.getByText("The last scene cannot be deleted.").waitFor();
+    // The row shows a short reason, and a screen reader hears the whole one.
+    await row.getByText("The last one", { exact: true }).waitFor();
+    assert.equal(await menu.getByText("The last scene cannot be deleted.", { exact: true }).count(), 1);
     await shots.take(dm, "sd-c-last-scene");
     await dm.keyboard.press("Escape");
   });

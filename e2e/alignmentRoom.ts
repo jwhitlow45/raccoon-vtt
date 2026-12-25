@@ -13693,9 +13693,9 @@ export function monsterPageTests(): void {
       await waitFor("the Goblin Warrior's picture", stored);
     };
     const states = [
-      { name: "mi-model", monster: "Goblin Warrior", widest: "Use the default icon…", ready: goblin(modelled) },
+      { name: "mi-model", monster: "Goblin Warrior", widest: "Use the default icon", ready: goblin(modelled) },
       { name: "mi-picture", monster: "Goblin Warrior", widest: "Use the default icon", ready: goblin(picture) },
-      { name: "mi-room", monster: "MI Keeper", widest: "Remove image…", ready: async () => {} },
+      { name: "mi-room", monster: "MI Keeper", widest: "Remove image", ready: async () => {} },
     ];
     const lines: string[] = [];
     try {
