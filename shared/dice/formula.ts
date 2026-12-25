@@ -92,16 +92,19 @@ const UNDONE = new RegExp(
 );
 /** Words that refuse or end a mode in the same parentheses, wherever they stand there. */
 const NEGATING = new RegExp(`(?<![\\p{L}\\p{N}])(?:no|not|none|nor|neither|never|cannot|without|w/o|${NT}|cancel\\p{L}*|lost|los(?:es?|ing)|gone|remov(?:e[sd]?|ing)|negat(?:e[sd]?|ing)|ignor(?:e[sd]?|ing)|drop\\p{L}*|expired|ended|over|used\\s+up)(?![\\p{L}\\p{N}])`, "iu");
-/** Joins a mode to why it is given: "because not seen", "while they can't see me". */
-const WHY = "because|since|if|unless|when|whenever|while|whilst|whereas|until|till|where|as|after|before|once|although|though|so|given|that|who|which";
+/** Joins a mode to why it is given: "because not seen", "while they can't see me". What follows says nothing of the mode. */
+const WHY = "because|since|if|unless|when|whenever|while|whilst|where|as|until|till|once|before|after|so";
 /** Joins a mode to what it comes from, counts on or goes with: "from no cover", "against those who aren't awake", "and no dis". */
-const GOES_WITH = "from|for|by|due\\s+to|thanks\\s+to|on|against|vs|versus|to|of|in|inside|outside|at|with|near|beside|behind|between|around|under|below|above|through|via|using|during|except|and|but(?!\\s+(?:not|no\\s+(?:longer|more))(?!\\p{L}))|over(?=\\s+(?:the|an?|my|your|his|its|our|their|him|her|it|them|you|me|us|this|that|those|these)(?!\\p{L}))";
-/**
- * The words that a mode's reason takes, up to the end. What it goes with may
- * be followed by what became of the mode, "from help doesn't apply", "on
- * Stealth expired".
- */
-const REASON = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WHY}|(?:${GOES_WITH})(?!.*\\s(?:${DENIED}|(?:${GONE}|dropped|expired|ended|over)\\s*$)))(?![\\p{L}\\p{N}]).*$`, "iu");
+const GOES_WITH = "from|for|by|due\\s+to|thanks\\s+to|given|on|against|vs|versus|to|of|in|inside|outside|at|with|near|beside|behind|between|around|under|below|above|through|via|using|during|except|and|although|though|whereas|that|who|which|but\\s+no|over(?=\\s+(?:the|an?|my|your|his|its|our|their|him|her|it|them|you|me|us|this|that|those|these)(?!\\p{L}))";
+const REASON = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WHY}|${GOES_WITH})(?![\\p{L}\\p{N}]).*$`, "iu");
+const WHY_PART = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WHY})(?![\\p{L}\\p{N}]).*$`, "iu");
+/** Starts what is said against a mode, "but it expired". In "but no cover" the mode stands. */
+const BUT = /(?<![\p{L}\p{N}])but(?![\p{L}\p{N}])(?!\s+no\s+(?!(?:longer|more)(?!\p{L}))\p{L})/iu;
+/** Ends a mode even behind what it goes with: "from help canceled by dis", "on Stealth expired last turn". */
+const ENDED = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${DENIED}|(?:cancel(?:s|l?ed)|used\\s+up|(?:${NT}|cannot|not|never)\\s+(?:used?|allowed|any\\s?more|this\\s+(?:time|turn|round)))(?!\\p{L})|(?:expired|ended|ignored?|dropped|removed|negated|lost|gone|over|no(?:\\s+more)?|not)(?:\\s+(?:it|that|now|already|here|early|(?:(?:last|this|an?|one|two|three|\\d+)\\s+)?(?:turn|round|minute)s?(?:\\s+ago)?))*\\s*$)`,
+  "iu",
+);
 
 /**
  * Whether the parentheses or brackets around a mode, from `at` to `end`,
@@ -124,7 +127,8 @@ function refusedInside(text: string, at: number, end: number): boolean {
   }
   const before = text.slice(open, at).split(/[,;]/).at(-1)!;
   const [after] = text.slice(end, close).split(/[,;]/);
-  return NEGATING.test(before) || NEGATING.test(after!.replace(REASON, ""));
+  const [given, against = ""] = after!.split(BUT);
+  return NEGATING.test(before) || NEGATING.test(against) || NEGATING.test(given!.replace(REASON, "")) || ENDED.test(given!.replace(WHY_PART, ""));
 }
 
 type Scan = {
