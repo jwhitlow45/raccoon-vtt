@@ -197,6 +197,7 @@ export function JoiningSetting() {
       ) : (
         <ChooseCards<JoinMode>
           legend="How new players join"
+          titled
           search="menu.members.joining.mode"
           value={busy ?? mode}
           options={JOIN_MODE_OPTIONS}
