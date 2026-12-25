@@ -19,7 +19,7 @@ import { OpSocket, waitFor } from "./harness.ts";
  * - UN3: the notice of a character who falls, and a whisper's toast.
  * - UN4: the X-card and a handout, whose cross closes them, and Escape. A second handout that takes the first one's place, and one opened from the Library, which takes a press at once.
  * - UN5: a request to join, over the DM panel's groups.
- * - UN6: End turn, as the turn comes.
+ * - UN6: End turn, as the turn comes, and as the turn goes on between two creatures of one player.
  * - UN7: Dismiss all, as a toast comes that nobody has read.
  * - UN8: the ask that a player adds to a roll's card, which the DM has had before them for a while.
  *
@@ -302,6 +302,31 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     await pressRead(end);
     await waitFor("the turn to end once it had been seen", () => (active() !== turn.thorn ? true : null), 5_000);
     await ops.send({ t: "encounter.end" });
+  });
+
+  test("un-6b. the DM hands the turn from one creature of Ana's to her next: End turn stays where it was, and a tap on its way to it does not end the turn that has just begun", async () => {
+    await at(ana, TALL, 1);
+    const elm = uuidv7();
+    const token = uuidv7();
+    await ops.send({ t: "character.create", character: { id: elm, name: "Elm", size: "medium", ownerIds: [run.ana], actor: { ...state().characters[run.thorn]!.actor, effects: [] } } } as never);
+    await ops.send({ t: "token.create", token: { id: token, sceneId: run.scene, kind: "pc", name: "Elm", disposition: "ally", actor: { ref: elm }, x: 5, y: 3, size: "medium", visibility: "all" } } as never);
+    const rows = { thorn: uuidv7(), elm: uuidv7(), goblin: uuidv7() };
+    await ops.send({ t: "encounter.start", entries: [{ id: rows.thorn, tokenId: run.thornToken, value: 20 }, { id: rows.elm, tokenId: token, value: 15 }, { id: rows.goblin, tokenId: run.goblin, value: 5 }] });
+    await waitFor("the fight", () => state().encounter ?? null);
+    const end = ana.locator("header[data-rvtt-topbar]").getByRole("button", { name: "End turn", exact: true });
+    for (const soon of SOONS_MS) {
+      await turnOf(rows.thorn);
+      await end.waitFor();
+      const spot = await middleOf(end);
+      await end.evaluate((el) => el.setAttribute("data-e2e-same", ""));
+      await pressAsItComes(ana, 'header[data-rvtt-topbar] button[aria-label*="Elm"]', soon, () => turnOf(rows.elm), finger(ana, spot));
+      assert.equal(active(), rows.elm, `a press ${soon} ms after Elm's turn came ended it`);
+      assert.equal(await end.getAttribute("data-e2e-same"), "", "setup: End turn is a new button, so this step shows nothing");
+    }
+    await pressRead(end);
+    await waitFor("Elm's turn to end once it had been seen", () => (active() === rows.goblin ? true : null), 5_000);
+    await ops.send({ t: "encounter.end" });
+    await ops.send({ t: "token.delete", tokenId: token });
   });
 
   test("un-7. Dismiss all leaves the toast that came just before the press, and the next press takes it", async () => {

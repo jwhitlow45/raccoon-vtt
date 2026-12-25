@@ -1,12 +1,12 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+import { PRESS_AGAIN_MS, RISEN_MS } from "../../lib/pressAgain.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { RoomView } from "../../state/types.ts";
 
 const { RoomScope } = await import("../../state/scope.ts");
-const { pressTurn } = await import("./turnPress.ts");
+const { pressTurn, turnCameUp, turnShown } = await import("./turnPress.ts");
 
 /** A fight of a, b, c and d whose server answers when told to, and moves the turn only for the press that names it. */
 function fight() {
@@ -44,6 +44,12 @@ function fight() {
       return sent;
     },
     answer,
+    /** The page draws the turn it was told of, at `at`. */
+    shows: (at: number) => turnCameUp(room.scope, turnShown(state as unknown as RoomView), at),
+    /** Another device hands the turn to `entry`. */
+    handedOn(entry: string | null, round = state.view.encounter.round) {
+      state.view = { encounter: { ...state.view.encounter, activeEntryId: entry, round } };
+    },
     refuse: () => (takes = false),
     takeAgain: () => (takes = true),
   };
@@ -98,5 +104,50 @@ describe("a press on Start, Next, End turn or Previous", () => {
     f.takeAgain();
     f.answered("encounter.next", 1100);
     assert.equal(f.turn(), "a");
+  });
+
+  test("a turn that another device began takes no press for half a second, on End turn and Next as on Previous", () => {
+    const f = fight();
+    f.shows(0);
+    f.handedOn("a");
+    f.shows(1000);
+    f.handedOn("b");
+    f.shows(5000);
+    assert.equal(f.answered("encounter.next", 5000 + RISEN_MS - 1), null, "End turn was on its way to the turn before");
+    assert.equal(f.answered("encounter.prev", 5000 + RISEN_MS - 1), null);
+    assert.equal(f.answered("encounter.next", 4990), null, "nor one made just before the page drew it");
+    assert.equal(f.turn(), "b");
+    f.answered("encounter.next", 5000 + RISEN_MS);
+    assert.equal(f.turn(), "c");
+  });
+
+  test("the same creature's turn in the next round is another turn", () => {
+    const f = fight();
+    f.handedOn("a", 1);
+    f.shows(0);
+    f.handedOn("a", 2);
+    f.shows(3000);
+    assert.equal(f.answered("encounter.next", 3100), null);
+  });
+
+  test("a turn that a press here began takes the next press after the double tap's half second, however late the page drew it", () => {
+    const f = fight();
+    f.shows(0);
+    f.answered("encounter.next", 1000);
+    f.shows(1400);
+    assert.notEqual(f.answered("encounter.next", 1000 + PRESS_AGAIN_MS), null);
+    assert.equal(f.turn(), "b");
+  });
+
+  test("the first look at a running fight, and a fight that has just come up, hold no press off", () => {
+    const running = fight();
+    running.handedOn("a");
+    running.shows(1000);
+    assert.notEqual(running.answered("encounter.next", 1010), null);
+    const scope = new RoomScope();
+    turnCameUp(scope, null, 0);
+    turnCameUp(scope, "1|", 2000);
+    const start = { scope, getState: () => ({ view: { encounter: { rev: 0, round: 1, activeEntryId: null, entries: [] } }, pending: [] }), actions: { dispatch: () => 1 } };
+    assert.equal(pressTurn(start as never, "encounter.next", 2010), 1);
   });
 });

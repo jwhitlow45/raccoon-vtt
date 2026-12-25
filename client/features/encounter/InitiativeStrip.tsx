@@ -62,7 +62,7 @@ import {
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
 import { useTurnOver } from "./turnOver.ts";
-import { pressTurn } from "./turnPress.ts";
+import { pressTurn, turnCameUp, turnShown } from "./turnPress.ts";
 import { useTooltip } from "../../components/Tooltip.tsx";
 import { RollAlerts } from "../rolls/RollAlerts.tsx";
 import { knownOrTyped } from "../rolls/card.ts";
@@ -201,6 +201,9 @@ export function FightWatch() {
   const roomId = useRoomView((s) => s.roomId);
   const preview = usePreview();
   useTurnOver(!dm && preview === null);
+  const scope = useRoomScope();
+  const turn = useRoomView(turnShown);
+  useLayoutEffect(() => turnCameUp(scope, turn, performance.now()), [scope, turn]);
   // Recharge marks were once one tab's guesses, kept per tab: the room holds them now, so the old ones go as the room loads (docs/design/design-v1-combat-controls.md 3.6).
   useEffect(() => {
     if (roomId) dropOldRechargeMarks(roomId);
