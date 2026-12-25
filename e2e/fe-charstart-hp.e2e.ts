@@ -262,10 +262,12 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await row.waitFor();
     const words = row.getByText("Max HP goes from 10 to 24. HP was full.", { exact: true });
     await focused(words, "the row's words");
-    assert.deepEqual(await row.getByRole("button").allInnerTexts(), ["Fill: 24 / 24", "Keep: 10 / 24", "Cancel"]);
+    assert.deepEqual(await row.getByRole("button").allInnerTexts(), ["Cancel", "Fill: 24 / 24", "Keep: 10 / 24"]);
     assert.deepEqual(morganHp(dmSocket), { cur: 10, max: 10, temp: 0 }, "nothing is sent before an answer");
     await shots.take(dm, "ch-1-row");
 
+    // Past Cancel, which stands before the answers.
+    await dm.keyboard.press("Tab");
     await dm.keyboard.press("Tab");
     await focused(row.getByRole("button", { name: "Fill HP: 24 of 24", exact: true }), "Fill");
     await dm.keyboard.press("Enter");
@@ -324,7 +326,7 @@ describe("fe-charstart-hp: a raised Max HP asks, fields follow, and a name is re
     await dm.keyboard.press("Enter");
     const row = rowOf(panel, 24);
     await row.waitFor();
-    assert.deepEqual(await row.getByRole("button").allInnerTexts(), ["Fill: 24 / 24", "Cancel"]);
+    assert.deepEqual(await row.getByRole("button").allInnerTexts(), ["Cancel", "Fill: 24 / 24"]);
     await shots.take(dm, "ch-3-no-hp-yet");
     await row.getByRole("button", { name: "Fill HP: 24 of 24", exact: true }).click();
     await gone(panel.getByText("No HP yet.", { exact: true }), "No HP yet.");

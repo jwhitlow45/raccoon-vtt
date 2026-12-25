@@ -156,7 +156,7 @@ export function useMaxHpChoice(target: ActorTarget, actor: HpView | undefined): 
 }
 
 /**
- * The choice itself: what changes, then Fill, Keep and Cancel, always in
+ * The choice itself: what changes, then Cancel, Fill and Keep, always in
  * that order, with the likelier one filled in color. Escape is Cancel
  * wherever focus is but in a text field, through the room's own handler
  * (lib/escape.ts openStep), so one key never answers and closes something
@@ -188,12 +188,13 @@ function MaxHpChoice(props: { raise: MaxRaise; focus: boolean; onAnswer(how: "fi
   useLayoutEffect(() => {
     const row = root.current;
     const section = row?.closest("section");
+    const panel = row?.closest<HTMLElement>("[data-block-header-host]");
     // Never a button: the Enter that left the field would press it.
     if (takesFocus.current) words.current?.focus();
     return () => {
-      // Once the draw is done, which may bring a new field, and always its new number.
+      // Once the draw is done, which may bring a new field, and always its new number. The first HP a creature gets brings the quick band, and the pair then stands in a section of its own.
       queueMicrotask(() => {
-        if (row && !stays.current && !wentToMap()) handFocusNow(section, row, [MAX_HP_FIELD]);
+        if (row && !stays.current && !wentToMap()) handFocusNow(section?.isConnected ? section : panel, row, [MAX_HP_FIELD]);
       });
     };
   }, []);

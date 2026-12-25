@@ -65,9 +65,11 @@ export function hpPencil(panel: Locator): Locator {
   return panel.getByRole("button", { name: "Edit Max HP and Temp HP", exact: true }).first();
 }
 
-/** Opens a creature's Max HP and Temp HP fields. */
+/** Opens a creature's Max HP and Temp HP fields. A creature with no HP yet has its Max HP field with no pencil. */
 export async function openHpFields(panel: Locator): Promise<void> {
   const pencil = hpPencil(panel);
-  await pencil.waitFor();
+  const lone = panel.getByText("No HP yet.", { exact: true });
+  await pencil.or(lone).first().waitFor();
+  if (await lone.isVisible()) return;
   if ((await pencil.getAttribute("aria-expanded")) !== "true") await pencil.click();
 }

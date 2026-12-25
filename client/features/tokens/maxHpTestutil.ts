@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { mock } from "node:test";
-import { page, place, pointer, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
+import { page, PageEvent, place, pointer, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import type { LifeState } from "#shared/model.ts";
 import type { ClientOp, HpChange, Op } from "#shared/protocol.ts";
 import { DM, actor, room, token } from "#shared/testutil.ts";
@@ -9,7 +9,7 @@ import { trackNumberEntry } from "../../lib/numberEntry.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { applyTestHistory, FakeClock } from "../../state/testing.ts";
 
-const { createElement, Fragment, useRef } = await import("react");
+const { createElement, Fragment, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
@@ -48,9 +48,11 @@ trackNumberEntry(page as never, globalThis.window as never);
  * button of another panel. What the page sends reaches the server only at
  * `deliver`, so a change from elsewhere can come first. The ogre is selected
  * with its bar open, so an Escape nothing nearer uses lets go of it. In a
- * `sheet` the section goes as the sheet closes.
+ * `sheet` the section goes as the sheet closes. In a `band` the numbers and
+ * the entry stand in the panel's quick band, not in the section, once the
+ * ogre has HP and its one field is done with (QuickBand.tsx useBandWaits).
  */
-export async function ogre(hp: { cur: number; max: number }, life: LifeState = "alive", where: "panel" | "sheet" = "panel") {
+export async function ogre(hp: { cur: number; max: number }, life: LifeState = "alive", where: "panel" | "sheet" | "band" = "panel") {
   const server = new LocalServer(room({
     tokens: {
       ogre: token("ogre", { kind: "monster", name: "Ogre", actor: { inline: actor({ hp: { ...hp, temp: 0 }, life }) } }),
@@ -93,7 +95,9 @@ export async function ogre(hp: { cur: number; max: number }, life: LifeState = "
   const root = createRoot(at.root as never);
   const Drawn = ({ target = TARGET }: { target?: typeof TARGET }) => {
     const creature = useRoomView((s) => (s.view ? actorOf(s.view, target) : undefined));
-    return createElement(HpSection, { actor: creature, hpVisibility: "exact", target, access: { full: true, hp: "all", deathSaves: true, life: true }, name: "Ogre" });
+    const [waits, onLone] = useState(false);
+    const rest = where === "band" && !waits && (creature?.hp?.max ?? 0) > 0;
+    return createElement("div", { "data-block-header-host": "" }, createElement(HpSection, { actor: creature, hpVisibility: "exact", target, access: { full: true, hp: "all", deathSaves: true, life: true }, name: "Ogre", rest, onLone }));
   };
   store.ui.select("ogre", { opens: true });
   const draw = (child: ReactElement | null, shown = true) =>

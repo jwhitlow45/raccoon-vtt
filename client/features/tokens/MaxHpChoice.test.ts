@@ -5,7 +5,7 @@ import type { LifeState } from "#shared/model.ts";
 import { ask, ogre, tap, wait, type Ogre } from "./maxHpTestutil.ts";
 
 let m: Ogre;
-const open = async (cur: number, max: number, life?: LifeState, where?: "panel" | "sheet") => (m = await ogre({ cur, max }, life, where));
+const open = async (cur: number, max: number, life?: LifeState, where?: "panel" | "sheet" | "band") => (m = await ogre({ cur, max }, life, where));
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
 afterEach(async () => {
   await m.leave();
@@ -64,6 +64,16 @@ describe("a raised Max HP asks before anything is sent", () => {
     await ask(m, 24);
     assert.equal(m.words()!.textContent, "Max HP goes from 0 to 24.");
     assert.deepEqual(names(), ["Cancel", "Fill HP: 24 of 24"]);
+    const was = m.field();
+    await pointer(m.button("Fill")!);
+    assert.deepEqual(m.sent, [{ kind: "set", max: 24, cur: 24 }]);
+    assert.ok(m.field() !== was, "the lone field gave way to the pair");
+    assert.ok(inField());
+  });
+
+  test("the same under a quick band, which takes the section's numbers and with them the section the field stood in", async () => {
+    await open(0, 0, "alive", "band");
+    await ask(m, 24);
     const was = m.field();
     await pointer(m.button("Fill")!);
     assert.deepEqual(m.sent, [{ kind: "set", max: 24, cur: 24 }]);
