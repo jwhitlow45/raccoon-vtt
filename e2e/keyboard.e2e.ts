@@ -266,19 +266,23 @@ async function wholeInView(sheet: Locator, controls: Record<string, Locator>, wh
   const page = sheet.page();
   const seen = await visibleBottom(page);
   const body = await box(sheet.locator("[data-pane-body]"));
+  // No box for a moment, as the server's copy of a sent line takes the place of the sender's own: look again. Playwright alone would wait 30 seconds for it.
+  const boxNow = (control: Locator) => control.boundingBox({ timeout: 500 }).catch((error: Error) => {
+    if (error.name === "TimeoutError") return null;
+    throw error;
+  });
   // The body scrolls after the sheet lays out for the keyboard, a frame later.
   await waitFor(`${what}: in view`, async () => {
     for (const control of Object.values(controls)) {
-      // None for a moment, as the server's line takes the place of the one drawn on sending.
-      const b = await box(control).catch(() => null);
-      if (b === null || b.top < Math.max(0, body.top) - 0.5 || b.bottom > Math.min(seen, body.bottom) + 0.5) return null;
+      const b = await boxNow(control);
+      if (!b || b.y < Math.max(0, body.top) - 0.5 || b.y + b.height > Math.min(seen, body.bottom) + 0.5) return null;
     }
     return true;
   }, 5_000).catch(async () => {
     const at: string[] = [];
     for (const [name, control] of Object.entries(controls)) {
-      const b = await box(control);
-      at.push(`${name} ${Math.round(b.top)} to ${Math.round(b.bottom)}`);
+      const b = await boxNow(control);
+      at.push(b ? `${name} ${Math.round(b.y)} to ${Math.round(b.y + b.height)}` : `${name} has no box`);
     }
     assert.fail(`${what}: ${at.join(", ")}, the body ${Math.round(body.top)} to ${Math.round(body.bottom)}, the visible area's foot ${seen}`);
   });
