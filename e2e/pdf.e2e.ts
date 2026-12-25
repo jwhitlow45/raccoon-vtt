@@ -11,7 +11,7 @@ import { namedId, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTa
 import type { Handout } from "#shared/model.ts";
 import { A5, BANDS, LETTER, LETTER_WIDE, bandProblem, fontBoxDistance, pdfOf, shapeProblem, type PdfPage } from "./pdfFixture.ts";
 import { previewAs } from "./helpers/groups.ts";
-import { removeTwice } from "./helpers/pressAgain.ts";
+import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 
 /**
  * PDF handouts end to end (docs/design/design-v1-pdf-handouts.md 11.3): a handout
@@ -780,8 +780,11 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await showing.waitFor();
     await shots.take(dm, "pdf-job-beside-a-showing");
     // Hide stops showing it to players (docs/design/design-v1-icons.md 2.3).
+    // The list takes no press for a moment after a row came into it.
+    await pressSettled();
     await showing.getByRole("button", { name: "Hide Long book", exact: true }).click();
-    await showing.waitFor({ state: "detached" });
+    // The row stays where it was pressed, ready to show it again.
+    await showing.getByRole("button", { name: "Show Long book to the party", exact: true }).waitFor();
 
     // An image uploaded in the form meanwhile goes before the job's next page.
     await openForm();
