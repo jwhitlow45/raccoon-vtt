@@ -45,6 +45,7 @@ The audit read every client file for visible words on controls. Its two tables (
 | `locked` | padlock | Lucide `lock` | A token that cannot be moved | Admin's pinned room |
 | `speed` | footprints | Lucide `footprints` | A creature's speed | |
 | `group` | two people | Lucide `users` | Several creatures at once: a group save, Members | |
+| `conditions` | frowning face | Lucide `frown` | Opens a creature's conditions, on a strip too narrow for the word | One condition, which shows its art |
 | `collapsePanel` | framed panel, arrow | app (Lucide `panel-right-close`) | Hide the side panel | Hidden from players |
 | `splitPanel`, `swapPanels`, `grip` | | app (Lucide `rows-2`, `arrow-down-up`, `grip-horizontal`) | The split panel, as the side headers design maps them | |
 | `filter` | funnel | app (Lucide `funnel`) | Filters | |

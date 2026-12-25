@@ -189,7 +189,7 @@ The token bar's resting strip and expanded bar are rebuilt in another lane (docs
 
 The room: the quick row's inner width is 205 at 320 x 568 at 130% and 258 at 390 x 844 at 130% (348 at 390 x 844). A leading 16 px icon and its 8 px gap add 24 px to a button. At 100% the design measures Conditions 99, Multi-select 108, Uses 60, Details 72, Roll 51, Hidden 98 (icon and words) and the HP lead 174.
 
-Two new meanings, checked against the first pass's 2.2 and 2.3: `conditions`, Lucide `tags` (the bar's Conditions, never one condition, which shows its art), and `uses`, Lucide `zap` (the bar's Uses, never a lightning damage type, which stays words). Details has no free drawing: Lucide `info` is `about`, the page is `statBlock`, the scroll is `log`. As built, only `uses` is added: the measures below keep Conditions in words, so `conditions` would have no button to draw.
+Two new meanings, checked against the first pass's 2.2 and 2.3: `conditions`, Lucide `frown` (the bar's Conditions, never one condition, which shows its art), and `uses`, Lucide `zap` (the bar's Uses, never a lightning damage type, which stays words). Details has no free drawing: Lucide `info` is `about`, the page is `statBlock`, the scroll is `log`. `uses` was added first. The measures below keep Conditions in words with no icon beside them, and `conditions` is for its icon alone, on a strip too narrow for the word.
 
 | Control | Where | Icon | Rule | 320 x 568 at 130% | 390 x 844 at 130% | Verdict |
 |---|---|---|---|---|---|---|

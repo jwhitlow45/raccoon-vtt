@@ -154,7 +154,8 @@ export type IconName =
   | "person"
   | "flag"
   | "dead"
-  | "revive";
+  | "revive"
+  | "conditions";
 
 /**
  * The meanings drawn with Lucide's path data, by the Lucide icon each
@@ -250,6 +251,7 @@ export const LUCIDE: Partial<Record<IconName, LucideIcon>> = {
   flag: "flag",
   dead: "circle-x",
   revive: "heart-pulse",
+  conditions: "frown",
 };
 
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -821,6 +823,13 @@ const SHAPES: Record<IconName, ReactNode> = {
     <g {...STROKE}>
       <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
       <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+    </g>
+  ),
+  // Lucide frown: what opens a creature's conditions. One condition shows its own art.
+  conditions: (
+    <g {...STROKE}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M16 16s-1.5-2-4-2-4 2-4 2M9 9h.01M15 9h.01" />
     </g>
   ),
 };
