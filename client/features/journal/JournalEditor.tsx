@@ -221,7 +221,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
   const footer = (
     <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
-        <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+        <AskRow about={aboutOf(state.draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard
         </AskRow>
       ) : clash ? (

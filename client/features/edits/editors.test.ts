@@ -232,6 +232,18 @@ describe("a journal page's editor", () => {
     assert.deepEqual([now(w).blocks[0]!.text, now(w).access, e.closed(), w.sent.length], [`${START}\nmine`, "dm", "saved", 1]);
   });
 
+  test("still asks before it throws the text away as another DM shares the page, which changes nothing of the answer", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await write(field("Text 1"), `${START}\nmine`);
+    await pointer(button("Cancel")!);
+    assert.ok(button("Discard"));
+    await change(w, { access: "all" });
+    assert.ok(button("Discard"));
+    await pointer(button("Discard")!, { at: performance.now() + 2_000 });
+    assert.equal(e.closed(), "cancel");
+  });
+
   test("met by a change on its way stays open with both versions", async () => {
     const w = new Window(new Server());
     const e = await editing(w);
