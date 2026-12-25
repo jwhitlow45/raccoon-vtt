@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { RISEN_MS } from "../client/lib/pressAgain.ts";
-import { ana, anaContext, at, browser, dm, dmContext, doubleTapFile, enter, middleOf, openSheet, ops, run, server, sessionOf, SETTLED_MS, state, TALL, thorn, touch, type Spot } from "./doubleTapRoom.ts";
+import { ana, anaContext, at, browser, dm, dmContext, doubleTapFile, enter, middleOf, openSheet, ops, run, server, sessionOf, SETTLED_MS, state, TALL, tap, thorn, touch, type Spot } from "./doubleTapRoom.ts";
 import { OpSocket, waitFor } from "./harness.ts";
 
 /**
@@ -17,7 +17,7 @@ import { OpSocket, waitFor } from "./harness.ts";
  * - UN1: a roll the DM asks for, at a phone's foot, by a finger and by Enter.
  * - UN2: a death save, in the column of alerts.
  * - UN3: the notice of a character who falls, and a whisper's toast.
- * - UN4: the X-card and a handout, whose cross closes them, and Escape.
+ * - UN4: the X-card and a handout, whose cross closes them, and Escape. A second handout that takes the first one's place, and one opened from the Library, which takes a press at once.
  * - UN5: a request to join, over the DM panel's groups.
  * - UN6: End turn, as the turn comes.
  * - UN7: Dismiss all, as a toast comes that nobody has read.
@@ -191,21 +191,22 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     }
   });
 
-  test("un-4. a tap or Escape on its way elsewhere closes no X-card and no handout that has just come up", async () => {
+  test("un-4. a tap or Escape on its way elsewhere closes no X-card and no handout that has just come up, a second one over the first included, and one that Ana opens closes at once", async () => {
     await at(ana, TALL, 1);
     const xcard = ana.getByRole("dialog", { name: "X-card", exact: true });
+    const escape = async (seconds: number) => {
+      const cdp = await sessionOf(ana);
+      const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, timestamp: seconds };
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    };
     const send = async () => {
       const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/xcard`, { headers: { Origin: server.origin } });
       assert.ok(res.ok(), `the X-card answered ${res.status()}`);
     };
     const dismiss = xcard.getByRole("button", { name: "Dismiss", exact: true });
     const comes = 'dialog[aria-label="X-card"]';
-    await pressAsItComes(ana, comes, 60, send, async (seconds) => {
-      const cdp = await sessionOf(ana);
-      const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, timestamp: seconds };
-      await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
-      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
-    });
+    await pressAsItComes(ana, comes, 60, send, escape);
     assert.ok(await xcard.isVisible(), "Escape closed the X-card unread");
     const spot = await middleOf(dismiss);
     await ana.waitForTimeout(SETTLED_MS);
@@ -232,8 +233,24 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     await pressAsItComes(ana, 'dialog[aria-label="A map"]', 60, () => show("A map"), finger(ana, at2));
     const map = ana.getByRole("dialog", { name: "A map", exact: true });
     assert.ok(await map.isVisible(), "the handout was closed unread");
-    await pressRead(map.getByRole("button", { name: /^Close/ }));
-    await map.waitFor({ state: "detached" });
+    // The next ones take its place in the same dialog, whose cross and Escape were meant for the one before.
+    await pressAsItComes(ana, 'dialog[aria-label="A song"]', 60, () => show("A song"), finger(ana, at2));
+    const song = ana.getByRole("dialog", { name: "A song", exact: true });
+    assert.ok(await song.isVisible(), "the second handout was closed unread");
+    await pressAsItComes(ana, 'dialog[aria-label="A key"]', 60, () => show("A key"), escape);
+    const last = ana.getByRole("dialog", { name: "A key", exact: true });
+    assert.ok(await last.isVisible(), "Escape closed the third handout unread");
+    for (const one of [last, song, map]) {
+      await pressRead(one.getByRole("button", { name: /^Close/ }));
+      await one.waitFor({ state: "detached" });
+    }
+    // One that Ana asks for is what they mean to press next.
+    const library = await openSheet(ana, "Library");
+    const open = library.getByRole("button", { name: "View A song", exact: true });
+    await open.waitFor();
+    await pressAsItComes(ana, 'dialog[aria-label="A song"]', 200, async () => touch(ana, await middleOf(open), Date.now() / 1000), finger(ana, at2));
+    await song.waitFor({ state: "detached" });
+    await tap(library.getByRole("button", { name: /^Close/ }).first());
     for (const id of Object.keys(state().handouts ?? {})) await ops.send({ t: "handout.close", handoutId: id });
   });
 

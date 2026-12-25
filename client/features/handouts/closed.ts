@@ -17,6 +17,12 @@ export type ClosedHandouts = {
   /** A handout opened again from the Library, shown before newer ones. */
   preferId: string | null;
   /**
+   * The showing the player opened from the Library, while it is open. They
+   * mean to press it next, so the popup takes a press at once, where one the
+   * DM shows takes none at first (components/Dialog.tsx `rises`).
+   */
+  asked: string | null;
+  /**
    * The handouts already showing when this page first had the room's view,
    * which do not pop up (handouts.ts seenOnLoad), or null until then. Kept
    * for this page load only.
@@ -25,7 +31,7 @@ export type ClosedHandouts = {
 };
 
 export const closedSlot = scopeSlot(() =>
-  createStore<ClosedHandouts>(() => ({ storageKey: null, closed: new Set<string>(), preferId: null, seen: null })),
+  createStore<ClosedHandouts>(() => ({ storageKey: null, closed: new Set<string>(), preferId: null, asked: null, seen: null })),
 );
 
 export function closedStorageKey(roomId: string, memberId: string): string {
@@ -39,7 +45,7 @@ export function loadClosed(store: StoreApi<ClosedHandouts>, storageKey: string):
   } catch {
     // Storage blocked: closing still works for this page load.
   }
-  store.setState({ storageKey, closed: decodeDismissed(raw), preferId: null });
+  store.setState({ storageKey, closed: decodeDismissed(raw), preferId: null, asked: null });
 }
 
 function save(store: StoreApi<ClosedHandouts>, closed: ReadonlySet<string>, preferId: string | null): void {
@@ -65,7 +71,13 @@ export function openHandout(store: StoreApi<ClosedHandouts>, handout: Handout): 
   if (seen?.has(key)) store.setState({ seen: new Set([...seen].filter((k) => k !== key)) });
   const closed = new Set(store.getState().closed);
   closed.delete(key);
+  store.setState({ asked: key });
   save(store, closed, handout.id);
+}
+
+/** The showing has left the popup, so it was asked for no longer. */
+export function forgetAsked(store: StoreApi<ClosedHandouts>, key: string | null): void {
+  if (key !== null && store.getState().asked === key) store.setState({ asked: null });
 }
 
 /**

@@ -255,7 +255,7 @@ describe("what comes up by itself", () => {
 
   test("a dialog that another device brings up is not closed unread by Escape, nor by a tap beside it", () => {
     let closed = 0;
-    const { gone } = show(h(Dialog, { title: "X-card", header: false, rises: true, onClose: () => closed++, children: "Someone used the X-card." }));
+    const { gone } = show(h(Dialog, { title: "X-card", header: false, rises: "x-card", onClose: () => closed++, children: "Someone used the X-card." }));
     const dialog = page.querySelector("dialog")!;
     const rose = roseAt(dialog);
     assert.equal(key("Escape", rose + 100, dialog).defaultPrevented, true, "the browser closes no dialog for a key the page has taken");
@@ -267,6 +267,26 @@ describe("what comes up by itself", () => {
     assert.equal(key("Enter", rose + 100, dialog).defaultPrevented, false, "another key goes on to the page");
     gone();
     assert.equal(key("Escape", rose + 100).defaultPrevented, false, "gone, it holds nothing");
+  });
+
+  test("the next handout in a dialog that is open starts a half second of its own, and the same one drawn again does not", () => {
+    let closed = 0;
+    const handout = (rises: string | undefined) => h(Dialog, { title: "A handout", rises, onClose: () => closed++, children: "" });
+    const { again, gone } = show(handout("a"));
+    const dialog = page.querySelector("dialog")!;
+    dialog.setAttribute(ROSE_ATTR, "0");
+    again(handout("a"));
+    assert.equal(roseAt(dialog), 0);
+    again(handout("b"));
+    assert.equal(page.querySelector("dialog"), dialog, "the same dialog shows it");
+    const rose = roseAt(dialog);
+    assert.ok(rose > 0);
+    assert.equal(key("Escape", rose + 100, dialog).defaultPrevented, true);
+    press(dialog, rose + RISEN_MS - 1);
+    assert.equal(closed, 0);
+    press(dialog, rose + READ_MS);
+    assert.equal(closed, 1);
+    gone();
   });
 
   test("a dialog that the person opened closes at once", () => {

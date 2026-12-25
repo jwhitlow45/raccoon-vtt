@@ -131,8 +131,8 @@ export function HandoutViewer(props: {
    * as a reconnect's resync, keeps the page, the zoom and any gesture.
    */
   showing: string;
-  /** It comes up by itself, as the DM shows it (components/Dialog.tsx). */
-  rises?: boolean;
+  /** What came up by itself, as the DM showed it: this `showing` (components/Dialog.tsx `rises`). */
+  rises?: string;
   /** Header buttons before Expand, such as the popup's Download or the Library's Delete. */
   headerActions?: ReactNode;
   /**

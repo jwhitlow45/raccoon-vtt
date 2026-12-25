@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Handout } from "#shared/model.ts";
-import { closedSlot, closedStorageKey, closeHandout, loadClosed, markSeen, openHandout, openStorageKey, rememberOpen } from "./closed.ts";
+import { closedSlot, closedStorageKey, closeHandout, forgetAsked, loadClosed, markSeen, openHandout, openStorageKey, rememberOpen } from "./closed.ts";
 import { nextPopup, showingKey } from "./handouts.ts";
 
 /** The device's localStorage, and the tab's sessionStorage, which a new tab starts without. */
@@ -67,6 +67,10 @@ function openPage(handouts: Handouts, options: { preview?: boolean } = {}) {
       openHandout(store, h);
       return render();
     },
+    /** Whether the player asked for the one that shows. */
+    asked: () => store.getState().asked !== null && store.getState().asked === (popup() && showingKey(popup()!)),
+    /** The popup goes, as under a blackout, and `forgetAsked` runs as it does. */
+    leaves: () => forgetAsked(store, popup() && showingKey(popup()!)),
   };
 }
 
@@ -160,6 +164,23 @@ describe("a handout pops up only for a player in the room when the DM shows it",
     const page = openPage({ a, b });
     assert.equal(page.library("a"), "a");
     assert.equal(openPage({ a, b }).popup(), "a");
+  });
+
+  test("only the showing opened from the Library counts as asked for, until it goes", () => {
+    freshDevice();
+    const [a, b] = [handout("a", 0), handout("b", 5)];
+    const page = openPage({ a, b });
+    page.library("a");
+    assert.equal(page.asked(), true);
+    page.view({ a: handout("a", 20), b });
+    assert.equal(page.popup(), "a");
+    assert.equal(page.asked(), false, "the DM shows it anew over the one asked for");
+    page.close();
+    page.library("b");
+    assert.equal(page.asked(), true);
+    page.leaves();
+    assert.equal(page.popup(), "b");
+    assert.equal(page.asked(), false, "back after a blackout, it comes by itself");
   });
 
   test("view as a player keeps nothing for the DM's tab", () => {

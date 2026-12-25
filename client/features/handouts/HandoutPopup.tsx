@@ -7,7 +7,7 @@ import { useBackClose } from "../../lib/backClose.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
-import { closedSlot, closedStorageKey, closeHandout, loadClosed, markSeen, openStorageKey, rememberOpen } from "./closed.ts";
+import { closedSlot, closedStorageKey, closeHandout, forgetAsked, loadClosed, markSeen, openStorageKey, rememberOpen } from "./closed.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { useXCard } from "../xcard/XCardHost.tsx";
 import { prefersShare, shareFile } from "../mapexport/save.ts";
@@ -60,7 +60,7 @@ export function HandoutPopup() {
   const handouts = useRoomView((s) => s.view?.handouts);
   const assets = useAssets();
   const closedStore = useScoped(closedSlot);
-  const { storageKey, closed, preferId, seen } = useStore(closedStore);
+  const { storageKey, closed, preferId, asked, seen } = useStore(closedStore);
   const wantKey = memberId ? closedStorageKey(roomId, memberId) : null;
   const preview = usePreview();
   // A preview keeps nothing for the tab, or the DM's next look as this player would open what the last one had open.
@@ -88,6 +88,9 @@ export function HandoutPopup() {
   useEffect(() => {
     if (seen) rememberOpen(openKey, key);
   }, [seen, openKey, key]);
+
+  // One asked for that goes, as under a blackout, comes back by itself.
+  useEffect(() => () => forgetAsked(closedStore, key), [closedStore, key]);
 
   const close = () => {
     if (key && handouts) closeHandout(closedStore, key, handouts);
@@ -277,7 +280,7 @@ export function HandoutPopup() {
       onClose={close}
       pages={pages}
       showing={key}
-      rises
+      rises={key === asked ? undefined : key}
       headerActions={
         // A busy button says so in its own words at once, and takes no second tap (components/Loading.tsx).
         <Button

@@ -12,7 +12,7 @@ import { RowHintScope } from "./Field.tsx";
 import { HeldScope } from "./Held.tsx";
 import { StandContext } from "./kinds/stand.ts";
 import { SheetGrabber } from "./SheetGrabber.tsx";
-import { rises } from "./rowsInPlace.ts";
+import { risesAnew } from "./rowsInPlace.ts";
 import { SheetHeader, type HeaderBack } from "./SheetHeader.tsx";
 import { useAnswersAbout } from "./useAnswers.ts";
 
@@ -86,8 +86,14 @@ export type DialogProps = {
    * and its states that fill the window (features/handouts/HandoutViewer.tsx).
    */
   full?: boolean;
-  /** For a dialog that another device brings up, such as the X-card: it takes no press at first, not even Escape, or a press on its way elsewhere would close it unread (rowsInPlace.ts `rises`). */
-  rises?: boolean;
+  /**
+   * For a dialog that another device brings up, such as the X-card: it
+   * takes no press at first, not even Escape, or a press on its way
+   * elsewhere would close it unread (rowsInPlace.ts `rises`). The words name
+   * what it shows, so the next thing to come in the open dialog, such as a
+   * second handout, starts anew. Left out while the person asked for it.
+   */
+  rises?: string;
 };
 
 /** The scrolling body's padding, which `PINNED_FOOT` reaches into, and a row pinned to the body's top too. */
@@ -221,8 +227,8 @@ export function Dialog(props: DialogProps) {
   useBackClose(props.backClose === true, onClose, "dialog");
   useModalDialog(dialog, { onClose, ...(props.opener ? { returnFocus: props.opener } : null), ...(props.zoom === false ? { zoom: false } : null), ...(props.keepOpen ? { keepOpen: props.keepOpen } : null) });
   useStepFocus(dialog, props.title);
-  const byItself = props.rises === true;
-  useLayoutEffect(() => (byItself ? rises(dialog.current) : undefined), [byItself]);
+  const { rises } = props;
+  useLayoutEffect(() => (rises === undefined ? undefined : risesAnew(dialog.current)), [rises]);
   const card = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const drafts = useDraftRegistry();
