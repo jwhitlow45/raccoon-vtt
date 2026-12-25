@@ -373,16 +373,16 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
   test("cr-2b. on Home a double tap on Forget only asks, naming the room", async () => {
     await atSize(1.3);
     await dm.goto(`${server.origin}/`);
-    const bin = dm.getByRole("button", { name: `Forget ${run.roomName}…`, exact: true });
-    await bin.waitFor();
-    const finger = await tapTwice(dm, bin);
+    const forget = dm.getByRole("button", { name: `Forget ${run.roomName}…`, exact: true });
+    await forget.waitFor();
+    const finger = await tapTwice(dm, forget);
     const question = dm.getByRole("dialog", { name: `Forget ${run.roomName}?`, exact: true });
     await question.waitFor();
-    assert.ok(!holds(await boxOf(question.getByRole("button", { name: "Forget room", exact: true }), "Forget room"), finger), "the red button lies where the finger was");
+    assert.ok(!holds(await boxOf(question.getByRole("button", { name: "Forget room", exact: true }), "Forget room"), finger), "Forget room lies where the finger was");
     await shots.take(dm, "controls-room-forget");
     await question.getByRole("button", { name: "Cancel", exact: true }).tap();
     await question.waitFor({ state: "detached" });
-    assert.equal(await bin.count(), 1, "the room is still listed");
+    assert.equal(await forget.count(), 1, "the room is still listed");
   });
 
   test("cr-3. a double tap on Next joins as nobody, and the row that is pressed keeps its size as it joins", async () => {

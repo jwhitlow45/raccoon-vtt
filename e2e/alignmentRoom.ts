@@ -7054,7 +7054,7 @@ async function forgetRoomScreen(sweep: Sweep, page: Page): Promise<void> {
   }
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("rvtt.rooms") ?? "[]") as { roomId: string }[]);
   const before = await saved();
-  for (const dismissal of ["Cancel", "Escape", "Close"] as const) {
+  for (const dismissal of ["Cancel", "Escape"] as const) {
     await opener.focus();
     await opener.press("Enter");
     await question.waitFor();
@@ -7062,7 +7062,7 @@ async function forgetRoomScreen(sweep: Sweep, page: Page): Promise<void> {
     assert.match(await question.innerText(), /It only leaves this device's list\. The room itself stays\./);
     await sweep.measure(page, "fl6-forget-room", question);
     if (dismissal === "Escape") await page.keyboard.press("Escape");
-    else await question.getByRole("button", { name: dismissal === "Close" ? `Close Forget ${run.roomName}?` : "Cancel", exact: true }).click();
+    else await question.getByRole("button", { name: "Cancel", exact: true }).click();
     await question.waitFor({ state: "detached" });
     assert.deepEqual(await saved(), before, `${dismissal} keeps every saved room`);
     assert.equal(await opener.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el), true, "dismissal returns focus to Forget");

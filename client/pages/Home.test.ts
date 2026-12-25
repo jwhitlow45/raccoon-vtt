@@ -9,7 +9,7 @@ const { Children, createElement, isValidElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { DmLinkReveal, ForgetRoomDialog, HomeCards, HomeHeader, KnownRoomRow, SizeDialog, createErrorMessage, joinTarget, knownRoomFacts, lostLinkText } = await import("./Home.tsx");
 const { Dialog } = await import("../components/Dialog.tsx");
-const { ActionRow, ChooseOne, RemoveDialog } = await import("../components/kinds/index.ts");
+const { ActionRow, ChooseOne } = await import("../components/kinds/index.ts");
 const { chosenUiScale, fitUiScaleTo, setUiScale } = await import("../features/device/settings.ts");
 
 type Element = ReactElement<{ children?: ReactNode; style?: CSSProperties; onClick?(): void }>;
@@ -33,22 +33,28 @@ describe("forgetting a saved room from Home", () => {
       // The row starts with its question closed, so a tap on the row or the page alone can never forget.
       const closed = renderToStaticMarkup(createElement(KnownRoomRow, { room, standing, onForget: () => forgetRoom(room.roomId, storage) }));
       assert.doesNotMatch(closed, /only leaves this device/);
-      assert.match(closed, /<button[^>]*aria-label="Forget Tuesday/);
+      const opener = /<button[^>]*aria-label="Forget Tuesday[^>]*>.*?<\/button>/.exec(closed)![0];
+      assert.match(opener, /data-kind="act"/, "not the red of what deletes, which reads as if the room would go");
+      assert.ok(opener.includes("Forget…") && !opener.includes("<svg"), "the word, with no bin");
       assert.equal(writes, 0);
 
       let closes = 0;
       const { name } = knownRoomFacts(room, standing);
-      const question = ForgetRoomDialog({ name, onClose: () => closes++, onForget: () => forgetRoom(room.roomId, storage) }) as ReactElement<Parameters<typeof RemoveDialog>[0]>;
-      assert.equal(question.type, RemoveDialog, "the question is the app's own before a loss");
+      const question = ForgetRoomDialog({ name, onClose: () => closes++, onForget: () => forgetRoom(room.roomId, storage) }) as ReactElement<Parameters<typeof Dialog>[0]>;
+      assert.equal(question.type, Dialog);
+      assert.equal(question.props.question, true);
       assert.equal(question.props.title, `Forget ${name}?`);
-      assert.equal(question.props.lost, "It only leaves this device's list. The room itself stays.");
-      assert.equal(question.props.children, "Forget room");
+      assert.match(renderToStaticMarkup(createElement("div", null, question.props.children)), /It only leaves this device&#x27;s list\. The room itself stays\./);
+      const foot = (question.props.footer as ReactElement<Parameters<typeof ActionRow>[0]>).props as { leave: ReactElement<{ onClick(): void }>; main: ReactElement<{ children: string; onClick(): void }>; deed?: unknown };
+      assert.ok(foot.deed === undefined, "nothing red, since the room and the sign-in stay");
+      assert.equal(foot.main.props.children, "Forget room");
       assert.equal(writes, 0, "opening the question changes nothing");
-      question.props.onLeave();
-      assert.equal(closes, 1, "Cancel and dismissing close the question");
+      foot.leave.props.onClick();
+      question.props.onClose();
+      assert.equal(closes, 2, "Cancel and dismissing close the question");
       assert.equal(writes, 0, "neither forgets the room");
-      question.props.onRemove();
-      assert.equal(closes, 2, "Forget room closes the question");
+      foot.main.props.onClick();
+      assert.equal(closes, 3, "Forget room closes the question");
       assert.equal(writes, 1);
       assert.deepEqual(readKnownRooms(storage), [other], "only the confirmed room leaves this device's list");
     });
