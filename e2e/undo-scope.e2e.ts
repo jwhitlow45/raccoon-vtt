@@ -13,6 +13,7 @@ import { actor, companionBlock } from "#shared/testutil.ts";
 import type { CorrectionLogEvent, HistoryMessage } from "#shared/undoContract.ts";
 import { ConsoleWatch, Shots, SocketWatch, openSideTab, pickTool, startServer, untilReady, waitFor, type Server } from "./harness.ts";
 import { UndoWire, historyOf, openMenu, playControl, setupHistory } from "./helpers/undoScope.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { pastVoice } from "./helpers/voice.ts";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 4;
@@ -251,7 +252,11 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     const kept = historyOf(dm().watch)!.play.redo.head!;
     assert.equal(kept.retained?.scope, "setup");
     assert.equal(kept.retained?.direction, "redo");
-    await dm().page.getByRole("button", { name: "Review step", exact: true }).last().click();
+    // It is the newest toast, last on the page and on screen. It came where Dismiss all stood, so for a moment it takes no press.
+    const redoRefusal = dm().page.locator("[data-toast]").last();
+    await redoRefusal.getByText(/^Could not redo .*: Redo the setup step first:/).waitFor();
+    await pressSettled();
+    await redoRefusal.getByRole("button", { name: "Review step", exact: true }).click();
     const review = dm().page.getByRole("dialog", { name: "Play history", exact: true });
     await review.getByText(/^Redo the setup step first:/).waitFor();
     await shots.take(dm().page, "undo-scope-play-redo-prerequisite");
