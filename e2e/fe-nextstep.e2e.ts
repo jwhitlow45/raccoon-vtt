@@ -951,16 +951,17 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       await shots.take(pat, "fe-notices-black-player-sheet");
       await closeSheets();
       assert.deepEqual(off, []);
-      // The way that the words name, as a phone has it, whose bar rests with Light behind Expand, and as a computer does.
+      // The way that the words name. A phone's bar rests with Light behind Expand, and a computer's keeps it folded under More.
       for (const size of [PHONE, DESK]) {
         await patAt(size, 1);
         await stepIs("black", TOO_DARK);
         await findMyToken();
         const light = pat.getByRole("button", { name: "Light", exact: true });
-        const expand = pat.getByRole("button", { name: "Expand", exact: true });
-        await expand.or(light).first().waitFor();
-        assert.equal(await expand.count(), size === PHONE ? 1 : 0, `Expand at ${size.width}`);
-        if (size === PHONE) await expand.click();
+        const whole = size === PHONE ? pat.getByRole("button", { name: "Expand", exact: true }) : pat.locator('button[data-kind="openLine"]').filter({ hasText: /^More/, visible: true });
+        await whole.waitFor();
+        assert.equal(await light.count(), 0, `Light at ${size.width} before the bar is open in full`);
+        await whole.click();
+        await pressSettled();
         await light.click();
         await pat.getByRole("group", { name: "Light", exact: true }).getByRole("button", { name: /^Torch/ }).click();
         await noStep(`Thistle carries a torch at ${size.width}`);
@@ -1107,6 +1108,8 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     const scenes = () => dm.getByRole("tabpanel", { name: /^Scenes/ });
     /** Moves the players from Scenes, and answers the question a scene with no fog asks first. */
     const move = async (name: string, id: string) => {
+      // The list takes no press for half a second after the players moved.
+      await pressSettled();
       await scenes().getByRole("button", { name: `Move players to ${name}`, exact: true }).click();
       const anyway = scenes().getByRole("button", { name: "Move anyway", exact: true });
       await waitFor(`Pat on the ${name}`, async () => {
