@@ -115,6 +115,40 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     assert.equal(bare.label, undefined);
   });
 
+  test("a mode is read with any marks and lead around it, and none of them stay in the label", () => {
+    const marks: [string, string][] = [["", ""], ["(", ")"], ["( ", " )"], ["[", "]"], ["{", "}"], ["*", "*"], ["**", "**"], ["_", "_"], ["<", ">"], ["", ","], ["", ", "], ["", "."], ["", "!"], ["", "!!"], ["", "?"], ["", ";"], ["", ":"], ["(", ")."], ["(", "),"], ["(", ",)"], ["(+", ")"], ["(+ ", ")"], ["(-", ")"], ["((", "))"]];
+    const joined = ["", ", ", "; ", ": ", "- ", "-", "\u2013 ", "+ ", "/ ", "& ", "and "];
+    const modes = { adv: ["adv", "ADV", "advantage", "Advantage"], dis: ["dis", "Dis", "disadvantage", "DISADVANTAGE", "disadv", "dis-adv", "dis-advantage"] };
+    for (const kind of ["adv", "dis"] as const) for (const mode of modes[kind]) for (const lead of ["", "with ", "With ", "at ", "w/ ", "w/", "w "]) for (const [open, close] of marks) {
+      const said = `${open}${lead}${mode}${close}`;
+      const mark = /[,;:](?=\s*$)/.exec(close)?.[0];
+      const read = (words: string, label?: string) => assert.deepEqual(parseRollText(`1d20+5 ${words}`), { ok: true, formula: formula("1d20+5"), sources: [{ kind, from: "typed" }], ...(label ? { label } : {}) }, `1d20+5 ${words}`);
+      read(said);
+      read(`${said} Stealth`, "Stealth");
+      for (const join of joined) read(`Stealth ${join}${said}`, "Stealth");
+      read(`Stealth, ${said} hurried`, `Stealth${mark ?? ","} hurried`);
+      read(`Stealth ${said} vs charm`, `Stealth${mark ?? ""} vs charm`);
+      read(`Stealth (hurried, ${said})`, "Stealth (hurried)");
+      read(`Stealth (${said} hurried)`, "Stealth (hurried)");
+    }
+    for (const [text, label] of [["adv - Stealth", "Stealth"], ["adv-Stealth", "Stealth"], ["Stealth-adv", "Stealth"], ["Stealth-adv hurried", "Stealth hurried"], ["Stealth(adv)hurried", "Stealth hurried"], ["adv/Stealth", "Stealth"], ["adv and guidance", "guidance"], ["adv -2 cover", "-2 cover"], ["adv -d4 bane", "-d4 bane"], ["Stealth with adv on hearing", "Stealth on hearing"], ["adv Dr. Who (left)", "Dr. Who (left)"]] as const) {
+      const typed = parseRollText(`1d20+5 ${text}`);
+      assert.ok(typed.ok);
+      assert.deepEqual([typed.sources.length, typed.label], [1, label], text);
+    }
+    for (const both of ["adv/dis", "(adv and dis)", "(adv/dis)", "(adv & dis)", "[adv] [dis]", "adv, dis", "adv-dis", "with adv or dis"]) {
+      const typed = parseRollText(`1d20+5 Stealth ${both}`);
+      assert.ok(typed.ok);
+      assert.deepEqual([typed.sources.map((source) => source.kind), typed.label], [["adv", "dis"], "Stealth"], both);
+    }
+  });
+
+  test("a mode in a longer word, in quotes or refused in words is a part of the name", () => {
+    for (const label of ["adventure", "advent (adv1)", "distance", "disarm", "dis-ease", "dis-advent", "adv's", "\"adv\"", "'adv'", "'adv Stealth", "\"adv Stealth", "\u2018adv goblin\u2019", "\u201cadv\u201d", "\u2018Stealth adv\u2019", "no advantage", "No Adv", "Stealth, no adv", "without advantage", "w/o adv", "with no adv", "not at disadvantage", "no adv or dis", "no adv/dis", "neither, no advantage nor disadvantage", "non-advantage", "constructor", "Stealth (hurried)", "and", "a, b, c.", "( )"]) {
+      assert.deepEqual(parseRollText(`1d20+5 ${label}`), { ok: true, formula: formula("1d20+5"), sources: [], label }, label);
+    }
+  });
+
   test("an extra needs no die, and a bare first term adds", () => {
     const plus = parseExtra("1d4");
     assert.ok(plus.ok);

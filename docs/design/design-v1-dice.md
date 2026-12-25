@@ -74,7 +74,7 @@ sign      = "+" | "-" | "−"
 
 ### 3.3 Words and advantage sources (the cancel rule)
 
-- `adv` or `advantage`, and `dis` or `disadvantage`, as whole words in any case wherever they stand, are advantage sources ("typed"), taken out of the label. Typing both is two sources, not a resolved roll, so they combine with every other source by the rule below.
+- `adv` or `advantage`, and `dis` or `disadvantage`, as whole words in any case wherever they stand, are advantage sources ("typed"), taken out of the label. "disadv" and "dis-advantage" are read too. Marks around the word and "with", "at" or "w/" before it go with it: "1d20+5 Stealth (with advantage)" is Stealth. A name in quotes, a longer word ("dis-ease") and a word that refuses it ("no advantage") stay in the label and give no source (D-261224-788). Typing both is two sources, not a resolved roll, so they combine with every other source by the rule below.
 - The other words, joined by single spaces, are the label: at most 60 characters, under the single-line text rules (docs/design/design.md 6). "1d20+5 Stealth adv" is 1d20+5 for Stealth with one advantage source.
 
 ```ts

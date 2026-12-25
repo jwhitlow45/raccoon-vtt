@@ -60,7 +60,17 @@ const DICE_TERM = /^(\d*)d(\d+|%)(?:(kh|kl|dh|dl)(\d*))?/i;
 const NUMBER_TERM = /^\d+/;
 /** Control characters but the tab, which may stand between terms. */
 const CONTROL = /[\x00-\x08\x0A-\x1F\x7F-\x9F\u2028\u2029]/;
-const ADVANTAGE_WORDS: Record<string, AdvantageSource["kind"]> = { adv: "adv", advantage: "adv", dis: "dis", disadvantage: "dis" };
+/** The words of Advantage and Disadvantage, as part of a pattern that ignores case. */
+export const MODES = "(?:adv(?:antage)?|dis(?:-?adv(?:antage)?)?)";
+/**
+ * Adv or dis among the words, with the word that leads to it, "with adv".
+ * It is a part of another word or of the name in "dis-ease", "adv's" and
+ * quotes, and "no adv or dis" asks for neither.
+ */
+const MODE_WORD = new RegExp(
+  `(?<![\\p{L}\\p{N}'"\\u2018\\u201c]|\\bnon-|(?<![\\p{L}\\p{N}])(?:no|not|never|without|w/o)\\s+(?:(?:with|at)\\s+)?(?:${MODES}(?:\\s*/\\s*|\\s+(?:or|nor|and)\\s+))?)(?:(?:with|at|w)\\s+|w/\\s*)?(${MODES})(?![\\p{L}\\p{N}'"\\u2019\\u201d]|(?<=\\bdis)-\\p{L})`,
+  "giu",
+);
 
 type Scan = {
   terms: Term[];
@@ -158,12 +168,31 @@ export function parseFormula(text: string): Parsed {
   return checkWhole(s.terms, true);
 }
 
+/** Stands for a mode word until the marks around it are gone. No text holds one (CONTROL). */
+const GAP = "\0";
+
+/** Marks around one or more of them: "*adv*.", "adv/dis" and "(adv)". */
+const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, /\0(?:(?:[\s,;:&/]|\b(?:and|or)\b)*\0)+/gi, /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
+
+/** Words with the marks that only stood around a mode taken away: "Stealth (adv)", "Stealth, adv", "Stealth - adv, hurried". */
+function closeGaps(words: string): string {
+  let text = words;
+  for (let before = ""; before !== text; ) {
+    before = text;
+    for (const marks of AROUND_GAPS) text = text.replace(marks, GAP);
+  }
+  return text
+    .replace(/(^\s*|[([{]\s*)\0\s*(?:[,;:/]|and\b|[-\u2013\u2014](?=\s*\p{L})(?!\s*d\d))?\s*/giu, "$1")
+    .replace(/(?:\s*(?:[,;:&/+\-\u2212\u2013\u2014]|\band\b))*\s*\0(?:[\s,;:]*(?=$|[)\]}])|(?=\s*[,;:]))/gi, "")
+    .replaceAll(GAP, " ");
+}
+
 /**
  * The Dice field's text: a formula, then words. `adv`, `advantage`, `dis`
- * and `disadvantage`, whole words in any case wherever they stand among the
- * words, are advantage sources ("typed"). Typing both gives both, which the
- * cancel rule resolves with every other source (3.3). The other words,
- * joined by single spaces, are the label.
+ * and `disadvantage`, in any case, wherever they stand among the words and
+ * whatever marks stand around them, are advantage sources ("typed"). Typing
+ * both gives both, which the cancel rule resolves with every other source
+ * (3.3). The other words, joined by single spaces, are the label.
  */
 export function parseRollText(text: string): ParsedRollText {
   const read = splitRollText(text);
@@ -181,14 +210,12 @@ export function splitRollText(text: string): { ok: true; formula: Formula; sourc
   const whole = checkWhole(s.terms, true);
   if (!whole.ok) return whole;
   const sources: AdvantageSource[] = [];
-  const words: string[] = [];
-  for (const word of s.rest.split(/[ \t]+/)) {
-    if (word === "") continue;
-    const kind = ADVANTAGE_WORDS[word.toLowerCase()];
-    if (kind) sources.push({ kind, from: "typed" });
-    else words.push(word);
-  }
-  return { ok: true, formula: whole.formula, sources, words: words.join(" ") };
+  const rest = s.rest.replace(MODE_WORD, (_, mode: string) => {
+    sources.push({ kind: /^a/i.test(mode) ? "adv" : "dis", from: "typed" });
+    return GAP;
+  });
+  const words = closeGaps(rest).split(/[ \t]+/).filter(Boolean).join(" ");
+  return { ok: true, formula: whole.formula, sources, words };
 }
 
 /**

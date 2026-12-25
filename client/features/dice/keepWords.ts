@@ -1,4 +1,4 @@
-import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
+import { FORMULA_ERRORS, MODES } from "#shared/dice/formula.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
 
 /**
@@ -21,13 +21,13 @@ type Side = "h" | "l";
 type Verb = "k" | "d";
 
 const listed = (words: string) => words.split(" ");
-const HIGH = listed("highest best high higher better top largest biggest greater larger bigger max");
-const LOW = listed("lowest worst low lower worse bottom smallest smaller min");
+const HIGH = listed("highest best high higher better top largest biggest greater larger bigger max maximum greatest");
+const LOW = listed("lowest worst low lower worse bottom smallest smaller min minimum");
 const SIDES = new Map<string, Side>([...HIGH.map((word) => [word, "h"] as const), ...LOW.map((word) => [word, "l"] as const)]);
 /** Sides that hardly end a name, as "aim high" and "second best" do. */
 const PLAIN_SIDES = new Set(listed("highest largest biggest lowest smallest"));
 /** Sides only behind a verb, "take the greater". Elsewhere they are names: "potion of healing (greater)", "max damage". */
-const VERB_SIDES = new Set(listed("greater larger bigger smaller max min"));
+const VERB_SIDES = new Set(listed("greater larger bigger smaller max maximum min minimum"));
 /** Sides that never mean dice for certain without a verb: "fireball, 2 higher". */
 const COMPARED = /^(?:higher|better)$/;
 const KEEPS = listed("keep keeps keeping take takes taking use uses using pick picks picking choose chooses choosing select selects selecting");
@@ -134,7 +134,7 @@ function saidAt(tokens: readonly Token[], i: number): Said | null {
   // "top one" may be a goblin.
   if (!verb && (VERB_SIDES.has(word) || COMPARED.test(word) || (!sure && (tokens[at - 2]?.word === "one" || /^ones?$/.test(tokens[at]?.word ?? ""))))) return null;
   // "choose max 3" may be targets.
-  if (/^(?:max|min)$/.test(word) && (before ?? tokens[at]?.n) !== undefined) return null;
+  if (/^(?:max|min)(?:imum)?$/.test(word) && (before ?? tokens[at]?.n) !== undefined) return null;
   const n = before ?? number();
   const dice = take((token) => (DICE_WORDS.has(token.word) ? true : undefined)) ?? false;
   return { ...(verb ? { verb } : {}), side, ...(n !== undefined ? { n } : {}), firm: PLAIN_VERBS.test(tokens[i]!.word), whole: PLAIN_SIDES.has(word) || n !== undefined || dice, sure, short: false, next: at };
@@ -338,7 +338,7 @@ function doubtAt(place: Place, i: number): Step | null {
     const spoken = lead.map((token) => token.word).join(" ");
     const takenOut = TAKEN_OUT.test(spoken);
     // "choose max 3 targets"
-    if (/^(?:max|min)$/.test(word) && after?.n !== undefined && inName(tokens[i + 2]) && /^(?:choose|pick|select)/.test(lead.at(-1)?.word ?? "")) return null;
+    if (/^(?:max|min)(?:imum)?$/.test(word) && after?.n !== undefined && inName(tokens[i + 2]) && /^(?:choose|pick|select)/.test(lead.at(-1)?.word ?? "")) return null;
     if (VERB_SIDES.has(word) && !takenOut && !tokens.slice(i + 1, i + 3).some((token) => DICE_WORDS.has(token.word)) && !(verbAt >= 0 && lead.slice(verbAt).every((token) => LIGHT.has(token.word) || token.n !== undefined || SIGN.test(token.word)))) return null;
     if (takenOut || (SIDES.get(word) === "l" && DASHED.test(spoken))) return light || !inName(after) ? refusal(place, i) : NAME;
     if (inName(after)) {
@@ -379,7 +379,7 @@ function stepAfter(place: Place): Step | null {
   return null;
 }
 
-const MODES = /^(?:dis)?adv(?:antage)?$|^dis$/;
+const MODE = new RegExp(`^${MODES}$`);
 
 /**
  * The refusal for two or more d20 that keep none, with a side anywhere in
@@ -393,7 +393,7 @@ function askD20(text: string): string | null {
   if (loose.reduce((sum, dice) => sum + dice.count, 0) < 2) return null;
   const tokens = tokensOf(text, 0, text.length);
   const i = tokens.findIndex((token) => SIDES.has(token.word));
-  if (i < 0) return tokens.some((token) => MODES.test(token.word)) ? FORMULA_ERRORS.mode : null;
+  if (i < 0) return tokens.some((token) => MODE.test(token.word)) ? FORMULA_ERRORS.mode : null;
   const most = loose[0]!;
   const lead = leadOf(tokens, i);
   // Advantage keeps one, "best of two", but where the number is right beside the side.
@@ -409,17 +409,41 @@ const TIGHT = /(?<![\p{L}\p{N}])(\d*d(?:\d+|%))([kd])([hl]?)(\d*)(?![\p{L}\p{N}]
 const NUMBER_APART = new RegExp(`(?<![\\p{L}\\p{N}])(\\d*d(?:\\d+|%)[kd][hl])\\s+(\\d+|${NUMBER_WORD})(?![\\p{L}\\p{N}]|\\s+(?:times?|sets?)\\b)`, "giu");
 
 const MANY = `(?:[2-9]|[1-9]\\d{1,2}|${NUMBERS.slice(1).join("|")})`;
-/** How often to roll, at the end of the text or of a part of it: "6 times", "x6", "6x", "two sets", "6 sets of", "repeat 6", "for 6 stats". "10 x 10" is a room, and "3 times a day" and "2x4 plank" are names. */
-const REPEATED = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${MANY}\\s*(?:times|sets|[x\\u00d7])|(?:[x\\u00d7]|(?<![\\p{L}\\p{N}][\\s,(]+\\d+\\s)[x\\u00d7]\\s+)${MANY}|(?<=\\brepeat(?:ed)?\\s+)${MANY}|(?<![+\\-\\u2212]\\s*)${MANY}(?=\\s+(?:ability\\s+)?(?:stats|scores)\\b)|twice)(?=\\s*(?:$|[,;.)\\]]|(?:for|of|each|keep|drop|stats|scores|ability)\\b))`, "iu");
+/** What may follow how often to roll. "3 times a day" and "2x4 plank" are names. */
+const OFTEN_ENDS = `(?=\\s*(?:$|[,;.)\\]]|(?:for|of|each|keep|drop|stats|scores|ability|rolls|[([]?(?:(?:with|at|w)\\s+|w/\\s*)?${MODES})\\b))`;
+/** How often to roll: "6 times", "x6", "6x", "two sets", "6 sets of", "repeat 6", "for 6 stats", "3 times with adv". "10 x 10" is a room. */
+const REPEATED = new RegExp(`(?<![\\p{L}\\p{N}.])(?:${MANY}\\s*(?:times|sets|[x\\u00d7])|(?:[x\\u00d7]|(?<![\\p{L}\\p{N}][\\s,(]+\\d+\\s)[x\\u00d7]\\s+)${MANY}|(?<=\\brepeat(?:ed)?\\s+)${MANY}|(?<![+\\-\\u2212]\\s*)${MANY}(?=\\s+(?:ability\\s+)?(?:stats|scores)\\b)|twice)${OFTEN_ENDS}`, "iu");
+
+/** "6 rolls", "for 6 rolls". "the highest 3 rolls" are dice, and "the next 3 rolls" a time. */
+const ROLLS = new RegExp(`(?<![\\p{L}\\p{N}.]|[+\\-\\u2212]\\s*)(?:(\\p{L}+)\\s+)?(${MANY})\\s+rolls${OFTEN_ENDS}(\\s*(?:keep|drop)\\b)?`, "giu");
+
+/** "6" or "six" as a number, 0 for any other word. */
+const numberOf = (word: string) => NUMBERS.indexOf(word.toLowerCase()) + 1 || Number(word) || 0;
+
+/** How often a text says to roll, or null. */
+function oftenIn(text: string): string | null {
+  const dice = chainsOf(text).flatMap((chain) => chain.dice);
+  if (dice.length === 0) return null;
+  const said = REPEATED.exec(text)?.[0];
+  if (said) return said;
+  const rolled = dice.reduce((n, die) => n + die.count, 0);
+  for (const [, before = "", many = "", kept] of text.matchAll(ROLLS)) {
+    const word = before.toLowerCase();
+    if (/^(?:next|last|first|other)$/.test(word)) continue;
+    const ofDice = SIDES.has(word) || VERBS.has(word) || SHORT.test(word) || /^(?:of|the)$/.test(word) || kept;
+    if (!ofDice || numberOf(many) > rolled) return many;
+  }
+  return null;
+}
 
 /** The text with every set of such words as a short form, or the words of its refusal. */
 export function keepWords(typed: string): { text: string; write?: string } {
   let text = typed
     .replace(TIGHT, (_, dice: string, verb: string, side: string, n: string) => `${dice}${verb}${side || (verb.toLowerCase() === "k" ? "h" : "l")}${n}`)
-    .replace(NUMBER_APART, (_, dice: string, n: string) => `${dice}${NUMBERS.indexOf(n.toLowerCase()) + 1 || n}`);
-  const often = REPEATED.exec(text);
+    .replace(NUMBER_APART, (_, dice: string, n: string) => `${dice}${numberOf(n)}`);
+  const often = oftenIn(text);
   // A number in words could be cut off on a phone.
-  if (often && chainsOf(text).length > 0) return { text, write: `One roll at a time, not ${often[0].replace(/^\p{L}+/u, (word) => String(NUMBERS.indexOf(word.toLowerCase()) + 1 || word))}.` };
+  if (often) return { text, write: `One roll at a time, not ${often.replace(/^\p{L}+/u, (word) => String(numberOf(word) || word))}.` };
   read: for (;;) {
     const chains = chainsOf(text);
     let many: Dice | undefined;

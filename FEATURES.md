@@ -1585,9 +1585,10 @@ Every roll happens on the server, with a secure random source, so everyone sees 
 
 - The Dice panel is for everyone, after Initiative among the tabs.
   - Type any formula and tap Roll, or press Enter: "10d4+1d8", "4d6kh3" (keep the three highest), "4d6dl1" (drop the lowest), "d%", "2d6+3 fire" (the words after the formula are its label) or "1d20+5 Stealth adv".
+  - "adv", "advantage", "dis" and "disadvantage" roll with it wherever they stand among the words, also as "(advantage)", "with adv" or "disadv", and leave the label. "no advantage" and a name in quotes do not.
   - Words for dice that are dropped or kept read as those short forms: "4d6 drop lowest", "4d6, drop the lowest", "4d6 Strength, drop lowest", "4d6 take the best three dice", "4d6, highest 3", "2d20 keep the lower", "4d6 kh 3". Where they do not say for certain which dice they mean, as in "4d6 keep 3" or "4d6+1d4 drop lowest", nothing rolls and the line gives both forms: "Keep: 4d6kh3. Drop: 4d6dl1."
   - Such words never take dice away under a name. "8d6 Fireball (highest slot)" and "2d6+3 D" roll every die, and "8d6 fireball, use highest slot" rolls nothing and says "For a name, use quotes."
-  - The field rolls once. A text that ends with how often, "4d6 drop lowest 6 times" or "2d6+3 x3", rolls nothing and says "One roll at a time, not 6 times."
+  - The field rolls once. A text that ends with how often, "4d6 drop lowest 6 times", "4d6 for 6 rolls" or "2d6+3 x3", rolls nothing and says "One roll at a time, not 6 times."
   - Two d20 are never added up where the text says which one counts. "2d20 Stealth best" rolls nothing and says "2d20kh1. For a name, use quotes."
   - A name in quotes is never read as anything else: 2d6 "Keep the Best for Last".
   - A damage type at the end of the words you type, or just before "damage", such as "4d6 slashing damage" or "4d6 slashing dmg", goes with the roll, so Apply to and an HP entry's Use count the creature's defenses as "10 slashing" typed there does. The type is enough: "2d6+3 fire" is damage without the word. Two types, or a type that is only part of a name ("Cold Iron Dagger damage"), give none. An attack or a roll from a sheet has only the type saved with it, never one from its name.

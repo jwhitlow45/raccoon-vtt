@@ -7,7 +7,7 @@ import type { RoomView } from "../../state/types.ts";
 import { PANELS, panelsFor } from "../panels.ts";
 import { EVERYONE } from "./catalog/everyone.ts";
 import type { Catalog } from "./catalog/types.ts";
-import { TYPED_CHARS } from "../dice/logic.ts";
+import { TYPED_CHARS, typedRolls } from "../dice/logic.ts";
 import type { DmCatalogState } from "./dmCatalog.ts";
 import { buildIndex, catalogsFor, diceRow, OPEN_HANDOUT_ANCHOR, PLACE_MONSTER_ANCHOR, PLAY_PLAYLIST_ANCHOR, PLAYLIST_ANCHOR, searchResults, TRACK_ANCHOR, VIEW_ANCHORS } from "./index.ts";
 import { DM_VIEW, EVERYONE_FIXTURE, indexOf, keysOf, PAT_VIEW, rowsOf, seededRoom, towerRoom, towerView, viewOf } from "./search.testutil.ts";
@@ -285,6 +285,16 @@ describe("a typed dice formula", () => {
     assert.equal(diceRow("1d20+5 minus 2 adv")?.title, "Roll 1d20+5-2 adv");
     assert.equal(diceRow("4d6 drop lowest")?.title, "Roll 4d6kh3");
     assert.equal(diceRow("4d6 drop lowest, Strength")?.title, "Roll 4d6kh3 Strength");
+  });
+
+  test("its row rolls what the typed text rolls, with a mode in any marks", () => {
+    assert.equal(diceRow("1d20+5 Stealth (advantage)")?.title, "Roll 1d20+5 adv Stealth");
+    for (const mode of ["(adv)", "[dis]", ", advantage.", "with adv", "w/ disadv", "- dis, hurried", "(adv and dis)", "no adv", "without advantage", "\"adv\""]) for (const text of [`1d20+5 Stealth ${mode}`, `1d20+5 attack (left) ${mode} + 1d4 bless`, `d20 ${mode} "with adv"`]) {
+      const row = diceRow(text);
+      const typed = typedRolls(text);
+      assert.equal(row !== null, typed.ok, text);
+      if (row?.act.t === "roll") assert.deepEqual(typedRolls(row.act.text), typed, `${text} as ${row.act.text}`);
+    }
   });
 
   test("its row comes first, above the entries the words match", () => {

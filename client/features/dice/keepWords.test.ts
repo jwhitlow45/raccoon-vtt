@@ -14,10 +14,10 @@ import { readingOf, typedRolls } from "./logic.ts";
 const KEEP = ["keep", "take", "use", "pick", "choose", "select"];
 const DROP = ["drop", "remove", "lose", "ignore", "discard", "exclude", "without"];
 const INFLECTED = { k: ["keeps", "keeping", "takes", "taking", "uses", "using", "picks", "choosing"], d: ["drops", "dropping", "removes", "removing", "loses", "losing", "ignores", "ignoring", "discards", "discarding", "excluding", "w/o"] };
-const HIGH = ["highest", "best", "high", "higher", "better", "top", "largest", "biggest", "greater", "larger", "bigger", "max"];
-const LOW = ["lowest", "worst", "low", "lower", "worse", "bottom", "smallest", "smaller", "min"];
+const HIGH = ["highest", "best", "high", "higher", "better", "top", "largest", "biggest", "greater", "larger", "bigger", "max", "maximum", "greatest"];
+const LOW = ["lowest", "worst", "low", "lower", "worse", "bottom", "smallest", "smaller", "min", "minimum"];
 /** These mean dice only behind a verb or before "one" or "dice": "potion of healing (greater)". */
-const SIZES = ["greater", "larger", "bigger", "smaller", "max", "min"];
+const SIZES = ["greater", "larger", "bigger", "smaller", "max", "maximum", "min", "minimum"];
 const COUNTS: Record<string, number> = { "": 1, "1": 1, "2": 2, "3": 3, one: 1, two: 2, three: 3 };
 
 /** Which of `count` dice are kept: "highest 3". */
@@ -77,7 +77,7 @@ function* said(verbs: readonly (readonly [string, "k" | "d" | null])[]) {
 /** Whether they are part of a name: "greater", "10 min". */
 const named = (w: { kind: "k" | "d" | null; side: string; words: string }) => (w.kind === null && SIZES.includes(w.side) && !/ (?:die|dice|one)$/.test(w.words)) || /\b(?:\d|one|two|three) min\b/.test(w.words);
 /** "max 3" may be targets, so it is asked about. */
-const limited = (w: { side: string; words: string }) => /^m(?:ax|in)$/.test(w.side) && /\b(?:\d|one|two|three)\b/.test(w.words);
+const limited = (w: { side: string; words: string }) => /^m(?:ax|in)(?:imum)?$/.test(w.side) && /\b(?:\d|one|two|three)\b/.test(w.words);
 const STEMS = [["", null], ...KEEP.map((verb) => [verb, "k"] as const), ...DROP.map((verb) => [verb, "d"] as const)] as const;
 /** What the words mean: a side with no verb is kept where it is the high one, and may be either where it is the low one. */
 const meant = (count: number, w: { kind: "k" | "d" | null; side: string; n: number }): Kept | null => (w.kind === null && LOW.includes(w.side) ? null : kept(count, w.kind ?? "k", HIGH.includes(w.side) ? "h" : "l", w.n));
@@ -226,10 +226,21 @@ describe("dice dropped or kept in words", () => {
       assert.deepEqual(typedRolls(quoted), { ok: true, rolls: [{ formula: "2d20", sources: [], label: quoted.slice(5) }] }, quoted);
       for (const dice of ["2d20kh1", "1d20", "2d6"]) assert.doesNotMatch((typedRolls(`${dice} ${at(side)}`) as { error?: string }).error ?? "", /d20k.*quotes/, `${dice} ${at(side)}`);
     }
-    for (const mode of ["adv", "dis", "advantage", "Disadvantage"]) for (const at of around) {
+    for (const mode of ["adv", "dis", "advantage", "Disadvantage", "disadv", "(adv)", "[dis]", "with adv", "at disadvantage", "w/adv", "(with advantage)", "*adv*"]) for (const at of around) {
       const typed = typedRolls(`2d20 ${at(mode)}`);
       assert.ok(!typed.ok, `2d20 ${at(mode)}`);
       if (!/^(?:Try|Not|Roll|Two|End|Label)/.test(typed.error)) assert.equal(typed.error, "Adv or Dis needs one d20.", `2d20 ${at(mode)}`);
+      // One d20 rolls with it, and never without a word of it.
+      const text = `1d20+5 ${at(mode)}`;
+      const one = typedRolls(text);
+      // "dis-ease"
+      if (text === "1d20+5 dis-Stealth") continue;
+      if (!one.ok) assert.match(one.error, /^(?:Try |Not understood|One roll at a time, not 2)/, `${text}: ${one.error}`);
+      else {
+        assert.deepEqual(one.rolls[0]!.sources, [{ kind: /dis/i.test(mode) ? "dis" : "adv", from: "typed" }], text);
+        assert.doesNotMatch(one.rolls[0]!.label ?? "", /adv|\bdis|\(\s*\)|\[\s*\]|[,;:/&-]$|\b(?:with|at|w\/?)$/i, text);
+      }
+      assert.deepEqual(typedRolls(`1d20+5 "${at(mode).replaceAll('"', "")}"`), { ok: true, rolls: [{ formula: "1d20+5", sources: [], label: `"${at(mode).replaceAll('"', "")}"` }] });
     }
     for (const text of ["4d20 Stealth best 2", "4d20 Stealth 2 best"]) assert.deepEqual(typedRolls(text), { ok: false, error: "4d20kh2. For a name, use quotes." });
     // The line holds 33 letters of it on the narrowest phone.
@@ -250,17 +261,17 @@ describe("dice dropped or kept in words", () => {
 
   test("a repeat count at the end refuses, whatever stands before it, in one short line", () => {
     for (const roll of ["4d6", "2d6+3", "1d20+5 Stealth", "2d6 fire", "2d6 fire + 1d8 cold", "4d6 drop lowest", "4d6 best 3 dice", "4d6kh3", "4d6 (drop lowest)", "4d6 stats, drop lowest", "2d20 keep the higher", '4d6 "Stats"']) {
-      for (const [often, said = often] of [["6 times"], ["six times", "6 times"], ["2 times"], ["x6"], ["X6"], ["x 6"], ["6x"], ["6 x"], ["\u00d76"], ["Two sets", "2 sets"], ["12 sets"], ["twice"], ["repeat 6", "6"], ["repeat six", "6"], ["repeated 6", "6"], ["repeated 6 times", "6 times"], ["repeat x6", "x6"], ["x6 stats", "x6"], ["6 stats", "6"], ["for six ability scores", "6"]] as const) {
-        for (const [open, close] of [[" ", ""], [", ", ""], [" (", ")"], [" ", "."], [" ", " for the party"], [" ", ", goblins"]] as const) {
+      for (const [often, said = often] of [["6 times"], ["six times", "6 times"], ["2 times"], ["x6"], ["X6"], ["x 6"], ["6x"], ["6 x"], ["\u00d76"], ["Two sets", "2 sets"], ["12 sets"], ["twice"], ["repeat 6", "6"], ["repeat six", "6"], ["repeated 6", "6"], ["repeated 6 times", "6 times"], ["repeat x6", "x6"], ["x6 stats", "x6"], ["6 stats", "6"], ["for six ability scores", "6"], ["6 rolls", "6"], ["six rolls", "6"], ["for 6 rolls", "6"], ["repeat 6 rolls", "6"], ["Repeat six rolls", "6"], ["x6 rolls", "x6"]] as const) {
+        for (const [open, close] of [[" ", ""], [", ", ""], [" (", ")"], [" ", "."], [" ", " for the party"], [" ", ", goblins"], [" ", " each"], [" ", " with advantage"], [" ", " (adv)"], [" ", " w/dis"]] as const) {
           assert.deepEqual(typedRolls(`${roll}${open}${often}${close}`), { ok: false, error: `One roll at a time, not ${said}.` }, `${roll}${open}${often}${close}`);
         }
       }
     }
     assert.deepEqual(typedRolls("goblins x6"), typedRolls("goblins"), "with no dice it is no roll at all");
     assert.deepEqual(typedRolls("6 sets of 4d6"), { ok: false, error: "One roll at a time, not 6 sets." });
-    assert.deepEqual(typedRolls("2d6+3 stats"), { ok: true, rolls: [{ formula: "2d6+3", sources: [], label: "stats" }] });
+    for (const name of ["stats", "rolls"]) for (const sum of ["2d6+3", "2d6 + 3"]) assert.deepEqual(typedRolls(`${sum} ${name}`), { ok: true, rolls: [{ formula: "2d6+3", sources: [], label: name }] });
     for (const often of ["x6", "6 times"]) assert.deepEqual(typedRolls(`4d6 ${often} drop lowest`), { ok: false, error: `One roll at a time, not ${often}.` });
-    for (const name of ["3 times a day", "fireball x2 damage", "room 10 x 10", "10x10 room", "2x4 plank", "many times", '"x6"', "Mk 2", "Malcolm X", "x1", "repeating crossbow", "repeating crossbow 2", "repeat offender", "stats", "times", "sets"]) assert.deepEqual(typedRolls(`2d6 ${name}`), { ok: true, rolls: [{ formula: "2d6", sources: [], label: name }] }, name);
+    for (const name of ["3 times a day", "fireball x2 damage", "room 10 x 10", "10x10 room", "2x4 plank", "many times", '"x6"', "Mk 2", "Malcolm X", "x1", "the next 3 rolls", "bless for the next three rolls", "on the first 3 rolls", "the other 3 rolls", "last 3 rolls", "3 rolls behind", "repeating crossbow", "repeating crossbow 2", "repeat offender", "stats", "times", "sets"]) assert.deepEqual(typedRolls(`2d6 ${name}`), { ok: true, rolls: [{ formula: "2d6", sources: [], label: name }] }, name);
   });
 
   test("any run of such words after dice rolls them as they say or not at all, never all of them", () => {
@@ -300,7 +311,7 @@ describe("dice dropped or kept in words", () => {
     const sayings = [
       "Greater Invisibility", "Lesser Restoration", "Keep on the Borderlands", "castle keep", "keep watch", "second best", "best friend", "worst case", "high ground", "low blow", "top shelf", "drop prone", "lower level", "Drop Dead Fred",
       "Highest Bidder", "highest slot", "lowest HP", "highest AC goblin", "goblin with lowest HP", "smite the largest ogre", "healing for the lowest", "damage at the highest level", "biggest fan", "smallest hope", "better luck", "worse than ever", "greater good", "bigger fish",
-      "potion of healing (greater)", "healing potion, greater", "the bigger one", "larger one", "boulder, top one", "one higher", "fireball, 2 higher", "max damage", "use max damage", "lose max HP", "takes 10 min", "takes 1 min", "choose max 3",
+      "potion of healing (greater)", "healing potion, greater", "the bigger one", "larger one", "boulder, top one", "one higher", "fireball, 2 higher", "max damage", "use max damage", "lose max HP", "maximum damage", "use maximum damage", "lose maximum HP", "at least one goblin", "use at least 2", "takes 10 min", "takes 1 min", "choose max 3",
       "a map that keeps top-down", "goblin D", "goblin K", "Goblin D, bloodied", "room D", "DK", "Ed", "D the Third", "K for Kobold",
     ];
     const verbs = ["use", "using", "take", "takes", "pick", "choose", "select", "remove", "lose", "ignore", "toss", "at", "with", "my", "against", "the rogue takes", "do not use"];
@@ -355,6 +366,16 @@ describe("dice dropped or kept in words", () => {
       ["take max", "4d6kh1"],
       ["keep min, Strength", "4d6kl1 Strength"],
       ["take max 3", either],
+      ["take maximum 3", either],
+      ["choose maximum 3 targets", "4d6 choose maximum 3 targets"],
+      ["3 highest rolls", "4d6kh3"],
+      ["highest 3 rolls", "4d6kh3"],
+      ["keep highest of the 4 rolls", either],
+      ["keep 3 rolls", either],
+      ["kh 3 rolls", either],
+      ["3 rolls keep highest", either],
+      ["5 rolls keep highest", "One roll at a time, not 5."],
+      ["keep highest of 5 rolls", "One roll at a time, not 5."],
       ["choose max 3 targets", "4d6 choose max 3 targets"],
       ["keep max 3 Strength", either],
       ["take max 2 Strength", "Keep: 4d6kh2. Drop: 4d6dl2."],
@@ -362,6 +383,8 @@ describe("dice dropped or kept in words", () => {
       ["take 2 max", "Keep: 4d6kh2. Drop: 4d6dl2."],
       ["take 10 min", "4d6 take 10 min"],
       ["healing (greater)", "4d6 healing (greater)"],
+      ["maximum", "4d6 maximum"],
+      ["healing (minimum)", "4d6 healing (minimum)"],
       ["take the greater", "4d6kh1"],
       ["smite, the bigger one", "Keep: 4d6kh1. Drop: 4d6dl3."],
       ["lower one", "Keep: 4d6kl1. Drop: 4d6dl1."],
