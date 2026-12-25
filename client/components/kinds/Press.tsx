@@ -25,8 +25,11 @@ export type OwnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style" | "
  * `busyWords` ("Saving") are said once to a screen reader and not shown:
  * most of them don't tell what `aria-busy` on a button means. Work that takes
  * less than a moment says nothing (Said.tsx).
+ *
+ * `busyIn: "words"` is for a line with no room to spare for the spinner: it
+ * stands in the words' place, and they hold the width unseen.
  */
-export type Busy = { busy?: undefined; busyWords?: undefined } | { busy: boolean; busyWords: string };
+export type Busy = { busy?: undefined; busyWords?: undefined; busyIn?: undefined } | { busy: boolean; busyWords: string; busyIn?: "words" };
 
 /** The key that does the same: `title` is the hover title with the key in it ("Locked (L)"), and `aria` the control's `aria-keyshortcuts`. */
 export type Keys = { title: string; aria: string };
@@ -90,18 +93,19 @@ function Shown(props: { face: Face; hidden?: boolean }) {
  * the control beside it. `others` may name the present face too.
  *
  * While it is busy a spinner takes the sign's place, or stands before the
- * words where there is none. One that may be busy keeps that room.
+ * words where there is none. One that may be busy keeps that room, unless
+ * the spinner takes the words' own (`busyIn`).
  *
  * `start` puts shorter words at the start of that room, not in its middle:
  * without a box around it, nobody sees why they stand in from the edge.
  */
-export function Faces(props: { face: Face; others?: readonly Face[]; busy?: boolean; start?: boolean }) {
-  const { face, others = [], busy, start } = props;
+export function Faces(props: { face: Face; others?: readonly Face[]; busy?: boolean; busyIn?: "words"; start?: boolean }) {
+  const { face, others = [], busy, busyIn, start } = props;
   const all = [face, ...others];
-  const kept = [...all.slice(busy ? 0 : 1), ...(busy === undefined ? [] : all.filter((f) => !f.before).map(working))];
+  const kept = [...all.slice(busy ? 0 : 1), ...(busy === undefined || busyIn ? [] : all.filter((f) => !f.before).map(working))];
   return (
     <span style={{ display: "inline-grid", justifyItems: start ? "start" : "center", alignItems: "center", minWidth: LEAST_WORDS }}>
-      <Shown face={busy ? working(face) : face} />
+      <Shown face={!busy ? face : busyIn ? working({}) : working(face)} />
       {kept.map((f, i) => (
         <Shown key={i} face={f} hidden />
       ))}
@@ -135,6 +139,7 @@ export function Press(
     /** An icon alone, with this name. */
     alone?: { icon: IconName; name: string };
     busy?: boolean;
+    busyIn?: "words";
     /** A link in place of a button, for what has an address. `out` opens it in a new tab. */
     href?: string;
     out?: boolean;
@@ -146,14 +151,15 @@ export function Press(
     says?: string;
   },
 ) {
-  const { kind, state = "rest", face, others, alone, busy, busyWords, says, why, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
+  const { kind, state = "rest", face, others, alone, busy, busyWords, busyIn, says, why, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
   const whyId = useId();
   const shownState = isOff ? (state === "chosen" ? "offChosen" : "off") : busy ? atWork(state === "chosen") : state;
   const { style, ...marks } = wear(kind, shownState);
-  const name = rest["aria-label"] ?? alone?.name;
+  // With its words out of sight for a spinner, a control is still named by them.
+  const name = rest["aria-label"] ?? alone?.name ?? (busyIn && typeof face.words === "string" ? face.words : undefined);
   const tooltip = useTooltip(title ?? name ?? "", { describes: addsWords(title, name) });
   const describedBy = [rest["aria-describedby"], inert ? whyId : null].filter(Boolean).join(" ") || undefined;
   const handlers = { onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur };
@@ -192,7 +198,7 @@ export function Press(
   };
   const inside = (
     <>
-      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} start={LOOKS[kind].hang > 0} />}
+      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} busyIn={busyIn} start={LOOKS[kind].hang > 0} />}
       {/* Hidden, so it is no part of the name, and still its description. */}
       {inert ? (
         <span id={whyId} hidden>

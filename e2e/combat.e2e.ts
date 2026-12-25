@@ -747,15 +747,14 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     /*
      * The sheet's body is about 169 layout px, the full-screen dialog
      * drawing no border (docs/design/design-v1-layout-hierarchy.md 4.2). That
-     * holds the compact header (49) and two standard rows (116), not the
-     * full header (56) and two, so the header sticks as one compact row
-     * (logic.ts roundHeaderForm).
+     * holds the full header (56) and two standard rows (108), so the header
+     * sticks whole (logic.ts roundHeaderForm).
      */
     const rest = await measure(dm);
     const body = (await headerRoom(dm)).scroller;
     assert.ok(body >= 166 && body <= 171, `the very short sheet's body is ${body} layout px, not about 169`);
     assert.ok(rest.sticky, "the header does not stick in the very short sheet");
-    assert.equal((await headerRoom(dm)).form, "compact", "the very short sheet's header is the compact row");
+    assert.equal((await headerRoom(dm)).form, "full", "the very short sheet's header stands whole");
     await scrollPane(dm, 220);
     await sweepRowInterval(dm, 220, "the very short sheet");
     for (const row of [5, 9]) assert.ok(await valueBoxInReach(row), `row ${row}'s value box is out of reach under the header`);
@@ -774,8 +773,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await sheet.waitFor();
     await sheet.getByRole("button", { name: "Show Goblin 3 actions" }).waitFor();
     assert.ok((await measure(dm)).sticky, "the header does not stick with the bar's button in the sheet's header");
-    // The bar's button alone does not stack the sheet's header (docs/design/design-v1-layout-hierarchy.md 4.2), so the body keeps room for the compact header.
-    assert.equal((await headerRoom(dm)).form, "compact", "the bar's button took the compact header's room");
+    // The bar's button alone does not stack the sheet's header (docs/design/design-v1-layout-hierarchy.md 4.2), so the body keeps room for the round's.
+    assert.equal((await headerRoom(dm)).form, "full", "the bar's button took the round header's room");
     assert.ok(await valueBoxInReach(7), "a value box is out of reach under the header");
     assert.ok(await wholeInReach(dm.locator("[data-round-header]").getByRole("button", { name: "Next" })), "Next is out of reach");
     await shots.take(dm, "combat-header-480-130-very-short-bar-folded");
@@ -2864,7 +2863,8 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
      * began, and 100% picked again at the end.
      */
     const added: string[] = [];
-    const findings = async (row: Locator, at: string) => alignmentLines(await measureAlignment(row), at).map((line) => line.slice(at.length));
+    // A Next that waits over the order shows its spinner in its word's place, so a finding is told apart without Next's name.
+    const findings = async (row: Locator, at: string) => alignmentLines(await measureAlignment(row), at).map((line) => line.slice(at.length).replace(/ Next(?=")/g, "").replace(/ \+ button "Next turn"/g, ""));
     const sizes = [[1440, 900], [390, 844], [320, 568]] as const;
     /** The round header at this width, its tracker opened where a phone width closed it, with its layout settled. */
     const headerAt = async (width: number, height: number): Promise<Locator> => {

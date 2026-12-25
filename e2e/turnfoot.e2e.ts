@@ -20,8 +20,10 @@ import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, slee
  * - turnfoot-4: the folds say their state in their line, and a reload finds each as this device left it.
  * - turnfoot-5: at 320 px and 130% nothing in the panel runs out at the side, and Next takes a tap.
  * - turnfoot-5b: a creature's row in every state shows its name with no word broken, clear of its controls, and no taller than its name's lines need, on phones of 320, 360 and 390 px at 100% to 200%.
+ * - turnfoot-5c: the foot's line cuts a name too long for it right before "'s turn", with no gap, and says it whole to a screen reader.
  * - turnfoot-5e: Type several values, at a width that left a group's name less than its longest word, breaks it in no word.
  * - turnfoot-5f: at a desk a tied row is as high as another one, with its name on one line.
+ * - turnfoot-5g: at a desk the round's header shows whose turn it is whole.
  * - turnfoot-6: the page logged no error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and five, one
@@ -395,6 +397,25 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     assert.deepEqual(wrong, [], wrong.join("\n"));
   });
 
+  test("turnfoot-5c. the foot's line cuts a name too long for it right before \"'s turn\", with no gap, and says it whole to a screen reader (LPL-B2)", async () => {
+    await fight();
+    await openAt({ ...PHONE, scale: 1 });
+    const line = foot().locator("[data-whose-turn]");
+    await waitFor("Thalia's turn", async () => ((await line.innerText()) === "Thalia's turn" ? true : null));
+    await pressSettled();
+    await button("Next turn").tap();
+    await acts(1);
+    const drawn = line.locator("[aria-hidden]");
+    await drawn.waitFor();
+    const cut = (await drawn.innerText()).trim();
+    assert.match(cut, /^Barth.*[^ ]…'s turn$/);
+    assert.equal(await line.locator(":scope > :not([aria-hidden])").textContent(), `${CREATURES[1]}'s turn`);
+    const [words, box] = [(await drawn.boundingBox())!, (await line.boundingBox())!];
+    // Letters are 5 to 12 px wide here, and the next one had no room.
+    assert.ok(words.width <= box.width && words.width > box.width - 16, `"${cut}" is ${words.width} px wide in ${box.width}`);
+    await shots.take(dm, "turnfoot-5c-cut-name");
+  });
+
   test("turnfoot-5e. Type several values breaks a group's name in no word at 360 px and 130%, where Split beside it left it too little (LPL-B4)", async () => {
     await noFight();
     const twins = [uuidv7(), uuidv7()];
@@ -462,6 +483,21 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
         await row(i).locator("[data-drag-slot]").waitFor();
         assert.ok(Math.abs((await high(i)) - other) < 1, `${label}: ${names[i]} is ${await high(i)} px high and ${names[3]} ${other}`);
         assert.deepEqual(await brokenWords(row(i).locator("[data-row-name]")), [], label);
+      }
+    });
+  });
+
+  test("turnfoot-5g. at the same two sizes the round's header shows whose turn it is whole (LPL-A2)", async () => {
+    const names = ["Thistle Underbough", "Goblin Warlock 3", "Goblin Warlock 4", "Bracken"] as const;
+    await atDesk(names, async ({ page, panel, label, width, turn }) => {
+      const whose = panel.locator("[data-whose-turn]");
+      for (const i of [0, 1] as const) {
+        await whose.getByText(`${names[i]}'s turn`, { exact: true }).waitFor();
+        await shots.take(page, `turnfoot-5g-${width}-${names[i].split(" ")[0]!.toLowerCase()}`);
+        assert.equal(await whose.locator("[aria-hidden]").count(), 0, `${label}: ${names[i]} is cut: ${await whose.innerText()}`);
+        assert.ok(await whose.evaluate((el) => (el as unknown as { scrollWidth: number }).scrollWidth <= (el as unknown as { clientWidth: number }).clientWidth), `${label}: ${names[i]}'s turn runs out of its line`);
+        await ops.send({ t: i === 0 ? "encounter.next" : "encounter.prev" });
+        await turn(1 - i);
       }
     });
   });

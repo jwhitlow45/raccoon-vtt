@@ -57,6 +57,10 @@ import { KIND_SIZES } from "../lib/kindLooks.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
+import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
+import { useBoardFontEpoch } from "../canvas/boardFont.ts";
+import { measureWords } from "../canvas/measureText.ts";
+import { cutName } from "../features/encounter/rowBuild.ts";
 import { passingNoticesPx } from "../pages/modalSlot.tsx";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
@@ -480,21 +484,16 @@ function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShow
         <span style={{ fontSize: theme.font.title, fontWeight: theme.weight.bold, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>Round {round}</span>
         {timer && active ? <TimerClock state={timer} size={theme.font.body14} icon /> : null}
       </div>
-      {place === "foot" ? (
-        <WhoseTurn line={started ? line : whose.name} />
-      ) : (
-        // No width of its own in the heading's least width, which the round and its clock alone set: it fills the heading and ends in an ellipsis.
-        <div style={{ width: 0, minWidth: "100%", ...CUT, color: theme.color.textMuted }}>{line}</div>
-      )}
+      <WhoseTurn line={place === "foot" && !started ? whose.name : line} />
     </div>
   );
 
   const dm = you.role === "dm";
   const ending = status === "yours" || endTurn.waiting;
   const next = (
-    <NextButton start={activeEntryId === null} disabled={entries.length === 0} wait={turnWait} onClick={(e) => turnPress("encounter.next", e)} />
+    <NextButton start={activeEntryId === null} disabled={entries.length === 0} wait={turnWait} tight={place !== "foot"} onClick={(e) => turnPress("encounter.next", e)} />
   );
-  // The wait's spinner is Next's alone: its room in both would leave the round none on a phone.
+  // The wait's spinner is Next's alone, and over the order it stands in the word's place: its room would be taken from the name of who acts.
   const previous = (
     <Act why={canGoBack ? undefined : "No turn before this one"} aria-busy={turnWait.waits || undefined} onClick={(e) => turnPress("encounter.prev", e)} aria-label="Previous turn">
       Previous
@@ -532,7 +531,7 @@ function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShow
 }
 
 /** The DM's Next, or Start before the first turn. One action with the strip's pill (encounter/parts.tsx NextPill), under one name. */
-function NextButton(props: { start: boolean; disabled: boolean; wait: { waits: boolean; shown: boolean }; onClick(press: MouseEvent): void }) {
+function NextButton(props: { start: boolean; disabled: boolean; wait: { waits: boolean; shown: boolean }; tight: boolean; onClick(press: MouseEvent): void }) {
   const { start, wait } = props;
   // N's key in the hover title only: a wider Next would change the widths the compact row's form is chosen by.
   const keys = useKeyHint("turn");
@@ -542,6 +541,7 @@ function NextButton(props: { start: boolean; disabled: boolean; wait: { waits: b
       disabled={props.disabled}
       busy={wait.shown}
       busyWords="Moving to the next turn"
+      busyIn={props.tight ? "words" : undefined}
       aria-busy={wait.waits || undefined}
       title={keys ? withKey(start ? "Start" : "Next turn", keys) : undefined}
       aria-label={start ? undefined : "Next turn"}
@@ -573,15 +573,29 @@ function EndTurnButton(props: { waiting: boolean; onClick(press: MouseEvent): vo
 
 const CUT: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
-/** Whose turn it is in the foot's line: a long name ends in dots, and what says that it is a turn stays whole. */
+const TURN_TAIL = "'s turn";
+
+/** Whose turn it is, in the line under the round: a long name ends in dots, and what says that it is a turn stays whole, right after them. */
 function WhoseTurn(props: { line: string }) {
   const { line } = props;
-  const tail = "'s turn";
-  const names = line.endsWith(tail);
+  const names = line.endsWith(TURN_TAIL);
+  const box = useRef<HTMLDivElement>(null);
+  const room = useWidth(box, names);
+  useBoardFontEpoch();
+  const widthOf = (text: string) => measureWords(text, theme.font.small, theme.weight.regular);
+  // A pixel less, for the browser's own rounding.
+  const shown = names && room > 0 ? `${cutName(line.slice(0, -TURN_TAIL.length), room - widthOf(TURN_TAIL) - 1, widthOf)}${TURN_TAIL}` : line;
   return (
-    <div style={{ display: "flex", minWidth: 0, color: theme.color.textMuted, whiteSpace: "nowrap" }}>
-      <span style={{ minWidth: 0, ...CUT }}>{names ? line.slice(0, -tail.length) : line}</span>
-      {names ? <span style={{ flex: "none" }}>{tail}</span> : null}
+    // No width of its own in the heading's least width, which the round and its clock alone set: it fills the heading.
+    <div ref={box} data-whose-turn="" style={{ width: 0, minWidth: "100%", ...CUT, fontSize: theme.font.small, color: theme.color.textMuted }}>
+      {shown === line ? (
+        line
+      ) : (
+        <>
+          <span aria-hidden>{shown}</span>
+          <span style={VISUALLY_HIDDEN}>{line}</span>
+        </>
+      )}
     </div>
   );
 }

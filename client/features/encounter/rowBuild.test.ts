@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { endPx, nameFits, nameLines, nameRoom, rowBuild, rowName, type RowParts } from "./rowBuild.ts";
+import { cutName, endPx, nameFits, nameLines, nameRoom, rowBuild, rowName, type RowParts } from "./rowBuild.ts";
 
 /** Every letter and every space 10 px wide. */
 const tens = (text: string) => text.length * 10;
@@ -48,5 +48,12 @@ describe("how a creature's row is built", () => {
 
   test("a line not measured yet has its name beside", () => {
     assert.equal(rowBuild("Doppelganger", parts({ linePx: 0 }), 16, tens), "beside");
+  });
+
+  test("a name too long for its room ends in dots right after a letter, never after a space", () => {
+    assert.equal(cutName("Goblin Warrior 1", 160, tens), "Goblin Warrior 1");
+    assert.equal(cutName("Goblin Warrior 1", 100, tens), "Goblin Wa…");
+    assert.equal(cutName("Goblin Warrior 1", 80, tens), "Goblin…");
+    assert.equal(cutName("Goblin Warrior 1", 5, tens), "…");
   });
 });
