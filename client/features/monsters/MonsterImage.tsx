@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { ImageRef } from "#shared/model.ts";
 import { aboutOf, Act, Line, Part, Remove, TickBox, Together } from "../../components/kinds/index.ts";
 import { Notice } from "../../components/Notice.tsx";
@@ -25,6 +25,9 @@ import { isAssetImage, keepModel } from "#shared/imageRef.ts";
  * scene. The custom monster editor keeps it in its draft, saved with the
  * rest of the block.
  */
+
+/** Around a button beside the picture: its words count unbroken, so the row goes under the picture before they would break. */
+const UNBROKEN: CSSProperties = { display: "flex", minWidth: "max-content" };
 
 type Step = { kind: "pick" } | { kind: "crop"; assetId: string; initial: Crop } | { kind: "model" };
 
@@ -68,10 +71,10 @@ export function MonsterImageField(props: {
   const gone = () => props.onChange(null);
   const remove = !set ? null : twoTaps ? (
     <Remove about={aboutOf(props.about, props.value)} aria-describedby={removeHelp} onRemove={gone}>
-      {props.fallback ? "Use the default icon" : "Remove image"}
+      {props.fallback ? "Use default icon" : "Remove image"}
     </Remove>
   ) : props.fallback ? (
-    <Act onClick={gone}>Use the default icon</Act>
+    <Act onClick={gone}>Use default icon</Act>
   ) : (
     // The picture stays in the Library, so nothing is lost and no bin says so.
     <Act onClick={gone}>Remove image</Act>
@@ -81,22 +84,28 @@ export function MonsterImageField(props: {
     <Together>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(3) }}>
         <ImagePreview image={shown} shape="circle" aspect={1} width={64} ring={theme.color.hostile} initials={initials(props.name)} />
-        {/* Beside the picture while the widest button fits there, else under it at full width, as on a 320 px phone at 130%. The picture's own two stay a pair where the third has no room beside them. */}
+        {/* Beside the picture while the widest button fits there with its words on one line, else under it at full width, as on a 320 px phone at 130%. The picture's own two stay a pair where the third has no room beside them. */}
         <div style={{ flex: "1 1 0", minWidth: "min-content", display: "flex", flexWrap: "wrap", gap: theme.space(2) }}>
           <Line>
-            <Act onClick={() => setStep({ kind: "pick" })}>{shown ? "Change image…" : "Set image…"}</Act>
+            <span style={UNBROKEN}>
+              <Act onClick={() => setStep({ kind: "pick" })}>{shown ? "Change image…" : "Set image…"}</Act>
+            </span>
             {value ? (
-              <Act icon="crop" onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
-                Crop…
-              </Act>
+              <span style={UNBROKEN}>
+                <Act icon="crop" onClick={() => setStep({ kind: "crop", assetId: value.assetId, initial: value.crop })}>
+                  Crop…
+                </Act>
+              </span>
             ) : null}
           </Line>
           {/* Isometric view's, marked on the button itself as beside a token's picture, with the way back under the row (D-261127-692). */}
           {modelShown ? (
             <Line>
-              <Act ref={modelButton} icon="viewIsometric" {...partMark("isometric")} onClick={() => setStep({ kind: "model" })}>
-                3D model…
-              </Act>
+              <span style={UNBROKEN}>
+                <Act ref={modelButton} icon="viewIsometric" {...partMark("isometric")} onClick={() => setStep({ kind: "model" })}>
+                  3D model…
+                </Act>
+              </span>
             </Line>
           ) : null}
         </div>

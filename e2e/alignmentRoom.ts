@@ -13443,7 +13443,7 @@ export function modelSheetTests(): void {
     const faceId = await put("token", await sharp({ create: { width: 128, height: 128, channels: 3, background: { r: 60, g: 120, b: 160 } } }).png().toBuffer());
     const stored = { assetId: faceId, crop: { cx: 0.5, cy: 0.5, zoom: 1 }, model: { assetId: sheetId, side: 1.4, anchorY: 0.85, boxes: Array.from({ length: 8 }, () => [30, 20, 70, 90]) } };
     const lines: string[] = [];
-    // The Goblin Warrior wears the same picture and model, so its page holds Crop, 3D model and Use the default icon.
+    // The Goblin Warrior wears the same picture and model, so its page holds Crop, 3D model and Use default icon.
     await ops.send({ t: "monster.setSrdImage", srdId: "goblin-warrior", image: stored });
     // A statue on fu32-a's free cell wears them too, so its token panel's Image row holds the pair, then Crop, 3D model and Remove (LP59-ALIGN-1).
     const statue = uuidv7();
@@ -13614,7 +13614,7 @@ export function modelSheetTests(): void {
  * A monster's page in Monsters (MONSTER-IMG-320): the place card, then the
  * Token image section with its picture's buttons, at FU30_AT's sizes in the
  * dark theme and again in the light one. The Goblin Warrior wears a picture
- * with a 3D model, so the row holds its widest button, Use the default icon
+ * with a 3D model, so the row holds its widest button, Use default icon
  * as Remove both's two-tap button, and then the picture alone, where that
  * button is a plain one. A room's own monster with a picture and a model
  * offers Remove image as Remove both instead, on its page and in its editor,
@@ -13671,7 +13671,7 @@ export function monsterPageTests(): void {
     return monsters;
   }
 
-  test(`mi-a. a monster's page in Monsters, its place card and its picture's buttons with Use the default icon or Remove image as Remove both and as a plain button, and a room monster's editor, whole inside the sheet, panel or window, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, dark and light, within ${LIMIT_PX} px`, async () => {
+  test(`mi-a. a monster's page in Monsters, its place card and its picture's buttons with Use default icon or Remove image as Remove both and as a plain button, and a room monster's editor, whole inside the sheet, panel or window, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, dark and light, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     const put = async (kind: "token" | "model", data: Buffer) => {
       const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=${kind}`, { headers: { Origin: server.origin, "content-type": "image/png" }, data });
@@ -13695,8 +13695,8 @@ export function monsterPageTests(): void {
       await waitFor("the Goblin Warrior's picture", stored);
     };
     const states = [
-      { name: "mi-model", monster: "Goblin Warrior", widest: "Use the default icon", ready: goblin(modelled) },
-      { name: "mi-picture", monster: "Goblin Warrior", widest: "Use the default icon", ready: goblin(picture) },
+      { name: "mi-model", monster: "Goblin Warrior", widest: "Use default icon", ready: goblin(modelled) },
+      { name: "mi-picture", monster: "Goblin Warrior", widest: "Use default icon", ready: goblin(picture) },
       { name: "mi-room", monster: "MI Keeper", widest: "Remove image", ready: async () => {} },
     ];
     const lines: string[] = [];
@@ -13745,7 +13745,8 @@ export function monsterPageTests(): void {
         await monsters.getByRole("button", { name: "Edit", exact: true }).click();
         const editor = page.getByRole("dialog", { name: "Edit MI Keeper" });
         await editor.waitFor();
-        const field = editor.getByRole("button", { name: "Change image…", exact: true }).locator("xpath=ancestor::div[4]");
+        const change = editor.getByRole("button", { name: "Change image…", exact: true });
+        const field = change.locator("xpath=ancestor::div[4]");
         for (const choice of ["dark", "light"] as const) {
           await scheme(page, choice);
           const screen = `mi-editor${choice === "light" ? "-light" : ""}`;
@@ -13757,7 +13758,7 @@ export function monsterPageTests(): void {
             ...(await containmentLines(field, `${sweep.at} ${screen} field`)),
             ...(await containmentLines(field.getByRole("button"), `${sweep.at} ${screen} image button`)),
             ...(await wrappedLabels(field, `${sweep.at} ${screen} image button`)),
-            ...(at.size.touch ? [] : await besideLines(field, `${sweep.at} ${screen} image`)),
+            ...(at.size.touch ? [] : await besideLines(change.locator("xpath=ancestor::div[3]"), `${sweep.at} ${screen} image`)),
           ]);
           if (choice === "dark") await shots.take(page, `alignment-${sweep.at}-${screen}`);
         }
