@@ -5,7 +5,7 @@ import type { IconName } from "../Icon.tsx";
 import { Spinner } from "../Loading.tsx";
 import { SwitchTrack } from "../Switch.tsx";
 import { atWork, PARTS, wear } from "./look.ts";
-import { Press, Sign, Words, type Busy, type Keys, type OwnProps } from "./Press.tsx";
+import { Press, Sign, Words, type Busy, type Keys, type OwnProps, type Why } from "./Press.tsx";
 import { Said } from "./Said.tsx";
 import type { IconPair, OwnIcon } from "./signs.ts";
 
@@ -98,12 +98,19 @@ function SmallTrack(props: { on: boolean; off: boolean }) {
  * Where no icon has two such forms, leave `icons` out: words and a small
  * switch with no box around them, since a switch in a button reads as two
  * controls.
+ *
+ * A tool's options stand in one line over the map, and what finds no room
+ * there waits behind three dots, a tap further. So there the icon may stand
+ * `alone`, with `children` as its name, and one without two such icons is
+ * `lit`: a box that fills and takes a ring while it is on, in place of a
+ * switch, whose 34 px would push another option out.
  */
-export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & { children: string; icons?: IconPair; on: boolean; onChange(on: boolean): void }) {
-  const { children, icons, on, onChange, ...rest } = props;
+export function TurnOnInBar(props: Omit<OwnProps, "onClick"> & Why & { children: string; on: boolean; onChange(on: boolean): void } & ({ icons?: IconPair; alone?: undefined; lit?: undefined } | { icons: IconPair; alone: true; lit?: undefined } | { icons?: undefined; alone?: undefined; lit: true })) {
+  const { children, icons, alone, lit, on, onChange, ...rest } = props;
   const off = useHeld(rest.disabled);
-  const face = icons ? { before: <Sign name={on ? icons.on : icons.off} />, words: children } : { words: children, after: <SmallTrack on={on} off={off} /> };
-  return <Press {...rest} kind={icons ? "turnOnBar" : "turnOnWords"} state={on ? "chosen" : "rest"} role="switch" aria-checked={on} face={face} onClick={() => onChange(!on)} />;
+  const boxed = icons !== undefined || lit === true;
+  const face = lit ? { words: children } : icons ? { before: <Sign name={on ? icons.on : icons.off} />, words: children } : { words: children, after: <SmallTrack on={on} off={off} /> };
+  return <Press {...rest} kind={boxed ? "turnOnBar" : "turnOnWords"} state={on ? "chosen" : "rest"} role="switch" aria-checked={on} face={face} alone={alone ? { icon: on ? icons.on : icons.off, name: children } : undefined} onClick={() => onChange(!on)} />;
 }
 
 /** A TurnOn in a text's own bar, such as bold: the lit icon, with `children` as its name. */

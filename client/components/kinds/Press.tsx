@@ -127,6 +127,9 @@ export const WITH_WORDS: CSSProperties = { minWidth: undefined, textAlign: "cent
 /** For one that a long press opens a menu on, as a roll's options. The finger would select its words too, and an iPhone would open a menu of its own. */
 const HOLDS: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
 
+/** A line of a popover, whose words start where those of its headings and its other lines do. So its box, seen under a mouse, stands out over both edges by its sides. */
+const ACROSS: CSSProperties = { justifyContent: "flex-start", textAlign: "start", textWrap: undefined, width: `calc(100% + ${2 * KIND_SIZES.side}px)`, marginInline: -KIND_SIZES.side, paddingInline: KIND_SIZES.side - theme.line.border };
+
 /**
  * The control under every kind that is one button: what is the same for all
  * of them. It is off while its group is held, ignores taps while busy and
@@ -149,6 +152,8 @@ export function Press(
     download?: string;
     out?: boolean;
     submit?: boolean;
+    /** As wide as the popover it is a line of, whose words then stand on one edge with those around it. */
+    line?: boolean;
     /** The sign its words begin or end with, where it stands on an edge as the first or the last in a line. */
     edges?: { start?: IconName; end?: IconName };
     busyWords?: string;
@@ -156,7 +161,7 @@ export function Press(
     says?: string;
   },
 ) {
-  const { kind, state = "rest", face, others, alone, busy, busyWords, busyIn, says, why, onWhy, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
+  const { kind, state = "rest", face, others, alone, busy, busyWords, busyIn, says, why, onWhy, href, out, submit, line, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
@@ -175,9 +180,9 @@ export function Press(
     // A link's line under its words is a kind's to give.
     textDecorationLine: "none",
     ...style,
-    ...(alone ? ICON_ALONE : WITH_WORDS),
-    // What hangs is wider than its line by what hangs (globals.css [data-hang]).
-    ...(LOOKS[kind].hang > 0 ? null : { maxWidth: "100%" }),
+    ...(alone ? ICON_ALONE : line ? { ...WITH_WORDS, ...ACROSS } : WITH_WORDS),
+    // What hangs is wider than its line by what hangs (globals.css [data-hang]), and so is a line that stands out.
+    ...(LOOKS[kind].hang > 0 || line ? null : { maxWidth: "100%" }),
     // Words beside a sign start next to it when they wrap.
     ...(face.before ? { textAlign: "start" } : null),
     ...(rest.onContextMenu ? HOLDS : null),
@@ -203,7 +208,7 @@ export function Press(
   };
   const inside = (
     <>
-      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} busyIn={busyIn} start={LOOKS[kind].hang > 0} />}
+      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} busyIn={busyIn} start={line || LOOKS[kind].hang > 0} />}
       {/* Hidden, so it is no part of the name, and still its description. */}
       {inert ? (
         <span id={whyId} hidden>

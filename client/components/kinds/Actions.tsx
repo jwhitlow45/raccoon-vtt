@@ -56,12 +56,16 @@ export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: s
  * `quiet` has no box, for what helps a value beside it: Copy, Show password,
  * Select all. It always has an icon of its own, since words alone are a
  * Leave. It is never what a card is for, and two never stand in a row.
+ *
+ * `line` is a line of a popover that lists what a tool can do, with the look
+ * of a menu's line, where the popover is no Menu since fields and choices
+ * stand in it too.
  */
-export function Act(props: OwnProps & Busy & Faces & Why & OnWhy & { children: string; submit?: boolean; href?: string; download?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined })) {
-  const { icon, players, faces, children, alone, quiet, ...rest } = props;
+export function Act(props: OwnProps & Busy & Faces & Why & OnWhy & { children: string; submit?: boolean; href?: string; download?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined; line?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined; line?: undefined } | (Lead & { line: true; alone?: undefined; quiet?: undefined }))) {
+  const { icon, players, faces, children, alone, quiet, line, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} />;
-  return <Press {...rest} kind={quiet ? "actQuiet" : "act"} edges={quiet ? { start: icon } : undefined} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
+  return <Press {...rest} kind={line ? "actLine" : quiet ? "actQuiet" : "act"} line={line} edges={quiet ? { start: icon } : undefined} face={faceOf({ words: children, icon, players })} others={faces?.map(faceOf)} />;
 }
 
 /**
@@ -78,11 +82,13 @@ export function Act(props: OwnProps & Busy & Faces & Why & OnWhy & { children: s
  *
  * `folds` puts the arrow up before the words, for what folds away the thing
  * it stands under, which an Act or a Main opened: Hide the player link.
+ *
+ * `line` is a line of a popover that lists what a tool can do, as an Act's.
  */
-export function Leave(props: OwnProps & { children: string } & ({ sign?: "back" | "close"; folds?: undefined } | { sign?: undefined; folds: true })) {
-  const { children, sign, folds, ...rest } = props;
+export function Leave(props: OwnProps & { children: string } & ({ sign?: "back" | "close"; folds?: undefined; line?: undefined } | { sign?: undefined; folds: true; line?: undefined } | { sign?: undefined; folds?: undefined; line: true })) {
+  const { children, sign, folds, line, ...rest } = props;
   if (sign) return <Press {...rest} kind="leaveIcon" face={{}} alone={{ icon: SIGNS[sign], name: children }} />;
-  return <Press {...rest} kind="leave" face={{ before: folds ? <Sign name={SIGNS.opened} /> : undefined, words: children }} />;
+  return <Press {...rest} kind={line ? "actLine" : "leave"} line={line} face={{ before: folds ? <Sign name={SIGNS.opened} /> : undefined, words: children }} />;
 }
 
 /**

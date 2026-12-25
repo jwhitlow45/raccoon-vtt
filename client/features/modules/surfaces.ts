@@ -319,7 +319,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/components/kinds/RemoveDialog.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/kinds/Step.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/kinds/TurnOn.tsx", sites: 3, ...LIBRARY },
-  { file: "client/components/kinds/Type.tsx", sites: 4, ...LIBRARY },
+  { file: "client/components/kinds/Type.tsx", sites: 6, ...LIBRARY },
   { file: "client/features/dm/controls.tsx", sites: 5, ...LIBRARY },
   { file: "client/features/measure/controls.tsx", sites: 25, ...LIBRARY },
   { file: "client/features/scenes/controls.tsx", sites: 5, ...LIBRARY },

@@ -54,11 +54,14 @@ function Labeled(props: { label: string; hint?: ReactNode; error?: string | null
 }
 
 type OverLabel = { label: string; hint?: ReactNode; error?: string | null; search?: string };
+/** Its name where the line or the title over it already says it. It then has nothing over it and nothing under it. */
+type NoLabel = { label?: undefined; "aria-label": string; hint?: undefined; error?: undefined; search?: string };
 
 /** A field of several lines. */
-export function TypeLong(props: Omit<ComponentProps<typeof TextArea>, "style" | "className" | "error"> & OverLabel) {
+export function TypeLong(props: Omit<ComponentProps<typeof TextArea>, "style" | "className" | "error"> & (OverLabel | NoLabel)) {
   const { label, hint, error, search, ...rest } = lookless(props);
   const look = marks(useHeld(props.disabled), !!error);
+  if (label === undefined) return <TextArea {...rest} {...look} data-search={search} style={{ ...look.style, width: "100%" }} />;
   return (
     <Labeled label={label} hint={hint} error={error} search={search}>
       {(ids) => <TextArea {...rest} {...ids} {...look} error={!!error} style={{ ...look.style, width: "100%" }} />}
@@ -66,10 +69,16 @@ export function TypeLong(props: Omit<ComponentProps<typeof TextArea>, "style" | 
   );
 }
 
-/** A Choose one of more than six, or of long names: the browser's own list, the best picker there is on a phone. */
-export function ChooseLong(props: Omit<ComponentProps<typeof Select>, "style" | "className" | "error"> & OverLabel) {
+/**
+ * A Choose one of more than six, or of long names: the browser's own list,
+ * the best picker there is on a phone. Under its label it fills its column.
+ * On a line with others it has an `aria-label` alone, and is as wide as its
+ * longest name.
+ */
+export function ChooseLong(props: Omit<ComponentProps<typeof Select>, "style" | "className" | "error"> & (OverLabel | NoLabel)) {
   const { label, hint, error, search, ...rest } = lookless(props);
   const look = marks(useHeld(props.disabled), !!error);
+  if (label === undefined) return <Select {...rest} {...look} search={search} style={{ ...look.style, minWidth: 0, maxWidth: "100%" }} />;
   return (
     <Labeled label={label} hint={hint} error={error} search={search}>
       {(ids) => <Select {...rest} {...ids} {...look} error={!!error} style={{ ...look.style, width: "100%" }} />}

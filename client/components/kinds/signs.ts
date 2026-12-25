@@ -82,9 +82,10 @@ export type IconPair = { on: OwnIcon; off: OwnIcon } | { on: typeof SIGNS.seen; 
  * tell it from white: `bin` for what is deleted, `door` where a person or a
  * device leaves, `key` for a password and `link` for a link that stop
  * working, `flag` for ending what is under way, `dead` for marking a
- * creature dead. The skull stays the sign of Monsters.
+ * creature dead. The skull stays the sign of Monsters. `seen` and `unseen`
+ * are for what wipes a scene's fog: the eye says what players see after it.
  */
-export type RemoveSign = "bin" | "door" | "key" | "link" | "flag" | "dead";
+export type RemoveSign = "bin" | "door" | "key" | "link" | "flag" | "dead" | "seen" | "unseen";
 
 /**
  * A control that shows something to players, or takes it back, wears the

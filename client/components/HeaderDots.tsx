@@ -49,7 +49,8 @@ export function pageDots(page: PanelHeader | null | undefined, last = false): Re
   return page?.menu ? <HeaderDots key={subpageKey(page)} menu={page.menu} last={last} /> : null;
 }
 
-function HeaderDots(props: { menu: HeaderMenu; last: boolean }) {
+/** The dots themselves, for a pane over the map, whose header takes them in its `actions` (SheetHeader.tsx PaneHeader). A pane that shows one thing after another gives each its own by a key. */
+export function HeaderDots(props: { menu: HeaderMenu; last?: boolean }) {
   const { menu } = props;
   const popover = usePopover({ kind: "menu" });
   const { open, box } = popover;

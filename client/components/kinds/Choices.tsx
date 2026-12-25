@@ -7,10 +7,13 @@ import { Icon } from "../Icon.tsx";
 import { useMeasuring } from "../measuring.ts";
 import { addsWords, useTooltip } from "../Tooltip.tsx";
 import { framed, lookless, LOOKS, wear } from "./look.ts";
-import { Words, type OwnProps } from "./Press.tsx";
+import { Words, type OwnProps, type Why } from "./Press.tsx";
 import { SIGNS, type OwnIcon } from "./signs.ts";
 
 const CENTERED: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: theme.space(2), textAlign: "center", lineHeight: theme.leading.tight, overflowWrap: "break-word", minWidth: 0 };
+
+/** A choice of one letter or digit is as wide as a finger too. */
+const OPTION: CSSProperties = { ...CENTERED, minWidth: theme.touch, position: "relative", maxWidth: "100%", backgroundClip: "padding-box" };
 
 /**
  * Shows one of several parts in the same place, and sets nothing. A line
@@ -107,15 +110,22 @@ export function ChooseOne<V extends string | number>(props: { label?: string; la
   );
 }
 
+/** An option's name where its label alone does not say it. The title follows the label ("Draft, Edit privately, then reveal"), and stands alone where it holds the label ("Mark stairs") or the label has no words of its own (an arrow). */
+function optionName(choice: { label: string; title?: string }): string | undefined {
+  const { label, title } = choice;
+  if (title === undefined || title === label) return undefined;
+  return !/[\p{L}\p{N}]/u.test(label) || title.toLowerCase().includes(label.toLowerCase()) ? title : `${label}, ${title}`;
+}
+
 function Option<V extends string | number>(props: { choice: Choice<V>; group: string; picked: boolean; held: boolean; measuring: boolean; style: CSSProperties; onPick(): void; onClear?: () => void }) {
   const { choice, picked, onClear } = props;
   const off = props.held || choice.disabled === true;
   const alone = choice.alone === true && choice.icon !== undefined;
   const { style, ...marks } = wear(onClear ? "chooseApart" : "choose", off ? (picked ? "offChosen" : "off") : picked ? "chosen" : "rest");
-  const name = alone ? (choice.title ?? choice.label) : choice.title && choice.title !== choice.label ? `${choice.label}, ${choice.title}` : undefined;
+  const name = alone ? (choice.title ?? choice.label) : optionName(choice);
   const tooltip = useTooltip(choice.title ?? choice.label, { describes: addsWords(choice.title, name) });
   return (
-    <label className="rvtt-choice" {...marks} {...(alone ? tooltip.anchor() : { title: choice.title })} style={{ ...style, ...CENTERED, position: "relative", maxWidth: "100%", backgroundClip: "padding-box", ...(alone ? { paddingInline: 0 } : null), ...props.style }}>
+    <label className="rvtt-choice" {...marks} {...(alone ? tooltip.anchor() : { title: choice.title })} style={{ ...style, ...OPTION, ...(alone ? { paddingInline: 0 } : null), ...props.style }}>
       {props.measuring ? null : (
         <input
           type="radio"
@@ -198,18 +208,27 @@ function shareOf<V extends string | number>(choices: readonly Choice<V>[]): CSSP
  * thing is a Remove.
  *
  * A name longer than its line ends in dots, and the check keeps its size.
+ *
+ * `why` says why no more can be picked, and the pill keeps the focus then.
  */
-export function Pill(props: Omit<OwnProps, "ref"> & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode }) {
-  const { children, picked, out, leading, disabled: ownDisabled, search, ...rest } = lookless(props);
+export function Pill(props: Omit<OwnProps, "ref"> & Why & { children: string; picked?: boolean; out?: boolean; leading?: ReactNode }) {
+  const { children, picked, out, leading, disabled: ownDisabled, search, why, onClick, ...rest } = lookless(props);
+  const whyId = useId();
   const disabled = useHeld(ownDisabled);
+  const inert = !disabled && why !== undefined;
   const on = out === true || picked === true;
-  const { style, ...marks } = wear("pick", disabled ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
+  const { style, ...marks } = wear("pick", disabled || inert ? (on ? "offChosen" : "off") : on ? "chosen" : "rest");
   return (
-    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} data-search={search} {...rest} {...marks} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? { paddingInline: LOOKS.pick.box.paddingInline - CHECK_ROOM } : null), maxWidth: "100%" }}>
+    <button type="button" aria-pressed={out ? undefined : on} aria-label={out ? `Take out ${children}` : undefined} aria-disabled={inert ? true : undefined} aria-describedby={inert ? whyId : undefined} data-search={search} {...rest} {...marks} onClick={inert ? undefined : onClick} disabled={disabled} style={{ ...style, ...CENTERED, gap: CHECK.gap, ...(on ? { paddingInline: LOOKS.pick.box.paddingInline - CHECK_ROOM } : null), maxWidth: "100%" }}>
       {on && !out ? <Icon name={SIGNS.check} size={CHECK.size} /> : null}
       {leading}
       <Words style={ONE_LINE}>{children}</Words>
       {out ? <Icon name={SIGNS.close} size={CHECK.size} /> : null}
+      {inert ? (
+        <span id={whyId} hidden>
+          {why}
+        </span>
+      ) : null}
     </button>
   );
 }

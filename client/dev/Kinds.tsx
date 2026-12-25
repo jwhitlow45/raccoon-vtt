@@ -416,11 +416,11 @@ function LiveDialogAsk(props: { fails?: boolean }) {
   return (
     <div data-left={left} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       <Remove asks="step" onRemove={() => setAsks(true)}>
-        Forget room
+        Delete scene
       </Remove>
       {asks ? (
-        <RemoveDialog about="the-drowned-abbey" title="Forget The Drowned Abbey?" busy={busy} busyWords="Forgetting" lost="It leaves this device's list. The room stays as it is, and its link brings you back." onLeave={() => close("cancel")} onRemove={() => (props.fails ? setBusy(true) : close("deed"))}>
-          Forget room
+        <RemoveDialog about="the-drowned-abbey" title="Delete The Drowned Abbey?" busy={busy} busyWords="Deleting" lost="Its creatures, fog and drawings go with it." onLeave={() => close("cancel")} onRemove={() => (props.fails ? setBusy(true) : close("deed"))}>
+          Delete scene
         </RemoveDialog>
       ) : null}
     </div>

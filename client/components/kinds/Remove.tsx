@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
@@ -32,11 +32,14 @@ type Way = { asks?: "again"; about: string } | { asks: "step" | "undo"; about?: 
  *
  * `quiet` has its words and its sign and no box, for the end of the line of
  * the value it is about, such as Mark dead beside Hit Points.
+ *
+ * `line` is a line of a popover that lists what a tool can do, as an Act's.
  */
-export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { children: string; sign?: RemoveSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined } | { alone?: undefined; quiet: true })) {
-  const { children, sign = "bin", asks = "again", about, alone, quiet, busy, busyWords, onRemove, onBlur, onKeyDown, ...rest } = props;
+export function Remove(props: Omit<OwnProps, "onClick"> & Busy & { children: string; sign?: RemoveSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined; line?: undefined } | { alone?: undefined; quiet: true; line?: undefined } | { alone?: undefined; quiet?: undefined; line: true })) {
+  const { children, sign = "bin", asks = "again", about, alone, quiet, line, busy, busyWords, onRemove, onBlur, onKeyDown, ref, ...rest } = props;
   const again = asks === "again";
   const button = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(ref, () => button.current!);
   // Off or busy, a second tap could not act, so nothing is asked.
   const asking = useAsking<"it">(
     () => (busy === true || rest.disabled === true ? null : aboutOf(about, children, rest["aria-label"])),
@@ -53,7 +56,8 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
     <Press
       {...rest}
       ref={button}
-      kind={alone ? "removeIcon" : quiet ? "removeQuiet" : "remove"}
+      kind={line ? "removeLine" : alone ? "removeIcon" : quiet ? "removeQuiet" : "remove"}
+      line={line}
       edges={quiet ? { start: SIGNS[sign] } : undefined}
       state={armed ? "armed" : "rest"}
       face={armed ? question : own}
@@ -144,7 +148,7 @@ export function wordsOf(said: ReactNode): string | null {
   return typeof said === "string" ? said : null;
 }
 
-/** What asks before a loss: what the question is about (aboutOf), its words that stand `beside` it, as what is lost does on the line over it, the deed in its own words ("Forget room"), and the way out. */
+/** What asks before a loss: what the question is about (aboutOf), its words that stand `beside` it, as what is lost does on the line over it, the deed in its own words ("Delete scene"), and the way out. */
 export type Asks = Busy & { about: string; beside?: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
 
 /**

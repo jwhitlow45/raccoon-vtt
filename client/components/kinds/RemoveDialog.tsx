@@ -8,9 +8,9 @@ import { Answers, useEndsUnseen, wordsOf, type Asks } from "./Remove.tsx";
 /**
  * The question of a Remove over the page, where what is lost is more than the
  * place of the Remove can hold, or the Remove stands on the map or in a menu.
- * `title` is the question and names what goes ("Forget The Drowned Abbey?"),
+ * `title` is the question and names what goes ("Delete The Drowned Abbey?"),
  * `lost` says what is lost with it, and `children` is the deed in its own
- * words ("Forget room").
+ * words ("Delete scene").
  *
  * It opens with the focus on itself, so a screen reader hears the question
  * and what is lost, and gives it back to what opened it, or to `opener`.

@@ -290,6 +290,15 @@ describe("what a control says of its state", () => {
     assert.ok(tagOf(html(h(Pill, { out: true, children: "Goblin" }))).includes('aria-label="Take out Goblin"'));
   });
 
+  test("a choice is named by its label and what its title adds, and by the title alone where that says the label too", () => {
+    const named = (label: string, title?: string) => /<input[^>]*?(?:aria-label="([^"]*)"|\/>)/.exec(html(h(ChooseOne<string>, { label: "Theme", value: "a", choices: [{ value: "a", label, title }], onChange: go })))![1];
+    assert.equal(named("Live"), undefined);
+    assert.equal(named("Live", "Players see each edit at once"), "Live, Players see each edit at once");
+    assert.equal(named("2", "Brush, two squares"), "2, Brush, two squares");
+    assert.equal(named("Stairs", "Mark stairs"), "Mark stairs");
+    assert.equal(named("→", "Right"), "Right");
+  });
+
   test("a TurnOn and a Step's buttons say the key that does the same, in the title and to a screen reader", () => {
     const [locked, down, up] = [{ title: "Locked (L)", aria: "L" }, { title: "Lower (Page Down)", aria: "PageDown" }, { title: "Raise (Page Up)", aria: "PageUp" }];
     const buttons = [...(html(h(TurnOn, { on: true, keys: locked, onChange: go, children: "Locked" })) + html(h(Step, { label: "Elevation", value: 0, min: -5, max: 5, keys: { down, up }, onChange: go }))).matchAll(/<button[^>]*>/g)].map((m) => m[0]);

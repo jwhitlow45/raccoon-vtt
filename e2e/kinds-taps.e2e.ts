@@ -436,10 +436,10 @@ kindsFile("the controls by kind, what they do", () => {
 
   test("7b. a question over the page wraps its title, has no cross and one way out, and takes no double tap for an answer", async () => {
     const opener = page.locator('[data-rows="in"][data-width="340"] [data-row="Asks over the page"]');
-    const asks = opener.getByRole("button", { name: "Forget room\u2026" });
+    const asks = opener.getByRole("button", { name: "Delete scene\u2026" });
     const left = () => opener.locator("[data-left]").getAttribute("data-left");
-    const dialog = page.getByRole("dialog", { name: "Forget The Drowned Abbey?" });
-    const title = dialog.getByRole("heading", { name: "Forget The Drowned Abbey?" });
+    const dialog = page.getByRole("dialog", { name: "Delete The Drowned Abbey?" });
+    const title = dialog.getByRole("heading", { name: "Delete The Drowned Abbey?" });
     // The page's own size leaves a dialog alone, which takes the device's, or less where 200% leaves a phone no room.
     const device = (scale: number) => page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
     await open(1280);
@@ -454,7 +454,7 @@ kindsFile("the controls by kind, what they do", () => {
       assert.equal(await dialog.getByRole("button", { name: /^Close/ }).count(), 0, `${where}: no cross`);
       const cut = await title.evaluate((el) => (el as unknown as El).scrollWidth - (el as unknown as El).clientWidth);
       assert.ok(cut <= 0, `${where}: the title is whole, ${cut} px too wide`);
-      const [card, foot, words, cancel, deed] = [await box(dialog.locator("section").first()), await box(dialog.locator("footer")), await letters(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Forget room", exact: true }))];
+      const [card, foot, words, cancel, deed] = [await box(dialog.locator("section").first()), await box(dialog.locator("footer")), await letters(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Cancel" })), await box(dialog.getByRole("button", { name: "Delete scene", exact: true }))];
       const zoom = await dialog.evaluate((el) => Number((el as unknown as { style: { zoom: string } }).style.zoom || 1));
       assert.ok(scale === 1 ? zoom === 1 : zoom > 1, where);
       const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 1.5 * zoom, `${where}: ${what}, ${a} for ${b}`);
@@ -475,7 +475,7 @@ kindsFile("the controls by kind, what they do", () => {
     assert.deepEqual([await dialog.count(), await left()], [0, "cancel"], "a tap beside it is Cancel");
     await asks.click();
     await pressSettled();
-    await dialog.getByRole("button", { name: "Forget room", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete scene", exact: true }).click();
     assert.deepEqual([await dialog.count(), await left()], [0, "deed"]);
     assert.deepEqual(consoleWatch.errors, []);
   });
@@ -483,12 +483,12 @@ kindsFile("the controls by kind, what they do", () => {
   test("7c. a question whose deed is under way stays, also when the browser closes it by itself, and can be left again once that failed", async () => {
     await open(1280);
     const row = page.locator('[data-rows="in"][data-width="340"] [data-row="Asks over the page, and fails"]');
-    const dialog = page.getByRole("dialog", { name: "Forget The Drowned Abbey?" });
+    const dialog = page.getByRole("dialog", { name: "Delete The Drowned Abbey?" });
     // As Chrome does with an Escape that is held: it closes the dialog and asks nobody.
     const closedByBrowser = () => dialog.evaluate((el) => (el as unknown as { close(): void }).close());
-    await row.getByRole("button", { name: "Forget room\u2026" }).click();
+    await row.getByRole("button", { name: "Delete scene\u2026" }).click();
     await pressSettled();
-    const deed = dialog.getByRole("button", { name: "Forget room", exact: true });
+    const deed = dialog.getByRole("button", { name: "Delete scene", exact: true });
     await deed.click();
     assert.equal(await deed.getAttribute("aria-busy"), "true");
     await closedByBrowser();
