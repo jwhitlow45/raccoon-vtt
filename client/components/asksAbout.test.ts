@@ -1,0 +1,354 @@
+import { place, pointer, settled, type PageElement } from "./testing/dom.ts";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, test } from "node:test";
+import type { ReactNode } from "react";
+import { createStore } from "zustand/vanilla";
+import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
+import type { PartyGroup, RoomState } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
+import { DM, member, room, scene } from "#shared/testutil.ts";
+import { clientFiles } from "../../scripts/style-drift.ts";
+import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
+import { openingTag } from "./testing/jsx.ts";
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const Kinds = await import("./kinds/index.ts");
+const { useAsking } = await import("./kinds/useAsking.ts");
+const Scenes = await import("../features/scenes/controls.tsx");
+const Tools = await import("../features/measure/controls.tsx");
+const Tokens = await import("../features/tokens/ui.tsx");
+const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
+const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
+const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
+const { RoomProvider } = await import("../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
+
+/*
+ * An answer belongs to what was asked. The room changes while a question
+ * stands, by another person's hand too: a third token joins the two that
+ * "Delete 2 tokens?" names, the players come to the scene it would delete,
+ * or a list closes up and brings another row to the place that asked. So
+ * each question says what it is `about` (kinds/asking.ts aboutOf). Once that
+ * changes, one asked in a button's own place is gone, and one that stands
+ * open takes no answer until its new words could be read.
+ */
+
+// The test page has no layout, so nothing scrolls.
+Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible", width: "0px" }) });
+
+let leave = () => {};
+afterEach(() => leave());
+
+/** Something of the room's drawn for real, the ops it sends, and a way to change the room or the thing itself. */
+async function drawn(first: ReactNode, view: RoomState = room({ members: { dm1: member("dm1", "dm") } })) {
+  const at = place();
+  const root = createRoot(at.root as never);
+  const sent: ClientOp[] = [];
+  const state = (v: RoomState) => ({ view: v, floorView: v, confirmed: v, you: DM, roomId: "r1", sceneId: "s1", projectedSceneId: "s1", connection: "open", pending: [], online: [], local: { selectedIds: [], multi: false } });
+  const store = createStore(() => state(view));
+  const scope = new RoomScope();
+  const actions = { dispatch: (op: ClientOp) => sent.push(op), switchScene() {}, newId: () => "new" };
+  const show = async (child: ReactNode) => {
+    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify() {} } as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
+    await settled();
+  };
+  await show(first);
+  leave = () => {
+    root.unmount();
+    at.remove();
+    leave = () => {};
+  };
+  const buttons = () => at.root.querySelectorAll("button");
+  return {
+    root: at.root,
+    sent,
+    show,
+    buttons,
+    async room(next: RoomState) {
+      store.setState(state(next));
+      await settled();
+    },
+    /** The last one so named: a question's own button stands after the one that asked it. */
+    button: (name: string | RegExp): PageElement => {
+      const found = buttons().filter((b) => (typeof name === "string" ? b.textContent === name : name.test(b.getAttribute("aria-label") ?? b.textContent))).at(-1);
+      assert.ok(found, `a button ${name} among ${buttons().map((b) => b.getAttribute("aria-label") ?? b.textContent).join(", ")}`);
+      return found;
+    },
+  };
+}
+
+const LATER = PRESS_AGAIN_MS + 50;
+/** A press `ms` from now, by its own time. */
+const press = (on: PageElement, ms = LATER) => pointer(on, { at: performance.now() + ms });
+
+/** One of the app's Menu: it stands in a popover, which the test page has no layout for, so its hook is what is pressed here. */
+function Line(props: { about: string; onPick(): void }) {
+  const asking = useAsking<"gone">(
+    () => props.about,
+    () => true,
+  );
+  return createElement("button", { onClick: (e: { timeStamp: number }) => void (asking.tap("gone", e.timeStamp, "pointer") === "remove" && props.onPick()) }, "Delete");
+}
+
+describe("a question in a button's own place", () => {
+  type Asker = (about: string, deed: () => void, words?: string) => ReactNode;
+  const ASKERS: Record<string, Asker> = {
+    "a Remove": (about, onRemove, words = "Delete") => createElement(Kinds.Remove, { about, onRemove, children: words }),
+    "a Remove that is a sign": (about, onRemove, words = "Delete") => createElement(Kinds.Remove, { about, alone: true, onRemove, children: words }),
+    "a menu's line": (about, onPick, words = "Delete") => createElement(Line, { about: Kinds.aboutOf(about, words), onPick }),
+    "the scenes' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Scenes.ConfirmButton, { about, label: words, confirm: "Tap again", onConfirm }),
+    "the tools' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Tools.ConfirmButton, { about, label: words, confirm: "Tap again", onConfirm }),
+    "the tokens' ConfirmButton": (about, onConfirm, words = "Delete") => createElement(Tokens.ConfirmButton, { about, confirm: "Tap again", onConfirm, children: words }),
+  };
+  for (const [name, asker] of Object.entries(ASKERS)) {
+    test(`of ${name} is gone once it is about something else, so the next tap asks`, async () => {
+      let done = 0;
+      const draw = (about: string, words?: string) => asker(about, () => (done += 1), words);
+      const r = await drawn(draw("goblin"));
+      const one = () => r.buttons()[0]!;
+      await press(one(), 0);
+      await r.show(draw("goblin"));
+      await press(one());
+      assert.equal(done, 1, "a mere redraw leaves it");
+
+      await press(one(), 0);
+      await r.show(draw("ogre"));
+      await press(one());
+      assert.equal(done, 1, "the ogre was not asked about");
+      await press(one());
+      assert.equal(done, 2, "and is by now");
+
+      await press(one(), 0);
+      await r.show(draw("goblin"));
+      await r.show(draw("ogre"));
+      await press(one());
+      assert.equal(done, 2, "one that was let go stays so as its subject comes back");
+      await r.show(draw("ogre", "Delete both"));
+      await press(one());
+      assert.equal(done, 2, "other words ask another question");
+    });
+  }
+});
+
+describe("a question that stands open", () => {
+  type Asker = (about: string, deed: () => void, lost?: string) => ReactNode;
+  const onLeave = () => {};
+  const ASKERS: Record<string, Asker> = {
+    "a RemoveStep": (about, onRemove, lost = "It is gone for good.") => createElement(Kinds.RemoveStep, { about, lost, onLeave, onRemove, children: "Delete it" }),
+    "an AskRow": (about, onRemove) => createElement(Kinds.AskRow, { about, onLeave, onRemove, children: "Delete it" }),
+  };
+  for (const [name, asker] of Object.entries(ASKERS)) {
+    test(`of ${name} stays, and takes no answer for half a second after it is about something else`, async () => {
+      let done = 0;
+      const draw = (about: string, lost?: string) => asker(about, () => (done += 1), lost);
+      const r = await drawn(draw("goblin"));
+      const red = r.button("Delete it");
+      await press(red, 100);
+      assert.equal(done, 0, "a double tap's second half");
+      await press(red);
+      assert.equal(done, 1);
+      const asked = performance.now();
+      await new Promise((later) => setTimeout(later, 60));
+      await r.show(draw("ogre"));
+      assert.equal(r.button("Delete it") === red, true, "the same button, so the focus and what was typed beside it stay");
+      await pointer(red, { at: asked + LATER });
+      assert.equal(done, 1, "nobody has read the new question yet");
+      await press(red);
+      assert.equal(done, 2);
+    });
+  }
+
+  test("starts anew over other words too, and a screen reader hears them", async () => {
+    let done = 0;
+    const draw = (lost: string) => createElement(Kinds.RemoveStep, { about: "scene", lost, onLeave, onRemove: () => (done += 1), children: "Delete it" });
+    const r = await drawn(draw("One player is here."));
+    const asked = performance.now();
+    await new Promise((later) => setTimeout(later, 60));
+    await r.show(draw("Two players are here."));
+    await pointer(r.button("Delete it"), { at: asked + LATER });
+    assert.equal(done, 0);
+    assert.equal(r.root.querySelectorAll('[aria-live="polite"]').at(-1)?.textContent, "Two players are here.");
+  });
+});
+
+describe("the room changes under a question", () => {
+  test("players who come to the scene are not left without a map by a yes that did not name them", async () => {
+    const scenes = { s1: scene("s1", { name: "Hall" }), crypt: scene("crypt", { name: "Crypt", order: 1 }) };
+    const at = (playerSceneId: string) => {
+      const r = room({ members: { dm1: member("dm1", "dm") }, scenes });
+      return { ...r, meta: { ...r.meta, playerSceneId } };
+    };
+    const r = await drawn(createElement(SceneDeletePart, { scene: scenes.s1, scenes: Object.values(scenes) }), at("crypt"));
+    await press(r.button(/^Delete scene/), 0);
+    const asked = performance.now();
+    assert.ok(!r.root.textContent.includes(LEAVE_PLAYERS_ASK));
+    await new Promise((later) => setTimeout(later, 60));
+    await r.room(at("s1"));
+    assert.ok(r.root.textContent.includes(LEAVE_PLAYERS_ASK), "the question names them now");
+    await pointer(r.button("Delete scene"), { at: asked + LATER });
+    assert.deepEqual(r.sent, [], "the DM has not read that yet");
+    await press(r.button("Delete scene"));
+    assert.deepEqual(r.sent, [{ t: "scene.delete", sceneId: "s1", leavePlayers: true }]);
+  });
+
+  test("a third token that joins the two is not deleted by a yes to two", async () => {
+    let deleted: string[] = [];
+    const group = (ids: string[]) => createElement(AwayRow, { about: Kinds.aboutOf(ids), lost: "Their notes go too.", question: `Delete ${ids.length} tokens?`, onRemove: () => (deleted = ids), children: "Delete" });
+    const r = await drawn(group(["a", "b"]));
+    await press(r.button("Delete\u2026"), 0);
+    const asked = performance.now();
+    await new Promise((later) => setTimeout(later, 60));
+    await r.show(group(["a", "b", "c"]));
+    await pointer(r.button("Delete"), { at: asked + LATER });
+    assert.deepEqual(deleted, []);
+    await press(r.button("Delete"));
+    assert.deepEqual(deleted, ["a", "b", "c"], "a yes to three");
+  });
+
+  test("a party's level that another one took the place of is not removed by a yes to the first", async () => {
+    let party: PartyGroup[] = [{ count: 4, level: 3 }, { count: 1, level: 5 }];
+    let changed = 0;
+    const draw = () => createElement(PartyEditor, { party, roomParty: { groups: [], unleveled: [] }, onChange: () => (changed += 1) });
+    const r = await drawn(draw());
+    const first = () => r.buttons().find((b) => /^Remove this level/.test(b.getAttribute("aria-label") ?? ""))!;
+    await press(first(), 0);
+    assert.equal(first().getAttribute("aria-label"), "Remove this level?");
+    party = [{ count: 1, level: 5 }];
+    await r.show(draw());
+    assert.equal(first().getAttribute("aria-label"), "Remove this level");
+    await press(first(), 2 * LATER);
+    assert.equal(changed, 0);
+  });
+});
+
+/** What asks, by a tag. The two last say whose image their Remove would take. */
+const TAGS = /<(Remove|RemoveStep|RemoveDialog|AskRow|DeletePart|ConfirmAction|AwayRow|ConfirmButton|TwoTapDelete|RemoveModel|PhaseRow|ImageField|MonsterImageField)(?=[\s>/])/g;
+/** What asks, by a hook, with what it is about as its first argument. */
+const HOOKS = /(?<!function )\b(?:useArmed|useAsk|useAsked|useAnswersOnceRead)(?:<[^()]*>)?\(/g;
+
+/** From a bracket to the one that closes it, without the two. */
+function inside(text: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if ("({[".includes(text[i]!)) depth++;
+    else if (")}]".includes(text[i]!) && --depth === 0) return text.slice(open + 1, i);
+  }
+  return text.slice(open + 1);
+}
+
+/** Every place that asks, by its line, with what it says it is about, or null where it says nothing. */
+function sites(text: string): { line: number; about: string | null }[] {
+  const line = (at: number) => text.slice(0, at).split("\n").length;
+  const tags = [...text.matchAll(TAGS)].flatMap((m) => {
+    const tag = openingTag(text, m.index);
+    // One that opens a question, or has the app's Undo for one, leaves the words to that.
+    if (/\sasks="(?:step|undo)"/.test(tag)) return [];
+    // The dice requests have an AskRow of their own, which is a row of who is asked.
+    if (/import \{ AskRow \} from "[^"]*rolls\/AskRow\.tsx"|import \{ AskRow \} from "\.\/AskRow\.tsx"/.test(text) && m[1] === "AskRow") return [];
+    // What is drawn here hands on all it is given.
+    if (/\{\.\.\.props\}/.test(tag) && !/\sabout=/.test(tag)) return [];
+    const at = /\sabout=/.exec(tag);
+    const value = at ? m.index + at.index + at[0].length : -1;
+    const about = !at ? null : text[value] === "{" ? inside(text, value) : (/^"[^"]*"/.exec(text.slice(value))?.[0] ?? null);
+    return [{ line: line(at ? value : m.index), about }];
+  });
+  const hooks = [...text.matchAll(HOOKS)].map((m) => ({ line: line(m.index), about: inside(text, m.index + m[0].length - 1) }));
+  const items = [...text.matchAll(/\bkind: "remove"/g)].flatMap((m) => {
+    const item = inside(text, text.lastIndexOf("{", m.index));
+    return /\basks: "(?:step|undo)"/.test(item) || !/\btitle: /.test(item) ? [] : [{ line: line(m.index), about: /\babout: ([^,}]+)/.exec(item)?.[1] ?? null }];
+  });
+  return [...tags, ...hooks, ...items];
+}
+
+/** What names nothing: words that are always the same, or a place in a list, which another thing may take. */
+function namesNothing(about: string): string | null {
+  const bare = about.replace(/`[^`$]*`|"[^"]*"/g, "").replace(/\baboutOf\b/g, "");
+  if (!/[a-z]/i.test(bare)) return "is always the same";
+  return /\b(?:i|j|k|n|at|index|\w+Index|position)\b/.test(bare) ? "is a place in a list" : null;
+}
+
+/** A comment on the line itself or on the one over it. */
+function hasReason(source: string, line: number): boolean {
+  const lines = source.split("\n");
+  return /\/\/|\*\//.test(lines[line - 1] ?? "") || /^\s*(?:\/\/|\{?\/\*|\*)|\*\/\}?\s*$/.test(lines[line - 2] ?? "");
+}
+
+/** States a place holds by hand for a question of its own, and what ends each as its subject changes. */
+const BY_HAND: Readonly<Record<string, string>> = {
+  "client/components/DeletePart.tsx": "opened, and its RemoveStep has the about",
+  "client/components/kinds/useAsking.ts": "holds the about",
+  "client/components/useArmed.ts": "holds the about",
+  "client/features/admin/RoomsCard.tsx": "a room's id typed in full answers it, and nothing else",
+  "client/features/builder/LabelPane.tsx": "the editor is keyed by the label",
+  "client/features/clock/useDiscard.ts": "any edit takes it back",
+  "client/features/dice/groupSave/GroupSave.tsx": "askFor compares all that Apply would send",
+  "client/features/encounters/EncountersPanel.tsx": "any edit takes it back",
+  "client/features/journal/JournalEditor.tsx": "opened, and its AskRow has the about",
+  "client/features/monsters/MonsterEditor.tsx": "opened, and its AskRow has the about",
+  "client/features/pcstats/PcStatsEditor.tsx": "any edit takes it back",
+  "client/features/pins/PinPane.tsx": "the editor is keyed by the pin",
+  "client/features/scenes/ArrivalNotice.tsx": "holds the about",
+  "client/features/search/SearchSheet.tsx": "holds the about (chipMenus.ts asksFor)",
+  "client/features/sound/engine/useSoundAsk.ts": "about this device's own sound",
+  "client/features/sound/music/Maker.tsx": "any edit takes it back",
+  "client/features/tokens/AwayRow.tsx": "opened, and its RemoveStep has the about",
+  "client/features/tokens/CharactersPanel.tsx": "opened, and its Finish waits as it changes (useAnswersOnceRead)",
+  "client/features/tokens/characterPage.ts": "holds the draft it asked about",
+  "client/features/tokens/MaxHpChoice.tsx": "asks only while the field holds that number",
+  "client/features/vision/PlayersSee.tsx": "holds the about",
+  "client/pages/ChipMenus.tsx": "holds the about (chipMenus.ts asksFor)",
+  "client/panels/MenuPanel.tsx": "holds the words as they were asked, and one leaves the same room",
+};
+/** The same names for what asks nobody anything. */
+const NO_QUESTION: Readonly<Record<string, string>> = {
+  "client/components/LoadBoundary.tsx": "a load that was asked for",
+  "client/features/attach/SteerControl.tsx": "a choice that was sent",
+  "client/features/dice/DicePanel.tsx": "a count of presses",
+  "client/features/display/DisplayRoom.tsx": "a sign-out under way",
+  "client/features/encounter/InitiativeStrip.tsx": "cards that were asked for",
+  "client/features/outliner/OutlinerPanel.tsx": "a count of presses",
+  "client/features/traps/TrapPane.tsx": "a field that is shown",
+  "client/lib/backClose.ts": "a count of presses",
+  "client/panels/ScenesPanel.tsx": "a count of presses",
+};
+const HELD = /const \[\w*(?:[aA]rmed|[aA]sk(?:s|ed|ing)?|[cC]onfirm\w*|[lL]eaving)\w*, \w+\] = useState/;
+
+describe("every place that asks", () => {
+  const files = clientFiles().filter((f) => !/testutil|testing/.test(f.path));
+
+  test("says what it is about, by more than a place in a list or the same words each time, or says why", () => {
+    const wrong = files.flatMap((f) =>
+      sites(f.text).flatMap((site) => {
+        if (site.about === null) return [`${f.path}:${site.line} does not say what it is about`];
+        const nothing = namesNothing(site.about);
+        return nothing === null || hasReason(readFileSync(new URL(`../../${f.path}`, import.meta.url), "utf8"), site.line) ? [] : [`${f.path}:${site.line} ${nothing}: ${site.about}`];
+      }),
+    );
+    assert.deepEqual(wrong, []);
+    const found = files.reduce((n, f) => n + sites(f.text).length, 0);
+    assert.ok(found > 75, `finds them at all: ${found}`);
+  });
+
+  test("and the walk tells a place and a constant from a thing", () => {
+    const about = (tag: string) => sites(tag).map((s) => (s.about === null ? "nothing said" : (namesNothing(s.about) ?? "fine")));
+    assert.deepEqual(about("<Remove alone onRemove={go}>"), ["nothing said"]);
+    assert.deepEqual(about("<Remove about={i} onRemove={go}>"), ["is a place in a list"]);
+    assert.deepEqual(about("<Remove about={aboutOf(party, props.index)} onRemove={go}>"), ["is a place in a list"]);
+    assert.deepEqual(about('<AskRow about="the draft" onRemove={go}>'), ["is always the same"]);
+    assert.deepEqual(about('useArmed("this")'), ["is always the same"]);
+    assert.deepEqual(about("useAsked<string>((id) => (rows[id] ? aboutOf(id) : null))"), ["fine"]);
+    assert.deepEqual(about('{ id: "delete", kind: "remove", title: "Delete" }'), ["nothing said"]);
+    assert.deepEqual(about('{ id: "delete", kind: "remove", title: "Delete", about: scene.id }'), ["fine"]);
+    assert.deepEqual(about('<Remove asks="step" onRemove={open}>'), []);
+    assert.equal(hasReason("{/* A level has no id. */}\n<Remove about={i}>", 2), true);
+    assert.equal(hasReason("<Line>\n<Remove about={i}>", 2), false);
+  });
+
+  test("and one that holds its question by hand has something else that ends it", () => {
+    const held = files.filter((f) => HELD.test(f.text)).map((f) => f.path);
+    assert.deepEqual(held.filter((path) => !(path in BY_HAND) && !(path in NO_QUESTION)), [], "useArmed and useAsked (useArmed.ts) end it as its subject changes");
+    assert.deepEqual([...Object.keys(BY_HAND), ...Object.keys(NO_QUESTION)].filter((path) => !held.includes(path)), [], "holds none any more: take its line out");
+  });
+});
