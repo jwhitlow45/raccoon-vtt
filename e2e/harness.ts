@@ -254,6 +254,23 @@ export async function reopenRoom(page: Page): Promise<void> {
 }
 
 /**
+ * Makes the page's next load of the room start with no concentration check
+ * from this one (client/features/encounter/checksKept.ts), so a step never
+ * begins with a card an earlier step left. The page about to go keeps
+ * nothing more, or a line of the Log on its way would write them again.
+ */
+export async function forgetChecks(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const kept = (key: string) => key.startsWith("rvtt.checks.");
+    for (const key of Object.keys(sessionStorage).filter(kept)) sessionStorage.removeItem(key);
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key, value) {
+      if (!kept(key)) setItem.call(this, key, value);
+    };
+  });
+}
+
+/**
  * Opens `url` in the page with a new navigation, again if the page's own
  * history step aborted it (net::ERR_ABORTED). A sheet or an action bar
  * that closes, by a tap, Escape or a resize that changes the layout, steps

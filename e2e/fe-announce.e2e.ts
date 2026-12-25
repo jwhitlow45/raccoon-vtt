@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, forgetChecks, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * The room's spoken updates (fresh-eyes announce, FE-21 and FE-10), on the
@@ -181,6 +181,7 @@ async function alertInside(what: string): Promise<void> {
 async function patAt(size: { width: number; height: number }, scale: number): Promise<void> {
   await pat.setViewportSize(size);
   await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await forgetChecks(pat);
   await pat.reload();
   await pat.getByRole("status", { name: "Connected" }).first().waitFor();
   await pat.locator(".konvajs-content").first().waitFor();

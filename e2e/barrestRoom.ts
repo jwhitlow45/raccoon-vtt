@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { mapCanvasBox, ConsoleWatch, OpSocket, readCamera, reopenRoom, Shots, sleep, SocketWatch, startServer, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, forgetChecks, OpSocket, readCamera, reopenRoom, Shots, sleep, SocketWatch, startServer, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
 
 /**
  * The resting token bar's room (docs/design/design-v1-bar-compact.md section 1)
@@ -108,6 +108,7 @@ export function actor(hp: number, ac = 14) {
 /** Sets a phone's window and interface size, then loads the room again. */
 export async function setUp(page: Page, view: { width: number; height: number; scale: number }): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
+  await forgetChecks(page);
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   await reopenRoom(page);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();

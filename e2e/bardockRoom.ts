@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { ConsoleWatch, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, forgetChecks, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * The room, the browsers and the computer's reach sweep of the docked
@@ -91,6 +91,7 @@ export function actor(hp = 20) {
 /** Sets the window, the interface size, the spot and the window's size, then loads the room again. */
 export async function setUp(page: Page, view: { width: number; height: number; scale: number }, spot: string | null = null, size: string | null = null): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
+  await forgetChecks(page);
   await page.evaluate(
     ([s, keys, values]) => {
       const g = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
