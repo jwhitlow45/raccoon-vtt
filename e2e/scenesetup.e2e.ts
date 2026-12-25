@@ -943,7 +943,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
           off("the arrow against its line's middle", h.arrowMiddle, h.buttonMiddle);
           const s = h.summaryBox!;
           // What it holds ends at the arrow, on the name's line where both fit whole, else under the name from its start (client/components/kinds/Open.tsx).
-          if (s.top < h.nameBottom - 1) off("what it holds against the arrow", s.right, h.arrowLeft - FOLD_GAP);
+          if (s.top < h.nameBottom - 1) off("what it holds against the arrow", s.right, h.arrowLeft - FOLD_GAP * at.scale);
           else if (!at.wrapped) lines.push(`${at.name} ${h.name}: what it holds wrapped under the name`);
           else off("what it holds against the name's start", s.left, h.nameLeft);
           if (h.summaryCut) lines.push(`${at.name} ${h.name}: what it holds is cut`);
@@ -1121,7 +1121,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             await measure("new-scene-players-see", playersSee(form).locator("xpath=../.."));
             // The Builder kind on squares and on hex rows, and DG-C: the Dungeon kind on both, where DG3 has Generate a dungeon on too.
             await form.getByRole("radio", { name: "Builder", exact: true }).check();
-            await form.getByText("Holds 40 squares across and 30 down.", { exact: true }).waitFor();
+            await form.getByText("Holds 40 squares across and 30 down.", { exact: true }).filter({ visible: true }).waitFor();
             assert.equal(await form.getByRole("button", { name: "Generate a dungeon…", exact: true }).count(), 0, `${screen}: Builder makes an empty scene alone`);
             await measure("new-scene-builder", form);
             await form.getByRole("radio", { name: "Hex rows", exact: true }).check();
@@ -1181,11 +1181,11 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     for (const scene of made) {
       await view(scene.id);
       const panel = await scenesPanel(dm);
-      const fold = panel.getByRole("heading", { name: "Size and view", exact: true }).getByRole("button", { name: "Size and view", exact: true });
+      const fold = sceneGroupFold(panel, "Size and view");
       // A group says its summary while folded.
       if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
-      const summaryId = await waitFor(`${scene.name}: Size and view folded with its summary`, () => fold.getAttribute("aria-describedby"));
-      const size = (await dm.locator(`[id="${summaryId}"]`).textContent()) ?? "";
+      const said = fold.locator("[data-words]");
+      const size = await waitFor(`${scene.name}: Size and view folded with its summary`, async () => ((await said.count()) === 2 ? said.last().textContent() : null));
       assert.match(size, new RegExp(`^\\d+ × \\d+ ${scene.unit}$`), `${scene.name}: ${size}`);
       const row = panel.getByRole("button", { name: new RegExp(`^${scene.name}(?![A-Za-z])`) }).first();
       const detail = (await row.textContent()) ?? "";
