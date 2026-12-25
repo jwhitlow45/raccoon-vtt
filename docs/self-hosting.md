@@ -807,7 +807,25 @@ newest first.
   just before the update, and reload DM pages first, then every other open
   page. Going back to an older build takes that backup for every room this
   version has saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the room format.
+  build](#going-back-to-an-older-build) says for the room format. These
+  characters now read to players as any creature on the map, which changes
+  what a room you already have shows them:
+  - A character with no player that isn't marked **In the party** leaves the
+    players' lists, and so does one whose player left the room before the
+    update. Tick **In the party** on its page to bring it back. The update
+    ticked it for a character whose tokens players own under its own name,
+    so untick any NPC you only lent.
+  - An NPC the table should know by name needs nothing while its token shows
+    the name. To keep one in the party's list all the time, tick **In the
+    party**, which also shares its sight.
+  - Log lines about the DM's own characters leave players' Logs, and new ones
+    show there only while the player sees the creature. The DM's Log calls
+    them by their token's name from now on.
+  - **Players see HP as** now counts on those characters' tokens, and on a
+    party member's token that hides its name. One that was set to numbers or
+    a bar starts at "Healthy, Bloodied, Dying, Dead". Choose **Exact
+    numbers** or **A bar** again where you want it.
+  - The DM's own characters die at 0 HP while **Monsters die at 0 HP** is on.
 - **A character in the party before a player plays it**
   ([design](design/design-v1-prepared-party.md)): change format 73, room
   format 54. A character stores whether the DM put it in the party, and the
