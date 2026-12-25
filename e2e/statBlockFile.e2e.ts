@@ -145,7 +145,7 @@ function topBox(editor: Locator): Locator {
 
 /** The file control: its input, which lies see-through over the label that names it. */
 function fileInput(editor: Locator, label = FILE_LABEL): Locator {
-  return editor.getByLabel(label, { exact: true });
+  return editor.getByRole("button", { name: label, exact: true });
 }
 
 /** The op frames this page sent since `from`. */

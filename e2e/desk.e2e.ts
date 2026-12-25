@@ -74,12 +74,13 @@ function focused(page: Page): Promise<{ tag: string; role: string | null; name: 
     const doc = (globalThis as unknown as { document: { activeElement: unknown } }).document;
     const el = doc.activeElement as {
       tagName: string;
-      textContent: string | null;
-      labels?: ArrayLike<{ textContent: string | null }> | null;
+      innerText: string | null;
+      labels?: ArrayLike<{ innerText: string | null }> | null;
       getAttribute(name: string): string | null;
     } | null;
+    // As drawn: a button also holds its other faces unseen, for the room they take (client/components/kinds/Press.tsx).
     if (!el) return { tag: "", role: null, name: "" };
-    const name = el.getAttribute("aria-label") ?? el.labels?.[0]?.textContent ?? el.textContent ?? "";
+    const name = el.getAttribute("aria-label") ?? el.labels?.[0]?.innerText ?? el.innerText ?? "";
     return { tag: el.tagName.toLowerCase(), role: el.getAttribute("role"), name: name.trim() };
   });
 }

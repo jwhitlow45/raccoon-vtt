@@ -2458,7 +2458,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     const firstMap = scene.map!;
     await waitFor("the hex scene holds 8 rows of 12 hexes", () => { const b = dmSocket.state?.scenes[scene.id]?.bounds; return b?.w === 13 && b.h === 8 ? b : null; });
     // Other art named for half the scale replaces it: the new art and its bounds are one step.
-    await (await openSceneGroup(panel, "Map and grid")).getByLabel("Replace map image", { exact: true }).setInputFiles(second);
+    await (await openSceneGroup(panel, "Map and grid")).getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(second);
     await waitFor("the replacement's scale", () => { const m = dmSocket.state?.scenes[scene.id]?.map; return m && m.assetId !== firstMap.assetId && Math.abs(m.cellPx - 35.02) < 0.05 ? m : null; }, 30_000);
     await waitFor("the bounds refit to 24 x 16 hexes", () => { const b = dmSocket.state?.scenes[scene.id]?.bounds; return b?.w === 25 && b.h === 15 ? b : null; });
     await undoSetup(dm);
@@ -2494,7 +2494,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
       await route.continue();
     });
     try {
-      await (await openSceneGroup(panel, "Map and grid")).getByLabel("Replace map image", { exact: true }).setInputFiles(second);
+      await (await openSceneGroup(panel, "Map and grid")).getByRole("button", { name: "Replace map image", exact: true }).setInputFiles(second);
       await other.send({ t: "scene.setGrid", sceneId: scene.id, cellPx: 90, originPx: { x: 0, y: 0 } });
       await waitFor("the grid set during the upload", () => dmSocket.state?.scenes[scene.id]?.map?.cellPx === 90 || null);
     } finally {

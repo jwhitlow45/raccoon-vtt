@@ -1589,7 +1589,7 @@ async function statBlockFileScreens(sweep: Sweep, page: Page): Promise<void> {
   const editor = page.getByRole("dialog", { name: "New monster" });
   await editor.waitFor();
   const box = editor.locator("section").filter({ has: page.getByText("Paste a stat block", { exact: true }) }).last();
-  const input = editor.getByLabel("Open a stat block file", { exact: true });
+  const input = editor.getByRole("button", { name: "Open a stat block file", exact: true });
   await input.setInputFiles(statBlockFilePayload({}, { srd: { version: "5.2.1", id: "goblin-warrior" } }));
   await box.getByRole("status").getByText(/^Read Hedge Raccoon from the file\./).waitFor();
   await sweep.measure(page, "sbf-read", box);
