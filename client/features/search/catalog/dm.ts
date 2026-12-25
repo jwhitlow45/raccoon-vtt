@@ -53,7 +53,7 @@ const sceneRow = (view: DmMenuView): SearchRoute => (view.viewing ? { panel: "sc
  * added to the menu without a twin here fails to typecheck, and
  * catalog.test.ts fails on a kind the menu draws with no row.
  */
-export const TWINS: Readonly<Record<SearchedItemKind, (view: DmMenuView) => SearchRoute>> = {
+export const TWINS: Readonly<Record<SearchedItemKind, (view: DmMenuView, itemId: string) => SearchRoute>> = {
   blackout: () => dm("dm.screens.blackout"),
   endBlackout: () => dm("dm.screens.blackout"),
   follow: () => dm("dm.screens.follow"),
@@ -62,7 +62,8 @@ export const TWINS: Readonly<Record<SearchedItemKind, (view: DmMenuView) => Sear
   showPlayers: sceneRow,
   // The scene in view's own Show a phase, in its Map and grid (phases/PhasesSection.tsx).
   phase: () => ({ panel: "scenes", section: "map", anchor: "scenes.map.phases" }),
-  hideHandout: () => dm("dm.handouts.hide"),
+  // The Hide of that very handout, in whichever of the two lists its row stands (handouts/HandoutLists.tsx). The item's own id, "hide:<id>", names it, since the page "handout:<id>" opens the viewer.
+  hideHandout: (_, itemId) => ({ panel: "dm", page: itemId }),
   showRecent: () => dm("dm.handouts.recent"),
   showHandout: () => dm("dm.handouts.show"),
   viewAs: () => ({ panel: "dm", section: "check", anchor: "dm.preview.view-as" }),
@@ -114,7 +115,7 @@ export function dmMenuEntries(view: DmMenuView): CatalogEntry[] {
         // Black out stands in the menu only while off, so its row says nothing more. Follow me's says which way it stands.
         ...(item.role === "checkbox" && kind !== "blackout" ? { value: onOff(item.checked === true) } : kind === "movePlayers" && item.note ? { value: item.note } : null),
         ...(item.description ? { description: item.description } : null),
-        act: { t: "item", itemId: item.id, twin: TWINS[kind](view) },
+        act: { t: "item", itemId: item.id, twin: TWINS[kind](view, item.id) },
       });
     }
   }

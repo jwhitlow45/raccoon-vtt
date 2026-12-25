@@ -439,6 +439,13 @@ describe("where a route lands (Room's focus kind anchor)", () => {
     assert.deepEqual([null, "new"].map((subpage) => landing({ panel: "scenes", anchor: "scenes.light.level" }, { container: drawn, subpage }).t), ["land", "wait"]);
   });
 
+  test("a showing handout's Hide is a mark in the DM panel, and lands with no anchor", () => {
+    const hide = fake({ self: true });
+    const route = { panel: "dm", page: "hide:h2" };
+    assert.deepEqual(landing(route, { container: box({ '[data-search-page="hide:h1"]': fake() }), subpage: null }), { t: "wait" });
+    assert.deepEqual(landing(route, { container: box({ '[data-search-page="hide:h2"]': hide }), subpage: null }), { t: "land", el: hide });
+  });
+
   test("Sound's view must show before its control lands, on Sound's first page", () => {
     const view = fake();
     const route = { panel: "sound", page: "now", anchor: "sound.now.volume" };

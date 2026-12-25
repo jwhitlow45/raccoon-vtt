@@ -13,6 +13,7 @@ import { EndRow } from "../dm/EndRow.tsx";
 import { SteadyLine } from "../dm/SteadyLine.tsx";
 import { useLibrary } from "../images/library.ts";
 import { usePanelShown } from "../panels.ts";
+import { recordPage } from "../search/route.ts";
 import { showHandoutOp } from "./handouts.ts";
 import { loadRecent, offerable, recentHandoutsSlot, rememberShow, reshowInput, type RecentHandout } from "./recent.ts";
 import { entryKey, entryOfShowing, heldShowing, recentRoomOf, reshowProblem, rowWords, shownOf, type HeldShow } from "./recentList.ts";
@@ -25,9 +26,6 @@ export type HandoutLook = { kind: "handout"; id: string } | { kind: "doc"; id: s
 
 /** A row while its show is on its way, or the words of what went wrong. */
 type RowState = { busy: true } | { busy: false; problem: string };
-
-/** Where the room search goes for Hide. */
-const HIDE = { search: "dm.handouts.hide" };
 
 const SHOW_FACES = [
   { words: "Show", players: "show" },
@@ -149,16 +147,6 @@ export function HandoutLists(props: {
     actions.dispatch({ t: "handout.close", handoutId: id });
   };
 
-  /**
-   * Where the search's Shift+Enter comes to for Hide and for Show again
-   * (features/search/catalog/dm.ts): the list's title. On one row's button an
-   * Enter would hide, or show the players, another handout than the one that
-   * was looked for. One shown again from the list below stays there, and with
-   * none showing above, where a hidden one's row may still keep its place,
-   * Hide comes to its button.
-   */
-  const shownAbove = nowKeys.some((key) => shownAt(hidden, key) !== null);
-  const shownBelow = !shownAbove ? recentKeys.find((key) => shownAt(again, key) !== null) : undefined;
   const list = (label: string, rows: HeldRows<HeldShow>, keys: readonly string[]) => (
     <ul aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
       {keys.map((key, i) => {
@@ -183,7 +171,8 @@ export function HandoutLists(props: {
                     players={h ? "hide" : "show"}
                     faces={SHOW_FACES}
                     aria-label={h ? words.hide : words.show}
-                    {...(key === shownBelow ? HIDE : null)}
+                    // Where the search's Shift+Enter comes to for this handout's Hide (features/search/catalog/dm.ts). For Show again it comes to the list's title, since Enter on a row's button would show the players something.
+                    data-search-page={h ? recordPage("hide", h.id) : undefined}
                     busy={!h && state?.busy === true}
                     busyWords="Showing"
                     onClick={(e) => {
@@ -226,7 +215,7 @@ export function HandoutLists(props: {
     <div {...guard}>
       {library}
       <Parts>
-        {nowKeys.length > 0 ? <Part title="Showing now" {...(shownBelow === undefined ? HIDE : null)}>{list("Handouts showing", hidden, nowKeys)}</Part> : null}
+        {nowKeys.length > 0 ? <Part title="Showing now">{list("Handouts showing", hidden, nowKeys)}</Part> : null}
         {recentKeys.length > 0 ? <Part title="Recent handouts" search="dm.handouts.recent">{list("Recent handouts", again, recentKeys)}</Part> : null}
       </Parts>
     </div>

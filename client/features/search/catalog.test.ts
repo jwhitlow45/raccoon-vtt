@@ -137,6 +137,7 @@ describe("the catalogs' entries (design-v1-qol.md 5, What keeps it current)", ()
         if (r.page !== undefined) {
           if (r.panel === "menu") assert.ok((MENU_PAGES as readonly string[]).includes(r.page), name);
           else if (r.panel === "sound") assert.ok(r.page === "now" || r.page === "library", name);
+          else if (r.panel === "dm") assert.equal(`item:${r.page}`, entry.id, "a showing handout's Hide, by its item's id");
           else assert.ok(r.panel === "scenes" && (r.page === NEW_SCENE_PAGE || recordId("scene", r.page) !== null), name);
         }
         if (r.section !== undefined) assert.ok(routeFolds(r.panel, r.page).includes(r.section), name);
@@ -224,10 +225,11 @@ describe("the DM menu's items (design-v1-qol.md 5, Acting and 6)", () => {
   });
 
   test("each kind's twin is its panel control, the scene's row in Scenes for a move, Show a phase for a phase", () => {
-    const twin = (kind: SearchedItemKind) => TWINS[kind](AT_PLAY);
+    const twin = (kind: SearchedItemKind, itemId = "") => TWINS[kind](AT_PLAY, itemId);
     assert.deepEqual(twin("follow"), { panel: "dm", anchor: "dm.screens.follow" });
     assert.deepEqual(twin("endBlackout"), twin("blackout"));
     assert.deepEqual(twin("movePlayers"), { panel: "scenes", page: "scene:crypt" });
+    assert.deepEqual(twin("hideHandout", "hide:h1"), { panel: "dm", page: "hide:h1" }, "that handout's own Hide");
     assert.deepEqual(twin("showRecent"), { panel: "dm", anchor: "dm.handouts.recent" });
     assert.deepEqual(twin("viewAs"), { panel: "dm", section: "check", anchor: "dm.preview.view-as" });
     assert.deepEqual(twin("phase"), { panel: "scenes", section: "map", anchor: "scenes.map.phases" }, "the scene in view's own Show a phase");
@@ -291,8 +293,8 @@ describe("the DM menu's items on a floor of the players' scene (design-v1-floors
 
   test("a scene's twin is the row of its main floor", () => {
     const { menu } = rowsOf(room);
-    assert.deepEqual(TWINS.movePlayers(menu), { panel: "scenes", page: "scene:ground" });
-    assert.deepEqual(TWINS.showPlayers(menu), { panel: "scenes", page: "scene:ground" });
+    assert.deepEqual(TWINS.movePlayers(menu, "movePlayers"), { panel: "scenes", page: "scene:ground" });
+    assert.deepEqual(TWINS.showPlayers(menu, "showPlayers"), { panel: "scenes", page: "scene:ground" });
   });
 });
 

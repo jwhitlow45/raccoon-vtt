@@ -267,7 +267,7 @@ export function useRouteRequest(panel: string, take: (request: RouteRequest) => 
   }, [slot, panel, request]);
 }
 
-/** The attribute a row that stands for a record's page carries, its value that page: a scene's row in Scenes. */
+/** The attribute that marks a record's place in a panel with no page for it, its value that page: a scene's row in Scenes, and a showing handout's Hide in the DM panel. */
 export const SEARCH_PAGE_ATTR = "data-search-page";
 
 /* Room's side: where focus lands. */
@@ -311,7 +311,7 @@ function pageShown(panel: string, page: string): PageShown | null {
     return key === null ? null : { t: "subpage", id: key };
   }
   if (SUBPAGED.has(panel) || (panel === "scenes" && page === NEW_SCENE_PAGE)) return { t: "subpage", id: page };
-  if (panel === "scenes" && recordId("scene", page) !== null) return { t: "mark", selector: `[${SEARCH_PAGE_ATTR}="${page}"]`, row: true };
+  if ((panel === "scenes" && recordId("scene", page) !== null) || (panel === "dm" && recordId("hide", page) !== null)) return { t: "mark", selector: `[${SEARCH_PAGE_ATTR}="${page}"]`, row: true };
   const view = panel === SOUND_PANEL ? soundView(page) : null;
   // Sound's first page marks the view it shows (SoundPanel.tsx DmSoundFirstPage).
   if (view) return { t: "mark", selector: `[data-sound-view="${view}"]`, row: false };

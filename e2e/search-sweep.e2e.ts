@@ -48,7 +48,7 @@ const SEARCH_DIR = "../client/features/search";
 const { DM_CATALOG, dmMenuViewOf, TWINS } = (await import(`${SEARCH_DIR}/catalog/dm.ts`)) as {
   DM_CATALOG: Catalog;
   dmMenuViewOf(state: { view: null; sceneId: null }): unknown;
-  TWINS: Record<string, (view: unknown) => CatalogRoute>;
+  TWINS: Record<string, (view: unknown, itemId: string) => CatalogRoute>;
 };
 const { EVERYONE } = (await import(`${SEARCH_DIR}/catalog/everyone.ts`)) as { EVERYONE: Catalog };
 const { VIEW_ANCHORS } = (await import(`${SEARCH_DIR}/index.ts`)) as { VIEW_ANCHORS: readonly string[] };
@@ -392,7 +392,8 @@ function itemCases(state: "rest" | "fight"): Case[] {
       { id: "item:blackout", typed: "Black out players' screens", title: "Black out players' screens", anchor: "dm.screens.blackout", panel: "dm", only: true },
       follow,
       { id: "item:bringEveryone", typed: "Bring everyone here", title: "Bring everyone here", anchor: "dm.screens.bring", panel: "dm", only: true },
-      { id: `item:hide:${shown}`, typed: "Hide Belak's letter", title: "Hide Belak's letter", anchor: "dm.handouts.hide", panel: "dm", only: true },
+      // Its twin is that handout's own Hide, which the route marks rather than anchors.
+      { id: `item:hide:${shown}`, typed: "Hide Belak's letter", title: "Hide Belak's letter", anchor: null, panel: "dm", only: true },
       { id: `item:phase:${run.night}`, typed: "Moonlit", title: "Moonlit", anchor: "scenes.map.phases", panel: "scenes", only: true },
       handout,
       viewAs,
@@ -617,7 +618,7 @@ function knownAnchors(): Set<string> {
   }
   const view = dmMenuViewOf({ view: null, sceneId: null });
   for (const twin of Object.values(TWINS)) {
-    const anchor = twin(view).anchor;
+    const anchor = twin(view, "").anchor;
     if (anchor) known.add(anchor);
   }
   // A player's X-card item goes to Menu's own (catalog/everyone.ts youItems).
