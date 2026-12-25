@@ -4833,20 +4833,6 @@ export function helperTest(): void {
       g.Konva = was;
     }
   });
-  test("fe20-align-0. the rule for a room's row in Your rooms leaves out only its taller button beside a Forget of one touch target in the row's middle", () => {
-    const line = (screen: string, ...parts: string[]) => `fe20-390x844 ${screen}: row-height 12 px, li "The tomb K7QH-2MXA · DM": ${parts.join(" | ")}`;
-    const room = (height: number) => `button "The tomb K7QH-2MXA · DM" ${height} px`;
-    const forget = (height: number) => `button "Forget The tomb…" ${height} px`;
-    assert.ok(roomRowByDesign(line("entry-home-rooms", room(56), forget(44)), 1));
-    assert.ok(roomRowByDesign(line("entry-home-rooms", room(72.8), forget(57.2)), 1.3));
-    // A room's button the shorter, a Forget that is no touch target, a third control, two rooms' buttons and another card stay findings.
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(40), forget(44)), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), forget(36)), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(72.8), forget(44)), 1.3));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), forget(44), `button "More" 30 px`), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-rooms", room(56), room(44)), 1));
-    assert.ok(!roomRowByDesign(line("entry-home-join", room(56), forget(44)), 1));
-  });
   test("fu41-c-font. unbundled glyphs fit their frame at 130% while clipped frames still fail", async () => {
     const page = await dmContext.newPage();
     try {
@@ -6727,20 +6713,6 @@ export function largeSizeTests(): void {
 const MADE_UP_ROOM = { id: "K7QH2MXA", shown: "K7QH-2MXA", name: "The tomb of the twice buried king" };
 
 /**
- * Your rooms' one finding by design: a room's button holds its name over
- * its ID and role, and a third line where the device is signed out, while
- * Forget beside it is one touch target tall, set in the row's middle.
- * Stretched to the button, the control that takes a room off the list would
- * draw as big as the one that opens it. Only that shape is left out: the
- * room's button the taller, and Forget its own 44 px at `scale`. The row
- * check still holds the two to one middle.
- */
-function roomRowByDesign(line: string, scale: number): boolean {
-  const found = /^\S+ entry-home-rooms: row-height [\d.]+ px, li "[^"]*": button "(?!Forget )[^"]*" ([\d.]+) px \| button "Forget [^"]*" ([\d.]+) px$/.exec(line);
-  return found !== null && Number(found[1]) > Number(found[2]) && Math.abs(Number(found[2]) - theme.touch * scale) <= LIMIT_PX;
-}
-
-/**
  * The pages outside a room at the interface size: Home's header and each
  * of its cards, the size dialog, a new room's DM link step, and Join's
  * header and cards. Every root is a header, a card or the dialog, never
@@ -6800,10 +6772,6 @@ function entryTest(at: Pair): void {
         ["entry-home-dm", "DM sign-in"],
         ["entry-home-import", "Import a room"],
       ] as const) await measureCard(screen, heading);
-      const byDesign = sweep.lines.filter((line) => roomRowByDesign(line, scale));
-      sweep.lines.splice(0, Infinity, ...sweep.lines.filter((line) => !byDesign.includes(line)));
-      if (byDesign.length !== 1) sweep.lines.push(`${sweep.at} entry-home-rooms: the row height by design was found ${byDesign.length} times, so nothing shows the rule still has its one finding to leave out`);
-      console.log(`${sweep.at} entry-home-rooms, left out by design: ${byDesign.join(" || ")}`);
       await page.getByRole("button", { name: "Import from a backup", exact: true }).click();
       await page.getByRole("button", { name: "Import room" }).waitFor();
       await measureCard("entry-home-import-open", "Import a room");
