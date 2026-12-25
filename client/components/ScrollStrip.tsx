@@ -4,6 +4,7 @@ import { theme } from "../lib/theme.ts";
 import { Icon } from "./Icon.tsx";
 
 const FADE_PX = 32;
+const SLACK_PX = 2;
 
 /**
  * A row of buttons that scrolls sideways when it does not fit, such as the
@@ -45,9 +46,10 @@ export function ScrollStrip(props: {
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    // A pixel of slack, because scrollLeft is fractional on high-density screens.
-    const left = el.scrollLeft > 1;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    // scrollLeft is a fraction, and both widths are rounded, so at the end of the scroll the sum may come out more than a pixel short.
+    // The slack is less than the room at each end, so no button is cut where no fade shows.
+    const left = el.scrollLeft > SLACK_PX;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - SLACK_PX;
     setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
   }, []);
 

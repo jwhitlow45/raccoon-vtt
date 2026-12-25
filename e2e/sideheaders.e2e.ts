@@ -179,7 +179,7 @@ function stripOf(page: Page): Promise<Strip> {
     `
     const el = document.querySelector('section[aria-label="Party"] [role="list"]').parentElement;
     const r = el.getBoundingClientRect();
-    return { left: r.left, right: r.right, scrollLeft: el.scrollLeft, fadeLeft: el.scrollLeft > 1, fadeRight: el.scrollLeft + el.clientWidth < el.scrollWidth - 1, scrollbar: el.offsetHeight - el.clientHeight };
+    return { left: r.left, right: r.right, scrollLeft: el.scrollLeft, fadeLeft: el.scrollLeft > 2, fadeRight: el.scrollLeft + el.clientWidth < el.scrollWidth - 2, scrollbar: el.offsetHeight - el.clientHeight };
   `,
   );
 }
@@ -194,11 +194,8 @@ function inStrip(button: Locator): Promise<InStrip> {
   return button.evaluate((node) => {
     type El = {
       parentElement: El | null;
-      scrollLeft: number;
-      scrollWidth: number;
-      clientWidth: number;
       getBoundingClientRect(): { left: number; right: number };
-      ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string } } };
+      ownerDocument: { defaultView: { getComputedStyle(e: unknown): { overflowX: string; maskImage: string } } };
     };
     const el = node as unknown as El;
     let strip = el.parentElement;
@@ -206,7 +203,9 @@ function inStrip(button: Locator): Promise<InStrip> {
     if (!strip) throw new Error("the button stands in no scroll strip");
     const b = el.getBoundingClientRect();
     const s = strip.getBoundingClientRect();
-    return { left: b.left, right: b.right, stripLeft: s.left, stripRight: s.right, fadeLeft: strip.scrollLeft > 1, fadeRight: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1 };
+    // The fades as drawn (client/components/ScrollStrip.tsx fadeMask), so a chip at the end of the scroll under a fade fails too.
+    const mask = el.ownerDocument.defaultView.getComputedStyle(strip).maskImage;
+    return { left: b.left, right: b.right, stripLeft: s.left, stripRight: s.right, fadeLeft: mask.startsWith("linear-gradient(to right, rgba(0, 0, 0, 0) 0"), fadeRight: mask.endsWith("rgba(0, 0, 0, 0) 100%)") };
   });
 }
 
