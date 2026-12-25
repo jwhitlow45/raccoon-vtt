@@ -208,8 +208,9 @@ for (const how of ["placed", "copied"] as const)
       else await r.rename(make(r.state()));
       if (order === "change last") await r.other.apply(brees(r, into));
       const token = r.state().tokens[id]!;
-      // Placed without a word on who sees it, one of a character the DM keeps by then is hidden from players.
-      assert.equal(token.visibility, how === "placed" && into === (order === "change last") ? "dm" : "all", `into the party: ${into}, ${order}`);
+      // Sent without a word on who sees it, one of a character the DM keeps by then is hidden from players. A copy says so itself where its page shows the original open and the character kept.
+      const hides = how === "placed" ? into === (order === "change last") : !into && order === "behind";
+      assert.equal(token.visibility, hides ? "dm" : "all", `into the party: ${into}, ${order}`);
       if (token.visibility === "dm") {
         for (const copy of r.copies()) assert.equal(copy.tokens[id], undefined);
         await r.dm.apply({ t: "token.update", tokenId: id, patch: { visibility: "all" } });
@@ -229,6 +230,45 @@ for (const how of ["placed", "copied"] as const)
       if (into && how === "placed") assert.equal(late.stored[0], "pc");
     }
   });
+
+const DISGUISE = { name: "Harbor master", image: { icon: "lorc/cowled", color: "#445566" } } as const;
+/** Whether any of what these devices were sent holds the disguise's name or picture. */
+const told = (...sent: readonly (readonly unknown[])[]) => sent.map((messages) => [DISGUISE.name, DISGUISE.image.color].some((word) => JSON.stringify(messages).includes(word)));
+
+test("a copy made from a page that still shows the original open tells no player its name or picture, once another DM hid the original and took its character out of the party", async (t) => {
+  for (const late of [false, true]) {
+    const f = table();
+    const cellar = uuidv7();
+    f.state.scenes[cellar] = { ...f.state.scenes[f.sceneId]!, id: cellar, name: "Cellar", numbers: { names: {} } };
+    f.state.tokens[f.pc] = { ...f.state.tokens[f.pc]!, sceneId: cellar, ...DISGUISE };
+    const h = await scopeActor(t, f.state);
+    const [dm, other, reader] = [await h.connect(f.dm), await h.connect(f.otherDm), await h.connect(f.unrelated)];
+    const state = () => h.actor.committed.state;
+    const seen = structuredClone(state());
+    const id = uuidv7();
+    const copy = duplicateToken(seen.tokens[f.pc]!, { id, at: { x: 2, y: 12 }, room: seen, chunks: {} });
+    await other.apply({ t: "token.update", tokenId: f.pc, patch: { visibility: "dm" } });
+    await other.apply({ t: "character.update", characterId: f.bree, patch: { ownerIds: [], party: false } });
+    await other.apply({ t: "room.setPlayerScene", sceneId: cellar });
+    await dm.apply({ t: "token.create", token: copy });
+    assert.equal(state().tokens[id]!.visibility, "dm");
+    const joins = late ? [await h.connect(f.unrelated)] : [];
+    assert.deepEqual(told(reader.sent, ...joins.map((who) => who.sent)), [false, ...joins.map(() => false)]);
+    assert.deepEqual(told(other.sent), [true], "the other DM's page has them");
+  }
+});
+
+test("a copy of a token the DM opened though they keep its character is open, and a copy of a hidden one is hidden", async (t) => {
+  const r = await open(t);
+  const copyOf = async (tokenId: string) => {
+    const id = uuidv7();
+    await r.dm.apply({ t: "token.create", token: duplicateToken(r.state().tokens[tokenId]!, { id, at: { x: 2, y: 12 }, room: r.state(), chunks: {} }) });
+    return r.state().tokens[id]!.visibility;
+  };
+  assert.deepEqual([await copyOf(r.f.face), await copyOf(r.f.pc)], ["all", "all"], "open, the DM's own and the party's");
+  for (const tokenId of [r.f.face, r.f.pc]) await r.dm.apply({ t: "token.update", tokenId, patch: { visibility: "dm" } });
+  assert.deepEqual([await copyOf(r.f.face), await copyOf(r.f.pc)], ["dm", "dm"], "hidden");
+});
 
 test("a name another DM just gave a token stays on it, whether the character is renamed on its page or in another token's header", async (t) => {
   for (const from of ["page", "header"] as const) {

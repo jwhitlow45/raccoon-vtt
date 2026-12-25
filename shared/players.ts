@@ -68,7 +68,7 @@ export function partysCharacter(state: Pick<RoomState, "members">, character: Pa
 }
 
 /** The character a token plays, or undefined for one with an actor of its own. */
-function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token, "actor">): Character | undefined {
+export function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token, "actor">): Character | undefined {
   return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
 }
 

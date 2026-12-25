@@ -305,6 +305,14 @@ describe("other token sources", () => {
     assert.deepEqual([copied({ hpVisibility: "exact", nameHidden: true }), copied({ hpVisibility: "exact", actor: { ref: "spy" } }), copied({ hpVisibility: "exact", actor: { inline: actor() } })], ["exact", "exact", "exact"]);
   });
 
+  test("a duplicate says who sees it, but for an open token of the party's character, which it leaves to the room", () => {
+    const state = room({ characters: { hero: character("hero", { ownerIds: ["p1"] }), marked: character("marked", { ownerIds: [], party: true }), spy: character("spy", { ownerIds: [] }) } });
+    const copied = (actorOf: Token["actor"], visibility: Token["visibility"]) => duplicateToken(token("t1", { actor: actorOf, visibility }), { id: "t2", at: { x: 4, y: 3 }, room: state, chunks: {} }).visibility;
+    const all = [{ ref: "hero" }, { ref: "marked" }, { ref: "spy" }, { ref: "gone" }, { inline: actor() }];
+    assert.deepEqual(all.map((of) => copied(of, "all")), [undefined, undefined, "all", "all", "all"]);
+    assert.deepEqual(all.map((of) => copied(of, "dm")), ["dm", "dm", "dm", "dm", "dm"]);
+  });
+
   test("a duplicate's kind goes by its character where the original's does, and stays the DM's pick where it does not", () => {
     const party = (on: boolean): Op => ({ t: "character.update", characterId: "spy", patch: { party: on } });
     const pick = (kind: Token["kind"]): Op => ({ t: "token.update", tokenId: "t1", patch: { kind } });

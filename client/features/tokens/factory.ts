@@ -1,6 +1,6 @@
 import { SIZE_CELLS, type Actor, type BuildChunk, type Character, type CompanionBlock, type CreatureSize, type ImageRef, type RoomState, type Token, type TokenKind } from "#shared/model.ts";
 import { givesMoreThanWords, hpSettingIdle } from "#shared/dmCharacters.ts";
-import { partysCharacter } from "#shared/players.ts";
+import { partysCharacter, playedCharacter } from "#shared/players.ts";
 import type { CharacterInput, TokenInput } from "#shared/protocol.ts";
 import { occupiedHexes, placedOnHex, sizeCategory, type PlacedToken } from "#shared/rules/footprint.ts";
 import { standsInScene } from "#shared/rules/sceneEdge.ts";
@@ -234,13 +234,17 @@ export function duplicateToken(
     elevation: landedElevation(input.chunks, source, input.at),
     rotation: source.rotation ?? 0,
     disposition: source.disposition,
-    visibility: source.visibility ?? "all",
     fogExempt: source.fogExempt ?? false,
     locked: source.locked ?? false,
     layer: source.layer,
     ownerIds: [...(source.ownerIds ?? [])],
     actor: "ref" in source.actor ? { ref: source.actor.ref } : { inline: freshActor(source.actor.inline, input.blocks) },
   };
+  const visibility = source.visibility ?? "all";
+  const character = playedCharacter(input.room, source);
+  // An open token of the party's character is no pick of the DM's, and the page may be behind, so the op leaves it to the
+  // server (shared/players.ts placedToken). One the page shows open while the DM keeps its character was opened on purpose.
+  if (visibility !== "all" || !character || !partysCharacter(input.room, character)) copy.visibility = visibility;
   // Numbers or a bar that do nothing on the original are no pick of the DM's, so the copy leaves them out, as a new token does.
   const hpVisibility = source.hpVisibility ?? "label";
   if (!hpSettingIdle(input.room, source) || !givesMoreThanWords({ hpVisibility })) copy.hpVisibility = hpVisibility;
