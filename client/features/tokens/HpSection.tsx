@@ -779,10 +779,12 @@ const changesLife = (props: Pick<HpSectionProps, "access" | "token">) => props.a
 /**
  * The line over the HP rows of a token's card, for whoever may mark the
  * creature dead. For anyone else the numbers over the rows say what they are.
+ * The card stands on the page itself and its name is no heading, so this one
+ * comes right after the room's.
  */
 export function HpCardHead(props: Pick<HpSectionProps, "access" | "token" | "actor" | "target"> & { describedBy?: string }) {
   if (!props.actor?.hp || !changesLife(props)) return null;
-  return <SectionLabel action={<DeadOrBack {...props} />}>Hit Points</SectionLabel>;
+  return <SectionLabel level={2} action={<DeadOrBack {...props} />}>Hit Points</SectionLabel>;
 }
 
 /**
