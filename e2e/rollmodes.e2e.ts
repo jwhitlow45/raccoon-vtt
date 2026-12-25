@@ -303,6 +303,8 @@ async function pressMode(scope: Locator, name: "Advantage" | "Disadvantage" | "S
   const was = await button.getAttribute("aria-pressed");
   await button.click();
   await waitFor(`${name} switched`, async () => ((await button.getAttribute("aria-pressed")) !== was ? true : null));
+  // The roll held next may scroll to where this press was, and a finger's own touches wait for nothing (helpers/pace.ts).
+  await pressSettled();
 }
 
 /** The middle of a control, scrolled to the middle of its scroller, clear of the sticky line, in the viewport's CSS px, where a finger lands. */
