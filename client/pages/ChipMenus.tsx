@@ -18,7 +18,7 @@ import { usePreview } from "../features/dm/previewContext.ts";
 import { viewAsSlot } from "../features/dm/viewAs.tsx";
 import { handoutDraftSlot, withPick } from "../features/handouts/draft.ts";
 import { viewerPagesOf } from "../features/handouts/handouts.ts";
-import { docViewed, ShowHandoutForm } from "../features/handouts/HandoutsSection.tsx";
+import { docViewed, ShowHandoutForm, useViewedGone } from "../features/handouts/HandoutsSection.tsx";
 import { HandoutViewer } from "../features/handouts/HandoutViewer.tsx";
 import { JobBlock } from "../features/handouts/pdf/JobBlock.tsx";
 import { loadRecent, recentHandoutsSlot, rememberShow } from "../features/handouts/recent.ts";
@@ -299,6 +299,8 @@ function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose()
           details: `${viewing.asset.width} × ${viewing.asset.height} px.`,
         }
       : null;
+  const formStart = () => formRef.current?.querySelector<HTMLElement>("button, input");
+  useViewedGone(viewing !== null && viewer === null, () => setViewing(null), formStart);
   return (
     <ShowHandoutForm
       members={members ?? {}}
@@ -311,7 +313,7 @@ function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose()
         <SheetDialog title={CHIP_WORDS.handoutDialogTitle} opener={props.opener} onClose={props.onClose} width={theme.layout.dialog.sm} footer={buttons}>
           <Part>
             <JobBlock
-              onLeave={() => formRef.current?.querySelector<HTMLElement>("button, input")?.focus()}
+              onLeave={() => formStart()?.focus()}
               onShow={(docId) => draft.setState(withPick(draft.getState(), { kind: "doc", docId }, docs?.[docId]?.title ?? ""))}
               onView={(id, opener) => setViewing({ kind: "doc", id, opener })}
             />

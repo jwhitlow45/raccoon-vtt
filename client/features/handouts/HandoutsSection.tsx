@@ -38,6 +38,27 @@ const STARTER_HANDOUT_USES = ["handout"] as const;
 /** What the viewer draws for the item: its title, its pages, the showing it is (the players' key, or `doc:<id>`), and its details. */
 type Viewed = { title: string; pages: ViewerPage[]; showing: string; details: string | null };
 
+/**
+ * What the viewer shows was closed or deleted elsewhere: the viewer closes,
+ * and focus goes back to its opener if that is still there, else to
+ * `fallback`. The opener may go with the item, as a row of Showing now does
+ * and the View of a pick. So the place for focus is chosen once the lists
+ * have settled, and only when focus was left nowhere.
+ */
+export function useViewedGone(gone: boolean, close: () => void, fallback: () => HTMLElement | null | undefined): void {
+  const last = useRef({ close, fallback });
+  last.current = { close, fallback };
+  useEffect(() => {
+    if (!gone) return;
+    last.current.close();
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      last.current.fallback()?.focus();
+    }, 0);
+  }, [gone]);
+}
+
 /** A document of the library in the viewer, from the DM panel's upload and from Show a handout alike. */
 export function docViewed(doc: HandoutDoc, handouts: Readonly<Record<string, Handout | undefined>> | undefined, url: (id: string, variant: "full" | "thumb") => string): Viewed {
   const shown = docShowing(doc, Object.values(handouts ?? {}));
@@ -106,17 +127,7 @@ export function HandoutsSection(props: { showButton: RefObject<HTMLButtonElement
     }
     return null;
   }, [viewing, viewedHandout, viewedDoc, handouts, members, assets]);
-  // Closed or deleted elsewhere while open: the viewer closes, and focus goes back to its opener if that is still there, else to Show a handout…
-  useEffect(() => {
-    if (!viewing || viewed) return;
-    setViewing(null);
-    // The opener may go with the item, as a row of Showing now does. So the place for focus is chosen once the lists have settled, and only when focus was left nowhere.
-    setTimeout(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body && active.isConnected) return;
-      showButton.current?.focus();
-    }, 0);
-  }, [viewing, viewed, showButton]);
+  useViewedGone(viewing !== null && viewed === null, () => setViewing(null), () => showButton.current);
   // Where focus goes when the upload's block leaves (4.1.7).
   const afterBlock = useCallback(() => showButton.current?.focus(), [showButton]);
   // Show it: the saved document picked in the dialog, in place of any other pick, and keeping a title the DM typed (4.1.5).
