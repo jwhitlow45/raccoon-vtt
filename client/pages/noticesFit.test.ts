@@ -75,8 +75,7 @@ test("the first urgent one stands alone where the others wait for the tool, abov
   // Opened with More, it takes the reading's place rather than go under the finger.
   assert.deepEqual(fitNotices([urgent(opened(300, 104))], room(130)), [130]);
   assert.deepEqual(fitNotices([urgent(opened(300, 104))], room(63, 116)), [116]);
-  // Elsewhere it waits for room like any other.
-  assert.deepEqual(fitNotices([cut(54), urgent(cut(106))], { ...room(130), waits: "past" }), [130, null]);
+  assert.deepEqual(fitNotices([line, urgent(opened(300, 104))], room(130)), [null, 130], "nor does it go for another urgent one");
 
   const at = (height: number, scale: number, controls: number, row = ROW) => {
     const its = noticesRoom({ map: mapAt(height, scale), above: 0, row, controls });
@@ -92,6 +91,31 @@ test("the first urgent one stands alone where the others wait for the tool, abov
     assert.equal(its.waits, "all");
     assert.equal(its.own, its.px);
   }
+});
+
+test("at every height the room goes to the urgent ones first, and to the others in their order", () => {
+  const line = urgent(cut(NOTICE_LINE));
+  for (const waits of ["later", "past"] as const) {
+    const room: NoticesRoom = { px: 130, row: 130, waits };
+    assert.deepEqual(fitNotices([cut(54), urgent(cut(106))], room), [null, 130]);
+    assert.deepEqual(fitNotices([cut(54), cut(54), line], room), [130 - 54 - EDGE, null, 130]);
+    assert.deepEqual(fitNotices([line, cut(54), { ...line }], room), [130, null, 130 - 54 - EDGE]);
+    // One opened with More beside it does not go from under the finger, a tip or not.
+    assert.deepEqual(fitNotices([opened(300), line], room), [130 - 54 - EDGE, 130]);
+    assert.deepEqual(fitNotices([opened(300, 102), line], room), [130, null]);
+    assert.deepEqual(fitNotices([line, cut(54), urgent(opened(300, 102))], room), [null, null, 130]);
+  }
+  assert.deepEqual(fitNotices([cut(54), urgent(cut(200))], { px: 130, row: 130, waits: "later" }), [null, 130], "with no options out the first to show is the urgent one");
+
+  // Ash is stable and Wren is dying, with a stacked row of options at 130%, on ever taller screens.
+  const steps = new Set<string>();
+  for (let height = 320; height <= 600; height++) {
+    const room = noticesRoom({ map: mapAt(height, 1.3), above: 0, row: ROW, controls: 48 });
+    const [ash, wren] = fitNotices([cut(NOTICE_LINE), line], room);
+    assert.notEqual(wren, null, `Wren's notice waits at ${height} px`);
+    steps.add(`${room.waits}: ${ash === null ? "Wren" : "both"}`);
+  }
+  assert.deepEqual([...steps], ["all: Wren", "past: Wren", "past: both"]);
 });
 
 test("a notice that waits is marked until it fits, each fallen character for itself, and its focus goes to the map", () => {
@@ -127,6 +151,7 @@ test("a notice that waits is marked until it fits, each fallen character for its
     assert.deepEqual(settle({ px: 120, waits: "all" }), []);
     moss.setAttribute(NOTICE_URGENT, "");
     assert.deepEqual(settle({ px: 120, waits: "all" }), [moss], "the one who is dying shows alone");
+    assert.deepEqual(settle({ px: 60, waits: "past" }), [moss], "and keeps the place where one may show");
     moss.removeAttribute(NOTICE_URGENT);
     assert.deepEqual(settle({ px: 300, waits: "later" }), [banner, moss, thorn]);
     assert.deepEqual([banner, moss, thorn].map((el) => el.hasAttribute(NOTICE_WAITS)), [false, false, false]);
