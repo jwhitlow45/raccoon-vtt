@@ -936,26 +936,23 @@ function DeathRoll(props: { target: ActorTarget; children: ReactNode }) {
     <>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: theme.space(2) }}>
         {props.children}
-        {/* The press style is inherited, so it holds for the button in it. */}
-        <span style={menu.pressStyle}>
-          <Act
-            {...press}
-            ref={(node) => {
-              // What holds the row, since the row itself goes with the state it changes.
-              if (node) fallback.current = node.closest<HTMLElement>("section") ?? node.closest<HTMLElement>("[role='dialog'][data-bar-mode]");
-              menu.buttonProps.ref(node);
-            }}
-            busy={waiting || turnWait.shown}
-            busyWords="Rolling a Death Save"
-            aria-busy={waiting || turnWait.waits || undefined}
-            disabled={!dice}
-            why={blocked ?? undefined}
-            aria-label="Roll a Death Save"
-            aria-describedby={menu.describe()}
-          >
-            Roll
-          </Act>
-        </span>
+        <Act
+          {...press}
+          ref={(node) => {
+            // What holds the row, since the row itself goes with the state it changes.
+            if (node) fallback.current = node.closest<HTMLElement>("section") ?? node.closest<HTMLElement>("[role='dialog'][data-bar-mode]");
+            menu.buttonProps.ref(node);
+          }}
+          busy={waiting || turnWait.shown}
+          busyWords="Rolling a Death Save"
+          aria-busy={waiting || turnWait.waits || undefined}
+          disabled={!dice}
+          why={blocked ?? undefined}
+          aria-label="Roll a Death Save"
+          aria-describedby={menu.describe()}
+        >
+          Roll
+        </Act>
         {menu.menu}
       </div>
       {blocked ? (

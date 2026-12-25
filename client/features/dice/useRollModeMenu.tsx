@@ -32,7 +32,7 @@ export type RollModeMenuBinding = {
   open: boolean;
   /** Compose existing proficiency/route descriptions, then spread the result on the button. */
   describe(existing?: string): string | undefined;
-  /** Paint-only styles. Merge after the source button's styles. No geometry changes. */
+  /** Paint-only styles. Merge after the source button's styles. No geometry changes. A kind of control (components/kinds) sets them itself, by the handlers in `buttonProps`. */
   pressStyle: CSSProperties;
 };
 

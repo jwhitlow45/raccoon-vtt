@@ -117,6 +117,9 @@ const ICON_ALONE: CSSProperties = { width: KIND_SIZES.height, flex: "none" };
 /** Words may wrap where a line can't hold them, and never run past the edge: a phone at 200% has room for about 13 letters. */
 export const WITH_WORDS: CSSProperties = { minWidth: undefined, textAlign: "center", overflowWrap: "break-word", textWrap: "balance", lineHeight: theme.leading.tight };
 
+/** For one that a long press opens a menu on, as a roll's options. The finger would select its words too, and an iPhone would open a menu of its own. */
+const HOLDS: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
+
 /**
  * The control under every kind that is one button: what is the same for all
  * of them. It is off while its group is held, ignores taps while busy and
@@ -166,6 +169,7 @@ export function Press(
     ...(LOOKS[kind].hang > 0 ? null : { maxWidth: "100%" }),
     // Words beside a sign start next to it when they wrap.
     ...(face.before ? { textAlign: "start" } : null),
+    ...(rest.onContextMenu ? HOLDS : null),
     ...hangs(kind, alone ? { start: alone.icon, end: alone.icon, size: theme.icon.md } : { ...edges, size: theme.icon.sm }),
   };
   const common = {

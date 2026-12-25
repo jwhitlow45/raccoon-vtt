@@ -372,6 +372,17 @@ describe("a look of a caller's own", () => {
   });
 });
 
+describe("a control that a long press opens a menu on", () => {
+  const CALM = /-webkit-touch-callout:none;-webkit-user-select:none;user-select:none/;
+  test("keeps a finger that holds it from selecting its words, on every kind and in any state", () => {
+    for (const Kind of [Act, Main, FillIn, Leave] as readonly typeof Act[]) {
+      assert.match(tagOf(html(h(Kind, { onContextMenu: go, children: "Roll" }))), CALM);
+      assert.match(tagOf(html(h(Kind, { onContextMenu: go, busy: true, busyWords: "Rolling", children: "Roll" }))), CALM);
+    }
+    assert.doesNotMatch(html(h(Act, { onClick: go, children: "Roll" })), /user-select/, "any other leaves it to the page");
+  });
+});
+
 describe("a held group", () => {
   test("turns every control in it off, in the look of off", () => {
     const controls = [h(Main, { children: "Save" }), h(Act, { children: "Duplicate" }), h(Add, { children: "Add a name" }), h(Leave, { children: "Cancel" }), h(Pill, { children: "Bo" }), h(TurnOn, { on: false, onChange: go, children: "Snap" })];
