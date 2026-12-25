@@ -112,7 +112,7 @@ export function CardMore(props: { folds: boolean; holds: string; children: React
   if (!props.folds) return body;
   return (
     <>
-      <OpenLine open={open} controls={bodyId} value={props.holds} onClick={() => slot.tap("card.more", !open, !preview)}>
+      <OpenLine level={2} open={open} controls={bodyId} value={props.holds} onClick={() => slot.tap("card.more", !open, !preview)}>
         More
       </OpenLine>
       {body}

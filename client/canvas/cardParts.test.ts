@@ -28,6 +28,7 @@ describe("what a token's card folds away", () => {
   test("a wide window's card folds the rest behind one line that says what is in it, and names what it opens", async () => {
     const c = await drawn(true);
     assert.equal(c.line()!.textContent, "MoreElevation, size, placement");
+    assert.equal(c.line()!.parentElement!.tagName, "H2", "the first heading of a card that has no Hit Points line, right after the room's");
     assert.equal(c.line()!.getAttribute("aria-expanded"), "false");
     assert.ok(c.held() === null);
     await pointer(c.line()!);
