@@ -10,6 +10,7 @@ import { readDdbCharacter } from "../shared/ddb/read.ts";
 import type { PcStats } from "../shared/model.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sleep, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { foldLine, foldValue, openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pastVoice } from "./helpers/voice.ts";
@@ -309,6 +310,14 @@ async function openResync(page: Page): Promise<Locator> {
   return review;
 }
 
+/** Presses a button in the foot of the step that has just come, which takes none in the tail of the press that brought it. */
+async function pressFoot(step: Locator, name: string): Promise<void> {
+  const button = step.getByRole("button", { name, exact: true });
+  await button.waitFor();
+  await pressSettled();
+  await button.click();
+}
+
 /** A kept or different row, a group named by its first line. */
 function row(scope: Locator, name: string | RegExp): Locator {
   return scope.getByRole("group", { name, exact: typeof name === "string" });
@@ -324,9 +333,9 @@ async function readLine(review: Locator): Promise<string> {
 /** What has focus: its tag and its text or name, trimmed. */
 function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; innerText: string; labels?: ArrayLike<{ textContent: string | null }> | null } | null } }).document.activeElement;
     if (!a) return "none";
-    return `${a.tagName.toLowerCase()} ${(a.getAttribute("aria-label") ?? a.textContent ?? "").replace(/\s+/g, " ").trim()}`;
+    return `${a.tagName.toLowerCase()} ${(a.getAttribute("aria-label") ?? (a.innerText || a.labels?.[0]?.textContent) ?? "").replace(/\s+/g, " ").trim()}`;
   });
 }
 
@@ -472,7 +481,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     // The review in line (e2e/helpers/alignment.ts), checked once the step is done so a drift fails only this step.
     const aligned = alignmentLines(await measureAlignment(review), "the editor's review at 390 x 844");
     await shots.take(ana, "resync-editor-review-390");
-    await review.getByRole("button", { name: "Use it", exact: true }).click();
+    await pressFoot(review, "Use it");
     await editor(ana).getByRole("button", { name: "Save", exact: true }).click();
     await editor(ana).waitFor({ state: "detached" });
     const record = await waitFor("Bree's sync record", () => breeIn(anaSocket)?.ddbSync ?? null);
@@ -495,6 +504,8 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await sheet.waitFor();
     await sheet.getByRole("button", { name: /^Shortbow/ }).click();
     await sheet.getByRole("button", { name: "Remove Shortbow", exact: true }).click();
+    await pressSettled();
+    await sheet.getByRole("button", { name: "Remove Shortbow?", exact: true }).click();
     await sheet.getByRole("button", { name: /^Shillelagh/ }).click();
     const bonus = sheet.getByLabel("Other bonus", { exact: true });
     await bonus.fill("1");
@@ -515,7 +526,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true }).click();
     const fetching = ana.getByRole("dialog", { name: "Re-sync Bree" });
     await fetching.getByText("Getting Bree from D&D Beyond…", { exact: true }).waitFor();
-    assert.equal(await fetching.getByRole("button", { name: "Getting it…", exact: true }).count(), 1, "the primary is busy");
+    assert.equal(await fetching.getByRole("button", { name: /^Get it/ }).getAttribute("aria-busy"), "true", "the primary is busy");
     await shots.take(ana, "resync-fetching");
     const review = ana.getByRole("dialog", { name: "Re-sync review" });
     await review.waitFor();
@@ -546,7 +557,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
 
   test("rs-4. Apply shows the done line, the panel and the DM's device show level 6 and Charisma, and Cy's device has neither the block nor the record", async () => {
     const review = ana.getByRole("dialog", { name: "Re-sync review" });
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
     const line = done.getByRole("status").filter({ hasText: "5 changes came in, and 5 of your changes stayed." });
     await line.waitFor();
@@ -559,7 +570,8 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.deepEqual([bree.actor.hp.cur, bree.actor.hp.max], [20, 45], "a hurt Bree keeps her HP under the new maximum");
     const panel = ana.getByRole("tabpanel", { name: "Token" });
     await panel.getByText(/Level 6 character/).first().waitFor();
-    await panel.locator("[data-pc-stats]").getByText(/^Spellcasting Charisma, save DC \d+, attack [+−-]\d+$/).waitFor();
+    // Charisma 8 casts at DC 10, and the Wisdom 18 left out would at 15.
+    assert.equal(await foldValue(foldLine(panel, "Spells")), "DC 10, attack +2");
 
     await waitFor("level 6 on the DM's device", () => (breeIn(dmSocket)?.level === 6 ? true : null));
     assert.equal(breeIn(dmSocket)!.stats!.spellAbility, "cha");
@@ -568,6 +580,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await openSideTab(dm, "Token");
     const dmPanel = dm.getByRole("tabpanel", { name: "Token" });
     await dmPanel.getByText(/Level 6 character/).first().waitFor();
+    await openGroup(dmPanel, "Spells");
     await dmPanel.locator("[data-pc-stats]").getByText(/^Spellcasting Charisma, save DC \d+/).waitFor();
 
     await waitFor("Cy's view of Bree", () => breeIn(cySocket) ?? null);
@@ -578,7 +591,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
 
   test("rs-5. Undo the re-sync gives back level 5, Wisdom 16 and 20 of 38 HP", async () => {
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await done.getByRole("button", { name: "Undo the re-sync", exact: true }).click();
+    await pressFoot(done, "Undo the re-sync");
     const undone = ana.getByRole("dialog", { name: "Re-sync undone" });
     await undone.getByText("Bree is as before the re-sync.", { exact: true }).waitFor();
     const bree = await waitFor("level 5 again", () => (breeIn(anaSocket)?.level === 5 ? breeIn(anaSocket)! : null));
@@ -586,26 +599,26 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.deepEqual([bree.actor.hp.cur, bree.actor.hp.max], [20, 38], "the exact HP from before");
     assert.equal(bree.stats!.rolls.some((r) => r.name === "Moonbeam"), false);
     await shots.take(ana, "resync-undone");
-    await undone.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(undone, "Done");
     await undone.waitFor({ state: "detached" });
   });
 
   test("rs-6. Overwrite all with Level unticked brings back Wisdom and Shortbow at level 5, and a re-sync right after lists Level as kept, has nothing new and offers only Done, which sends nothing", async () => {
     anaDdb.next({ fixture: fixtureB });
     let review = await openResync(ana);
-    const all = review.getByRole("button", { name: "Overwrite all", exact: true });
-    assert.equal(await all.getAttribute("aria-pressed"), "false");
+    const all = review.getByRole("checkbox", { name: "Overwrite all", exact: true });
+    assert.equal(await all.isChecked(), false);
     await all.click();
-    assert.equal(await all.getAttribute("aria-pressed"), "true", "pressed while every kept row is ticked");
+    assert.equal(await all.isChecked(), true, "ticked while every kept row is");
     await review.getByRole("checkbox", { name: "Level 6, now 5", exact: true }).uncheck();
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     let done = ana.getByRole("dialog", { name: "Bree is re-synced" });
     await done.getByRole("status").filter({ hasText: "7 changes came in, 1 roll came back, and 2 of your changes stayed." }).waitFor();
     const bree = await waitFor("Wisdom casting again", () => (breeIn(anaSocket)?.stats?.spellAbility === "wis" ? breeIn(anaSocket)! : null));
     assert.equal(bree.level, 5, "the unticked level stays");
     assert.deepEqual(bree.stats!.rolls.map((r) => r.name), ["Shillelagh", "Shortbow", "Moonbeam"]);
     assert.equal(bree.actor.ac, 12, "AC overwritten");
-    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(done, "Done");
     await done.waitFor({ state: "detached" });
 
     anaDdb.next({ fixture: fixtureB });
@@ -623,7 +636,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await shots.take(ana, "resync-nothing-new");
     const sent = anaOps.length;
     const before = JSON.stringify(breeIn(anaSocket));
-    await review.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(review, "Done");
     await review.waitFor({ state: "detached" });
     await sleep(500);
     assert.equal(anaOps.length, sent, "Done sent no op");
@@ -645,7 +658,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.equal(await row(review, "AC 16").count(), 0, "the row follows the latest AC");
     await shots.take(ana, "resync-live-change");
     // Nothing is ticked and nothing new came, so Done is the one button.
-    await review.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(review, "Done");
     await review.waitFor({ state: "detached" });
   });
 
@@ -671,9 +684,9 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     // With the JSON box open, the footer's Get it stays the one primary, and Read it is secondary (docs/design/design-v1-look-pass-2.md 2.2).
     const looks = await dialog.getByRole("button").evaluateAll((buttons) =>
       buttons.map((b) => {
-        const el = b as unknown as { textContent: string | null };
+        const el = b as unknown as { innerText: string };
         const view = (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(b);
-        return { text: (el.textContent ?? "").trim(), background: view.backgroundColor };
+        return { text: el.innerText.trim(), background: view.backgroundColor };
       }),
     );
     const primary = looks.find((l) => l.text === "Get it")?.background;
@@ -706,14 +719,14 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.equal(anaDdb.last(), OTHER, "Re-sync fetches what the sheet link names");
     assert.equal(await readLine(review), "Read from D&D Beyond: Corin Vale, level 5. This is a different character from the last sync, so nothing is compared with it.");
     await review.getByText("This is a different D&D Beyond character from the last sync, so a change of yours cannot be told from one there. What differs stays as it is unless you overwrite it.", { exact: true }).waitFor();
-    const take = review.getByRole("button", { name: "Take these: Ability scores", exact: true });
-    assert.equal(await take.getAttribute("aria-pressed"), "false");
+    // Past 10 rows every group starts folded, with its tick for all of them inside.
+    await openGroup(review, "Ability scores");
+    await openGroup(review, "Saves and skills");
+    const take = review.getByRole("checkbox", { name: /^Take these ?: Ability scores$/ });
+    assert.equal(await take.isChecked(), false);
     await take.click();
-    assert.equal(await take.getAttribute("aria-pressed"), "true");
-    assert.equal(await review.getByRole("button", { name: "Take these: Saves and skills", exact: true }).getAttribute("aria-pressed"), "false", "another group stays as it was");
-    // Past 10 rows every group starts folded, so the scores open to show their ticks.
-    const scores = review.getByRole("button", { name: "Ability scores", exact: true });
-    if ((await scores.getAttribute("aria-expanded")) === "false") await scores.click();
+    assert.equal(await take.isChecked(), true);
+    assert.equal(await review.getByRole("checkbox", { name: /^Take these ?: Saves and skills$/ }).isChecked(), false, "another group stays as it was");
     const ticks = review.locator('[data-sync-row^="field:abilities."]').getByRole("checkbox");
     assert.ok((await ticks.count()) >= 4, "the scores that differ are listed");
     assert.deepEqual([...new Set(await ticks.evaluateAll((els) => els.map((el) => (el as unknown as { checked: boolean }).checked)))], [true], "every score in the group is ticked");
@@ -739,11 +752,11 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.equal(await sheetLine.isChecked(), true, "the sheet link line starts ticked");
     await review.getByText("So the next re-sync gets this character.", { exact: true }).waitFor();
     await shots.take(ana, "resync-sheet-link");
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await pastVoice(done.getByRole("status")).waitFor();
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
     await waitFor("the sheet link back on Bree's number", () => (breeIn(anaSocket)?.actor.sheetUrl === SHEET ? true : null));
-    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(done, "Done");
     await done.waitFor({ state: "detached" });
     consoles.ana.allow = [];
 
@@ -753,11 +766,11 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.match(await readLine(review), /^Read from D&D Beyond: Bree Tallow, level 6\. Last synced on [A-Z][a-z]{2} \d{1,2}\.$/);
     assert.equal(await review.getByText(/^This is a different/).count(), 0);
     await row(review, "Level 5").waitFor();
-    await review.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(review, "Done");
     await review.waitFor({ state: "detached" });
   });
 
-  test("undo-scope-resync. the DM at 1440 x 900 on Bree's page, by keys alone: focus moves to the review's first line, Overwrite all reports aria-pressed, Apply by Enter keeps focus on the primary, Escape returns it to Re-sync, and Setup Undo reverses the re-sync and the dialog's Undo", async () => {
+  test("undo-scope-resync. the DM at 1440 x 900 on Bree's page, by keys alone: focus moves to the review's first line, Overwrite all is a tick box, Apply by Enter keeps focus on the primary, Escape returns it to Re-sync, and Setup Undo reverses the re-sync and the dialog's Undo", async () => {
     await reopen(dm, { width: 1440, height: 900 });
     const panel = await openCharacters(dm);
     await openCard(panel, run.bree.characterId);
@@ -778,9 +791,9 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       const review = dm.getByRole("dialog", { name: "Re-sync review" });
       await review.waitFor();
       await waitFor("focus on the review's first line", async () => ((await focused(dm)).startsWith("p Read from D&D Beyond: Bree Tallow, level 6.") ? true : null));
-      await tabTo(dm, "button Overwrite all");
+      await tabTo(dm, "input Overwrite all");
       await dm.keyboard.press("Space");
-      assert.equal(await review.getByRole("button", { name: "Overwrite all", exact: true }).getAttribute("aria-pressed"), "true");
+      assert.equal(await review.getByRole("checkbox", { name: "Overwrite all", exact: true }).isChecked(), true);
       await tabTo(dm, "button Apply");
       await dm.keyboard.press("Enter");
       const done = dm.getByRole("dialog", { name: "Bree is re-synced" });
@@ -834,12 +847,11 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       anaDdb.next({ fixture: fixtureMany });
       const review = await openResync(ana);
       await review.getByText("D&D Beyond has 6 more rolls for Bree Tallow than the 40 that are read, so those were not read. Rolls here that they would change stay as they are.", { exact: true }).waitFor();
-      const rolls = review.getByRole("button", { name: "Rolls", exact: true });
+      const rolls = foldLine(review, "Rolls");
       assert.equal(await rolls.getAttribute("aria-expanded"), "false", `${at}: Rolls starts folded`);
-      const summary = await rolls.evaluate((el) => el.ownerDocument.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? "");
-      assert.equal(summary, "40: Adds Longsword, and 39 more", `${at}: the summary describes the row`);
+      assert.equal(await foldValue(rolls), "40: Adds Longsword, and 39 more", `${at}: the line says what it holds`);
       const headings = await review.evaluate((dialog) => [...dialog.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading]")].map((h) => `${h.tagName.toLowerCase()} ${(h.textContent ?? "").trim()}`));
-      assert.deepEqual(headings.filter((h) => !h.startsWith("h3 ")), ["h2 Re-sync review"], `${at}: the title and the sections' h3s are the only headings: ${JSON.stringify(headings)}`);
+      assert.deepEqual(headings.filter((h) => !/^h[34] /.test(h)), ["h2 Re-sync review"], `${at}: the title, the sections' h3s and their parts' h4s are the only headings: ${JSON.stringify(headings)}`);
       for (const h of headings.filter((x) => x.startsWith("h3 "))) {
         assert.match(h, /^h3 (Warnings|Changes from D&D Beyond( \(\d+\))?|Other fields|Kept changes \(\d+\)|Unmatched values \(\d+\))$/, `${at}: ${h} is a section`);
       }
@@ -911,13 +923,14 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.equal(await crashed.count(), 0, "the room stays up");
     // The review reads against Bree as Ana last saw her, and the editor then says it cannot save.
     await read.getByText(/^Read from D&D Beyond: Bree Tallow, level 6\./).waitFor();
-    await read.getByRole("button", { name: "Use it", exact: true }).click();
+    await pressFoot(read, "Use it");
     await sheet.getByText("This stat block was deleted or is no longer yours, so it cannot be saved.", { exact: true }).waitFor();
     await shots.take(ana, "resync-lp14-taken");
     await playedBy([run.anaId]);
     await waitFor("Bree's block back in Ana's view", () => breeIn(anaSocket)?.stats ?? null);
     await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
     const discard = ana.getByRole("button", { name: /^Discard/ });
+    await pressSettled();
     if (await discard.count()) await discard.first().click();
     await sheet.waitFor({ state: "detached" });
   });
@@ -934,9 +947,9 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await review.getByText("Adds Luck Points: 3 uses, back on a Long Rest", { exact: true }).waitFor();
     assert.equal(await review.getByText(/Wand of Sparks/).count(), 0, "an item's charges stay out");
     await shots.take(ana, "ddbres-review-390");
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await pastVoice(done.getByRole("status")).waitFor();
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
     const resources = await waitFor("the class resources in Ana's view", () => (breeIn(anaSocket)?.resources?.length === 3 ? breeIn(anaSocket)!.resources! : null));
     assert.deepEqual(
       resources.map((r) => [r.name, r.max, r.used, r.reset]),
@@ -947,7 +960,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       ],
     );
     assert.equal(Object.keys(breeIn(anaSocket)!.ddbSync!.res ?? {}).length, 3, "the record links all three");
-    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(done, "Done");
     await done.waitFor({ state: "detached" });
     // Uses shows them, Wild Shape 1 of 3.
     const wild = ana.getByRole("button", { name: "Use Wild Shape, 1 of 3 left", exact: true });
@@ -979,7 +992,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       aligned.push(...alignmentLines(await measureAlignment(review), `the spent line's review at ${size.width} x ${size.height} at ${scale * 100}%`));
       await shots.take(ana, `ddbres-spent-${size.width}-${scale * 100}`);
       const sent = anaOps.length;
-      await review.getByRole("button", { name: "Done", exact: true }).click();
+      await pressFoot(review, "Done");
       await review.waitFor({ state: "detached" });
       await sleep(300);
       assert.equal(anaOps.length, sent, "Done sent no op");
@@ -989,11 +1002,11 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     anaDdb.next({ fixture: () => fixtureC() });
     const review = await openResync(ana);
     await review.getByRole("checkbox", { name: "Wild Shape 1 of 3 left, now 0 of 3", exact: true }).check();
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await pastVoice(done.getByRole("status")).waitFor();
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
     await waitFor("Wild Shape 1 of 3 again", () => (breeIn(anaSocket)?.resources?.[0]?.used === 2 ? true : null));
-    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(done, "Done");
     await done.waitFor({ state: "detached" });
     await reopen(ana, DESKTOP, 1);
   });
@@ -1010,12 +1023,12 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await line.waitFor();
     assert.equal(await line.isChecked(), false);
     await shots.take(ana, "ddbres-live-spend");
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await pastVoice(done.getByRole("status")).waitFor();
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
     const after = await waitFor("Luck Points 4", () => (breeIn(anaSocket)?.resources?.find((r) => r.name === "Luck Points")?.max === 4 ? breeIn(anaSocket)!.resources! : null));
     assert.equal(after.find((r) => r.name === "Breath Weapon")!.used, 1, "the DM's spend kept");
-    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(done, "Done");
     await done.waitFor({ state: "detached" });
   });
 
@@ -1030,17 +1043,17 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const kept = row(review, "Wild Shape, as you changed it: 4 uses, one back on a Short Rest, all on a Long Rest");
     await kept.getByText("D&D Beyond says 3 uses, one back on a Short Rest, all on a Long Rest.", { exact: true }).waitFor();
     await kept.getByRole("checkbox", { name: "Overwrite with D&D Beyond's", exact: true }).waitFor();
-    await review.getByRole("button", { name: "Overwrite all", exact: true }).click();
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await review.getByRole("checkbox", { name: "Overwrite all", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await pastVoice(done.getByRole("status")).waitFor();
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
     await waitFor("Wild Shape back at 3", () => (breeIn(anaSocket)?.resources?.[0]?.max === 3 ? true : null));
-    await done.getByRole("button", { name: "Undo the re-sync", exact: true }).click();
+    await pressFoot(done, "Undo the re-sync");
     const undone = ana.getByRole("dialog", { name: "Re-sync undone" });
     await undone.getByText("Bree is as before the re-sync.", { exact: true }).waitFor();
     const back = await waitFor("Wild Shape at 4 again", () => (breeIn(anaSocket)?.resources?.[0]?.max === 4 ? breeIn(anaSocket)!.resources![0]! : null));
     assert.deepEqual([back.max, back.used, back.edited], [4, spent, true], "4 uses and the count spent, exactly");
-    await undone.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(undone, "Done");
     await undone.waitFor({ state: "detached" });
   });
 
@@ -1080,11 +1093,11 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.deepEqual(aligned, [], "the 12-resource review is out of line");
     anaDdb.next({ fixture: fixtureD });
     const review = await openResync(ana);
-    await review.getByRole("button", { name: "Apply", exact: true }).click();
+    await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
-    await pastVoice(done.getByRole("status")).waitFor();
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
     await waitFor("12 class resources", () => (breeIn(anaSocket)?.resources?.length === 12 ? true : null));
-    await done.getByRole("button", { name: "Done", exact: true }).click();
+    await pressFoot(done, "Done");
     await done.waitFor({ state: "detached" });
     await waitFor("Cy's view of Bree", () => breeIn(cySocket) ?? null);
     assert.equal("resources" in breeIn(cySocket)!, false, "Cy's device never holds the class resources");
