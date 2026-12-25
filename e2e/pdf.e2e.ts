@@ -46,7 +46,7 @@ type Doc = { id: string; title: string; pages: Page_[] };
 /** The few DOM parts the page functions read, typed by hand: the e2e files compile without the DOM library. */
 type Dom = {
   document: {
-    activeElement: { getAttribute(name: string): string | null; textContent: string | null } | null;
+    activeElement: { getAttribute(name: string): string | null; innerText: string } | null;
     querySelector(s: string): (Element_ & { scrollTop: number }) | null;
     querySelectorAll(s: string): ArrayLike<Element_>;
   };
@@ -180,6 +180,17 @@ async function openForm(): Promise<void> {
   await handoutForm().waitFor();
   const change = handoutForm().getByRole("button", { name: "Change…", exact: true });
   if (await change.isVisible()) await change.click();
+}
+
+/** Closes Show a handout by its Cancel, which keeps its draft. An upload goes on in the DM panel. */
+async function closeForm(): Promise<void> {
+  await handoutForm().getByRole("button", { name: "Cancel", exact: true }).click();
+  await handoutForm().waitFor({ state: "detached" });
+}
+
+/** The form's View of what is picked, not the one of a PDF just uploaded, whose block stands in the same dialog. */
+function pickedView(): Locator {
+  return handoutForm().getByRole("button", { name: "View", exact: true }).and(dm.locator('button:not([role="group"][aria-label^="PDF upload"] button)'));
 }
 
 /** Picks a file with Show a handout's Upload a file. */
@@ -369,7 +380,8 @@ async function swipe(cdp: CDPSession, from: { x: number; y: number }, to: { x: n
 function focusedName(page: Page): Promise<string> {
   return page.evaluate(() => {
     const el = (globalThis as unknown as Dom).document.activeElement;
-    return el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? "";
+    // What shows: a button that turns from one word into another holds room for both.
+    return el?.getAttribute("aria-label") ?? el?.innerText.trim() ?? "";
   });
 }
 
@@ -524,7 +536,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     second.release();
     await shown(block, "Saved as Strange letter, 3 pages.").waitFor({ timeout: 60_000 });
     // The form was open with nothing picked, so the saved document is picked at once (4.1.5).
-    await handoutForm().getByRole("button", { name: "View", exact: true }).waitFor();
+    await pickedView().waitFor();
     assert.equal(await handoutForm().getByLabel("Title").inputValue(), "Strange letter");
     await shots.take(dm, "pdf-upload-saved");
     dm.off("request", onRequest);
@@ -677,8 +689,9 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       "page 2's bytes were already in the library, so its upload made nothing",
     );
     assert.equal(answers[1]!.id, kept, "page 2 is not the kept image");
-    await block.getByRole("button", { name: "Cancel upload" }).click();
-    await block.getByRole("button", { name: "Cancelling…" }).waitFor();
+    const cancel = block.getByRole("button", { name: "Cancel upload" });
+    await cancel.click();
+    await waitFor("Cancel upload at work", async () => (await cancel.getAttribute("aria-busy")) === "true" || null);
     fourth.release();
     await shown(block, "Removed 3 pages.").waitFor({ timeout: 20_000 });
     await shots.take(dm, "pdf-cancelled");
@@ -747,7 +760,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await block.getByRole("button", { name: "Upload 30 pages", exact: true }).click();
     await shown(block, "Preparing page 2 of 30…").waitFor();
 
-    // The DM panel closed and opened again: the job went on meanwhile, and its block shows the same progress.
+    // The form and the DM panel closed and opened again: the job went on meanwhile, and its block shows the same progress.
+    await closeForm();
     await openSideTab(dm, "Library");
     await block.waitFor({ state: "hidden" });
     await openSideTab(dm, "DM");
@@ -756,9 +770,9 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await shots.take(dm, "pdf-job-panel-reopened");
 
     // From the library and Show still show another handout: step 2's document.
+    await openForm();
     const form = handoutForm();
     await form.getByRole("button", { name: "Use Long book, 3 pages" }).click();
-
     await form.getByRole("button", { name: "Show", exact: true }).click();
     const showing = dm.getByRole("list", { name: "Handouts showing" }).getByRole("listitem").filter({ hasText: "Long book" });
     await showing.waitFor();
@@ -768,7 +782,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await showing.waitFor({ state: "detached" });
 
     // An image uploaded in the form meanwhile goes before the job's next page.
-    await dm.getByRole("button", { name: "Show a handout" }).click();
+    await openForm();
     await form.getByLabel("Upload a file").setInputFiles({ name: "Map scrap.png", mimeType: "image/png", buffer: await paper(300, 200, 5) });
     await form.getByText(/^(Uploading…|Waiting for the server…)$/).waitFor();
     second.release();
@@ -781,7 +795,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     );
     const scrap = (await sent[from + 2]!.answer)!.id;
     // A picked image has View, as a picked document has (the project owner, 2026-10-16).
-    await form.getByRole("button", { name: "View", exact: true }).click();
+    await pickedView().click();
     const scrapView = viewer(dm, "Map scrap");
     await scrapView.waitFor();
     await scrapView.getByText("300 × 200 px.").waitFor();
@@ -1015,7 +1029,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     // The document picked in the form opens under its own key, at page 1, with its page count and that it shows.
     await openForm();
     await handoutForm().getByRole("button", { name: "Use Strange letter, 3 pages" }).click();
-    const open = handoutForm().getByRole("button", { name: "View", exact: true });
+    const open = pickedView();
     await open.click();
     await view.waitFor();
     await view.getByText("3 pages. Showing now.").waitFor();
@@ -1054,7 +1068,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     const spare = await documentOf("Spare notes", [await paper(1000, 1300, 4), await paper(1000, 1300, 5)]);
     await openForm();
     await handoutForm().getByRole("button", { name: "Use Spare notes, 2 pages" }).click();
-    await handoutForm().getByRole("button", { name: "View", exact: true }).click();
+    await pickedView().click();
     const spareView = viewer(dm, "Spare notes");
     await spareView.waitFor();
     await ops.send({ t: "handoutDoc.delete", docId: spare.id });
@@ -1361,7 +1375,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await hold();
     const download = popupPhone.getByRole("button", { name: "Download", exact: true });
     await download.tap();
-    await popupPhone.getByRole("button", { name: "Preparing…" }).waitFor();
+    await waitFor("Download at work", async () => (await download.getAttribute("aria-busy")) === "true" || null);
     await popupPhone.getByText("Preparing the PDF: page 2 of 3").waitFor();
     await shots.take(phone, "pdf-phone-preparing");
     await popupPhone.getByRole("button", { name: "Cancel", exact: true }).tap();
@@ -1403,6 +1417,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       assert.equal(p.width > p.height, was.width > was.height, `page ${i + 1} turned on its side`);
       await assertBand(p, i + 1, `the downloaded letter's page ${i + 1}`);
     }
+    await closeForm();
     await ops.send({ t: "handoutDoc.delete", docId: again.id });
     await deleteImages(again.pages.map((p) => p.assetId));
   });
@@ -1868,7 +1883,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await ops.send({ t: "handout.close", handoutId: shown.id });
 
     const row = await recentRow("Show Cragmaw map to Pat");
-    assert.equal(((await row.textContent()) ?? "").trim(), "Show to Pat");
+    assert.equal((await row.innerText()).trim(), "Show");
+    await row.locator("xpath=ancestor::li[1]").getByText("To Pat", { exact: true }).waitFor();
     await shots.take(dm, "qe-1-recent-handouts");
     const before = new Set(Object.keys(dmSocket.state?.handouts ?? {}));
     await row.click();
@@ -1888,7 +1904,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await recentRow("Show Cragmaw map to Pat");
   });
 
-  test("qe-2. a document shown to Pip and Pat lists as Document, and its re-show sends its pages to the same two", async () => {
+  test("qe-2. a document shown to Pip and Pat lists with its pages, and its re-show sends its pages to the same two", async () => {
     const doc = await documentOf("Ledger", [await paper(500, 700, 1), await paper(500, 700, 2), await paper(500, 700, 3)]);
     const shown = await showByForm({ kind: "doc", title: "Ledger", pages: 3 }, "Ledger", ["Pip", "Pat"]);
     assert.deepEqual(new Set(shown.to === "all" ? [] : shown.to), new Set([run.pipId, run.patId]));
@@ -1897,7 +1913,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
 
     const row = await recentRow(/^Show Ledger to (Pip and Pat|Pat and Pip)$/);
     const item = row.locator("xpath=ancestor::li[1]");
-    await item.getByText("Document", { exact: true }).waitFor();
+    await item.getByText(/^To (Pip and Pat|Pat and Pip), 3 pages$/).waitFor();
     // No control edits a saved document's pages, and its id is taken once, so it can never be saved again with others.
     // A re-show of pages that changed is client/features/handouts/recent.test.ts's.
     const before = new Set(Object.keys(dmSocket.state?.handouts ?? {}));
@@ -1949,7 +1965,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       assert.ok(gone.ok(), `removing Lee answered ${gone.status()}`);
       await waitFor("Lee gone from the DM's members", () => (dmSocket.state?.members[leeId] ? null : true));
       const row = await recentRow("Show Old well to Pip");
-      assert.equal(((await row.textContent()) ?? "").trim(), "Show to Pip");
+      await row.locator("xpath=ancestor::li[1]").getByText("To Pip", { exact: true }).waitFor();
       await waitFor("Lee's letter no longer offered", async () => ((await dm.getByRole("button", { name: /^Show Lee's letter to / }).count()) === 0 ? true : null));
       const before = new Set(Object.keys(dmSocket.state?.handouts ?? {}));
       await row.click();

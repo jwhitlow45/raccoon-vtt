@@ -173,7 +173,7 @@ async function openDevice(page: Page): Promise<Locator> {
   const back = page.getByRole("button", { name: /^Back to Menu/ });
   if (await back.isVisible()) await back.click();
   await menu.getByRole("button", { name: /^This device/ }).click();
-  await turnSwitch(menu).waitFor();
+  await menu.getByRole("switch", { name: "Turn sound" }).waitFor();
   return menu;
 }
 
@@ -312,7 +312,8 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
 
   test("ta-2. Pat's This device holds Alert me on my turn after Turn sound, off, with its help, and no worker until a tap", async () => {
     const menu = await openDevice(pat);
-    const names = await menu.getByRole("switch").evaluateAll((all) => all.map((el) => (el as unknown as { labels: ArrayLike<{ textContent: string | null }> | null }).labels?.[0]?.textContent ?? (el as unknown as { getAttribute(n: string): string | null }).getAttribute("aria-label") ?? ""));
+    type El = { getAttribute(n: string): string | null; ownerDocument: { getElementById(id: string): { textContent: string | null } | null } };
+    const names = await menu.getByRole("switch").evaluateAll((all) => (all as unknown as El[]).map((el) => el.ownerDocument.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? ""));
     assert.equal(names[names.indexOf("Turn sound") + 1], "Alert me on my turn", names.join(", "));
     const sw = turnSwitch(menu);
     await sw.waitFor();
