@@ -212,13 +212,8 @@ describe("the field", () => {
 
   test("dice or a number that cannot be read refuse the whole roll and say what was not understood", () => {
     for (const [text, words] of [
-      ["2d6 fire + 1d8 cld", "cld"],
-      ["2d6 fir + 1d8 cold", "fir + 1d8 cold"],
-      ["1d20+5 attack, 1d4", "attack, 1d4"],
       ["2d6 fire + 1d8cold", "+ 1d8cold"],
       ["2d6 fire - 1d8 cold", "cold"],
-      ["2d6 fire + 1d8 cld damage", "cld damage"],
-      ["2d6 fire + 1d8 radient", "radient"],
       ["2d6 fire + 1d8 fire and cold", "and cold"],
       ["2d6 fire + 1d4 rounds", "rounds"],
       ["2d6 fire, 3 fire giants", "giants"],
@@ -226,14 +221,8 @@ describe("the field", () => {
       ["2d6 necrotic + 1d8 healing", "healing"],
       ["2d4+2 healing + 1d8 fire", "healing"],
       ["2d6 fire Fireball 8d6 fire", "Fireball 8d6 fi…"],
-      ["1d6 goblins, 1d4 wolf", "goblins, 1d4 wo…"],
-      ["1d6 goblin, 1d4 wolf", "goblin, 1d4 wolf"],
       ["1d8+4 slashing +1 longsword", "+1 longsword"],
-      ["1d20 to hit + 1d8 cold", "to hit + 1d8 co…"],
       ["2d6 fire blade - 2 (cover)", "blade - 2 (cove…"],
-      ["1d20+5 and 1d8", "and 1d8"],
-      ["1d20 fire + 1d8 cold", "fire + 1d8 cold"],
-      ["2d6 1d8", "1d8"],
       ["2d6 fire + 1d", "+ 1d"],
     ] as const) {
       const typed = typedRolls(text);
@@ -280,6 +269,72 @@ describe("the field", () => {
     assert.equal(severalFor("2d6 fire, burning (hot) + 1d4 bless").labels[0], "fire (burning (hot), bless)");
     for (const text of ["2d6 fire burn, + 3", "2d6 fire burn and + 3", "2d6 fire burn with - 3", "2d6 fire burn, and + 3"]) assert.equal(severalFor(text).labels[0], "fire (burn)", text);
     assert.equal(severalFor("1d8 slashing blade that hums + 1d8 thunder when it moves away").labels[0], "Slashing and Thunder damage, Slashing", "names too long for a label go");
+  });
+
+  test("a d20 and damage in one text are told to be two rolls, and rolls in a list to go one at a time", () => {
+    for (const text of [
+      "1d20+5 to hit, 2d6+3 slashing",
+      "1d20+5, 2d6+3 slashing",
+      "1d20+5; 2d6+3",
+      "1d20+5 to hit 2d6+3 slashing",
+      "1d20+5 to hit / 2d6+3 slashing",
+      "1d20+5 to hit and 2d6+3 slashing damage",
+      "1d20+5 attack + 2d6 slashing",
+      "1d20+5 attack + 2d6 damage",
+      "1d20+5 Medicine + 1d8 healing",
+      "1d20+5 adv, 2d6 fire",
+      "1d20+5 to hit, 2d6+3 slashing + 1d6 fire",
+      "2d6+3 slashing, 1d6 fire, 1d20+5 Stealth",
+      "1d8+3 longsword + 1d20 attack",
+      "1d20+5 and 1d8",
+    ]) assert.deepEqual(typedRolls(text), { ok: false, error: "Two rolls. Roll the d20 first." }, text);
+    for (const text of ["1d6 goblins, 1d4 wolves", "1d20+5, 1d20+7", "1d20+5 Longsword and 1d20+5 Shortsword", "1d20+5 Longsword 1d20+5 Shortsword", "2d6 1d8", "1d20 fire + 1d20 cold", "1d20+5, 1d20+5, 2d6 fire"])
+      assert.deepEqual(typedRolls(text), { ok: false, error: "Roll these one at a time." }, text);
+    // Not two rolls: a number of a type, and dice that may belong to the save.
+    assert.deepEqual(typedRolls("1d20+5 attack + 3 fire"), { ok: false, error: "Not understood: attack + 3 fire" });
+    assert.deepEqual(typedRolls("1d20+3 save vs 8d6 + 1d4 bless"), { ok: false, error: "Not understood: save vs 8d6 + 1…" });
+    // A comma after the first dice stays the typo it is where the rest is one roll with them.
+    for (const text of ["1d8, +2", "2d6, 1d4 cold"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Try 1d20+5 or 2d6+3 fire." }, text);
+  });
+
+  test("a slip of a damage type is asked about: it rolls as a name on its own, and refuses the roll beside another part", () => {
+    for (const [word, type] of [
+      ["frie", "fire"],
+      ["Frie", "fire"],
+      ["fier damage", "fire"],
+      ["fyre", "fire"],
+      ["cld", "cold"],
+      ["acdi", "acid"],
+      ["forse", "force"],
+      ["poisen", "poison"],
+      ["Longsword slahsing", "slashing"],
+      ["radient", "radiant"],
+      ["raidient", "radiant"],
+      ["lighting", "lightning"],
+      ["Lightening bolt lighting dmg", "lightning"],
+      ["pyschic", "psychic"],
+      ["bludgening", "bludgeoning"],
+      ["necrotc", "necrotic"],
+      ["thudner", "thunder"],
+      ["peircing", "piercing"],
+    ] as const) {
+      const text = `2d6 ${word}`;
+      const asks = `Did you mean ${type}?`;
+      assert.deepEqual(typedRolls(text), { ok: true, rolls: [{ formula: "2d6", sources: [], label: word }], asks }, text);
+      assert.deepEqual(readingOf(text), { ok: true, text: `2d6, ${word}: 2 to 12`, range: ": 2 to 12", asks }, text);
+      const beside = `1d8 ${type === "cold" ? "fire" : "cold"} + 2d6 ${word}`;
+      assert.deepEqual(typedRolls(beside), { ok: false, error: asks, asks }, beside);
+    }
+    for (const name of [
+      "Frida", "Fred", "Cole", "Colt", "Colm", "Cody", "Aid", "gold", "hold", "bold", "wire", "potion", "person", "prison", "slaying", "psyche", "thinner", "forge", "five", "fir tree", "frie goblins", "cld one",
+      // With the type beside it, the slip is a name.
+      "frie fire", "fire",
+    ]) {
+      const typed = typedRolls(`2d6 ${name}`);
+      assert.ok(typed.ok && typed.asks === undefined, name);
+    }
+    assert.deepEqual(typedRolls("1d20+5 frie"), { ok: true, rolls: [{ formula: "1d20+5", sources: [], label: "frie" }] }, "a test has no damage type");
+    assert.deepEqual(typedRolls("2d6 fire + 1d4 aid"), { ok: true, rolls: [{ formula: "2d6+1d4", label: "fire (aid)", type: "fire", sources: [] }] });
   });
 
   test("words that say which dice to drop or keep read as the short form, with the dice before them", () => {
@@ -845,7 +900,7 @@ describe("the field", () => {
       "1d20 save DC 15 -2",
     ]) {
       const typed = typedRolls(text);
-      assert.ok(!typed.ok && typed.error.startsWith("Not understood: "), text);
+      assert.ok(!typed.ok && /^(?:Not understood: |Two rolls\. |Roll these )/.test(typed.error), text);
     }
     assert.deepEqual(severalFor("2d6 fire d6 cold").rolls, ["2d6 fire", "1d6 cold"], "a die of the size rolled still reads as a part");
   });

@@ -1370,7 +1370,11 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       long: `${Array.from({ length: 15 }, () => "100d1000").join("+")}`,
       label: `1d20 ${"x".repeat(61)}`,
       other: "xyz",
-      unread: "1d20+5 to hit, 1d4 bless",
+      unread: "2d6 fire + 1d8 cold + dQ acid with more",
+      apart: "1d20+5 to hit, 2d6+3 slashing",
+      list: "1d6 goblins, 1d4 wolves",
+      slip: "1d8 cold + 2d6 bludgening",
+      short: "100d100 drop the lowest and the highest 50",
       type: "1d8+3 longsword of warning + 1d6 fire",
       flat: "1d6 cold + 1000 bludgeoning",
     };
@@ -1390,6 +1394,13 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await player.getByText(/^4d20\+2d4: [\d,]+ to [\d,]+$/).waitFor();
       assert.equal(await top(), empty, `${label}: a reading holds the quick dice`);
       if (width === 390 && scale === 1) await shots.take(player, "dice-readline-reading");
+      await field(player).fill("2d6+3 bludgening");
+      const asked = player.locator("[data-dice-note]").getByText("Did you mean bludgeoning?", { exact: true });
+      await asked.waitFor();
+      const [question, line] = [(await asked.boundingBox())!, (await player.locator("[data-dice-note]").boundingBox())!];
+      assert.ok(question.x + question.width <= line.x + line.width + 1 && question.y + question.height <= line.y + line.height + 1, `${label}: the question about a slip is whole`);
+      assert.equal(await top(), empty, `${label}: a question holds the quick dice`);
+      await shots.take(player, `dice-readline-asks-${width}-${Math.round(scale * 100)}`);
       await field(player).fill("1d20+");
       await field(player).press("Enter");
       await player.locator("[data-dice-note] [role=alert]").waitFor();
@@ -1404,6 +1415,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         const alert = player.locator("[data-dice-note] [role=alert]");
         await alert.waitFor();
         const sizes = await player.locator("[data-dice-note]").evaluate((el) => ({ need: (el as unknown as { scrollWidth: number }).scrollWidth, have: (el as unknown as { clientWidth: number }).clientWidth, words: el.textContent ?? "" }));
+        if (name === "apart") await shots.take(player, `dice-readline-two-rolls-${width}-${Math.round(scale * 100)}`);
         if (sizes.need > sizes.have + 1) cut.push(`${name}: "${sizes.words}" needs ${sizes.need}, line is ${sizes.have}`);
         assert.equal(await top(), empty, `${label}: the ${name} refusal holds the quick dice`);
       }
@@ -2397,7 +2409,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await waitFor("Thorn, immune to Fire, hurt by the Cold alone", () => (hpOf(qe.thorn) === full - cold ? true : null));
 
       const before = diceLines(dmSocket).length;
-      for (const [text, words] of [["1d6 goblins, 1d4 wolves", "Not understood: goblins, 1d4 wo…"], ["2d6 fire + 1d8 cld", "Not understood: cld"], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
+      for (const [text, words] of [["1d20+5 to hit, 2d6+3 slashing", "Two rolls. Roll the d20 first."], ["1d6 goblins, 1d4 wolves", "Roll these one at a time."], ["2d6 fire + 1d8 cld", "Did you mean cold?"], ["4d6 best 3", "Write 4d6kh3."], ["2d6 fire + dX cold", "Not understood: + dX cold"]] as const) {
         await field(page).fill(text);
         await field(page).press("Enter");
         await note.getByRole("alert").waitFor();
@@ -2407,6 +2419,15 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       }
       await shots.take(page, "qe-2d-not-understood");
       assert.equal(diceLines(dmSocket).length, before, "nothing rolled");
+
+      // A slip of a type is asked about before the roll, which goes out as typed.
+      await field(page).fill("2d6 frie");
+      assert.equal((await note.innerText()).replace(/\s+/g, " ").trim(), "Did you mean fire? 2d6, frie: 2 to 12");
+      await shots.take(page, "qe-2d-did-you-mean");
+      const frie = (await rollWithEnter(page, dmSocket, "2d6 frie")).rolls;
+      assert.deepEqual(frie.map((r) => [r.formula, r.label, r.type]), [["2d6", "frie", undefined]]);
+      const stats = (await rollWithEnter(page, dmSocket, "4d6, drop lowest")).rolls;
+      assert.deepEqual(stats.map((r) => [r.formula, r.label]), [["4d6kh3", undefined]], "the lowest die is dropped");
 
       const save = (await rollWithEnter(page, dmSocket, "1d20+3 save vs 8d6 fire")).rolls;
       assert.deepEqual(save.map((r) => [r.formula, r.label, r.type]), [["1d20+3", "save vs 8d6 fire", undefined]], "dice that only say what the save is for");

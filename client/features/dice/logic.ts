@@ -169,9 +169,10 @@ export function answerVerdict(roll: Pick<DiceResult, "formula" | "faces">, resul
  * mode, or the refusal's words. Several damage types read as the HP entry
  * writes them, "2d6 Fire + 1d8 Cold: 3 to 20". Null for an empty field.
  * `range` is the text's end, ": 5 to 15", which the one line under the
- * field keeps whole when a long formula or label has to be cut.
+ * field keeps whole when a long formula or label has to be cut. `asks` is
+ * the question the line starts with, which stands before Roll is pressed.
  */
-export function readingOf(text: string): { ok: true; text: string; range: string } | { ok: false; error: string } | null {
+export function readingOf(text: string): { ok: true; text: string; range: string; asks?: string } | { ok: false; error: string; asks?: string } | null {
   if (text.trim() === "") return null;
   const read = typedRolls(text);
   if (!read.ok) return read;
@@ -192,7 +193,7 @@ export function readingOf(text: string): { ok: true; text: string; range: string
   }
   const label = read.rolls.length === 1 && read.rolls[0]!.label !== undefined ? `, ${read.rolls[0]!.label}` : "";
   const range = `: ${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}`;
-  return { ok: true, text: `${shown.join(" + ")}${label}${range}`, range };
+  return { ok: true, text: `${shown.join(" + ")}${label}${range}`, range, ...(read.asks ? { asks: read.asks } : {}) };
 }
 
 /** The damage type a word names after an amount in the HP entry, by the entry's own reading (parseParts), or undefined. */
@@ -215,8 +216,13 @@ function wordsType(label: string): DamageType | undefined {
   return named.every((other) => other === undefined || other === type) ? type : undefined;
 }
 
-/** What the Dice field's text rolls: one roll, or one for each damage type it names, as a block's Damage sends them (damageRolls). */
-export type TypedRolls = { ok: true; rolls: PanelRoll[] } | { ok: false; error: string };
+/**
+ * What the Dice field's text rolls: one roll, or one for each damage type it
+ * names, as a block's Damage sends them (damageRolls). `asks` is "Did you
+ * mean fire?" for a name that looks like a slip of a type, which rolls as
+ * typed all the same. In a refusal it says that the error is that question.
+ */
+export type TypedRolls = { ok: true; rolls: PanelRoll[]; asks?: string } | { ok: false; error: string; asks?: string };
 
 const TYPES = DAMAGE_TYPES.join("|");
 /** Dice, with a number before them or not: "2d6", "d8", "3 + 1d6". */
@@ -476,10 +482,45 @@ function signLeft(words: string, end: number, alone: boolean): number {
   return alone && left.length === 1 && joins ? -1 : at;
 }
 
-/** Whether a word is one slip from a damage type, "cld" or "radient". A short type needs a letter lost, added or swapped, since "hold" and "gold" are words. */
-function nearType(word: string): boolean {
+/** Words of their own though a letter or two from a damage type. */
+const NO_SLIPS = new Set(
+  [
+    "acrid aid amid arid avid",
+    "clod cod coed cola cole colt cond cord could",
+    "fare farce file fine fir fired firer fires firm five fore forced forces forge forme forte",
+    "narcotic necrosis nepotic neurotic",
+    "peering perking piecing prison psych psyche psychics psychotic",
+    "radial radian radians radiance radiate radiantly rampant reliant",
+    "scathing slacking slagging slamming slanting slapping slating slaying smashing splashing swashing swishing",
+    "tender thinker thinner thumper thunderer tinder tuner",
+  ].flatMap((line) => line.split(" ")),
+);
+
+/**
+ * The damage type a word is a slip of: "frie", "cld", "radient". It keeps
+ * the type's first letter, since "gold" and "hold" are words, and a type of
+ * seven letters or more may have two slips. In a word with a capital a short
+ * type needs a letter lost, added or swapped: "Colm" is somebody's name.
+ */
+function nearType(said: string): DamageType | undefined {
+  const word = said.toLowerCase();
+  if (NO_SLIPS.has(word)) return undefined;
   const letters = (of: string) => [...of].sort().join("");
-  return DAMAGE_TYPES.some((type) => word[0] === type[0] && distance(word, type, 1) === 1 && (type.length > 5 || word.length !== type.length || letters(word) === letters(type)));
+  const named = /^\p{Lu}\p{Ll}/u.test(said);
+  return DAMAGE_TYPES.find((type) => {
+    const most = type.length >= 7 ? 2 : 1;
+    const off = word[0] === type[0] ? distance(word, type, most) : 0;
+    return off > 0 && off <= most && !(named && type.length < 6 && word.length === type.length && letters(word) !== letters(type));
+  });
+}
+
+const meant = (type: DamageType) => `Did you mean ${type}?`;
+
+/** The type a roll's words ask about: a slip where a type would stand, last or right before "damage", with no type beside it. */
+function askedType(label: string): DamageType | undefined {
+  const words = label.match(/[\p{L}-]+/gu) ?? [];
+  if (words.some((word) => typeWord(word) !== undefined)) return undefined;
+  return words.flatMap((word, i) => (i === words.length - 1 || DAMAGE_WORD.test(words[i + 1]!) ? (nearType(word) ?? []) : []))[0];
 }
 
 /** Where the next part starts after words, or -1. A range is the name's own, "AC 15 - 17". */
@@ -506,14 +547,16 @@ function madeOf(part: TypedPart): "time" | "healing" | "damage" | undefined {
   return TIME_AHEAD.test(name) ? "time" : HEAL_WORDS.test(name) ? "healing" : DAMAGE_WORD.test(name) ? "damage" : undefined;
 }
 
-/** The type that the words after a part's dice name, undefined for none, or null where they cannot be told: two types, a slip in one or more dice. A d20 is a test, so its words name none ("Fire Bolt"). */
-function nameType(words: string, part: TypedPart): DamageType | undefined | null {
+/** The type that the words after a part's dice name, undefined for none, the one that a slip is `near`, or null where they cannot be told: two types or more dice. A d20 is a test, so its words name none ("Fire Bolt"). */
+function nameType(words: string, part: TypedPart): DamageType | { near: DamageType } | undefined | null {
   if (holdsMore(words, part.terms)) return null;
   if (acceptsRollMode(formatFormula(part.terms))) return undefined;
-  const said = (words.toLowerCase().match(/[\p{L}-]+/gu) ?? []).filter((word) => !DAMAGE_WORD.test(word));
+  const said = (words.match(/[\p{L}-]+/gu) ?? []).filter((word) => !DAMAGE_WORD.test(word));
   const types = new Set([...(part.type ? [part.type] : []), ...said.flatMap((word) => typeWord(word) ?? [])]);
-  if (types.size > 1 || (types.size === 0 && said.some(nearType))) return null;
-  return [...types][0];
+  if (types.size > 1) return null;
+  const [type] = types;
+  const near = type === undefined ? said.flatMap((word) => nearType(word) ?? [])[0] : undefined;
+  return near ? { near } : type;
 }
 
 /** A refusal with the words it is about, cut to the one line under the field, which holds about 32 letters on the narrowest phone with its text at 130%. */
@@ -521,6 +564,22 @@ function refused(why: string, from: string): TypedRolls & { ok: false } {
   return { ok: false, error: `${why}: ${from.trim().length > 16 ? `${cutText(from.trim(), 15)}…` : from.trim()}` };
 }
 const unread = (from: string) => refused("Not understood", from);
+
+/** An attack and its damage in one text, "1d20+5 to hit, 2d6+3 slashing": they are two rolls, and a damage takes no d20. */
+const D20_FIRST = { ok: false, error: "Two rolls. Roll the d20 first." } as const;
+/** Rolls in a list, "1d6 goblins, 1d4 wolves". */
+const ONE_AT_A_TIME = { ok: false, error: "Roll these one at a time." } as const;
+
+/** What to say of parts that are rolls of their own, or null where something else keeps them from being one roll. */
+function rollsApart(parts: readonly TypedPart[]): TypedRolls | null {
+  const dice = parts.filter((part) => diceCount(part.terms) > 0);
+  const tests = dice.filter((part) => acceptsRollMode(formatFormula(part.terms)));
+  if (tests.length > 1) return ONE_AT_A_TIME;
+  // Dice added to a d20 are its bonus unless they are damage or healing.
+  const apart = dice.some((part) => part !== tests[0] && (part === parts[0] || !part.added || part.type !== undefined || ["damage", "healing"].includes(madeOf(part) ?? "")));
+  if (tests.length === 1) return apart ? D20_FIRST : null;
+  return dice.some((part) => part !== parts[0] && !part.added) ? ONE_AT_A_TIME : null;
+}
 
 /**
  * Dice and types that go on past the first formula: "2d6 fire + 1d8 cold".
@@ -553,7 +612,13 @@ function severalRolls(first: Formula, words: string): TypedRolls {
       // A slip is told by the type after it, ", dQ + 1 cold", where the name is cut before that.
       const slip = rest.replace(/\([^)]*\)/g, (remark) => " ".repeat(remark.length)).search(NEAR_DICE);
       // "2d6 fire, 3 fire giants" counts giants, so a number is only named after an operator.
-      if (type === null || (slip >= 0 && slip < name.length) || (!part.added && diceCount(part.terms) === 0) || (type !== undefined && takenAway(part.terms))) return unread(rest);
+      if ((slip >= 0 && slip < name.length) || (!part.added && diceCount(part.terms) === 0) || (type && takenAway(part.terms))) return unread(rest);
+      if (type === null) {
+        // "1d20+5 to hit 2d6+3 slashing", with nothing between the two.
+        const dice = test && part === parts[0] ? [...name.matchAll(DICE_AMONG)].find((other) => !AGAINST.test(name.slice(0, other.index))) : undefined;
+        return !dice ? unread(rest) : /^1?d20$/i.test(`${dice[1]}d${dice[2]}`) ? ONE_AT_A_TIME : D20_FIRST;
+      }
+      if (typeof type === "object") return { ok: false, error: meant(type.near), asks: meant(type.near) };
       const left = signLeft(rest, name.length, false);
       if (left >= 0) return unread(rest.slice(left));
       if (type) part.type = type;
@@ -574,8 +639,8 @@ function severalRolls(first: Formula, words: string): TypedRolls {
     rest = read.rest.trimStart();
   }
   let type = parts.find((part) => part.type)?.type;
-  if (!type) return addedRolls(parts) ?? unread(words);
-  if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return unread(words);
+  if (!type) return addedRolls(parts) ?? rollsApart(parts) ?? unread(words);
+  if (parts.some((part) => acceptsRollMode(formatFormula(part.terms)))) return rollsApart(parts) ?? unread(words);
   const other = parts.find((part) => madeOf(part) === "time" || madeOf(part) === "healing");
   if (other) return unread(other.name!);
   // The first dice have no type before them to go with.
@@ -639,7 +704,12 @@ export function typedRolls(typed: string): TypedRolls {
   const { text, write } = shortText(typed);
   if (write !== undefined) return { ok: false, error: `Write ${write}.` };
   const read = splitRollText(text);
-  if (!read.ok) return read;
+  if (!read.ok) {
+    // A comma glued to the first dice is a typo, but "1d20+5, 2d6 fire" says what it wants.
+    const spaced = splitRollText(text.replace(/^([^,;]*)(?=[,;])/, "$1 "));
+    const several = spaced.ok && holdsMore(spaced.words, spaced.formula) ? severalRolls(spaced.formula, spaced.words) : read;
+    return several === D20_FIRST || several === ONE_AT_A_TIME ? several : read;
+  }
   if (holdsMore(read.words, read.formula)) {
     const several = severalRolls(read.formula, read.words);
     if (!several.ok || read.sources.length === 0) return several;
@@ -658,7 +728,8 @@ export function typedRolls(typed: string): TypedRolls {
   // "1d20+5 save vs fire" is no damage, nor is one "vs 8d6 fire damage", and a roll with a type takes no Advantage when it is repeated (modeRepeat).
   const type = acceptsRollMode(roll.formula) && (label.search(DICE_AMONG) >= 0 || !DAMAGE_WORD.test(label)) ? undefined : wordsType(label);
   if (type) roll.type = type;
-  return { ok: true, rolls: [roll] };
+  const near = type || (acceptsRollMode(roll.formula) && !DAMAGE_WORD.test(label)) ? undefined : askedType(label);
+  return { ok: true, rolls: [roll], ...(near ? { asks: meant(near) } : {}) };
 }
 
 /**

@@ -58,7 +58,8 @@ const ROLLING = "Rolling…";
  * The line under the field is always this tall, empty or not, so a reading,
  * a refusal or the blocked note coming and going while someone types never
  * moves the quick dice. The blocked note shares the line and wins: a blocked
- * panel cannot roll, so its reading and refusals add nothing. Long text cuts
+ * panel cannot roll, so its reading and refusals add nothing. A question
+ * about a slip, "Did you mean fire?", stands before the reading. Long text cuts
  * with an ellipsis, a reading's before its range, and the full words stay in
  * the field's description.
  */
@@ -614,6 +615,11 @@ export function Roller() {
         ) : error ? (
           <span id={readingId} role="alert" style={{ color: theme.color.dangerText }}>
             {error}
+          </span>
+        ) : reading?.asks ? (
+          <span id={readingId} style={{ display: "flex", gap: "0.5ch", minWidth: 0, color: theme.color.textMuted }}>
+            <span style={{ flex: "none", color: theme.color.text }}>{reading.asks}</span>
+            {reading.ok ? <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{reading.text}</span> : null}
           </span>
         ) : reading?.ok ? (
           // A long formula or label cuts before the range, which is what the reading is for.
