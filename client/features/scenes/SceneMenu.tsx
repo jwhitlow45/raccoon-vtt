@@ -16,7 +16,7 @@ import { viewportBound } from "../sound/music/parts.tsx";
 import { openMadeScene } from "./arrival.ts";
 import { DUPLICATE_DEFAULTS, duplicateOp, fogHint, type DuplicateInclude } from "./duplicate.ts";
 import { SCENES_FULL } from "./floorSource.ts";
-import { cleanFolderName, FOLDER_NAME_RULE } from "./folders.ts";
+import { cleanFolderName, FOLDER_NAME_RULE, folderNames } from "./folders.ts";
 import { lostWith, SceneDeleteDialog, useSceneDelete } from "./SceneDelete.tsx";
 import { SceneSheet } from "./SceneSheet.tsx";
 import { makeThumbnail, thumbsSlot } from "./thumbs.ts";
@@ -189,18 +189,30 @@ function useDuplicate(scene: Scene, close: () => void) {
 /** Where the dialog files a scene: outside every folder, in one that exists, or in one named there. */
 type Place = "none" | "new" | `in:${string}`;
 
+/** Whether a pick is still among the choices. Another DM may rename a folder, or empty it, while the dialog is open. */
+const offers = (folders: readonly string[], place: Place) => place === "new" || (folders.length > 0 && (place === "none" || folders.includes(place.slice("in:".length))));
+
 /**
  * The folders that exist, plus a new one by name. A folder is only a name
- * on its scenes, so typing an existing name moves the scene into it. The
- * pick moves nothing before Move, so the arrow keys can go through it.
+ * on its scenes, so typing an existing name moves the scene into it, and a
+ * Move to a folder that has gone would make it again. The pick moves
+ * nothing before Move, so the arrow keys can go through it.
  */
 export function FolderDialog(props: { scene: Scene; folders: readonly string[]; opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const { scene } = props;
   const actions = useRoomActions();
+  const store = useRoomStore();
   const here: Place = scene.folder === undefined ? "none" : `in:${scene.folder}`;
-  const start: Place = props.folders.length > 0 ? here : "new";
-  const [picked, setPicked] = useState<Place | null>(null);
-  const pick = picked ?? start;
+  const none = props.folders.length === 0;
+  // In a room with no folder there is only a name to give, and one typed stays though another DM makes a folder meanwhile.
+  const [picked, setPicked] = useState<Place | null>(none ? "new" : null);
+  const start: Place = none ? "new" : here;
+  const stands = picked !== null && offers(props.folders, picked);
+  const pick = stands ? picked : start;
+  // For good, since a folder that comes back under its old name would be chosen again by itself.
+  useEffect(() => {
+    if (!stands) setPicked(null);
+  }, [stands]);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
   const why = pick === here ? HERE_NOW : pick === "new" && draft.trim() === "" ? "Name the new folder first." : undefined;
@@ -208,6 +220,8 @@ export function FolderDialog(props: { scene: Scene; folders: readonly string[]; 
     if (why !== undefined) return;
     const folder = pick === "none" ? null : pick === "new" ? cleanFolderName(draft) : pick.slice("in:".length);
     if (pick === "new" && folder === null) return setInvalid(true);
+    const now = folderNames(Object.values(store.getState().view?.scenes ?? {}).filter((s) => s !== undefined));
+    if (!offers(now, pick)) return setPicked(null);
     if (folder !== (scene.folder ?? null)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { folder } });
     props.onClose();
   };
@@ -218,14 +232,18 @@ export function FolderDialog(props: { scene: Scene; folders: readonly string[]; 
       onClose={props.onClose}
       opener={props.opener}
       footer={
-        <ActionRow
-          main={
-            <Main why={why} onClick={move}>
-              Move
-            </Main>
-          }
-          leave={<Leave onClick={props.onClose}>Cancel</Leave>}
-        />
+        // Why Move is off stands over it, as over Show in Show a handout. The scene's own folder says so in its card.
+        <div style={{ flex: "1 1 100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+          {why !== undefined && pick !== here ? <Help>{why}</Help> : null}
+          <ActionRow
+            main={
+              <Main why={why} onClick={move}>
+                Move
+              </Main>
+            }
+            leave={<Leave onClick={props.onClose}>Cancel</Leave>}
+          />
+        </div>
       }
     >
       {/* A pick or a name that only Move sends keeps the sheet from a swipe's close, inside the sheet whose swipe it holds (docs/design/design-v1-sheet-swipe.md 4.5). */}
