@@ -297,6 +297,12 @@ describe("the notice as its move goes", () => {
     assert.match(words(box({ question: "Players will see this whole map at once." })), /^Players will see this whole map at once\.CancelMove players anyway$/);
   });
 
+  test("on a small phone too, the button that asks and the one that answers have words of their own", () => {
+    const small = { compact: true, narrow: true };
+    assert.match(words(box(small)), /Not nowMove here$/);
+    assert.match(words(box({ ...small, question: "Players will see this whole map at once." })), /CancelMove anyway$/);
+  });
+
   test("a refusal stands before the line and keeps the buttons", () => {
     assert.match(words(box({ refused: "Players not moved. That scene was deleted." })), /^Players not moved\. That scene was deleted\. Only you see Crypt level 1\..*Not nowMove players here$/);
   });

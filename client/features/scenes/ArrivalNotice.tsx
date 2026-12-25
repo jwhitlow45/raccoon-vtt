@@ -212,6 +212,8 @@ export function ArrivalNotice() {
 const PLACE_SHORT = "Place their token";
 /** Beside Not now on a small phone at 130%, whose line has no room for more. */
 const MOVE_SHORT = "Move here";
+/** The same beside Cancel, once it asks: another word, so the press shows that it was heard and that the next one moves them. */
+const ANYWAY_SHORT = "Move anyway";
 /** Narrower than this, a short screen's line has room for the short words only. */
 const NARROW = 360;
 
@@ -266,7 +268,7 @@ export function ArrivalBox(props: {
   // Focus stays on the move as it turns into Move anyway, so Enter pressed twice would answer unread.
   const answers = useAnswers(question !== null);
   const act = question !== null ? CHIP_WORDS.moveAnyway : shown.t === "made" ? CHIP_WORDS.movePlayers : placeLabel(shown.missing);
-  const short = shown.t === "arrived" ? (shown.missing.length === 1 ? PLACE_SHORT : act) : props.narrow ? MOVE_SHORT : act;
+  const short = shown.t === "arrived" ? (shown.missing.length === 1 ? PLACE_SHORT : act) : props.narrow ? (question !== null ? ANYWAY_SHORT : MOVE_SHORT) : act;
   const main = (
     <Main
       busy={props.moving}

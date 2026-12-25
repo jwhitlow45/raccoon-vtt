@@ -748,8 +748,8 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     assert.deepEqual(lines, []);
   });
 
-  test("fe10arrival-10b. on a small phone at 130%, over the open Scenes sheet, More, Move players here and Not now are all whole and in reach without a swipe", async () => {
-    await source("Crypt under the hill");
+  test("fe10arrival-10b. on a small phone at 130%, over the open Scenes sheet, More, Move players here and Not now are all whole and in reach without a swipe, and so are the two answers once the move asks", async () => {
+    await source("Crypt under the hill", false);
     await roomFor(7);
     await phone.setViewportSize(SMALL);
     await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
@@ -761,7 +761,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     assert.equal(await phone.locator('dialog[data-rvtt-sheet][aria-label="Scenes"]').isVisible(), true, "the duplicate left the Scenes sheet open");
     await phone.waitForTimeout(400);
     await shots.take(phone, "fe-arrival-320-130-sheet");
-    const out = await notice(phone).evaluate((el) => {
+    const cut = () => notice(phone).evaluate((el) => {
       type Rect = { left: number; right: number; top: number; bottom: number };
       type Part = { textContent: string; dataset: Record<string, string | undefined>; getBoundingClientRect(): Rect; contains(n: unknown): boolean; querySelectorAll(s: string): Iterable<Part> };
       const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } };
@@ -775,8 +775,16 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
         return inside && shown ? [] : [`${b.textContent}: ${JSON.stringify(r)} in ${JSON.stringify(box)}`];
       });
     });
-    assert.deepEqual(out, []);
+    assert.deepEqual(await cut(), []);
     assert.deepEqual(await notice(phone).getByRole("button").allInnerTexts(), ["More", "Not now", "Move here"]);
+    await notice(phone).getByRole("button", { name: "Move players here", exact: true }).click();
+    await noticeSays(phone, "Fog is off here, so players will see the whole scene.");
+    await shots.take(phone, "fe-arrival-320-130-sheet-asks");
+    assert.deepEqual(await cut(), []);
+    assert.deepEqual((await notice(phone).getByRole("button").allInnerTexts()).filter((words) => words !== "More"), ["Cancel", "Move anyway"], "the press shows that it was heard");
+    await past(phone);
+    await act(phone, "Cancel").click();
+    await past(phone);
     await act(phone, "Not now").click();
     await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
     await phone.setViewportSize(PHONE);
