@@ -368,7 +368,7 @@ export function OptionsStrip(props: {
   // The row refits once the press that began on it ends, which is before its click.
   const [own] = useState(ownClick);
   const onPointerDown = (e: ReactPointerEvent) => {
-    own.down(e.nativeEvent);
+    own.down(e.nativeEvent, e.currentTarget);
     if (pressed) return;
     setPressed(true);
     const end = () => {
@@ -429,6 +429,7 @@ export function OptionsStrip(props: {
           data-options-row=""
           hidden={tucked}
           onPointerDownCapture={onPointerDown}
+          onPointerCancelCapture={own.cancel}
           onClickCapture={own.click}
           onFocusCapture={focus.onFocus}
           onBlurCapture={focus.onBlur}

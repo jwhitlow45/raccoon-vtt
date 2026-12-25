@@ -45,7 +45,8 @@ describe("a click counts for the control its press began on", () => {
     const doc: { activeElement: Button | null } = { activeElement: null };
     const [place, cancel] = [new Button(doc, 0), new Button(doc, 68)];
     const own = ownClick();
-    const down = (target: unknown, over: { isPrimary?: boolean; button?: number } = {}) => own.down({ target, isPrimary: true, button: 0, ...over } as never);
+    const controls: Button[] = [place, cancel];
+    const down = (target: unknown, over: { isPrimary?: boolean; button?: number } = {}) => own.down({ target, isPrimary: true, button: 0, ...over } as never, { querySelectorAll: () => controls } as never);
     /** Whether the click went on to what it landed on. */
     const click = (target: unknown, x: number, detail = 1) => {
       let stopped = 0;
@@ -53,7 +54,7 @@ describe("a click counts for the control its press began on", () => {
       assert.ok(stopped === 0 || stopped === 2);
       return stopped === 0;
     };
-    return { doc, place, cancel, down, click };
+    return { doc, place, cancel, controls, down, click, canceled: own.cancel };
   }
 
   test("one that lands on its own control goes on, and so does a key's or a screen reader's", () => {
@@ -80,14 +81,49 @@ describe("a click counts for the control its press began on", () => {
     assert.deepEqual(place.clicks, [1, 1]);
   });
 
-  test("one whose own control is gone, or that began beside every control, counts for nothing", () => {
+  test("one whose own control is gone counts for nothing", () => {
     const { place, cancel, down, click } = row();
     down(place);
     place.isConnected = false;
     assert.equal(click(cancel, 30), false);
-    down(GAP);
-    assert.equal(click(cancel, 98), false);
     assert.deepEqual([place.clicks, cancel.clicks], [[], []]);
+  });
+
+  test("one that began beside every control goes to the one it lands on where that stood there already, in the row or its popover, and to none that came or moved", () => {
+    const { doc, place, cancel, controls, down, click } = row();
+    const beside = { closest: (of: string) => (of === "[popover]" ? { querySelectorAll: () => [inPopover] } : null) };
+    const inPopover = new Button(doc, 300);
+    down(GAP);
+    assert.equal(click(cancel, 68), true);
+    down(beside);
+    assert.equal(click(inPopover, 300), true);
+    down(GAP);
+    cancel.left = 60;
+    assert.equal(click(cancel, 64), false, "it slid there");
+    down(GAP);
+    controls.push(new Button(doc, 136));
+    assert.equal(click(controls[2], 136), false, "it came");
+    down(GAP);
+    assert.equal(click(GAP, 64), true, "beside them all");
+    assert.deepEqual([place.clicks, cancel.clicks], [[], []]);
+  });
+
+  test("a press that became a scroll is forgotten, so a later click with no press of its own counts", () => {
+    const { place, cancel, down, click, canceled } = row();
+    down(place);
+    canceled();
+    assert.equal(click(cancel, 98), true);
+  });
+
+  test("a checkbox and its own label are one control", () => {
+    const { doc, down, click } = row();
+    const box = new Button(doc, 0);
+    const label = Object.assign(new Button(doc, 0), { control: box });
+    down(box);
+    assert.equal(click(label, 30), true);
+    down(label);
+    assert.equal(click(box, 30), true);
+    assert.deepEqual([box.clicks, label.clicks], [[], []]);
   });
 
   test("a mouse that slid off its control on purpose clicks nothing, and a second finger or button changes nothing", () => {
