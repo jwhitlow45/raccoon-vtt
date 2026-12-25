@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { barControl, ConsoleWatch, OpSocket, openSideTab, pickTool, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, OpSocket, openSideTab, pickTool, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 
 /**
  * Escape leaves things (docs/design focus contract 1.4 to 1.6), pressed with
@@ -21,6 +22,8 @@ import { foldLine, openGroup } from "./helpers/groups.ts";
  *   the next Escape closes.
  * - An Escape that ends an input method's text closes nothing.
  * - A switch is no field: Escape in a phone's sheet closes the sheet.
+ * - One Escape answers one question, the newest first, in the Journal's
+ *   editor.
  *
  * Where a step reads where focus lands it takes the home the lane that
  * marks homes gives (the frame, a sheet's title), or the map's focus
@@ -403,5 +406,35 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     assert.equal(await sheet.isVisible(), true, "the sheet stays");
     await dm.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
+  });
+
+  test("fe2e-13. in the Journal's editor one Escape answers one question, the block's before the editor's, and one on Keep editing goes back into the editor", async () => {
+    await dm.setViewportSize({ width: 1440, height: 900 });
+    await ops.send({ t: "journal.create", page: { id: uuidv7(), title: "Lost letter", access: "dm", blocks: [{ id: "block-one-01", text: "Part 1" }] } });
+    await openSideTab(dm, "Journal");
+    const journal = dm.getByRole("tabpanel", { name: "Journal" });
+    await journal.getByRole("button", { name: /^Lost letter/ }).click();
+    await journal.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = dm.getByRole("dialog", { name: "Edit Lost letter", exact: true });
+    const question = editor.getByText("Throw away your changes?");
+    const title = editor.getByRole("textbox", { name: "Title" });
+    await title.fill("Lost letters");
+    await dm.keyboard.press("Escape");
+    await question.waitFor();
+    const bin = editor.getByRole("button", { name: /^Delete block 1/ });
+    await bin.click();
+    await waitFor("the block to ask", async () => ((await bin.getAttribute("data-escape-first")) === null ? null : true));
+    await sleep(PRESS_AGAIN_MS + 50);
+    await dm.keyboard.press("Escape");
+    assert.equal(await bin.getAttribute("data-escape-first"), null, "the block's question goes");
+    assert.ok(await question.isVisible(), "the editor's own stands");
+    await editor.getByRole("button", { name: "Keep editing", exact: true }).focus();
+    await dm.keyboard.press("Escape");
+    await question.waitFor({ state: "detached" });
+    assert.ok(await focusIn(dm, "dialog[open] input, dialog[open] button"), `back in the editor, not on ${await focused(dm)}`);
+    await dm.keyboard.press("Escape");
+    await question.waitFor();
+    await editor.getByRole("button", { name: "Discard", exact: true }).click({ delay: PRESS_AGAIN_MS });
+    await editor.waitFor({ state: "detached" });
   });
 });

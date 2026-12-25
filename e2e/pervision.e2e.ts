@@ -14,7 +14,8 @@ import { previewAs, foldLine, openGroup } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
-import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
+import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSideTab, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -960,6 +961,29 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     // In the panel's own header, outside its tab panel.
     await dm.getByRole("button", { name: "Back to Characters" }).click();
     assert.deepEqual(wrong, []);
+  });
+
+  test("dp-4b. in Ana's view Escape answers what a panel in there asks, and the view stays", async () => {
+    await openSideTab(dm, "DM");
+    await previewAs(dm.getByRole("tabpanel", { name: sideTabName("DM") }), "Ana");
+    const preview = dm.locator('dialog[aria-label="Viewing as Ana"]');
+    await preview.locator(".konvajs-content").first().waitFor();
+    await openSideTab(preview, "Characters");
+    const panel = preview.getByRole("tabpanel", { name: sideTabName("Characters") });
+    // Ivy's page is open already, as she is Ana's only character.
+    await openGroup(panel, "Companions");
+    await panel.getByRole("button", { name: "Add a companion", exact: true }).click();
+    const name = panel.getByRole("textbox", { name: "Name", exact: true });
+    await name.fill("Wren");
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    const question = panel.getByText("Throw away your changes?");
+    await question.waitFor();
+    await sleep(PRESS_AGAIN_MS + 50);
+    await dm.keyboard.press("Escape");
+    await question.waitFor({ state: "detached" });
+    assert.ok(await preview.isVisible(), "the view stays");
+    assert.equal(await name.inputValue(), "Wren");
+    await exitPreview(preview);
   });
 
   test("va-2. Thorn's bar, its Read more row with View as Ana, his panel's header and Ivy's page's header with Place a token (dp-4a's) measure true at 1440 x 900, 390 x 844 and 320 x 568, at 100% and 130%", async () => {
