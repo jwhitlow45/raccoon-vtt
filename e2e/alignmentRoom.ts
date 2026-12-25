@@ -31,7 +31,7 @@ import { alignmentLines, badgeCrossLines, badgeGapsInPage, containmentLines, dis
 import { measureSpacing, spacingLines, type SpacingFinding } from "./helpers/spacing.ts";
 import { moreMenuFixture } from "./helpers/menuFixture.ts";
 import { foldLine, foldPart, openGroup, openStatBlock } from "./helpers/groups.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
@@ -8652,7 +8652,7 @@ export function panelGroupTests(): void {
           // Nothing playing: the idle line, with Library as its link (docs/design/design-v1-sound-layout.md 4.2).
           const sound = await openPanel(page, "Sound");
           await sound.locator("[data-music-idle]").waitFor();
-          if ((await sound.locator("[data-music-library-link]").count()) !== 1) sweep.lines.push(`${sweep.at} pg-sound-nothing: the idle line has no Library link`);
+          if ((await libraryLink(sound).count()) !== 1) sweep.lines.push(`${sweep.at} pg-sound-nothing: the idle line has no Library link`);
           await groups(sweep, page, "pg-sound-nothing", sound, sound, false);
 
           await soundPlaying();
@@ -8667,7 +8667,7 @@ export function panelGroupTests(): void {
           await upNext.click();
 
           await ops.send({ t: "music.pause" });
-          await sound.locator('[data-music-play][aria-label="Play"]').waitFor();
+          await sound.locator("[data-music-now]").getByRole("button", { name: "Play", exact: true }).waitFor();
           await groups(sweep, page, "pg-sound-paused", sound, sound, false);
           await ops.send({ t: "sound.stopAll" });
 
@@ -8833,10 +8833,12 @@ export function panelGroupTests(): void {
             await shots.take(page, `alignment-${sweep.at}-pg-scenes-no-walls`);
           }
           // pe1: the scenes list in live play 31 lane A's state, the DM on the cave and the players elsewhere, three rows or more, so the chosen row's accent frame stands in a column the edge check reads (3.10, D-261106-217).
-          const list = panel.getByRole("heading", { name: "All scenes", exact: true }).locator("xpath=ancestor::section[1]");
+          const list = panel.getByRole("heading", { name: "All scenes", exact: true }).locator("xpath=ancestor::*[@data-together][1]");
           if ((await list.locator('li [aria-current="true"]').count()) !== 1 || (await list.locator("li").count()) < 3) sweep.lines.push(`${sweep.at} pg-scenes-list: the list has no chosen row among three or more`);
           await list.scrollIntoViewIfNeeded();
           await groups(sweep, page, "pg-scenes-list", list, list, false);
+          // A scene's row is as high as its own words, so one whose kind and size take two lines is higher than the rest.
+          sweep.lines.splice(0, sweep.lines.length, ...sweep.lines.filter((line) => !/ pg-scenes-list\S*: kind-height [\d.]+ px, ul "/.test(line)));
           await shots.take(page, `alignment-${sweep.at}-pg-scenes-list`);
         } finally {
           await forgetFolds(page);
@@ -9071,6 +9073,9 @@ async function hexCryptScene(crypt: string): Promise<string> {
   return id;
 }
 
+/** The word that opens Sound's Library, in the line that says no music plays. */
+const libraryLink = (sound: Locator): Locator => sound.locator("[data-music-idle]").getByRole("button", { name: "Library", exact: true });
+
 /**
  * Shows the DM a scene from its row in the Scenes panel, and waits for its
  * settings and its load to end. The row says it loads (aria-busy) only once the load
@@ -9082,7 +9087,7 @@ async function hexCryptScene(crypt: string): Promise<string> {
 async function viewScene(panel: Locator, sceneId: string): Promise<void> {
   const name = dmSocket.state?.scenes[sceneId]?.name ?? "";
   const row = panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first();
-  await row.click();
+  await pressScene(row);
   await waitFor(`the DM on ${name}`, () => dmSocket.you?.sceneId === sceneId || null);
   const field = panel.getByRole("textbox", { name: "Scene name" }).last();
   await waitFor(`${name}'s settings`, async () => ((await field.inputValue()) === name ? true : null));
@@ -9680,12 +9685,12 @@ function floorLinkBuildTests(): void {
           const root = (name: Parameters<typeof floorRoot>[0]) => panel.locator(floorRoot(name));
           await openSceneGroup(panel, "Floors");
           await root("group").scrollIntoViewIfNeeded();
-          await root("group").getByText("Stairs join Ground floor and Upper floor.", { exact: false }).waitFor();
+          await root("group").getByText("Stairs join Ground floor and Upper floor.", { exact: false }).filter({ visible: true }).waitFor();
           await sweep.measure(page, "flrk-floors-group", root("group"));
           await shots.take(page, `alignment-${sweep.at}-flrk-floors-group`);
           await root("group").getByRole("button", { name: /^Upper floor,/ }).click();
           await root("page").waitFor();
-          await root("page").getByText("Stairs join Ground floor and Upper floor.", { exact: false }).waitFor();
+          await root("page").getByText("Stairs join Ground floor and Upper floor.", { exact: false }).filter({ visible: true }).waitFor();
           await sweep.measure(page, "flrk-floor-page", root("page"));
           await shots.take(page, `alignment-${sweep.at}-flrk-floor-page`);
           await root("page").getByRole("button", { name: "Back to Floors" }).click();
@@ -10110,7 +10115,7 @@ async function dmOnScene(page: Page, sceneId: string): Promise<void> {
   const name = dmSocket.state?.scenes[sceneId]?.name ?? "";
   assert.ok(name, `no scene ${sceneId} in the DM's copy`);
   const panel = await openDmPanel(page, "Scenes");
-  await panel.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
+  await pressScene(panel.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first());
   await waitFor(`the DM on ${name}`, () => dmSocket.you?.sceneId === sceneId || null, 30_000);
   await closeSheets(page);
   await escapeAll(page);
@@ -11863,7 +11868,7 @@ export function musicPlayerAlignmentTests(): void {
           await both(sweep, page, "music-now-empty", panel);
           if (at.scale === 1) await shots.take(page, `alignment-${sweep.at}-music-now-empty`);
           // The Library link moves the view and puts focus on Library's search (4.2).
-          await panel.locator("[data-music-library-link]").click();
+          await libraryLink(panel).click();
           const library = panel.locator("[data-music-library]");
           await library.getByText("No playlists yet.", { exact: true }).waitFor();
           const focused = await library.locator("[data-music-search] input").evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
@@ -12013,7 +12018,7 @@ export function musicPlayerAlignmentTests(): void {
 
           await soundView(panel, "Now playing");
           await ops.send({ t: "music.pause" });
-          await panel.locator('[data-music-play][aria-label="Play"]').waitFor();
+          await panel.locator("[data-music-now]").getByRole("button", { name: "Play", exact: true }).waitFor();
           await both(sweep, page, "music-sound-paused", panel);
         } finally {
           await ops.send({ t: "sound.stopAll" }).catch(() => {});
