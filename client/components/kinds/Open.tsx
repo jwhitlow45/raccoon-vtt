@@ -23,10 +23,6 @@ import { atTheEnd, SIGNS, type OwnIcon } from "./signs.ts";
  * narrow for the words. It has no arrow then, so the icon is one that names
  * a thing and never an act.
  *
- * `alone` leaves its own icon, with `children` as the name, for a header too
- * narrow for the words. It has no arrow then, so the icon is one that names
- * a thing and never an act.
- *
  * `players` makes it the one that says who sees a thing: the eye while
  * players see it and the crossed eye while they don't. Its words say the
  * same, and a tap opens the choice. It never shows anything by itself.
