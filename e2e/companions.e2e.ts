@@ -1,7 +1,7 @@
-import { previewAs } from "./helpers/groups.ts";
+import { previewAs, foldLine, openGroup } from "./helpers/groups.ts";
 import { APART_MS } from "./helpers/pace.ts";
 import { pointerText } from "./helpers/pointerText.ts";
-import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
+import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,9 +10,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { busyButton, namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { foldLine, openGroup } from "./helpers/groups.ts";
 import { noSideScroll } from "./helpers/sideScroll.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Companion stat blocks end to end (docs/design/design-v1-companion-stat-blocks.md
@@ -1072,7 +1070,8 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     consoles.ana.expectSocketFailures = true;
     await anaContext.setOffline(true);
     await editor.getByRole("button", { name: "Save", exact: true }).click();
-    await editor.getByRole("button", { name: "Saving…" }).waitFor();
+    // Save keeps its words while it waits, with a spinner over them.
+    await editor.getByRole("button", { name: "Save", exact: true }).and(ana.locator("[aria-busy=true]")).waitFor();
     assert.ok(await editor.getByRole("textbox", { name: "Name", exact: true }).isDisabled(), "the fields hold while the save waits");
     assert.ok(await editor.getByLabel("AC", { exact: true }).isDisabled());
     await shots.take(ana, "companions-editor-saving");
@@ -1233,14 +1232,19 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
   test("9b. past the saves budget Ana's editor keeps the draft and offers Save again after a few seconds, while her HP change goes through at once", async () => {
     // Deletes from another device of Ana's use her budget up, until one is refused for it: a delete counts, refused or not.
     // A token comes back every 6 s, so the budget is spent again the moment before Save, never trusted from before the page's own steps (COMP-FLAKE).
+    // The first refusal can come just before a token does, so the deletes go on until one takes that token: the next is then a whole 6 s away.
     const cookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    const deleteRefusedForBudget = () =>
+      anaOps.send({ t: "companionBlock.delete", blockId: uuidv7() }).then(
+        () => false,
+        (err: Error) => /Too many stat block saves/.test(err.message),
+      );
     const spendBudget = async () => {
       let spent = false;
-      for (let i = 0; i < 20 && !spent; i++) {
-        await anaOps.send({ t: "companionBlock.delete", blockId: uuidv7() }).catch((err: Error) => (spent = /Too many stat block saves/.test(err.message)));
-      }
+      for (let i = 0; i < 20 && !spent; i++) spent = await deleteRefusedForBudget();
       assert.ok(spent, "the budget ran out");
+      await waitFor("the next token, taken", async () => !(await deleteRefusedForBudget()), 10_000);
     };
     await openSideTab(ana, "Characters");
     await ana.getByRole("button", { name: /^Stat blocks \(\d+\)$/ }).click();
