@@ -18,7 +18,7 @@ const PHONE = { width: 390, height: 844, scale: 1 };
 const LAPTOP = { width: 1280, height: 800, scale: 1 };
 type Cell = { x: number; y: number };
 
-const scenes = { hall: uuidv7(), waste: uuidv7(), dark: uuidv7(), crowd: uuidv7(), later: uuidv7(), night: uuidv7() };
+const scenes = { hall: uuidv7(), waste: uuidv7(), dark: uuidv7(), crowd: uuidv7(), later: uuidv7(), night: uuidv7(), moor: uuidv7(), keep: uuidv7(), loft: uuidv7() };
 const WASTE = { w: 60, h: 40 };
 
 const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(2)}, not ${b.toFixed(2)}`);
@@ -125,6 +125,48 @@ async function shownCamera(page: Page): Promise<{ x: number; y: number; scale: n
   });
 }
 
+/** Turns the map to the other view in the View menu, as the DM does. */
+async function lookIn(page: Page, view: "Top-down" | "Isometric"): Promise<void> {
+  await page.getByRole("button", { name: /^View: / }).first().click();
+  await page.getByRole("radio", { name: view }).first().check();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: `View: ${view}` }).first().waitFor();
+  await shownCamera(page);
+}
+
+/** Presses Follow me on a DM's phone, whose view the players' maps then follow. */
+async function pressFollow(page: Page): Promise<void> {
+  await page.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: "DM", exact: true }).click();
+  const sheet = page.locator('section[aria-label="DM"]');
+  await sheet.getByRole("switch", { name: /^Follow me/ }).click();
+  await waitFor("Follow me on", () => dmSocket.state?.meta.view.follow || null);
+  await page.getByRole("button", { name: /^Close DM/ }).first().click();
+  await sheet.waitFor({ state: "detached" });
+}
+
+type Sent = { k: string; x: number; y: number; zoom?: number; w?: number; h?: number; iso?: { turn: number } };
+
+/** What the DM's page has sent the players' maps (`focus`) and the table displays (`view`) since its frame `from`, each once. */
+function sentSince(from: number): Sent[] {
+  const events = dmSocket.sent.slice(from).flatMap((text) => {
+    const m = JSON.parse(text) as { t: string; e?: Sent };
+    return m.t === "eph" && (m.e?.k === "focus" || m.e?.k === "view") ? [JSON.stringify(m.e)] : [];
+  });
+  return [...new Set(events)].map((e) => JSON.parse(e) as Sent);
+}
+
+/** Connects a new page as a table display. */
+async function pairDisplay(tv: Page): Promise<void> {
+  const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: server.origin } });
+  assert.equal(res.status(), 201, await res.text());
+  const { code } = (await res.json()) as { code: string };
+  await tv.goto(`${server.origin}/display`);
+  await tv.getByLabel("Code from the DM's screen").fill(code);
+  await tv.getByRole("button", { name: "Connect" }).click();
+  await tv.locator(".konvajs-content").first().waitFor();
+}
+
 /** Both on a scene on a phone. The DM's camera there. */
 async function openedOn(sceneId: string) {
   await open(player, sceneId, PHONE);
@@ -184,6 +226,9 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     await scene(scenes.crowd, "The gate", { w: 30, h: 20 });
     await scene(scenes.later, "The road", WASTE);
     await scene(scenes.night, "The night", WASTE, { fogEnabled: true });
+    await scene(scenes.moor, "The moor", WASTE);
+    await scene(scenes.keep, "The keep", WASTE);
+    await ops.send({ t: "scene.create", scene: { id: scenes.loft, name: "The keep", bounds: WASTE }, floor: { beside: scenes.keep, side: "above", besideName: "Ground floor", name: "Loft" } });
     await thornOn(scenes.waste, wasteThorn.id, wasteThorn);
     await token(scenes.waste, boss.id, boss.name, boss);
     await token(scenes.waste, ghost.id, ghost.name, ghost, { visibility: "dm" });
@@ -363,19 +408,123 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     await shots.take(player, "boardnames-ground-came-390");
   });
 
-  test("4c. a map the viewer has moved stays where it is as their token comes, and a DM's opens on the first of the party", async () => {
+  test("4c. a map the viewer has moved stays where it is as their token comes, and a DM's stays whether they have moved it or not", async () => {
     const opened = await openedOn(scenes.hall);
     await pan(player, 30, 60, { x: 60, y: 200 });
     const moved = await restingCamera(player);
     const mine = uuidv7();
     await thornOn(scenes.hall, mine, { x: 24, y: 3 });
     try {
-      await waitFor("the DM's map opens on Thorn", async () => (JSON.stringify(await restingCamera(dm)) !== JSON.stringify(opened) ? true : null));
-      const r = await cellRect(dm, { x: 24, y: 3 });
-      assert.ok(within(r, await clearOf(dm)), "Thorn shows on the DM's map");
+      await waitFor("Thorn on the player's map", () => playerSocket.state?.tokens[mine] ?? null);
+      await dm.waitForTimeout(500);
       assert.deepEqual(await restingCamera(player), moved);
+      assert.deepEqual(await restingCamera(dm), opened);
     } finally {
       await ops.send({ t: "token.delete", tokenId: mine });
+    }
+  });
+
+  test("4d. the first token the DM places on a large empty scene lands under the click and slides no map, so the next click lands beside it", async () => {
+    await sidePanelChoice(dm, "shown");
+    await open(dm, scenes.moor, LAPTOP);
+    const placed = () => Object.values(dmSocket.state?.tokens ?? {}).find((t) => t?.sceneId === scenes.moor);
+    try {
+      const opened = await restingCamera(dm);
+      const party = dm.getByRole("region", { name: "Party", exact: true });
+      const heading = party.getByRole("button", { name: "Party", exact: true });
+      if ((await heading.getAttribute("aria-expanded")) === "false") await heading.click();
+      await party.getByRole("button", { name: "Place Thorn here", exact: true }).click();
+      const at = { x: 200, y: 150 };
+      await dm.mouse.click(at.x, at.y);
+      const thorn = await waitFor("Thorn on the moor", () => placed() ?? null);
+      await dm.waitForTimeout(500);
+      assert.deepEqual(await restingCamera(dm), opened);
+      const r = await cellRect(dm, thorn);
+      assert.ok(at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom, JSON.stringify({ at, r }));
+    } finally {
+      const thorn = placed();
+      if (thorn) await ops.send({ t: "token.delete", tokenId: thorn.id });
+      await sidePanelChoice(dm, null);
+    }
+  });
+
+  test("4e. Follow me over an empty scene sends nothing, so a player's phone waits, and opens on their token as the party is placed", async () => {
+    const mine = uuidv7();
+    try {
+      await openedOn(scenes.moor);
+      const from = dmSocket.sent.length;
+      await pressFollow(dm);
+      const opened = await restingCamera(dm);
+      await player.waitForTimeout(400);
+      assert.deepEqual(sentSince(from), []);
+      near((await readCamera(player))!.scale, (390 - 48) / WASTE.w, 0.05, "the whole moor");
+      await thornOn(scenes.moor, mine, { x: 14, y: 24 });
+      await waitFor("the player's map opens on Thorn", async () => ((await restingCamera(player)).scale > 32 ? true : null));
+      const [sent] = await waitFor("the DM's page sends the party", () => (sentSince(from).length > 0 ? sentSince(from) : null));
+      near(sent!.x, 14.5, 0.1, "Thorn, across");
+      near(sent!.y, 24.5, 0.1, "Thorn, down");
+      await assertCentered(player, { x: 14, y: 24 }, "Thorn");
+      assert.deepEqual(await restingCamera(dm), opened, "the DM's own map stays");
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+      if (dmSocket.state?.tokens[mine]) await ops.send({ t: "token.delete", tokenId: mine });
+    }
+  });
+
+  test("4f. a hidden creature the DM picks and turns the map around is on their screen alone: the players' maps and the table display are sent the party", async () => {
+    const roc = uuidv7();
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const showView = (on: boolean) =>
+      dm.evaluate(([key, value]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key, value), [`rvtt.showView.${run.roomId}`, on ? "on" : "off"] as const);
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    try {
+      await open(dm, scenes.waste, PHONE);
+      await pairDisplay(await tvContext.newPage());
+      const turned = async () => {
+        const from = dmSocket.sent.length;
+        await lookIn(dm, "Isometric");
+        await lookIn(dm, "Top-down");
+        await dm.waitForTimeout(300);
+        return { sent: sentSince(from), stands: await restingCamera(dm) };
+      };
+      const party = await turned();
+      assert.deepEqual([...new Set(party.sent.map((e) => e.k))].toSorted(), ["focus", "view"], JSON.stringify(party.sent));
+      await token(scenes.waste, roc, "Roc", { x: wasteThorn.x + 3, y: wasteThorn.y + 4 }, { visibility: "dm", elevation: 60 });
+      await waitFor("the Roc", () => dmSocket.state?.tokens[roc] ?? null);
+      const r = await cellRect(dm, { x: wasteThorn.x + 3, y: wasteThorn.y + 4 });
+      await dm.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      await dm.locator('[role="dialog"][data-bar-mode]').first().waitFor();
+      const picked = await turned();
+      assert.notDeepEqual(picked.stands, party.stands, "the DM's own map turned around the Roc");
+      assert.deepEqual(picked.sent, party.sent);
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+      if (dmSocket.state?.tokens[roc]) await ops.send({ t: "token.delete", tokenId: roc });
+      await showView(false);
+      await tvContext.close();
+      await viewChoice(dm, null);
+    }
+  });
+
+  test("4g. a switch of floor keeps the camera in Isometric, however high the other floor's ground lies under what the map opened on", async () => {
+    // With nobody on the scene the map opens on the ground in its middle, as high as that stands.
+    const cells = Array.from({ length: 144 }, (_, i) => `${24 + (i % 12)},${14 + Math.floor(i / 12)}`);
+    await ops.send({ t: "build.height", sceneId: scenes.loft, cells, height: 100 });
+    try {
+      await open(dm, scenes.keep, PHONE);
+      await viewChoice(dm, "isometric");
+      const opened = await shownCamera(dm);
+      const floor = (name: string) => waitFor(`${name} shown`, async () => (((await dm.locator('[data-floors="button"]').first().getAttribute("aria-label")) ?? "").startsWith(`Floor: ${name}.`) ? true : null));
+      await floor("Ground floor");
+      await dm.keyboard.press("]");
+      await floor("Loft");
+      assert.deepEqual(await shownCamera(dm), opened);
+      await dm.keyboard.press("[");
+      await floor("Ground floor");
+      assert.deepEqual(await shownCamera(dm), opened);
+    } finally {
+      await viewChoice(dm, null);
     }
   });
 
@@ -446,13 +595,7 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       assert.ok(seen.some((s) => Math.abs(s - 33) < 0.01), `this check sees no first view on the DM's own page: ${JSON.stringify(seen)}`);
 
       await tv.addInitScript(record);
-      const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: server.origin } });
-      assert.equal(res.status(), 201, await res.text());
-      const { code } = (await res.json()) as { code: string };
-      await tv.goto(`${server.origin}/display`);
-      await tv.getByLabel("Code from the DM's screen").fill(code);
-      await tv.getByRole("button", { name: "Connect" }).click();
-      await tv.locator(".konvajs-content").first().waitFor();
+      await pairDisplay(tv);
       const only = async (what: string) => {
         const { scale } = await restingCamera(tv);
         await tv.waitForTimeout(1_200);
