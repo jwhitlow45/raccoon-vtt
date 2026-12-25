@@ -355,21 +355,23 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await tv.getByRole("dialog", { name: "Strange letter" }).waitFor();
     assert.equal(await tv.getByRole("button", { name: "Download" }).count(), 0, "the table display offers a download");
 
+    // At work a button keeps its word and takes no tap (components/kinds/Press.tsx Busy).
+    const atWork = () => waitFor("Download at work", async () => (await download.getAttribute("aria-busy")) === "true" || null);
     // A download under way when the popup closes still saves the file, and the same handout opened again from the Library
     // shows it working until it does, then takes a tap again (P3-ASTRA-03, P3R-6).
     let release = await hold();
     await reopen();
     await download.tap();
-    await popup.getByRole("button", { name: "Downloading" }).waitFor();
+    await atWork();
     await reopen();
-    await popup.getByRole("button", { name: "Downloading" }).waitFor();
+    await atWork();
     const finished = player.waitForEvent("download");
     release();
     const late = await finished;
     assert.equal(late.suggestedFilename(), "Strange letter.webp");
     assert.ok(Buffer.from(readFileSync(await late.path())).equals(storedBytes), "the file saved through the close is not the stored image");
     await player.unroute(image);
-    await download.waitFor();
+    await waitFor("Download done", async () => (await download.getAttribute("aria-busy")) === null || null);
 
     // A phone that shares files gets the share sheet, opened within the tap, with the stored image under the handout's title (P3R-7).
     await shareStub(player, "share");
@@ -389,7 +391,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     release = await hold();
     await reopen();
     await download.tap();
-    await popup.getByRole("button", { name: "Downloading" }).waitFor();
+    await atWork();
     release();
     await popup.getByRole("button", { name: "Share", exact: true }).tap();
     assert.equal((await waitFor("the share sheet after the second tap", () => sharedFile(player))).name, "Strange letter.webp");
