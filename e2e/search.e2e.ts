@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, OpSocket, readCamera, ROOT, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { pressScene } from "./helpers/pressAgain.ts";
+import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
 import { pastVoice } from "./helpers/voice.ts";
 
@@ -952,6 +952,7 @@ describe("the room search", { concurrency: false }, () => {
     assert.deepEqual(sentOps(dmSocket, from), [], "nothing sent: nobody rested");
     assert.equal(dmSocket.state?.characters[run.bree]?.actor.hp.cur, 10);
     await shots.take(dm, "se-8-party-rest");
+    await pressSettled();
     await dm.keyboard.press("Enter");
     await waitFor("the party rested once Finish was pressed", () => (dmSocket.state?.characters[run.bree]?.actor.hp.cur === 24 ? true : null));
   });
