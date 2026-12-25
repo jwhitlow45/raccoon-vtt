@@ -129,14 +129,14 @@ export function createPlaceHost(scope: RoomScope, read: () => Here, voice: Voice
       if (held) voice.atRest(words, () => slot.store.getState().marker === next);
       else voice.now(words);
     },
-    commit() {
+    commit(saidHidden) {
       const { ctx, scene, tool } = read();
       const placer = scope.get(placersSlot).get(tool);
       if (!placer || !placingNow(scope, tool)) return;
       const shown = slot.store.getState().marker;
       const at = shown ? markerWithin(sceneGrid(scene), scene.bounds, shown).at : start().at;
       const what = placer.what(ctx);
-      const out = placer.commit(at, ctx);
+      const out = placer.commit(at, ctx, saidHidden);
       const note = placedNote(out);
       if (note !== null) ctx.ui.notify(note);
       // Still waiting, with the marker where it was. A refused op has said why in a toast of its own.

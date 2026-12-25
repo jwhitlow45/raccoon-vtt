@@ -26,9 +26,10 @@ const TAP_SLOP_PX = 10;
  * goes back to the select tool, so the next tap selects instead of placing
  * more by accident. With nothing placed it changes nothing, so the choice
  * still waits for a tap (D-261222-145). A tap and the placement marker's
- * Enter both end here. `saidHidden` is what the options said as a tap
- * started: a finger may rest on the map while another DM puts the character
- * in the party, and the token goes down hidden all the same.
+ * Enter both end here. `saidHidden` is what the options said as a tap, or
+ * the press of the options row's button, started: a finger may rest there
+ * while another DM puts the character in the party, and the token goes down
+ * hidden all the same.
  */
 export function placeAt(world: Point, ctx: ToolContext, saidHidden = false): Placed {
   const view = ctx.getState().view;
@@ -70,7 +71,7 @@ const tokenPlacer: Placer = {
     const tokens = pending.kind === "batch" ? pending.preview(world, ctx) : plannedTokens(pending, view, world, ctx, () => `ghost${n++}`);
     return tokens.map((token) => ({ kind: "token", token }));
   },
-  commit: (world, ctx) => placeAt(world, ctx),
+  commit: placeAt,
   what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending, ctx.getState().view),
   warns: (ctx) => warnsNow(ctx.getState(), ctx.scope.get(placementSlot).store.getState().pending),
 };
@@ -156,7 +157,7 @@ function PlaceOptions() {
               </OptButton>
             ),
           },
-          placeHere(2, warns),
+          placeHere(2, warns, hidden),
           {
             id: "cancel",
             priority: 1,

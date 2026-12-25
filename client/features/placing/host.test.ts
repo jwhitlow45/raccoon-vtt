@@ -2,6 +2,8 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, mock, test } from "node:test";
+import { createElement, type FunctionComponent, type ReactNode } from "react";
+import { createStore } from "zustand";
 import { CHUNK_CELLS, type Character, type RoomState } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { occupiedCells, occupiedHexes } from "#shared/rules/footprint.ts";
@@ -12,7 +14,7 @@ import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { character, rng, room, scene, token } from "#shared/testutil.ts";
 import { cellName, cellNameAt, cellWords } from "../../lib/cellWords.ts";
 import { TOP_DOWN } from "../../lib/view.ts";
-import { RoomScope } from "../../state/scope.ts";
+import { RoomScope, RoomScopeProvider } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { toolVoiceSlot } from "../../state/toolbar.ts";
 import { pinSlot } from "../pins/store.ts";
@@ -22,6 +24,8 @@ import { createPlaceHost, restingVoice } from "./host.ts";
 import { placersSlot } from "./placers.ts";
 
 const { placeTool, placeAt } = await import("../tokens/placeTool.tsx");
+const { live } = await import("../../components/testing/live.ts");
+const { RoomProvider } = await import("../../state/view.ts");
 
 /** A 16 by 16 scene with a 10 ft platform over cells 8 to 11 each way. */
 function platform(over: Parameters<typeof scene>[1] = {}): RoomState {
@@ -283,6 +287,42 @@ describe("placing at the marker", () => {
     };
     assert.deepEqual([placed(false, true), placed(true, false), placed(false, false), placed(true, true)], ["dm", "dm", "dm", undefined]);
     assert.deepEqual([placed(false, true, false), placed(true, false, false)], ["all", "all"], "turned off");
+  });
+
+  test("the options row's button, held as another DM changes the party, places the token hidden if the row said so as the press began or as it ended", () => {
+    const placed = (press: "pointer" | "Space" | "the click alone", marker: boolean, before: boolean, after: boolean, hidden?: boolean) => {
+      const state = platform();
+      const varo = (party: boolean) => void (state.characters.varo = character("varo", { name: "Varo", ownerIds: [], ...(party ? { party: true } : {}) }));
+      varo(before);
+      const { scope, log, host } = setUp(state);
+      setPending(scope, { kind: "character", characterId: "varo", name: "Varo", ...(hidden === undefined ? {} : { hidden }) });
+      if (marker) host.show();
+      const store = createStore(() => ({ view: state, sceneId: "s1", you: { memberId: "dm1", role: "dm" }, local: { tool: "add-token" } }));
+      // The strip measures its row before it draws a slot there, so the button is drawn from the slot itself.
+      const Here = () => {
+        const strip = (placeTool.Options as FunctionComponent)({}) as unknown as { props: { slots: (false | { id: string; control: ReactNode })[] } };
+        return strip.props.slots.flatMap((s) => (s && s.id === "here" ? [s.control] : []))[0];
+      };
+      const page = live(createElement(RoomScopeProvider, { scope, children: createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(Here) }) }));
+      const button = () => page.page.body.all().find((n) => n.type === "button")!;
+      if (press === "pointer") page.fire(button(), "onPointerDown", { button: 0, pointerId: 1, pointerType: "touch" });
+      if (press === "Space") page.fire(button(), "onKeyDown", { key: " ", repeat: false });
+      page.settled(() => {
+        varo(after);
+        store.setState({ view: { ...state } });
+      });
+      if (press === "Space") page.fire(button(), "onKeyDown", { key: " ", repeat: true });
+      page.click(button(), 1);
+      assert.equal(log.sent.length, 1);
+      page.unmount();
+      return log.sent[0]!.token.visibility;
+    };
+    for (const press of ["pointer", "Space"] as const)
+      for (const marker of [false, true]) {
+        assert.deepEqual([placed(press, marker, false, true), placed(press, marker, true, false), placed(press, marker, false, false), placed(press, marker, true, true)], ["dm", "dm", "dm", undefined], press);
+        assert.deepEqual([placed(press, marker, false, true, false), placed(press, marker, true, false, false)], ["all", "all"], `${press}, turned off`);
+      }
+    assert.equal(placed("the click alone", false, false, true), undefined, "a click with no press goes by the row as it stands");
   });
 
   test("a character with no room there is not placed, still waits for a tap, and the line says why", () => {

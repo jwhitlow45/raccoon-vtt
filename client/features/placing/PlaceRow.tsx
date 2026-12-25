@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { useStore } from "zustand";
 import { useScoped } from "../../state/scope.ts";
 import { OptButton, type Slot, type StripLine } from "../measure/controls.tsx";
@@ -21,18 +21,33 @@ export function placeLine(marked: boolean, what: string, tap: StripLine): StripL
   return marked ? { ...tap, content: `Arrow keys move the marker. Enter places ${what} there.`, worded: true } : tap;
 }
 
-/** `warns` is what the placement opens to players, the button's description, so it is read before the press. */
-export function placeHere(priority: number, warns: string | null = null): Slot {
-  return { id: "here", priority, control: <PlaceHereButton warns={warns} /> };
+/**
+ * `warns` is what the placement opens to players, the button's description,
+ * so it is read before the press. `hidden` is whether the row says that
+ * what waits is placed hidden. The button takes it as the press begins, as
+ * a tap on the map does, since another DM may put the character in the
+ * party while the finger rests.
+ */
+export function placeHere(priority: number, warns: string | null = null, hidden = false): Slot {
+  return { id: "here", priority, control: <PlaceHereButton warns={warns} hidden={hidden} /> };
 }
 
-function PlaceHereButton(props: { warns: string | null }) {
+function PlaceHereButton(props: { warns: string | null; hidden: boolean }) {
   const slot = useScoped(placementSlot);
+  const saidHidden = useRef(false);
   const marked = useMarkerShown();
   const warnsId = useId();
   return (
     <>
-      <OptButton ends describedBy={props.warns === null ? undefined : warnsId} onClick={() => slot.host?.commit()}>
+      <OptButton
+        ends
+        describedBy={props.warns === null ? undefined : warnsId}
+        onPress={() => void (saidHidden.current = props.hidden)}
+        onClick={() => {
+          slot.host?.commit(saidHidden.current);
+          saidHidden.current = false;
+        }}
+      >
         {marked ? "Place at the marker" : "Place in the middle"}
       </OptButton>
       {props.warns === null ? null : (

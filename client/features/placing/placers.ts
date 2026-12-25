@@ -30,8 +30,8 @@ export type Placer = {
   tool: string;
   /** What the next tap at `world` would make, planned by the commit's own code. */
   ghosts(world: Point, ctx: ToolContext): readonly Ghost[];
-  /** The tap's commit at `world`. */
-  commit(world: Point, ctx: ToolContext): Placed;
+  /** The tap's commit at `world`. `saidHidden` says that the options said hidden as the press began. */
+  commit(world: Point, ctx: ToolContext, saidHidden?: boolean): Placed;
   /** What waits, in the words of the options row: "3 × Goblin Warrior", "a pin". */
   what(ctx: ToolContext): string;
   /** What the next commit would open to players for good, for the marker's description, or null. A tool whose things open nothing leaves it out. */

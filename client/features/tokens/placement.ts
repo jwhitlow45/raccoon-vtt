@@ -75,8 +75,8 @@ export type PlaceHost = {
   show(): void;
   /** An arrow key: shows the marker at the first press, then moves it. `held` marks a held key's repeat. */
   step(arrow: readonly [number, number], by: 1 | 5, held?: boolean): void;
-  /** Places at the marker, or with none showing in the middle of the map in view. */
-  commit(): void;
+  /** Places at the marker, or with none showing in the middle of the map in view. `saidHidden` is what the options said as the button's press began. */
+  commit(saidHidden?: boolean): void;
 };
 
 type PlacementState = {

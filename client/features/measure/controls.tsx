@@ -1486,6 +1486,8 @@ export function OptButton(props: {
   ref?: Ref<HTMLButtonElement>;
   /** With `repeat`, a return of false says a limit is reached, which ends the repeat. */
   onClick(event?: { detail: number }): unknown;
+  /** As a pointer or a key goes down on it, before the click it ends in. Not with `repeat`. */
+  onPress?(): void;
   children?: ReactNode;
   label?: string;
   /** The accessible name where the words would name another control on the screen too. It begins with the words. */
@@ -1577,7 +1579,8 @@ function LiveOptButton(props: Parameters<typeof OptButton>[0] & { place: SlotPla
       aria-keyshortcuts={keys?.aria}
       title={tip === undefined ? undefined : withKey(tip, keys)}
       onClick={(e) => (props.repeat ? hold.click(e.detail === 0) : act(e))}
-      onPointerDown={props.repeat ? hold.pointerDown : undefined}
+      onPointerDown={props.repeat ? hold.pointerDown : props.onPress}
+      onKeyDown={props.onPress && ((e) => (e.repeat ? undefined : props.onPress?.()))}
       onContextMenu={props.repeat ? (e) => e.preventDefault() : undefined}
       style={{
         flex: "none",
