@@ -5,6 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
+import { emptyStatBlock } from "#shared/statBlock.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
@@ -280,7 +281,91 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     assert.deepEqual(classes(), ["fighter 5", "rogue 1", "wizard 1"]);
   });
 
-  test("lt-7. a player taken out of the room keeps what they typed on the page, and the device forgets it", async () => {
+  test("lt-7. two editors of one journal page: what the other window saved is kept, and a line both changed is asked about", async () => {
+    const page = uuidv7();
+    const [first, second] = ["blockone0001", "blocktwo0002"];
+    const rumor = "The crypt is below the mill.\n\nNobody goes there after dark.";
+    const texts = () => dmSocket.state?.journal[page]?.blocks.map((b) => b.text);
+    await ops.send({ t: "journal.create", page: { id: page, title: "The old crypt", access: "all", blocks: [{ id: first, text: rumor }, { id: second, text: "The key is in the altar.", secret: true }] } });
+    // The same DM at a narrow window beside the first.
+    const beside = await dmContext.newPage();
+    dmConsole.attach(beside);
+    await beside.setViewportSize({ width: 390, height: 844 });
+    await openPage(beside, `${server.origin}/r/${run.roomId}`);
+    await connected(beside);
+    const editor = async (of: Page) => {
+      const dialog = of.getByRole("dialog", { name: "Edit The old crypt" });
+      if (await dialog.isVisible()) return dialog;
+      const edit = of.getByRole("button", { name: "Edit", exact: true });
+      if (!(await edit.isVisible())) {
+        if (of === dm) await openSideTab(dm, "Journal");
+        else await panels(of, "Journal", of.locator('dialog[data-rvtt-sheet][aria-label="Journal"]'));
+        const row = of.getByRole("button", { name: /^The old crypt/ });
+        await row.or(edit).first().waitFor();
+        if (await row.isVisible()) await row.click();
+      }
+      await edit.click();
+      await dialog.waitFor();
+      return dialog;
+    };
+    const mine = await editor(beside);
+    await mine.getByRole("textbox", { name: "Secret 2" }).fill("The key is in the altar. It is rusty.");
+    const theirs = await editor(dm);
+    await theirs.getByRole("textbox", { name: "Text 1" }).fill(rumor.replace("the mill", "the old mill"));
+    await theirs.getByRole("button", { name: "Save", exact: true }).click();
+    await theirs.waitFor({ state: "detached" });
+    await mine.getByText("This page has changed. Saving keeps those changes and adds yours.").waitFor();
+    await shots.take(beside, "lt-page-changed-phone");
+    await mine.getByRole("button", { name: "Save", exact: true }).click();
+    await mine.waitFor({ state: "detached" });
+    await waitFor("both changes on the page", () => (texts()?.[1]?.endsWith("rusty.") ? true : null));
+    assert.deepEqual(texts(), [rumor.replace("the mill", "the old mill"), "The key is in the altar. It is rusty."]);
+    await toast(beside, "Journal page The old crypt had changed meanwhile. Both changes are saved.").waitFor();
+
+    const again = await editor(beside);
+    await again.getByRole("textbox", { name: "Text 1" }).fill("The crypt is below the inn.\n\nNobody goes there after dark.");
+    await (await editor(dm)).getByRole("textbox", { name: "Text 1" }).fill("The crypt is below the chapel.\n\nNobody goes there after dark.");
+    await theirs.getByRole("button", { name: "Save", exact: true }).click();
+    await theirs.waitFor({ state: "detached" });
+    await again.getByText("This page has changed where you changed it: Text. Save shows both versions to choose from.").waitFor();
+    await again.getByRole("button", { name: "Save", exact: true }).click();
+    await again.getByRole("group", { name: "In the room" }).waitFor();
+    await shots.take(beside, "lt-page-versions-phone");
+    await again.getByRole("button", { name: "Back to editing" }).click();
+    assert.equal(await again.getByRole("textbox", { name: "Text 1" }).inputValue(), "The crypt is below the inn.\n\nNobody goes there after dark.");
+    await again.getByRole("button", { name: "Save", exact: true }).click();
+    await again.getByRole("button", { name: "Use yours" }).click();
+    await again.waitFor({ state: "detached" });
+    await waitFor("the version chosen", () => (texts()?.[0]?.includes("the inn") ? true : null));
+    await beside.close();
+  });
+
+  test("lt-8. a stat block's editor names the line both changed, and shows both versions of it", async () => {
+    const owl = uuidv7();
+    await ops.send({ t: "companionBlock.create", block: { ...emptyStatBlock(), id: owl, characterId: run.thorn, name: "Moss Owl", ac: 12 } });
+    const panel = await thorn(pat);
+    await openGroup(panel, "Companions");
+    await panel.getByRole("button", { name: /^Stat blocks/ }).tap();
+    await panel.getByRole("button", { name: /^Moss Owl/ }).tap();
+    await pat.getByRole("button", { name: "Edit", exact: true }).tap();
+    const editor = pat.getByRole("dialog", { name: "Edit Moss Owl" });
+    await editor.getByRole("textbox", { name: "AC", exact: true }).fill("15");
+    await ops.send({ t: "companionBlock.update", blockId: owl, patch: { ac: 13, languages: "Sylvan" } });
+    await editor.getByText("This stat block has changed where you changed it: AC. Save shows both versions to choose from.").waitFor();
+    await shots.take(pat, "lt-block-changed-phone");
+    await editor.getByRole("button", { name: "Save", exact: true }).tap();
+    await editor.getByRole("heading", { name: "AC" }).waitFor();
+    await shots.take(pat, "lt-block-versions-phone");
+    await editor.getByRole("button", { name: "Use yours" }).tap();
+    await editor.waitFor({ state: "detached" });
+    const block = () => dmSocket.state?.companionBlocks?.[owl];
+    await waitFor("the line chosen", () => (block()?.ac === 15 ? true : null));
+    assert.equal(block()?.languages, "Sylvan", "the other line stays as it was changed");
+    await panel.getByRole("button", { name: "Back to Thorn" }).tap();
+    await closeSheets(pat);
+  });
+
+  test("lt-9. a player taken out of the room keeps what they typed on the page, and the device forgets it", async () => {
     const { field } = await notesOf(pat);
     await offline(patContext, pat, patConsole);
     await field.fill("A word of farewell.");
@@ -296,7 +381,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     assert.deepEqual(await kept(pat), []);
   });
 
-  test("lt-8. no page logged an error", () => {
+  test("lt-10. no page logged an error", () => {
     assert.deepEqual([dmConsole.errors, patConsole.errors], [[], []]);
   });
 });
