@@ -5,6 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 import { ConsoleWatch, Shots, sleep, startServer, waitFor, type Server } from "./harness.ts";
+import { openGroup } from "./helpers/groups.ts";
 
 /**
  * The pages outside a room at the interface size a person chose, and
@@ -407,8 +408,10 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
       const password = page.getByLabel("Player password");
       const asks = page.getByRole("heading", { name: "What should the table call you?" });
       const dead = page.getByText("This DM link does not work anymore. The DM may have replaced it.", { exact: true });
-      const signIn = cardOf(page, "DM sign-in");
+      const signIn = page.locator("form").filter({ has: page.getByLabel("DM link or invite") });
       const open = async () => {
+        // A player's join page keeps the odd DM's way in folded.
+        await openGroup(page, "I have a DM link or invite");
         await signIn.getByLabel("DM link or invite").fill(`${server.origin}/r/${MADE_UP_ROOM.shown}#dm=${MADE_UP_KEY}`);
         await signIn.getByRole("button", { name: "Continue", exact: true }).click();
       };
@@ -726,11 +729,14 @@ async function pass(card: Locator): Promise<void> {
 
 const submit = (card: Locator) => card.locator('button[type="submit"]');
 
+/** Where a form says it waits for the check. A button that says it holds the same words unseen, for its width. */
+const waitsIn = (card: Locator, form: Form) => card.getByText(form.waits, { exact: true }).filter({ visible: true });
+
 /** Pressed with no token held, the form says so and sends nothing. */
 async function sendsNothing(form: Form, card: Locator, answers: Answers, what: string): Promise<void> {
   const sent = answers.tokens.length;
   await submit(card).click();
-  await card.getByText(form.waits, { exact: true }).waitFor();
+  await waitsIn(card, form).waitFor();
   // Long enough for a form that did send to reach the test.
   await sleep(300);
   assert.deepEqual(answers.tokens.slice(sent), [], `${what}: the form went out with a token of a check no longer there`);
@@ -983,7 +989,7 @@ describe("raccoon-vtt fe-entry e2e: the human check", { timeout: 600_000 }, () =
           await line.waitFor();
         }
         assert.equal(await line.count(), 1, `${form.name}: how often it says so`);
-        assert.equal(await card.getByText(form.waits, { exact: true }).count(), 0, `${form.name}: it asks to wait for a check that cannot come`);
+        assert.equal(await waitsIn(card, form).count(), 0, `${form.name}: it asks to wait for a check that cannot come`);
         await shots.take(page, `fe20-check-blocked-${form.name.toLowerCase().replaceAll(" ", "-")}`);
         answers.blocked = false;
         await submit(card).click();
@@ -1021,11 +1027,11 @@ describe("raccoon-vtt fe-entry e2e: the human check", { timeout: 600_000 }, () =
         const errs = () => checkBox(card).locator("[data-check]").dispatchEvent("oops");
         if (!form.resends) {
           await submit(card).click();
-          await card.getByText(form.waits, { exact: true }).waitFor();
+          await waitsIn(card, form).waitFor();
         }
         await errs();
         await line.waitFor();
-        assert.equal(await card.getByText(form.waits, { exact: true }).count(), 0, `${form.name}: it still asks to wait`);
+        assert.equal(await waitsIn(card, form).count(), 0, `${form.name}: it still asks to wait`);
         await shots.take(page, `fe20-check-error-${form.name.toLowerCase().replaceAll(" ", "-")}`);
         if (form === CREATE) {
           await pass(card);

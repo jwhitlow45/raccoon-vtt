@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * Who is online, on the join page's "Who are you?" (fresh-eyes FE-57), on
@@ -326,6 +327,9 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
     const socket = new SocketWatch("fo-6");
     await socket.attach(context, page);
     await next(page);
+    await pick(page, "Kim", "Online").waitFor();
+    // The list takes no tap as it comes up, where Next was.
+    await pressSettled();
     await pick(page, "Kim", "Online").click();
     await page.getByRole("status", { name: "Connected" }).first().waitFor();
     await waitFor("the newcomer's snapshot", () => socket.you);
