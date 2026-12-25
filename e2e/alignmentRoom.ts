@@ -2155,7 +2155,7 @@ async function soundScreens(sweep: Sweep, page: Page, size: Size, scale: number)
     try {
       await page.goto(`${server.origin}/`);
       const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Import a room", exact: true }) }).last();
-      await page.getByRole("button", { name: "Import from a backup…", exact: true }).click();
+      await page.getByRole("button", { name: "Import from a backup", exact: true }).click();
       // The card's fields came up under the pointer, so they take no press for half a second (client/lib/pressAgain.ts).
       await pressSettled();
       await card.locator('input[type="file"]').first().setInputFiles({ name: "room.zip", mimeType: "application/zip", buffer: Buffer.from("PK\x05\x06" + "\0".repeat(18), "binary") });
@@ -6804,7 +6804,7 @@ function entryTest(at: Pair): void {
       sweep.lines.splice(0, Infinity, ...sweep.lines.filter((line) => !byDesign.includes(line)));
       if (byDesign.length !== 1) sweep.lines.push(`${sweep.at} entry-home-rooms: the row height by design was found ${byDesign.length} times, so nothing shows the rule still has its one finding to leave out`);
       console.log(`${sweep.at} entry-home-rooms, left out by design: ${byDesign.join(" || ")}`);
-      await page.getByRole("button", { name: "Import from a backup…", exact: true }).click();
+      await page.getByRole("button", { name: "Import from a backup", exact: true }).click();
       await page.getByRole("button", { name: "Import room" }).waitFor();
       await measureCard("entry-home-import-open", "Import a room");
 
