@@ -1,0 +1,118 @@
+import "../../components/testing/register.ts";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { useState, type ReactElement } from "react";
+import { createStore } from "zustand/vanilla";
+import type { EphEvent } from "#shared/protocol.ts";
+import { member, room, scene } from "#shared/testutil.ts";
+import { fitSlot } from "../../canvas/fitSlot.ts";
+import { NO_INSETS } from "../../lib/camera.ts";
+import { isometric, TOP_DOWN, type Live } from "../../lib/view.ts";
+import { RoomScope } from "../../state/scope.ts";
+import type { RoomView } from "../../state/types.ts";
+import { setShowView } from "./tableDisplay.ts";
+
+const { hookPage } = await import("../../components/testing/hooks.ts");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { CameraController } = await import("./CameraLayer.tsx");
+
+/*
+ * When the DM's page sends its view to the players' maps and the table
+ * display, with the controller's own effects run. What of the view goes out
+ * is canvas/firstSight.ts's to say, and here it is the map as it shows.
+ */
+
+let clock = 0;
+beforeEach(() => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  mock.method(performance, "now", () => clock);
+});
+afterEach(() => {
+  mock.timers.reset();
+  mock.restoreAll();
+});
+
+/** Longer than the wait between two sends. */
+const WAIT_MS = 200;
+const CAMERA = { x: 40, y: 30, scale: 20 };
+
+/** A DM's page on the ground floor of a keep whose upper floor is open too. `sent` is what went out since the last look, with the floor it went out on. */
+function page(to: "display" | "players") {
+  const floor = (id: string, level: number) => scene(id, { floor: { of: "ground", level, name: id } });
+  const base = room({ members: { dm: member("dm", "dm"), pat: member("pat") }, scenes: { ground: floor("ground", 0), upper: floor("upper", 1) }, openFloors: { upper: { sceneId: "upper", rev: 0 } } });
+  const state = { ...base, meta: { ...base.meta, playerSceneId: "ground", view: { follow: to === "players", blackout: false } } };
+  const roomId = `room-${++clock}`;
+  setShowView(roomId, to === "display");
+  const scope = new RoomScope();
+  const store = createStore<object>(() => ({ view: state, confirmed: state, connection: "open", roomId, displays: 1, online: ["dm", "pat"], you: { memberId: "dm", role: "dm" } }) satisfies Partial<Record<keyof RoomView, unknown>>);
+  let shown = "ground";
+  let live: Live = { camera: CAMERA, viewport: { width: 800, height: 600 }, view: TOP_DOWN };
+  let nothing = false;
+  const sent: { floor: string; k: string; turn: number | undefined }[] = [];
+  scope.get(fitSlot).goesOut = (at) => (nothing ? null : { live: at, clear: NO_INSETS });
+  const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined }) };
+  const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
+  let again = () => {};
+  hooks.mount(() => {
+    const [, set] = useState(0);
+    again = () => set((n) => n + 1);
+    CameraController({ live, role: "dm", scene: state.scenes[shown]! } as never);
+  });
+  const draw = () => {
+    clock += WAIT_MS;
+    again();
+    hooks.settle();
+    mock.timers.tick(WAIT_MS);
+    hooks.settle();
+  };
+  draw();
+  return {
+    draw,
+    show(next: { floor?: string; live?: Partial<Live>; nothing?: boolean }) {
+      shown = next.floor ?? shown;
+      live = { ...live, ...next.live };
+      nothing = next.nothing ?? nothing;
+      draw();
+    },
+    sent: () => sent.splice(0),
+  };
+}
+
+test("a switch to another open floor goes out though the map keeps its squares, and a render that changes nothing does not", () => {
+  for (const [to, k] of [["display", "view"], ["players", "focus"]] as const) {
+    const dm = page(to);
+    dm.sent();
+    dm.draw();
+    assert.deepEqual(dm.sent(), []);
+    for (const floor of ["upper", "ground"]) {
+      dm.show({ floor });
+      assert.deepEqual(dm.sent().map((e) => [e.k, e.floor]), [[k, floor]]);
+      dm.draw();
+      assert.deepEqual(dm.sent(), []);
+    }
+  }
+});
+
+test("a half turn in Isometric goes to the table display though it shows the same squares", () => {
+  const dm = page("display");
+  // The middle of the canvas on the grid's own corner, so that half a turn shows the same box.
+  const live = { camera: { x: 400, y: 300, scale: 20 } };
+  dm.show({ live: { ...live, view: isometric(0) } });
+  dm.sent();
+  dm.show({ live: { ...live, view: isometric(2) } });
+  assert.deepEqual(dm.sent().map((e) => e.turn), [2]);
+});
+
+test("a view that found nothing to send goes out once there is something, though the map has not moved", () => {
+  for (const [to, k] of [["display", "view"], ["players", "focus"]] as const) {
+    const dm = page(to);
+    dm.sent();
+    dm.show({ nothing: true, live: { camera: { ...CAMERA, x: 90 } } });
+    assert.deepEqual(dm.sent(), []);
+    dm.show({ nothing: false });
+    assert.deepEqual(dm.sent().map((e) => e.k), [k]);
+    dm.draw();
+    assert.deepEqual(dm.sent(), []);
+  }
+});

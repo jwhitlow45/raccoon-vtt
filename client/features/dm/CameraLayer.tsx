@@ -65,14 +65,14 @@ export function CameraController(props: ControllerProps) {
   const toDisplays = sendsView({ dm, on: showView, seen }) && displays > 0;
   const viewSentRef = useRef(Number.NEGATIVE_INFINITY);
   const viewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** The area this screen showed at the last send, so a render that moved nothing sends nothing. */
+  /** The floor and the view this screen showed at the last send, so a render that moved nothing sends nothing. */
   const lastViewRef = useRef("");
 
   const goesOut = () => scope.get(fitSlot).goesOut?.(liveRef.current, seen) ?? null;
 
   const sendView = (again = false) => {
-    const shown = viewEvent(liveRef.current);
-    const now = `${shown.x},${shown.y},${shown.w},${shown.h}`;
+    // The floor too: a switch keeps the map's squares, and a display changes floors only by an event sent on the new one.
+    const now = JSON.stringify([sceneId, viewEvent(liveRef.current)]);
     if (!again && now === lastViewRef.current) return;
     lastViewRef.current = now;
     viewSentRef.current = performance.now();
