@@ -62,6 +62,9 @@ export function Words(props: { children: ReactNode; id?: string; "aria-hidden"?:
   );
 }
 
+/** Leaves as much room over and under the detail's letters as the words have around their larger ones, so the two lines stand in the middle by their boxes and by what is painted. */
+const DETAIL_LEADING = 1.25;
+
 function Shown(props: { face: Face; hidden?: boolean }) {
   const { before, words, detail, after } = props.face;
   const said = words === undefined ? null : <Words>{words}</Words>;
@@ -73,7 +76,7 @@ function Shown(props: { face: Face; hidden?: boolean }) {
       ) : (
         <span data-lines="" style={{ display: "flex", flexDirection: "column", gap: theme.space(0.5), minWidth: 0, textAlign: "start" }}>
           {said}
-          <Words id={detail.id} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: theme.leading.body, color: detail.color }}>{detail.words}</Words>
+          <Words id={detail.id} style={{ fontSize: theme.font.small, fontWeight: theme.weight.regular, lineHeight: DETAIL_LEADING, color: detail.color }}>{detail.words}</Words>
         </span>
       )}
       {after}
