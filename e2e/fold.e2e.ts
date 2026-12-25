@@ -922,7 +922,10 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     // Moved off its default spot by the grip's keys, so Show's return to it means something.
     await bar.getByRole("button", { name: "Move window", exact: true }).focus();
     await dm.keyboard.press("Shift+ArrowUp");
-    const spot = '{"corner":"tr","x":0,"y":54}';
+    // How far down that is depends on the cards that stand over the window, so the step reads it.
+    const stored = () => dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tokenBarSpot"));
+    const spot = await waitFor("the moved window's spot stored", stored);
+    assert.match(spot, /^\{"corner":"tr","x":0,"y":[1-9]\d*\}$/, "the grip's keys left the window at its default spot");
     const docked = await bar.boundingBox();
     assert.ok(docked, "the bar has no box");
     await panelsButton(dm).click();
@@ -933,7 +936,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     const back = await bar.boundingBox();
     assert.ok(back && Math.abs(back.x - docked.x) < 1 && Math.abs(back.y - docked.y) < 1, `Show did not bring the bar back to its spot: ${JSON.stringify({ docked, back })}`);
     assert.equal((await focused(dm)).name, "Thorn actions");
-    assert.equal(await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tokenBarSpot")), spot, "the stored spot changed");
+    assert.equal(await stored(), spot, "the stored spot changed");
     await shots.take(dm, "fold-tablet-docked-back");
     await bar.getByRole("button", { name: "Reset window position and size", exact: true }).click();
     await dm.keyboard.press("Escape");
