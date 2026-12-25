@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type RefObject } from "react";
 import { useStore } from "zustand";
 import { clockNow } from "#shared/calendar.ts";
-import { Go, Line } from "../components/kinds/index.ts";
-import { Part } from "../components/kinds/index.ts";
+import { Go, Line, Part } from "../components/kinds/index.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Loading, useDelayed } from "../components/Loading.tsx";
 import { Menu, type MenuItem, type MenuPickResult, type MenuSection } from "../components/Menu.tsx";
