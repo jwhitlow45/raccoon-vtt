@@ -1,3 +1,4 @@
+import { APART_MS } from "./helpers/pace.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
@@ -796,6 +797,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     assert.equal(await asks.count(), 0, "a number changed after the question takes it back");
     await ana.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
     await asks.first().waitFor();
+    await ana.waitForTimeout(APART_MS);
     await asks.last().dispatchEvent("click");
     await add.waitFor();
     assert.equal(await ana.getByRole("heading", { name: "Add a companion for Bree" }).count(), 0, "the second press left");

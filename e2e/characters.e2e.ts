@@ -1,3 +1,4 @@
+import { APART_MS } from "./helpers/pace.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
@@ -579,6 +580,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     assert.equal(await asks.count(), 0, "a number changed after the question takes it back");
     await panel.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
     await asks.first().waitFor();
+    await dm.waitForTimeout(APART_MS);
     await asks.first().dispatchEvent("click");
     await panel.locator('[data-opener="new-character"]').waitFor();
     assert.equal(await dm.getByRole("heading", { name: "New character" }).count(), 0, "the second press left");

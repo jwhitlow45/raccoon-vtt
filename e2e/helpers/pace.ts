@@ -7,10 +7,13 @@ import { NEAR_PX, PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * takes for the second half of a double tap and refuses
  * (client/lib/doubleTap.ts). So a control's press near the one before, or
  * its Enter or Space soon after another, waits out the rest of the half
- * second. So does another press of a button pressed that short a time ago,
- * whatever came between: it may have grown past the first's reach as it asked
- * "Tap again to delete" (client/components/useAnswers.ts), and React may have
- * made an editor's Save into the Discard that Escape put there. So do
+ * second. So does a press of a button pressed that short a time ago whose
+ * words have changed since, whatever came between: it may have grown past the
+ * first's reach as it asked "Tap again to delete"
+ * (client/components/useAnswers.ts), and React may have made an editor's Save
+ * into the Discard that Escape put there. And so does one on a row that has
+ * come up over the last press, such as a menu's "Show players anyway", though
+ * its middle lies further off. So do
  * `page.keyboard.press` and the first `page.keyboard.down` of a key that is
  * held. Any other key between counts as it does on the page: the press after
  * a digit, Tab or Escape is meant, and goes at once. A field that a script
@@ -23,8 +26,8 @@ import { NEAR_PX, PRESS_AGAIN_MS } from "../../client/lib/pressAgain.ts";
  * leaves alone too.
  */
 
-/** Past the half second, with room for the time the next press takes to reach the page. */
-const APART_MS = PRESS_AGAIN_MS + 50;
+/** Past the half second, with room for the time the next press takes to reach the page. A step that presses by script (`dispatchEvent`) waits this long itself. */
+export const APART_MS = PRESS_AGAIN_MS + 50;
 
 /** From one quick press to the next. */
 const FAST_MS = 120;
@@ -95,9 +98,14 @@ const NOTES_PRESSES = `(() => {
   const own = () => {
     if (button) button.e2ePressedAt = window.e2eButtonPressedAt = performance.now();
   };
+  // Of the button at the press, before it asks.
+  const words = () => {
+    if (button) button.e2eWords = button.getAttribute("aria-label") ?? button.textContent;
+  };
   const note = (e) => {
     window.e2eLastPress = { x: e.clientX ?? 0, y: e.clientY ?? 0, at: performance.now(), byKey: e.type === "keydown" };
     button = e.target.closest?.("button") ?? null;
+    words();
     own();
   };
   // The page counts from when a press is let go, which on a busy computer comes a good while after it.
@@ -176,21 +184,31 @@ async function keyWaitsItsTurn(page: Page, key: string): Promise<void> {
   if (!/(^|\+)(Enter|Space| )$/.test(key)) return;
   const last = await pressJustNow(page);
   if (last !== null) return page.waitForTimeout(APART_MS - last.ago);
-  const own = await page.evaluate<number | null>("document.activeElement?.e2ePressedAt ? performance.now() - document.activeElement.e2ePressedAt : null").catch(() => null);
+  const own = await page.evaluate<number | null>(`(${sinceItTurned})(document.activeElement ?? document.body)`).catch(() => null);
   if (own !== null && own < APART_MS) await page.waitForTimeout(APART_MS - own);
 }
 
-/** How long ago the button that this is or stands in was pressed, or null. Runs in the page. */
-function sincePressed(el: unknown): number | null {
-  const at = (el as { closest(selector: string): { e2ePressedAt?: number } | null }).closest("button")?.e2ePressedAt;
-  return at === undefined ? null : performance.now() - at;
+type PageButton = { e2ePressedAt?: number; e2eWords?: string; textContent: string; getAttribute(name: string): string | null; getBoundingClientRect(): { left: number; right: number; top: number; bottom: number } };
+type InPage = { closest(selector: string): PageButton | null };
+
+/** How long ago the button that this is or stands in was pressed, or null where it still says what it said then. Runs in the page. */
+function sinceItTurned(el: unknown): number | null {
+  const button = (el as InPage).closest("button");
+  if (button?.e2ePressedAt === undefined || button.e2eWords === (button.getAttribute("aria-label") ?? button.textContent)) return null;
+  return performance.now() - button.e2ePressedAt;
+}
+
+/** Whether the button or menu row that this is or stands in lies over a spot. Runs in the page. */
+function liesOver(el: unknown, spot: { x: number; y: number }): boolean {
+  const box = (el as InPage).closest("button, [role^='menuitem'], [role='option']")?.getBoundingClientRect();
+  return box !== undefined && spot.x >= box.left && spot.x <= box.right && spot.y >= box.top && spot.y <= box.bottom;
 }
 
 /** Waits before a press by a finger or mouse at `position` in the control, else at its middle. */
 async function waitItsTurn(page: Page, control: Pressed, position?: Spot): Promise<void> {
   // Asked of the page first, so that most presses wait for no control that is still on its way.
   if (await page.evaluate<boolean>(`performance.now() - (window.e2eButtonPressedAt ?? -Infinity) < ${APART_MS}`).catch(() => false)) {
-    const own = await (control as Locator).evaluate(sincePressed, undefined, { timeout: APART_MS }).catch(() => null);
+    const own = await (control as Locator).evaluate(sinceItTurned, undefined, { timeout: APART_MS }).catch(() => null);
     if (own !== null && own < APART_MS) return page.waitForTimeout(APART_MS - own);
   }
   const last = await pressJustNow(page);
@@ -200,6 +218,7 @@ async function waitItsTurn(page: Page, control: Pressed, position?: Spot): Promi
   const box = await control.boundingBox({ timeout: APART_MS }).catch(() => null);
   const at = position ?? (box && { x: box.width / 2, y: box.height / 2 });
   // Within a finger's reach, for a mouse too.
-  if (box && at && Math.hypot(box.x + at.x - last.x, box.y + at.y - last.y) > NEAR_PX) return;
+  const near = !box || !at || Math.hypot(box.x + at.x - last.x, box.y + at.y - last.y) <= NEAR_PX;
+  if (!near && !(await (control as Locator).evaluate(liesOver, { x: last.x, y: last.y }, { timeout: APART_MS }).catch(() => false))) return;
   await page.waitForTimeout(APART_MS - last.ago);
 }
