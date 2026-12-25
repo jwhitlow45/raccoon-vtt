@@ -4854,11 +4854,12 @@ export function helperTest(): void {
   test("fe20-align-tracker. the rule for an Initiative row leaves out only its taller name beside a value box and options of one touch target", () => {
     const line = (screen: string, ...parts: string[]) => `390x844 ${screen}: row-height 63.2 px, div "AR Adult Red Dragon 19 , HP 256/256": ${parts.join(" | ")}`;
     const name = (height: number) => `button "Adult Red Dragon. Show it on the map with its ac" ${height} px`;
-    const value = (height: number) => `button "Adult Red Dragon Initiative 15, tap to type it" ${height} px`;
+    const value = (height: number, press = "tap") => `button "Adult Red Dragon Initiative 15, ${press} to type it" ${height} px`;
     const options = (height: number) => `button "Adult Red Dragon options" ${height} px`;
     const host = "dpf1-menu-tracker-host";
     assert.ok(initiativeRowByDesign(line(host, name(107.2), value(44), options(44)), 1));
     assert.ok(initiativeRowByDesign(line(host, name(160.6), value(57.2), options(57.2)), 1.3));
+    assert.ok(initiativeRowByDesign(line(host, name(107.2), value(44, "click"), options(44)), 1));
     // A name shorter than its value box, a value box or options that are no touch target, a fourth control and another screen stay findings.
     assert.ok(!initiativeRowByDesign(line(host, name(40), value(44), options(44)), 1));
     assert.ok(!initiativeRowByDesign(line(host, name(107.2), value(52), options(44)), 1));
@@ -6773,7 +6774,7 @@ function roomRowByDesign(line: string, scale: number): boolean {
  * above, and the row check still holds the three to one middle.
  */
 function initiativeRowByDesign(line: string, scale: number): boolean {
-  const found = /^\S+ dpf1-menu-tracker-host: row-height [\d.]+ px, div "[^"]*": button "[^"]* Show it on the map [^"]*" ([\d.]+) px \| button "[^"]* Initiative \d+, tap to type it" ([\d.]+) px \| button "[^"]* options" ([\d.]+) px$/.exec(line);
+  const found = /^\S+ dpf1-menu-tracker-host: row-height [\d.]+ px, div "[^"]*": button "[^"]* Show it on the map [^"]*" ([\d.]+) px \| button "[^"]* Initiative \d+, (?:tap|click) to type it" ([\d.]+) px \| button "[^"]* options" ([\d.]+) px$/.exec(line);
   if (found === null) return false;
   const [row, value, options] = found.slice(1).map(Number) as [number, number, number];
   return row > value && [value, options].every((px) => Math.abs(px - theme.touch * scale) <= LIMIT_PX);
