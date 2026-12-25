@@ -15,7 +15,7 @@ import { pressAfter, useShownRoll, useStartRoll, useStartWaiting, type StartFrom
 import { initiativeFoldsSlot } from "../features/encounter/folds.ts";
 import { HpLog, useHpChanges } from "../features/encounter/HpLog.tsx";
 import { setFollowTurn, useFollowTurn } from "../features/encounter/followTurn.ts";
-import { useAddsOut, useAnyPending, useFightAhead, useRowFacts, useSend, useSortedEntries, useTurnTimer, useYou } from "../features/encounter/hooks.ts";
+import { useAddsOut, useAnyPending, useFightAhead, useRowFacts, useSortedEntries, useTurnTimer, useYou } from "../features/encounter/hooks.ts";
 import {
   COMPACT_HEADER_PX,
   TURN_FOOT,
@@ -61,7 +61,7 @@ import { passingNoticesPx } from "../pages/modalSlot.tsx";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
-import { layoutSize } from "../features/device/layout.ts";
+import { effectiveZoom, layoutSize } from "../features/device/layout.ts";
 import { uiScale } from "../features/device/settings.ts";
 import { TURN_SOUND, TURN_SOUND_HELP } from "../features/sound/panel/words.ts";
 import { useLabels } from "../state/labels.ts";
@@ -160,6 +160,12 @@ const COLUMN: CSSProperties = { gridTemplateColumns: "minmax(0, 1fr)" };
  * sheet for a few seconds counts as its own, so neither moves Next. It is
  * measured with no fight too, so the first turn button that a start draws,
  * and that takes the focus, is the one that stays.
+ *
+ * A sheet that has just opened grows as its page fills, and the controls then
+ * go from the header to the foot. The header's going moves up all that
+ * stands under it, so a page already scrolled is scrolled back by as much:
+ * the room's search had just put what it was asked for at the top, and it
+ * went out of sight.
  */
 function useTurnFoot(box: RefObject<HTMLElement | null>): boolean {
   const [foot, setFoot] = useState(false);
@@ -173,7 +179,14 @@ function useTurnFoot(box: RefObject<HTMLElement | null>): boolean {
       setFoot(turnFootFits({ height: scroller.clientHeight + passingNoticesPx(scroller), width: scroller.clientWidth - side, under: parseFloat(pad.paddingBottom) || 0 }));
     };
     // Committed before the frame paints, as the header's form is (RoundSection).
-    const observer = new ResizeObserver(() => flushSync(measure));
+    const observer = new ResizeObserver(() => {
+      const under = scroller.scrollTop > 0 ? box.current?.querySelector("[data-round-section]")?.lastElementChild : null;
+      const stood = under?.getBoundingClientRect().top;
+      flushSync(measure);
+      if (!under?.isConnected || stood === undefined) return;
+      const moved = under.getBoundingClientRect().top - stood;
+      if (moved !== 0) scroller.scrollTop += moved / effectiveZoom(scroller);
+    });
     observer.observe(scroller);
     measure();
     return () => observer.disconnect();
