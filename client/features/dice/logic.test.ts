@@ -835,7 +835,6 @@ describe("the field", () => {
       "1d20+5 attack and d20",
       "1d20+5 with a d20 from Luck",
       "1d20+5 Bless d4",
-      "1d20+5 d20",
       "1d20+5 Longsword 1d8+3 slashing",
       "1d20+5 attack vs goblin 1d8+3",
       "1d20+5 grapple vs 1d20+3",

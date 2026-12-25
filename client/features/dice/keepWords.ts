@@ -191,12 +191,15 @@ function placeOf(text: string, chain: Chain, next: Chain | undefined, many: Dice
   const open = chain.dice.filter((dice) => dice.form === "");
   const meant = chain.dice.length === 1 || open.length === 0 ? chain.dice.at(-1)! : open.length === 1 ? open[0]! : null;
   const more = chain.dice.filter((dice) => dice.count > 1);
-  let tokens = tokensOf(text, chain.end, next?.at ?? text.length);
+  const sum = text.slice(chain.at, chain.end);
+  const amount = /(?<![\p{L}\p{N}])\d+$/u.exec(sum)?.[0];
+  // Nor does the die of "8d6 + 1 d 4" drop any (shortDie). "4d6 and 2 d 4" is asked about.
+  const loose = /(?:[+\-\u2212]|plus|minus)\s*\d+$/i.test(sum) ? /^\s+d\s+\d+(?![\p{L}\p{N}])/iu.exec(text.slice(chain.end)) : null;
+  let tokens = tokensOf(text, chain.end + (loose?.[0].length ?? 0), next?.at ?? text.length);
   // "highest 3 + 1d4", "keep 3 and 1d6": the 3 counts dice and is no part of the next sum.
   const word = tokens.findLast((token) => token.word !== "the")?.word ?? "";
   const led = next && (SIDES.has(word) || SHORT.test(word) || VERBS.has(word)) ? /^\d+(?=\s*([+\-\u2212]|plus|minus|&|and|with))/i.exec(text.slice(next.at, next.end)) : null;
   if (led) tokens = tokensOf(text, chain.end, next!.at + led[0].length);
-  const amount = /(?<![\p{L}\p{N}])\d+$/u.exec(text.slice(chain.at, chain.end))?.[0];
   return {
     text, chain, next, meant, tokens,
     goesOn: next !== undefined && (led === null || /^(?:&|and|with)$/i.test(led[1]!)),
@@ -265,6 +268,8 @@ const plainLetter = ({ text, chain, amount }: Place, letter: string) => amount =
 function shortDie(place: Place): Step | null {
   const { text, next, tokens, meant, most, several } = place;
   const die = next && /^(d)(\d+)/i.exec(text.slice(next.at, next.end));
+  // "8d6 + 1 d4": the number is right before the die and counts or adds, so nothing is dropped.
+  if (die && place.amount !== undefined && tokens.length === 0 && Number(die[2]) > 1) return null;
   if (!die || !several || !tokens.every((token) => BREAKS.test(token.word) || OPENS.test(token.word))) return null;
   const [end, n] = [next.at + die[0].length, Number(die[2])];
   const close = tokens.some((token) => OPENS.test(token.word)) ? /^\s*[)\]]/.exec(text.slice(end))?.[0].length : 0;
@@ -438,13 +443,9 @@ function oftenIn(text: string): string | null {
   return null;
 }
 
-/** Dice at the start of a text with spaces in them, "4 d6" and "4d 6", can only be dice. Who writes them so writes the others so. */
-const SPACED_START = /^\s*\d+(?:\s+d|d\s)/i;
-const SPACED_DICE = /(?<![\p{L}\p{N}.])(\d+)\s*d\s*(?=\d|%)/giu;
-
 /** The text with every set of such words as a short form, or the words of its refusal. */
 export function keepWords(typed: string): { text: string; write?: string } {
-  let text = (SPACED_START.test(typed) ? typed.replace(SPACED_DICE, "$1d") : typed)
+  let text = typed
     .replace(TIGHT, (_, dice: string, verb: string, side: string, n: string) => `${dice}${verb}${side || (verb.toLowerCase() === "k" ? "h" : "l")}${n}`)
     .replace(NUMBER_APART, (_, dice: string, n: string) => `${dice}${numberOf(n)}`);
   const often = oftenIn(text);

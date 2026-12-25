@@ -12,6 +12,7 @@ import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
+import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
@@ -263,18 +264,12 @@ const MAGIC_AHEAD = new RegExp(`^${APART}*\\+[1-3]\\s+(?!(?:and|plus|with|${TYPE
 /** A number with a type of its own, joined on after words: "fire burn, 3 cold", "fire burn +3 cold". The one type after "Longsword +2 slashing" is the dice's. */
 const AMOUNT_LATER = new RegExp(`(?:[,;&]|\\s[-\\u2212]|\\b(?:and|plus|with)\\b|\\b(?:${TYPES})\\b.*(?=\\+))\\s*(?:[+\\-\\u2212]\\s*)?\\d+\\s+(?:${TYPES})\\b`, "i");
 const HEAL_WORDS = /\b(?:heal\w*|temp\w*|hp|hit points?)\b/i;
-/** Dice among the words, with a number added to them: how many, and their sides. */
-const DICE_AMONG = /(?<![\p{L}\p{N}])(?<!\ba?d&)(\d*)d(\d+|%)(?:[kd][hl]\d*)?(?:\s*[+\-\u2212]\s*\d+(?!\d*d))?/giu;
 /** Right before dice that are added to the roll. */
 const ADDED = /(?:[+\-\u2212,;&]|\b(?:and|plus|with))\s*(?:(?:a|an|the|my)\s+)?$/i;
-/** Before dice that a d20 is rolled against: "vs 8d6 fire", "save or take 8d6 fire". */
-const AGAINST = /\b(?:vs?\.?|versus|against)\s+(?:(?:a|an|the)\s+)?$|\bsav(?:e|es|ing)\b.*\b(?:vs?|versus|against|or|for|from|to)\b[^+,;&]*$/i;
 /** Right before dice that are another choice than the ones rolled. */
 const INSTEAD = /\b(?:or|instead of)\s+(?:(?:a|an|the)\s+)?$/i;
 /** Right after dice that are a time: "poisoned for 1d4 rounds". */
 const TIME_AHEAD = /^\s*(?:rounds?|turns?|minutes?|hours?|days?|weeks?)\b/i;
-/** Right after a die that names a table: "d100 wild magic table". */
-const TABLE_AHEAD = /^\s*(?:\S+\s+){0,3}(?:table|chart|list)\b/i;
 /** Before a type, a die that lacks its sides is still a die: "dQ cold", "d#+1 cold". */
 const TYPE_NEXT = `(?:\\s*[+\\-\\u2212]\\s*\\d+)*\\s+(?:${TYPES})\\b`;
 /** Dice but for a slip, as a whole word that no name is: "2dd8", "1dx", "3d", "ld8", and before a type "dQ cold", "sd8 cold". "DC15 cold" is a save. */
@@ -335,6 +330,8 @@ const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u201
 const QUOTE_LETTER = 0xa000;
 const QUOTE_LETTERS = /([\ua000-\ua0ff])\1*/g;
 
+type ReadText = { text: string; write?: string };
+
 /**
  * A typed text as the reader takes it: "plus" and "minus" as signs, and the
  * words for dice that are dropped or kept as short forms (keepWords.ts), so
@@ -342,25 +339,26 @@ const QUOTE_LETTERS = /([\ua000-\ua0ff])\1*/g;
  * not say for certain which dice they mean. What stands in quotes is a
  * name, whatever words it holds, so letters stand in for it until `shown`
  * puts it back. A damage type alone in quotes stays one. Whoever splits a
- * typed text reads this.
+ * typed text reads this. `either` is the other reading of dice with a space
+ * in them (spacedDice.ts), and `ask` the words that ask which is meant.
  */
-export function typedText(typed: string): { text: string; write?: string; shown(words: string): string } {
+export function typedText(typed: string): ReadText & { either?: ReadText & { ask: string }; shown(words: string): string } {
   const quotes: string[] = [];
   const masked = typed.replace(QUOTED, (quote) => {
     if (typeWord(quote.slice(1, -1).trim()) !== undefined || quotes.length > 0xff || typed.search(QUOTE_LETTERS) >= 0) return quote;
     return String.fromCharCode(QUOTE_LETTER + quotes.push(quote) - 1).repeat(quote.length);
   });
-  const read = keepWords(signedText(masked));
-  return { ...read, text: signedText(read.text), shown: (words) => (quotes.length === 0 ? words : words.replace(QUOTE_LETTERS, (run, letter: string) => quotes[letter.charCodeAt(0) - QUOTE_LETTER]?.slice(0, run.length) ?? run)) };
+  const { text, either } = spacedDice(signedText(masked));
+  const read = (spaced: string): ReadText => {
+    const kept = keepWords(spaced);
+    return { ...kept, text: signedText(kept.text) };
+  };
+  return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}), shown: (words) => (quotes.length === 0 ? words : words.replace(QUOTE_LETTERS, (run, letter: string) => quotes[letter.charCodeAt(0) - QUOTE_LETTER]?.slice(0, run.length) ?? run)) };
 }
 
 /** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */
 function signedWords(words: string): string {
-  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => {
-    const before = words.slice(0, at);
-    const described = dice === undefined && [...before.matchAll(DICE_AMONG)].some((die) => AGAINST.test(before.slice(0, die.index)));
-    return described ? typed : signOf(word);
-  });
+  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => (dice === undefined && holdsThreat(words.slice(0, at)) ? typed : signOf(word)));
 }
 
 /** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3 bonus)". */
@@ -667,7 +665,19 @@ function addedRolls(parts: readonly TypedPart[]): TypedRolls | null {
  * Force damage" says nothing of its type.
  */
 export function typedRolls(typed: string): TypedRolls {
-  const { text, write, shown } = typedText(typed);
+  const { either, shown, ...text } = typedText(typed);
+  const read = rollsFrom(text, shown);
+  // Only its writer knows which is meant, and either way the total looks right.
+  return either && !sameDice(read, rollsFrom(either, shown)) ? { ok: false, error: either.ask } : read;
+}
+
+/** Whether two readings roll the same dice, whatever their labels. */
+function sameDice(a: TypedRolls, b: TypedRolls): boolean {
+  const dice = (read: TypedRolls) => JSON.stringify(read.ok ? read.rolls.map(({ formula, type, sources }) => [formula, type, sources]) : read.error);
+  return dice(a) === dice(b);
+}
+
+function rollsFrom({ text, write }: ReadText, shown: (words: string) => string): TypedRolls {
   if (write !== undefined) return { ok: false, error: write };
   const read = rollsIn(text, shown);
   if (!read.ok) return { ...read, error: shown(read.error) };
