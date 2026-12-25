@@ -18,7 +18,7 @@ import { usePreview } from "../features/dm/previewContext.ts";
 import { viewAsSlot } from "../features/dm/viewAs.tsx";
 import { handoutDraftSlot, withPick } from "../features/handouts/draft.ts";
 import { viewerPagesOf } from "../features/handouts/handouts.ts";
-import { ShowHandoutForm } from "../features/handouts/HandoutsSection.tsx";
+import { docViewed, ShowHandoutForm } from "../features/handouts/HandoutsSection.tsx";
 import { HandoutViewer } from "../features/handouts/HandoutViewer.tsx";
 import { JobBlock } from "../features/handouts/pdf/JobBlock.tsx";
 import { loadRecent, recentHandoutsSlot, rememberShow } from "../features/handouts/recent.ts";
@@ -280,6 +280,7 @@ type DialogViewing = { kind: "doc"; id: string; opener: HTMLElement | null } | {
 function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose(): void }) {
   const members = useRoomView((s) => s.view?.members);
   const docs = useRoomView((s) => s.view?.handoutDocs);
+  const handouts = useRoomView((s) => s.view?.handouts);
   const assets = useAssets();
   const draft = useScoped(handoutDraftSlot);
   const formRef = useRef<HTMLDivElement>(null);
@@ -289,9 +290,14 @@ function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose()
   const doc = viewing?.kind === "doc" ? docs?.[viewing.id] : undefined;
   const url = (id: string, variant: "full" | "thumb") => assets.url(id, variant);
   const viewer = doc
-    ? { title: doc.title, pages: viewerPagesOf(doc.title, doc.pages, url), showing: `doc:${doc.id}` }
+    ? docViewed(doc, handouts, url)
     : viewing?.kind === "image"
-      ? { title: viewing.title, pages: viewerPagesOf(viewing.title, [{ assetId: viewing.asset.id, width: viewing.asset.width, height: viewing.asset.height }], url), showing: `image:${viewing.asset.id}` }
+      ? {
+          title: viewing.title,
+          pages: viewerPagesOf(viewing.title, [{ assetId: viewing.asset.id, width: viewing.asset.width, height: viewing.asset.height }], url),
+          showing: `image:${viewing.asset.id}`,
+          details: `${viewing.asset.width} × ${viewing.asset.height} px.`,
+        }
       : null;
   return (
     <ShowHandoutForm
@@ -311,7 +317,7 @@ function HandoutDialog(props: { opener: RefObject<HTMLElement | null>; onClose()
             />
             {body}
           </Part>
-          {viewer ? <HandoutViewer title={viewer.title} pages={viewer.pages} showing={viewer.showing} onClose={() => setViewing(null)} backClose opener={viewOpener} /> : null}
+          {viewer ? <HandoutViewer title={viewer.title} pages={viewer.pages} showing={viewer.showing} details={<span>{viewer.details}</span>} onClose={() => setViewing(null)} backClose opener={viewOpener} /> : null}
         </SheetDialog>
       )}
     />

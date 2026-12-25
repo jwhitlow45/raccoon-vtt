@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { handoutPages } from "#shared/handouts.ts";
-import type { HandoutDoc, Member } from "#shared/model.ts";
+import type { Handout, HandoutDoc, Member } from "#shared/model.ts";
 import { ErrorText } from "../../components/Field.tsx";
 import { Act, ActFile, ActionRow, Acts, ChooseCards, Go, Leave, Line, Main, Part, TickBox, Together, Type } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
@@ -37,6 +37,12 @@ const STARTER_HANDOUT_USES = ["handout"] as const;
 
 /** What the viewer draws for the item: its title, its pages, the showing it is (the players' key, or `doc:<id>`), and its details. */
 type Viewed = { title: string; pages: ViewerPage[]; showing: string; details: string | null };
+
+/** A document of the library in the viewer, from the DM panel's upload and from Show a handout alike. */
+export function docViewed(doc: HandoutDoc, handouts: Readonly<Record<string, Handout | undefined>> | undefined, url: (id: string, variant: "full" | "thumb") => string): Viewed {
+  const shown = docShowing(doc, Object.values(handouts ?? {}));
+  return { title: doc.title, pages: viewerPagesOf(doc.title, doc.pages, url), showing: `doc:${doc.id}`, details: `${pageCountText(doc.pages.length)}.${shown ? " Showing now." : ""}` };
+}
 
 /**
  * The DM panel's handouts (features section 16): a PDF being uploaded, what
@@ -93,15 +99,7 @@ export function HandoutsSection(props: { showButton: RefObject<HTMLButtonElement
         details: `${toWords(h.to, pages.length, members ?? {})}. Showing now.`,
       };
     }
-    if (viewedDoc) {
-      const shown = docShowing(viewedDoc, Object.values(handouts ?? {}));
-      return {
-        title: viewedDoc.title,
-        pages: viewerPagesOf(viewedDoc.title, viewedDoc.pages, url),
-        showing: `doc:${viewedDoc.id}`,
-        details: `${pageCountText(viewedDoc.pages.length)}.${shown ? " Showing now." : ""}`,
-      };
-    }
+    if (viewedDoc) return docViewed(viewedDoc, handouts, url);
     // A loose image shown lately, under the Library's key for it.
     if (viewing?.kind === "image") {
       return { title: viewing.title, pages: viewerPagesOf(viewing.title, [{ assetId: viewing.assetId }], url), showing: `image:${viewing.assetId}`, details: null };
