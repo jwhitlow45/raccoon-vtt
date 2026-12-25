@@ -10,13 +10,15 @@ import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Notice } from "../../components/Notice.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
+import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { useAskedClose } from "../../components/useAskedClose.ts";
 import { besideBox, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { editNews } from "../edits/news.ts";
-import { pageNow, pageParts } from "../edits/parts.ts";
+import { pageNow, pageParts, samePart } from "../edits/parts.ts";
+import { exposed, pageSeen } from "../edits/readers.ts";
 import { useEditorSave } from "../edits/useEditorSave.ts";
 import { VersionsPage } from "../edits/Versions.tsx";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -167,7 +169,7 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
     setProblems([]);
     if (result.op.t === "journal.update") {
       setState((s) => ({ ...s, failure: null }));
-      edit.save(pageParts(from!, result.op.patch));
+      edit.save(pageParts(from!, result.op.patch), pageSeen(live && read(performance.now()) ? live : from!));
       return;
     }
     const n = actions.dispatch(result.op, {
@@ -227,7 +229,14 @@ export function JournalEditor(props: { page: JournalPage | null; folders: readon
       )}
     </div>
   );
-  const news = useMemo(() => (from && live && !saving && !clash ? editNews("This page has", { t: "journal.update", pageId }, pageNow(from, live, draftFields(draft))) : null), [from, live, saving, clash, draft, pageId]);
+  const news = useMemo(() => {
+    if (!from || !live || saving || clash) return null;
+    const target = { t: "journal.update", pageId } as const;
+    const parts = pageNow(from, live, draftFields(draft));
+    const mine = Object.fromEntries(parts.filter((p) => !samePart(p.mine, p.base)).map((p) => [p.part, p]));
+    return [editNews("This page has", target, parts), exposed({ journal: { [pageId]: live }, members }, { target, parts: mine, seen: pageSeen(from) })].filter((words) => words !== null).join(" ") || null;
+  }, [from, live, saving, clash, draft, pageId, members]);
+  const read = useAnswersOnceRead(news ?? "");
   const status = leaving ? (
     <DiscardQuestion />
   ) : saving ? (

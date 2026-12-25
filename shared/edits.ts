@@ -1,5 +1,5 @@
 import { EDIT_PARTS, sentPart, type EditOpName, type EditPart } from "./editParts.ts";
-import type { Actor, JournalBlock, RoomState, StatBlock, Token } from "./model.ts";
+import type { Actor, JournalAccess, JournalBlock, JournalPage, RoomState, StatBlock, Token } from "./model.ts";
 import { hash128, stableStringify } from "./project.ts";
 import type { Op, OpOf } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
@@ -32,7 +32,7 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
   switch (target.t) {
     case "journal.update": {
       const page = ownEntry(room.journal, target.pageId);
-      return page && blocksAsSent(page.blocks);
+      return page && (part === "readers" ? readersOf(page) : blocksAsSent(page.blocks));
     }
     case "token.update": {
       const token = ownEntry(room.tokens, target.tokenId);
@@ -58,7 +58,14 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
   }
 }
 
-/** A page's blocks as an op sends them. Whether a secret is revealed is left out: a save keeps it as it is, so a reveal never makes one stale. */
+/** Who may read a page, and which of its secrets are shown to them. */
+export type Readers = { access: JournalAccess; revealed: readonly string[] };
+
+export function readersOf(page: Pick<JournalPage, "access" | "blocks">): Readers {
+  return { access: page.access, revealed: page.blocks.flatMap((b) => (b.secret?.revealed ? [b.id] : [])) };
+}
+
+/** A page's blocks as an op sends them. Whether a secret is revealed is left out, since a save keeps it as it is: readersOf has it. */
 function blocksAsSent(blocks: readonly JournalBlock[]): unknown {
   return blocks.map((b) => ({ id: b.id, text: b.text, ...(b.secret ? { secret: true } : {}) }));
 }

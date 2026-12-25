@@ -6,6 +6,7 @@ import { useRoomView } from "../../state/view.ts";
 import { markedLines } from "./join.ts";
 import { chosen, GONE, mayStillSave, settleEdit, TOO_LONG_TOGETHER, type Choice, type KeptEdit } from "./kept.ts";
 import { joinPart, partName, partNow, partWords, samePart, type SavedPart } from "./parts.ts";
+import { exposed } from "./readers.ts";
 import { useEdits } from "./useEdits.ts";
 
 /**
@@ -36,6 +37,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
   // Only where they meet is there something to choose, and what else was written goes with any choice.
   const shown = clashes ? parts.filter((p) => p.clashes) : parts.filter((p) => !samePart(p.now, p.mine));
   const [mine, rest] = [chosen(room, edit, "mine"), chosen(room, edit, "theirs")];
+  const shows = exposed(room, edit);
   const mayNot = !gone && !mayStillSave(room, you, edit);
   if (gone || mayNot)
     return (
@@ -45,7 +47,7 @@ export function Versions(props: { edit: KeptEdit; onSettle?(choice: Choice): voi
     );
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : (edit.why ?? (clashes ? CHANGED : NEVER))}</p>
+      <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body }}>{mine === null ? TOO_LONG_TOGETHER : [edit.why ?? (clashes ? CHANGED : shows ? null : NEVER), shows].filter((words) => words !== null).join(" ")}</p>
       {shown.map((p) => (
         <div key={p.part} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
           {partName(edit.target, p.part) ? <h4 style={{ margin: 0, fontSize: theme.font.body14 }}>{partName(edit.target, p.part)}</h4> : null}

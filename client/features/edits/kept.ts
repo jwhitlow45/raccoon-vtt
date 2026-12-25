@@ -1,15 +1,17 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { EditRoom, EditTarget } from "#shared/edits.ts";
+import { editHash, type EditRoom, type EditTarget } from "#shared/edits.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import type { Op } from "#shared/protocol.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED } from "#shared/limits.ts";
+import { ownEntry } from "#shared/records.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
 import { MOST_KEPT } from "./device.ts";
 import type { Prefer } from "./join.ts";
+import { exposed, pageSeen, type PageSeen } from "./readers.ts";
 import { joinPart, knownPart, partHash, partNow, partsFit, samePart, saveOp, type SavedPart } from "./parts.ts";
 
 /**
@@ -33,6 +35,8 @@ export type KeptEdit = {
   readonly name: string;
   readonly target: EditTarget;
   readonly parts: KeptParts;
+  /** A journal page as its writer saw it (readers.ts), and nothing for anything else. */
+  readonly seen?: PageSeen;
   /** `sending` until its answer comes. */
   readonly state: "sending" | "unsaved";
   /** Why the room did not take it, in the room's words, unless a change made meanwhile is the reason. */
@@ -161,7 +165,7 @@ const nothing = (values: Values | null): boolean => values !== null && Object.ke
  * Where `shows` answers true, the editor itself shows a change that crossed
  * the save on its way, and the save ends there instead of being joined.
  */
-export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit, "name" | "target" | "parts">, onEnd?: OnSaveEnd, shows?: () => boolean): void {
+export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit, "name" | "target" | "parts" | "seen">, onEnd?: OnSaveEnd, shows?: () => boolean): void {
   // As the store sends it and the room holds it, or the two would never compare equal.
   const edit = wellFormedDeep(written);
   const room = host.room.getState().view;
@@ -175,6 +179,7 @@ export function saveEdit(kept: KeptEdits, host: EditHost, written: Pick<KeptEdit
   // An earlier save still on its way goes on by itself, and this one is for its writer to choose about.
   if (values === null) return ask(kept, host, before ? { ...fresh, id: host.actions.newId() } : fresh, undefined, onEnd);
   if (nothing(values)) return void onEnd?.({ kind: "saved", joined: false });
+  if (exposed(room!, edit) !== null) return ask(kept, host, before ? { ...fresh, id: host.actions.newId() } : fresh, undefined, onEnd);
   const flight = kept.flights.get(fresh.id) ?? { sends: [], tries: 0, joined: false, onEnd, shows };
   flight.onEnd = onEnd;
   flight.joined ||= partsOf(edit.parts).some(([part, { base }]) => !samePart(base, nowOf(part)));
@@ -190,8 +195,11 @@ function send(kept: KeptEdits, host: EditHost, edit: KeptEdit, typed: KeptParts,
   const view = host.room.getState().view!;
   const flight = kept.flights.get(edit.id)!;
   flight.sends.push(values);
-  put(kept, edit);
-  const expect: Partial<Record<SavedPart, string>> = {};
+  const page = edit.target.t === "journal.update" ? ownEntry(view.journal, edit.target.pageId) : undefined;
+  const seen = page && pageSeen(page, nowOf);
+  put(kept, seen ? { ...edit, seen } : edit);
+  // A page shared with more people names its text too, which someone may have added to for fewer.
+  const expect: Partial<Record<SavedPart | "readers", string>> = seen ? { readers: editHash(seen.readers), ...("access" in values ? { blocks: seen.blocks } : {}) } : {};
   for (const part of Object.keys(values) as SavedPart[]) {
     const hash = partHash(view, edit.target, part, nowOf(part));
     if (hash !== undefined) expect[part] = hash;
@@ -222,6 +230,7 @@ function answered(kept: KeptEdits, host: EditHost, id: string, sent: Values, ans
   if (!room) return ask(kept, host, edit, undefined, flight.onEnd);
   const values = leftOf(room, edit);
   if (nothing(values)) return end(kept, host, edit, flight.onEnd);
+  if (values !== null && exposed(room, edit) !== null) return ask(kept, host, edit, undefined, flight.onEnd);
   // Only a refusal says that nothing of it is in the room. After an answer that was lost, an Undo may have taken it back since.
   if (values === null || !stale || (flight.tries += 1) > MOST_TRIES) return ask(kept, host, edit, undefined, flight.onEnd);
   flight.joined = flight.joined || partsOf(edit.parts).some(([part, { base }]) => !samePart(base, partNow(room, edit.target, part)));
@@ -337,7 +346,9 @@ export function settleEdit(kept: KeptEdits, host: EditHost, edit: KeptEdit, choi
   forget(kept, edit.id);
   const left = unsavedOf(kept.store.getState().edits).length;
   for (const toast of host.room.getState().toasts) if (toast.action?.mark === MARK && (left === 0 || toast.text === unsavedText([edit]))) host.ui.dismissToast(toast.id);
-  if (Object.keys(parts).length > 0) saveEdit(kept, host, { name: edit.name, target: edit.target, parts }, onEnd);
+  // The words beside the choice say who would read it (Versions.tsx), so it is made for the page as it is.
+  const page = edit.target.t === "journal.update" ? ownEntry(room!.journal, edit.target.pageId) : undefined;
+  if (Object.keys(parts).length > 0) saveEdit(kept, host, { name: edit.name, target: edit.target, parts, ...(page ? { seen: pageSeen(page) } : {}) }, onEnd);
   else onEnd?.({ kind: "saved", joined: false });
 }
 

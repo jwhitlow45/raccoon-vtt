@@ -24,7 +24,7 @@ import { joinList, joinText, type ListRule, type Prefer } from "./join.ts";
  * only where this page knows of the other change. For each: how it is read,
  * sent, joined with someone else's change and said in words.
  */
-export type SavedPart = EditPart | ShortPart | "classes" | "resources" | "defaultImage";
+export type SavedPart = Exclude<EditPart, "readers"> | ShortPart | "classes" | "resources" | "defaultImage";
 
 const SHORT_PARTS = {
   "journal.update": ["title", "folder", "access"],
@@ -72,7 +72,7 @@ export function partHash(room: EditRoom, target: EditTarget, part: SavedPart, va
 export const samePart = (a: unknown, b: unknown): boolean => stableStringify(a ?? null) === stableStringify(b ?? null);
 
 /** The op that saves these parts, with what each was made from. */
-export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record<SavedPart, unknown>>, expect: Partial<Record<SavedPart, string>>): ClientOp {
+export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record<SavedPart, unknown>>, expect: Partial<Record<SavedPart | "readers", string>>): ClientOp {
   const patch: Record<string, unknown> = {};
   for (const [part, value] of Object.entries(parts)) {
     const [outer, inner] = part.split(".") as [string, string | undefined];

@@ -39,9 +39,15 @@ const BLOCK_LINES = [
   "legendaryActions",
 ] as const;
 
-/** Each part is the path of its field in the op's patch. A character's other parts are EXPECT_PARTS (shared/protocol.ts). */
+/**
+ * Each part is the path of its field in the op's patch. A character's other
+ * parts are EXPECT_PARTS (shared/protocol.ts). A page's `readers` is no
+ * field: it is who may read what stands on it (shared/edits.ts readersOf),
+ * so what a DM wrote for DMs alone is never saved into a page that someone
+ * else has shown to players since.
+ */
 export const EDIT_PARTS = {
-  "journal.update": ["blocks"],
+  "journal.update": ["blocks", "readers"],
   "token.update": ["notes", "actor.notes", "actor.dmNotes"],
   "character.update": ["actor.notes", "actor.dmNotes"],
   "monster.update": BLOCK_LINES,
@@ -57,9 +63,12 @@ export type EditPart<T extends EditOpName = EditOpName> = (typeof EDIT_PARTS)[T]
 /**
  * Whether an op sends every part its `expect` names. A part named without
  * being sent would ask about a text the sender does not write: a player
- * could learn from the answer whether a guess at the DM's note is right.
+ * could learn from the answer whether a guess at the DM's note is right. A
+ * journal page's op is the DMs' own, who hold every page whole, so it may
+ * name what it does not send.
  */
 export function sendsWhatItExpects(op: { t: EditOpName; patch?: object; expect?: object }): boolean {
+  if (op.t === "journal.update") return true;
   const parts: readonly string[] = EDIT_PARTS[op.t];
   return Object.keys(op.expect ?? {}).every((part) => !parts.includes(part) || sentPart(op, part) !== undefined);
 }

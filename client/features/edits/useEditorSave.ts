@@ -3,6 +3,7 @@ import type { EditTarget } from "#shared/edits.ts";
 import type { OpRefusal } from "../../state/types.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { GONE, isGone, meets, settleEdit, type Choice, type KeptEdit, type KeptParts, type OnSaveEnd, type SaveEnd } from "./kept.ts";
+import { exposed, type PageSeen } from "./readers.ts";
 import { useEdits } from "./useEdits.ts";
 
 /**
@@ -55,7 +56,8 @@ export function useEditorSave(of: {
     const refusal = end.refusal ?? (gone ? { code: "gone" as const, message: GONE, text: GONE } : undefined);
     const met = !refusal && room !== null && meets(room, edit);
     setClash(met ? edit : null);
-    if (!met && !viewingAs) latest.current.onProblem(edit.why, refusal);
+    const shows = room && exposed(room, edit);
+    if (!met && !viewingAs) latest.current.onProblem(edit.why ?? (shows ? `Not saved. ${shows}` : undefined), refusal);
     return true;
   };
   const send = (go: (onEnd: OnSaveEnd) => void) => {
@@ -72,9 +74,10 @@ export function useEditorSave(of: {
     saving,
     clash,
     back: () => setClash(null),
-    save(parts: KeptParts) {
+    /** `seen` is a journal page as the person was shown it (readers.ts). */
+    save(parts: KeptParts, seen?: PageSeen) {
       if (Object.keys(parts).length === 0) return of.onSaved();
-      send((onEnd) => save({ name: of.name, target: of.target, parts }, onEnd));
+      send((onEnd) => save({ name: of.name, target: of.target, parts, ...(seen ? { seen } : {}) }, onEnd));
     },
     settle(choice: Choice) {
       if (choice === "discard" || !clash) return of.onDiscard();

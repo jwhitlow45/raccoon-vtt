@@ -5,7 +5,7 @@ import { useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
 import { keptEditsSlot, saveEdit, type EditHost, type KeptEdit, type KeptEdits, type OnSaveEnd } from "./kept.ts";
 
 /** The edits this Room page keeps, and what they need of it. */
-export function useEdits(): { kept: KeptEdits; host: EditHost; save(edit: Pick<KeptEdit, "name" | "target" | "parts">, onEnd?: OnSaveEnd, shows?: () => boolean): void } {
+export function useEdits(): { kept: KeptEdits; host: EditHost; save(edit: Pick<KeptEdit, "name" | "target" | "parts" | "seen">, onEnd?: OnSaveEnd, shows?: () => boolean): void } {
   const kept = useScoped(keptEditsSlot);
   const store = useRoomStore();
   const actions = useRoomActions();

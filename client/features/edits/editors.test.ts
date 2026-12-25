@@ -187,13 +187,33 @@ describe("a journal page's editor", () => {
     const e = await editing(w);
     await write(field("Title"), "Mine");
     await change(w, { title: "Theirs", access: "all" });
-    assert.deepEqual(words(), ["This page has changed where you changed it: Title. Save shows both versions to choose from."]);
+    assert.deepEqual(words(), ["This page has changed where you changed it: Title. Save shows both versions to choose from. Everyone can read this page now. Saving shows them what you wrote."]);
     await pointer(button("Save")!);
     assert.deepEqual([w.sent.length, figures()], [0, ["In the roomTheirs", "YoursMine"]]);
     await pointer(button("Use yours")!);
     w.answerAll();
     await settled();
     assert.deepEqual([now(w).title, now(w).access, e.closed()], ["Mine", "all", "saved"]);
+  });
+
+  test("on a page shared meanwhile says who would read what was written, and saves it only once that stood there", async () => {
+    const w = new Window(new Server());
+    const e = await editing(w);
+    await write(field("Text 1"), `${START}\nmine`);
+    await pointer(button("Save")!);
+    w.server.change({ t: "journal.update", pageId: "crypt", patch: { access: "all" } });
+    w.answerAll();
+    await settled();
+    const shows = "Everyone can read this page now. Saving shows them what you wrote.";
+    assert.deepEqual([now(w).blocks[0]!.text, e.closed(), alerts()], [START, null, [`Not saved. ${shows}`]]);
+    assert.deepEqual(words(), [`This page has changed. Saving keeps those changes and adds yours. ${shows}`]);
+    await pointer(button("Save")!);
+    assert.deepEqual([w.sent.length, now(w).blocks[0]!.text], [1, START], "nobody has read that yet");
+    await new Promise((done) => setTimeout(done, 600));
+    await pointer(button("Save")!);
+    w.answerAll();
+    await settled();
+    assert.deepEqual([now(w).blocks[0]!.text, now(w).access, e.closed()], [`${START}\nmine`, "all", "saved"]);
   });
 
   test("met by a change on its way stays open with both versions", async () => {

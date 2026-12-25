@@ -92,7 +92,8 @@ describe("a save that says what it was made from", () => {
     const tried = new Set(CASES.map((c) => `${c.target.t} ${c.part}`));
     for (const [t, parts] of Object.entries(EDIT_PARTS)) {
       if (t === "monster.update" || t === "companionBlock.update") continue;
-      for (const part of parts) assert.ok(tried.has(`${t} ${part}`), `${t} ${part}`);
+      // A page's readers are no part a save sends, and have a test of their own.
+      for (const part of parts) if (part !== "readers") assert.ok(tried.has(`${t} ${part}`), `${t} ${part}`);
     }
   });
 
@@ -162,6 +163,22 @@ describe("a save that says what it was made from", () => {
     assert.deepEqual(apply(after, op).journal.page, { id: "page", rev: 6, title: "The vault", access: "all", blocks: [{ id: "a".repeat(12), text: "It is very dark.", secret: { revealed: true } }] });
   });
 
+  test("a page's save that names its readers is refused once other people may read it, and one that shares it once its text is another", () => {
+    const state = table();
+    const target = { t: "journal.update", pageId: "page" } as const;
+    const change = (patch: object) => ({ ...target, patch }) as Op;
+    const reveal: Op = { t: "journal.reveal", pageId: "page", blockId: "a".repeat(12), revealed: true };
+    const written = save(target, "blocks", [block("a", "It is very dark.", true)], editExpect(state, target, ["blocks", "readers"]));
+    const titled = clientOpSchema.parse({ ...target, patch: { title: "Mine" }, expect: editExpect(state, target, ["readers"]) });
+    const shared = clientOpSchema.parse({ ...target, patch: { access: "dm" }, expect: editExpect(state, target, ["blocks", "readers"]) });
+    const answers = (after: RoomState) => [written, titled, shared].map((op) => answer(after, op, DM) === "ok");
+    assert.deepEqual(answers(state), [true, true, true]);
+    assert.deepEqual(answers(apply(state, change({ title: "The vault", folder: "Act 1" }))), [true, true, true]);
+    assert.deepEqual(answers(apply(state, change({ access: { member: P1.memberId } }))), [false, false, false]);
+    assert.deepEqual(answers(apply(state, reveal)), [false, false, false]);
+    assert.deepEqual(answers(apply(state, change({ blocks: [block("a", "It is damp.", true)] }))), [false, true, false]);
+  });
+
   test("one part's change refuses no save of another", () => {
     const state = table();
     const target = { t: "monster.update", monsterId: "lurker" } as const;
@@ -197,7 +214,6 @@ describe("what a save's expect cannot ask", () => {
       { t: "token.update", tokenId: "wolf", patch: { actor: { notes: "x" } }, expect: { "actor.dmNotes": hash } },
       { t: "character.update", characterId: "bree", patch: { name: "B" }, expect: { "actor.dmNotes": hash } },
       { t: "character.update", characterId: "bree", patch: { actor: { notes: "x" } }, expect: { "actor.dmNotes": hash } },
-      { t: "journal.update", pageId: "page", patch: { title: "x" }, expect: { blocks: hash } },
       { t: "companionBlock.update", blockId: "moth", patch: { ac: 1 }, expect: { actions: hash } },
       { t: "playlist.update", id: "road", name: "x", expect: { sounds: hash } },
       { t: "trap.update", trapId: "pit", patch: { rig: { notice: true } }, expect: { "rig.note": hash } },
@@ -205,6 +221,9 @@ describe("what a save's expect cannot ask", () => {
       { t: "monster.update", monsterId: "lurker", patch: { ac: 1 }, expect: { defaultImage: hash } },
     ];
     for (const op of refused) assert.equal(clientOpSchema.safeParse(op).success, false, JSON.stringify(op));
+    // A page is written by the DMs alone, who hold all of it.
+    assert.ok(clientOpSchema.safeParse({ t: "journal.update", pageId: "page", patch: { title: "x" }, expect: { blocks: hash, readers: hash } }).success);
+    assert.equal(answer(table(), clientOpSchema.parse({ t: "journal.update", pageId: "page", patch: { title: "x" }, expect: editExpect(table(), { t: "journal.update", pageId: "page" }, ["readers"]) }), P1), answer(table(), clientOpSchema.parse({ t: "journal.update", pageId: "page", patch: { title: "x" }, expect: { readers: hash } }), P1));
     // A character's other parts may be expected beside a change of something else, as a re-sync does.
     assert.ok(clientOpSchema.safeParse({ t: "character.update", characterId: "bree", patch: { level: 2 }, expect: { name: hash } }).success);
   });

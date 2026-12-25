@@ -1074,8 +1074,8 @@ export type ExpectPart = (typeof EXPECT_PARTS)[number];
 const hashOf = <P extends string>(parts: readonly P[]) => Object.fromEntries(parts.map((part) => [part, syncHash.optional()])) as { [K in P]: z.ZodOptional<typeof syncHash> };
 const characterExpect = z.strictObject({ ...hashOf(EXPECT_PARTS), ...hashOf(EDIT_PARTS["character.update"]) });
 /**
- * What the long parts an edit sends held when it began, a hash each
- * (shared/edits.ts). It is checked where ops arrive, never on replay, and
+ * What the long parts an edit sends held when it began, a hash each, and
+ * for a journal page who could read it (shared/edits.ts). It is checked where ops arrive, never on replay, and
  * an op without it is taken as it is.
  */
 const editExpect = <T extends EditOpName>(t: T) => z.strictObject(hashOf<EditPart<T>>(EDIT_PARTS[t])).optional();
