@@ -274,13 +274,14 @@ function useDeleteHandOff(root: RefObject<HTMLDivElement | null>, mine: readonly
  *
  * Another member may change who rests while the card is open. Where the card
  * says so, as with "3 characters" for 2, Finish waits until that could be
- * read. Where it reads as before, as when one goes down as another is
- * healed, the card closes, since nobody could tell.
+ * read. Where it counts as many as before, as when one goes down as another
+ * is healed, the card closes, since nobody could tell. A note about the clock
+ * that came or went at the same moment tells nothing of who rests.
  */
 export function PartyLongRest() {
   const actions = useRoomActions();
-  /** Who would rest and what the card says of it, as last drawn, or null while the card is shut. */
-  const [asked, setAsked] = useState<{ who: string; says: string } | null>(null);
+  /** Who would rest and how many, as last drawn, or null while the card is shut. */
+  const [asked, setAsked] = useState<{ who: string; count: number } | null>(null);
   const asking = asked !== null;
   // The press takes its own button away, so focus goes to the card's Finish, as the room search's case has it (docs/design/design-v1-qol.md 8), never to the page.
   const finish = useRef<HTMLButtonElement>(null);
@@ -296,7 +297,6 @@ export function PartyLongRest() {
   const resting = party.filter((c) => c.actor.life === "alive" && c.actor.hp.cur >= 1);
   const left = party.length - resting.length;
   const who = aboutOf(resting.map((c) => c.id).sort());
-  const answers = useAnswersOnceRead(aboutOf(asking, who, left, clock?.id));
   const outsiders = Object.values(view?.characters ?? {}).filter((c) => c !== undefined).length > party.length;
   const offId = useId();
   const off =
@@ -314,19 +314,19 @@ export function PartyLongRest() {
       )
     : [];
   const rests = `${resting.length === 1 ? "1 character gets all HP back and loses" : `${resting.length} characters get all HP back and lose`} Temporary HP and one Exhaustion level.${back ? ` ${back}` : ""}${left > 0 ? ` ${left === 1 ? "1 character at 0 HP stays" : `${left} characters at 0 HP stay`} as they are.` : ""}${outsiders ? " Characters outside the party don't rest." : ""}`;
-  const says = [rests, ...notes.map((n) => n.note)].join(" ");
+  const answers = useAnswersOnceRead(aboutOf(asking, who, rests, notes.map(({ note }) => note), clock?.id));
   const close = () => {
     setAsked(null);
     setMoves(true);
   };
   // Another DM can leave no one to rest while the card is open, and its Finish would then only move the clock.
   // The card closes for good, so it neither opens by itself nor keeps its clock choice once someone can rest again.
-  if (asked !== null && (off !== null || (asked.who !== who && asked.says === says))) close();
-  else if (asked !== null && (asked.who !== who || asked.says !== says)) setAsked({ who, says });
+  if (asked !== null && (off !== null || (asked.who !== who && asked.count === resting.length))) close();
+  else if (asked !== null && asked.who !== who) setAsked({ who, count: resting.length });
   if (!asking) {
     return (
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-        <Button size="sm" search="characters.party-long-rest" disabled={off !== null} aria-describedby={off !== null ? offId : undefined} onClick={() => setAsked({ who, says })}>
+        <Button size="sm" search="characters.party-long-rest" disabled={off !== null} aria-describedby={off !== null ? offId : undefined} onClick={() => setAsked({ who, count: resting.length })}>
           Long Rest for the party
         </Button>
         {off !== null ? <Help id={offId}>{off}</Help> : null}

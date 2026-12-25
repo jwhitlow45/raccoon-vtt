@@ -25,13 +25,16 @@ afterEach(() => leave());
 
 const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** Three of the party with these HP, in a room whose clock runs. */
-function party(hp: { bree: number; moss: number; thorn: number }): RoomState {
+const DAY = 86_400;
+const HOUR = 3_600;
+
+/** Three of the party with these HP, in a room whose clock stands at `t`. Bree finished a Long Rest as it stood at a whole day, which the card notes for 16 hours. */
+function party(hp: { bree: number; moss: number; thorn: number }, t = DAY): RoomState {
   return tower((s) => {
     s.characters = Object.fromEntries(
-      Object.entries(hp).map(([id, cur]) => [id, character(id, { name: id, ownerIds: [], party: true, actor: actor({ hp: { cur, max: 10, temp: 0 }, life: cur > 0 ? "alive" : "dying" }) })]),
+      Object.entries(hp).map(([id, cur]) => [id, character(id, { name: id, ownerIds: [], party: true, ...(id === "bree" ? { longRest: { at: DAY, clock: "k1" } } : {}), actor: actor({ hp: { cur, max: 10, temp: 0 }, life: cur > 0 ? "alive" : "dying" }) })]),
     );
-    s.clock = { id: "k1", rev: 0, t: 86_400, shown: true, calendar: { kind: "days" } };
+    s.clock = { id: "k1", rev: 0, t, shown: true, calendar: { kind: "days" } };
   });
 }
 
@@ -114,6 +117,31 @@ describe("the party's Long Rest, asked in a panel that has stood a while", () =>
     await pointer(r.button(OPEN), { at: performance.now() + 2 * PRESS_AGAIN_MS });
     assert.equal(r.root.textContent, words, "nobody could have told");
     assert.deepEqual(r.sent, []);
+  });
+
+  test("it closes too where a note about the clock runs out at that very moment", async () => {
+    const r = await drawn(party({ bree: 4, moss: 0, thorn: 0 }));
+    await pointer(r.button(OPEN));
+    assert.match(r.root.textContent, /^1 character gets all HP back.*bree finished a Long Rest/);
+    await r.room(party({ bree: 0, moss: 4, thorn: 0 }, DAY + 16 * HOUR));
+    assert.deepEqual(r.names(), [OPEN]);
+    await pointer(r.button(OPEN), { at: performance.now() + 2 * PRESS_AGAIN_MS });
+    assert.match(r.root.textContent, /^1 character gets all HP back/, "it still counts one");
+    assert.doesNotMatch(r.root.textContent, /finished a Long Rest/);
+    assert.deepEqual(r.sent, []);
+  });
+
+  test("a note that runs out by itself leaves the card, which is read anew before Finish counts", async () => {
+    const r = await drawn(party({ bree: 4, moss: 0, thorn: 7 }));
+    await pointer(r.button(OPEN));
+    const asked = performance.now();
+    await later(60);
+    await r.room(party({ bree: 4, moss: 0, thorn: 7 }, DAY + 16 * HOUR));
+    assert.deepEqual(r.names(), [FINISH, "Cancel"]);
+    await pointer(r.button(FINISH), { at: asked + PRESS_AGAIN_MS + 50 });
+    assert.deepEqual(r.sent, []);
+    await pointer(r.button(FINISH), { at: performance.now() + PRESS_AGAIN_MS + 50 });
+    assert.deepEqual(r.rested().sort(), ["bree", "thorn"]);
   });
 
   test("a wound that leaves the same ones to rest changes nothing", async () => {
