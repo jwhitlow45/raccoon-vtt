@@ -110,6 +110,7 @@ const PROMPT: Placement = { kind: "core", reason: "core: a prompt or a choice in
 const LOG: Placement = { kind: "core", reason: "core: the Log, chat, whispers and handouts (design section 2)" };
 const MEMBERS: Placement = { kind: "core", reason: "core: joining, Members, DM devices, the player link, the X-card and View as a player (design section 2)" };
 const CHROME: Placement = { kind: "core", reason: "core: search, Undo, Setup history, the Menu, This device and Features, the shortcut sheet, the DM guide and About (design section 2)" };
+const KEPT_WRITING: Placement = { kind: "core", reason: "core: what a person wrote and the room does not hold is never hidden from them" };
 const SETTINGS: Placement = { kind: "core", reason: "core: Room settings, exempt by the design (design section 14, check 5)" };
 const SHELL: Placement = { kind: "core", reason: "core: the room's frame, layout and loading, which hold no part of their own" };
 const DISPLAY: Placement = { kind: "core", reason: "core: the table display ignores this device's choices (design section 2, D-261127-126)" };
@@ -168,8 +169,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Dialogs and sheets
   { file: "client/features/images/RoomPaste.tsx", sites: 6, ...DIALOGS },
   { file: "client/features/pcstats/PcStatsEditor.tsx", sites: 101, ...DIALOGS },
-  { file: "client/features/resources/ResourceSheet.tsx", sites: 21, ...DIALOGS },
-  { file: "client/features/slots/ClassesSheet.tsx", sites: 13, ...DIALOGS },
+  { file: "client/features/resources/ResourceSheet.tsx", sites: 22, ...DIALOGS },
+  { file: "client/features/slots/ClassesSheet.tsx", sites: 14, ...DIALOGS },
   { file: "client/features/tokens/SetupSheetsHost.tsx", sites: 3, ...DIALOGS },
   // Dice
   { file: "client/features/dice/DicePanel.tsx", sites: 8, ...DICE },
@@ -188,12 +189,12 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 1, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 89, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 91, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 17, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
   // ft-2: Menu's View row
-  { file: "client/panels/MenuPanel.tsx", sites: 17, ...MENU_VIEW },
+  { file: "client/panels/MenuPanel.tsx", sites: 19, ...MENU_VIEW },
   // ft-2: the top bar's view chip and its menu
   { file: "client/features/view/ViewMenu.tsx", sites: 5, ...VIEW_MENU },
   // ft-2: the top bar's now playing chip
@@ -502,6 +503,9 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/pages/DmLinkEntry.tsx", sites: 3, ...MEMBERS },
   // Search, Menu, This device, guide and About
   { file: "client/features/about/TokenIconsCredit.tsx", sites: 4, ...CHROME },
+  { file: "client/features/edits/NoteField.tsx", sites: 3, ...KEPT_WRITING },
+  { file: "client/features/edits/Unsaved.tsx", sites: 3, ...KEPT_WRITING },
+  { file: "client/features/edits/Versions.tsx", sites: 13, ...KEPT_WRITING },
   { file: "client/features/device/ShortcutSheet.tsx", sites: 9, ...CHROME },
   { file: "client/features/guide/GuideContents.tsx", sites: 10, ...CHROME },
   { file: "client/features/guide/GuideDocument.tsx", sites: 16, ...CHROME },
@@ -910,6 +914,14 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/dungeon/WingDungeonDialog.tsx#GenerateDialog",
   "client/features/dungeon/WingDungeonDialog.tsx#Opened",
   "client/features/dungeon/WingDungeonDialog.tsx#WingDungeonDialog",
+  "client/features/edits/NoteField.tsx#NoteField",
+  "client/features/edits/NoteField.tsx#UnsavedHere",
+  "client/features/edits/Unsaved.tsx#LastWords",
+  "client/features/edits/Unsaved.tsx#UnsavedHost",
+  "client/features/edits/Versions.tsx#DiscardYours",
+  "client/features/edits/Versions.tsx#Version",
+  "client/features/edits/Versions.tsx#Versions",
+  "client/features/edits/Versions.tsx#Yours",
   "client/features/encounter/AutoInitiative.tsx#AutoInitiativeControls",
   "client/features/encounter/AutoInitiative.tsx#AutoInitiativeResult",
   "client/features/encounter/AutoInitiative.tsx#InitiativeButton",
@@ -1554,6 +1566,7 @@ export const PRIMITIVES: readonly string[] = [
   "client/panels/MenuPanel.tsx#FloorRow",
   "client/panels/MenuPanel.tsx#MenuPanel",
   "client/panels/MenuPanel.tsx#PAGES",
+  "client/panels/MenuPanel.tsx#UnsavedRow",
   "client/panels/MenuPanel.tsx#ViewRow",
   "client/panels/Panels.tsx#PanelBody",
   "client/panels/Panels.tsx#RoomLoadNotice",
