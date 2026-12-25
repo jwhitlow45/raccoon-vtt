@@ -2,10 +2,9 @@ import { useLayoutEffect, useRef } from "react";
 import { focusLost, focusThere, openerNow, returnTarget, type Opener } from "../lib/opener.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 
-/** The way out of the question that stands in a dialog's foot, or null where the foot has none of its own for it. */
-function wayOut(): HTMLElement | null {
-  const question = [...document.querySelectorAll("[data-asks]")].at(-1);
-  return question?.closest("dialog")?.querySelector("footer")?.querySelector<HTMLElement>('[data-kind="leave"]') ?? null;
+/** The editor that asks, by the question that stands in it. */
+function askingEditor(): HTMLElement | null {
+  return [...document.querySelectorAll("[data-asks]")].at(-1)?.closest("dialog") ?? null;
 }
 
 /**
@@ -22,15 +21,24 @@ function wayOut(): HTMLElement | null {
  * The question's buttons often take the place of the editor's own, and the
  * focus that stood on one of them would fall to the page. Then the way out
  * of the question takes it as it comes, and as it goes what had the focus
- * before, or the editor itself.
+ * before. After a tap beside the editor nothing had it, and the editor itself
+ * takes it, as when it opened.
  */
 export function useAskedClose(input: { dirty: boolean; asking: boolean; ask(): void; stay(): void; close(): void }): () => void {
   const { asking } = input;
   const since = useRef(0);
   const before = useRef<Opener | null>(null);
+  /** Null until it has asked once. */
+  const editor = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (asking) since.current = performance.now();
-    if (before.current !== null && focusLost()) focusThere((asking ? wayOut() : null) ?? returnTarget(before.current));
+    if (asking) {
+      since.current = performance.now();
+      editor.current = askingEditor();
+    }
+    if (!focusLost()) return;
+    // The way out in the editor's foot. Some feet have none of their own for the question.
+    const leave = asking ? editor.current?.querySelector("footer")?.querySelector<HTMLElement>('[data-kind="leave"]') : null;
+    focusThere(leave ?? (before.current === null ? editor.current : returnTarget(before.current)));
   }, [asking]);
   return () => {
     if (!input.dirty) input.close();

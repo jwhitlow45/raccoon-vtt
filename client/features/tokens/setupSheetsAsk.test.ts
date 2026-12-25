@@ -8,7 +8,7 @@ import { character } from "#shared/testutil.ts";
 
 // A dialog draws in place, since there is no page body for it.
 (createRequire(import.meta.url)("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
-Object.assign(globalThis, { document: { body: {}, activeElement: null } });
+Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
 
 const { DiscardQuestion, Dialog } = await import("../../components/Dialog.tsx");
 const { elementsIn } = await import("../../components/testing/hooks.ts");

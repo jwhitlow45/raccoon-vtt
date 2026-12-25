@@ -9,7 +9,7 @@ import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 const { createElement, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { useModalDialog } = await import("../lib/modalDialog.ts");
-const { DiscardQuestion } = await import("./Dialog.tsx");
+const { Dialog, DiscardQuestion } = await import("./Dialog.tsx");
 const { useAskedClose } = await import("./useAskedClose.ts");
 const { AskRow, Leave, Remove } = await import("./kinds/index.ts");
 const { useEscape } = await import("../pages/RoomChrome.tsx");
@@ -156,6 +156,52 @@ describe("the focus, where the question's buttons take the place of the editor's
     later();
     await press("Escape");
     assertFocus(e.button("Cancel")!);
+  });
+});
+
+/** An editor in the app's own dialog. `foot` draws its footer, by whether it asks. */
+function InDialog(props: { foot(asking: boolean, stay: () => void): ReactNode }) {
+  const [asking, setAsking] = useState(false);
+  const stay = () => setAsking(false);
+  const onClose = useAskedClose({ dirty: true, asking, ask: () => setAsking(true), stay, close: () => assert.fail("closed") });
+  return createElement(Dialog, { title: "Journal page", onClose, status: asking ? createElement(DiscardQuestion) : null, footer: props.foot(asking, stay), children: createElement("input", { "aria-label": "Name" }) });
+}
+
+describe("the focus, where a tap beside the editor asks and nothing has it", () => {
+  const all = (selector: string) => [...globalThis.document.querySelectorAll(selector)] as unknown as PageElement[];
+  const editor = () => all("dialog")[0]!;
+  const button = (words: string) => all("button").findLast((b) => b.textContent.includes(words))!;
+  const asks = () => editor().textContent.includes("Throw away your changes?");
+
+  async function asked(foot: (asking: boolean, stay: () => void) => ReactNode) {
+    await drawn(createElement(InDialog, { foot }));
+    assertFocus(editor(), "it opens with the focus on itself");
+    all("input")[0]!.focus();
+    // A phone's tap gives the focus to nothing it lands on.
+    await pointer(editor(), { focuses: false });
+    assert.ok(asks());
+  }
+
+  test("goes to Keep editing, and to the editor once that has answered or Escape has", async () => {
+    const swaps = (asking: boolean, stay: () => void) => (asking ? createElement(AskRow, { about: "draft", leave: "Keep editing", onLeave: stay, onRemove() {}, children: "Discard" }) : createElement(Leave, { children: "Cancel" }));
+    for (const answer of [() => pointer(button("Keep editing")), () => press("Escape")]) {
+      await asked(swaps);
+      assertFocus(button("Keep editing"));
+      later();
+      await answer();
+      assert.ok(!asks());
+      assertFocus(editor());
+      leave();
+    }
+  });
+
+  test("goes to the editor where the question brings no way out of its own", async () => {
+    await asked((asking) => createElement("button", {}, asking ? "Discard" : "Cancel"));
+    assertFocus(editor());
+    later();
+    await press("Escape");
+    assert.ok(!asks());
+    assertFocus(editor());
   });
 });
 

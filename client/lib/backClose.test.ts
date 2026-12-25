@@ -7,6 +7,9 @@ import { holds } from "#shared/propertyTestutil.ts";
 import { BackCloser, isOverlayEntry, stepToSamePage, withoutMark } from "./backClose.ts";
 import { FakeHistory, floating, type Floating } from "./backClose.testing.ts";
 
+// What an editor that asks reads the focus by.
+Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
+
 /**
  * HandoutPopup as React runs it: closing a handout shows the next one on
  * the next render, and useBackClose registers each handout it shows, keyed

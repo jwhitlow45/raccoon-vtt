@@ -8,7 +8,7 @@ import { createStore } from "zustand/vanilla";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
 (createRequire(import.meta.url)("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
-Object.assign(globalThis, { document: { body: {}, activeElement: null } });
+Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
 
 const { Dialog, DiscardQuestion } = await import("../../components/Dialog.tsx");
 const { AskRow, Main } = await import("../../components/kinds/index.ts");

@@ -14,7 +14,7 @@ const react = require("react") as { useSyncExternalStore(subscribe: unknown, get
 const sync = react.useSyncExternalStore;
 react.useSyncExternalStore = (subscribe, get) => sync(subscribe, get, get);
 (require("react-dom") as { createPortal(children: unknown): unknown }).createPortal = (children) => children;
-Object.assign(globalThis, { document: { body: {}, activeElement: null } });
+Object.assign(globalThis, { document: { body: {}, activeElement: null, querySelectorAll: () => [] } });
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
