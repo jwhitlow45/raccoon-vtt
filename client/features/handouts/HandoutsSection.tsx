@@ -351,6 +351,7 @@ export function ShowHandoutForm(props: {
   };
 
   const waits = status !== null;
+  const why = waits ? "Wait until the picture is here." : pick ? undefined : "Pick an image or a PDF first.";
   const body = (
     <>
       <Together>
@@ -491,15 +492,19 @@ export function ShowHandoutForm(props: {
       </div>
     ),
     buttons: (
-      <ActionRow
-        // It only closes the dialog and keeps the draft. A PDF upload goes on in its own block.
-        leave={<Leave onClick={onClose}>Cancel</Leave>}
-        main={
-          <Main players="show" why={waits ? "Wait until the picture is here." : pick ? undefined : "Pick an image or a PDF first."} onClick={show}>
-            Show
-          </Main>
-        }
-      />
+      // Why Show is off stands beside it, since the picks may be scrolled away.
+      <div style={{ flex: "1 1 100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+        {why ? <Help>{why}</Help> : null}
+        <ActionRow
+          // It only closes the dialog and keeps the draft. A PDF upload goes on in its own block.
+          leave={<Leave onClick={onClose}>Cancel</Leave>}
+          main={
+            <Main players="show" why={why} onClick={show}>
+              Show
+            </Main>
+          }
+        />
+      </div>
     ),
   });
 }
