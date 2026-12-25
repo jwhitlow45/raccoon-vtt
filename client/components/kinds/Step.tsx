@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from "react";
+import { useId, type ComponentProps, type CSSProperties } from "react";
 import { DraftNumber } from "../../features/tokens/ui.tsx";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
@@ -21,8 +21,12 @@ import { Faces, type Keys } from "./Press.tsx";
  * -5 and +5. `unit` stands after the frame. At its limit a button is off and
  * keeps the focus, or a held key would lose its place on the last step.
  * `keys` are the shortcuts that do the same as the two buttons.
+ *
+ * `onPending` and `enterStays` are the field's own (features/tokens/ui.tsx
+ * NumberField): what is typed and not yet committed, for a form that saves by
+ * its own button, and a focus that stays after Enter.
  */
-export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; unit?: string; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string } & ({ by?: number; words?: undefined } | { by?: undefined; words(value: number): string })) {
+export function Step(props: { label: string; value: number; onChange(value: number): void; min: number; max: number; unit?: string; keys?: { down: Keys; up: Keys }; disabled?: boolean; describedBy?: string; search?: string } & (({ by?: number; words?: undefined } & Pick<ComponentProps<typeof DraftNumber>, "onPending" | "enterStays">) | { by?: undefined; words(value: number): string; onPending?: undefined; enterStays?: undefined })) {
   const { label, value, min, max, by = 1, words } = props;
   const unitId = useId();
   const off = useHeld(props.disabled);
@@ -71,6 +75,8 @@ export function Step(props: { label: string; value: number; onChange(value: numb
             onCommit={(n) => {
               if (n !== null) props.onChange(n);
             }}
+            onPending={props.onPending}
+            enterStays={props.enterStays}
             search={props.search}
             align="center"
             joined={VALUE}

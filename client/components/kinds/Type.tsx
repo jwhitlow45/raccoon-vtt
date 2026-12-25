@@ -8,9 +8,10 @@ import { lookless, wear } from "./look.ts";
 /**
  * What a field adds to the look it has from fieldStyle (components/Field.tsx),
  * which is the kind's own: a brighter edge under a mouse. A wrong one keeps
- * its red edge there.
+ * its red edge there. The fields of a token's panels take it too
+ * (features/tokens/ui.tsx).
  */
-function marks(off: boolean, wrong: boolean) {
+export function marks(off: boolean, wrong: boolean) {
   const { style, "data-off": _off, ...rest } = wear("type", off || wrong ? "off" : "rest");
   const vars = Object.fromEntries(Object.entries(style).filter(([name]) => name.startsWith("--")));
   return { ...rest, style: vars as CSSProperties };

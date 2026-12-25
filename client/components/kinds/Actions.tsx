@@ -1,5 +1,5 @@
 import { useContext, type ReactNode } from "react";
-import { Press, Sign, type Busy, type OwnProps, type Why } from "./Press.tsx";
+import { Press, Sign, type Busy, type OnWhy, type OwnProps, type Why } from "./Press.tsx";
 import { playersSign, SIGNS, type OwnIcon, type Players } from "./signs.ts";
 import { TurnContext } from "./stand.ts";
 
@@ -57,7 +57,7 @@ export function Main(props: OwnProps & Lead & Busy & Faces & Why & { children: s
  * Select all. It always has an icon of its own, since words alone are a
  * Leave. It is never what a card is for, and two never stand in a row.
  */
-export function Act(props: OwnProps & Busy & Faces & Why & { children: string; submit?: boolean; href?: string; download?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined })) {
+export function Act(props: OwnProps & Busy & Faces & Why & OnWhy & { children: string; submit?: boolean; href?: string; download?: string } & ((Lead & { alone?: "boxed" | "bare"; quiet?: undefined }) | { quiet: true; icon: OwnIcon; players?: undefined; alone?: undefined })) {
   const { icon, players, faces, children, alone, quiet, ...rest } = props;
   const lone = alone ? leadIcon({ icon, players }) : undefined;
   if (lone) return <Press {...rest} kind={alone === "boxed" ? "act" : "actIcon"} face={{}} alone={{ icon: lone, name: children }} />;

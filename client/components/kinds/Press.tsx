@@ -42,6 +42,9 @@ export type Keys = { title: string; aria: string };
  */
 export type Why = { why?: string };
 
+/** Told of a press on a control that is off with a reason, by finger, mouse or key. Nobody but a screen reader gets the reason from the control itself, so a list with many of them says it in its own line then. */
+export type OnWhy = { onWhy?(): void };
+
 /** What a control shows at one time: a sign, words, a line under them and the sign after them. */
 export type Face = { before?: ReactNode; words?: ReactNode; detail?: { words: string; color: string; id?: string }; after?: ReactNode };
 
@@ -131,7 +134,7 @@ const HOLDS: CSSProperties = { WebkitTouchCallout: "none", WebkitUserSelect: "no
  * alone. A kind gives it a look, a state and what to show.
  */
 export function Press(
-  props: OwnProps & Why & {
+  props: OwnProps & Why & OnWhy & {
     kind: KindName;
     state?: KindState;
     face: Face;
@@ -153,7 +156,7 @@ export function Press(
     says?: string;
   },
 ) {
-  const { kind, state = "rest", face, others, alone, busy, busyWords, busyIn, says, why, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
+  const { kind, state = "rest", face, others, alone, busy, busyWords, busyIn, says, why, onWhy, href, out, submit, edges, search, title, disabled: ownDisabled, onClick, onPointerEnter, onPointerLeave, onPointerDown, onPointerUp, onPointerCancel, onClickCapture, onFocus, onBlur, ref, ...rest } = lookless(props);
   const disabled = useHeld(ownDisabled);
   const inert = !disabled && why !== undefined;
   const isOff = disabled || inert;
@@ -211,6 +214,11 @@ export function Press(
   );
   // Not `disabled`: busy, or off with a reason, it keeps the focus.
   const deaf = busy === true || inert;
+  const pressedDeaf = (e: MouseEvent) => {
+    // A link's own default would lead there, and a submit button's would send the form again.
+    e.preventDefault();
+    if (inert) onWhy?.();
+  };
   const control =
     href !== undefined && !disabled ? (
       // It keeps its address while busy: a tap that starts the work draws it busy before the browser has followed the link, which would then lead nowhere.
@@ -219,7 +227,7 @@ export function Press(
         {...(deaf ? { "aria-disabled": true, onAuxClick: (e: MouseEvent) => e.preventDefault() } : null)}
         href={href}
         onClick={(e) => {
-          if (deaf) e.preventDefault();
+          if (deaf) pressedDeaf(e);
           else (onClick as unknown as ((e: MouseEvent<HTMLAnchorElement>) => void) | undefined)?.(e);
         }}
         {...(out ? { target: "_blank", rel: "noreferrer" } : null)}
@@ -233,12 +241,8 @@ export function Press(
         type={submit ? "submit" : "button"}
         disabled={disabled}
         onClick={(e) => {
-          if (deaf) {
-            // A submit button's own default would send the form again.
-            e.preventDefault();
-            return;
-          }
-          onClick?.(e);
+          if (deaf) pressedDeaf(e);
+          else onClick?.(e);
         }}
       >
         {inside}
