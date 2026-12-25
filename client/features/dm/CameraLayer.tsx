@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { liveCameraSlot, onCameraMove } from "../../state/liveCamera.ts";
 import { partyElsewhere } from "../../canvas/firstSight.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
-import type { Point } from "../../lib/camera.ts";
+import { WHOLE_FLOOR, type Point } from "../../lib/camera.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -104,7 +104,7 @@ export function CameraController(props: ControllerProps) {
     if (focusScene(scope) !== sceneId || !due()) return;
     lastSentRef.current = performance.now();
     const out = goesOut();
-    if (out) actions.sendEph(focusEvent(focusFromStage(out.live, out.clear)));
+    if (out) actions.sendEph(focusEvent({ ...focusFromStage(out.live, out.clear), ...(out.whole ? { zoom: WHOLE_FLOOR } : {}) }));
     // With nothing to show yet it stays owed. A floor players do not see owes them nothing (turnedOnHere).
     if (out || !seen) lastFocusRef.current = shot();
   };

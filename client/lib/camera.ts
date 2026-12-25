@@ -19,6 +19,8 @@ export type Rect = { x: number; y: number; width: number; height: number };
 /** Pixels per cell. Below 4 a 200-cell scene fits a phone, above 400 one cell fills it. */
 export const MIN_SCALE = 4;
 export const MAX_SCALE = 400;
+/** The zoom a focus event carries for all of the floor, which each device fits to its own screen. No map zooms out this far, so none is taken for it. */
+export const WHOLE_FLOOR = 0.01;
 
 /** `min` is a scene's own floor (sceneMinScale), never below MIN_SCALE. */
 export function clampScale(scale: number, min: number = MIN_SCALE): number {

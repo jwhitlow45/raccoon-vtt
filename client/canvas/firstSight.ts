@@ -111,8 +111,8 @@ export function firstBoard(sight: FirstSight, rest: Omit<Board, "lift" | "seat">
   };
 }
 
-/** A view as another screen is sent it, and the insets of the clear map its middle is read in. `spot` is the middle a map nobody has moved is sent with again. */
-export type Outgoing = { live: Live; clear: Insets; spot: Point | null };
+/** A view as another screen is sent it, and the insets of the clear map its middle is read in. `spot` is the middle a map nobody has moved is sent with again, and `whole` says that it is all of the floor. */
+export type Outgoing = { live: Live; clear: Insets; spot: Point | null; whole: boolean };
 
 /**
  * What goes out of a DM's map. A map a hand has moved, by a pan, a saved
@@ -133,7 +133,7 @@ export type Outgoing = { live: Live; clear: Insets; spot: Point | null };
  * floor.
  */
 export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmoved: boolean; seen: boolean; elsewhere: boolean; first(): { fit: Fit; bars: Insets } }): Outgoing | null {
-  if (!a.unmoved) return { live: a.live, clear: a.clear, spot: null };
+  if (!a.unmoved) return { live: a.live, clear: a.clear, spot: null, whole: false };
   if (!a.seen) return null;
   const { fit, bars } = a.first();
   const { first } = fit;
@@ -141,5 +141,5 @@ export function goesOut(a: { live: Live; clear: Insets; spot: Point | null; unmo
   const clear = fitClear(fit.size, bars, fit.covers, fit.zoom);
   const spot = (first.bodies && a.spot) || { x: first.at.x + first.at.width / 2, y: first.at.y + first.at.height / 2 };
   const camera = cameraForView(a.live.viewport, toView(a.live.view, spot), fit.cam.scale, clear);
-  return { live: { ...a.live, camera }, clear, spot: first.bodies ? spot : null };
+  return { live: { ...a.live, camera }, clear, spot: first.bodies ? spot : null, whole: !first.bodies };
 }

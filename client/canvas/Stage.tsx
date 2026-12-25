@@ -43,6 +43,7 @@ import {
   holdStill,
   heldCamera,
   keepInView,
+  MIN_SCALE,
   NO_INSETS,
   panBy,
   sameCamera,
@@ -777,7 +778,8 @@ export function MapStage(props: {
    * players, with the mark of the last one followed beside it, so a canvas
    * that mounts again after a scene change or a pause repeats none, and one
    * that came before the canvas had a size is still followed. The DM's spot
-   * lands in the middle of this player's own clear map.
+   * lands in the middle of this player's own clear map, and all of a floor
+   * (WHOLE_FLOOR) is fitted to it.
    */
   const ignoreFocus = props.ignoreFocus === true;
   useEffect(() => {
@@ -786,7 +788,12 @@ export function MapStage(props: {
     if (ignoreFocus) return;
     owed.ask({
       sceneId: scene.id,
-      run: ({ viewport, clearFor, ui: z }) => moveTo(cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clearFor(readableCell(z)))),
+      run: ({ viewport, clearFor, ui: z }) =>
+        moveTo(
+          focus.zoom < MIN_SCALE
+            ? fitScene(boardRef.current(viewport), null, coversRef.current(viewport, "opening")).cam
+            : cameraForView(viewport, toView(shownRef.current, focus, groundUnderRef.current(focus, focus.zoom)), focus.zoom, clearFor(readableCell(z))),
+        ),
     });
     runOwed();
   }, [focus, size, ignoreFocus, scene.id, store, ui, owed, runOwed, moveTo]);

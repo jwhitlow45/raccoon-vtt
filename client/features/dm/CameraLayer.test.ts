@@ -7,7 +7,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { EphEvent } from "#shared/protocol.ts";
 import { character, member, room, scene, token } from "#shared/testutil.ts";
 import { fitSlot, type GoesOut } from "../../canvas/fitSlot.ts";
-import { NO_INSETS } from "../../lib/camera.ts";
+import { MIN_SCALE, NO_INSETS, WHOLE_FLOOR } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, type Live } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
@@ -50,11 +50,12 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   let shown = "ground";
   let live: Live = { camera: CAMERA, viewport: { width: 800, height: 600 }, view: TOP_DOWN };
   let nothing = false;
+  let whole = false;
   const asked: Parameters<GoesOut>[1][] = [];
   let spots = 0;
-  const sent: { floor: string; k: string; turn: number | undefined }[] = [];
-  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 } });
-  const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined }) };
+  const sent: { floor: string; k: string; turn: number | undefined; zoom: number | undefined }[] = [];
+  scope.get(fitSlot).goesOut = (at, players) => (asked.push(players), nothing ? null : { live: at, clear: NO_INSETS, spot: players.spot ?? { x: ++spots, y: 0 }, whole });
+  const actions = { sendEph: (e: EphEvent) => void sent.push({ floor: shown, k: e.k, turn: e.k === "view" ? e.iso?.turn : undefined, zoom: e.k === "focus" ? e.zoom : undefined }) };
   const hooks = hookPage(RoomProvider({ store: store as never, actions: actions as never, ui: {} as never, children: null }) as ReactElement, RoomScopeProvider({ scope, children: null }) as ReactElement);
   let again = () => {};
   hooks.mount(() => {
@@ -72,10 +73,11 @@ function page(to: "display" | "players", more: Partial<RoomState> = {}) {
   draw();
   return {
     draw,
-    show(next: { floor?: string; live?: Partial<Live>; nothing?: boolean }) {
+    show(next: { floor?: string; live?: Partial<Live>; nothing?: boolean; whole?: boolean }) {
       shown = next.floor ?? shown;
       live = { ...live, ...next.live };
       nothing = next.nothing ?? nothing;
+      whole = next.whole ?? whole;
       draw();
     },
     showView: (on: boolean) => (setShowView(roomId, on), draw()),
@@ -149,4 +151,12 @@ test("the middle an unmoved map was sent with is asked for again, until the map 
     dm.show({ live: { camera: { ...CAMERA, y: ++clock } } });
     assert.notEqual(dm.asked()?.spot, null);
   }
+});
+
+test("all of a floor goes to the players' maps at a zoom no map has, so each fits it to its own screen", () => {
+  const dm = page("players");
+  dm.show({ floor: "upper", whole: true });
+  dm.show({ floor: "ground", whole: false });
+  assert.deepEqual(dm.sent().map((e) => [e.floor, e.zoom]), [["upper", WHOLE_FLOOR], ["ground", CAMERA.scale]]);
+  assert.ok(WHOLE_FLOOR < MIN_SCALE);
 });

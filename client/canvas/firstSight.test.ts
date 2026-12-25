@@ -389,7 +389,8 @@ describe("what goes out of a DM's map", () => {
         return dm;
       };
       const plain = at(0);
-      const { live, clear } = plain.out()!;
+      const { live, clear, whole } = plain.out()!;
+      assert.ok(whole);
       const known = at(40, { lurker: { ...lurker, sceneId: "upper" }, stranger: token("stranger", { sceneId: "upper", x: 3, y: 15 }) });
       assert.deepEqual(known.out(), plain.out());
       plain.fitWhole();
@@ -422,6 +423,7 @@ describe("what goes out of a DM's map", () => {
       return [x, y].map((v) => Math.round(v * 1e6) / 1e6);
     };
     assert.deepEqual(middle(), [0.5, 1.5]);
+    assert.equal(dm.out()!.whole, false);
     const walked = { ...dm.state, tokens: { thorn: { ...thorn, x: 20, y: 12 } } };
     for (const next of [{ view: isometric(0) }, { size: PHONE }, { state: walked }, { view: isometric(2) }, { view: TOP_DOWN }]) {
       change(dm, next);
@@ -453,7 +455,7 @@ describe("what goes out of a DM's map", () => {
     const { camera } = dm;
     change(dm, { shared: true });
     assert.equal(dm.camera, camera);
-    assert.deepEqual(dm.out(), { live: { camera, viewport: PHONE, view: TOP_DOWN }, clear: dm.bars, spot: null });
+    assert.deepEqual(dm.out(), { live: { camera, viewport: PHONE, view: TOP_DOWN }, clear: dm.bars, spot: null, whole: false });
     change(dm, { floor: "upper" });
     assert.equal(dm.out()!.live.camera, camera);
     dm.fitWhole();

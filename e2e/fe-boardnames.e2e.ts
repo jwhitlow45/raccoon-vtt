@@ -561,12 +561,15 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       await go("[", "Ground floor");
       await ops.send({ t: "token.delete", tokenId: up });
       await waitFor("nobody on the loft", () => (dmSocket.state?.tokens[up] ? null : true));
+      // A screen far larger than the player's phone, which fits the floor to its own.
+      await dm.setViewportSize({ width: 1280, height: 800 });
       for (const e of await go("]", "Loft")) {
         near(e.x, WASTE.w / 2, 0.8, `${e.k}: the middle of the loft, across`);
         near(e.y, WASTE.h / 2, 0.8, `${e.k}: the middle of the loft, down`);
       }
       const { scale } = await restingCamera(tv);
       assert.ok(scale * WASTE.h <= 720, `all of the loft on the TV at ${scale} px a square`);
+      near((await restingCamera(player)).scale, (390 - 48) / WASTE.w, 0.05, "all of the loft on the phone");
     } finally {
       await ops.send({ t: "view.follow", follow: false });
       for (const id of [ground, up]) if (dmSocket.state?.tokens[id]) await ops.send({ t: "token.delete", tokenId: id });
