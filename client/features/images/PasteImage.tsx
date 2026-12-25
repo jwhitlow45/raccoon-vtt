@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState, type RefObject } from "react";
-import { Button } from "../../components/Button.tsx";
 import { ErrorText, fieldStyle } from "../../components/Field.tsx";
+import { Act, Leave } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { isAppleDevice, isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
@@ -91,20 +91,18 @@ export function usePasteTarget(ref: RefObject<HTMLElement | null>, spec: PasteSp
   return { ...view, press: () => control.press(), closeBox: () => control.closeBox(), disabled: spec.disabled || closed || view.reading, control };
 }
 
-const PASTING = "Pasting…";
 
 /**
- * "Paste an image", a secondary button beside the entry's file control
- * (2.2). Busy while the browser answers, which may include its permission
- * prompt or iOS's own Paste callout, and a second press waits. A busy
- * button names its wait (docs/design/design-v1-look-pass-2.md 2.2).
+ * "Paste an image", beside the entry's file control (2.2). Busy while the
+ * browser answers, which may include its permission prompt or iOS's own
+ * Paste callout, and a second press waits.
  */
-export function PasteButton(props: { paste: PasteHandle; label?: string; size?: "md" | "sm" }) {
+export function PasteButton(props: { paste: PasteHandle; label?: string }) {
   const { paste } = props;
   return (
-    <Button size={props.size ?? "sm"} disabled={!paste.reading && paste.disabled} busy={paste.reading} onClick={paste.press}>
-      {paste.reading ? PASTING : (props.label ?? "Paste an image")}
-    </Button>
+    <Act disabled={!paste.reading && paste.disabled} busy={paste.reading} busyWords="Pasting" onClick={paste.press}>
+      {props.label ?? "Paste an image"}
+    </Act>
   );
 }
 
@@ -190,9 +188,7 @@ function PasteBox(props: { paste: PasteHandle }) {
           }}
           style={{ ...fieldStyle(), flex: "1 1 200px", minWidth: 0, minHeight: theme.touch, boxSizing: "border-box", caretColor: "transparent", cursor: "text", overflow: "hidden", whiteSpace: "nowrap" }}
         />
-        <Button size="sm" onClick={paste.closeBox}>
-          Cancel
-        </Button>
+        <Leave onClick={paste.closeBox}>Cancel</Leave>
       </div>
     </div>
   );

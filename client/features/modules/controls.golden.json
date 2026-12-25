@@ -1637,9 +1637,9 @@
   },
   "Dialogs and sheets / the paste dialog with an image / dm": {
     "button \"Close Use the pasted image\"": "core",
-    "button \"New scene\"": "core",
-    "button \"Stamp\"": "builder",
-    "button \"Handout\"": "core"
+    "button \"New scene Make a scene with it as the map.\"": "core",
+    "button \"Stamp Then click the map to place it.\"": "builder",
+    "button \"Handout Then choose who sees it.\"": "core"
   },
   "Dialogs and sheets / the 3D model sheet with no model yet / dm": {
     "button \"Close 3D model\"": "isometric",

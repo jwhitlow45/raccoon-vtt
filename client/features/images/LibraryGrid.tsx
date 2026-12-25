@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { handoutPages } from "#shared/handouts.ts";
 import { imageAssetId } from "#shared/imageRef.ts";
 import type { Handout, HandoutDoc, MapVideo, Scene } from "#shared/model.ts";
 import { drawnSize } from "#shared/videoGeometry.ts";
-import { Button } from "../../components/Button.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { useHeld } from "../../components/Held.tsx";
-import { aboutOf } from "../../components/kinds/asking.ts";
+import { aboutOf, Act, Line, Remove, RemoveDialog, RemoveStep } from "../../components/kinds/index.ts";
 import { LoadFailed } from "../../components/LoadFailed.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
+import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { TAG_TONES } from "../../components/tones.ts";
-import { useArmed } from "../../components/useArmed.ts";
 import { MODEL_LIMITS } from "#shared/limits.ts";
 import type { AssetKind, AssetRow, AssetVariant } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
@@ -279,9 +278,7 @@ function ManagedLibrary(props: { roomId: string; library: LibraryState; unlisted
         // As the card offered it: an image nothing uses, and not a running upload's page, which the upload may still save.
         actions:
           row?.inUse === false && !held.has(id) ? (
-            <TwoTapDelete about={id} busy={busy} confirm="Delete it?" onConfirm={() => void remove([id]).then(close)}>
-              Delete
-            </TwoTapDelete>
+            <ViewerDelete about={id} title={`Delete this ${inSentence(kindName(row))}?`} lost={`${GONE}.`} deed={`Delete ${inSentence(kindName(row))}`} busy={busy} onDelete={() => void remove([id]).then(close)} />
           ) : undefined,
       }),
     };
@@ -304,17 +301,17 @@ function ManagedLibrary(props: { roomId: string; library: LibraryState; unlisted
         })),
         details: <span>{docDetails(doc.pages.length, docBytes(doc, byId), showing)}</span>,
         actions: showing ? undefined : (
-          <TwoTapDelete
+          <ViewerDelete
             about={aboutOf(doc.id, doc.pages.map((p) => p.assetId))}
+            title={`Delete ${doc.title}?`}
+            lost={doc.pages.length === 1 ? `${GONE}.` : `${GONE}, with all ${doc.pages.length} pages.`}
+            deed="Delete handout"
             busy={flow !== undefined && deleteRunning(flow)}
-            confirm={doc.pages.length === 1 ? "Delete it?" : `Delete all ${doc.pages.length} pages?`}
-            onConfirm={() => {
+            onDelete={() => {
               // The document leaves the state at once, which closes the viewer and moves focus on (TileLibrary). A dispatch refused before sending leaves it, so the viewer closes here and the note says why.
               if (deletes.start(doc).phase.t === "unsent") close();
             }}
-          >
-            Delete
-          </TwoTapDelete>
+          />
         ),
       }),
     };
@@ -375,17 +372,8 @@ function ManagedLibrary(props: { roomId: string; library: LibraryState; unlisted
             <section ref={cleanFocus.target} tabIndex={-1} style={{ display: "grid", gap: theme.space(2), outline: "none" }}>
               <SectionLabel>Cleanup</SectionLabel>
               {unused.length > 0 ? (
-                <div style={{ display: "grid", gap: theme.space(1), justifyItems: "start" }}>
-                  <TwoTapDelete
-                    about={aboutOf(unused.map((r) => r.id))}
-                    buttonRef={cleanFocus.leaving}
-                    busy={busy}
-                    onConfirm={() => void remove(unused.map((r) => r.id))}
-                    confirm={unused.length === 1 ? "Delete it?" : `Delete all ${unused.length}?`}
-                  >
-                    {`Delete ${unused.length} not in use${bytes !== null ? ` (${formatBytes(bytes)})` : ""}`}
-                  </TwoTapDelete>
-                  <Help>No token, scene, stamp or handout uses these. A deleted image is gone for good, from undo too.</Help>
+                <div ref={cleanFocus.leaving}>
+                  <CleanupDelete ids={unused.map((r) => r.id)} size={bytes !== null ? formatBytes(bytes) : null} busy={busy} onDelete={(ids) => void remove(ids)} />
                 </div>
               ) : null}
               {note ? <NoteLine error={note.error}>{note.text}</NoteLine> : null}
@@ -769,9 +757,9 @@ function DeleteNote(props: { flow: DocDelete; onRetry(): void }) {
     <div ref={focus.target} tabIndex={-1} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), outline: "none" }}>
       <NoteLine error={note.error}>{note.text}</NoteLine>
       {note.retry ? (
-        <Button icon="retry" ref={focus.leaving} size="sm" onClick={props.onRetry}>
+        <Act icon="retry" ref={focus.leaving} onClick={props.onRetry}>
           Try again
-        </Button>
+        </Act>
       ) : null}
     </div>
   );
@@ -851,39 +839,70 @@ function Thumb(props: { id: string; disabled?: boolean; front?: boolean }) {
   return <img src={assets.url(props.id, "thumb")} alt="" loading="lazy" onError={() => setFailed(true)} style={tileImageLook(props.disabled === true)} />;
 }
 
-/**
- * Red text at rest, armed with the red outline for 4 s after the first tap,
- * busy while the delete runs. It never gets narrower as it asks: "Delete all
- * 12?" is shorter than what it stands for, and a second tap on the end of
- * the button would hit nothing.
- */
-function TwoTapDelete(props: { about: string; busy: boolean; confirm: string; onConfirm(): void; children: ReactNode; buttonRef?: Ref<HTMLButtonElement> }) {
-  const [armed, setArmed] = useArmed(aboutOf(props.about, props.confirm));
-  const [width, setWidth] = useState("");
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [armed]);
+/** Deleted files are no part of an undo. */
+const GONE = "It is gone for good, from undo too";
+
+/** A tile's name as the middle of a sentence has it: "this token image", "this 3D model". */
+function inSentence(name: string): string {
+  return name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** The viewer's Delete. It asks over the page, since the header has no room for the question under it. */
+function ViewerDelete(props: { about: string; title: string; lost: string; deed: string; busy: boolean; onDelete(): void }) {
+  const [asking, setAsking] = useState(false);
   return (
-    <Button
-      ref={props.buttonRef}
-      size="sm"
-      variant="danger"
-      armed={armed && !props.busy}
-      busy={props.busy}
-      style={armed ? { minWidth: width } : undefined}
-      onClick={(e) => {
-        if (!armed) {
-          // In the panel's own pixels, which the interface scale zooms, and not the screen's.
-          setWidth(getComputedStyle(e.currentTarget).width);
-          return setArmed(true);
-        }
-        setArmed(false);
-        props.onConfirm();
-      }}
-    >
-      {props.busy ? "Deleting…" : armed ? props.confirm : props.children}
-    </Button>
+    <>
+      <Remove asks="step" busy={props.busy} busyWords="Deleting" onRemove={() => setAsking(true)}>
+        Delete
+      </Remove>
+      {asking ? (
+        <RemoveDialog
+          about={props.about}
+          title={props.title}
+          lost={props.lost}
+          onLeave={() => setAsking(false)}
+          onRemove={() => {
+            setAsking(false);
+            props.onDelete();
+          }}
+        >
+          {props.deed}
+        </RemoveDialog>
+      ) : null}
+    </>
+  );
+}
+
+/** Deletes every image nothing uses. The question opens under the button and what is lost, so the button stays under the finger. */
+function CleanupDelete(props: { ids: readonly string[]; size: string | null; busy: boolean; onDelete(ids: string[]): void }) {
+  const { ids, busy } = props;
+  const [asked, setAsking] = useState(false);
+  const asking = asked && !busy;
+  const { around, step, again } = useQuestionUnder(asking ? "delete" : null);
+  const images = ids.length === 1 ? "image" : "images";
+  return (
+    <div {...around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+      <Line>
+        <Remove asks="step" busy={busy} busyWords="Deleting" onRemove={() => (asking ? again() : setAsking(true))}>
+          {`Delete ${ids.length} not in use${props.size !== null ? ` (${props.size})` : ""}`}
+        </Remove>
+      </Line>
+      <Help>No token, scene, stamp or handout uses these. A deleted image is gone for good, from undo too.</Help>
+      {asking ? (
+        <div ref={step}>
+          <RemoveStep
+            about={aboutOf(ids)}
+            lost={`Delete ${ids.length} ${images}?`}
+            onLeave={() => setAsking(false)}
+            onRemove={() => {
+              setAsking(false);
+              props.onDelete([...ids]);
+            }}
+          >
+            {`Delete ${images}`}
+          </RemoveStep>
+        </div>
+      ) : null}
+    </div>
   );
 }

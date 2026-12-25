@@ -3,8 +3,8 @@ import { useStore } from "zustand";
 import { keepModel } from "#shared/imageRef.ts";
 import type { ImageRef } from "#shared/model.ts";
 import { Dialog } from "../../components/Dialog.tsx";
+import { GoRow } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
-import { Row } from "../../components/Row.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
@@ -196,10 +196,13 @@ function UsePastedImage(props: { offer: Offer; onClose(): void; onToken(tokenId:
           </div>
         </div>
         {several ? <Help>{several}</Help> : null}
-        {/* Card rows, each named by its title and described by its line, as a list of actions in a sheet is (docs/design/design-v1-look-pass-2.md 2.5). */}
         <div role="group" aria-label="Use it for" style={{ display: "grid", gap: theme.space(1) }}>
           {rows.map((row) => (
-            <Row key={row.id} title={row.label} detail={row.help} fullDetail disabled={row.disabled} onClick={() => choose(row.id)} {...(row.id === "stamp" ? { data: partMark("builder") } : null)} />
+            <div key={row.id} {...(row.id === "stamp" ? partMark("builder") : null)} style={{ display: "grid" }}>
+              <GoRow detail={row.help} why={row.disabled ? row.help : undefined} onClick={() => choose(row.id)}>
+                {row.label}
+              </GoRow>
+            </div>
           ))}
         </div>
       </div>

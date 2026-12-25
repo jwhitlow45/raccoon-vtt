@@ -19,9 +19,9 @@ const { ErrorText } = await import("../../components/Field.tsx");
 
 type Handle = Parameters<typeof PasteStatus>[0]["paste"];
 
-function handle(view: { reading?: boolean; note?: { tone: "error" | "info"; text: string } | null; box?: boolean }): Handle {
+function handle(view: { reading?: boolean; disabled?: boolean; note?: { tone: "error" | "info"; text: string } | null; box?: boolean }): Handle {
   const control = new PasteControl({ spec: () => ({ accepts: "image", takes: "none", onFile() {} }) as never, read: null, now: () => new Date(), ios: false, boxHint: "", onChange() {} });
-  return { reading: view.reading ?? false, note: (view.note ?? null) as never, box: view.box ?? false, press() {}, closeBox() {}, disabled: false, control };
+  return { reading: view.reading ?? false, note: (view.note ?? null) as never, box: view.box ?? false, press() {}, closeBox() {}, disabled: view.disabled ?? false, control };
 }
 
 const html = (node: ReturnType<typeof createElement>) => renderToStaticMarkup(node);
@@ -43,9 +43,13 @@ describe("a paste's note and box", () => {
     assert.ok(box.indexOf(`id="${id}"`) < box.indexOf('role="textbox"'), "the words come before the box");
   });
 
-  test("Paste an image names its wait while the browser answers", () => {
-    assert.match(html(createElement(PasteButton, { paste: handle({ reading: true }) })), /aria-busy="true"[^>]*>.*Pasting…<\/button>$/);
-    assert.match(html(createElement(PasteButton, { paste: handle({}) })), />Paste an image<\/button>$/);
-    assert.match(html(createElement(PasteButton, { paste: handle({ reading: true }), label: "Paste from the clipboard" })), />.*Pasting…<\/button>$/);
+  test("Paste an image keeps its words while the browser answers, and says its wait to a screen reader", () => {
+    const reading = html(createElement(PasteButton, { paste: handle({ reading: true }) }));
+    assert.match(reading, /^<button aria-busy="true"/);
+    assert.match(reading, />Paste an image</);
+    assert.match(html(createElement(PasteButton, { paste: handle({ reading: true }), label: "Paste from the clipboard" })), />Paste from the clipboard</);
+    assert.doesNotMatch(html(createElement(PasteButton, { paste: handle({}) })), /aria-busy|disabled/);
+    assert.match(html(createElement(PasteButton, { paste: handle({ disabled: true }) })), / disabled=""/);
+    assert.doesNotMatch(html(createElement(PasteButton, { paste: handle({ reading: true, disabled: true }) })), / disabled=""/, "one that reads keeps the focus");
   });
 });

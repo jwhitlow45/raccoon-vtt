@@ -331,7 +331,16 @@ async function join(context: BrowserContext, name: string, color: string): Promi
 }
 
 function viewer(page: Page, title: string): Locator {
-  return page.getByRole("dialog", { name: title });
+  // Exact, as "Delete Strange letter?" over it holds its title too.
+  return page.getByRole("dialog", { name: title, exact: true });
+}
+
+/** Answers the window over the viewer that asks before a handout is deleted, once it takes a press. */
+async function answerDelete(page: Page, question: string): Promise<void> {
+  const red = page.getByRole("dialog", { name: question, exact: true }).getByRole("button", { name: "Delete handout", exact: true });
+  await red.waitFor();
+  await pressSettled();
+  await red.click();
 }
 
 /** The page indicator, "2 of 3" or "All 2 pages". It is hidden from screen readers, so it is found by its words. */
@@ -1477,18 +1486,18 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await view.waitFor({ state: "detached" });
     assert.equal(await focusedName(dm), "Strange letter, handout, 3 pages, showing now", "focus back on the tile");
 
-    // Closed, it has its Delete, which asks once more and takes its pages with it.
+    // Closed, it has its Delete, which asks in a step of its own and takes its pages with it.
     await ops.send({ t: "handout.close", handoutId: run.showingId });
     const closed = handouts.getByRole("button", { name: "Strange letter, handout, 3 pages", exact: true });
     await closed.click();
     await view.waitFor();
-    const remove = view.getByRole("button", { name: "Delete", exact: true });
+    const remove = view.getByRole("button", { name: "Delete…", exact: true });
     // Its images' delete fails first, offline: the note keeps them with Try again, which hands focus to the note as it leaves.
     const deleteRoute = `**/api/rooms/${run.roomId}/assets/delete`;
     await dm.route(deleteRoute, (route) => route.abort("internetdisconnected"));
     consoles.dm.allow = [/Failed to load resource: net::ERR_INTERNET_DISCONNECTED/];
     await remove.click();
-    await view.getByRole("button", { name: "Delete all 3 pages?" }).click();
+    await answerDelete(dm, "Delete Strange letter?");
     await view.waitFor({ state: "detached" });
     const retryDelete = library.getByRole("button", { name: "Try again" });
     await retryDelete.waitFor();
@@ -1513,7 +1522,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     const shownA = await show(first);
     await handouts.getByRole("button", { name: "Notes B, handout, 2 pages", exact: true }).click();
     const notesB = viewer(dm, "Notes B");
-    await notesB.getByRole("button", { name: "Delete", exact: true }).waitFor();
+    await notesB.getByRole("button", { name: "Delete…", exact: true }).waitFor();
     await notesB.getByRole("button", { name: "Close Notes B" }).click();
     await handouts.getByRole("button", { name: "Notes A, handout, 2 pages, showing now", exact: true }).click();
     const notesA = viewer(dm, "Notes A");
@@ -1566,8 +1575,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await view.waitFor();
     await view.getByText(/^800 × 600 px, .+\. Not in use\.$/).waitFor();
     await shots.take(dm, "pdf-library-image-view");
-    await view.getByRole("button", { name: "Delete", exact: true }).click();
-    await view.getByRole("button", { name: "Delete it?" }).click();
+    await view.getByRole("button", { name: "Delete…", exact: true }).click();
+    await answerDelete(dm, "Delete this handout?");
     await view.waitFor({ state: "detached" });
     await library.getByText("Deleted 1 image.").waitFor();
     await waitFor("focus on the next tile", async () => (await focusedName(dm)) === "Handout, not in use" && (await tileOf(loose[1]!.assetId).evaluate((el) => el === (globalThis as unknown as Dom).document.activeElement)));
@@ -1598,7 +1607,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     // Cleanup's last delete takes its button away: focus goes to its section, which says what was deleted.
     const cleanUp = library.getByRole("button", { name: /^Delete \d+ not in use/ });
     await cleanUp.waitFor();
-    const asks = library.getByRole("button", { name: /^Delete (it|all \d+)\?$/ });
+    const asks = library.getByRole("group", { name: /^Delete \d+ images?\?$/ });
+    const red = asks.getByRole("button", { name: /^Delete images?$/ });
     const window = dm.viewportSize()!;
     for (const scale of [2, 1.3, 0.85, 1]) {
       // As much room as at 100%, so the side panel stays.
@@ -1606,12 +1616,15 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
       await dm.reload();
       await openSideTab(dm, "Library");
-      const { width } = (await cleanUp.boundingBox())!;
+      await cleanUp.scrollIntoViewIfNeeded();
+      const pressed = (await cleanUp.boundingBox())!;
       await cleanUp.click();
-      const asking = (await asks.boundingBox())!.width;
-      assert.ok(Math.abs(asking - width) <= 1, `at ${scale * 100}% it goes from ${width} to ${asking} px as it asks in fewer words, and a second click on its end must still find it`);
+      const answer = (await red.boundingBox())!;
+      const [end, answerEnd] = [pressed.y + pressed.height, answer.y + answer.height];
+      assert.ok(answer.y >= end || answerEnd <= pressed.y, `at ${scale * 100}% the red button from ${answer.y} to ${answerEnd} meets the place that was pressed, from ${pressed.y} to ${end}`);
     }
-    await asks.click();
+    await pressSettled();
+    await red.click();
     await library.getByText(/^Deleted \d+ images?\.$/).waitFor();
     assert.equal(await cleanUp.count(), 0, "images left not in use");
     await waitFor("focus on the Cleanup section", () =>

@@ -194,7 +194,7 @@ describe("the Library panel's tiles, rendered", async () => {
     assert.doesNotMatch(markup, /aria-pressed/, "a tile opens the viewer, it is not selected");
     assert.match(markup, />In use</, "the map's status");
     // Cleanup offers only the loose image: not the upload's page, nor a document's.
-    assert.match(markup, />Delete 1 not in use \(100 KB\)</);
+    assert.match(markup, />Delete 1 not in use \(100 KB\)…</);
   });
 
   test("the DM's Maps list a video as a film strip with its length and its status, and Cleanup counts it (docs/design/design-v1-animated-maps.md 4.6)", () => {
@@ -210,7 +210,7 @@ describe("the Library panel's tiles, rendered", async () => {
     assert.match(maps, />Not in use</);
     // No thumbnail is asked for: a video has none.
     assert.doesNotMatch(markup, /\/a\/v1\/thumb/);
-    assert.match(markup, />Delete 1 not in use \(2 MB\)</);
+    assert.match(markup, />Delete 1 not in use \(2 MB\)…</);
     resetLibraryForTest();
   });
 

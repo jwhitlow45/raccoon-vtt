@@ -3055,8 +3055,8 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
         });
       });
       assert.deepEqual(
-        order.map((l) => l.replace(/ \(.*\)$/, "")),
-        ["Handouts in this room", "Maps in this room", "Token images in this room", "Cleanup", "Delete 2 not in use"],
+        order.map((l) => l.replace(/ \(.*\)/, "")),
+        ["Handouts in this room", "Maps in this room", "Token images in this room", "Cleanup", "Delete 2 not in use…"],
         "the DM's library order",
       );
       await shot(dm, "library-dm-order");

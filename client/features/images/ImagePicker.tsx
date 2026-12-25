@@ -259,8 +259,8 @@ function DeviceTab(props: { disabled: boolean; onFile(file: Blob): void; paste: 
         <ActFile accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*" disabled={props.disabled} onFiles={([file]) => props.onFile(file!)}>
           Choose a photo or file
         </ActFile>
+        <PasteButton paste={props.paste} label="Paste from the clipboard" />
       </Line>
-      <PasteButton paste={props.paste} label="Paste from the clipboard" size="md" />
       <PasteStatus paste={props.paste} />
       <Help>You can also paste an image or an image link anywhere in this window. Large photos are made smaller before they upload.</Help>
     </div>

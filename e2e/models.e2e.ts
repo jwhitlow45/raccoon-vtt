@@ -681,7 +681,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     }, swatch);
     assert.equal(taken, true, "the room's offer took the paste");
     const offer = dm.getByRole("dialog", { name: "Use the pasted image" });
-    await offer.getByRole("button", { name: "Picture for Knight", exact: true }).click();
+    await offer.getByRole("button", { name: /^Picture for Knight/ }).click();
     const crop = dm.getByRole("dialog", { name: "Crop the image" });
     await crop.waitFor({ timeout: 30_000 });
     await crop.getByRole("button", { name: "Save", exact: true }).click();

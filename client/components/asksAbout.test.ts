@@ -510,6 +510,7 @@ const BY_HAND: Readonly<Record<string, string>> = {
   "client/features/clock/useDiscard.ts": "any edit takes it back",
   "client/features/dice/groupSave/GroupSave.tsx": "askFor compares all that Apply would send",
   "client/features/encounters/EncountersPanel.tsx": "any edit takes it back",
+  "client/features/images/LibraryGrid.tsx": "opened, and its RemoveDialog and its RemoveStep have the about",
   "client/features/journal/JournalEditor.tsx": "opened, and its AskRow has the about",
   "client/features/monsters/MonsterEditor.tsx": "opened, and its AskRow has the about",
   "client/features/pcstats/PcStatsEditor.tsx": "any edit takes it back",
