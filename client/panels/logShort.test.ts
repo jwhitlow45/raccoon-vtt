@@ -1,4 +1,4 @@
-import { page, PageElement, PageEvent, place, settled, type } from "../components/testing/dom.ts";
+import { page, PageElement, PageEvent, place, pointer, settled, type } from "../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -34,6 +34,7 @@ const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { chatComposerSlot, compose } = await import("../features/log/composer.ts");
 const { editing, endEdit, openEdit } = await import("../features/log/editSession.ts");
+const { useLogUnread } = await import("../features/log/useLogUnread.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", from: "dm1", text: `Line ${n}` });
@@ -42,6 +43,10 @@ const line = (n: number): LogEntry => ({ id: `${n}:0`, at: "", kind: "chat", fro
 const LINE = 49;
 const HEAD = 52;
 const FORM = 129;
+/** What an open edit adds to it. */
+const EDITING = 44;
+/** What the way to a whisper out of view adds to the composer, with the gap under it. */
+const WAITING = 52;
 /** The message field's height, and what of the composer stands under it. */
 const FIELD = 44;
 const UNDER = 24;
@@ -66,7 +71,11 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
   at.root.appendChild(pane);
   let top = 0;
   let tall = height;
-  const scrollHeight = () => HEAD + lines.length * LINE + long + FORM;
+  const waitingLine = () => pane.querySelector("[data-waiting]");
+  const form = () => FORM + (pane.querySelector("[aria-label='Cancel editing']") ? EDITING : 0) + (waitingLine() ? WAITING : 0);
+  // An edit is drawn in its message's row and has none of its own.
+  const rows = () => lines.filter((e) => e.revises === undefined).length;
+  const scrollHeight = () => HEAD + rows() * LINE + long + form();
   const most = () => Math.max(0, scrollHeight() - tall);
   Object.defineProperties(pane, {
     clientHeight: { get: () => tall },
@@ -82,22 +91,33 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       const from = 100 + (scrollHeight() - UNDER - FIELD - top) * zoom;
       return { top: from, bottom: from + FIELD * zoom, left: 0, right: 200 * zoom, width: 200 * zoom, height: FIELD * zoom };
     }
+    if (this.nodeName === "FORM") {
+      const ends = scrollHeight() - top;
+      const bottom = 100 + ((this as unknown as { style: Record<string, string> }).style.position === "sticky" ? Math.min(ends, tall) : ends) * zoom;
+      return { top: bottom - form() * zoom, bottom, left: 0, right: 300 * zoom, width: 300 * zoom, height: form() * zoom };
+    }
     if (this.nodeName !== "LI") return rects.call(this);
     const at = [...this.parentElement!.children].indexOf(this);
     const from = 100 + (HEAD + at * LINE + (at >= count ? long : 0) - top) * zoom;
     const tallness = (LINE - 8 + (at === count - 1 ? long : 0)) * zoom;
     return { top: from, bottom: from + tallness, left: 0, right: 300 * zoom, width: 300 * zoom, height: tallness };
   };
-  Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? FORM : 0; } });
+  Object.defineProperty(PageElement.prototype, "offsetHeight", { configurable: true, get(this: PageElement) { return this.nodeName === "FORM" ? form() : 0; } });
   const reactRoot = createRoot(pane as never);
+  const notices: string[] = [];
+  /** Chat as the room page has it, with the notices for while it is closed. */
+  const Page = (props: { shown: boolean; drawn: boolean }) => {
+    useLogUnread(props.shown);
+    return props.drawn ? createElement(LogPanel, { shown: props.shown } as never) : null;
+  };
   const open = async (drawn = true, shown = true) => {
     reactRoot.render(
       createElement(RoomProvider, {
         store: store as never,
         actions: { dispatch: () => 1 } as never,
-        ui: { holdReload() {} } as never,
+        ui: { holdReload() {}, rewordToast() {}, notify: (text: string) => void notices.push(text) } as never,
         assets: { url: () => "" } as never,
-        children: createElement(RoomScopeProvider, { scope, children: drawn ? createElement(LogPanel, { shown } as never) : null }),
+        children: createElement(RoomScopeProvider, { scope, children: createElement(Page, { shown, drawn }) }),
       }),
     );
     await settled();
@@ -133,6 +153,17 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       await settled();
       told();
     },
+    /** Save's answer, which ends the edit of line `n` and brings its new words in one draw. */
+    saves: async (n: number) => {
+      lines.push({ ...line(lines.length + 1), from: "p1", text: "New words", revises: `${n}:0` } as LogEntry);
+      const slot = scope.get(chatComposerSlot);
+      endEdit(slot, "p1", openEdit(slot.getState().composer)!, true);
+      store.setState({ view: view(), confirmed: view() } as never);
+      await settled();
+      for (const tell of watched) tell();
+      told();
+      await settled();
+    },
     ends: async (saved: boolean) => {
       const slot = scope.get(chatComposerSlot);
       endEdit(slot, "p1", openEdit(slot.getState().composer)!, saved);
@@ -152,7 +183,7 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
     composer: () => pane.querySelector("form")! as unknown as PageElement & { style: Record<string, string> },
     field: () => pane.querySelector("input[enterkeyhint]") ?? pane.querySelectorAll("input").at(-1)!,
     /** Where the newest line starts under the pane's top. */
-    newest: () => HEAD + (lines.length - 1) * LINE + (lines.length > count ? long : 0) - top,
+    newest: () => HEAD + (rows() - 1) * LINE + (rows() > count ? long : 0) - top,
     /** How much is left to scroll. */
     left: () => most() - top,
     scroll: async (to: number) => {
@@ -189,6 +220,27 @@ async function log(count: number, height: number, zoom = 1, long = 0) {
       if (first === "size" && top !== was) told();
       await settled();
     },
+    notices,
+    /** The way to a whisper out of view, and what it reads. */
+    way: () => waitingLine()!,
+    waits: () => waitingLine()?.textContent ?? null,
+    said: () => pane.querySelectorAll("span").filter((el) => el.getAttribute("role") === "status").map((el) => el.textContent).find((text) => /further/.test(text)) ?? null,
+    /** A whisper to this page's member. A list that does not move tells of no scroll. */
+    whisper: async (from: string) => {
+      const was = top;
+      lines.push({ ...line(lines.length + 1), kind: "whisper", from, to: ["p1"] });
+      store.setState({ view: view(), confirmed: view() } as never);
+      await settled();
+      if (top !== was) told();
+      await settled();
+    },
+    /** What the browser tells once the composer has another height. */
+    footTold: async () => {
+      for (const tell of watched) tell();
+      await settled();
+    },
+    /** Reply in the row of line `n`. */
+    replyOf: (n: number) => pane.querySelectorAll("li").find((li) => li.getAttribute("data-log-id") === `${n}:0`)!.querySelector("[data-reply]"),
     say: async () => {
       lines.push(line(lines.length + 1));
       store.setState({ view: view() } as never);
@@ -526,5 +578,186 @@ test("a pane made short while an ended edit's message is held in it has its newe
   assert.equal(l.newest(), 4);
   await l.resize(110);
   assert.equal(l.newest(), 4);
+  await l.end();
+});
+
+test("a whisper that comes while the reader is further up waits by name over the field, which moves nobody, until it has been in view", async () => {
+  const l = await log(20, 400);
+  assert.equal(l.waits(), null);
+  await l.whisper("dm1");
+  assert.equal(l.waits(), null, "it came into view at the end");
+  assert.equal(l.said(), null);
+  await l.scroll(200);
+  await l.whisper("dm1");
+  assert.equal(l.way().getAttribute("aria-label"), "Whisper from dm1, further down");
+  assert.equal(l.waits(), "Whisper from dm1");
+  assert.equal(l.said(), "Whisper from dm1, further down.");
+  await l.footTold();
+  assert.equal(l.pane.scrollTop, 200, "the lines moved under the reader");
+  assert.equal(stuck(l), "sticky");
+  await l.whisper("p2");
+  assert.equal(l.waits(), "2 whispers");
+  await l.say();
+  assert.equal(l.pane.scrollTop, 200);
+  assert.deepEqual(l.notices, [], "told twice");
+  await pointer(l.way());
+  await settled();
+  assert.ok(l.row(22) >= 0 && l.row(22) + LINE <= 400 - FORM, `the first of them stands at ${l.row(22)}`);
+  assert.equal(page.activeElement, l.replyOf(22));
+  assert.equal(l.waits(), null, "both are in view");
+  assert.equal(l.said(), null);
+  await l.end();
+});
+
+test("a whisper that comes with Chat closed has its notice and never waits in Chat too", async () => {
+  const l = await log(20, 400);
+  await l.scroll(200);
+  await l.draw(false);
+  await l.whisper("dm1");
+  assert.equal(l.notices.length, 1);
+  await l.draw(true);
+  await l.scroll(200);
+  assert.equal(l.waits(), null);
+  await l.end();
+});
+
+test("a whisper that comes while a message is edited waits over the field, the message stays in its place, and the way there and back keeps the edit", async () => {
+  const l = await log(20, 400);
+  await l.edit(20);
+  for (let i = 0; i < 12; i++) await l.say();
+  const at = l.row(20);
+  await l.whisper("dm1");
+  await l.footTold();
+  assert.equal(l.row(20), at);
+  assert.equal(l.waits(), "Whisper from dm1");
+  await pointer(l.way());
+  await settled();
+  await l.footTold();
+  assert.equal(l.waits(), null);
+  assert.ok(l.row(33) >= 0 && l.row(33) + LINE <= 400 - FORM, `the whisper stands at ${l.row(33)}`);
+  assert.equal((l.field() as unknown as { value: string }).value, "Line 20", "the edit is still open with its words");
+  // The reader is at the end now, and goes on with it.
+  await l.say();
+  assert.equal(l.left(), 0);
+  await l.end();
+});
+
+test("a whisper the reader was taken past waits further up", async () => {
+  const l = await log(20, 400);
+  await l.scroll(200);
+  await l.whisper("dm1");
+  for (let i = 0; i < 12; i++) await l.say();
+  await l.scroll(100_000);
+  assert.equal(l.way().getAttribute("aria-label"), "Whisper from dm1, further up");
+  assert.equal(l.said(), "Whisper from dm1, further down.", "said once, as it came");
+  await pointer(l.way());
+  await settled();
+  assert.ok(l.row(21) >= 0 && l.row(21) + LINE <= 400 - FORM);
+  assert.equal(l.waits(), null);
+  await l.end();
+});
+
+test("a whisper is in view only over the composer, and comes into view as the pane grows too", async () => {
+  const l = await log(20, 400);
+  await l.scroll(l.pane.scrollTop - 60);
+  await l.whisper("dm1");
+  assert.ok(l.row(21) + LINE < 400, "in the pane, under the composer");
+  assert.equal(l.waits(), "Whisper from dm1");
+  // 30 of its 41 px over the composer are not the whole of it.
+  await l.scroll(l.pane.scrollTop + l.row(21) - (400 - FORM - WAITING - 30));
+  assert.equal(l.waits(), "Whisper from dm1");
+  await l.resize(560);
+  assert.equal(l.waits(), null);
+  await l.end();
+});
+
+test("a reader who has gone further up than the message they edit stays there as a whisper comes and its way goes", async () => {
+  const l = await log(20, 400);
+  await l.edit(20);
+  l.field().blur();
+  await l.drag(100);
+  await l.whisper("dm1");
+  await l.footTold();
+  assert.equal(l.waits(), "Whisper from dm1");
+  assert.equal(l.pane.scrollTop, 100);
+  await l.end();
+});
+
+test("the way to a whisper leaves the list a line of text or waits for room, said at once, and never makes the composer scroll", async () => {
+  // A phone on its side, where the lines have 91 px over the composer.
+  const l = await log(20, 220);
+  await l.scroll(200);
+  await l.whisper("dm1");
+  await l.footTold();
+  assert.equal(l.waits(), "Whisper from dm1");
+  assert.equal(stuck(l), "sticky");
+  assert.equal(l.pane.scrollTop, 200);
+  // 4 px less would leave 35 px of the list.
+  await l.resize(216);
+  assert.equal(l.waits(), null);
+  await l.resize(217);
+  assert.equal(l.waits(), "Whisper from dm1");
+  // The list keeps 36 px and the whisper takes 41: all there is room for is enough, and its way goes for the rest.
+  await pointer(l.way());
+  await settled();
+  assert.equal(l.waits(), null);
+  await l.footTold();
+  assert.ok(l.row(21) >= 0 && l.row(21) + LINE - 8 <= 217 - FORM, `the whisper stands at ${l.row(21)}`);
+  await l.end();
+
+  // Under a phone's keyboard, with an edit open.
+  const low = await log(20, 119, 1.3);
+  await low.edit(20);
+  for (let i = 0; i < 12; i++) await low.say();
+  await low.whisper("dm1");
+  await low.footTold();
+  assert.equal(low.waits(), null);
+  assert.equal(low.said(), "Whisper from dm1, further up.");
+  assert.equal(low.left(), 0, "the field stays in view");
+  // Saved, the keyboard goes, and the message just edited is what the reader has in view.
+  await low.ends(true);
+  await low.resize(400);
+  assert.equal(low.waits(), "Whisper from dm1", "it is told once there is room");
+  await low.end();
+});
+
+test("as a low pane grows, a whisper counts as seen by where the composer stands then", async () => {
+  for (const [between, seen] of [[5, false], [1, true]] as const) {
+    const l = await log(20, 119);
+    await l.edit(20);
+    for (let i = 0; i < between; i++) await l.say();
+    await l.whisper("dm1");
+    // Enough lines after it that the pane grows without a scroll.
+    for (let i = 0; i < 8; i++) await l.say();
+    await l.ends(true);
+    assert.notEqual(l.said(), null, "under the low pane's end");
+    await l.resize(400);
+    const at = l.row(21 + between);
+    assert.equal(at + LINE - 8 <= 400 - FORM, seen);
+    assert.ok(at + LINE < 400, `in the pane at ${at}`);
+    assert.equal(l.waits(), seen ? null : "Whisper from dm1");
+    await l.end();
+  }
+});
+
+test("the keyboard that comes up for an edit covers no message further up that is being edited", async () => {
+  const l = await log(20, 400);
+  await l.drag(HEAD + 15 * LINE - (400 - FORM));
+  await l.edit(15);
+  await l.resize(300);
+  assert.ok(l.row(15) >= 0 && l.row(15) + LINE - 8 <= 300 - FORM, `the message stands at ${l.row(15)}`);
+  await l.end();
+});
+
+test("a whisper that only the panel's own scrolling went past, on the way from the field back to the message just saved, still waits", async () => {
+  const l = await log(20, 176);
+  await l.edit(20);
+  for (let i = 0; i < 12; i++) await l.say();
+  await l.whisper("dm1");
+  assert.equal(l.waits(), null, "no room for it");
+  await l.saves(20);
+  assert.notEqual(l.said(), null);
+  await l.resize(400);
+  assert.equal(l.waits(), "Whisper from dm1");
   await l.end();
 });

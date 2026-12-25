@@ -27,6 +27,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - chat-9: a message being edited stays in view while lines come in, and Reply in a whisper's notice, which shows the whisper's newest words, opens Chat at it.
  * - chat-9b: an edit cancelled on a dead line that looks open holds up nothing that was made after it.
  * - chat-9c: on a low screen at a large interface size too, the next new line after Save or Cancel brings Chat to its newest.
+ * - chat-9d: on a laptop with Chat open, a whisper out of view waits over the field by its sender's name, with nothing moved, until one press goes to it.
+ * - chat-9e: on a phone too, and a window with no room for it has it once there is some.
  * - chat-10: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and one, one
@@ -173,6 +175,8 @@ async function scrollUp(page: Page): Promise<void> {
   await waitFor("the newest line out of view", async () => ((await page.locator("li[data-log-id]").filter({ visible: true }).last().boundingBox())!.y > (await form(page).boundingBox())!.y ? true : null));
 }
 
+/** The style of its focus ring, "none" where it draws none. */
+const ring = (locator: Locator): Promise<string> => locator.evaluate((el) => (globalThis as unknown as { getComputedStyle(of: unknown): { outlineStyle: string } }).getComputedStyle(el).outlineStyle);
 const focused = (locator: Locator): Promise<boolean> => locator.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
 const holds = (seat: Seat, words: string): boolean => seat.socket.state!.log.some((e) => e.text === words) || seat.socket.received.some((frame) => frame.includes(words));
 
@@ -1063,6 +1067,151 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     } finally {
       await scale(page, 1);
       await page.setViewportSize(UPRIGHT);
+      await reload(pat);
+    }
+  });
+
+  test("chat-9d. a whisper that comes while Chat on a laptop is held at an edit or further up waits by name over the field, moves nothing, and one press goes to it", async () => {
+    const { page } = dana;
+    await openSideTab(page, CHAT);
+    const waits = page.getByRole("button", { name: /^(Whisper from |\d+ whispers).*, further (up|down)$/ });
+    const boxes = async (...of: Locator[]) => Promise.all(of.map(async (l) => (await l.boundingBox())!));
+    await field(page).fill("The door is locked");
+    await field(page).press("Enter");
+    await editOf(page, "The door is locked").click();
+    await editField(page).fill("The door is barred");
+    for (let n = 1; n <= 16; n++) await leeOps.send({ t: "log.chat", text: `Out loud ${n}.` });
+    await rowOf(page, "Out loud 16.").waitFor({ state: "attached" });
+    await pace(page);
+    const still = [rowOf(page, "The door is locked"), editField(page), ...["Cancel editing", "Save edit"].map((name) => editForm(page).getByRole("button", { name }))];
+    const before = await boxes(...still);
+    await leeOps.send({ t: "log.whisper", to: [dana.id], text: "Quartz is for you" });
+    await waits.waitFor();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await boxes(...still), before, "something moved as the whisper came");
+    assert.equal(await waits.textContent(), "Whisper from Lee");
+    assert.equal(await toastOf(page, "Quartz").count(), 0, "told twice");
+    const [way, row] = await boxes(waits, rowOf(page, "The door is locked"));
+    assert.ok(row!.y + row!.height <= way!.y + 1, `the edited message ends at ${row!.y + row!.height}, under the way at ${way!.y}`);
+    assert.ok(way!.height >= 44);
+    for (const [who, other] of [["Jake", jake], ["Pat", pat]] as const) {
+      assert.equal(holds(other, "Quartz is for you"), false, who);
+      assert.equal(await other.page.getByRole("button", { name: /^Whisper from Lee/ }).count(), 0, who);
+    }
+    await shots.take(page, "chat-9d-whisper-waits-at-edit");
+    await waits.click();
+    const reply = rowOf(page, "Quartz is for you").getByRole("button", { name: "Reply to Lee", exact: true });
+    await waitFor("focus on the whisper's Reply", async () => ((await focused(reply)) ? true : null));
+    assert.equal(await ring(reply), "none", "a ring after a press of the mouse");
+    await waits.waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
+    const [whisper, foot] = await boxes(rowOf(page, "Quartz is for you"), editForm(page));
+    assert.ok(whisper!.y + whisper!.height <= foot!.y + 1, "the whisper stands under the composer");
+    assert.equal(await editField(page).inputValue(), "The door is barred");
+    await shots.take(page, "chat-9d-at-the-whisper");
+    await editForm(page).getByRole("button", { name: "Cancel editing" }).click();
+
+    // Further up, by the keys, and with a name longer than the panel.
+    await leeOps.send({ t: "member.update", memberId: leeId, name: "Leonora Quillfeather of the Seventeen Lanterns, Keeper of Keys" });
+    await scrollUp(page);
+    await leeOps.send({ t: "log.whisper", to: [dana.id], text: "Second quartz" });
+    await waits.waitFor();
+    assert.equal(await waits.getAttribute("aria-label"), "Whisper from Leonora Quillfeather of the Seventeen Lanterns, Keeper of Keys, further down");
+    const [long, field_] = await boxes(waits, field(page));
+    const pane = (await form(page).boundingBox())!;
+    assert.ok(long!.x + long!.width <= pane.x + pane.width + 14 && long!.height < 50, `the name runs to ${long!.x + long!.width} of ${pane.x + pane.width}, ${long!.height} high`);
+    assert.ok(field_!.y >= long!.y + long!.height);
+    await shots.take(page, "chat-9d-long-name");
+    await field(page).focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await waitFor("focus on the way there", async () => ((await focused(waits)) ? true : null));
+    await page.keyboard.press("Enter");
+    const second = rowOf(page, "Second quartz").getByRole("button", { name: /^Reply to Leonora/ });
+    await waitFor("focus on the second whisper's Reply", async () => ((await focused(second)) ? true : null));
+    assert.notEqual(await ring(second), "none", "no ring after a key");
+    await waits.waitFor({ state: "detached" });
+    await leeOps.send({ t: "member.update", memberId: leeId, name: "Lee" });
+  });
+
+  test("chat-9e. on a phone it waits where the list keeps a line of text over it, and in a lower window comes once there is room, said at once in both", async () => {
+    const { page } = pat;
+    const waits = sheetOf(page).getByRole("button", { name: /^Whisper from Dana, further (up|down)$/ });
+    const said = sheetOf(page).getByRole("status").filter({ hasText: /^Whisper from Dana, further (up|down)\.$/ });
+    const body = sheetOf(page).locator("[data-pane-body]").last();
+    const send = sheetOf(page).getByRole("button", { name: "Send", exact: true });
+    let n = 0;
+    const whispered = async (): Promise<string> => {
+      const words = `Shell ${++n}.`;
+      await ops.send({ t: "log.whisper", to: [pat.id], text: words });
+      await rowOf(page, words).waitFor({ state: "attached" });
+      await said.waitFor({ state: "attached" });
+      await page.waitForTimeout(300);
+      return words;
+    };
+    /** The way there, over a list that keeps a line of text, one press from the whisper and its Reply. */
+    const leads = async (words: string, where: string) => {
+      await waits.waitFor();
+      const [way, pane] = [(await waits.boundingBox())!, (await body.boundingBox())!];
+      const zoom = way.height / 44;
+      assert.ok((way.y - pane.y) / zoom >= 36, `${where}: the list keeps ${(way.y - pane.y) / zoom} px`);
+      assert.deepEqual(alignmentLines(await measureAlignment(waits), where), []);
+      await shots.take(page, `chat-9e-${where}`);
+      await waits.tap();
+      await waitFor(`${where}: focus on Reply`, async () => ((await focused(rowOf(page, words).getByRole("button", { name: "Reply to Dana", exact: true }))) ? true : null));
+      await waits.waitFor({ state: "detached" });
+      const [row, foot] = [(await rowOf(page, words).boundingBox())!, (await form(page).boundingBox())!];
+      assert.ok(row.y >= pane.y - 1 && row.y + row.height <= foot.y + 1, `${where}: the whisper stands at ${JSON.stringify({ row, foot, pane })}`);
+      await pace(page);
+    };
+
+    await chatButton(page).tap();
+    for (const [size, where] of [[UPRIGHT, "upright-100"], [SIDEWAYS, "sideways-100"]] as const) {
+      await page.setViewportSize(size);
+      await scrollUp(page);
+      const before = [await field(page).boundingBox(), await send.boundingBox(), await body.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop)];
+      const words = await whispered();
+      await waits.waitFor();
+      assert.deepEqual([await field(page).boundingBox(), await send.boundingBox(), await body.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop)], before, `${where}: something moved`);
+      await leads(words, where);
+    }
+
+    // With the keyboard up over an edit there is no room, and the whisper is there once the keyboard has gone.
+    await page.setViewportSize(UPRIGHT);
+    await field(page).fill("Sand in the lock");
+    await field(page).press("Enter");
+    await editOf(page, "Sand in the lock").waitFor({ state: "attached" });
+    await pace(page);
+    await editOf(page, "Sand in the lock").tap();
+    await editField(page).fill("Sand in every lock");
+    await page.setViewportSize({ width: 390, height: 508 });
+    for (let i = 1; i <= 12; i++) await ops.send({ t: "log.chat", text: `Under the keys ${i}.` });
+    await rowOf(page, "Under the keys 12.").waitFor({ state: "attached" });
+    const under = await whispered();
+    assert.equal(await waits.count(), 0, "a line in a window with no room for it");
+    const [keys, pane] = [(await editField(page).boundingBox())!, (await body.boundingBox())!];
+    assert.ok(keys.y >= pane.y - 1 && keys.y + keys.height <= pane.y + pane.height + 1, "the field is out of view");
+    await shots.take(page, "chat-9e-keyboard-no-room");
+    await editForm(page).getByRole("button", { name: "Save edit" }).tap();
+    await field(page).waitFor({ state: "attached" });
+    await page.setViewportSize(UPRIGHT);
+    await leads(under, "keyboard-gone");
+
+    // At 130% the notice for a player with no character takes the room from the list, and gives it back as it goes.
+    await scale(page, 1.3);
+    await reload(pat);
+    try {
+      await openChat(page);
+      await field(page).waitFor();
+      await scrollUp(page);
+      const large = await whispered();
+      assert.equal(await waits.count(), 0);
+      await shots.take(page, "chat-9e-upright-130-under-notice");
+      await page.getByRole("button", { name: /^Dismiss/ }).filter({ visible: true }).first().tap();
+      await leads(large, "upright-130");
+      await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
+    } finally {
+      await scale(page, 1);
       await reload(pat);
     }
   });

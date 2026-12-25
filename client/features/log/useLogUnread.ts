@@ -9,6 +9,7 @@ import { CHAT_PANEL } from "../panels.ts";
 import { chatComposerSlot, compose, replying } from "./composer.ts";
 import { personName } from "./format.ts";
 import { editedWhispersTo, latestLogId, newWhispersTo, unreadCount, whisperToastText } from "./unread.ts";
+import { waitingWhispersSlot, whispersWait } from "./waiting.ts";
 
 const EMPTY_LOG: LogEntry[] = [];
 
@@ -38,7 +39,9 @@ function writeSeen(key: string, id: string | null): void {
  * Chat's unread count for the Room page's buttons, and a toast for each
  * whisper to this member that arrives while Chat is not showing
  * (unread.ts), with Reply for an answer to whoever sent it, and to nobody
- * else. "View as a player" sends nothing, so there it has none.
+ * else. "View as a player" sends nothing, so there it has none. While Chat
+ * shows, a whisper waits in Chat instead until it has been in view
+ * (waiting.ts), so it is told in one place and never in both.
  * `logVisible` is whether Chat is on screen now: a phone's Chat sheet, or
  * the side panel's Chat tab.
  */
@@ -51,6 +54,7 @@ export function useLogUnread(logVisible: boolean): number {
   const members = useRoomView((s) => s.view?.members);
   const ui = useRoomUi();
   const slot = useScoped(chatComposerSlot);
+  const waits = useScoped(waitingWhispersSlot);
   const preview = usePreview() !== null;
   const latest = latestLogId(log);
   const key = me ? seenKey(roomId, me) : null;
@@ -83,7 +87,7 @@ export function useLogUnread(logVisible: boolean): number {
     // A toast still up says what its whisper says now, with Chat open too.
     for (const entry of editedWhispersTo(log, checked.current, me)) ui.rewordToast(entry.id, whisperToastText(entry, members));
     checked.current = latestLogId(log);
-    if (logVisible) return;
+    if (logVisible) return whispersWait(waits, me, fresh);
     const replyTo = (from: string): ToastAction => {
       const name = personName(members, from);
       return {

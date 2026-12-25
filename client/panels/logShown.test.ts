@@ -38,6 +38,7 @@ const { RoomProvider } = await import("../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../state/scope.ts");
 const { chatComposerSlot, compose, replying } = await import("../features/log/composer.ts");
 const { editing, endEdit, openEdit } = await import("../features/log/editSession.ts");
+const { waitingWhispersSlot, whispersWait } = await import("../features/log/waiting.ts");
 const { default: LogPanel } = await import("./LogPanel.tsx");
 
 // The archive, one page back and one page on.
@@ -389,4 +390,31 @@ test("a reply over an edit has Chat at its newest line, and the message being ed
   await settled();
   assert.equal(p.top("13:0"), 8);
   await p.end();
+});
+
+test("with older pages open, the way to a whisper that waits goes back to the live log and to its Reply there", async () => {
+  const { at, view, store, scope, draw, box, scrolled, end } = mounted();
+  await draw(true);
+  const body = box();
+  Object.assign(body, { scrollHeight: 3000, clientHeight: 400 });
+  Object.assign(at.root.querySelector("form")!, { offsetHeight: 129 });
+  watched.get(body)!();
+  scrolled(100);
+  await pointer(at.root.querySelectorAll("button").find((b) => b.textContent === "Show older")!);
+  scrolled(100);
+  const whisper: LogEntry = { ...line(101), kind: "whisper", from: "dm1", to: ["p1"] };
+  store.setState({ view: view([line(100), whisper]) } as never);
+  await settled();
+  whispersWait(scope.get(waitingWhispersSlot), "p1", [whisper]);
+  await settled();
+  const list = () => at.root.querySelector("ol")!.getAttribute("aria-label");
+  assert.equal(list(), "Log history");
+  const way = at.root.querySelector("[data-waiting]")!;
+  assert.equal(way.getAttribute("aria-label"), "Whisper from dm1, further down");
+  await pointer(way);
+  await settled();
+  assert.equal(list(), "Log");
+  assert.equal(page.activeElement?.getAttribute("aria-label"), "Reply to dm1");
+  assert.equal(at.root.querySelector("[data-waiting]") === null, true);
+  await end();
 });

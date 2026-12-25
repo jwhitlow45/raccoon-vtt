@@ -2103,6 +2103,10 @@ The DM asks players for a saving throw or an ability check, and each player roll
   - A message you were already writing is set aside with whoever it was for, "Your message to Everyone is set aside.", and comes back when the reply ends.
   - When the person leaves the room, the answer can't be sent, and the line over it says so.
   - View as a player shows a player's whispers and their notices without Reply.
+- With Chat open, a whisper that comes while you are further up, or while the list stays at a message you are editing, stands over the field as **Whisper from Dana** until it has been in view. Several read "2 whispers".
+  - It moves neither the field nor the lines. Where the screen has no room for it, as under a phone's keyboard, it comes once there is room, and a screen reader says it at once.
+  - Pressing it goes to the oldest of them, with **Reply** in focus. An open edit stays open with its words.
+  - It names the sender and none of the words. Only those the whisper is for see it, and a table display never does.
 - A message that could not be delivered comes back with the reason, "Your whisper to Lee was not sent. They left the room.", and is never sent again by itself. Its words go back into the field if you have typed nothing since and the field is still for the same people. Otherwise they wait over the field until you press **Put back**. With Chat closed, a notice says it.
 - **Edit** at the end of your own message or whisper changes its words for 15 minutes after you sent it, up to 5 times. The new words go to the very people the message went to, and nobody else learns of it.
   - The message is outlined and its words stand in the field, with **Cancel** and **Save** under it. Escape cancels too. What you were writing before is set aside and comes back after.
