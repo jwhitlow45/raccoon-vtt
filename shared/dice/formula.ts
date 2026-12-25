@@ -69,8 +69,25 @@ export const MODES = "(?:adv(?:antage)?|dis(?:-?adv(?:antage)?)?)";
  */
 const MODE = `(?<![\\p{L}\\p{N}'"\\u2018\\u201c])(?:(?:with|at|w)\\s+|w/\\s*)?${MODES}(?![\\p{L}\\p{N}'"\\u2019\\u201d]|(?<=\\bdis)-\\p{L})`;
 const MODE_WORD = new RegExp(MODE, "giu");
-/** Modes that one word can refuse or cancel together, "no adv or dis", "adv dis canceled". A comma parts them: "no adv, dis". */
-const MODES_JOINED = new RegExp(`${MODE}(?:(?:[\\s()[\\]{}*_]*(?:[/&+\\-\\u2013\\u2014]|\\b(?:and|or|nor)\\b)[\\s()[\\]{}*_]*|\\s+)${MODE})*`, "giu");
+/** Joins two modes, as marks do: "adv vs dis", "adv plus dis", "adv n dis". */
+const JOINING = "(?:and|or|nor|n|plus|minus|vs|versus|against)(?![\\p{L}\\p{N}])";
+/** Any mark but a bracket, a comma, a semicolon, a colon and the end of a sentence. The dot of "vs. " ends none. */
+const MARK = "(?!(?<!vs)[.!?\\u2026]\\s)[^\\p{L}\\p{N},;:()[\\]{}]";
+/** What may stand between two joined modes. Each text fits it in one way only, or a long one would take forever. */
+const JOIN = `(?:${MARK})*(?:${JOINING}(?:${MARK})*)*`;
+/** Nothing but spaces and markup. */
+const BLANK = "[\\s*_]*";
+/** A bracket that holds one mode alone. Only such a one joins, so "adv and (dis canceled)" and "(no dis) / adv" speak of one mode. */
+const HELD = `[([{]${BLANK}${MODE}${BLANK}[)\\]}]`;
+/** Side by side, one in brackets and one outside are two thoughts, "no dis (adv)". "(adv) (dis)" and "adv and (dis)" are one. */
+const APART = `(?!${BLANK}(?:[([{]|[)\\]}]${BLANK}${MODE}))`;
+/**
+ * Modes that one word can refuse or cancel together, "no adv or dis", "adv
+ * dis canceled". Neither may stay alone and tilt the roll, so any mark joins
+ * them, "adv | dis". A comma and other words part them: "no adv, dis",
+ * "adv but dis canceled".
+ */
+const MODES_JOINED = new RegExp(`${MODE}(?:${APART}(?:${BLANK}[)\\]}](?<=${HELD}))?${JOIN}(?:(?=${HELD})[([{]${BLANK})?${MODE})*`, "giu");
 /** Marks between a mode and the words about it. */
 const OPENED = "[\\s([{*_~<>|#=]";
 /** What stands before a mode that is refused: "no", "without any (", "no longer at a". In "no, adv" and "No Man's Land adv" nothing refuses it. */
@@ -257,8 +274,10 @@ export function parseFormula(text: string): Parsed {
 /** Stands for a mode word until the marks around it are gone. No text holds one (CONTROL). */
 const GAP = "\0";
 
+/** What stands between two of them goes with them, but for a bracket, whose other half may stay: "adv (dis from fog)". */
+const BETWEEN_GAPS = "[^\\p{L}\\p{N}\\0()[\\]{}]*";
 /** Marks around one or more of them: "*adv*.", "adv/dis" and "(adv)". */
-const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, /\0(?:(?:[\s,;:&/+\-\u2013\u2014]|\b(?:and|or)\b)*\0)+/gi, /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
+const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, new RegExp(`\\0(?:${BETWEEN_GAPS}(?:${JOINING}${BETWEEN_GAPS})*\\0)+`, "giu"), /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
 
 /** Words with the marks that only stood around a mode taken away: "Stealth (adv)", "Stealth, adv", "Stealth - adv, hurried". */
 function closeGaps(words: string): string {

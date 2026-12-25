@@ -225,6 +225,57 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     ]) assert.equal(modes(`(${words})`), "", words);
   });
 
+  test("any mark and any word that joins them keeps two modes together, and neither tilts the roll alone", () => {
+    const marks = ["-", "\u2212", "\u2013", "\u2014", "|", "||", "=", "\\", "/", "//", "&", "&&", "+", "~", "*", "#", "<", ">", "->", "\u2192", "\u00b7", "\u2022", "@", "\u00d7"].flatMap((mark) => [` ${mark} `, `${mark} `, mark]);
+    const words = ["and", "or", "nor", "n", "'n'", "plus", "minus", "vs", "vs.", "versus", "against", "and/or", "| nor |"].map((word) => ` ${word} `);
+    for (const [one, other] of [["adv", "dis"], ["dis", "adv"], ["advantage", "disadvantage"], ["with adv", "with dis"]] as const) for (const join of [...marks, ...words, ".", "!", "?", "..."]) {
+      if (one === "dis" && join === "-") continue; // "dis-adv" is Disadvantage.
+      for (const [after, label] of [["", undefined], [" Stealth", "Stealth"], [" canceled", "canceled"], [" lost", "lost"]] as const) {
+        const read = parseRollText(`1d20+5 ${one}${join}${other}${after}`);
+        assert.ok(read.ok, `${one}${join}${other}${after}`);
+        assert.deepEqual([read.sources.map((source) => source.kind).sort(), read.label], [["adv", "dis"], label], `${one}${join}${other}${after}`);
+      }
+    }
+  });
+
+  test("two modes part at a comma, a colon, the end of a sentence, other words and a bracket that holds more than a mode", () => {
+    const joins = ["", "and ", "or ", "/ ", "& ", "+ ", "- ", "| ", "vs ", "n "];
+    for (const end of ["canceled", "lost", "gone", "removed", "ignored", "used up", "doesn't apply", "negated by devil's sight"]) for (const [open, close] of [["(", ")"], ["[", "]"], ["{", "}"], ["(*", "*)"], ["(_", "_)"]] as const) for (const [one, other] of [["adv", "dis"], ["dis", "adv"]] as const) {
+      for (const join of joins) {
+        for (const text of [`${one} ${join}${open}${other} ${end}${close}`, `${open}${one}${close} ${join}${open}${other} ${end}${close}`]) assert.equal(modes(text), one, text);
+        // Each bracket holds one alone, so they go together.
+        assert.equal(modes(`${open}${one}${close} ${join}${open}${other}${close} ${end}`), `${one} ${other}`, `${join}${end}`);
+      }
+      for (const text of [`${one}, ${other} ${end}`, `${one}; ${other} ${end}`, `${one}: ${other} ${end}`, `${one}. ${other} ${end}`, `${one}! ${other} ${end}`, `${one}? ${other} ${end}`, `${one}\u2026 ${other} ${end}`, `${one} but ${other} ${end}`, `${one} then ${other} ${end}`]) assert.equal(modes(text), one, text);
+    }
+    for (const no of ["no", "without", "never"]) for (const [open, close] of [["(", ")"], ["[", "]"], ["(*", "*)"], ["(_", "_)"]] as const) {
+      for (const join of joins) assert.equal(modes(`${open}${no} dis${close} ${join}adv`), "adv", `${no} ${join}`);
+      // One outside brackets and one in them are two thoughts, but for a word or a mark that joins them.
+      for (const text of [`${no} dis ${open}adv${close}`, `${no} *dis* ${open}adv${close}`, `${no} _dis_ ${open}adv${close}`]) assert.equal(modes(text), "adv", text);
+      for (const join of joins.slice(1)) assert.equal(modes(`${no} dis ${join}${open}adv${close}`), "", `${no} ${join}`);
+    }
+    for (const [text, kinds] of [
+      ["no adv (dis from fog)", "dis"], ["no dis. adv", "adv"], ["no adv. dis from fog", "dis"], ["no adv: dis from fog", "dis"], ["adv (dis from fog)", "adv dis"],
+      ["adv (dis) canceled", "adv"], ["(adv) dis canceled", "adv"], ["*adv* (dis) canceled", "adv"], ["(adv) *dis* canceled", "adv"], ["adv and (dis) canceled", "adv dis"], ["(adv) and dis canceled", ""], ["(adv) dis Lost Mine", "adv dis"],
+      ["adv n goblins", "adv"], ["adv nearby dis canceled", "adv"], ["adv 5 dis canceled", "adv"], ["adv vs Lost dis", "adv dis"], ["no adv | dis", ""], ["adv vs.dis canceled", "adv dis"],
+    ] as const) assert.equal(modes(text), kinds, text);
+    for (const [text, label] of [["adv (dis from fog)", "(from fog)"], ["adv vs Lost dis", "vs Lost"], ["adv 5 dis Stealth", "5 Stealth"], ["(adv) (dis) canceled", "canceled"], ["no adv | dis", "no adv | dis"]] as const) {
+      const read = parseRollText(`1d20+5 ${text}`);
+      assert.equal(read.ok && read.label, label, text);
+    }
+  });
+
+  test("a long run of what joins two modes is read at once", () => {
+    const words = ["and", "or", "nor", "n", "plus", "minus", "vs", "vs.", "versus", "against", "with", "w/", "but", "can't see", "*", "_", "|", ".", " ", "", ",", "(adv)", "(", ")", "adv", "no"];
+    // One word that can be read in two ways doubles the time at each repeat, to many seconds here.
+    for (const one of words) for (const two of words) for (const gap of ["", " "]) for (const lead of ["adv ", "(adv) ", "(adv but "]) for (const end of ["x", " (x)", " dis canceled"]) {
+      const text = `1d20 ${lead}${`${one}${gap}${two}${gap}`.repeat(28)}${end}`;
+      const started = performance.now();
+      parseRollText(text);
+      assert.ok(performance.now() - started < 1000, text);
+    }
+  });
+
   test("two modes in parentheses each keep their reason and count both", () => {
     const reasons = ["", "because I can't see", "from no cover", "while not hidden", "in fog", "against lost souls"];
     for (const join of ["but", "and", ", but", ",", ";"]) for (const one of reasons) for (const two of reasons) for (const [a, b] of [["adv", "dis"], ["with disadvantage", "with advantage"]] as const) {
