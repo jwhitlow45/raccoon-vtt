@@ -4,6 +4,7 @@ import { Menu, type MenuItem, type MenuPickBy } from "../../../components/Menu.t
 import { Help } from "../../../components/Panel.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { Row, RowList } from "../../../components/Row.tsx";
+import { GAPS } from "../../../lib/kindLooks.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useScoped } from "../../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../../state/view.ts";
@@ -270,11 +271,11 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
             {PLAYLISTS}
           </ListHead>
           {shownLists.length > 0 ? (
-            <Together dense label={PLAYLISTS}>
+            <ul aria-label={PLAYLISTS} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: GAPS.dense }}>
               {shownLists.map((p) => {
                 const inIt = playlistTracks(p, sounds);
                 return (
-                  <div key={p.id} data-music-row="">
+                  <li key={p.id} data-music-row="" style={{ minWidth: 0 }}>
                     <GoRow
                       index
                       leading={tiles ? <Tile name={p.name} size={TILE.row} icon="queue" /> : undefined}
@@ -310,10 +311,10 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
                     >
                       {p.name}
                     </GoRow>
-                  </div>
+                  </li>
                 );
               })}
-            </Together>
+            </ul>
           ) : (
             <Help>{searching ? noPlaylistMatches(query.trim()) : NO_PLAYLISTS}</Help>
           )}
