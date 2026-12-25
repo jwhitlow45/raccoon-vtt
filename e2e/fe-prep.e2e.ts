@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { JournalPage } from "#shared/model.ts";
 import { ConsoleWatch, openPage, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
+import { asksClear, focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { addSound, soundView } from "./soundRoom.ts";
 
 /**
@@ -139,8 +139,7 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       const page = panel.getByRole("article");
       await page.getByText("The bridge is out.").waitFor();
       await dm.waitForTimeout(PAST);
-      await button(page, "Delete page…").click();
-      await panel.getByRole("group", { name: "Delete Rumors?" }).waitFor();
+      lines.push(...(await asksClear(button(page, "Delete page…"), panel.getByRole("group", { name: "Delete Rumors?" }), `${at} journal`)));
       await see("page", page);
       await button(page, "Cancel").click();
       await button(page, "Edit").click();
@@ -280,9 +279,8 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       await see("now", panel.locator('[data-sound-view="now"]'));
       await soundPage(panel, "Thunder");
       await dm.waitForTimeout(PAST);
-      await button(panel, "Delete sound…").click();
       const question = panel.getByRole("group", { name: "Delete Thunder?" });
-      await question.waitFor();
+      lines.push(...(await asksClear(button(panel, "Delete sound…"), question, `${at} sound`)));
       await see("page", button(panel, "Delete sound…").locator("xpath=ancestor::*[@data-column][last()]"));
       await button(question, "Cancel").click();
       await dm.getByRole("button", { name: /^Back to Sound/ }).first().click();
@@ -403,9 +401,8 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
       await see("list", button(panel, "New monster…").locator("xpath=ancestor::*[@data-column][last()]"));
       await panel.getByRole("button", { name: LURKER_ROW }).click();
       await dm.waitForTimeout(PAST);
-      await button(panel, "Delete monster…").click();
       const question = panel.getByRole("group", { name: "Delete Lurker of the drowned vault?" });
-      await question.waitFor();
+      lines.push(...(await asksClear(button(panel, "Delete monster…"), question, `${at} monster`)));
       await see("page", button(panel, "Delete monster…").locator("xpath=ancestor::*[@data-column][last()]"));
       await button(question, "Cancel").click();
       await button(panel, "Edit").click();

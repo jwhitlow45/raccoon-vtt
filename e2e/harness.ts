@@ -842,7 +842,6 @@ export async function openNewScene(panel: Page | Locator): Promise<Locator> {
   if (!(await form.isVisible())) {
     await add.click();
     await form.waitFor();
-    await pastSecondTap(panel);
   }
   return form;
 }
@@ -852,12 +851,6 @@ export async function leaveNewScene(panel: Page | Locator): Promise<void> {
   if (!(await newScenePage(panel).isVisible())) return;
   await ("page" in panel ? panel.page() : panel).getByRole("button", { name: "Back to Scenes", exact: true }).filter({ visible: true }).click();
   await newScenePage(panel).waitFor({ state: "detached" });
-  await pastSecondTap(panel);
-}
-
-/** A page that swapped under a tap takes no second one on the same spot for a moment (client/lib/doubleTap.ts), and a run is faster than a hand. */
-async function pastSecondTap(panel: Page | Locator): Promise<void> {
-  await ("page" in panel ? panel.page() : panel).waitForTimeout(PRESS_AGAIN_MS);
 }
 
 /** The menu behind the three dots of a scene's row, opened. */
@@ -865,8 +858,8 @@ export async function openSceneMenu(page: Page, name: string): Promise<Locator> 
   await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
   const menu = page.getByRole("menu", { name: `More for ${name}`, exact: true });
   await menu.waitFor();
-  // Where the screen is so low that the menu covers its button, it takes no tap for a moment (components/Menu.tsx).
-  await pastSecondTap(page);
+  // Where the screen is so low that the menu covers its button, none of its items takes a tap for a moment, however far from the last (components/Menu.tsx).
+  await page.waitForTimeout(PRESS_AGAIN_MS);
   return menu;
 }
 

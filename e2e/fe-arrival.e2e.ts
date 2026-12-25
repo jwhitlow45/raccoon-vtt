@@ -638,13 +638,14 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     const readable = async (screen: string) => {
       const got = await notice(phone).evaluate((el) => {
         type Rect = { left: number; right: number; top: number; bottom: number };
-        type Part = { textContent: string | null; parentElement: Part; clientWidth: number; clientHeight: number; getBoundingClientRect(): Rect; querySelector(s: string): Part; querySelectorAll(s: string): Iterable<Part> };
+        type Part = { textContent: string | null; parentElement: Part; clientWidth: number; clientHeight: number; getAttribute(name: string): string | null; getBoundingClientRect(): Rect; querySelector(s: string): Part; querySelectorAll(s: string): Iterable<Part> };
         const box = el as unknown as Part;
         const g = globalThis as unknown as { getComputedStyle(n: Part): { fontSize: string; lineHeight: string } };
         const words = box.querySelector("span[id]").parentElement;
         const outer = box.getBoundingClientRect();
         const cut = [...box.querySelectorAll("button")].filter((b) => {
-          const r = b.getBoundingClientRect();
+          // Words without a box stand on the notice's edge, and the tap area round them reaches a little past it.
+          const r = (b.getAttribute("data-hang") === null ? b : b.querySelector("[data-words]")).getBoundingClientRect();
           return r.left < outer.left || r.right > outer.right || r.top < outer.top || r.bottom > outer.bottom;
         });
         const type = g.getComputedStyle(words);

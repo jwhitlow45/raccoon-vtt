@@ -37,6 +37,18 @@ export async function twice(at: Locator): Promise<void> {
   await page.mouse.click(...point);
 }
 
+/** Taps `opener` and says so where the red button of the question that opens under it is not clear of the tapped place, 8 px off it as components/questionUnder.ts keeps it. */
+export async function asksClear(opener: Locator, question: Locator, at: string): Promise<string[]> {
+  await opener.scrollIntoViewIfNeeded();
+  const spot = (await opener.boundingBox())!;
+  await opener.page().mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await question.waitFor();
+  const red = (await question.getByRole("button").last().boundingBox())!;
+  const off = 8 - 0.5;
+  const clear = red.y + red.height + off <= spot.y || red.y >= spot.y + spot.height + off || red.x + red.width <= spot.x || red.x >= spot.x + spot.width;
+  return clear ? [] : [`${at}: the red button at ${red.y.toFixed(1)} to ${(red.y + red.height).toFixed(1)} is not clear of the tapped ${spot.y.toFixed(1)} to ${(spot.y + spot.height).toFixed(1)}`];
+}
+
 /** The words of what has the focus, as it shows them: it may keep the room of others, unseen. */
 export function focusedName(page: Page): Promise<string> {
   return page.evaluate(() => {

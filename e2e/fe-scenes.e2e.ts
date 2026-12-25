@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
-import { focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
+import { asksClear, focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 
 /**
@@ -302,13 +302,13 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await waitFor("the DM on the Mill", () => dmSocket.you?.sceneId === run.mill || null);
       const ask = button(panel, "Delete scene…");
       await dm.waitForTimeout(PAST);
-      await ask.scrollIntoViewIfNeeded();
-      const spot = (await ask.boundingBox())!;
-      await twice(ask);
       const step = panel.getByRole("group", { name: /^Delete Mill\?/ });
+      assert.deepEqual(await asksClear(ask, step, at), []);
+      await button(step, "Cancel").click();
+      await step.waitFor({ state: "detached" });
+      await dm.waitForTimeout(PAST);
+      await twice(ask);
       await step.waitFor();
-      const red = (await button(step, "Delete scene").boundingBox())!;
-      assert.ok(red.y >= spot.y + spot.height || red.y + red.height <= spot.y || red.x >= spot.x + spot.width || red.x + red.width <= spot.x, `${at}: the red button came up where the opener was tapped`);
       await dm.waitForTimeout(300);
       assert.ok(sceneAt(run.mill), `${at}: two taps deleted the scene`);
       const last = step.locator("xpath=../..");
