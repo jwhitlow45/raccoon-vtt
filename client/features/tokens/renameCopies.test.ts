@@ -372,7 +372,7 @@ test("a token with a 3D model of its own keeps it as the page's picture and mode
   }
 });
 
-test("a character's token goes by the DM's own choice of who sees it whatever another DM does with the character meanwhile, and Undo and Redo keep what was placed", async (t) => {
+test("a character's token is placed as the options said whatever another DM does with the character meanwhile, hidden where they said nothing and the DM keeps it by then, and Undo and Redo keep what was placed", async (t) => {
   for (const hidden of [undefined, false, true])
     for (const into of [false, true]) {
       const r = await open(t);
@@ -382,7 +382,8 @@ test("a character's token goes by the DM's own choice of who sees it whatever an
         pendingTokens({ kind: "character", characterId: r.f.bree, name: "Bree", ...(hidden === undefined ? {} : { hidden }) }, { view: seen, scene: seen.scenes[r.f.sceneId]!, world: { x: 2, y: 12 }, newId: () => id }).map((token) => ({ t: "token.create", token })),
       );
       const says = `${into ? "into" : "out of"} the party, chose ${hidden}`;
-      const want = hidden === undefined ? (into ? "all" : "dm") : hidden ? "dm" : "all";
+      // Into the party the options said hidden by default. Out of it they said nothing.
+      const want = hidden === false ? "all" : "dm";
       const kept = () => [r.state().tokens[id]?.visibility, ...r.copies().map((copy) => id in copy.tokens)];
       const placed = [want, want === "all", want === "all"];
       assert.deepEqual(kept(), placed, says);

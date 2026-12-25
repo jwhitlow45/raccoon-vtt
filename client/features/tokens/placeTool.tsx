@@ -26,12 +26,15 @@ const TAP_SLOP_PX = 10;
  * goes back to the select tool, so the next tap selects instead of placing
  * more by accident. With nothing placed it changes nothing, so the choice
  * still waits for a tap (D-261222-145). A tap and the placement marker's
- * Enter both end here.
+ * Enter both end here. `saidHidden` is what the options said as a tap
+ * started: a finger may rest on the map while another DM puts the character
+ * in the party, and the token goes down hidden all the same.
  */
-export function placeAt(world: Point, ctx: ToolContext): Placed {
+export function placeAt(world: Point, ctx: ToolContext, saidHidden = false): Placed {
   const view = ctx.getState().view;
   if (!view) return { placed: null, why: null };
-  const pending = ctx.scope.get(placementSlot).store.getState().pending;
+  const held = ctx.scope.get(placementSlot).store.getState().pending;
+  const pending = saidHidden && held.kind === "character" && held.hidden === undefined ? { ...held, hidden: true } : held;
   const out = pending.kind === "batch" ? pending.place(world, ctx) : placeTokens(pending, view, world, ctx);
   if (out.placed !== null) {
     ctx.ui.select(out.placed, { opens: true });
@@ -67,7 +70,7 @@ const tokenPlacer: Placer = {
     const tokens = pending.kind === "batch" ? pending.preview(world, ctx) : plannedTokens(pending, view, world, ctx, () => `ghost${n++}`);
     return tokens.map((token) => ({ kind: "token", token }));
   },
-  commit: placeAt,
+  commit: (world, ctx) => placeAt(world, ctx),
   what: (ctx) => describePending(ctx.scope.get(placementSlot).store.getState().pending, ctx.getState().view),
   warns: (ctx) => warnsNow(ctx.getState(), ctx.scope.get(placementSlot).store.getState().pending),
 };
@@ -90,14 +93,16 @@ export const placeTool: ToolDef = {
   cursor: "copy",
   pointer: {
     down(p: ToolPointer, ctx: ToolContext) {
-      ctx.scope.get(placementSlot).downAt = p.screen;
+      const slot = ctx.scope.get(placementSlot);
+      slot.downAt = p.screen;
+      slot.downHidden = placesHidden(slot.store.getState().pending, ctx.getState().view);
     },
     up(p: ToolPointer, ctx: ToolContext) {
       const tool = ctx.scope.get(placementSlot);
       const start = tool.downAt;
       tool.downAt = null;
       if (!start || Math.hypot(p.screen.x - start.x, p.screen.y - start.y) > TAP_SLOP_PX) return;
-      const note = placedNote(placeAt(p.world, ctx));
+      const note = placedNote(placeAt(p.world, ctx, tool.downHidden));
       if (note !== null) ctx.ui.notify(note);
     },
     cancel(ctx) {

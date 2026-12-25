@@ -2,7 +2,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { monsterImage, refOf } from "../monsters/images.ts";
 import { blankToken, characterToken, monsterToken, sizeFootprint, type Point } from "./factory.ts";
-import type { Pending } from "./placement.ts";
+import { placesHidden, type Pending } from "./placement.ts";
 import { spotsRound, type SpotsScene } from "./spots.ts";
 
 /**
@@ -23,7 +23,13 @@ export function pendingTokens(
     const character = view.characters[pending.characterId];
     if (!character) return [];
     const [at] = spotsRound(view, scene, { center: world, footprint: sizeFootprint(character.size) });
-    return at ? [{ ...characterToken(view, character, { id: input.newId(), sceneId: scene.id, at }), ...(pending.hidden === undefined ? {} : { visibility: pending.hidden ? ("dm" as const) : ("all" as const) }) }] : [];
+    if (!at) return [];
+    const token = characterToken(view, character, { id: input.newId(), sceneId: scene.id, at });
+    // What the options said is what happens, whatever another DM does before the op arrives. Where they say nothing of
+    // hidden, the page may be behind, so the op leaves it to the server (shared/players.ts placedToken).
+    if (placesHidden(pending, view)) token.visibility = "dm";
+    else if (pending.hidden === false) token.visibility = "all";
+    return [token];
   }
   const spots = spotsRound(view, scene, { center: world, footprint: sizeFootprint(pending.monster.size), count: pending.count, spill: true });
   // Read now rather than when the DM chose the monster, so an image set from another device in between is the one placed.

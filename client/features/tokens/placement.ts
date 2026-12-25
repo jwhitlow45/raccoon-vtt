@@ -91,6 +91,8 @@ type PlacementState = {
 export const placementSlot = scopeSlot(() => ({
   store: createStore<PlacementState>(() => ({ pending: DEFAULT_PENDING, marker: null, opener: null })),
   downAt: null as { x: number; y: number } | null,
+  /** Whether the options said hidden as that tap started. */
+  downHidden: false,
   /** The marker's part on the map, set while the DM's canvas shows. */
   host: null as PlaceHost | null,
   /** The placing tool in use on the map, whether or not something waits, or null (placingTool). The host keeps it. */

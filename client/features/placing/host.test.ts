@@ -267,6 +267,24 @@ describe("placing at the marker", () => {
     assert.equal(tap.local.tool, "select");
   });
 
+  test("a tap whose finger rests on the map as another DM changes the party places the token hidden, if the options said so as it began or as it ended", () => {
+    const at = { screen: { x: 40, y: 40 }, world: { x: 1, y: 1 } } as unknown as ToolPointer;
+    const placed = (before: boolean, after: boolean, hidden?: boolean) => {
+      const state = platform();
+      const varo = (party: boolean) => void (state.characters.varo = character("varo", { name: "Varo", ownerIds: [], ...(party ? { party: true } : {}) }));
+      varo(before);
+      const { ctx, scope, log } = setUp(state);
+      setPending(scope, { kind: "character", characterId: "varo", name: "Varo", ...(hidden === undefined ? {} : { hidden }) });
+      placeTool.pointer!.down!(at, ctx);
+      varo(after);
+      placeTool.pointer!.up!(at, ctx);
+      assert.equal(log.sent.length, 1);
+      return log.sent[0]!.token.visibility;
+    };
+    assert.deepEqual([placed(false, true), placed(true, false), placed(false, false), placed(true, true)], ["dm", "dm", "dm", undefined]);
+    assert.deepEqual([placed(false, true, false), placed(true, false, false)], ["all", "all"], "turned off");
+  });
+
   test("a character with no room there is not placed, still waits for a tap, and the line says why", () => {
     const state = platform();
     state.buildChunks["s1:0,0"] = { ...state.buildChunks["s1:0,0"]!, edges: Object.fromEntries(Array.from({ length: 16 }, (_, y) => [`1,${y},w`, { kind: "wall" as const }])) };

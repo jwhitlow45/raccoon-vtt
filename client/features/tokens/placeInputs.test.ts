@@ -83,11 +83,11 @@ describe("Add token on a hex scene (docs/design/design-v1-hex-grids.md 4.2)", ()
   });
 });
 
-test("a character's token is sent with the DM's own choice of who sees it, and with nothing chosen names none, which leaves it to the room", () => {
+test("a character's token is sent hidden where the options say so, open where the DM turned that off, and with no word on it where they say nothing", () => {
   const state = room();
   state.characters.varo = character("varo", { ownerIds: [] });
   const seen = (hidden?: boolean) => pendingTokens({ kind: "character", characterId: "varo", name: "Varo", ...(hidden === undefined ? {} : { hidden }) }, { view: state, scene: state.scenes.s1!, world: { x: 2, y: 2 }, newId: () => "c1" })[0]!.visibility;
-  assert.deepEqual([seen(), seen(false), seen(true)], [undefined, "all", "dm"]);
+  assert.deepEqual([seen(), seen(false), seen(true)], ["dm", "all", "dm"]);
   state.characters.varo.party = true;
   assert.deepEqual([seen(), seen(false), seen(true)], [undefined, "all", "dm"], "in the party");
 });
