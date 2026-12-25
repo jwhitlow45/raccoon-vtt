@@ -387,7 +387,7 @@ describe("the Critical a natural 20 presses waits for the next damage with that 
     t.again();
     t.land([20]);
     t.turn("e-thorn", 2);
-    t.draw().panel.again([{ formula: "1d8+3", label: "Longsword", creature: THORN }], "all");
+    t.draw().panel.again([{ formula: "1d8+3", label: "Longsword", creature: THORN }], "all", undefined, undefined, undefined);
     assert.equal(t.damage(), true);
     LATER["a shared attack"](t);
     t.land([20, 20]);

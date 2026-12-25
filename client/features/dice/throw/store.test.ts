@@ -934,10 +934,10 @@ describe("every way a panel control rolls", () => {
 
   test("the header line's Again and Recent rolls' Again throw", () => {
     const h = setup();
-    const header = h.panel.again([{ formula: "1d20+4" }], "all", h.origin())!;
+    const header = h.panel.again([{ formula: "1d20+4" }], "all", h.origin(), undefined, undefined)!;
     h.answerAll();
     assert.equal(h.store.held(header), true);
-    const row = h.panel.again([{ formula: "2d6+3" }], "dm", h.origin())!;
+    const row = h.panel.again([{ formula: "2d6+3" }], "dm", h.origin(), undefined, undefined)!;
     h.answerAll();
     assert.equal(h.store.held(row), true);
   });

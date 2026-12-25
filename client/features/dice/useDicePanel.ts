@@ -135,7 +135,7 @@ export type DicePanelApi = {
   /** A chip's tap. Adv and Dis are never pressed together. */
   press(choice: "adv" | "dis" | "secret"): void;
   /** Again: rolls exactly what was rolled, under its own visibility, taking no choice. An attack rolled again is still one, of the same rows as `from`, the tag of the roll repeated. */
-  again(rolls: readonly DiceRollInput[], to: "all" | "dm", origin?: ThrowOrigin, attack?: true, from?: string): string | null;
+  again(rolls: readonly DiceRollInput[], to: "all" | "dm", origin: ThrowOrigin | undefined, attack: true | undefined, from: string | undefined): string | null;
   /** An answer or a death save the panel sent with its own op becomes the sticky line, with no Again. */
   noted(tag: string, label: string, origin?: ThrowOrigin): void;
 };

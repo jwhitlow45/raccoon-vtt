@@ -59,9 +59,9 @@ test("an Attack button's roll is marked on the newest line alone, through Again 
   assert.deepEqual(marked, unmarked, "the op an attack sends is any other roll's");
   assert.doesNotMatch(JSON.stringify(sent), /attack/);
   // Again hands back what the line holds, as LastResult does, so an attack rolled again is still one.
-  panel.again([plain], "all", undefined, true);
+  panel.again([plain], "all", undefined, true, undefined);
   assert.equal(attackOf(), true);
-  panel.again([plain], "all");
+  panel.again([plain], "all", undefined, undefined, undefined);
   assert.equal(attackOf(), undefined, "Again on a line of Recent rolls, which holds no mark");
   assert.doesNotMatch(JSON.stringify(sent), /attack/);
 });
