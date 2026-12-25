@@ -63,10 +63,11 @@ panelFile(null, () => {
     const tops = await Promise.all([vitals, entry, play, saves, more].map(async (l) => (await rectOf(l)).top));
     for (let i = 1; i < tops.length; i++) assert.ok(tops[i]! > tops[i - 1]!, `the bar's parts out of order: ${tops.join(", ")}`);
 
-    // What a turn needs stands open: first what opens under the row, then what goes or acts. The rest is under More.
+    // What a turn needs stands open: what goes to a page, then what opens or acts here. The rest is under More.
     const names = async (row: string) => goblin.locator(`[data-bar-row="${row}"] button`).evaluateAll((els) => els.map((el) => (el.getAttribute("aria-label") ?? el.querySelector("[data-words]")?.textContent ?? el.textContent ?? "").trim()));
     // Roll opens the Dice panel's options for the goblin (docs/design/design-v1-roll-options.md 4.5).
-    assert.deepEqual(await names("play"), ["Conditions", "Roll", "Hide from players"]);
+    assert.deepEqual(await names("goes"), ["Stat block", "Roll"]);
+    assert.deepEqual(await names("play"), ["Conditions", "Hide from players"]);
     assert.equal(await goblin.locator('[data-bar-row="deeds"]').count(), 0, "More starts open");
     await steadyAboveSize(goblin, "a docked window");
     // Attach opens its list of what it can ride, carry or drag (docs/design/design-v1-attach.md 4.1). Snap to grid is there only while a token stands between squares, which this one does not (docs/design/design-v1-snap-off.md 4).

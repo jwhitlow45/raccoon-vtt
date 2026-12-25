@@ -1,4 +1,4 @@
-import { Children, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
 import { CONDITION_KEYS, STATUS_KEYS, type Actor, type Effect } from "#shared/model.ts";
@@ -178,12 +178,12 @@ const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] 
 
 /**
  * The card of a tapped token, in the order a turn uses it
- * (docs/design/controls-layout.md): the header, whose menu holds Stat block,
- * Details and View as, the stat summary's vitals (AC, HP, speed, Passive
- * Perception), the HP entry right after them, death saves, one row with
- * Conditions, Uses, Roll and Hide, what the creature has on it, the answers
- * to the move just made while they show, a linked block's saves and
- * defenses, what it rides or carries, and then behind More what a night
+ * (docs/design/controls-layout.md): the header, whose menu holds Details and
+ * View as, the stat summary's vitals (AC, HP, speed, Passive Perception),
+ * the HP entry right after them, death saves, a line with Stat block and
+ * Roll, a row with Conditions, Uses and Hide, what the creature has on it,
+ * the answers to the move just made while they show, a linked block's saves
+ * and defenses, what it rides or carries, and then behind More what a night
  * needs a few times, with Delete on its last line.
  *
  * The vitals and the HP rows never move while the card stands: whatever
@@ -531,13 +531,17 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const badgeText = badge ? <span style={{ flex: "none", color: theme.color.accentSoft, fontWeight: theme.weight.bold, fontVariantNumeric: "tabular-nums" }}>{badge} ft</span> : null;
   // A card too narrow for the badge in its header's one row shows it under the name instead (docs/design/design-v1-token-window.md 7.1). The strip has no such line.
   const badgeInHeader = resting || frame.header.badge;
-  const ways = { token, name: displayName(token, labels), onStatBlock: statBlock ? () => openStatBlock(scope, ui, token.id) : null, onDetails: props.onDetails };
+  const ways = { token, name: displayName(token, labels), onDetails: props.onDetails };
   const menu = !resting && frame.header.menu;
   const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
   const headUnder = resting ? scrolls : short;
   const passing = rows.passing.filter((id) => !inStrip(id));
   const play = rows.play.filter((id) => !inStrip(id));
+  const goes = [
+    ...(statBlock ? [<Go key="statBlock" onClick={() => openStatBlock(scope, ui, token.id)}>Stat block</Go>] : []),
+    ...play.filter(leaves).map(button),
+  ];
   const switches = rows.switches.filter((id) => !inStrip(id));
   const elevates = access.canEditToken("elevation");
 
@@ -602,9 +606,9 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
             />
           ) : null}
 
-          {play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
+          {goes.length > 0 || play.length > 0 || effects.length > 0 || hiding || drawer === "conditions" || drawer === "uses" ? (
             <Together dense>
-              {play.length > 0 ? <PlayRow opens={play.filter(opensHere).map(button)} rest={play.filter((id) => !opensHere(id)).map(button)} /> : null}
+              <PlayRow goes={goes} acts={play.filter((id) => !leaves(id)).map(button)} />
               {drawer === "conditions" ? <QuickConditions lit={(key) => (effects.some((e) => e.key === key) ? "all" : "none")} onToggle={toggleEffect} {...drawers.grid} /> : null}
               {drawer === "uses" && rows.play.includes("uses") ? <UsesDrawer target={target} name={displayName(token, labels)} onClose={drawers.close} folded={frame.rest !== null} /> : null}
               {/* Under the row and what it opened: a condition put on or taken off there moves no button and no tile. */}
@@ -693,22 +697,28 @@ function CardGroup(props: { resting: boolean; children: ReactNode }) {
   return <div style={props.resting ? { display: "contents" } : { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>{props.children}</div>;
 }
 
-/** What opens a drawer under the row. */
-const opensHere = (id: BarButtonId) => id === "conditions" || id === "uses";
+/** What takes the panel to another page, and does nothing here. */
+const leaves = (id: BarButtonId) => id === "roll";
 
 /**
- * What a turn needs, as two groups: what opens under the row, and what goes
- * or acts. A card too narrow for all of them puts the second group on a
- * line of its own, so no button is left alone there.
+ * What a turn needs, on two lines: what goes to a page, words with an arrow,
+ * over what opens or acts here, in boxes. On one line the gaps can't be
+ * equal, since the words carry their tap area where a box draws its edge.
  */
-function PlayRow(props: { opens: ReactNode; rest: ReactNode }) {
+function PlayRow(props: { goes: ReactNode[]; acts: ReactNode[] }) {
   return (
-    <div data-bar-row="play">
-      <Line dense>
-        {Children.count(props.opens) > 0 ? <Line dense>{props.opens}</Line> : null}
-        {Children.count(props.rest) > 0 ? <Line dense>{props.rest}</Line> : null}
-      </Line>
-    </div>
+    <>
+      {props.goes.length > 0 ? (
+        <div data-bar-row="goes">
+          <Line dense>{props.goes}</Line>
+        </div>
+      ) : null}
+      {props.acts.length > 0 ? (
+        <div data-bar-row="play">
+          <Line dense>{props.acts}</Line>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -963,21 +973,17 @@ function GroupBarBody(props: { tokens: readonly ViewToken[]; movable: number; on
           {offers.conditions || offers.dm ? (
             <Together dense>
               <PlayRow
-                opens={
-                  offers.conditions && !inStrip("conditions") ? (
-                    <Open ref={drawers.ref("play", "conditions")} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.toggle("conditions")}>
-                      Conditions
-                    </Open>
-                  ) : null
-                }
-                rest={
-                  offers.dm && !(inStrip("roll") && inStrip("hidden")) ? (
-                    <>
-                      {inStrip("roll") ? null : rollButton}
-                      {inStrip("hidden") ? null : hiddenButton}
-                    </>
-                  ) : null
-                }
+                goes={offers.dm && !inStrip("roll") ? [rollButton] : []}
+                acts={[
+                  ...(offers.conditions && !inStrip("conditions")
+                    ? [
+                        <Open key="conditions" ref={drawers.ref("play", "conditions")} open={drawer === "conditions"} {...keyed.on("conditions", "Conditions")} onClick={() => drawers.toggle("conditions")}>
+                          Conditions
+                        </Open>,
+                      ]
+                    : []),
+                  ...(offers.dm && !inStrip("hidden") ? [hiddenButton] : []),
+                ]}
               />
               {drawer === "conditions" && offers.conditions ? (
                 <QuickConditions lit={(key) => conditionLit(creatures, key)} onToggle={(key) => send(conditionOps(creatures, key, actions.newId))} {...drawers.grid} />

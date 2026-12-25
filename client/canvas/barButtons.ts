@@ -82,8 +82,9 @@ export type BarButtonInput = {
  *
  * - `passing`: the answers to the move just made or a door just reached.
  *   They come and go with it.
- * - `play`: what a turn needs, one row. Its first buttons never move,
- *   whatever comes and goes after them.
+ * - `play`: what a turn needs. Roll stands on the line of Stat block, and
+ *   the others share a row, whose first buttons never move, whatever comes
+ *   and goes after them.
  * - `switches` and `deeds`: what is used a few times a night, behind More on
  *   a wide window.
  * - `away`: the one button that takes the creature off the map, on the last
@@ -91,8 +92,8 @@ export type BarButtonInput = {
  *
  * Each shows only where it always has. Roll opens the Dice panel's options,
  * whose Ask switch asks the player of a creature a player plays, so one
- * token's card has no Request a roll. Stat block, Details and View as stand
- * in the header's menu.
+ * token's card has no Request a roll. Details and View as stand in the
+ * header's menu.
  */
 export type BarRows = { passing: BarButtonId[]; play: BarButtonId[]; switches: BarButtonId[]; deeds: BarButtonId[]; away: "delete" | "dismiss" | null };
 
@@ -106,7 +107,7 @@ export function barButtons(input: BarButtonInput): BarRows {
   if (!dm && owner && input.door) passing.push("door");
   const play: BarButtonId[] = [];
   if (plays) play.push("conditions");
-  // Held while the block loads, so Roll and Hide do not jump when it shows (docs/design/design-v1-combat-controls.md 6).
+  // Held while the block loads, so Hide does not jump when it shows (docs/design/design-v1-combat-controls.md 6).
   if (plays && input.uses !== undefined && input.uses !== "no") play.push("uses");
   if (plays) play.push("roll");
   if (dm) play.push("hidden");

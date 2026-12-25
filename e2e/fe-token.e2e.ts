@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import type { Actor } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, expandBar, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -26,6 +26,8 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  *   one opened, and never picks from a list that came up under it.
  * - 5: a condition's box opens its form in place, and focus comes back to
  *   the box.
+ * - 7: the card has Stat block one tap away, over Conditions, and the gaps
+ *   between the controls on its lines are equal to the eye.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and four, one
  * file after another. The other environment variables are the smoke run's
@@ -125,6 +127,41 @@ async function openCharacter(): Promise<Locator> {
   const page = wide ? dm.getByRole("tabpanel").filter({ has: dm.locator("[data-creature-header]") }) : panel;
   await page.locator("[data-creature-header]").waitFor();
   return page;
+}
+
+/**
+ * The gaps on each line of a row that differ by more than 1 px, measured
+ * between what is seen: a box from its edge, words without one from their
+ * letters and their sign. Also tap areas less than 4 px apart.
+ */
+async function unevenGaps(row: Locator): Promise<string[]> {
+  const seen = await row.locator("button").evaluateAll((els) =>
+    els.map((el) => {
+      type Box = { left: number; right: number; top: number };
+      type Node = { textContent: string | null; hasAttribute(name: string): boolean; getBoundingClientRect(): Box; querySelectorAll(what: string): Iterable<Node> };
+      const node = el as unknown as Node;
+      const tap = node.getBoundingClientRect();
+      const inside = [...node.querySelectorAll("[data-words], svg")].map((n) => n.getBoundingClientRect());
+      const bare = node.hasAttribute("data-hang");
+      return {
+        name: (node.textContent ?? "").trim(),
+        top: tap.top,
+        tap: [tap.left, tap.right] as const,
+        eye: bare ? ([Math.min(...inside.map((b) => b.left)), Math.max(...inside.map((b) => b.right))] as const) : ([tap.left, tap.right] as const),
+      };
+    }),
+  );
+  const lines: string[] = [];
+  let first: number | null = null;
+  for (const [i, next] of seen.entries()) {
+    const before = seen[i - 1];
+    if (!before || Math.abs(before.top - next.top) > 1) continue;
+    const gap = next.eye[0] - before.eye[1];
+    first ??= gap;
+    if (Math.abs(gap - first) > 1) lines.push(`${gap.toFixed(1)} px between ${before.name} and ${next.name}, ${first.toFixed(1)} px between the first two`);
+    if (next.tap[0] - before.tap[1] < 3.9) lines.push(`${before.name} and ${next.name} are ${(next.tap[0] - before.tap[1]).toFixed(1)} px apart to a finger`);
+  }
+  return lines;
 }
 
 /** Two taps on one spot, the second late enough to find what the first one put there. */
@@ -418,6 +455,34 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     await button(panel, "Remove").click();
     await waitFor("no longer poisoned", () => (actorOf(run.boss.id).effects ?? []).every((e) => e.key !== "poisoned") || null);
     await waitFor("focus kept in the section", async () => (await focusedName()) !== "" || null);
+  });
+
+  test("fe10token-7. Stat block is one tap on the card, over Conditions, which is no taller for it than before the new controls, and what stands on a line has equal gaps", async () => {
+    /** The card of a monster with two conditions, open on a wide window, before the new controls. */
+    const TALL_BEFORE = 551;
+    await twoConditions();
+    const lines: string[] = [];
+    for (const size of SIZES) {
+      for (const who of [BOSS, THORN]) {
+        const at = `${size.width} px, ${who.name}`;
+        await reopenAt(size);
+        const card = await openCard(who);
+        await expandBar(card);
+        const block = button(card, "Stat block");
+        const [ways, play] = [card.locator('[data-bar-row="goes"]'), card.locator('[data-bar-row="play"]')];
+        const [over, under] = [(await block.boundingBox())!, (await button(play, "Conditions").boundingBox())!];
+        if (over.y + over.height > under.y) lines.push(`${at}: Stat block does not stand over Conditions`);
+        if (size === WIDE && who === BOSS) {
+          const tall = (await card.boundingBox())!.height;
+          if (tall > TALL_BEFORE) lines.push(`${at}: the card is ${tall} px tall`);
+        }
+        for (const row of [ways, play]) lines.push(...(await unevenGaps(row)).map((l) => `${at}: ${l}`));
+        await shots.take(dm, `fe10token-gaps-of-${who.name.replaceAll(" ", "-")}-${size.width}`);
+        await block.click();
+        await dm.locator('button[data-kind="openLine"][aria-expanded="true"]').filter({ hasText: /^Stat block/ }).first().waitFor();
+      }
+    }
+    assert.deepEqual(lines, []);
   });
 
   test("fe10token-6. no page errors along the way", () => {

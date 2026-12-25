@@ -41,7 +41,7 @@ describe("the card's rows", () => {
     assert.deepEqual(barButtons({ ...NOTHING, placeFreely: true, attach: ["attach"] }), { passing: [], play: [], switches: ["multiSelect", "placeFreely"], deeds: ["attach"], away: null });
   });
 
-  test("whatever comes and goes stands after the row a turn needs, so Conditions, Roll and Hide never move for it", () => {
+  test("whatever comes and goes stands after the row a turn needs, so Conditions and Hide never move for it, nor Roll over them", () => {
     for (const who of [DM, OWNER, NOTHING]) {
       const rest = barButtons(who).play;
       for (const extra of [{ undoMove: true, movedThisTurn: true, door: true, climb: true }, { companion: true, light: true }, { attach: ["detach", "attach"] as const, placeFreely: true, snapToGrid: true }]) assert.deepEqual(barButtons({ ...who, ...extra }).play, rest);
@@ -77,7 +77,7 @@ describe("the card's rows", () => {
     assert.equal(barButtons({ ...DM, companion: true }).away, "delete");
   });
 
-  test("what the header's menu holds is in no row, and a door is a player's own token's", () => {
+  test("Stat block and what the header's menu holds are in no row of buttons, and a door is a player's own token's", () => {
     assert.equal(barButtons({ ...DM, door: true }).passing.includes("door"), false);
     for (const input of [DM, OWNER, NOTHING]) for (const id of ["details", "statBlock", "requestRoll"]) assert.equal(all(barButtons(input)).includes(id as never), false);
   });

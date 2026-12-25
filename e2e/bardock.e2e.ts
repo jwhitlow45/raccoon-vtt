@@ -874,8 +874,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await dmCdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
   });
 
-  test("15. the rows: the window is the measured default width, Conditions, Roll and Hide share one line, which the passing line under it never moves, and Multi-select stands in More", async () => {
-    const STEADY = ["Conditions", "Roll", "Hide from players"];
+  test("15. the rows: the window is the measured default width, Conditions and Hide share one line under Roll, which the passing line under it never moves, and Multi-select stands in More", async () => {
+    const STEADY = ["Conditions", "Hide from players"];
     for (const view of [
       { ...DESK, scale: 1 },
       { ...DESK, scale: 1.3 },
@@ -891,7 +891,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       const expected = await probeWidth(dm, view.scale);
       assert.ok(expected >= 304, `${label}: ${expected}`);
       assert.ok(Math.abs((r.right - r.left) / view.scale - expected) <= 1, `${label}: the window is ${(r.right - r.left) / view.scale} wide, not the measured ${expected}`);
-      assert.ok(oneTop(await buttonTops(goblin, STEADY)), `${label}: Conditions, Roll and Hide wrap`);
+      assert.ok(oneTop(await buttonTops(goblin, STEADY)), `${label}: Conditions and Hide wrap`);
       if (view.width === DESK.width && view.scale === 1) await shots.take(dm, "token-window-rows-goblin-1280");
       await clickCell(dm, EMPTY);
       await barFrame(dm).waitFor({ state: "detached" });
@@ -909,18 +909,18 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await clickCell(dm, EMPTY);
     await barFrame(dm).waitFor({ state: "detached" });
 
-    // Pat's Thorn, lit: Conditions and Roll on one line, Light in More under them. In a fight on his turn, a move puts Undo move on a line under them, and they stay where they were.
+    // Pat's Thorn, lit: Conditions under Roll, Light in More under them. In a fight on his turn, a move puts Undo move on a line under them, and they stay where they were.
     await ops.send({ t: "token.update", tokenId: run.thorn.id, patch: { light: { bright: 20, dim: 20 } } });
     await waitFor("Thorn's light for Pat", () => (playerSocket.state?.tokens[run.thorn.id]?.light?.bright === 20 ? true : null));
     await setUp(player, { width: 900, height: 800, scale: 1 });
     await selectThorn(player);
     const patThorn = player.getByRole("dialog", { name: "Thorn actions" });
     // Lit, Light is named by its light ("Light: 20 ft bright, 20 ft dim").
-    const patLine = ["Conditions", "Roll"];
-    assert.ok(oneTop(await buttonTops(patThorn, patLine)), "Pat's Conditions and Roll wrap");
+    const patLine = ["Conditions"];
     const patLight = await rectOf(await barControl(patThorn, /^Light/));
     const patRoll = await rectOf(patThorn.getByRole("button", { name: "Roll", exact: true }));
-    assert.ok(patLight.top >= patRoll.bottom - 0.5, `Light stands under Roll: ${JSON.stringify({ patRoll, patLight })}`);
+    const patConditions = await rectOf(patThorn.getByRole("button", { name: "Conditions", exact: true }));
+    assert.ok(patConditions.top >= patRoll.bottom - 0.5 && patLight.top >= patConditions.bottom - 0.5, `Light stands under Conditions, and Conditions under Roll: ${JSON.stringify({ patRoll, patConditions, patLight })}`);
     const before = (await buttonTops(patThorn, patLine))[0]! - (await barRect(player)).top;
     await clickCell(player, EMPTY);
     await barFrame(player).waitFor({ state: "detached" });
@@ -934,7 +934,6 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await patThorn.waitFor();
     await patThorn.getByRole("button", { name: "Undo move", exact: true }).waitFor();
     const steady = await buttonTops(patThorn, patLine);
-    assert.ok(oneTop(steady), "the passing line moved Conditions or Roll off their line");
     const undoMove = await rectOf(patThorn.getByRole("button", { name: "Undo move", exact: true }));
     assert.ok(undoMove.top >= steady[0]! + 44 - 0.5, "the passing line is not under the steady line");
     assert.ok(Math.abs(steady[0]! - (await barRect(player)).top - before) < 1, "the passing line moved the steady line");
@@ -945,7 +944,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await ops.send({ t: "token.update", tokenId: run.thorn.id, patch: { x: run.thorn.x, y: run.thorn.y, light: { bright: 0, dim: 0 } } });
     await waitFor("Thorn back", () => (dmSocket.state?.tokens[run.thorn.id]?.x === run.thorn.x ? true : null));
 
-    // A browser minimum font size of 16 px makes the buttons wider: the window takes the wider default, and the three still share one line.
+    // A browser minimum font size of 16 px makes the buttons wider: the window takes the wider default, and the two still share one line.
     const profile = path.join(work, "min-font");
     mkdirSync(path.join(profile, "Default"), { recursive: true });
     writeFileSync(path.join(profile, "Default", "Preferences"), JSON.stringify({ webkit: { webprefs: { minimum_font_size: 16 } } }));
@@ -967,7 +966,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       const normal = await probeWidth(dm, 1);
       assert.ok(measured > normal, `a 16 px minimum font size measures ${measured}, not wider than ${normal}`);
       assert.ok(Math.abs(wide.right - wide.left - measured) <= 1, `the window is ${wide.right - wide.left} wide, not the measured ${measured}`);
-      assert.ok(oneTop(await buttonTops(bigGoblin, STEADY)), "with a 16 px minimum font size, Conditions, Roll and Hide wrap");
+      assert.ok(oneTop(await buttonTops(bigGoblin, STEADY)), "with a 16 px minimum font size, Conditions and Hide wrap");
       await shots.take(page, "token-window-rows-min-font-16");
     } finally {
       await big.close();

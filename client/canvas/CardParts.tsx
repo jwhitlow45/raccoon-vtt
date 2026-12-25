@@ -19,21 +19,19 @@ import { useScoped } from "../state/scope.ts";
 /** The gap between two groups of a card, which its sides have too. In a group it is 4 px. */
 export const CARD_GAP = theme.space(3);
 
-/** What a token's card can go to: its stat block, its panel, and for the DM the room as a player of it sees it. */
+/** What a token's card can go to beside its stat block, which is always one tap (TokenActionBar.tsx PlayRow): its panel, and for the DM the room as a player of it sees it. */
 type Way = { id: string; title: string; icon?: HeaderMenuItem["icon"]; action?: string; go(from: HTMLElement | null): void };
 
-function useWays(props: { token: Token; onStatBlock: (() => void) | null; onDetails(): void }): Way[] {
+function useWays(props: { token: Token; onDetails(): void }): Way[] {
   const players = useTokenPlayers(props.token);
   const viewAs = useScoped(viewAsSlot);
-  const { onStatBlock } = props;
   return [
-    ...(onStatBlock ? [{ id: "statBlock", title: "Stat block", icon: "statBlock" as const, go: onStatBlock }] : []),
     { id: "details", title: "Details", icon: "token" as const, go: props.onDetails },
     ...players.map((p): Way => ({ id: `view-as:${p.id}`, title: `View as ${p.name}`, icon: "person", action: `view-as:${p.id}`, go: (from) => viewAs.open({ memberId: p.id, name: p.name, returnFocus: from }) })),
   ];
 }
 
-type WaysProps = { token: Token; name: string; onStatBlock: (() => void) | null; onDetails(): void };
+type WaysProps = { token: Token; name: string; onDetails(): void };
 
 /** The dots in a token's header. `onOpen` hears whether the menu is open, so the card can stand over the notices while it is. */
 export function CardMenu(props: WaysProps & { onOpen(open: boolean): void }): ReactElement {
