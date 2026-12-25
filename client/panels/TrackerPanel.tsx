@@ -881,11 +881,11 @@ function useJoinBatches(candidates: Record<AddMode, Token[]>): { batches(tokens:
 /**
  * The ways to start a fight, and "Roll monsters' Initiative" under them
  * (docs/design/design-v1-qol.md 3, Q12): on, a start rolls the monsters once the server
- * takes it, and the pressed button reads "Rolling…" until then
- * (AutoInitiative.tsx useStartFight). Off, or for Nobody yet, the pressed
- * button is busy until the server takes the start, since the fight shows
- * only then. Another button pressed meanwhile adds its creatures behind it,
- * and the button whose start waits stays busy.
+ * takes it (AutoInitiative.tsx useStartFight). The pressed button is busy
+ * until then, with the roll or without, since the fight shows only then, and
+ * tells a screen reader which of the two it is. Another button pressed
+ * meanwhile adds its creatures behind it, and the button whose start waits
+ * stays busy.
  *
  * On a scene with floors, This floor or Every floor stands above the
  * buttons (docs/design/design-v1-floors.md phase 4, 9.4, D-261119-056):
@@ -924,7 +924,7 @@ function StartFight(props: { selectedTokenId: string | null; onPress(ops: readon
       ) : null}
       <Together>
         <EvenBoxes starts>
-          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} pressed={rolling ?? pressed} every={every} />
+          <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={(tokens, from) => press(from, startFight(join.batches(tokens), from))} pressed={rolling ?? pressed} rolls={rolling !== null} every={every} />
           <Act busy={pressed === "nobody"} busyWords="Starting the fight" onClick={() => press("nobody", startFight([], null))}>
             Nobody yet
           </Act>
@@ -954,7 +954,7 @@ function EvenBoxes(props: { starts?: true; children: ReactNode }) {
  * not load (JoinFailed says so), so none adds a row marked off for a lair
  * it could not read.
  */
-function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; pressed?: StartFrom | "nobody" | null; every?: boolean }) {
+function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(tokens: readonly Token[]): JoinState; onAdd(tokens: Token[], from: StartFrom): void; pressed?: StartFrom | "nobody" | null; rolls?: boolean; every?: boolean }) {
   const labels = useLabels();
   const { candidates } = props;
   const selected = candidates.selected[0];
@@ -963,7 +963,7 @@ function AddButtons(props: { candidates: Record<AddMode, Token[]>; stateOf(token
     // Its own start's creatures are no longer offered once it is pressed, so it stays enabled while it waits and keeps its focus.
     const waiting = props.pressed === from;
     return (
-      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyWords={waiting ? "Starting the fight" : "Loading stat blocks"} onClick={() => props.onAdd(tokens, from)}>
+      <Act aria-label={name} disabled={!waiting && (tokens.length === 0 || state === "failed")} busy={state === "loading" || waiting} busyWords={!waiting ? "Loading stat blocks" : props.rolls ? "Starting the fight and rolling" : "Starting the fight"} onClick={() => props.onAdd(tokens, from)}>
         {words}
       </Act>
     );
@@ -1002,11 +1002,12 @@ export function DmFolds(props: { selectedTokenId: string | null; editingValues: 
   const left = candidates.scene.length;
   return (
     <div>
+      {/* Over the folds, as the one it is about starts shut. */}
+      <JoinFailed candidates={candidates} stateOf={join.stateOf} />
       <Fold title="Add creatures" search="tracker.more" value={left === 0 ? "All in the fight" : `${left} not in the fight`} {...fold("add")}>
         <EvenBoxes>
           <AddButtons candidates={candidates} stateOf={join.stateOf} onAdd={add} />
         </EvenBoxes>
-        <JoinFailed candidates={candidates} stateOf={join.stateOf} />
       </Fold>
       <Fold title="Initiative values" value={unset === 0 ? "All set" : `${unset} not set`} {...fold("values")}>
         <Values editing={props.editingValues} reroll={reroll} onEdit={props.onEditValues} />

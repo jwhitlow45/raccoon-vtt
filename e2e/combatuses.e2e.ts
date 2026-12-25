@@ -1031,13 +1031,19 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       const lair = tracker.getByRole("switch", { name: /^In lair/ });
       await page.getByText("Its stat block did not load. Reload to try again.", { exact: true }).first().waitFor();
       assert.ok(await lair.isDisabled(), "In lair is off while the block is unread");
+      // The tracker's own failure shows though the part whose buttons it stops stands shut.
+      const panel = page.getByRole("tabpanel", { name: sideTabName("Initiative") });
+      const failed = panel.getByRole("alert").filter({ hasText: "The stat blocks did not load. Reload to try again." });
+      await failed.waitFor();
+      assert.equal(await panel.getByRole("button", { name: /^Add creatures/ }).getAttribute("aria-expanded"), "false", "Add creatures starts shut");
+      await failed.scrollIntoViewIfNeeded();
+      await shots.take(page, "cu-b-srd-failed-shut");
       const add = await trackerSection(page, "Add creatures");
-      await add.getByText("The stat blocks did not load. Reload to try again.", { exact: true }).waitFor();
       assert.ok(await add.getByRole("button", { name: /^Everyone here/ }).isDisabled(), "the tracker's join is off");
       // What this changed in the row's options and the tracker's adds: the switch off, and the failure's line with its reload.
       await measure(page, lair, "In lair off with its block not loaded at 1440 x 900 at 100%");
       await measure(page, tracker.getByRole("alert").filter({ hasText: "Its stat block did not load" }), "In lair's failure line at 1440 x 900 at 100%");
-      await measure(page, add.getByRole("alert"), "the tracker's join failure line at 1440 x 900 at 100%");
+      await measure(page, failed, "the tracker's join failure line at 1440 x 900 at 100%");
       await shots.take(page, "cu-b-srd-failed-tracker");
 
       // The third dragon and Thorn, both out of the fight, on the map's left, clear of a bar docked at its right.
