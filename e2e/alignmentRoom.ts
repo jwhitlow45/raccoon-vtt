@@ -1866,7 +1866,10 @@ async function animatedMapScreens(sweep: Sweep, page: Page): Promise<void> {
     try {
       await row.locator('input[type="file"]').first().setInputFiles({ name: "lagoon.webm", mimeType: "video/webm", buffer: webm });
       await row.getByText(/^Uploading the video… \d+%$/).waitFor({ timeout: 30_000 });
+      // The line's spinner is measured still: a turning one's box grows at 45 degrees, though its ring stays in place.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await sweep.measure(page, "animmap-upload-step", row);
+      await page.emulateMedia({ reducedMotion: null });
       await shots.take(page, `alignment-${sweep.at}-animmap-upload-step`);
       await row.getByRole("button", { name: "Cancel", exact: true }).click();
     } finally {
