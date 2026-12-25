@@ -262,12 +262,32 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     }
     for (const [text, kinds] of [
       ["no adv (dis from fog)", "dis"], ["no dis. adv", "adv"], ["no adv. dis from fog", "dis"], ["no adv: dis from fog", "dis"], ["adv (dis from fog)", "adv dis"],
-      ["adv (dis) canceled", "adv"], ["(adv) dis canceled", "adv"], ["*adv* (dis) canceled", "adv"], ["(adv) *dis* canceled", "adv"], ["adv and (dis) canceled", "adv dis"], ["(adv) and dis canceled", ""], ["(adv) dis Lost Mine", "adv dis"],
+      ["adv (dis) canceled", "adv"], ["(adv) dis canceled", "adv"], ["*adv* (dis) canceled", "adv"], ["(adv) *dis* canceled", "adv"], ["adv and (dis) canceled", "adv dis"], ["(adv) and dis canceled", "adv dis"], ["(adv) dis Lost Mine", "adv dis"],
       ["adv n goblins", "adv"], ["adv nearby dis canceled", "adv"], ["adv 5 dis canceled", "adv"], ["adv vs Lost dis", "adv dis"], ["no adv | dis", ""], ["adv vs.dis canceled", "adv dis"],
     ] as const) assert.equal(modes(text), kinds, text);
     for (const [text, label] of [["adv (dis from fog)", "(from fog)"], ["adv vs Lost dis", "vs Lost"], ["adv 5 dis Stealth", "5 Stealth"], ["(adv) (dis) canceled", "canceled"], ["no adv | dis", "no adv | dis"]] as const) {
       const read = parseRollText(`1d20+5 ${text}`);
       assert.equal(read.ok && read.label, label, text);
+    }
+  });
+
+  test("a joined pair reads the same wherever its brackets stand, with any mode pressed under Next roll", () => {
+    const pressed = ["adv", "dis", undefined] as const;
+    const read = (text: string) => {
+      const typed = parseRollText(`1d20 ${text}`);
+      assert.ok(typed.ok, text);
+      return pressed.map((kind) => resolveAdvantage([...typed.sources, ...(kind ? [{ kind, from: "pressed" }] : [])]));
+    };
+    const joins = [" and ", " or ", " nor ", " n ", " plus ", " minus ", " vs ", " vs. ", " against ", "/", " / ", " | ", " & ", " + ", " - ", " -> ", "&", " and/or ", " ", "  "];
+    for (const head of ["", "no ", "without any ", "Lost "]) for (const [one, other] of [["adv", "dis"], ["dis", "adv"], ["with adv", "dis"], ["dis", "dis"]] as const) for (const join of joins) for (const tail of ["", " Stealth", " canceled", " cancel", " are lost", " doesn't apply", " canceled by fog", " (canceled)", ", hurried"]) {
+      const bare = read(`${head}${one}${join}${other}${tail}`);
+      for (const [open, close] of [["(", ")"], ["[", "]"], ["(*", "*)"]] as const) {
+        // With only a space between them, one in brackets and one outside are two thoughts.
+        const shapes = [`${open}${one}${close}${join}${open}${other}${close}`, `${open}${one}${join}${other}${close}`, ...(join.trim() === "" ? [] : [`${open}${one}${close}${join}${other}`, `${one}${join}${open}${other}${close}`])];
+        for (const shape of shapes) assert.deepEqual(read(`${head}${shape}${tail}`), bare, `${head}${shape}${tail}`);
+        // The same within parentheses that hold the words behind it too.
+        for (const shape of shapes) assert.deepEqual(read(`(${head}${shape}${tail})`), read(`(${head}${one}${join}${other}${tail})`), `(${head}${shape}${tail})`);
+      }
     }
   });
 

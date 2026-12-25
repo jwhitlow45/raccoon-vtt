@@ -137,6 +137,11 @@ function refusedInside(text: string, at: number, end: number): boolean {
     if (/[([{]/.test(text[i]!) && depth++ === 0) open = i + 1;
     else if (/[)\]}]/.test(text[i]!) && depth > 0) depth--;
   }
+  // "(adv) plus dis" leaves its bracket, which then holds that mode alone.
+  for (let i = at; i < end && depth > 0; i++) {
+    if (/[([{]/.test(text[i]!)) depth++;
+    else if (/[)\]}]/.test(text[i]!)) depth--;
+  }
   if (depth === 0) return false;
   let close = end;
   for (; close < text.length; close++) {
