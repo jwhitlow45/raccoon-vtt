@@ -6,7 +6,6 @@ import { useStore } from "zustand";
 import { flushSync } from "react-dom";
 import { Layer, Stage } from "react-konva";
 import { DEFAULT_SETTINGS, type RoomState, type Scene, type Token } from "#shared/model.ts";
-import { partysToken } from "#shared/players.ts";
 import { holderOf as linkedHolder, linkHolds } from "#shared/rules/attach.ts";
 import { labelBox } from "#shared/rules/labels.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
@@ -101,9 +100,10 @@ import type { DragMember, OutgoingDrag } from "../state/socket.ts";
 import { settleFollowers } from "./dropSettle.ts";
 import { barChrome, barDockSlot, clearAnchor, DOCK_MIN_WIDTH, keepsOpening, restingBar, stripSqueezed, windowCover, type BarSubject } from "./barDock.ts";
 import { clearBeforeFloor, clearMap, drawnSize, frameCamera, readableCell, type Cover } from "./clearMap.ts";
-import { firstFocus, openlyPartys } from "./firstView.ts";
+import { firstBoard, firstSight, sightFocus, type FirstSight } from "./firstSight.ts";
+import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, openFirst, opensForPlayers, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, heldPoint, liftIn, nudgeStep, pressAt, ringCenter, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -476,11 +476,16 @@ export function MapStage(props: {
    * middle meets. Each stands at its drawn height in each view.
    */
   useLayoutEffect(() => {
+    const standing = pendingCamRef.current ?? camRef.current;
+    // A map still on its first view turns by what that view may read, and any other by all this device holds.
+    const sight = standing && fitNowUnder(standing)?.first ? firstSightRef.current() : null;
+    const selected = () => (sight?.tokens ?? tokensByIdRef.current).get(store.getState().local.selectedId ?? "");
     holdViewStill({
       shown, viewSeen: viewSeenRef, pendingCam: pendingCamRef, cam: camRef, size: sizeRef, fitted: fittedRef, insets: insetsRef.current,
       pick: (view, camera, s) =>
+        sight ? sight.pick(view, camera, s.height) :
         boardPickFor({ room: store.getState().floorView, scene: sceneRef.current, role, fog: fogRef.current.on, view, camera, lowPower: lowPowerRef.current, canvasHeight: s.height }, heightsMemoRef.current),
-      selected: () => tokensByIdRef.current.get(store.getState().local.selectedId ?? ""),
+      selected,
       stands: (pick, selected) => standsFor(pick, aboveFogRef.current)(selected),
       refit: (before, held, leaving, now) => {
         const f = fittedRef.current;
@@ -491,8 +496,8 @@ export function MapStage(props: {
         const lent = isLent(before);
         if (s && f?.first && fitNowUnder(before)) {
           if (lent) askAgainRef.current();
-          const token = now.selected ? tokensByIdRef.current.get(store.getState().local.selectedId ?? "") : undefined;
-          return acrossFirst({ ...f, first: f.first }, boardRef.current(s), token && maySeatRef.current(token) ? tokenRect(token) : null, now.turn && !lent ? held : null);
+          const token = now.selected ? selected() : undefined;
+          return acrossFirst({ ...f, first: f.first }, firstBoardRef.current(s), token ? focusOnToken(token) : null, now.turn && !lent ? held : null);
         }
         if (s && f && lent) {
           askAgainRef.current();
@@ -605,7 +610,7 @@ export function MapStage(props: {
     const c = fitted.cam;
     const lent = isLent(live);
     const now = performance.now();
-    const board = boardRef.current(s);
+    const board = (fitted.first ? firstBoardRef : boardRef).current(s);
     settleRef.current = settleNow(fitted, board, settleRef.current, now, barShowsRef.current);
     const next = refitted(fitted, board, settleRef.current, now, (shows) => coversRef.current(s, "fresh", shows));
     if (!next) return;
@@ -1092,13 +1097,22 @@ export function MapStage(props: {
   groundUnderRef.current = (p, scale) => drawnAt(pickOfRef.current({ x: 0, y: 0, scale }), p);
   /** What a fit reads of this canvas now (canvas/sceneCamera.ts Board). */
   const boardRef = useRef<(size: Size) => Board>(null!);
-  boardRef.current = (at) => ({
-    size: at, bounds: sceneRef.current.bounds, bars: insetsRef.current, view: shownRef.current, ui: uiScale(), held: screenHeld(), lift: liftRef.current,
-    seat: (rect, scale) => {
-      const pick = pickOfRef.current({ x: 0, y: 0, scale });
-      return seatBox(pick, tokensByIdRef.current.values(), standsFor(pick, aboveFogRef.current), rect);
-    },
-  });
+  boardRef.current = (at) => ({ size: at, bounds: sceneRef.current.bounds, bars: insetsRef.current, view: shownRef.current, ui: uiScale(), held: screenHeld(), lift: liftRef.current });
+  /** Whether this map's view goes out to the players' screens or the table display, whichever floor it shows and whoever is connected now. */
+  const shared = role === "dm" && (followedByPlayers || showsView);
+  /** The heights the players know, for a first view that goes out to them. */
+  const sharedHeightsRef = useRef<DrawnHeightsMemo>(null!);
+  sharedHeightsRef.current ??= new DrawnHeightsMemo();
+  /** What a scene's first view may read (canvas/firstSight.ts). */
+  const firstSightRef = useRef<() => FirstSight>(null!);
+  firstSightRef.current = () =>
+    firstSight({
+      shared, room: store.getState().floorView, scene: sceneRef.current, role, fog: fogRef.current.on, lowPower: lowPowerRef.current, tokens: tokensByIdRef.current,
+      heights: { own: heightsMemoRef.current, shared: sharedHeightsRef.current },
+    });
+  /** The board a first view is worked out on. */
+  const firstBoardRef = useRef<(size: Size) => Board>(null!);
+  firstBoardRef.current = (at) => firstBoard(firstSightRef.current(), boardRef.current(at), aboveFogRef.current);
   /** What Fit the map frames (lib/fitTarget.ts): the whole scene, or for a player under fog what is revealed and their own tokens. */
   const targetRef = useRef<() => Rect>(null!);
   targetRef.current = () => {
@@ -1108,11 +1122,6 @@ export function MapStage(props: {
     const own = player ? [...tokensByIdRef.current.values()].filter((t) => ownsTokenRef.current(t)).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
     return fitTarget({ bounds, revealed, own });
   };
-  /** Whether the map may center a token of its own accord: any, but while other screens follow it (canvas/firstView.ts openlyPartys). */
-  const maySeatRef = useRef<(t: ViewToken) => boolean>(() => true);
-  const people = { members: members ?? {}, characters: characters ?? {} } as Pick<RoomState, "members" | "characters">;
-  const shared = role === "dm" && (followedByPlayers || showsView);
-  maySeatRef.current = (t) => !shared || openlyPartys(people, t);
   /** A scene's first view (canvas/firstView.ts), and the moment through which its bars and cards may still place it. */
   const openFirstRef = useRef<(size: Size) => Fit>(null!);
   openFirstRef.current = (at) => {
@@ -1120,11 +1129,20 @@ export function MapStage(props: {
     const shows = barShowsRef.current();
     settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true };
     const target = targetRef.current();
-    const { floorView } = store.getState();
-    const actingId = role === "dm" ? turnToken(floorView?.encounter, floorView?.tokens ?? {}, scene.id) : null;
-    const focus = firstFocus({ role, bounds: scene.bounds, target, actingId, tokens: [...tokensByIdRef.current.values()].filter((t) => maySeatRef.current(t)), party: (t) => partysToken(people, t), owns: (t) => ownsTokenRef.current(t) });
-    return openFirst(boardRef.current(at), wholeToNull(target, scene), focus, coversRef.current(at, "fresh", shows));
+    const focus = sightFocus(firstSightRef.current(), { role, scene, target, members: (members ?? {}) as RoomState["members"], characters: (characters ?? {}) as RoomState["characters"], encounter: store.getState().floorView?.encounter ?? null, owns: (t) => ownsTokenRef.current(t) });
+    return openFirst(firstBoardRef.current(at), wholeToNull(target, scene), focus, coversRef.current(at, "fresh", shows), shared);
   };
+  // Before the camera layer's own effects send the view (features/dm/CameraLayer.tsx), so the one nobody chose never goes out.
+  useLayoutEffect(() => {
+    const s = sizeRef.current;
+    const live = pendingCamRef.current ?? camRef.current;
+    if (!s || !live || cameraSceneRef.current !== scene.id || !opensForPlayers(fitNowUnder(live), shared)) return;
+    const lent = isLent(live);
+    pendingCamRef.current = null;
+    fittedRef.current = openFirstRef.current(s);
+    setLayoutCam(fittedRef.current.cam);
+    if (lent) askAgainRef.current();
+  }, [shared, scene.id]);
   /** Walls, doors and ledges stopping a player's drag (features/movement/stageHooks.ts). */
   const dragStops = useDragStops(role);
   const dragStopsRef = useRef(dragStops);

@@ -351,7 +351,7 @@ export function speedAreas(state: RoomState, token: Token, viewer: WalkViewer): 
  */
 const playerBuilds = new WeakMap<object, Map<string, Record<string, BuildChunk>>>();
 
-function playersChunks(state: RoomState, sceneId: string): Record<string, BuildChunk> {
+export function playersChunks(state: Pick<RoomState, "buildChunks" | "scenes">, sceneId: string): Record<string, BuildChunk> {
   let byScene = playerBuilds.get(state.buildChunks);
   if (!byScene) playerBuilds.set(state.buildChunks, (byScene = new Map()));
   const autoWalls = ownEntry(state.scenes, sceneId)?.autoWalls;

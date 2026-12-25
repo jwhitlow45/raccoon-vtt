@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 import { fitRect, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
 import { fitTarget } from "../lib/fitTarget.ts";
 import { isometric, TOP_DOWN, viewBox, type View } from "../lib/view.ts";
-import { firstCamera, firstFocus, focusOn, openlyPartys, type First, type FocusInput } from "./firstView.ts";
+import { tokenRect } from "../features/find/findToken.ts";
+import { firstCamera, firstFocus, focusOn, focusOnToken, focusBox, type First, type FocusInput } from "./firstView.ts";
 
 /*
  * The view a scene opens on, on the canvases the room gives: the bars at
@@ -171,19 +172,28 @@ describe("where a first view lands", () => {
   test("a creature in the air is what lands in the middle, not the ground under it", () => {
     const view = isometric(0);
     const whole = { x: 0, y: 0, width: 60, height: 60 };
-    const rect = token(30, 30);
     const seat = (r: Rect) => ({ ...viewBox(view, r), y: viewBox(view, r).y - 5 }) as ReturnType<typeof viewBox>;
-    const { cam } = firstCamera({ ...PHONE, box: (r) => viewBox(view, r), seat, target: whole, whole, first: focusOn(rect), iso: true });
-    const b = seat(rect);
-    assert.ok(Math.abs((b.y + b.height / 2) * cam.scale + cam.y - 418) < 1e-9);
+    const land = (x: number, y: number) => {
+      const bat = { ...token(x, y), size: "medium" as const, elevation: 30 };
+      const { cam } = firstCamera({ ...PHONE, box: (r) => viewBox(view, r), seat: ([body]) => seat(tokenRect(body!)), target: whole, whole, first: focusOnToken(bat), iso: true });
+      const b = seat(token(x, y));
+      return { y: (b.y + b.height / 2) * cam.scale + cam.y, top: b.y * cam.scale + cam.y };
+    };
+    assert.ok(Math.abs(land(30, 30).y - 418) < 1e-9);
+    assert.ok(land(0, 0).top >= 52 + 24 - 1e-9, "nor does it slip under the top bar over the map's far corner");
   });
 });
 
 describe("what a first view centers", () => {
-  type T = { id: string; kind: "pc" | "npc" | "monster" | "object"; x: number; y: number; size: "medium"; party?: boolean; own?: boolean };
-  const t = (id: string, kind: T["kind"], x: number, y: number, more: Partial<T> = {}): T => ({ id, kind, x, y, size: "medium", ...more });
+  type T = { id: string; kind: "pc" | "npc" | "monster" | "object"; x: number; y: number; elevation: number; size: "medium"; party?: boolean; own?: boolean };
+  const t = (id: string, kind: T["kind"], x: number, y: number, more: Partial<T> = {}): T => ({ id, kind, x, y, elevation: 0, size: "medium", ...more });
   const bounds = { w: 30, h: 20 };
-  const focus = (role: "dm" | "player", tokens: T[], more: Partial<FocusInput<T>> = {}) => firstFocus<T>({ role, bounds, target: START, tokens, actingId: null, party: (x) => x.party === true, owns: (x) => x.own === true, ...more });
+  const found = (role: "dm" | "player", tokens: T[], more: Partial<FocusInput<T>> = {}) => firstFocus<T>({ role, bounds, target: START, tokens, actingId: null, party: (x) => x.party === true, owns: (x) => x.own === true, ...more });
+  /** Its boxes alone. */
+  const focus = (...ask: Parameters<typeof found>) => {
+    const { group, anchor } = found(...ask);
+    return { group, anchor };
+  };
   const boxAt = (x: number, y: number) => ({ x, y, width: 1, height: 1 });
 
   test("a DM in a fight: whoever acts", () => {
@@ -197,19 +207,22 @@ describe("what a first view centers", () => {
 
   test("a player: their own tokens, and never who acts", () => {
     const tokens = [t("cat", "npc", 1, 9, { own: true }), t("roc", "monster", 15, 4), t("sol", "pc", 28, 9, { own: true }), t("axe", "object", 3, 3, { own: true })];
-    const found = focus("player", tokens, { actingId: "roc" });
-    assert.deepEqual(found, { group: { x: 1, y: 3, width: 28, height: 7 }, anchor: boxAt(28, 9) });
+    assert.deepEqual(focus("player", tokens, { actingId: "roc" }), { group: { x: 1, y: 3, width: 28, height: 7 }, anchor: boxAt(28, 9) });
     assert.deepEqual(focus("player", [tokens[1]!], { actingId: "roc" }).group, START);
   });
 
-  test("a map the players follow centers only party tokens everyone sees and can name", () => {
-    const state = { members: { pat: { role: "player" } }, characters: { thorn: { ownerIds: ["pat"], party: true }, villain: { ownerIds: [], party: false } } } as unknown as Parameters<typeof openlyPartys>[0];
-    const thorn = { visibility: "all", ownerIds: [], actor: { ref: "thorn" } } as unknown as Parameters<typeof openlyPartys>[1];
-    assert.equal(openlyPartys(state, thorn), true);
-    assert.equal(openlyPartys(state, { ...thorn, visibility: "dm" }), false, "hidden from the players");
-    assert.equal(openlyPartys(state, { ...thorn, nameHidden: true }), false, "a stranger to them");
-    assert.equal(openlyPartys(state, { ...thorn, actor: { ref: "villain" }, ownerIds: ["pat"] } as typeof thorn), false, "the DM's own character, lent to a player");
-    assert.equal(openlyPartys(state, { ...thorn, actor: { inline: {} } } as typeof thorn), false, "a monster");
+  test("it keeps the tokens it centers, the one that stands for them first, and none where it centers a spot", () => {
+    const [cat, sol] = [t("cat", "npc", 1, 9, { party: true }), t("sol", "pc", 28, 9, { party: true })];
+    const both = found("dm", [cat, sol, t("roc", "monster", 15, 4)]);
+    assert.deepEqual(both.bodies, [sol, cat]);
+    assert.deepEqual(found("dm", [cat, sol], { actingId: "cat" }).bodies, [cat]);
+    assert.equal(found("dm", []).bodies, undefined);
+    const asked: unknown[] = [];
+    const board = { box: (r: Rect) => viewBox(DOWN, r), seat: (bodies: readonly unknown[]) => { asked.push(bodies); return viewBox(DOWN, START); } };
+    focusBox(board, both, both.group, 33);
+    focusBox(board, both, both.anchor, 33);
+    focusBox(board, focusOn(START), START, 33);
+    assert.deepEqual(asked, [[sol, cat], [sol]]);
   });
 
   test("with none, the middle of what Fit the map frames", () => {

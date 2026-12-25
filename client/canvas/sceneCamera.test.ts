@@ -269,7 +269,7 @@ function firstView(size: Size, opts: { bounds?: { w: number; h: number }; view?:
     ask: run,
     look(view: View, selected: Rect | null = null, turned: Camera | null = null) {
       board = { ...board, view };
-      fit = acrossFirst({ ...fit, first: fit.first! }, board, selected, turned);
+      fit = acrossFirst({ ...fit, first: fit.first! }, board, selected && focusOn(selected), turned);
       return fit.cam;
     },
     shows(rect: Rect) { return rectClear(fit.cam, viewBox(board.view, rect), board.size, board.bars); },
@@ -492,19 +492,19 @@ test("the switch tells the refit whether the selected token showed, and a turn i
   assert.deepEqual(asked, [{ turn: false, selected: true }, { turn: false, selected: false }, { turn: false, selected: false }, { turn: true, selected: true }]);
 });
 
-test("a first view's focus in Isometric is where its tokens draw, a creature in the air at its own height", () => {
+test("a first view's tokens stand in Isometric where they draw, a creature in the air at its own height", () => {
   const current = scene("hall", { bounds: { w: 30, h: 20 } });
   const bat = token("bat", { sceneId: current.id, x: 4, y: 4, elevation: 30 });
   const rat = token("rat", { sceneId: current.id, x: 9, y: 9 });
   const state = room({ scenes: { hall: current }, tokens: { bat, rat } });
   const pickOf = (view: View) => boardPickFor({ room: state, scene: current, role: "dm", fog: false, view, camera: { x: 0, y: 0, scale: 23 }, lowPower: false, canvasHeight: 844 }, new DrawnHeightsMemo());
   const at = (x: number, y: number) => ({ x, y, width: 1, height: 1 });
-  const seat = (view: View, rect: Rect) => seatBox(pickOf(view), [bat, rat], () => true, rect);
-  assert.deepEqual(seat(TOP_DOWN, at(4, 4)), viewBox(TOP_DOWN, at(4, 4)));
+  const seat = (view: View, ...bodies: (typeof bat)[]) => seatBox(pickOf(view), bodies, () => true);
+  assert.deepEqual(seat(TOP_DOWN, bat), viewBox(TOP_DOWN, at(4, 4)));
   const iso = isometric(0);
   const flat = viewBox(iso, at(4, 4));
-  const raised = seat(iso, at(4, 4));
+  const raised = seat(iso, bat);
   assert.ok(Math.abs(flat.y - raised.y - 6 * 0.8660254037844386) < 1e-9 && raised.height === flat.height, JSON.stringify({ flat, raised }));
-  assert.deepEqual(seat(iso, at(9, 9)), viewBox(iso, at(9, 9)));
-  assert.deepEqual(seat(iso, at(20, 2)), viewBox(iso, at(20, 2)), "a spot its token has left is the ground there");
+  assert.deepEqual(seat(iso, rat), viewBox(iso, at(9, 9)));
+  assert.equal(seat(iso, rat, bat).y, raised.y, "a group reaches up to its highest");
 });

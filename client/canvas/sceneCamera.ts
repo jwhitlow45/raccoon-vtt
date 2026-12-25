@@ -2,9 +2,9 @@ import type { Scene } from "#shared/model.ts";
 import { cameraForView, holdStill, rectClear, sameCamera, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
 import { toView, viewBox, type View, type ViewBox } from "../lib/view.ts";
 import { grownBy, tokenRect } from "../features/find/findToken.ts";
-import { heldPoint, liftIn, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
+import { heldPoint, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
 import { clearMap, type Cover } from "./clearMap.ts";
-import { around, firstCamera, fitCamera, focusOn, middleOf, type First, type FirstFocus } from "./firstView.ts";
+import { around, firstCamera, fitCamera, focusBox, middleOf, type Body, type First, type FirstFocus } from "./firstView.ts";
 
 type Ref<T> = { current: T };
 type Selected = Parameters<typeof heldPoint>[2];
@@ -172,18 +172,19 @@ export type Board = {
   held: Held;
   /** The highest drawn ground in a rectangle at a zoom, in cells, which raises the top of the box a fit frames in Isometric (docs/design/design-v1-isometric-view.md 4.2). */
   lift(rect: Rect, scale: number): number;
-  /** The box the tokens in a rectangle stand in at a zoom, for a first view's focus. The rectangle's own where it is left out. */
-  seat?(rect: Rect, scale: number): ViewBox;
+  /** The box tokens stand in at a zoom, for a first view's focus. Their ground's where it is left out. */
+  seat?(bodies: readonly Body[], scale: number): ViewBox;
 };
 
 /** A scene's first view, as its fit keeps it for the refits to come. */
-export type FirstView = Required<First> & {
+export type FirstView = FirstFocus & {
+  zoomed: boolean;
   /** The box it centered. */
   at: Rect;
   /** How the device was held when its line was last tested. */
   held: Held;
-  /** What the scene opened with, which each view switch starts from again. */
-  opened: { target: Rect | null; focus: FirstFocus };
+  /** What the scene opened with, which each view switch starts from again, and whether that was picked for the players to see (canvas/firstSight.ts). */
+  opened: { target: Rect | null; focus: FirstFocus; shared: boolean };
 };
 
 /**
@@ -227,12 +228,22 @@ function fitFirst(board: Board, { target, first, opened, held }: Asked, covers: 
     box: boxOn(board), ...(board.seat ? { seat: board.seat } : {}),
     target: target ?? whole, whole, first, ui: board.ui, iso: board.view.kind === "isometric",
   });
-  return { cam, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui, first: { group: first.group, anchor: first.anchor, zoomed, at, held, opened } };
+  return { cam, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui, first: { ...first, zoomed, at, held, opened } };
 }
 
-/** The view a scene opens on, `target` null for the whole scene. */
-export function openFirst(board: Board, target: Rect | null, focus: FirstFocus, covers: readonly Cover[]): Fit {
-  return fitFirst(board, { target, first: focus, opened: { target, focus }, held: board.held }, covers);
+/** The view a scene opens on, `target` null for the whole scene. `shared` says the board and the focus are held to what the players know. */
+export function openFirst(board: Board, target: Rect | null, focus: FirstFocus, covers: readonly Cover[], shared = false): Fit {
+  return fitFirst(board, { target, first: focus, opened: { target, focus, shared }, held: board.held }, covers);
+}
+
+/**
+ * Whether a map must open anew as its view starts going to other screens:
+ * it still stands on a first view, and that was picked from all this device
+ * holds. Nobody chose it, so it must not show the players a creature the DM
+ * hid. A map a hand has moved is the DM's own view, and goes as it is.
+ */
+export function opensForPlayers(fit: Fit | null, shared: boolean): boolean {
+  return shared && fit?.first !== undefined && !fit.first.opened.shared;
 }
 
 /** How long after a new size the fitted map follows the measures of the new layout as they arrive. */
@@ -279,32 +290,33 @@ export function refitted(fit: Fit, board: Board, settle: Settle | null, now: num
   const line = settle !== null && now <= settle.lineUntil;
   const was = wholeOf(fit);
   const follow = (focus: FirstFocus) => (sameScene || focus.group.width !== was.width || focus.group.height !== was.height ? focus : middleOf(wholeOf(board)));
-  const { group, anchor } = follow(first);
-  const opened = { target: first.opened.target, focus: follow(first.opened.focus) };
-  return fitFirst(board, { target: fit.target, first: { group, anchor, ...(line ? {} : { zoomed: first.zoomed }) }, opened, held: line ? board.held : first.held }, over);
+  const { group, anchor, bodies } = follow(first);
+  const opened = { ...first.opened, focus: follow(first.opened.focus) };
+  return fitFirst(board, { target: fit.target, first: { group, anchor, ...(bodies ? { bodies } : {}), ...(line ? {} : { zoomed: first.zoomed }) }, opened, held: line ? board.held : first.held }, over);
 }
 
 /** Whether a camera shows what the fit holds clear: all of its target, or what a zoomed first view centered. */
 function fitShows(fit: Fit, cam: Camera, board: Board): boolean {
-  const box = fit.first?.zoomed ? (board.seat ?? boxOn(board))(fit.first.at, cam.scale) : boxOn(board)(fit.target ?? wholeOf(board), cam.scale);
+  const { first } = fit;
+  const box = first?.zoomed ? focusBox({ ...board, box: boxOn(board) }, first, first.at, cam.scale) : boxOn(board)(fit.target ?? wholeOf(board), cam.scale);
   return rectClear(cam, box, board.size, fitClear(board.size, board.bars, fit.covers, board.ui));
 }
 
 /**
  * An untouched first view in the view just switched to, on the side of the
- * line it is on. The selected token, where it showed (`selected`, its box in
- * cells), becomes what it centers, and the target grows to hold it with a
- * cell round it, so neither the middle nor the edges can lose it. Both start
+ * line it is on. The selected token, where it showed (`selected`), becomes
+ * what it centers, and the target grows to hold it with a cell round it, so
+ * neither the middle nor the edges can lose it. Both start
  * from what the scene opened with, so switching back and forth never widens
  * the target step by step.
  *
  * `turned` is the held camera of a turn inside Isometric, which keeps its
  * point on screen as any turn does while what the view holds still shows.
  */
-export function acrossFirst(fit: Fit & { first: FirstView }, board: Board, selected: Rect | null, turned: Camera | null): Fit {
+export function acrossFirst(fit: Fit & { first: FirstView }, board: Board, selected: FirstFocus | null, turned: Camera | null): Fit {
   const { opened, zoomed, held } = fit.first;
-  const target = selected ? around([opened.target ?? wholeOf(board), grownBy(selected, 1)]) : opened.target;
-  const focus = selected ? focusOn(selected) : opened.focus;
+  const target = selected ? around([opened.target ?? wholeOf(board), grownBy(selected.group, 1)]) : opened.target;
+  const focus = selected ?? opened.focus;
   const next = fitFirst(board, { target, first: { ...focus, zoomed }, opened, held }, fit.covers);
   if (!turned) return next;
   const here = { ...next, cam: turned };
@@ -312,20 +324,15 @@ export function acrossFirst(fit: Fit & { first: FirstView }, board: Board, selec
 }
 
 /**
- * The box a first view's focus draws in, for `Board.seat`: its rectangle in
- * Top-down, and in Isometric the ground each token in it covers, raised to
- * where that token's ring draws, so a creature in the air is what lands in
- * the middle and not the ground far under it.
+ * The box tokens stand in, for `Board.seat`: the ground each covers, raised
+ * in Isometric to where its ring draws, so a creature in the air is what
+ * lands in the middle and not the ground far under it.
  */
-export function seatBox<T extends NonNullable<Selected>>(pick: BoardPick, tokens: Iterable<T>, stands: (token: T) => boolean, rect: Rect): ViewBox {
-  const flat = viewBox(pick.view, rect, liftIn(pick.heights, rect));
-  if (pick.view.kind === "topDown") return flat;
-  const bodies: ViewBox[] = [];
-  for (const t of tokens) {
-    const r = tokenRect(t);
-    if (r.x < rect.x || r.y < rect.y || r.x + r.width > rect.x + rect.width || r.y + r.height > rect.y + rect.height) continue;
-    const ground = viewBox(pick.view, r);
-    bodies.push({ ...ground, y: ground.y + toView(pick.view, { x: 0, y: 0 }, tokenBase(pick, t, stands(t))).y });
-  }
-  return bodies.length > 0 ? around(bodies) : flat;
+export function seatBox(pick: BoardPick, bodies: readonly Body[], stands: (body: Body) => boolean): ViewBox {
+  return around(
+    bodies.map((t) => {
+      const ground = viewBox(pick.view, tokenRect(t));
+      return { ...ground, y: ground.y + toView(pick.view, { x: 0, y: 0 }, tokenBase(pick, t, stands(t))).y };
+    }),
+  );
 }

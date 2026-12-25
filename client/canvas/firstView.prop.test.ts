@@ -5,13 +5,13 @@ import { fitRect, sameCamera, type Camera, type Insets, type Rect, type Size } f
 import { fitTarget } from "../lib/fitTarget.ts";
 import { DECOR_MIN_PX } from "../lib/tokenView.ts";
 import { isometric, TOP_DOWN, viewBox, type View } from "../lib/view.ts";
-import { firstCamera, firstFocus, WHOLE_LINE } from "./firstView.ts";
+import { firstCamera, firstFocus, focusOn, WHOLE_LINE } from "./firstView.ts";
 import { acrossFirst, openFirst, refitted, SETTLE_MS, settleNow, type Board, type Fit, type FirstView, type Settle } from "./sceneCamera.ts";
 
 const RUNS = 3000;
 const SLACK = 1e-6;
 
-type T = { id: string; kind: "pc" | "npc" | "monster" | "object"; x: number; y: number; size: "medium" | "large" | "gargantuan" };
+type T = { id: string; kind: "pc" | "npc" | "monster" | "object"; x: number; y: number; elevation: number; size: "medium" | "large" | "gargantuan" };
 type R = ReturnType<typeof rng>;
 const SIDE = { medium: 1, large: 2, gargantuan: 4 } as const;
 const rectOf = (t: T): Rect => ({ x: t.x, y: t.y, width: SIDE[t.size], height: SIDE[t.size] });
@@ -29,7 +29,7 @@ function scene(r: R) {
     const size = pick(r, ["medium", "medium", "large", "gargantuan"] as const);
     // Some stand wholly off the map, none across its edge.
     const off = chance(r, 0.15);
-    return { id: `t${i}`, kind: pick(r, ["pc", "npc", "monster", "object"] as const), size, x: off ? pick(r, [-20, bounds.w + 3]) : int(r, 0, Math.max(0, bounds.w - SIDE[size])), y: int(r, 0, Math.max(0, bounds.h - SIDE[size])) };
+    return { id: `t${i}`, kind: pick(r, ["pc", "npc", "monster", "object"] as const), size, elevation: 0, x: off ? pick(r, [-20, bounds.w + 3]) : int(r, 0, Math.max(0, bounds.w - SIDE[size])), y: int(r, 0, Math.max(0, bounds.h - SIDE[size])) };
   });
   return { bounds, tokens };
 }
@@ -125,7 +125,7 @@ test("a run of resizes, bar changes, switches and selections keeps the side of t
         board = { ...board, view: pick(r, [TOP_DOWN, isometric(0), isometric(2)]) };
         if (board.view !== was) {
           const before: FirstView = fit.first!;
-          fit = acrossFirst({ ...fit, first: before }, board, showed ? box : null, null);
+          fit = acrossFirst({ ...fit, first: before }, board, showed && box ? focusOn(box) : null, null);
           assert.equal(fit.first!.opened, before.opened, `${label}: what it opened with`);
           if (showed && box && couldShow(board.view, box, fit.cam.scale, board.size, board.bars)) assert.ok(shows(fit.cam, board.view, box, board.size, board.bars), `${label}: the selected token shows`);
         }
