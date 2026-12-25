@@ -8,7 +8,7 @@ import { Button } from "../../components/Button.tsx";
 import { CountPips, countWords, EndWords, NameLine, type Count } from "../../components/CountPips.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { GROUP_BOX } from "../../components/Panel.tsx";
-import { showOpened } from "../../canvas/openerRow.ts";
+import { showListWithOpener } from "../../canvas/openerRow.ts";
 import { FOLD_LINE } from "../tokens/PanelFold.tsx";
 import { creatureUsesWords } from "../tokens/usesWords.ts";
 import { buttonLook } from "../../components/looks.ts";
@@ -174,7 +174,7 @@ export function UsesDrawer(props: { target: ActorTarget; name: string; onClose()
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
-    showOpened(box);
+    showListWithOpener(box);
     box.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, []);
   return (

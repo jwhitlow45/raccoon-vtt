@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { OPENER_ROW_ATTR, SecondPress, showOpened } from "./openerRow.ts";
+import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
 
 /** A list of `rows` rows of 50 px tiles, three in a row, under the row that opened it. */
 function opened(rows: number) {
@@ -13,7 +13,7 @@ function opened(rows: number) {
     querySelectorAll: () => tiles,
     parentElement: { querySelector: (what: string) => (what === `[${OPENER_ROW_ATTR}]` ? opener : null) },
   };
-  showOpened(list as never);
+  showListWithOpener(list as never);
   return shown;
 }
 

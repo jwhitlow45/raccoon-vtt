@@ -110,7 +110,7 @@ import { barKeysSlot } from "../state/shortcuts.ts";
 import { allOfKindText, sameKind } from "../state/selection.ts";
 import { sheetOpen } from "../state/types.ts";
 import { anchoredSpot, arrowStep, barDockSlot, barChrome, clampMove, clearShift, DEFAULT_SPOT, expandedRoom, expandOffered, freeArea, handleCorner, hangBox, hasSize, headerLayout, heldOrOpenMode, heldPlace, isDefaultSpot, keySize, keySpot, laneLeft, limitMet, NO_SIZE, placeBar, releaseSize, releaseSpot, RESET_WORDS, RESIZE_BAND, resizeBox, resizeLimits, REST_HEIGHT, REST_TIGHT, rowsGoOver, sizeWords, toastFootSlot, spotWords, stripSqueezed, writeSize, writeSpot, type BarFacts, type BarMode, type BarSize, type Box, type Corner, type HeaderLayout, type HeaderSummary, type ResizeLimits, type ResizePart, type RestState, type Spot, topStays, NOTE_INSET, REST_UNDER_TOP } from "./barDock.ts";
-import { OPENER_ROW_ATTR, SecondPress, showOpened } from "./openerRow.ts";
+import { OPENER_ROW_ATTR, SecondPress, showListWithOpener } from "./openerRow.ts";
 import { barButtons, barShort, CLIMB_ICON, END_TURN_STACKED, isCompanion, type BarButtonId, groupRestButtons, restButtons, headHoldsCrit, restHeadButtons, restStatus, type EntryStatus, type RestFit, type RestStatus } from "./barButtons.ts";
 import { CARD_GAP, CardMenu, CardMore, CardWays, HIDE_OR_SHOW } from "./CardParts.tsx";
 import { RestRow, type RestItem } from "./RestRow.tsx";
@@ -2452,7 +2452,7 @@ const TAKE_OFF = "Remove";
 export function QuickConditions(props: { lit(key: Effect["key"]): Lit; loses?(key: Effect["key"]): string | null; onToggle(key: Effect["key"]): void } & GridKeys) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (ref.current) showOpened(ref.current);
+    if (ref.current) showListWithOpener(ref.current);
   }, []);
   /*
    * The three this device used last first (docs/design/design-v1-qol.md 3, Q13), as they

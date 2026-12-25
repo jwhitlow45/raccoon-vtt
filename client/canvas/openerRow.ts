@@ -11,7 +11,7 @@ const SHOWN_PX = 160;
  * list's end would put a condition where the button that opened it was, and
  * a second press there, meant to close the list, would put it on.
  */
-export function showOpened(list: HTMLElement): void {
+export function showListWithOpener(list: HTMLElement): void {
   list.parentElement?.querySelector(`[${OPENER_ROW_ATTR}]`)?.scrollIntoView({ block: "nearest" });
   const first = [...list.querySelectorAll<HTMLElement>("button")].filter((b) => b.offsetTop + b.offsetHeight - list.offsetTop <= SHOWN_PX);
   (list.offsetHeight > SHOWN_PX ? (first.at(-1) ?? list) : list).scrollIntoView({ block: "nearest" });
