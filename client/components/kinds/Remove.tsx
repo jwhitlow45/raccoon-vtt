@@ -102,13 +102,16 @@ export function Remove(props: Omit<OwnProps, "onClick" | "ref"> & Busy & { child
  * and gives it back to what opened it. Escape is the way out.
  *
  * The words may change while it stands, as when a player comes to the scene
- * it would delete. A screen reader hears the new ones.
+ * it would delete. A screen reader hears the new ones. Where another thing
+ * would go and the words stay as they are, it ends (useEndsUnseen).
  */
 export function RemoveStep(props: Asks & { lost: ReactNode }) {
   const { about, lost, onLeave, busy } = props;
   const lostId = useId();
   const step = useRef<HTMLDivElement>(null);
+  const said = useRef<HTMLDivElement>(null);
   useReturnOnClose(step);
+  useEndsUnseen(props, () => said.current?.textContent ?? "");
   useLayoutEffect(() => {
     // A microtask later: React's development double mount reads the opener twice, and would find this step to be its own.
     queueMicrotask(() => step.current?.focus({ preventScroll: true }));
@@ -128,10 +131,10 @@ export function RemoveStep(props: Asks & { lost: ReactNode }) {
       }}
       style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4), minWidth: 0 }}
     >
-      <div id={lostId} aria-live="polite" style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>
+      <div ref={said} id={lostId} aria-live="polite" style={{ fontSize: theme.font.body14, lineHeight: theme.leading.body, overflowWrap: "break-word" }}>
         {lost}
       </div>
-      <AskRow {...props} about={aboutOf(about, wordsOf(lost))} />
+      <Answers {...props} about={aboutOf(about, wordsOf(lost))} />
     </div>
   );
 }
@@ -141,13 +144,40 @@ export function wordsOf(said: ReactNode): string | null {
   return typeof said === "string" ? said : null;
 }
 
-/** What asks before a loss: what the question is about (aboutOf), the deed in its own words ("Forget room"), and the way out. */
-export type Asks = Busy & { about: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+/** What asks before a loss: what the question is about (aboutOf), its words that stand `beside` it, as what is lost does on the line over it, the deed in its own words ("Forget room"), and the way out. */
+export type Asks = Busy & { about: string; beside?: string; children: string; sign?: RemoveSign; leave?: string; onLeave(): void; onRemove(): void };
+
+/**
+ * Ends a question whose answer would take something else by now, where its
+ * words don't say so: "Delete 3 tokens?" reads the same once one of the three
+ * has given way to another, and "Throw away your changes?" after one more
+ * letter. Where they name the change it stays, and takes no answer until they
+ * could be read (useAnswersOnceRead). `words` are read from the page, as a
+ * caller may draw them in parts. While the deed is under way it stays too,
+ * and what changed meanwhile counts once that is over.
+ */
+export function useEndsUnseen(props: Asks, words: () => string): void {
+  const { about, beside = "", children, busy, onLeave } = props;
+  const last = useRef<{ about: string; words: string } | null>(null);
+  useLayoutEffect(() => {
+    if (busy) return;
+    const now = { about, words: [words(), beside, children].join("\n") };
+    const was = last.current;
+    last.current = now;
+    if (was !== null && was.about !== now.about && was.words === now.words) onLeave();
+  });
+}
+
+/** The two buttons of a question that stands in other words than its own, as an editor's "Throw away your changes?" does. It ends as every question does (useEndsUnseen). */
+export function AskRow(props: Asks) {
+  useEndsUnseen(props, () => "");
+  return <Answers {...props} />;
+}
 
 /** Cancel, then the deed, in red and as wide as its words. The deed takes no tap for the first half second, in case the question opened under a finger that taps twice, nor for half a second after what it is about has changed, as nobody has read the new question yet. It stays as it is through that, with the focus and what was typed around it. */
-export function AskRow(props: Asks) {
-  const { about, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
-  const answers = useAnswersOnceRead(aboutOf(about, children));
+export function Answers(props: Asks) {
+  const { about, beside, children, sign = "bin", leave = "Cancel", onLeave, onRemove, busy, busyWords } = props;
+  const answers = useAnswersOnceRead(aboutOf(about, beside, children));
   const deed = useRef<HTMLButtonElement>(null);
   useEscapeStep(deed, busy ? null : "asks", onLeave);
   return (

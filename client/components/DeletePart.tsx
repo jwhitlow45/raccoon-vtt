@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { theme } from "../lib/theme.ts";
-import { aboutOf, Remove, RemoveStep } from "./kinds/index.ts";
+import { Remove, RemoveStep } from "./kinds/index.ts";
 import { Help } from "./Panel.tsx";
 import { useQuestionUnder } from "./questionUnder.ts";
 
@@ -51,7 +51,8 @@ export function DeletePart(props: { about: string; lost: string; why?: string | 
           {/* Room under the question, so a page that scrolls for it leaves its buttons clear of the panel's edge. */}
           <div style={{ paddingBottom: theme.space(2) }}>
             <RemoveStep
-              about={aboutOf(props.about, props.lost)}
+              about={props.about}
+              beside={props.lost}
               lost={props.ask}
               onLeave={() => setAsking(false)}
               onRemove={() => {

@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { aboutOf, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
+import { Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { useArmed } from "../../components/useArmed.ts";
@@ -77,7 +77,7 @@ export function AwayRow(props: {
         </div>
         {asks ? (
           <div ref={under.step}>
-            <RemoveStep {...busy} about={aboutOf(props.about, props.lost)} lost={props.question} onLeave={() => setAsks(false)} onRemove={() => props.onRemove(row.current)}>
+            <RemoveStep {...busy} about={props.about} beside={props.lost} lost={props.question} onLeave={() => setAsks(false)} onRemove={() => props.onRemove(row.current)}>
               {props.children}
             </RemoveStep>
           </div>

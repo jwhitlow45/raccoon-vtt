@@ -19,6 +19,8 @@ const { useAsking } = await import("./kinds/useAsking.ts");
 const Scenes = await import("../features/scenes/controls.tsx");
 const Tools = await import("../features/measure/controls.tsx");
 const Tokens = await import("../features/tokens/ui.tsx");
+const { DeletePart } = await import("./DeletePart.tsx");
+const { ConfirmAction } = await import("../features/dm/controls.tsx");
 const { AwayRow } = await import("../features/tokens/AwayRow.tsx");
 const { PartyEditor } = await import("../features/encounters/PartyEditor.tsx");
 const { SceneDeletePart } = await import("../features/scenes/SceneDelete.tsx");
@@ -61,7 +63,7 @@ async function drawn(first: ReactNode, view: RoomState = room({ members: { dm1: 
   const scope = new RoomScope();
   const actions = { dispatch: (op: ClientOp) => sent.push(op), switchScene() {}, newId: () => "new" };
   const show = async (child: ReactNode) => {
-    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify() {} } as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
+    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify() {}, holdReload() {} } as never, children: createElement(RoomScopeProvider, { scope, children: child }) }));
     await settled();
   };
   await show(first);
@@ -70,7 +72,8 @@ async function drawn(first: ReactNode, view: RoomState = room({ members: { dm1: 
     at.remove();
     leave = () => {};
   };
-  const buttons = () => at.root.querySelectorAll("button");
+  // A dialog's stand outside the root.
+  const buttons = () => [...document.querySelectorAll("button")] as unknown as PageElement[];
   return {
     root: at.root,
     scope,
@@ -144,16 +147,39 @@ describe("a question in a button's own place", () => {
 });
 
 describe("a question that stands open", () => {
-  type Asker = (about: string, deed: () => void, lost?: string) => ReactNode;
+  type Way = { about: string; onLeave(): void; onRemove(): void; busy: boolean; busyWords: string };
+  type Asker = (way: Way, words: string) => ReactNode;
   const onLeave = () => {};
   const ASKERS: Record<string, Asker> = {
-    "a RemoveStep": (about, onRemove, lost = "It is gone for good.") => createElement(Kinds.RemoveStep, { about, lost, onLeave, onRemove, children: "Delete it" }),
-    "an AskRow": (about, onRemove) => createElement(Kinds.AskRow, { about, onLeave, onRemove, children: "Delete it" }),
+    "a RemoveStep": (way, lost) => createElement(Kinds.RemoveStep, { ...way, lost, children: "Delete it" }),
+    "a RemoveStep, whose words are drawn in parts": (way, words) => createElement(Kinds.RemoveStep, { ...way, lost: createElement("p", {}, createElement("b", {}, words)), children: "Delete it" }),
+    "a RemoveStep with words beside it": (way, beside) => createElement(Kinds.RemoveStep, { ...way, beside, lost: "Delete it?", children: "Delete it" }),
+    "a RemoveDialog, by its title": (way, title) => createElement(Kinds.RemoveDialog, { ...way, title, lost: "It is gone for good.", children: "Delete it" }),
+    "a RemoveDialog, by what is lost": (way, words) => createElement(Kinds.RemoveDialog, { ...way, title: "Delete it?", lost: createElement("p", {}, words), children: "Delete it" }),
+    "an AskRow": (way, beside) => createElement(Kinds.AskRow, { ...way, beside, children: "Delete it" }),
   };
   for (const [name, asker] of Object.entries(ASKERS)) {
-    test(`of ${name} stays, and takes no answer for half a second after it is about something else`, async () => {
+    test(`of ${name} ends once its answer would take something else and its words read as before`, async () => {
+      let left = 0;
+      const draw = (about: string, words: string, busy = false) => asker({ about, onLeave: () => (left += 1), onRemove() {}, busy, busyWords: "Deleting" }, words);
+      const r = await drawn(draw("a, b", "2 tokens go."));
+      await r.show(draw("a, b", "2 tokens go."));
+      await r.show(draw("a, b", "Both tokens go."));
+      assert.equal(left, 0, "a redraw and new words for the same two leave it");
+      await r.show(draw("a, b, c", "3 tokens go."));
+      assert.equal(left, 0, "so do words that name the change");
+      await r.show(draw("a, b, d", "3 tokens go."));
+      assert.equal(left, 1, "nobody could tell that c gave way to d");
+      await r.show(draw("a, b, d", "3 tokens go.", true));
+      await r.show(draw("a, b, e", "3 tokens go.", true));
+      assert.equal(left, 1, "it stays while the deed is under way");
+      await r.show(draw("a, b, e", "3 tokens go."));
+      assert.equal(left, 2, "and ends after it");
+    });
+
+    test(`of ${name} stays where its words name the change, and takes no answer for half a second`, async () => {
       let done = 0;
-      const draw = (about: string, lost?: string) => asker(about, () => (done += 1), lost);
+      const draw = (words: string) => asker({ about: words, onLeave, onRemove: () => (done += 1), busy: false, busyWords: "Deleting" }, words);
       const r = await drawn(draw("goblin"));
       const red = r.button("Delete it");
       await press(red, 100);
@@ -170,6 +196,29 @@ describe("a question that stands open", () => {
       assert.equal(done, 2);
     });
   }
+
+  test("closes in the place that opened it, and that place asks anew: a page's last section, a creature's Delete, and Change the password after more is typed", async () => {
+    const PLACES: Record<string, (about: string, deed: () => void) => ReactNode> = {
+      Delete: (about, onRemove) => createElement(DeletePart, { about, lost: "Removes it with its floors.", ask: "Delete Tower and its 2 floors?", deed: "Delete it", onRemove, children: "Delete" }),
+      "Delete tokens": (about, onRemove) => createElement(AwayRow, { about, lost: "Their notes go too.", question: "Delete 2 tokens?", onRemove, children: "Delete tokens" }),
+      Change: (about, onConfirm) => createElement(ConfirmAction, { about, label: "Change", confirmLabel: "Change it", warning: "Every player is signed out. Are you sure?", onConfirm }),
+    };
+    for (const [words, draw] of Object.entries(PLACES)) {
+      let done = 0;
+      const deed = () => void (done += 1);
+      const r = await drawn(draw("one", deed));
+      const open = () => r.root.querySelectorAll('[role="group"]').length;
+      await press(r.button(`${words}\u2026`), 0);
+      assert.equal(open(), 1, words);
+      await r.show(draw("two", deed));
+      assert.equal(open(), 0, `${words}: the question about the one is gone`);
+      await r.show(draw("one", deed));
+      assert.equal(open(), 0, `${words}: for good`);
+      await press(r.button(`${words}\u2026`), 2 * LATER);
+      assert.deepEqual([open(), done], [1, 0], words);
+      leave();
+    }
+  });
 
   test("starts anew over other words too, and a screen reader hears them", async () => {
     let done = 0;

@@ -3,7 +3,7 @@ import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { Dialog } from "../Dialog.tsx";
 import { aboutOf } from "./asking.ts";
-import { AskRow, wordsOf, type Asks } from "./Remove.tsx";
+import { Answers, useEndsUnseen, wordsOf, type Asks } from "./Remove.tsx";
 
 /**
  * The question of a Remove over the page, where what is lost is more than the
@@ -16,11 +16,13 @@ import { AskRow, wordsOf, type Asks } from "./Remove.tsx";
  * and what is lost, and gives it back to what opened it, or to `opener`.
  * Escape, Back, a tap beside it and a swipe down are its Cancel. While busy it
  * stays, as its Cancel does, and one the browser closes by itself, as Chrome
- * does under a held Escape, opens again on what it says.
+ * does under a held Escape, opens again on what it says. It ends by itself
+ * where another thing would go and its words stay as they are (useEndsUnseen).
  */
 export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; opener?: RefObject<HTMLElement | null> }) {
   const { about, title, lost, opener, onLeave, busy = false } = props;
   const said = useRef<HTMLDivElement>(null);
+  useEndsUnseen(props, () => `${title}\n${said.current?.textContent ?? ""}`);
   return (
     <Dialog
       question
@@ -33,7 +35,7 @@ export function RemoveDialog(props: Asks & { title: string; lost: ReactNode; ope
       onClose={() => {
         if (!busy) onLeave();
       }}
-      footer={<AskRow {...props} about={aboutOf(about, title, wordsOf(lost))} />}
+      footer={<Answers {...props} about={aboutOf(about, title, wordsOf(lost))} />}
     >
       {/* A sheet swiped down springs back while it can't close. */}
       <UnsavedInput unsaved={busy} />

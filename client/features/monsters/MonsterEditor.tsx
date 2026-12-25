@@ -379,7 +379,7 @@ export function MonsterEditor(props: {
   const footer = (
     <div data-shows={leaving ? "leaving" : "editing"} style={{ flex: "1 1 100%", minWidth: 0 }}>
       {leaving ? (
-        <AskRow about={aboutOf(draft)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
+        <AskRow about={aboutOf(draft, pasted)} leave="Keep editing" onLeave={() => setLeaving(false)} onRemove={props.onClose}>
           Discard
         </AskRow>
       ) : (
