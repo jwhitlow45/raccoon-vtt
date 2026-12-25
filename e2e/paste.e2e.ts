@@ -756,7 +756,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
     await shots.take(dm, "pg-1-new-scene-revealed");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.waitFor({ state: "detached" });
-    await panel.getByRole("button", { name: "New scene", exact: true }).waitFor();
+    await panel.getByRole("button", { name: "New scene…", exact: true }).waitFor();
   });
 
   test("pa-12. no page errors along the way", () => {

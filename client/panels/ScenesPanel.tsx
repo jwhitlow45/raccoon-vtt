@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId, sameScene } from "#shared/rules/floors.ts";
-import { Add, Line } from "../components/kinds/index.ts";
+import { Act, Line } from "../components/kinds/index.ts";
 import { Loading } from "../components/Loading.tsx";
 import { Help } from "../components/Panel.tsx";
 import { roomPasteSlot } from "../features/images/roomPaste.ts";
@@ -105,9 +105,9 @@ export default function ScenesPanel(props: PanelProps) {
               </div>
             ) : (
               <Line>
-                <Add search="scenes.new" data-opener={NEW_SCENE} onClick={() => show(true)}>
-                  New scene
-                </Add>
+                <Act search="scenes.new" data-opener={NEW_SCENE} onClick={() => show(true)}>
+                  New scene…
+                </Act>
                 {uploading ? <Loading small text="Uploading a map…" /> : null}
               </Line>
             )

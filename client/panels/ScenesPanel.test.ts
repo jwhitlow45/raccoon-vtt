@@ -67,13 +67,13 @@ describe("a scene with floors in the Scenes panel", () => {
     assert.equal((html.match(/data-search-page="scene:/g) ?? []).length, 2, "Tower and Cave, never a row a floor");
     assert.match(html, /data-search-page="scene:g"/);
     assert.doesNotMatch(html, /data-search-page="scene:u"|data-search-page="scene:r"/);
-    assert.match(html, /3 floors · Grid, 40 × 30, fog off · you are here/);
+    assert.match(html, /3 floors · Grid, 40 × 30, fog off<\/span><span[^>]*> · you are here/);
   });
 
   test("players here holds for the scene when they start on any of its floors, and Move players stays on the other scene", () => {
     const html = draw(world("r"), "g");
     // The scene's row, by its main floor, though they start on Roof. The Floors group below marks Roof apart.
-    const list = html.slice(0, html.indexOf(">New scene<"));
+    const list = html.slice(0, html.indexOf(">New scene…<"));
     assert.equal((list.match(/>Players here</g) ?? []).length, 1);
     assert.equal((html.match(/aria-label="Move players to Cave"/g) ?? []).length, 1);
     assert.doesNotMatch(html, /aria-label="Move players to Tower"/);
@@ -123,7 +123,7 @@ describe("a room at its limit of scenes", () => {
     state.meta = { ...state.meta, playerSceneId: "s0" };
     return state;
   }
-  const offers = (html: string) => ({ add: />New scene</.test(html), full: html.includes(SCENES_FULL) });
+  const offers = (html: string) => ({ add: />New scene…</.test(html), full: html.includes(SCENES_FULL) });
 
   test("20 scenes whose floors fill the room take no new one, and say why in the button's place", () => {
     const full = draw(rows(LIMITS.scenesPerRoom), "s0");

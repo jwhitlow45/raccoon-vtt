@@ -304,7 +304,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
       const at = `${size.width} px`;
       await reopenAt(size, 1);
       let form = await newSceneForm();
-      const add = dm.getByRole("button", { name: "New scene", exact: true });
+      const add = dm.getByRole("button", { name: "New scene…", exact: true });
       await form.getByRole("button", { name: "Cancel", exact: true }).click();
       await add.waitFor();
       const before = scenes().length;
@@ -358,7 +358,7 @@ describe("fe-newscene: New scene's page", { timeout: 900_000 }, () => {
         await dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Scenes( ?\d+ unread)?$/ }).click();
       };
       const form = await newSceneForm();
-      const list = dm.getByRole("button", { name: "New scene", exact: true });
+      const list = dm.getByRole("button", { name: "New scene…", exact: true });
       await kindRadio(form, "Builder").check();
       await away();
       await back();

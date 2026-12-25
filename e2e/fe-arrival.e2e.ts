@@ -242,6 +242,8 @@ const playersOn = (id: string) => waitFor("the players on the scene", () => (sta
 async function home(page: Page): Promise<void> {
   await ops.send({ t: "room.setPlayerScene", sceneId: run.mat });
   await playersOn(run.mat);
+  // The Scenes list takes no press for a moment once the players have moved, since that moves its rows.
+  await past(page);
   await showScene(page, MAT);
   if (page === phone) await closeSheet();
 }

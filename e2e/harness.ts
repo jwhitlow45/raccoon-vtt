@@ -837,7 +837,7 @@ const newScenePage = (panel: Page | Locator): Locator => panel.locator("[data-ne
 /** Opens New scene's page in the Scenes panel, where it does not show yet, and returns it. A room with no scene opens on it. */
 export async function openNewScene(panel: Page | Locator): Promise<Locator> {
   const form = newScenePage(panel);
-  const add = panel.getByRole("button", { name: "New scene", exact: true });
+  const add = panel.getByRole("button", { name: "New scene…", exact: true });
   await form.or(add).first().waitFor();
   if (!(await form.isVisible())) {
     await add.click();
@@ -867,6 +867,15 @@ export async function openSceneMenu(page: Page, name: string): Promise<Locator> 
   // Where the screen is so low that the menu covers its button, none of its items takes a tap for a moment, however far from the last (components/Menu.tsx).
   await page.waitForTimeout(PRESS_AGAIN_MS);
   return menu;
+}
+
+/** Asks to delete a scene from its row's menu, and returns the question, which takes an answer by now. */
+export async function askSceneDelete(page: Page, name: string): Promise<Locator> {
+  await (await openSceneMenu(page, name)).getByRole("menuitem", { name: /^Delete scene…/ }).click();
+  const ask = page.getByRole("dialog", { name: `Delete ${name}` });
+  await ask.waitFor();
+  await sleep(PRESS_AGAIN_MS + 50);
+  return ask;
 }
 
 /** Shows the DM the floor whose page is open. The floor they look at already says so in the button's place. */

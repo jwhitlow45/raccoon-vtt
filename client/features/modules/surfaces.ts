@@ -359,7 +359,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/scenes/BlackMapNotice.tsx", sites: 7, ...MAP },
   { file: "client/features/scenes/FrameView.tsx", sites: 4, ...MAP },
   { file: "client/features/scenes/SceneDelete.tsx", sites: 2, ...MAP },
-  { file: "client/features/scenes/SceneList.tsx", sites: 16, ...MAP },
+  { file: "client/features/scenes/SceneList.tsx", sites: 15, ...MAP },
   { file: "client/features/scenes/SceneMenu.tsx", sites: 17, ...MAP },
   { file: "client/features/scenes/SceneSheet.tsx", sites: 1, ...MAP },
   { file: "client/features/uvtt/FloorsImportDialog.tsx", sites: 7, ...MAP },

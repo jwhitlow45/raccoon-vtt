@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Scene } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { useSceneLoading } from "../../canvas/SceneLoading.tsx";
 import { Act, ActionRow, Fold, GoRow, Leave, Line, Main, OpenLine, Together, Type } from "../../components/kinds/index.ts";
+import { ListHead } from "../../components/ListHead.tsx";
 import { Loading, useDelayed } from "../../components/Loading.tsx";
 import { useMovedFocus } from "../../components/movedFocus.ts";
-import { Note, Section } from "../../components/Panel.tsx";
+import { Note } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
@@ -31,8 +32,8 @@ import { useMovePlayers } from "./useMovePlayers.ts";
  * folds with a tap and stays folded on this device (folders.ts). Reorder
  * moves a scene within its folder, and a folder past the folder next to it.
  * Each row shows the scene's thumbnail (thumbs.ts), the name and the
- * detail, and under it "Move players" or the "Players here" tag on a line
- * that is as tall for either, so a move changes no row's height.
+ * detail, with the "Players here" tag in the row they are on and "Move
+ * players" under every other.
  *
  * A scene that is loading says so on its row as well as over the map,
  * because on a phone this list is a sheet that covers the map's middle.
@@ -48,7 +49,7 @@ export function SceneList(props: {
   /** A folder open for now, whatever this device keeps, for the search's route to a scene in it (features/search/route.ts). A tap on its header ends that. */
   shownFolder?: string | null;
   onShownFolderTap?(): void;
-  /** What stands at the end of the list: New scene, where the new one will appear. */
+  /** What stands under the list: New scene. */
   end?: ReactNode;
 }) {
   const { scenes, viewingId, playerSceneId } = props;
@@ -80,13 +81,30 @@ export function SceneList(props: {
   const moving = movingTo !== null && allScenes ? mainFloorId({ scenes: allScenes }, movingTo) : movingTo;
   const warningFor = mover.question;
 
+  /** The scene whose Move players or question goes with the press on it. The focus then stays in that scene's row. */
+  const answered = useRef<string | null>(null);
+  const rows = useRef<HTMLDivElement>(null);
   // A press on a scene that warns shows the warning, and only Move anyway goes past it: another press here may be the second tap of a double tap.
   const movePlayers = (row: Scene, confirmed = false) => {
     if (confirmMove === row.id && !confirmed) return question.again();
     const scene = props.moveTarget?.(row) ?? row;
     const step = mover.move(scene, { confirmed });
+    if (step.t !== "ask") answered.current = row.id;
     setConfirmMove(step.t === "ask" ? row.id : null);
   };
+  const dropQuestion = (id: string) => {
+    answered.current = id;
+    setConfirmMove(null);
+  };
+  const underWay = mover.movingTo !== null;
+  useLayoutEffect(() => {
+    const id = answered.current;
+    if (id === null) return;
+    if (!underWay) answered.current = null;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const at = rows.current?.querySelector(`[data-search-page="${recordPage("scene", id)}"]`);
+    (at?.querySelector<HTMLElement>("[data-move]") ?? at?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+  }, [confirmMove, underWay, moving, playerSceneId]);
 
   const places = groups.flatMap((g) => [`folder:${g.folder}`, ...g.scenes.map((s) => s.id)]);
   const moveFocus = useMovedFocus(places);
@@ -123,12 +141,14 @@ export function SceneList(props: {
   };
 
   // A question or a form that comes or goes, and Reorder, put something else under the finger that tapped.
-  // A scene or a folder that an arrow has moved leaves another one's arrow there.
-  const moved = usePressGuard(places);
+  // A scene or a folder that an arrow has moved leaves another one's arrow there, and players who move take a line from one row and give it to another.
+  const moved = usePressGuard([`players:${playerSceneId}`, ...places]);
 
   const row = (group: SceneGroup, scene: Scene, i: number) => {
     const viewing = scene.id === viewingId;
     const name = scene.name || "Untitled";
+    const awaited = moving === scene.id;
+    const playersHere = scene.id === playerSceneId && !awaited;
     return (
       <li key={scene.id} data-search-page={recordPage("scene", scene.id)}>
         <Together dense>
@@ -138,20 +158,18 @@ export function SceneList(props: {
             busy={scene.id === loadingId}
             busyWords="Loading"
             leading={<SceneThumb scene={scene} />}
-            detail={`${sceneRowDetail(scene, floorCounts.get(scene.id))}${viewing ? " · you are here" : ""}`}
+            detail={<RowDetail about={sceneRowDetail(scene, floorCounts.get(scene.id))} viewing={viewing} playersHere={playersHere} />}
             beside={arranging ? arrows(name, i > 0 ? () => reorder(moveScene(groups, scene.id, -1)) : null, i < group.scenes.length - 1 ? () => reorder(moveScene(groups, scene.id, 1)) : null) : <SceneMenuButton scene={scene} viewing={viewing} scenes={scenes} folders={folders} />}
             onClick={() => actions.switchScene(scene.id)}
           >
             {name}
           </GoRow>
-          {arranging ? null : (
+          {arranging || playersHere ? null : (
             <div style={{ display: "flex", alignItems: "center", minHeight: theme.touch }}>
-              {moving === scene.id ? (
+              {awaited ? (
                 <Loading small delay={0} text={MOVING_PLAYERS} />
-              ) : scene.id === playerSceneId ? (
-                <Tag tone="turn">Players here</Tag>
               ) : (
-                <Act aria-label={`Move players to ${name}`} onClick={() => movePlayers(scene)}>
+                <Act data-move="" aria-label={`Move players to ${name}`} onClick={() => movePlayers(scene)}>
                   Move players
                 </Act>
               )}
@@ -164,7 +182,7 @@ export function SceneList(props: {
                   <div role="alert">
                     <Note>{warningFor(props.moveTarget?.(scene) ?? scene)}</Note>
                   </div>
-                  <ActionRow leave={<Leave onClick={() => setConfirmMove(null)}>Cancel</Leave>} main={<Main onClick={() => movePlayers(scene, true)}>Move anyway</Main>} />
+                  <ActionRow leave={<Leave onClick={() => dropQuestion(scene.id)}>Cancel</Leave>} main={<Main onClick={() => movePlayers(scene, true)}>Move anyway</Main>} />
                 </Together>
               </div>
             </div>
@@ -174,41 +192,52 @@ export function SceneList(props: {
     );
   };
 
+  const isShut = (folder: string) => collapsed.has(folder) && folder !== props.shownFolder;
+  /** A folder that shows its scenes has room of its own under them. */
+  const lastFolder = groups.at(-1)?.folder ?? null;
+  const endsOpen = lastFolder !== null && !isShut(lastFolder);
+
   // The sheet's header already says "Scenes", so the list's own label says which ones (F25).
   return (
     <div {...question.around} data-shows={`${arranging}|${confirmMove}|${renaming}`}>
-      <Section
-        label="All scenes"
-        divider={false}
-        action={
-          scenes.length > 1 ? (
-            <Act
-              faces={REORDER_FACES}
-              onClick={() => {
-                setConfirmMove(null);
-                setRenaming(null);
-                setArranging(!arranging);
-              }}
-            >
-              {arranging ? "Done" : "Reorder"}
-            </Act>
-          ) : null
-        }
-        style={{ gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0 }}
-      >
-        <div {...moved} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>
+      <Together>
+        <ListHead
+          action={
+            scenes.length > 1 ? (
+              <Act
+                faces={REORDER_FACES}
+                onClick={() => {
+                  setConfirmMove(null);
+                  setRenaming(null);
+                  setArranging(!arranging);
+                }}
+              >
+                {arranging ? "Done" : "Reorder"}
+              </Act>
+            ) : null
+          }
+        >
+          All scenes
+        </ListHead>
+        <div ref={rows} {...moved} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
           {groups.map((group) => {
             const list = <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>{group.scenes.map((scene, i) => row(group, scene, i))}</ul>;
             const folder = group.folder;
-            if (folder === null) return <div key="loose">{list}</div>;
-            const shut = collapsed.has(folder) && folder !== props.shownFolder;
+            if (folder === null) {
+              return (
+                <div key="loose" style={{ paddingBottom: folderGroups.length > 0 ? theme.space(4) : 0 }}>
+                  {list}
+                </div>
+              );
+            }
+            const shut = isShut(folder);
             const f = folderGroups.indexOf(group);
             const count = group.scenes.length;
             const holds = [`${count} ${count === 1 ? "scene" : "scenes"}`, ...(group.scenes.some((s) => s.id === playerSceneId) ? ["players here"] : []), ...(group.scenes.some((s) => s.id === viewingId) ? ["you are here"] : [])].join(" · ");
             const header = { open: !shut, value: holds, level: 3 as const };
             if (arranging) {
               return (
-                <div key={`folder:${folder}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
+                <div key={`folder:${folder}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), paddingBottom: shut ? 0 : theme.space(4), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
                   <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <OpenLine {...header} onClick={() => toggleFolder(folder)}>
@@ -257,10 +286,28 @@ export function SceneList(props: {
               </Fold>
             );
           })}
-          {props.end}
+          <div style={{ paddingTop: endsOpen ? 0 : theme.space(4) }}>{props.end}</div>
         </div>
-      </Section>
+      </Together>
     </div>
+  );
+}
+
+/**
+ * What a scene's row says under its name. Where the line is too short for
+ * both, "you are here" goes, since the row's edge and color say it too: it
+ * then falls on a line of its own, which has no height and is cut off. A
+ * screen reader hears it all the same.
+ */
+function RowDetail(props: { about: string; viewing: boolean; playersHere: boolean }) {
+  return (
+    <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", justifyItems: "start", gap: theme.space(1) }}>
+      <span style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", maxWidth: "100%", overflow: "clip" }}>
+        <span style={{ minWidth: 0 }}>{props.about}</span>
+        {props.viewing ? <span style={{ height: 0, whiteSpace: "pre" }}> · you are here</span> : null}
+      </span>
+      {props.playersHere ? <Tag tone="turn">Players here</Tag> : null}
+    </span>
   );
 }
 

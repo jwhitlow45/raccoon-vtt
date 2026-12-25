@@ -333,8 +333,9 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     let page = dm.locator(floorRoot("page"));
     await page.getByText("Players are here.", { exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Hide from players" }).getAttribute("aria-disabled"), "true");
-    await page.getByText("The players start here.", { exact: true }).first().waitFor();
-    await page.getByText(`Tower was made with this floor. Delete Tower from its menu to remove every floor.`, { exact: true }).first().waitFor();
+    // The button has the same words as its description, out of sight.
+    await page.getByText("The players start here.", { exact: true }).filter({ visible: true }).first().waitFor();
+    await page.getByText(`Tower was made with this floor. Delete Tower from its menu to remove every floor.`, { exact: true }).filter({ visible: true }).first().waitFor();
     assert.equal(await page.getByRole("button", { name: "Remove floor…" }).isDisabled(), true);
     await page.getByRole("button", { name: "Back to Floors" }).click();
 
@@ -388,6 +389,8 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
     await ask.waitFor({ state: "detached" });
     assert.equal(floorsOf("Tower").length, 4, "Cancel keeps it");
     await ops.send({ t: "room.setPlayerScene", sceneId: run.matId });
+    // The Scenes list takes no press for a moment once the players have moved, since that moves its rows.
+    await dm.waitForTimeout(PRESS_SETTLED_MS);
     await (await openSceneMenu(dm, "Tower")).getByRole("menuitem", { name: /^Delete scene/ }).click();
     await ask.getByText("Removes every floor with its tokens, drawings, build and fog too.", { exact: true }).waitFor();
     assert.equal(await ask.getByText(LEAVE_PLAYERS_ASK, { exact: true }).count(), 0, "the players stand elsewhere");

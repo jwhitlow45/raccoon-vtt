@@ -82,8 +82,8 @@ const panelOf = (): Promise<Locator> => panelIn(dm, "Scenes");
 
 const button = (at: Locator, name: string): Locator => at.getByRole("button", { name, exact: true });
 
-/** What the sweep of the list says of rows that are each as high as their own words, of the tag that stands in a line as high as the button it takes turns with, and of the line over Delete in a menu. */
-const ownHeights = (line: string): boolean => /: kind-height [\d.]+ px, ul "/.test(line) || /: center .* \+ span "Players here" \(/.test(line) || /: kind-gap [\d.]+ px, div\[menu\] /.test(line);
+/** What the sweep of the list says of rows that are each as high as their own words, and of the line over Delete in a menu. */
+const ownHeights = (line: string): boolean => /: kind-height [\d.]+ px, ul "/.test(line) || /: kind-gap [\d.]+ px, div\[menu\] /.test(line);
 
 /** Shows the DM the Road, which a page that opens anew may not. */
 async function onTheRoad(panel: Locator): Promise<void> {
@@ -156,12 +156,12 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await waitFor("the room", () => (playersAt() === run.keep && !dmSocket.state!.scenes[first] && sceneAt(run.cave)?.folder === "Act two" ? true : null));
   });
 
-  test("fe10scenes-1. the list and what opens in it line up at every size, and a move changes no row's height", async () => {
+  test("fe10scenes-1. the list and what opens in it line up at every size, and a move changes nothing below the two rows it is between", async () => {
     const lines: string[] = [];
     for (const { scale, at, ...size } of SWEEP) {
       await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
       const panel = await reopenAt(size, scale);
-      const list = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "All scenes", exact: true }) }).first();
+      const list = panel.getByRole("heading", { name: "All scenes", exact: true }).locator("xpath=ancestor::*[@data-together][1]");
       await list.getByRole("listitem").first().waitFor();
       const see = async (what: string, box: Locator = list) => {
         lines.push(...(await sweep(box, scale, `${at} ${what}`)).filter((line) => !ownHeights(line)));
@@ -178,7 +178,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await button(panel, "Move anyway").click();
       await waitFor("the players on the Road", () => playersAt() === run.road || null);
       await row(run.road).getByText("Players here", { exact: true }).waitFor();
-      assert.deepEqual(await heights(), was, `${at}: a row grew or shrank with the players`);
+      assert.deepEqual(await heights(), was.toReversed(), `${at}: the row they left and the one they came to didn't trade heights, so the rows under both moved`);
       await dm.waitForTimeout(PAST);
 
       await button(panel, "Rename folder Act two").click();
@@ -259,6 +259,18 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       await dm.keyboard.press("Escape");
       await focusIs("More for Road", "after the dialog");
     }
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
+    await button(panel, "Move players to Road").focus();
+    for (const answer of ["Cancel", "Move anyway"]) {
+      await dm.keyboard.press("Enter");
+      await button(panel, answer).focus();
+      await dm.waitForTimeout(PAST);
+      await dm.keyboard.press("Enter");
+      if (answer === "Cancel") await focusIs("Move players to Road", "after Cancel");
+    }
+    await waitFor("the players on the Road", () => playersAt() === run.road || null);
+    await focusIs(/^Road/, "on the row the players came to");
+    await dm.waitForTimeout(PAST);
     const rename = button(panel, "Rename folder Act two");
     await rename.focus();
     await dm.keyboard.press("Enter");
