@@ -324,6 +324,13 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
       await send.waitFor({ state: "detached" });
       // Counted from the card, since the tap on Cancel first scrolls it into view where the sheet's foot cuts it.
       assert.deepEqual(await tops((await boxOf(card, "the X-card")).y), underCard, "a line moved as the X-card closed");
+
+      // Copied is shorter than the words before it, and both begin where the lines do.
+      const signX = async (name: string | RegExp) => (await boxOf(menu.getByRole("button", { name }).locator("svg").first(), `the sign of ${name}`)).x;
+      await menu.getByRole("button", { name: "Copy player link", exact: true }).tap();
+      await menu.getByRole("button", { name: "Copied", exact: true }).waitFor();
+      const [copied, line] = [await signX("Copied"), await signX(/^This device/)];
+      assert.ok(Math.abs(copied - line) <= 2 * scale, `Copied begins at ${copied} px, This device at ${line} px`);
     });
 
   test("cr-2. a double tap on Remove, Sign out or Delete room takes nothing, and the red button lies away from the finger, at the right end", async () => {

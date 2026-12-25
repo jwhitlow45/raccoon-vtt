@@ -106,6 +106,12 @@ describe("a control that can be busy", () => {
     }
   });
 
+  test("without a box begins where its line does, also with fewer words than the most it holds room for", () => {
+    const faces = [{ icon: "copy", words: "Copy player link" }, { icon: "copy", words: "Copied" }] as const;
+    assert.match(html(h(Act, { quiet: true, icon: "copy", faces, children: "Copied" })), /display:inline-grid;justify-items:start/);
+    assert.match(html(h(Act, { icon: "copy", faces, children: "Copied" })), /display:inline-grid;justify-items:center/, "in a box they stand in its middle");
+  });
+
   test("off with a reason keeps its place in the Tab order and is described by the reason, in the look of off", () => {
     for (const node of [h(Main, { why: "Type a name first.", children: "Save" }), h(Act, { why: "Type a name first.", icon: "edit", alone: "bare", children: "Save" })]) {
       const markup = html(node);

@@ -91,6 +91,9 @@ function Shown(props: { face: Face; hidden?: boolean }) {
  *
  * While it is busy a spinner takes the sign's place, or stands before the
  * words where there is none. One that may be busy keeps that room.
+ *
+ * `start` puts shorter words at the start of that room, not in its middle:
+ * without a box around it, nobody sees why they stand in from the edge.
  */
 export function Faces(props: { face: Face; others?: readonly Face[]; busy?: boolean; start?: boolean }) {
   const { face, others = [], busy, start } = props;
@@ -185,7 +188,7 @@ export function Press(
   };
   const inside = (
     <>
-      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} />}
+      {alone ? busy ? <Spinner size={theme.icon.md} /> : <Icon name={alone.icon} size="md" /> : <Faces face={face} others={others} busy={busy} start={LOOKS[kind].hang > 0} />}
       {/* Hidden, so it is no part of the name, and still its description. */}
       {inert ? (
         <span id={whyId} hidden>
