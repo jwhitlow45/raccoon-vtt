@@ -9,6 +9,7 @@ import ThisDevice from "../features/device/ThisDevice.tsx";
 import { usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
+import { keptEditsSlot, onDevice } from "../features/edits/kept.ts";
 import { useUnsaved } from "../features/edits/Unsaved.tsx";
 import { ENCOUNTER_UNTIL, useUnsavedEncounter } from "../features/encounters/kept.ts";
 import { useJobActive } from "../features/handouts/pdf/live.ts";
@@ -74,11 +75,12 @@ export default function MenuPanel(props: PanelProps) {
   const pdf = useJobActive();
   const unsavedEncounter = useUnsavedEncounter();
   const store = useRoomStore();
+  const kept = useScoped(keptEditsSlot);
   // Leave room asks once for what it would lose: a PDF upload under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), and whatever the page's own reload waits for. Read at the press, since a field pressed out of has just let go of its text.
   const wouldAsk = () => {
     // The encounter has words of its own above.
     const holds = ui.reloadHolds().filter((h) => typeof h !== "object" || h.until !== ENCOUNTER_UNTIL);
-    return leaveQuestion({ pdf, unsavedEncounter, room: store.getState(), holds });
+    return leaveQuestion({ pdf, unsavedEncounter, room: store.getState(), kept: onDevice(kept), holds });
   };
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
   const [asking, setAsking] = useState<string | null>(null);

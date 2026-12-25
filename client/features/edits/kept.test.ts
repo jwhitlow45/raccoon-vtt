@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { DM, P1 } from "#shared/testutil.ts";
-import { chosen, endKept, mayStillSave, NOT_SENT, reread, saveEdit, settleEdit, TOO_LONG_TOGETHER } from "./kept.ts";
+import { chosen, endKept, mayStillSave, NOT_SENT, onDevice, reread, saveEdit, settleEdit, TOO_LONG_TOGETHER } from "./kept.ts";
 import { Device, KEY, MONSTER, NOTES, Server, START, TOKEN, Window } from "./testing.ts";
 import { forgetKeptEdits, keyOfEdits, KEPT_DAYS, MOST_KEPT, sweepKeptEdits } from "./device.ts";
 
@@ -16,7 +16,9 @@ describe("a save that nobody else crosses", () => {
     const w = new Window(new Server());
     w.save("one\ntwo\nthree\nfour");
     assert.match(w.device.getItem(KEY)!, /four/);
+    assert.equal(onDevice(w.kept), 1);
     w.answerAll();
+    assert.equal(onDevice(w.kept), 0);
     assert.equal(w.server.notes(), "one\ntwo\nthree\nfour");
     assert.equal(w.device.items.size, 0);
     assert.deepEqual(w.says(), []);
@@ -467,6 +469,7 @@ describe("whose it is, and how long this device keeps it", () => {
       fill(w);
       w.save("one\ntwo\nthree, mine");
       assert.equal(w.kept.store.getState().durable, false);
+      assert.equal(onDevice(w.kept), 0);
       w.answerAll();
       assert.equal(w.server.notes(), "one\ntwo\nthree, mine");
     }

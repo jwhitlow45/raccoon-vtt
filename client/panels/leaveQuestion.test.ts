@@ -18,7 +18,7 @@ function roomWith(changes: number) {
   return here;
 }
 
-const nothing: Leaving = { pdf: false, unsavedEncounter: false, room: roomWith(0).store.getState(), holds: [] };
+const nothing: Leaving = { pdf: false, unsavedEncounter: false, room: roomWith(0).store.getState(), kept: 0, holds: [] };
 const asks = (on: Partial<Leaving>) => leaveQuestion({ ...nothing, ...on });
 
 test("Leave room asks for an upload, an unsaved encounter or both, says what each would lose, and otherwise leaves at once", () => {
@@ -51,6 +51,15 @@ test("a change the server has not answered is asked about on an open connection 
   assert.equal(asks({ room: store.getState() }), "1 change you made isn't saved yet. Leave anyway? You lose the change.");
   assert.equal(asks({ room: { pending: [], idsSettling: 1 } }), "1 change you made isn't saved yet. Leave anyway? You lose the change.", "a new creature that waits on the server's answer about its ids");
   assert.equal(asks({ room: { pending: [] } }), null);
+});
+
+test("a save this device keeps is asked about, and not called lost", () => {
+  const room = (changes: number) => roomWith(changes).store.getState();
+  assert.equal(asks({ room: room(1), kept: 1 }), "1 change you made isn't saved yet. Leave anyway? This device keeps the change for when you come back.");
+  assert.equal(asks({ room: room(2), kept: 2 }), "2 changes you made aren't saved yet. Leave anyway? This device keeps the changes for when you come back.");
+  assert.equal(asks({ room: room(2), kept: 1 }), "2 changes you made aren't saved yet. Leave anyway? You lose one of the changes, and this device keeps the change to a text or list for when you come back.");
+  assert.equal(asks({ room: room(1), kept: 1, pdf: true }), "A PDF is still uploading, and 1 change you made isn't saved yet. Leave anyway? This device keeps the change for when you come back and offers to remove the PDF's pages next time.");
+  assert.equal(asks({ kept: 1 }), null);
 });
 
 test("a chat message half typed and a new scene waiting for its answer ask nothing", () => {

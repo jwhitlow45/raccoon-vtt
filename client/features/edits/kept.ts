@@ -276,6 +276,9 @@ export function endKept(kept: KeptEdits, host: Pick<EditHost, "room">): void {
   kept.store.setState({ edits: left.map((edit) => ({ ...edit, state: "unsaved" })), durable: true, open: false });
 }
 
+/** How many unanswered ops of this page the device keeps, so that leaving the room loses nothing of them. */
+export const onDevice = (kept: KeptEdits): number => (kept.store.getState().durable ? [...kept.flights.values()].reduce((n, flight) => n + flight.sends.length, 0) : 0);
+
 /** Whether the person may still save it, as this page knows the room. One made a player, or whose character went to someone else, may only copy it. */
 export function mayStillSave(room: EditRoom, you: Viewer | null, edit: Pick<KeptEdit, "target" | "parts">): boolean {
   if (!you) return false;

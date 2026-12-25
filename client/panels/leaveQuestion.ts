@@ -12,6 +12,8 @@ export type Leaving = {
    * wait on an open connection too, for the send budget or a retry.
    */
   room: Pick<RoomView, "pending" | "idsSettling">;
+  /** How many of those this device keeps past the page (features/edits/kept.ts onDevice). */
+  kept: number;
   /** The rest of what holds the page's own reload, which would lose the same (state/store.ts reloadHolds). */
   holds: readonly ReloadHold[];
 };
@@ -42,8 +44,17 @@ export function leaveQuestion(on: Leaving): string | null {
     typed && "something you typed or picked isn't sent yet",
   ].filter((fact) => fact !== false);
   if (facts.length === 0) return null;
-  const lost = [upload && "the upload", (on.unsavedEncounter || unsaved > 1 ? "the changes" : unsaved === 1 && "the change"), (toDo.length > 0 || typed) && "what you typed or picked"].filter((part) => part !== false);
+  const kept = Math.min(on.kept, unsaved);
+  const gone = unsaved - kept;
+  const goneChange = kept > 0 ? "one of the changes" : "the change";
+  const lost = [upload && "the upload", on.unsavedEncounter || gone > 1 ? "the changes" : gone === 1 && goneChange, (toDo.length > 0 || typed) && "what you typed or picked"].filter((part) => part !== false);
+  // Beside changes that are lost, the words tell the kept ones apart.
+  const keptChanges = gone > 0 || on.unsavedEncounter ? `${kept === 1 ? "the change" : `${kept} changes`} to a text or list` : kept === 1 ? "the change" : "the changes";
+  const device = [
+    kept > 0 && `keeps ${keptChanges} for when you come back`,
+    on.pdf && `offers to remove ${lost.length > 0 || kept > 0 ? "the PDF's" : "its"} pages next time`,
+  ].filter((part) => part !== false);
   const said = facts.length > 1 ? `${facts.slice(0, -1).join(", ")}, and ${facts.at(-1)}` : facts[0]!;
-  const after = lost.length === 0 ? "This device offers to remove its pages next time." : `You lose ${listed(lost)}${on.pdf ? ", and this device offers to remove the PDF's pages next time" : ""}.`;
+  const after = lost.length === 0 ? `This device ${listed(device)}.` : `You lose ${listed(lost)}${device.length > 0 ? `, and this device ${listed(device)}` : ""}.`;
   return `${said[0]!.toUpperCase()}${said.slice(1)}. Leave anyway? ${after}`;
 }

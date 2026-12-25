@@ -252,7 +252,7 @@ describe("what holds the page's own reload goes with the form that reported it (
     const asks = (box: object | null, bounds = { w: 30, h: 20 }, fitScene = true) => {
       const { held, holds } = mount(() => createElement(GridHold), keeping(gridSlot, { box, fitScene, sceneId: "s1" }), { tool: "grid", scene: { id: "s1", bounds, map } });
       assert.deepEqual({ ...(held() as object), place: true }, { until: "finish lining up the grid", place: true });
-      return leaveQuestion({ pdf: false, unsavedEncounter: false, room: { pending: [] }, holds: holds() });
+      return leaveQuestion({ pdf: false, unsavedEncounter: false, room: { pending: [] }, kept: 0, holds: holds() });
     };
     const question = "You still have to finish lining up the grid. Leave anyway? You lose what you typed or picked.";
     const onTheGrid = { x: 0, y: 0, size: 150 };
