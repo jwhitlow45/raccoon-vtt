@@ -188,7 +188,8 @@ export type RoomSocketOptions = {
    * Asked after a 4001 close: whether this device still holds a grant (GET
    * /api/rooms/:id/me). A grant means the close was a role change, so the
    * socket reconnects with the new role. Null means the grant is gone.
-   * Without it, 4001 is terminal at once.
+   * Without it, 4001 is terminal at once. Asked too when a socket after
+   * the first closes before it opened (neverOpened).
    */
   recheck?: () => Promise<You | null>;
   /**
@@ -718,8 +719,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
       gesture.named = null;
       gesture.sentOn = null;
     }
+    let opened = false;
     socket.onopen = () => {
       if (ws !== socket) return;
+      opened = true;
       openTimer.clear();
       startHeartbeat();
       sendHello();
@@ -732,6 +735,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     socket.onclose = (ev) => {
       if (ws !== socket) return;
       closed(ev.code);
+      if (!opened) neverOpened();
     };
     socket.onerror = () => {
       // A close event always follows.
@@ -849,6 +853,26 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     }
     options.onOtherMember();
     return true;
+  }
+
+  /**
+   * A browser never says why a socket did not open: the server may be out
+   * of reach, or it may have refused this device, whose member was taken out
+   * while the page was away. Only the second ends the room. The wait for the
+   * next try goes on meanwhile.
+   */
+  function neverOpened(): void {
+    if (!options.recheck || !everOpen || (env && !env.isOnline())) return;
+    options.recheck().then(
+      (you) => {
+        if (you || phase === "open" || phase === "disposed" || phase === "ended") return;
+        const socket = ws;
+        detach();
+        socket?.close(CLOSE_CLIENT_GAVE_UP, "no grant");
+        end("revoked", CLOSE_REVOKED);
+      },
+      () => undefined,
+    );
   }
 
   function revoked(): void {

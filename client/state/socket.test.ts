@@ -400,6 +400,34 @@ describe("close codes", () => {
     assert.equal(terminal.room.store.getState().ended?.kind, "revoked", "without a recheck, 4001 is terminal at once");
   });
 
+  test("a socket that never opens asks GET /me: no grant ends the room, and any other answer leaves the waiting as it was", async () => {
+    const away = async (recheck: () => Promise<{ memberId: string; role: "dm" | "player" } | null>) => {
+      const s = setup({ viewer: P1, recheck });
+      s.socket.start();
+      s.connect();
+      s.last().drop(1006);
+      s.clock.advance(250);
+      assert.equal(s.sockets.length, 2);
+      s.last().drop(1006);
+      await Promise.resolve();
+      await Promise.resolve();
+      return s;
+    };
+    const gone = await away(async () => null);
+    assert.deepEqual(gone.room.store.getState().ended, { kind: "revoked", code: 4001 });
+    gone.clock.advance(120_000);
+    assert.equal(gone.sockets.length, 2, "never reconnects");
+
+    let asked = 0;
+    for (const answer of [async () => (asked++, { memberId: "p1", role: "player" as const }), async () => (asked++, Promise.reject(new Error("no network")))]) {
+      const s = await away(answer);
+      assert.deepEqual([s.room.store.getState().ended, s.conn(), s.sockets.length], [null, "reconnecting", 2]);
+      s.clock.advance(5_000);
+      assert.equal(s.sockets.length, 3, "after the wait, not at once");
+    }
+    assert.equal(asked, 2);
+  });
+
   test("1012 reconnects at once", () => {
     const s = setup();
     s.socket.start();
