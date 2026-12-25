@@ -138,6 +138,8 @@ const STEP_BRINGS_MS = 3_000;
 const BY_A_MOVE: FrameControls["comingRows"] = { over: true, measured: true };
 /** The narrowest the switch of the last move stands beside Undo move, its name on one line. A narrower card gives it the next line whole. */
 const LEG_MIN = 232;
+/** The narrowest phone card that holds Stat block, Roll and Details on one line. In a narrower one, as at a large interface size, Details stands behind the header's dots rather than alone on a line. */
+const THREE_GOES_MIN = 296;
 
 type Drawer = "conditions" | "uses" | "floor" | null;
 
@@ -531,7 +533,6 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
   const badgeText = badge ? <span style={{ flex: "none", color: theme.color.accentSoft, fontWeight: theme.weight.bold, fontVariantNumeric: "tabular-nums" }}>{badge} ft</span> : null;
   // A card too narrow for the badge in its header's one row shows it under the name instead (docs/design/design-v1-token-window.md 7.1). The strip has no such line.
   const badgeInHeader = resting || frame.header.badge;
-  const ways = { token, name: displayName(token, labels), onDetails: props.onDetails };
   const menu = !resting && frame.header.menu;
   const hpHead = noHp ? null : <HpCardHead access={access} token={token} actor={actor} target={target} describedBy={deadLine ? deadLineId : undefined} />;
   const deadNote = deadLine ? <Help id={deadLineId}>{deadLine}</Help> : null;
@@ -542,6 +543,10 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
     ...(statBlock ? [<Go key="statBlock" onClick={() => openStatBlock(scope, ui, token.id)}>Stat block</Go>] : []),
     ...play.filter(leaves).map(button),
   ];
+  // On a phone it stands where the strip has it, last in its row, so growing the bar takes nothing off it.
+  const detailsHere = rest !== null && !inStrip("details") && (goes.length < 2 || (frame.strip?.width ?? 0) >= THREE_GOES_MIN);
+  if (detailsHere) goes.push(<Go key="details" onClick={props.onDetails}>Details</Go>);
+  const ways = { token, name: displayName(token, labels), details: !detailsHere && !inStrip("details"), onDetails: props.onDetails };
   const switches = rows.switches.filter((id) => !inStrip(id));
 
   const groundNotice = <GroundNotice token={token} />;

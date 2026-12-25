@@ -28,19 +28,20 @@ export const HIDE_OR_SHOW = [
 /** What a token's card can go to beside its stat block, which is always one tap (TokenActionBar.tsx PlayRow): its panel, and for the DM the room as a player of it sees it. */
 type Way = { id: string; title: string; icon?: HeaderMenuItem["icon"]; action?: string; go(from: HTMLElement | null): void };
 
-function useWays(props: { token: Token; onDetails(): void }): Way[] {
+function useWays(props: WaysProps): Way[] {
   const players = useTokenPlayers(props.token);
   const viewAs = useScoped(viewAsSlot);
   return [
-    { id: "details", title: "Details", icon: "token" as const, go: props.onDetails },
+    ...(props.details ? [{ id: "details", title: "Details", icon: "token" as const, go: props.onDetails }] : []),
     ...players.map((p): Way => ({ id: `view-as:${p.id}`, title: `View as ${p.name}`, icon: "person", action: `view-as:${p.id}`, go: (from) => viewAs.open({ memberId: p.id, name: p.name, returnFocus: from }) })),
   ];
 }
 
-type WaysProps = { token: Token; name: string; onDetails(): void };
+/** `details` is false where Details stands in the card itself. With no player to view as, nothing is left for the dots then, and none are drawn. */
+type WaysProps = { token: Token; name: string; details: boolean; onDetails(): void };
 
 /** The dots in a token's header. `onOpen` hears whether the menu is open, so the card can stand over the notices while it is. */
-export function CardMenu(props: WaysProps & { onOpen(open: boolean): void }): ReactElement {
+export function CardMenu(props: WaysProps & { onOpen(open: boolean): void }): ReactElement | null {
   const ways = useWays(props);
   const popover = usePopover({ kind: "menu" });
   const { open, box } = popover;
@@ -54,6 +55,7 @@ export function CardMenu(props: WaysProps & { onOpen(open: boolean): void }): Re
   }, [open, box, onOpen]);
   const dots = useRef<HTMLSpanElement>(null);
   const label = `More for ${props.name}`;
+  if (ways.length === 0) return null;
   return (
     <>
       <span ref={dots} style={{ flex: "none", display: "flex" }}>
@@ -77,6 +79,7 @@ export function CardMenu(props: WaysProps & { onOpen(open: boolean): void }): Re
 /** The same ways as buttons in the card, where its header has no room for the menu. */
 export function CardWays(props: WaysProps) {
   const ways = useWays(props);
+  if (ways.length === 0) return null;
   return (
     <Line dense label="Read more">
       {ways.map((w) =>
