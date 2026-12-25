@@ -124,6 +124,18 @@ describe("a typed roll with a damage type and not the word damage", () => {
     const log = [line("me", [fire("fire")])];
     const [chip] = hpChips(log, "me", "damage", opts());
     assert.deepEqual([chip?.amount, chip?.text, chip?.parts], [9, "Use 9 (fire)", [{ amount: 9, type: "fire" }]]);
+    for (const [text, words] of [
+      ["1d10 force + 1d6 necrotic hex", "Force and Necrotic damage, hex"],
+      ["2d6+4 piercing + 2d6 sneak attack", "piercing, sneak attack"],
+      ["2d6 fire, burning (hot) + 1d4 bless", "fire, burning (hot), bless"],
+      ["1d8 longsword (one hand) damage + 1d6 smite (2nd)", "longsword (one hand) damage, smite, 2nd"],
+      ["1d8 longsword damage + 1d6 smite", "longsword damage, smite"],
+    ] as const) {
+      const typed = typedRolls(text);
+      assert.ok(typed.ok);
+      const own = typed.rolls.map((r): DiceRoll => ({ ...roll(r.label, 5), ...(r.type ? { type: r.type } : {}) }));
+      assert.equal(hpChips([line("me", own)], "me", "damage", opts())[0]?.text, `Use ${5 * own.length} (${words})`, text);
+    }
     assert.deepEqual(hpChips(log, "me", "heal", opts()), []);
     assert.deepEqual(rollChip(log)?.parts, [{ amount: 9, type: "fire" }], "and chips under Apply to");
   });

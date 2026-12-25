@@ -2416,7 +2416,15 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       assert.deepEqual(named.map((r) => [r.formula, r.label, r.type]), [["1d10", "Force and Necrotic damage (hex), Force", "force"], ["1d6", "Force and Necrotic damage (hex), Necrotic", "necrotic"]], "a word after a type names its dice");
       const [force, necrotic] = named.map((r) => r.total) as [number, number];
       await last.getByRole("button", { name: `Apply ${force} Force damage + ${necrotic} Necrotic damage to Thorn`, exact: true }).waitFor();
+      await page.getByRole("button", { name: `Use ${force + necrotic} (Force and Necrotic damage, hex)`, exact: true }).waitFor();
       await shots.take(page, "qe-2d-named-part");
+
+      await field(page).fill("1d8+3 longsword + 2d6 sneak attack");
+      assert.equal(await note.textContent(), "1d8+3+2d6, longsword, sneak attack: 6 to 23", "added dice with no damage type read as one sum");
+      const sum = (await rollWithEnter(page, dmSocket, "1d8+3 longsword + 2d6 sneak attack")).rolls;
+      assert.deepEqual(sum.map((r) => [r.formula, r.label, r.type, r.faces.length]), [["1d8+3+2d6", "longsword, sneak attack", undefined, 3]]);
+      await last.getByText("longsword, sneak attack", { exact: true }).waitFor();
+      await shots.take(page, "qe-2d-sum");
 
       const plain = (await rollWithEnter(page, dmSocket, "2d6+3 Fire dmg")).rolls[0]!;
       assert.equal(plain.type, "fire");

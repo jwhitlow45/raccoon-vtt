@@ -618,9 +618,11 @@ function isOf(kind: "damage" | "heal", roll: DiceRoll): boolean {
   return DAMAGE_WORD.test(label) || (roll.type !== undefined && !HEAL_LABEL.test(label) && keptD20(roll) === null);
 }
 
-/** The words of a line's first label without its damage type: "Rapier damage and Sneak Attack". */
+const TYPE_TAIL = new RegExp(`, (?:${DAMAGE_TYPES.join("|")})$`, "i");
+
+/** The words of a line's first label without its damage type: "Rapier damage and Sneak Attack". The chip puts them in parentheses, so the names of a typed damage, "Fire and Cold damage (hex)", follow a comma there. */
 function chipWhat(roll: DiceRoll): string {
-  return (roll.label ?? "").replace(/, [a-z]+$/i, "");
+  return (roll.label ?? "").replace(TYPE_TAIL, "").replace(/ \(((?:[^()]|\([^()]*\))*)\)$/, ", $1");
 }
 
 /**
