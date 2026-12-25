@@ -576,6 +576,16 @@ async function escapeAll(page: Page): Promise<void> {
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
 }
 
+/** Leaves a window with changes in it: Escape asks, another would mean no, and its Discard throws them away once the question can be read. */
+async function throwAway(page: Page, dialog: Locator): Promise<void> {
+  await page.keyboard.press("Escape");
+  const discard = dialog.getByRole("button", { name: /^Discard( changes\?)?$/ });
+  await discard.waitFor();
+  await pressSettled();
+  await discard.click();
+  await dialog.waitFor({ state: "detached" });
+}
+
 /** Opens the room at a size and interface scale, from a new navigation, on the whole map, with any other stored settings `store` names. */
 async function openAt(page: Page, size: Size, scale: number, store: Record<string, string> = {}): Promise<void> {
   if (page === pat) await patPace();
@@ -1586,9 +1596,9 @@ async function statBlockFileScreens(sweep: Sweep, page: Page): Promise<void> {
   await sweep.measure(page, "sbf-drop", box);
   await dragged("dragleave");
   await box.getByText("Drop the file to read it", { exact: true }).waitFor({ state: "detached" });
-  // The draft holds the read block: the first Escape asks to discard, the second discards, and the third closes a phone's Monsters sheet.
+  // The draft holds the read block. Escape then closes a phone's Monsters sheet.
+  await throwAway(page, editor);
   await escapeAll(page);
-  await editor.waitFor({ state: "detached" });
 }
 
 async function visionScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
@@ -8199,9 +8209,8 @@ async function clockScreens(sweep: Sweep, page: Page, at: Pair): Promise<void> {
   await calendar.getByRole("textbox", { name: "Month 12 name", exact: true }).waitFor();
   await calendar.getByLabel("Day names", { exact: true }).fill("Moonday, Tuesday, Octday");
   await sweep.measure(page, "ck-calendar", calendar);
-  // Leaving with changes asks first: a second Escape leaves.
+  await throwAway(page, calendar);
   await escapeAll(page);
-  await calendar.waitFor({ state: "detached" });
   await ops.send({ t: "clock.stop" });
 }
 
