@@ -180,8 +180,6 @@ function nameOf(node: MarkupNode, byId: ReadonlyMap<string, MarkupNode>, labelFo
   const forLabel = attrs.id ? labelFor.get(attrs.id) : undefined;
   if (forLabel) return textOf(forLabel);
   for (let n = node.parent; n; n = n.parent) if (n.tag === "label") return textOf(n);
-  // The line of a part that folds also says the part's value, which changes with what is in it and is no name of the line.
-  if (attrs["data-kind"] === "openLine") return textOf([...walk(node)].find((n) => n.attrs["data-words"] !== undefined));
   return textOf(node) || attrs.placeholder || attrs.title || attrs.name || attrs.value || "";
 }
 
