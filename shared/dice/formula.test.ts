@@ -160,11 +160,71 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       plain(`Stealth ${open}${no} ${between}${mode}${close}, hurried`);
     }
     for (const mode of ["adv", "Advantage", "dis", "disadvantage", "disadv", "with adv", "at disadvantage"]) for (const gone of ["canceled", "cancelled", "Canceled", "cancels", "cancel", "removed", "lost", "gone", "negated", "ignored", "used up", "doesn't apply", "doesn\u2019t apply", "doesnt apply", "does not apply", "don't apply", "not applied", "is canceled", "was lost", "are gone", "were removed", "has been canceled", "is now gone", "already used up"]) {
-      for (const text of [`${mode} ${gone}`, `(${mode} ${gone})`, `(${mode}) ${gone}`, `${mode} (${gone})`, `*${mode}* ${gone}`, `[${mode}: ${gone}]`, `${mode}, ${gone}`, `${mode} - ${gone}`, `${mode} \u2013 ${gone}`, `${mode}. ${gone}`]) {
+      for (const text of [`${mode} ${gone}`, `(${mode} ${gone})`, `(${mode}) ${gone}`, `${mode} (${gone})`, `*${mode}* ${gone}`, `[${mode}: ${gone}]`, `${mode}: ${gone}`, `${mode}, ${gone}`, `${mode} - ${gone}`, `${mode} \u2013 ${gone}`, `${mode}. ${gone}`]) {
         for (const end of ["", ".", "!", ", hurried", " (fog)", " by fog", " from fog", " due to fog", " because of fog", " since dawn", " for now", " now", " this turn", " each turn", " - fog", " \u2013 fog", " + 1d4 bless"]) plain(`Stealth ${text}${end}`);
       }
     }
     for (const label of ["no-adv", "non-advantage", "non adv", "Stealth, no (with adv)", "adv canceled out", "no adv, no dis", "adv lost, dis lost", "no adv and (dis)", "no adv & dis", "no adv, dis canceled"]) plain(label);
+  });
+
+  test("a mode in parentheses with a negating word in its part of them gives none, wherever the word stands", () => {
+    const negating = ["no", "No", "not", "none", "nor", "neither", "never", "without", "w/o", "no longer", "cannot", "doesn't", "doesn\u2019t", "doesnt", "don't", "dont", "didn't", "didnt", "isn't", "isnt", "aren't", "arent", "wasnt", "werent", "hasn't", "hasnt", "havent", "hadnt", "won't", "wont", "can't", "cant", "wouldnt", "couldnt", "shouldnt", "aint", "cancel", "cancels", "canceled", "cancelled", "canceling", "lost", "lose", "loses", "losing", "gone", "remove", "removes", "removed", "removing", "negate", "negates", "negated", "negating", "ignore", "ignores", "ignored", "ignoring", "drop", "drops", "dropped", "expired", "ended", "over", "used up"];
+    const brackets = [["(", ")"], ["[", "]"], ["{", "}"], ["( ", " )"], ["(*", "*)"], ["([", "])"], ["(", ""]] as const;
+    for (const no of negating) for (const mode of ["adv", "Advantage", "dis", "disadvantage", "disadv", "with adv", "at disadvantage", "adv or dis"]) for (const [open, close] of brackets) {
+      for (const inside of [`${no} ${mode}`, `${mode} ${no}`, `${no} the goblin's ${mode}`, `${mode} is really ${no}`, `${mode} ${no} here`, `${no} apply ${mode}`, `help, ${mode} ${no} here`, `${mode} ${no} here, help`, `help; ${no} my ${mode}`, `(${mode}) ${no} here`, `${mode} (${no} here)`, `${no} such (${mode})`, `${mode} (help) ${no} here`]) {
+        const label = `Stealth ${open}${inside}${close}`.trim();
+        assert.deepEqual(parseRollText(`1d20+5 ${label}`), { ok: true, formula: formula("1d20+5"), sources: [], label }, label);
+      }
+    }
+    for (const inside of ["advantage doesn't apply here", "adv does not count", "ignore adv", "adv expired", "adv no longer applies", "adv canceled by dis", "dis cancels adv", "adv from help doesn't apply", "adv from help expired", "dis due to fog is gone", "dis thanks to fog used up", "adv by the light no longer counts", "adv has no use", "adv assassin lost here", "left) or right) (ignore the adv", ...["canceled", "cancelled", "cancels", "lost", "gone", "removed", "negated", "ignored", "dropped", "expired", "ended", "over", "used up"].map((gone) => `adv from help ${gone}`)]) {
+      assert.deepEqual(parseRollText(`1d20+5 (${inside})`), { ok: true, formula: formula("1d20+5"), sources: [], label: `(${inside})` }, inside);
+    }
+  });
+
+  test("a mode in parentheses keeps to its own part of them and not to its reason", () => {
+    const reasons = ["because", "since", "if", "when", "as", "from", "for", "by", "due to", "thanks to"];
+    for (const [inside, label] of [
+      ["adv", ""],
+      ["with advantage", ""],
+      ["adv from help", "(from help)"],
+      ["adv, no dis", "(no dis)"],
+      ["no dis, adv", "(no dis)"],
+      ["no dis; adv", "(no dis)"],
+      ["adv because not seen", "(because not seen)"],
+      ["adv, target not hidden", "(target not hidden)"],
+      ["adv, inspiration used up", "(inspiration used up)"],
+      ["adv from help because dis doesn't apply", "(from help because dis doesn't apply)"],
+      ["adv from help since the fog is gone", "(from help since the fog is gone)"],
+      ["adv from help, inspiration used up", "(from help, inspiration used up)"],
+      ["adv; map lost here", "(map lost here)"],
+      ["adv in casino", "(in casino)"],
+      ["adv under cover", "(under cover)"],
+      ["adv vs giant", "(vs giant)"],
+      ["adv while silent", "(while silent)"],
+      ["adv on the hunt", "(on the hunt)"],
+      ["adv vs overlord", "(vs overlord)"],
+      ["adv in Nome", "(in Nome)"],
+      ["adv vs notable foe", "(vs notable foe)"],
+      ...reasons.map((reason) => [`adv ${reason} no cover`, `(${reason} no cover)`] as const),
+      ...reasons.map((reason) => [`adv ${reason} lost map`, `(${reason} lost map)`] as const),
+    ] as const) {
+      assert.deepEqual(parseRollText(`1d20+5 Stealth (${inside})`), { ok: true, formula: formula("1d20+5"), sources: [{ kind: "adv", from: "typed" }], label: `Stealth ${label}`.trim() }, inside);
+    }
+    for (const [text, label] of [["(not hidden) adv", "(not hidden)"], ["(adv) not hidden", "not hidden"], ["Stealth) not hidden (adv)", "Stealth) not hidden"], ["(lost) map (adv), no cover", "(lost) map, no cover"]] as const) {
+      assert.deepEqual(parseRollText(`1d20+5 ${text}`), { ok: true, formula: formula("1d20+5"), sources: [{ kind: "adv", from: "typed" }], label }, text);
+    }
+  });
+
+  test("a negation with its verb behind a mode stands on its own, whatever follows", () => {
+    for (const mode of ["adv", "Advantage", "dis", "at disadvantage", "(adv)", "*dis*"]) for (const not of ["doesn't", "doesn\u2019t", "doesnt", "does not", "didn't", "did not", "don't", "do not", "isn't", "is not", "not", "no longer", "is no longer", "cannot", "can't", "can not", "won't", "will not", "would not"]) {
+      for (const verb of ["apply", "applies", "applied", "applicable", "count", "counts", "counted", "work", "works", "working", "help", "helps", "helped"]) for (const end of ["", " here", " the goblin", ", hurried", " Lost Mine"]) {
+        const label = `Stealth ${mode} ${not} ${verb}${end}`;
+        assert.deepEqual(parseRollText(`1d20+5 ${label}`), { ok: true, formula: formula("1d20+5"), sources: [], label }, label);
+      }
+    }
+    for (const [text, label] of [["adv not hidden", "not hidden"], ["adv, not applesauce", "not applesauce"], ["adv no help", "no help"], ["adv isn't lost", "isn't lost"], ["adv Helpful Hands", "Helpful Hands"], ["adv not workshop", "not workshop"]] as const) {
+      assert.deepEqual(parseRollText(`1d20+5 ${text}`), { ok: true, formula: formula("1d20+5"), sources: [{ kind: "adv", from: "typed" }], label }, text);
+    }
   });
 
   test("a mode beside a refused one, two that cancel, and a name with such words keep theirs", () => {

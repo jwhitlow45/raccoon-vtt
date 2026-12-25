@@ -75,15 +75,53 @@ const MODES_JOINED = new RegExp(`${MODE}(?:[\\s()[\\]{}*_]*(?:[/&+]|\\b(?:and|or
 const OPENED = "[\\s([{*_~<>|#=]";
 /** What stands before a mode that is refused: "no", "without any (", "no longer at a". In "no, adv" and "No Man's Land adv" nothing refuses it. */
 const REFUSED = new RegExp(`(?<![\\p{L}\\p{N}])(?:non?|not|never|without|w/o|(?:is|do|does|did|has|had|have|ca)n['\\u2019]?t)(?:${OPENED}+(?:any|longer|more|an?|the|my|had|has|have|with|at)){0,3}(?:${OPENED}|(?<=\\p{L})-)*$`, "iu");
+/** "doesn't" and "doesnt", but no "giant" or "silent". */
+const NT = "(?:\\p{L}+n['\\u2019]t|(?:do|does|did|is|are|was|were|has|have|had|ca|wo|would|could|should|ai)nt)";
+/** Says of a mode for certain that it is not in force, whatever follows: "doesn't apply here", "no longer counts". */
+const DENIED = `(?:${NT}|cannot|no\\s+longer|(?:(?:do|does|did|can|will|would)\\s+)?not)\\s+(?:appl(?:y|ies|ied|icable)|(?:count|work|help)(?:s|ed|ing)?)(?!\\p{L})`;
+const GONE = "cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|used\\s+up";
 /**
  * What stands behind a mode that is gone: "canceled", ") is lost", "doesn't
- * apply". The words have to end there or give their reason, since "adv Lost
- * Mine check" is a name. In "adv cancels dis" both count, which gives none.
+ * apply". The words but DENIED have to end there or give their reason, since
+ * "adv Lost Mine check" is a name. In "adv cancels dis" both count, which
+ * gives none.
  */
 const UNDONE = new RegExp(
-  `^[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|used\\s+up|do(?:es)?(?:n['\\u2019]?t|\\s+not)\\s+apply|not\\s+applied)(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014]|-(?!\\p{L})|(?:by|from|due|because|since|for|now|out|each|this)\\b))`,
+  `^[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:${DENIED}|(?:${GONE})(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014]|-(?!\\p{L})|(?:by|from|due|because|since|for|now|out|each|this)\\b)))`,
   "iu",
 );
+/** Words that refuse or end a mode in the same parentheses, wherever they stand there. */
+const NEGATING = new RegExp(`(?<![\\p{L}\\p{N}])(?:no|not|none|nor|neither|never|cannot|without|w/o|${NT}|cancel\\p{L}*|lost|los(?:es?|ing)|gone|remov(?:e[sd]?|ing)|negat(?:e[sd]?|ing)|ignor(?:e[sd]?|ing)|drop\\p{L}*|expired|ended|over|used\\s+up)(?![\\p{L}\\p{N}])`, "iu");
+/**
+ * Why a mode is given, up to the end: "because not seen", "from no cover". A
+ * thing it comes from may be followed by what became of the mode, "from help
+ * doesn't apply", "from help expired".
+ */
+const REASON = new RegExp(`(?<![\\p{L}\\p{N}])(?:because|since|if|when|as|(?:from|for|by|due\\s+to|thanks\\s+to)(?!.*\\s(?:${DENIED}|(?:${GONE}|dropped|expired|ended|over)\\s*$)))(?![\\p{L}\\p{N}]).*$`, "iu");
+
+/**
+ * Whether the parentheses or brackets around a mode, from `at` to `end`,
+ * refuse it: a negating word stands in the same part of them, between two
+ * commas and before a reason. "(adv, no dis)" and "(adv because not seen)"
+ * keep theirs.
+ */
+function refusedInside(text: string, at: number, end: number): boolean {
+  let depth = 0;
+  let open = 0;
+  for (let i = 0; i < at; i++) {
+    if (/[([{]/.test(text[i]!) && depth++ === 0) open = i + 1;
+    else if (/[)\]}]/.test(text[i]!) && depth > 0) depth--;
+  }
+  if (depth === 0) return false;
+  let close = end;
+  for (; close < text.length; close++) {
+    if (/[([{]/.test(text[close]!)) depth++;
+    else if (/[)\]}]/.test(text[close]!) && --depth === 0) break;
+  }
+  const before = text.slice(open, at).split(/[,;]/).at(-1)!;
+  const [after] = text.slice(end, close).split(/[,;]/);
+  return NEGATING.test(before) || NEGATING.test(after!.replace(REASON, ""));
+}
 
 type Scan = {
   terms: Term[];
@@ -226,7 +264,7 @@ export function splitRollText(text: string): { ok: true; formula: Formula; sourc
   const sources: AdvantageSource[] = [];
   const rest = s.rest.replace(MODES_JOINED, (said: string, at: number, all: string) => {
     const kinds = said.match(MODE_WORD)!.map((mode): AdvantageMode => (/dis/i.test(mode) ? "dis" : "adv"));
-    if (REFUSED.test(all.slice(0, at))) return said;
+    if (refusedInside(all, at, at + said.length) || REFUSED.test(all.slice(0, at))) return said;
     const undone = UNDONE.exec(all.slice(at + said.length))?.[0];
     // "adv and dis canceled", "adv and Restrained's dis cancel": the two together give none.
     const together = new Set(kinds).size > 1 || (/cancels?$/i.test(undone ?? "") && sources.some((source) => source.kind !== kinds[0]));
