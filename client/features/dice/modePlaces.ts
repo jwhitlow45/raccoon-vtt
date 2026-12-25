@@ -43,13 +43,14 @@ const SIGN_LAST = /(?<=^|[\s\p{L}\p{N}%)\]},.!?'"\u2019\u201d])(?<![<>]\s*)(<|(?
 const NEXT = new RegExp(`^(?:(?:[,;:/|&]\\s*)?(?=${held(MODES_JOINED.source)})|([<>])(?=\\s*$)|${SIGN_ADDED})`, "iu");
 const listed = (mode: string) => `${mode}(?:\\s*[,;]\\s*${mode})*`;
 /** A number right behind such a mode or a list of them, "1d20 adv +3 Stealth". */
-const BONUS_NEXT = new RegExp(`^\\s*(?:[,;:/|&]\\s*)?${listed(`(?:[([{]\\s*${listed(MODES_JOINED.source)}\\s*[)\\]}]|${MODES_JOINED.source})`)}\\s*${ADDED}`, "iu");
-const wordOf = (_: string, sign: string) => ` ${SIGNS[sign as keyof typeof SIGNS]} `;
+const BONUS_NEXT = new RegExp(`^\\s*(?:[,;:/|&]\\s*)?${listed(`(?:[([{]\\s*${listed(MODES_JOINED.source)}\\s*[)\\]}]|${MODES_JOINED.source})`)}(?<space>\\s*)${ADDED}`, "iu");
+/** With no space behind it, so that a number glued to the sign is glued to the word. */
+const wordOf = (_: string, sign: string) => ` ${SIGNS[sign as keyof typeof SIGNS]}`;
 
 /** The modes a text starts with, and the text without them, or null. `meant` says that nobody typed its 1d20: "adv", "dis -1". */
 export function modesAhead(text: string): { said: string; rest: string; meant: boolean } | null {
   // AHEAD can share a run of spaces out in many ways, so each run is one space for it.
-  const apart = text.replace(/\s+/g, " ").replace(SIGN_AHEAD, wordOf).replace(STUCK, "$& ");
+  const apart = text.replace(/\s+/g, " ").replace(SIGN_AHEAD, (_, sign) => `${wordOf(_, sign)} `).replace(STUCK, "$& ");
   const ahead = AHEAD.exec(apart);
   if (!ahead) return null;
   const rest = apart.slice(ahead[0].length);
@@ -85,15 +86,18 @@ export function signsRead(text: string): { text: string; last?: AdvantageSource 
 /**
  * splitRollText, where a number right behind such a mode is added to dice
  * that have none yet, "1d20 adv +3 Stealth", with whatever is added to it.
- * Behind "1d20+7 adv" a "+1 longsword" is an item. The modes are read
+ * Behind "1d20+7 adv" a "+1 longsword" is an item, and only a number glued
+ * to the mode is one more bonus, "1d20+5adv+2 to hit". The modes are read
  * first, with the number still between them and the other words.
  */
 export function splitTyped(text: string): ReturnType<typeof splitRollText> {
   const read = splitRollText(text);
-  if (!read.ok || read.formula.some((term) => term.kind === "number") || !BONUS_NEXT.test(scan(text).rest)) return read;
+  const typed = scan(text);
+  const next = BONUS_NEXT.exec(typed.rest);
+  if (!read.ok || !next || (next.groups?.space && typed.terms.some((term) => term.kind === "number"))) return read;
   const dice = formatFormula(read.formula);
   // The mark of "1d20 , adv +3" is not part of the name, and the scan takes a comma glued to the number for a typo.
-  const words = read.words.replace(/^[,;:/|&]/, "").replace(/^([^,;:]*)(?=[,;:])/, "$1 ");
+  const words = read.words.replace(/^[,;:/|&]/, "").replace(/^([+\-\u2212]\s*\d+)(?=[,;:])/, "$1 ");
   const { terms, rest, error } = scan(`${dice} ${words}`);
   if (error) return read;
   const whole = parseFormula(formatFormula(terms));
