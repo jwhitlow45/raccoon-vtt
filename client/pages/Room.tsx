@@ -39,7 +39,7 @@ import { NextStepNotice } from "../features/nextStep/NextStepNotice.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
-import { DISMISS_ALL, dismissAllBox, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
+import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
 import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop } from "./toastPlacement.ts";
 import { BlackoutChip, ChipDialogs, chipDialogSlot, DmChip, DmClockChip, useBlackoutShown, YouChip } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
@@ -2395,8 +2395,7 @@ function Toasts(props: {
   useLayoutEffect(() => () => dockStore.setState({ mapToasts: null }), [dockStore]);
   const dismissAll = (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (again(DISMISS_ALL, e)) return;
-    // One that waits for the server's answer stays to show it.
-    for (const t of toasts) if (t.busy === undefined) ui.dismissToast(t.id);
+    for (const t of toasts) if (dismissAllTakes(t, hosts.current.get(t.id)?.firstElementChild, e.timeStamp)) ui.dismissToast(t.id);
   };
   return (
     <>

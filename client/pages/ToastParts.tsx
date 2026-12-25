@@ -4,7 +4,7 @@ import { fitToasts, TOAST_MIN, type ToastEdges } from "../canvas/barDock.ts";
 import { SCROLL_FOR_MORE_PX, ScrollForMore } from "../canvas/TokenActionBar.tsx";
 import { Button } from "../components/Button.tsx";
 import { IconButton } from "../components/IconButton.tsx";
-import { rises } from "../components/rowsInPlace.ts";
+import { hasStood, rises } from "../components/rowsInPlace.ts";
 import { NOTICE_TONES } from "../components/tones.ts";
 import { D20Icon } from "../features/dice/throw/D20Icon.tsx";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
@@ -128,6 +128,19 @@ export const DISMISS_ALL = -1;
 /** Where "Dismiss all" is drawn under a stack's box, or null while it is not. */
 export function dismissAllBox(stack: HTMLElement | null): DOMRect | null {
   return stack?.querySelector("[data-rvtt-dismiss-all]")?.getBoundingClientRect() ?? null;
+}
+
+/**
+ * Whether "Dismiss all", pressed at `at`, takes a toast along. One that waits
+ * for the server's answer stays to show it. One drawn less than half a second
+ * before stays too, as nobody has read it: the oldest toast leaves as a new
+ * one comes, so "Dismiss all" keeps its place and takes the press, and a
+ * refusal that went with it would be told nowhere else. So does one that has
+ * waited undrawn. `drawn` is its box, if it is on the page now.
+ */
+export function dismissAllTakes(t: Pick<Toast, "busy" | "shownAt">, drawn: Pick<Element, "getAttribute"> | null | undefined, at: number): boolean {
+  if (t.busy !== undefined || t.shownAt === undefined) return false;
+  return !drawn || hasStood(drawn, at);
 }
 
 /** Under a stack's box and out of its flow, so what is measured of the stack is the toasts alone. */

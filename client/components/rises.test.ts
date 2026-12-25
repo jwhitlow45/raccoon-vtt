@@ -27,7 +27,7 @@ const { createRoot } = await import("react-dom/client");
 const { hasStood, ROSE_ATTR, rises, risesAnew, useCardsRise } = await import("./rowsInPlace.ts");
 const { Notice } = await import("./Notice.tsx");
 const { Dialog } = await import("./Dialog.tsx");
-const { ToastNote } = await import("../pages/ToastParts.tsx");
+const { dismissAllTakes, ToastNote } = await import("../pages/ToastParts.tsx");
 
 /** Draws `node` on the page. What it returns takes it away. */
 function show(node: ReturnType<typeof h>): { again(next: ReturnType<typeof h>): void; gone(): void } {
@@ -236,6 +236,20 @@ describe("what comes up by itself", () => {
     assert.deepEqual(heard, []);
     press(buttons[0]!, rose + READ_MS);
     assert.deepEqual(heard, ["closed"]);
+    gone();
+  });
+
+  test("Dismiss all leaves a toast that has just come, one that nobody has seen yet and one that waits for the server", () => {
+    const toast = { id: 1, text: "You can't do that.", tone: "error", shownAt: Date.now() } as const;
+    const { gone } = show(h(ToastNote, { toast, onDismiss() {} } as never));
+    const drawn = page.querySelector("[data-toast]")!.closest(`[${ROSE_ATTR}]`)! as unknown as Element;
+    const rose = roseAt(drawn as never);
+    assert.equal(dismissAllTakes(toast, drawn, rose), false);
+    assert.equal(dismissAllTakes(toast, drawn, rose + RISEN_MS - 1), false);
+    assert.equal(dismissAllTakes(toast, drawn, rose + READ_MS), true);
+    assert.equal(dismissAllTakes({ ...toast, busy: 0 }, drawn, rose + READ_MS), false, "it stays to show the answer");
+    assert.equal(dismissAllTakes({ shownAt: undefined }, null, rose + READ_MS), false, "it waits to be drawn");
+    assert.equal(dismissAllTakes(toast, null, rose + READ_MS), true, "drawn before, and not now");
     gone();
   });
 

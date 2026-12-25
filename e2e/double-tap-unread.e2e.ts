@@ -20,7 +20,8 @@ import { OpSocket, waitFor } from "./harness.ts";
  * - UN4: the X-card and a handout, whose cross closes them, and Escape.
  * - UN5: a request to join, over the DM panel's groups.
  * - UN6: End turn, as the turn comes.
- * - UN7: the ask that a player adds to a roll's card, which the DM has had before them for a while.
+ * - UN7: Dismiss all, as a toast comes that nobody has read.
+ * - UN8: the ask that a player adds to a roll's card, which the DM has had before them for a while.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -31,15 +32,16 @@ const SOONS_MS = [0, 120, 350];
 
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-/** Keeps when a card first shows, on the page's own clock, and when each press after it was let go, whatever becomes of it. */
+/** Keeps when a card that was not there yet first shows, on the page's own clock, and when each press after it was let go, whatever becomes of it. */
 async function watchFor(page: Page, selector: string): Promise<void> {
   await page.evaluate(`(() => {
     const seen = (window.e2eSeen = { at: null, presses: [] });
     let shows;
     window.e2eShows = new Promise((done) => (shows = done));
     window.e2eStopSeeing?.();
+    const stood = new Set(document.querySelectorAll(${JSON.stringify(selector)}));
     const look = () => {
-      const el = document.querySelector(${JSON.stringify(selector)});
+      const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => !stood.has(e));
       if (seen.at !== null || !el || el.getClientRects().length === 0) return;
       seen.at = performance.now();
       shows();
@@ -285,7 +287,31 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
     await ops.send({ t: "encounter.end" });
   });
 
-  test("un-7. a tap on a card of the DM's allows no change that was asked for that moment", async () => {
+  test("un-7. Dismiss all leaves the toast that came just before the press, and the next press takes it", async () => {
+    await at(ana, TALL, 1);
+    const toast = (n: number) => ana.locator("[data-toast]").filter({ hasText: `Whisper number ${n}.` });
+    const all = button(ana, "Dismiss all");
+    let n = 0;
+    const whisper = async () => {
+      n += 1;
+      await ops.send({ t: "log.whisper", to: [run.ana], text: `Whisper number ${n}.` });
+    };
+    for (const soon of SOONS_MS) {
+      for (let i = 0; i < 3; i++) await whisper();
+      await toast(n).waitFor();
+      await all.waitFor();
+      // Past the rest that Dismiss all takes itself as it comes and as the toasts push it down.
+      await ana.waitForTimeout(SETTLED_MS);
+      const spot = await middleOf(all);
+      await pressAsItComes(ana, "[data-toast]", soon, whisper, finger(ana, spot));
+      assert.ok(await toast(n).isVisible(), `a press ${soon} ms after the toast came took it along unread`);
+      assert.equal(await ana.locator("[data-toast]").count(), 1, "and took the three that had been read");
+      await pressRead(toast(n));
+      await toast(n).waitFor({ state: "detached" });
+    }
+  });
+
+  test("un-8. a tap on a card of the DM's allows no change that was asked for that moment", async () => {
     const cookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const target = { characterId: run.thorn };
